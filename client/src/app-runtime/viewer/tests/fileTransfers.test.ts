@@ -21,6 +21,7 @@ const UPLOAD = {isPicture: false, name: 'a.pdf', size: 3, type: 'application/pdf
 describe('createFileTransfers', () => {
     let fetchMock: ReturnType<typeof vi.fn<typeof fetch>>;
     let fileTransfers: FileTransfersI;
+    let loads: ((() => void) | 'end')[];
     let onSessionEnded: ReturnType<typeof vi.fn<() => void>>;
     let problems: CallError[];
     let savedFiles: DownloadFileI[];
@@ -64,6 +65,7 @@ describe('createFileTransfers', () => {
 
         FakeUploadRequest.requests = [];
         fetchMock = vi.fn<typeof fetch>(() => new Promise(() => undefined));
+        loads = [];
         onSessionEnded = vi.fn();
         problems = [];
         savedFiles = [];
@@ -80,6 +82,8 @@ describe('createFileTransfers', () => {
             maxFileSizeBytes: 1_048_576,
             onProblem: (error) => problems.push(error),
             onSavedFile: (file) => savedFiles.push(file),
+            onSavedFileEnd: () => loads.push('end'),
+            onSavedFileStart: (cancel) => loads.push(cancel),
             onSessionEnded,
             send: (message, transfer) => {
                 sent.push({...message});
@@ -473,6 +477,135 @@ describe('createFileTransfers', () => {
         expect(JSON.parse(fetchMock.mock.calls[0][1]!.body as string)).toMatchObject({purpose: 'SAVE'});
         expect(savedFiles.map(({name}) => name)).toEqual(['a.pdf']);
         expect(sent).toEqual([{kind: 'fileReady', requestId: 1, version: 1}]);
+    });
+
+    describe('a file to save', () => {
+        let answers: ((response: Response) => void)[];
+        let signals: AbortSignal[];
+
+        const cancelLoad = (index: number) => {
+            const cancel = loads[index];
+
+            if (typeof cancel === 'function') {
+                cancel();
+            }
+        };
+
+        beforeEach(() => {
+            answers = [];
+            signals = [];
+
+            fetchMock.mockImplementation(
+                (_, init) =>
+                    new Promise((resolve, reject) => {
+                        const signal = init!.signal!;
+
+                        answers.push(resolve);
+                        signals.push(signal);
+
+                        signal.addEventListener('abort', () => reject(signal.reason));
+                    })
+            );
+        });
+
+        it('tells the page when it starts, and not that it ended when it arrives', async () => {
+            receive('saveFile', 1, PLACE);
+
+            expect(loads).toEqual([expect.any(Function)]);
+
+            answers[0](new Response('file'));
+
+            await waitUntil(() => expect(savedFiles).toHaveLength(1));
+
+            cancelLoad(0);
+
+            await settle();
+
+            expect(loads).toHaveLength(1);
+            expect(sent).toEqual([{kind: 'fileReady', requestId: 1, version: 1}]);
+        });
+
+        it('ends the request and frees the button at once when the page cancels', async () => {
+            receive('saveFile', 1, PLACE);
+            cancelLoad(0);
+
+            expect(signals[0].aborted).toBe(true);
+            expect(loads.slice(1)).toEqual(['end']);
+            expect(sent).toEqual([{kind: 'fileReady', requestId: 1, version: 1}]);
+
+            cancelLoad(0);
+
+            await settle();
+
+            expect(loads).toHaveLength(2);
+            expect(sent).toHaveLength(1);
+            expect(savedFiles).toEqual([]);
+        });
+
+        it('tells the page that it ended when the frame cancels, and answers nothing', async () => {
+            receive('saveFile', 1, PLACE);
+            receive('cancelFile', 1);
+
+            expect(loads.slice(1)).toEqual(['end']);
+
+            await settle();
+
+            expect(loads).toHaveLength(2);
+            expect(sent).toEqual([]);
+        });
+
+        it('tells the page that it ended when it fails', async () => {
+            receive('saveFile', 1, PLACE);
+
+            answers[0](new Response(JSON.stringify({detail: 'No file'}), {status: 404}));
+
+            await waitForFailure();
+
+            expect(loads.slice(1)).toEqual(['end']);
+            expect(sent).toMatchObject([{kind: 'fileFailed', message: 'No file', requestId: 1}]);
+        });
+
+        it('ends the running one for a new one, which then arrives', async () => {
+            receive('saveFile', 1, PLACE);
+            receive('saveFile', 2, {...PLACE, rowId: 8});
+
+            expect(signals[0].aborted).toBe(true);
+            expect(loads).toEqual([expect.any(Function), 'end', expect.any(Function)]);
+            expect(sent).toEqual([{kind: 'fileReady', requestId: 1, version: 1}]);
+
+            await waitUntil(() => expect(answers).toHaveLength(2));
+
+            cancelLoad(0);
+
+            expect(signals[1].aborted).toBe(false);
+
+            answers[1](new Response('file'));
+
+            await waitUntil(() => expect(savedFiles).toHaveLength(1));
+
+            expect(loads).toHaveLength(3);
+            expect(sent.slice(1)).toEqual([{kind: 'fileReady', requestId: 2, version: 1}]);
+        });
+
+        it('leaves pictures and the running one alone when the next request is malformed', () => {
+            receive('loadPicture', 1, PLACE);
+            receive('saveFile', 2, PLACE);
+            receive('saveFile', 3, {...PLACE, rowId: -1});
+
+            expect(signals.map(({aborted}) => aborted)).toEqual([false, false]);
+            expect(loads).toHaveLength(1);
+        });
+
+        it('tells the page that it ended when everything stops, and nothing to the frame', () => {
+            receive('saveFile', 1, PLACE);
+
+            fileTransfers.stop();
+
+            cancelLoad(0);
+
+            expect(loads.slice(1)).toEqual(['end']);
+            expect(sent).toEqual([]);
+        });
     });
 
     it('drops the answers of canceled reads', async () => {

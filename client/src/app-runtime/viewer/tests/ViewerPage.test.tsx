@@ -2,12 +2,15 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType} from '../../shared/download';
+import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, MAXIMUM_DOWNLOAD_BYTES} from '../../shared/download';
 import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
 import {type LoadedAppI, type ViewerModeType, loadApp} from '../loadApp';
 import {FakeUploadRequest} from './fakeUploadRequest';
+
+import type {FileAnswerType} from '../../frame/frameProtocol';
+import type {FileTransfersI} from '../fileTransfers';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
 vi.mock('../compile', () => ({compileInWorker: vi.fn()}));
@@ -586,6 +589,7 @@ describe('ViewerPage', () => {
         const clickButton = (name: string) => fireEvent.click(screen.getByRole('button', {name}));
 
         const expectNoBar = () => {
+            expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
             expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
             expect(screen.getByRole('status')).toBeEmptyDOMElement();
         };
@@ -834,6 +838,246 @@ describe('ViewerPage', () => {
             releaseTouch('Save notes.txt');
 
             expect(savedFiles.map(({name}) => name)).toEqual(['notes.txt']);
+        });
+
+        describe('stored', () => {
+            const PLACE = {column: 'photo', rowId: 7, tableKey: 'requests'};
+
+            let loads: {answer: (response: Response) => void; signal: AbortSignal}[];
+            let send: ReturnType<typeof vi.fn<(message: FileAnswerType) => void>>;
+            let transfers: FileTransfersI;
+
+            const openPage = async () => {
+                renderPage();
+
+                const {options} = await waitForSession();
+
+                transfers = options.createFileTransfers(send);
+
+                return options;
+            };
+
+            const requestFile = (requestId: number) =>
+                act(async () => transfers.receive({...PLACE, kind: 'saveFile', requestId}));
+
+            const answer = async (index: number, name = 'a.pdf', content: BodyInit = 'file') => {
+                const headers = {'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`};
+
+                loads[index].answer(new Response(content, {headers}));
+
+                await screen.findByRole('button', {name: /^Save /});
+            };
+
+            beforeEach(() => {
+                loads = [];
+                send = vi.fn<(message: FileAnswerType) => void>();
+
+                vi.stubGlobal(
+                    'fetch',
+                    vi.fn<typeof fetch>(
+                        (_, init) =>
+                            new Promise((resolve, reject) => {
+                                const signal = init!.signal!;
+
+                                loads.push({answer: resolve, signal});
+
+                                signal.addEventListener('abort', () => reject(signal.reason));
+                            })
+                    )
+                );
+            });
+
+            it('says that it gets the file, then offers and saves it, also above 5 MB', async () => {
+                const content = new Uint8Array(MAXIMUM_DOWNLOAD_BYTES + 1);
+
+                await openPage();
+                await requestFile(1);
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^Getting the file\u2026$/);
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+                expect(screen.queryByRole('button', {name: 'Dismiss'})).not.toBeInTheDocument();
+
+                await answer(0, 'a.pdf', content);
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^The file is ready: a\.pdf$/);
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+                expect(savedFiles).toEqual([]);
+
+                wait(600);
+                clickButton('Save a.pdf');
+
+                expect(savedFiles.map(({name}) => name)).toEqual(['a.pdf']);
+                expect(savedFiles[0].blob.size).toBe(content.length);
+                expect(savedFiles[0].blob.type).toBe('application/octet-stream');
+                expectNoBar();
+            });
+
+            it('shows and saves the cleaned name', async () => {
+                await openPage();
+                await requestFile(1);
+                await answer(0, '../photo.jpg\u202egnp.exe');
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^The file is ready: _photo\.jpggnp\.exe$/);
+
+                wait(600);
+                clickButton('Save _photo.jpggnp.exe');
+
+                expect(savedFiles.map(({name}) => name)).toEqual(['_photo.jpggnp.exe']);
+            });
+
+            it('cancels the request, frees the button and gives the focus to the app', async () => {
+                const options = await openPage();
+
+                const frame = options.container.appendChild(document.createElement('iframe'));
+
+                await requestFile(1);
+
+                wait(600);
+                clickButton('Cancel');
+
+                expect(loads[0].signal.aborted).toBe(true);
+                expect(send.mock.calls.map(([message]) => message)).toMatchObject([{kind: 'fileReady', requestId: 1}]);
+                expect(frame).toHaveFocus();
+                expectNoBar();
+            });
+
+            it('starts the time anew when the file arrives under the pointer', async () => {
+                await openPage();
+                await requestFile(1);
+
+                wait(5000);
+
+                await answer(0);
+
+                wait(400);
+                clickButton('Save a.pdf');
+                clickButton('Dismiss');
+
+                expect(savedFiles).toEqual([]);
+                expect(screen.getByRole('button', {name: 'Save a.pdf'})).toBeInTheDocument();
+            });
+
+            it('keeps Cancel within reach when the app asks for one file after the other', async () => {
+                await openPage();
+                await requestFile(1);
+
+                wait(400);
+
+                await requestFile(2);
+
+                wait(200);
+                clickButton('Cancel');
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, true]);
+                expectNoBar();
+            });
+
+            it.each(['Save requests.csv', 'Dismiss'])(
+                'keeps the bar of a load that starts right before a click on %s',
+                async (name) => {
+                    const options = await openPage();
+
+                    prepareFile(options);
+
+                    await act(async () => {
+                        transfers.receive({...PLACE, kind: 'saveFile', requestId: 1});
+
+                        clickButton(name);
+                    });
+
+                    expect(loads[0].signal.aborted).toBe(false);
+                    expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+                }
+            );
+
+            it('keeps the bar of a load that starts right before a click on Cancel of the one before', async () => {
+                await openPage();
+                await requestFile(1);
+
+                wait(600);
+
+                await act(async () => {
+                    transfers.receive({...PLACE, kind: 'saveFile', requestId: 2});
+
+                    clickButton('Cancel');
+                });
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, false]);
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+            });
+
+            it('replaces a prepared file by a stored one', async () => {
+                const options = await openPage();
+
+                prepareFile(options);
+
+                await requestFile(1);
+
+                expect(screen.queryByRole('button', {name: 'Save requests.csv'})).not.toBeInTheDocument();
+
+                await answer(0);
+
+                expect(screen.getByRole('button', {name: 'Save a.pdf'})).toBeInTheDocument();
+            });
+
+            it('ends the running load for a prepared file and keeps that file', async () => {
+                const options = await openPage();
+
+                await requestFile(1);
+
+                prepareFile(options, NOTES);
+
+                await act(async () => undefined);
+
+                expect(loads[0].signal.aborted).toBe(true);
+                expect(send).toHaveBeenCalledTimes(1);
+                expect(screen.getByRole('status')).toHaveTextContent(/^The app prepared a file: notes\.txt$/);
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
+
+            it('goes on loading when a prepared file is too large', async () => {
+                const options = await openPage();
+
+                await requestFile(1);
+
+                expect(() => options.onDownload({fileName: 'a', text: 'a'.repeat(MAXIMUM_DOWNLOAD_BYTES + 1)})).toThrow(
+                    DOWNLOAD_TOO_LARGE_MESSAGE
+                );
+
+                expect(loads[0].signal.aborted).toBe(false);
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+            });
+
+            it('removes the bar and gives its focus to the app when the load fails', async () => {
+                const options = await openPage();
+
+                const frame = options.container.appendChild(document.createElement('iframe'));
+
+                await requestFile(1);
+
+                act(() => screen.getByRole('button', {name: 'Cancel'}).focus());
+
+                await act(async () => loads[0].answer(new Response('{"detail": "No file"}', {status: 404})));
+
+                await waitFor(() => expectNoBar());
+
+                expect(frame).toHaveFocus();
+                expect(send.mock.lastCall?.[0]).toMatchObject({kind: 'fileFailed', message: 'No file'});
+            });
+
+            it.each([
+                ['the person stops the app', () => clickButton('Stop')],
+                ['the app ends', ({onEnd}: AppSessionOptionsI) => act(() => onEnd({type: 'unresponsive'}))],
+            ])('removes the bar of a running load when %s', async (_, end) => {
+                const options = await openPage();
+
+                await requestFile(1);
+
+                end(options);
+
+                expectNoBar();
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
         });
 
         it('never restarts the app', async () => {

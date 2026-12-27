@@ -17,6 +17,8 @@ export interface FileTransfersOptionsI {
     maxFileSizeBytes: number;
     onProblem: (error: CallError) => void;
     onSavedFile: (file: DownloadFileI) => void;
+    onSavedFileEnd: () => void;
+    onSavedFileStart: (cancel: () => void) => void;
     onSessionEnded: () => void;
     send: (message: FileAnswerType, transfer?: Transferable[]) => void;
 }
@@ -57,6 +59,8 @@ export function createFileTransfers({
     maxFileSizeBytes,
     onProblem,
     onSavedFile,
+    onSavedFileEnd,
+    onSavedFileStart,
     onSessionEnded,
     send,
 }: FileTransfersOptionsI): FileTransfersI {
@@ -65,6 +69,7 @@ export function createFileTransfers({
     const sendUpload = createUploadSender(instanceId, maxFileSizeBytes);
     const uploadTurns = createTurns();
 
+    let cancelSavedFile: (() => void) | undefined;
     let isStopped = false;
     let lastRequestId = -1;
 
@@ -146,19 +151,49 @@ export function createFileTransfers({
         };
     };
 
-    const loadSavedFile = (place: FilePlaceI): ActionType => {
+    const loadSavedFile = (requestId: number, place: FilePlaceI): ActionType => {
         return async (signal) => {
-            const file = await fileReader.loadSavedFile(place, signal);
+            const cancel = () => {
+                if (cancelSavedFile === cancel) {
+                    abortControllers.get(requestId)?.abort();
 
-            signal.throwIfAborted();
+                    answerRequest(requestId, {kind: 'fileReady'});
+                }
+            };
 
-            onSavedFile(file);
+            const end = () => {
+                if (cancelSavedFile === cancel) {
+                    cancelSavedFile = undefined;
 
-            return {answer: {kind: 'fileReady'}};
+                    onSavedFileEnd();
+                }
+            };
+
+            cancelSavedFile?.();
+
+            cancelSavedFile = cancel;
+
+            signal.addEventListener('abort', end, {once: true});
+
+            onSavedFileStart(cancel);
+
+            try {
+                const file = await fileReader.loadSavedFile(place, signal);
+
+                signal.throwIfAborted();
+
+                cancelSavedFile = undefined;
+
+                onSavedFile(file);
+
+                return {answer: {kind: 'fileReady'}};
+            } finally {
+                end();
+            }
         };
     };
 
-    const toAction = (message: Record<string, unknown>): ActionType | undefined => {
+    const toAction = (requestId: number, message: Record<string, unknown>): ActionType | undefined => {
         if (message.kind === 'chooseFile') {
             const chosenFile = toChosenFile(message);
 
@@ -171,7 +206,7 @@ export function createFileTransfers({
             return undefined;
         }
 
-        return message.kind === 'loadPicture' ? loadPicture(place) : loadSavedFile(place);
+        return message.kind === 'loadPicture' ? loadPicture(place) : loadSavedFile(requestId, place);
     };
 
     const receive = (message: Record<string, unknown>) => {
@@ -187,7 +222,7 @@ export function createFileTransfers({
             return;
         }
 
-        const action = requestId > lastRequestId ? toAction(message) : undefined;
+        const action = requestId > lastRequestId ? toAction(requestId, message) : undefined;
 
         lastRequestId = Math.max(lastRequestId, requestId);
 

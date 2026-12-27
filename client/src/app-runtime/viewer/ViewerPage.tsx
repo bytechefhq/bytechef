@@ -4,12 +4,19 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
 import {LinkDialog} from './LinkDialog';
-import {PARTIAL_FILE_TEXT, SaveBar} from './SaveBar';
+import {
+    LOADING_FILE_TEXT,
+    LoadingBar,
+    PARTIAL_FILE_TEXT,
+    PREPARED_FILE_TEXT,
+    STORED_FILE_TEXT,
+    SaveBar,
+} from './SaveBar';
 import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
-import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
+import {type DownloadFileI, saveFile, toDownloadFile, toStoredFileName} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {createFileTransfers} from './fileTransfers';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
@@ -23,16 +30,20 @@ export interface ViewerPageProps {
     runtimeScript: string;
 }
 
-interface PreparedFileI {
+interface OfferedFileI {
     file: DownloadFileI;
     id: number;
-    isPartial: boolean;
+    isPartial?: boolean;
+    isStored?: boolean;
+    type: 'offered';
 }
 
 interface ReportsI {
     count: number;
     latest: AppReportI[];
 }
+
+type BarFileType = OfferedFileI | {cancel: () => void; type: 'loading'};
 
 type EndType = AppEndI | {type: 'person'};
 
@@ -49,9 +60,9 @@ const MAXIMUM_REPORTS = 20;
 const NO_REPORTS: ReportsI = {count: 0, latest: []};
 
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
+    const [barFile, setBarFile] = useState<BarFileType | undefined>(undefined);
     const [isSessionEnded, setIsSessionEnded] = useState(false);
     const [linkAddress, setLinkAddress] = useState<URL | undefined>(undefined);
-    const [preparedFile, setPreparedFile] = useState<PreparedFileI | undefined>(undefined);
     const [reports, setReports] = useState(NO_REPORTS);
     const [state, setState] = useState<ViewerStateType>({type: 'loading'});
 
@@ -190,21 +201,29 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     }, [linkAddress]);
 
     const dismissFile = useCallback(() => {
-        setPreparedFile(undefined);
+        setBarFile((currentFile) => (currentFile === barFile ? undefined : currentFile));
 
         focusApp();
-    }, [focusApp]);
+    }, [barFile, focusApp]);
 
-    const savePreparedFile = useCallback(() => {
-        if (preparedFile) {
-            saveFile(preparedFile.file);
+    const saveOfferedFile = useCallback(() => {
+        if (barFile?.type === 'offered') {
+            saveFile(barFile.file);
 
             dismissFile();
         }
-    }, [dismissFile, preparedFile]);
+    }, [barFile, dismissFile]);
+
+    const cancelFile = useCallback(() => {
+        if (barFile?.type === 'loading') {
+            barFile.cancel();
+
+            focusApp();
+        }
+    }, [barFile, focusApp]);
 
     const isStopped = state.type === 'ended' || state.type === 'failed';
-    const shownFile = state.type === 'running' ? preparedFile : undefined;
+    const shownFile = state.type === 'running' ? barFile : undefined;
 
     useEffect(() => {
         isAskingAboutLinkRef.current = linkAddress !== undefined;
@@ -244,12 +263,20 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             }));
         };
 
-        const offerFile = (file: DownloadFileI, isPartial = false) => {
+        let cancelLoading: (() => void) | undefined;
+
+        const changeBar = (file: BarFileType | undefined) => {
             if (saveBarRef.current?.contains(document.activeElement)) {
                 focusApp();
             }
 
-            setPreparedFile({file, id: ++fileCountRef.current, isPartial});
+            setBarFile(file);
+        };
+
+        const offerFile = (file: DownloadFileI, kind: Pick<OfferedFileI, 'isPartial' | 'isStored'>) => {
+            cancelLoading?.();
+
+            changeBar({...kind, file, id: ++fileCountRef.current, type: 'offered'});
         };
 
         const reportCallError = (error: Error) => previewRun?.reportCallError(error);
@@ -261,13 +288,19 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                     instanceId,
                     maxFileSizeBytes: app.maxFileSizeBytes,
                     onProblem: reportCallError,
-                    onSavedFile: offerFile,
+                    onSavedFile: ({blob, name}) => offerFile({blob, name: toStoredFileName(name)}, {isStored: true}),
+                    onSavedFileEnd: () => changeBar(undefined),
+                    onSavedFileStart: (cancel) => {
+                        cancelLoading = cancel;
+
+                        changeBar({cancel, type: 'loading'});
+                    },
                     onSessionEnded: () => setIsSessionEnded(true),
                     send,
                 }),
             frameDocument,
             onCallError: reportCallError,
-            onDownload: (content) => offerFile(toDownloadFile(content), 'isPartial' in content),
+            onDownload: (content) => offerFile(toDownloadFile(content), {isPartial: 'isPartial' in content}),
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
 
@@ -313,7 +346,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             sessionRef.current = null;
 
             setLinkAddress(undefined);
-            setPreparedFile(undefined);
+            setBarFile(undefined);
 
             run.finish('clean');
         };
@@ -332,20 +365,21 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             />
 
             <p aria-live="polite" className="sr-only" role="status">
-                {shownFile && (
-                    <span key={shownFile.id}>
-                        {`The app prepared a file: ${shownFile.file.name}${shownFile.isPartial ? `. ${PARTIAL_FILE_TEXT}` : ''}`}
-                    </span>
-                )}
+                {shownFile?.type === 'loading' && <span>{LOADING_FILE_TEXT}</span>}
+
+                {shownFile?.type === 'offered' && <span key={shownFile.id}>{getOfferText(shownFile)}</span>}
             </p>
 
-            {shownFile && (
+            {shownFile?.type === 'loading' && <LoadingBar onCancel={cancelFile} ref={saveBarRef} />}
+
+            {shownFile?.type === 'offered' && (
                 <SaveBar
                     fileName={shownFile.file.name}
                     isPartial={shownFile.isPartial}
+                    isStored={shownFile.isStored}
                     key={shownFile.id}
                     onDismiss={dismissFile}
-                    onSave={savePreparedFile}
+                    onSave={saveOfferedFile}
                     ref={saveBarRef}
                 />
             )}
@@ -442,4 +476,10 @@ function getEndMessage(end: EndType) {
         case 'unresponsive':
             return 'The app was stopped because it stopped responding.';
     }
+}
+
+function getOfferText({file, isPartial, isStored}: OfferedFileI) {
+    const text = `${isStored ? STORED_FILE_TEXT : PREPARED_FILE_TEXT} ${file.name}`;
+
+    return isPartial ? `${text}. ${PARTIAL_FILE_TEXT}` : text;
 }
