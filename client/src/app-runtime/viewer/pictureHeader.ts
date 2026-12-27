@@ -5,7 +5,8 @@ export interface PictureHeaderI {
     width: number;
 }
 
-const MAXIMUM_SHOWN_BYTES = 5 * 1024 * 1024;
+export const MAXIMUM_SHOWN_BYTES = 5 * 1024 * 1024;
+
 const MAXIMUM_SHOWN_PIXELS = 16_000_000;
 
 const HEIC_BRANDS = ['heic', 'heim', 'heis', 'heix', 'hevc', 'hevm', 'hevs', 'hevx', 'mif1', 'msf1'];
@@ -20,8 +21,10 @@ const JPEG_FIRST_BYTES = '\xff\xd8';
 const JPEG_HUFFMAN_TABLE_MARKER = 0xc4;
 const JPEG_METADATA_MARKER = 0xe1;
 const JPEG_MINIMUM_FRAME_LENGTH = 11;
+const JPEG_MINIMUM_SCAN_LENGTH = 8;
 const JPEG_PROGRESSIVE_FRAME_MARKER = 0xc2;
 const JPEG_QUANTIZATION_TABLE_MARKER = 0xdb;
+const JPEG_SCAN_MARKER = 0xda;
 
 const EXIF_ENTRY_LENGTH = 12;
 const EXIF_FIRST_BYTES = 'Exif\0\0';
@@ -51,7 +54,7 @@ export function readPictureHeader(bytes: Uint8Array): PictureHeaderI | 'heic' | 
         return withPixels(readPng(view));
     }
 
-    if (hasText(view, 0, `${JPEG_FIRST_BYTES}\xff`)) {
+    if (hasText(view, 0, JPEG_FIRST_BYTES)) {
         return withPixels(readJpeg(view));
     }
 
@@ -70,7 +73,7 @@ function hasText(view: DataView, offset: number, text: string) {
     return offset + text.length <= view.byteLength && readText(view, offset, text.length) === text;
 }
 
-function isJpegSegmentBeforeFrame(marker: number) {
+function isJpegSegmentBeforeScan(marker: number) {
     return (
         marker === JPEG_HUFFMAN_TABLE_MARKER ||
         marker === JPEG_ARITHMETIC_CONDITIONING_MARKER ||
@@ -99,6 +102,7 @@ function readBrands(view: DataView) {
 }
 
 function readJpeg(view: DataView): PictureHeaderI | undefined {
+    let frameSize: {height: number; width: number} | undefined;
     let offset = JPEG_FIRST_BYTES.length;
     let orientation: number | undefined;
 
@@ -115,15 +119,19 @@ function readJpeg(view: DataView): PictureHeaderI | undefined {
 
         const segmentEnd = offset + 2 + segmentLength;
 
+        if (marker === JPEG_SCAN_MARKER) {
+            return frameSize && segmentLength >= JPEG_MINIMUM_SCAN_LENGTH && segmentEnd <= view.byteLength
+                ? toUprightJpeg(frameSize.width, frameSize.height, orientation)
+                : undefined;
+        }
+
         if (marker >= JPEG_BASELINE_FRAME_MARKER && marker <= JPEG_PROGRESSIVE_FRAME_MARKER) {
-            if (segmentLength < JPEG_MINIMUM_FRAME_LENGTH || segmentEnd > view.byteLength) {
+            if (frameSize || segmentLength < JPEG_MINIMUM_FRAME_LENGTH || segmentEnd > view.byteLength) {
                 return undefined;
             }
 
-            return toUprightJpeg(view.getUint16(offset + 7), view.getUint16(offset + 5), orientation);
-        }
-
-        if (segmentLength < 2 || !isJpegSegmentBeforeFrame(marker)) {
+            frameSize = {height: view.getUint16(offset + 5), width: view.getUint16(offset + 7)};
+        } else if (segmentLength < 2 || !isJpegSegmentBeforeScan(marker)) {
             return undefined;
         }
 

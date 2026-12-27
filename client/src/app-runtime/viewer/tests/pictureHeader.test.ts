@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 
-import {type PictureHeaderI, isShownPicture, readPictureHeader} from '../pictureHeader';
+import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from '../pictureHeader';
 import {
     WEBP_EXTENDED,
     WEBP_LOSSLESS,
@@ -19,13 +19,10 @@ import {
     toBytes,
 } from './pictureTestFiles';
 
-const MAXIMUM_SHOWN_BYTES = 5_242_880;
-
 const findFrame = (bytes: Uint8Array, marker: number, startOffset = 0) =>
     bytes.findIndex((byte, index) => index >= startOffset && byte === 0xff && bytes[index + 1] === marker);
 
-const getJpegHeaderLength = (bytes: Uint8Array, marker: number, startOffset = 0) =>
-    findFrame(bytes, marker, startOffset) + 13;
+const getJpegHeaderLength = (bytes: Uint8Array, startOffset = 0) => findFrame(bytes, 0xda, startOffset) + 10;
 
 const isShown = (bytes: Uint8Array, size = bytes.length) => {
     const header = readPictureHeader(bytes);
@@ -49,9 +46,9 @@ const previewEnd = jpegWithPreview.length - jpeg.length;
 
 const pictures: [string, Uint8Array, number, PictureHeaderI['type']][] = [
     ['PNG', createPng(3, 2), 33, 'image/png'],
-    ['baseline JPEG', jpeg, getJpegHeaderLength(jpeg, 0xc0), 'image/jpeg'],
-    ['progressive JPEG', progressiveJpeg, getJpegHeaderLength(progressiveJpeg, 0xc2), 'image/jpeg'],
-    ['JPEG with EXIF', jpegWithPreview, getJpegHeaderLength(jpegWithPreview, 0xc0, previewEnd + 2), 'image/jpeg'],
+    ['baseline JPEG', jpeg, getJpegHeaderLength(jpeg), 'image/jpeg'],
+    ['progressive JPEG', progressiveJpeg, getJpegHeaderLength(progressiveJpeg), 'image/jpeg'],
+    ['JPEG with EXIF', jpegWithPreview, getJpegHeaderLength(jpegWithPreview, previewEnd + 2), 'image/jpeg'],
     ['VP8 ', createWebpLossy(3, 2), 30, 'image/webp'],
     ['VP8L', createWebpLossless(3, 2), 25, 'image/webp'],
     ['VP8X', createWebpExtended(3, 2), 30, 'image/webp'],
@@ -87,6 +84,9 @@ describe('readPictureHeader', () => {
             jpegWithPreview.slice(0, 200),
             createWebpExtended(3, 2).slice(0, 22),
             createJpegWithFrame(0xc9, 3, 2),
+            createJpegWithFrame(0xfe, 3, 2),
+            jpeg.slice(0, 2),
+            join(jpeg.slice(0, 2), [0, 0, 0, 0]),
             join(jpeg.slice(0, 2), [0xff, 0xe1, 0, 0]),
         ];
 
@@ -199,6 +199,28 @@ describe('readPictureHeader', () => {
         expect(readPictureHeader(bytes)).toMatchObject({height: 2, width: 3});
     });
 
+    it('refuses a JPEG with two frame headers', () => {
+        const hugeJpeg = createJpeg(12_000, 12_000);
+
+        const frameOffset = findFrame(jpeg, 0xc0);
+        const scanOffset = findFrame(jpeg, 0xda);
+
+        const frame = jpeg.slice(frameOffset, frameOffset + 13);
+        const hugeFrame = hugeJpeg.slice(frameOffset, frameOffset + 13);
+
+        const jpegsWithTwoFrames = [
+            join(hugeJpeg.slice(0, frameOffset), frame, hugeJpeg.slice(frameOffset)),
+            join(jpeg.slice(0, scanOffset), hugeFrame, jpeg.slice(scanOffset)),
+            join(jpeg.slice(0, scanOffset), frame, jpeg.slice(scanOffset)),
+        ];
+
+        jpegsWithTwoFrames.forEach((bytes) => expect(readPictureHeader(bytes)).toBe('refused'));
+    });
+
+    it('reads a JPEG that is followed by a second picture', () => {
+        expect(readPictureHeader(join(jpeg, createJpeg(12_000, 12_000)))).toMatchObject({height: 2, width: 3});
+    });
+
     it('gives no header for a picture without pixels', () => {
         const picturesWithoutPixels = [createPng(0, 2), createPng(3, 0), createJpeg(3, 0), createWebpLossy(0, 2)];
 
@@ -268,6 +290,8 @@ describe('isShownPicture', () => {
     });
 
     it('shows a picture with 5,242,880 bytes and none with one more', () => {
+        expect(MAXIMUM_SHOWN_BYTES).toBe(5_242_880);
+
         const bytes = createPng(3, 2);
 
         expect(isShown(resize(bytes, MAXIMUM_SHOWN_BYTES))).toBe(true);
