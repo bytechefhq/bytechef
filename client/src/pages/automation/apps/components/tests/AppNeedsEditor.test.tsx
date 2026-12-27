@@ -586,6 +586,79 @@ describe('AppNeedsEditor', () => {
             ]);
         });
 
+        it.each([true, false])(
+            'adds one missing column on its own, readable and writable only when ticked (standalone: %s)',
+            async (isStandalone) => {
+                usePeopleNeed({columns: [fileColumn], operations: ['READ', 'CREATE'], writableColumns: ['photo']});
+
+                render(<AppNeedsEditor app={isStandalone ? standaloneApp : byteChefApp} />);
+
+                const missingColumns = screen.getByRole('group', {name: 'Columns the app does not have'});
+
+                expect(within(missingColumns).getAllByRole('button')).toHaveLength(2);
+                expect(
+                    within(missingColumns).getByText('Choosing the data table again adds all of them.')
+                ).toBeInTheDocument();
+                expect(screen.queryByRole('checkbox', {name: 'Writable contract'})).not.toBeInTheDocument();
+
+                await userEvent.click(within(missingColumns).getByRole('button', {name: 'Add contract'}));
+
+                expect(screen.getByRole('checkbox', {name: 'Writable contract'})).not.toBeChecked();
+                expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeChecked();
+                expect(within(missingColumns).queryByRole('button', {name: 'Add contract'})).not.toBeInTheDocument();
+                expect(within(missingColumns).getByRole('button', {name: 'Add name'})).toBeInTheDocument();
+
+                expect(await saveAndGetTables()).toEqual([
+                    {
+                        ...peopleNeed,
+                        columns: fileColumns,
+                        operations: ['READ', 'CREATE'],
+                        writableColumns: ['photo'],
+                    },
+                ]);
+            }
+        );
+
+        it('offers nothing to add when the need has every column or its table is gone', () => {
+            usePeopleNeed({columns: [...peopleNeed.columns, ...fileColumns]});
+
+            const {unmount} = render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
+
+            unmount();
+
+            usePeopleNeed({tableName: 'former_people'});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeInTheDocument();
+            expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
+        });
+
+        it('keeps a column that the table no longer has when another one is added', async () => {
+            usePeopleNeed({columns: [{name: 'nickname', type: 'STRING'}], writableColumns: ['nickname']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add photo'}));
+
+            expect(screen.getByRole('checkbox', {name: 'Writable nickname'})).toBeChecked();
+            expect(screen.getByRole('checkbox', {name: 'Writable photo'})).not.toBeChecked();
+        });
+
+        it('says that the app can read all its columns, not only the ones it writes', async () => {
+            usePeopleNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByText('The app can read all of these columns.')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+
+            expect(screen.queryByText('The app can read all of these columns.')).not.toBeInTheDocument();
+        });
+
         it.each([true, false])('never offers one as the owner column (standalone: %s)', async (isStandalone) => {
             usePeopleNeed();
 
@@ -792,6 +865,18 @@ describe('AppNeedsEditor', () => {
                 links: [],
                 writableColumns: [],
             });
+        });
+
+        it('leaves link columns to their own checkboxes when other columns are missing', () => {
+            useOrdersNeed({columns: [], links: []});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            const missingColumns = screen.getByRole('group', {name: 'Columns the app does not have'});
+
+            expect(within(missingColumns).getAllByRole('button')).toHaveLength(1);
+            expect(within(missingColumns).getByRole('button', {name: 'Add title'})).toBeInTheDocument();
+            expect(screen.getByRole('checkbox', {name: 'Use link customer'})).not.toBeChecked();
         });
 
         it('offers no columns of another table once the link moved, and says how to follow it', () => {

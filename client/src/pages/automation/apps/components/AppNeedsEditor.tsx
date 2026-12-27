@@ -15,6 +15,7 @@ import {
     addLink,
     chooseDataTable,
     getLinkableColumns,
+    getMissingColumns,
     removeLink,
     toLinkNeeds,
     toggleLinkedColumn,
@@ -40,6 +41,7 @@ import {TABLE_VISITORS_LABEL, getTableVisitorTexts} from '@/pages/automation/app
 import invalidateAppDraftQueries from '@/pages/automation/apps/utils/invalidateAppDraftQueries';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {
+    AppDataTableOperation,
     AppKind,
     ColumnType,
     DataTablesQuery,
@@ -52,7 +54,7 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {TrashIcon} from 'lucide-react';
+import {PlusIcon, TrashIcon} from 'lucide-react';
 import {ReactNode, useMemo, useState} from 'react';
 
 const ADD_NEED_LABELS: Record<AppNeedGroupType, string> = {
@@ -254,6 +256,8 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
         ),
     ];
 
+    const missingColumns = needDataTable ? getMissingColumns(need, needDataTable) : [];
+
     const unusableLinkColumns = (needDataTable?.columns ?? []).filter(
         ({name, type}) => type === ColumnType.Link && !links.some(({column}) => column === name)
     );
@@ -323,6 +327,33 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, workspaceId}: 
                             />
                         ))}
                     </div>
+
+                    {need.operations.includes(AppDataTableOperation.Read) && (
+                        <p className="text-sm text-content-neutral-secondary">The app can read all of these columns.</p>
+                    )}
+                </fieldset>
+            )}
+
+            {missingColumns.length > 0 && (
+                <fieldset className="space-y-1 border-0 p-0">
+                    <legend className="text-sm font-medium">Columns the app does not have</legend>
+
+                    <div className="flex flex-wrap gap-2">
+                        {missingColumns.map((column) => (
+                            <Button
+                                icon={<PlusIcon />}
+                                key={column.name}
+                                label={`Add ${toVisibleName(column.name)}`}
+                                onClick={() => onChange({...need, columns: [...need.columns, column]})}
+                                size="sm"
+                                variant="outline"
+                            />
+                        ))}
+                    </div>
+
+                    <p className="text-sm text-content-neutral-secondary">
+                        Choosing the data table again adds all of them.
+                    </p>
                 </fieldset>
             )}
 

@@ -90,6 +90,11 @@ export const addLink = (need: AppTableNeedType, link: AppLinkNeedType): AppTable
     links: [...need.links.filter(({column}) => column !== link.column), link],
 });
 
+export const getMissingColumns = (need: AppTableNeedType, dataTable: DataTableType): AppTableNeedType['columns'] =>
+    dataTable.columns
+        .filter(({name, type}) => type !== ColumnType.Link && !need.columns.some((column) => column.name === name))
+        .map(({name, type}) => ({name, type}));
+
 const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNeeds: AppLinkNeedType[]) =>
     links.flatMap((link) => {
         const columnLink = dataTable.columns.find(({name}) => name === link.column)?.link;
