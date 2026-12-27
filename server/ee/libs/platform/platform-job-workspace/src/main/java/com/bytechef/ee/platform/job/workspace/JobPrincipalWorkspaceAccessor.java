@@ -21,4 +21,8 @@ public interface JobPrincipalWorkspaceAccessor {
 
     @Nullable
     Long fetchWorkflowWorkspaceId(String workflowId);
+
+    boolean isEmbeddedJobPrincipal(long jobPrincipalId);
+
+    boolean isEmbeddedWorkflow(String workflowId);
 }

@@ -1,0 +1,17 @@
+extend type Query {
+    workspaceSystemPrompt(workspaceId: ID!): WorkspaceSystemPrompt
+}
+
+extend type Mutation {
+    updateWorkspaceSystemPrompt(input: WorkspaceSystemPromptInput!): WorkspaceSystemPrompt
+}
+
+type WorkspaceSystemPrompt {
+    prompt: String!
+    workspaceId: ID!
+}
+
+input WorkspaceSystemPromptInput {
+    prompt: String
+    workspaceId: ID!
+}
