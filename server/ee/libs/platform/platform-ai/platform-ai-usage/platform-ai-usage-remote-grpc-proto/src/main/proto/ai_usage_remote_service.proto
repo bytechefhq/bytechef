@@ -1,0 +1,16 @@
+syntax = "proto3";
+
+package bytechef.platform.ai.usage.remote.v1;
+
+import "google/protobuf/empty.proto";
+
+option java_multiple_files = true;
+option java_package = "com.bytechef.ee.platform.ai.usage.remote.grpc.proto";
+
+service AiUsageRemoteService {
+  rpc Save(SaveAiUsageRequest) returns (google.protobuf.Empty);
+}
+
+message SaveAiUsageRequest {
+  bytes ai_usage_event = 1;
+}

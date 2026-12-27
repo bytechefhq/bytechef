@@ -1,0 +1,28 @@
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
+
+spring:
+  cloud:
+    aws:
+      s3:
+        enabled: false
+  datasource:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: ${bytechef.datasource.url}
+    username: ${bytechef.datasource.username}
+    password: ${bytechef.datasource.password}
+    hikari:
+      poolName: Hikari
+  liquibase:
+      contexts: execution
+  task:
+    execution:
+      thread-name-prefix: execution-app-task-
+
+bytechef:
+  session:
+    store: redis

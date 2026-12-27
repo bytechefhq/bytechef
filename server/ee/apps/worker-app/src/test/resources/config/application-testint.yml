@@ -1,12 +1,19 @@
 server:
   port: 9999
 
+spring:
+  grpc:
+    server:
+      port: 0
+
 bytechef:
   discovery-service:
     provider: REDIS
   data-storage:
     provider: JDBC
   edition: EE
+  encryption:
+    provider: FILESYSTEM
   file-storage:
     filesystem:
       basedir: ${java.io.tmpdir}/bytechef/file-storage
@@ -19,6 +26,10 @@ bytechef:
       max-concurrent-executions: 16
       max-cpu-time: 5m
       max-heap-memory: 512MB
+  remote:
+    grpc:
+      plaintext: true
+      service-token: test-service-token
   workflow:
     execution:
       agent:

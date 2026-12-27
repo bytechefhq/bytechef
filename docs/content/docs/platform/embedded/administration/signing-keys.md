@@ -71,5 +71,6 @@ The request environment comes from the `X-Environment` header (`DEVELOPMENT`, `S
 ## Related
 
 - [API Keys](/platform/embedded/administration/api-keys)
+- [Trusted logins of embedded MCP servers](/platform/embedded/configure/mcp-servers#trusted-logins)
 - [Quick Start](/platform/embedded/get-started/quick-start)
 - [Syncing Connected Users](/platform/embedded/get-started/initial-setup/syncing-connected-users-programmatically)

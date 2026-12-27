@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.connected.user.security;
 
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
 
 /**
@@ -23,16 +24,17 @@ public final class TestConnectedUserAuthentication extends AbstractAuthenticatio
     private final long connectedUserId;
     private final long environmentId;
     private final String externalUserId;
+    private final @Nullable Long mcpServerId;
 
     public TestConnectedUserAuthentication(
         String externalUserId, long connectedUserId, long environmentId, boolean authenticated) {
 
-        this(externalUserId, connectedUserId, environmentId, authenticated, false, true);
+        this(externalUserId, connectedUserId, environmentId, authenticated, false, true, null);
     }
 
     private TestConnectedUserAuthentication(
         String externalUserId, long connectedUserId, long environmentId, boolean authenticated,
-        boolean apiKeyAuthenticated, boolean connectionDialogAllowed) {
+        boolean apiKeyAuthenticated, boolean connectionDialogAllowed, @Nullable Long mcpServerId) {
 
         super(List.of());
 
@@ -41,16 +43,21 @@ public final class TestConnectedUserAuthentication extends AbstractAuthenticatio
         this.connectedUserId = connectedUserId;
         this.environmentId = environmentId;
         this.externalUserId = externalUserId;
+        this.mcpServerId = mcpServerId;
 
         setAuthenticated(authenticated);
     }
 
     public static TestConnectedUserAuthentication apiKey(String externalUserId) {
-        return new TestConnectedUserAuthentication(externalUserId, 1L, 2L, true, true, true);
+        return new TestConnectedUserAuthentication(externalUserId, 1L, 2L, true, true, true, null);
     }
 
     public static TestConnectedUserAuthentication withoutConnectionDialog(String externalUserId) {
-        return new TestConnectedUserAuthentication(externalUserId, 1L, 2L, true, false, false);
+        return new TestConnectedUserAuthentication(externalUserId, 1L, 2L, true, false, false, null);
+    }
+
+    public static TestConnectedUserAuthentication fromMcpServer(String externalUserId, long mcpServerId) {
+        return new TestConnectedUserAuthentication(externalUserId, 1L, 2L, true, false, true, mcpServerId);
     }
 
     public static TestConnectedUserAuthentication of(String externalUserId) {
@@ -80,6 +87,11 @@ public final class TestConnectedUserAuthentication extends AbstractAuthenticatio
     @Override
     public String externalUserId() {
         return externalUserId;
+    }
+
+    @Override
+    public @Nullable Long mcpServerId() {
+        return mcpServerId;
     }
 
     @Override
