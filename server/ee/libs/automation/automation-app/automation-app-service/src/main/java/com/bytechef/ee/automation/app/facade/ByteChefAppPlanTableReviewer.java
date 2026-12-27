@@ -400,13 +400,14 @@ final class ByteChefAppPlanTableReviewer {
             }
 
             if (!currentFileColumnKeys.contains(columnKey)) {
-                return "Column '%s' holds files, which an app that ByteChef runs cannot show yet. Leave it out"
-                    .formatted(columnSpec.name());
+                return ("Column '%s' holds files, which a plan cannot add. Leave it out; a person can add it in the "
+                    + "app's needs").formatted(columnSpec.name());
             }
 
             if (newWritableColumnKeys.contains(columnKey)) {
-                return ("Column '%s' holds files, and an app run by ByteChef cannot add files yet. Keep it in columns "
-                    + "and take it out of writableColumns").formatted(columnSpec.name());
+                return ("Column '%s' holds files, and a plan cannot make it writable. Keep it in columns and take "
+                    + "it out of writableColumns; a person can change it in the app's needs")
+                        .formatted(columnSpec.name());
             }
         }
 
