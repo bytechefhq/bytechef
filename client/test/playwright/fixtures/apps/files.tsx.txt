@@ -1,85 +1,119 @@
-import {useRef, useState} from 'react';
-import {useTable} from '@bytechef/app';
-
-const COLUMN_WIDTH = 240;
-
-const SPACE_FOR_VALIDATION_BUBBLE = 120;
+import {useState} from 'react';
+import {Button, FileButton, FileInput, Form, Input, Page, Picture, Row, useTable} from '@bytechef/app';
 
 export default function App() {
-    const [attempt, setAttempt] = useState(0);
-    const [canceled, setCanceled] = useState(0);
-    const [events, setEvents] = useState<string[]>([]);
+    const [changedRowId, setChangedRowId] = useState<number | null>(null);
     const [message, setMessage] = useState('No message');
-    const [sentForms, setSentForms] = useState(0);
-    const [upload, setUpload] = useState<any>(null);
-
-    const fieldRef = useRef<any>(null);
 
     const requests = useTable('requests');
 
-    function receive({detail}: any) {
-        setEvents((previousEvents) => [...previousEvents, detail.state]);
-
-        if (detail.state === 'uploaded') {
-            setUpload(detail.upload);
-        } else if (detail.state === 'failed') {
-            setMessage(`${detail.message} (${detail.canRetry ? 'can' : 'cannot'} be sent again)`);
-        } else {
-            setMessage('No message');
-        }
-    }
-
-    async function save() {
-        setSentForms((previousSentForms) => previousSentForms + 1);
-
+    const run = async (write: () => Promise<unknown>, text: string) => {
         try {
-            await requests.insert({item: 'chair', photo: {uploadId: upload.uploadId}});
+            await write();
 
-            setMessage('The request was saved');
+            setMessage(text);
+
+            return true;
         } catch (error: any) {
             setMessage(error.message);
-        }
-    }
 
-    const description = {
-        attempt,
-        canceled,
-        column: 'photo',
-        descriptionIds: 'photo-hint',
-        hasValue: upload !== null,
-        isDisabled: false,
-        isPictures: true,
-        labelId: 'photo-label',
-        labelText: 'Photo',
-        required: true,
-        tableKey: 'requests',
+            return false;
+        }
+    };
+
+    const changedRow = requests.rows.find(({id}: any) => id === changedRowId);
+
+    return (
+        <Page title="Requests">
+            <p role="status">{message}</p>
+            <NewRequest run={run} insert={requests.insert} />
+            {changedRow && (
+                <ChangedRequest
+                    key={changedRow.id}
+                    onDone={() => setChangedRowId(null)}
+                    row={changedRow}
+                    run={run}
+                    update={requests.update}
+                />
+            )}
+            <ul style={{padding: 0}}>
+                {requests.rows.map((row: any) => (
+                    <li key={row.id}>
+                        <Row>
+                            <span>{row.item}</span>
+                            <Picture
+                                alt={`Photo of ${row.item}`}
+                                column="photo"
+                                file={row.photo}
+                                rowId={row.id}
+                                size="small"
+                                tableKey="requests"
+                            />
+                            {row.photo && (
+                                <FileButton column="photo" rowId={row.id} tableKey="requests">
+                                    Save the photo of {row.item}
+                                </FileButton>
+                            )}
+                            <Button onClick={() => setChangedRowId(row.id)}>Change {row.item}</Button>
+                        </Row>
+                    </li>
+                ))}
+            </ul>
+        </Page>
+    );
+}
+
+function ChangedRequest({onDone, row, run, update}: any) {
+    const [photo, setPhoto] = useState(row.photo);
+
+    const save = async () => {
+        if (await run(() => update(row.id, {photo}), 'The change was saved')) {
+            onDone();
+        }
     };
 
     return (
-        <main style={{padding: 16}}>
-            <form
-                onSubmit={(event: any) => {
-                    event.preventDefault();
+        <section>
+            <FileInput
+                column="photo"
+                label="New photo"
+                onChange={setPhoto}
+                pictures
+                tableKey="requests"
+                value={photo}
+            />
+            <Button onClick={save}>Save the change</Button>
+        </section>
+    );
+}
 
-                    save();
-                }}
-            >
-                <fieldset style={{width: COLUMN_WIDTH}}>
-                    <legend id="photo-label">Photo</legend>
-                    <filefield fileField={JSON.stringify(description)} onFile={receive} ref={fieldRef} />
-                    <p id="photo-hint">Up to 10 MB</p>
-                </fieldset>
-                <button style={{marginTop: SPACE_FOR_VALIDATION_BUBBLE}} type="submit">
-                    Save
-                </button>
-            </form>
-            <button onClick={() => setAttempt(attempt + 1)}>Try again</button>
-            <button onClick={() => setCanceled(canceled + 1)}>Cancel</button>
-            <button onKeyDown={() => fieldRef.current.focus()}>Go to the photo</button>
-            <p role="status">{message}</p>
-            <p>Events: {events.join(' ') || 'none'}</p>
-            <p>Sent forms: {sentForms}</p>
-            <p>Uploaded: {upload ? `${upload.name} ${upload.type} ${upload.isPicture}` : 'nothing'}</p>
-        </main>
+function NewRequest({insert, run}: any) {
+    const [item, setItem] = useState('');
+    const [photo, setPhoto] = useState<any>(null);
+
+    const save = async () => {
+        if (await run(() => insert({item, photo}), `The ${item} was saved`)) {
+            setItem('');
+            setPhoto(null);
+        }
+    };
+
+    return (
+        <Form onSubmit={save}>
+            <Input label="Item" onChange={(event: any) => setItem(event.target.value)} value={item} />
+            <FileInput
+                column="photo"
+                label="Photo"
+                onChange={setPhoto}
+                pictures
+                required
+                tableKey="requests"
+                value={photo}
+            />
+            <Button type="submit">Save</Button>
+            <Button onClick={save} variant="secondary">
+                Save without the form
+            </Button>
+        </Form>
     );
 }

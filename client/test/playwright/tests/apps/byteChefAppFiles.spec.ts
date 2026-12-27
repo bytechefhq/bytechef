@@ -1,4 +1,5 @@
 import {type APIRequestContext, type FrameLocator, type Page, type Request, expect} from '@playwright/test';
+import {randomBytes} from 'crypto';
 import {readFileSync, writeFileSync} from 'fs';
 
 import {mergeTests} from '../../fixtures';
@@ -31,6 +32,7 @@ const GUARD_TIME = 500;
 const MAXIMUM_READS = 4;
 const MEGABYTE = 1024 * 1024;
 const MAXIMUM_DRAWING_BYTES = 64 * MEGABYTE;
+const NARROW_SIZE = {height: 640, width: 320};
 const PHONE_SIZE = {height: 700, width: 375};
 const PICTURE_ROWS = 60;
 const READ_TIME = 150;
@@ -73,7 +75,7 @@ async function createFileApp(
                     {name: 'photo', type: 'FILE'},
                 ],
                 key: 'requests',
-                operations: ['READ', 'CREATE'],
+                operations: ['READ', 'CREATE', 'UPDATE'],
                 serverSetValues: [],
                 tableName,
                 writableColumns: ['item', 'photo'],
@@ -185,7 +187,7 @@ async function openFileApp(page: Page, props: FileAppProps, isPictures = true) {
         }
     });
 
-    const source = readByteChefAppSource('files').replace('isPictures: true', `isPictures: ${isPictures}`);
+    const source = readByteChefAppSource('fileField').replace('isPictures: true', `isPictures: ${isPictures}`);
 
     const {instanceId, tableId} = await createFileApp(props, source);
 
@@ -198,14 +200,19 @@ async function openFileApp(page: Page, props: FileAppProps, isPictures = true) {
     return {app, tableId, uploadRequests};
 }
 
-const chooseThroughWindow = async (page: Page, app: FrameLocator, {content, name}: TestFileI) => {
+const chooseThroughWindow = async (
+    page: Page,
+    app: FrameLocator,
+    {content, name}: TestFileI,
+    open = () => clickWhenPointerArrives(getField(app))
+) => {
     const filePath = test.info().outputPath(name);
 
     writeFileSync(filePath, content);
 
     const windowPromise = page.waitForEvent('filechooser');
 
-    await clickWhenPointerArrives(getField(app));
+    await open();
 
     const fileWindow = await windowPromise;
 
@@ -230,6 +237,27 @@ const countMissingPicturesInView = (app: FrameLocator) =>
                 return bottom > 0 && top < window.innerHeight && !picture.querySelector('canvas');
             }).length
     );
+
+const holdUploads = async (page: Page, {content}: TestFileI) => {
+    const browserName = page.context().browser()!.browserType().name();
+
+    let release = () => {};
+
+    const releasePromise = new Promise<void>((resolve) => {
+        release = resolve;
+    });
+
+    await page.route(UPLOADS_ADDRESS, async (route) => {
+        await releasePromise;
+
+        await route.continue(browserName === 'webkit' ? {postData: content} : {});
+    });
+
+    return () => release();
+};
+
+const getOverflow = (app: FrameLocator) =>
+    app.locator('html').evaluate((element) => element.scrollWidth - element.clientWidth);
 
 const measureDrawings = (app: FrameLocator) =>
     app
@@ -286,17 +314,7 @@ test.describe('File fields in apps run by ByteChef', () => {
 
         const photo = await createPhoto(page);
 
-        let release = () => {};
-
-        const releasePromise = new Promise<void>((resolve) => {
-            release = resolve;
-        });
-
-        await page.route(UPLOADS_ADDRESS, async (route) => {
-            await releasePromise;
-
-            await route.continue();
-        });
+        const release = await holdUploads(page, photo);
 
         await test.step('the form waits for the upload', async () => {
             await chooseThroughWindow(page, app, photo);
@@ -705,6 +723,359 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
                 });
 
             expect(overflow).toBe(0);
+        });
+    });
+});
+
+test.describe('The blocks for files in apps run by ByteChef', () => {
+    const openBlocks = async (page: Page, props: FileAppProps) => {
+        const {instanceId, tableId} = await createFileApp(props, readByteChefAppSource('files'));
+
+        const app = page.frameLocator('iframe');
+
+        const open = async () => {
+            await openViewer(page, instanceId, true);
+
+            await expect(app.getByLabel('Item')).toBeVisible();
+        };
+
+        await open();
+
+        const readPhotos = async () =>
+            (await getDataTableRows(props.adminApi, tableId)).map(({values}) => JSON.stringify(values.photo ?? null));
+
+        return {app, open, readPhotos};
+    };
+
+    test('a person saves a photo with the form and a plain button, replaces it and clears it', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(180_000);
+
+        const {app, open, readPhotos} = await openBlocks(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const photo = await createPhoto(page);
+
+        await test.step('the form', async () => {
+            const release = await holdUploads(page, photo);
+
+            await app.getByLabel('Item').fill('chair');
+
+            await chooseThroughWindow(page, app, photo);
+
+            await expect(app.getByText(`Uploading ${photo.name}`)).toBeVisible();
+
+            await clickButton(app, 'Save');
+
+            expect(await readValidationMessage(app)).toBe('Wait until the file for "Photo" is uploaded.');
+
+            release();
+
+            await expect(app.getByRole('button', {name: 'Remove'})).toBeVisible();
+
+            await clickButton(app, 'Save');
+
+            await expect(app.getByText('The chair was saved')).toBeVisible();
+
+            await expect(getBox(app)).toHaveText('Choose a picture');
+
+            await expect(app.getByRole('img', {name: 'Photo of chair'}).and(app.locator('canvas'))).toBeVisible();
+        });
+
+        await test.step('a plain button waits for the upload', async () => {
+            await open();
+
+            const release = await holdUploads(page, photo);
+
+            await app.getByLabel('Item').fill('desk');
+
+            await chooseThroughWindow(page, app, photo);
+
+            await expect(app.getByText(`Uploading ${photo.name}`)).toBeVisible();
+
+            await clickButton(app, 'Save without the form');
+
+            await expect(app.locator('p[role=status]')).toHaveText('Wait until the file for "Photo" is uploaded.');
+
+            expect(await readPhotos()).toHaveLength(1);
+
+            release();
+
+            await expect(app.getByRole('button', {name: 'Remove'})).toBeVisible();
+
+            await clickButton(app, 'Save without the form');
+
+            await expect(app.getByText('The desk was saved')).toBeVisible();
+
+            expect(await readPhotos()).toEqual([
+                expect.stringContaining(photo.name),
+                expect.stringContaining(photo.name),
+            ]);
+        });
+
+        await test.step('another photo replaces the saved one', async () => {
+            await open();
+
+            await clickButton(app, 'Change desk');
+
+            const changedField = app.getByLabel(/^New photo/);
+
+            await chooseThroughWindow(page, app, {...photo, name: 'second.jpg'}, () =>
+                clickWhenPointerArrives(changedField)
+            );
+
+            await expect(app.getByText(/^second\.jpg, /)).toBeVisible();
+
+            await clickButton(app, 'Save the change');
+
+            await expect(app.getByText('The change was saved')).toBeVisible();
+
+            await expect.poll(async () => (await readPhotos()).join()).toContain('second.jpg');
+
+            await expect(app.getByRole('img', {name: 'Photo of desk'}).and(app.locator('canvas'))).toBeVisible();
+        });
+
+        await test.step('Remove clears the cell', async () => {
+            await clickButton(app, 'Change desk');
+
+            await clickButton(app, 'Remove');
+
+            await expect(app.getByLabel(/^New photo/)).toBeFocused();
+
+            await clickButton(app, 'Save the change');
+
+            await expect(app.getByRole('button', {name: 'Save the photo of desk'})).toHaveCount(0);
+
+            expect((await readPhotos()).filter((value) => value !== 'null')).toHaveLength(1);
+        });
+    });
+
+    test('Cancel is within reach right after Save was pressed during the upload', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app, readPhotos} = await openBlocks(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const photo = await createPhoto(page);
+
+        await holdUploads(page, photo);
+
+        await app.getByLabel('Item').fill('chair');
+
+        await chooseThroughWindow(page, app, photo);
+
+        await expect(app.getByText('Wait until the file for "Photo" is uploaded.')).toBeVisible();
+
+        await clickButton(app, 'Save');
+
+        await expect(getField(app)).toBeFocused();
+
+        await clickButton(app, 'Cancel');
+
+        await expect(getBox(app)).toHaveText('Choose a picture');
+
+        await expect(app.getByRole('button', {name: 'Cancel'})).toHaveCount(0);
+
+        expect(await readPhotos()).toEqual([]);
+    });
+
+    test('the keyboard alone saves a photo', async ({
+        adminApi,
+        authenticatedPage: page,
+        browserName,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app} = await openBlocks(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+        const tabKey = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+
+        const photo = await createPhoto(page);
+
+        const release = await holdUploads(page, photo);
+
+        await clickWhenPointerArrives(app.getByLabel('Item'));
+
+        await page.keyboard.type('lamp');
+        await page.keyboard.press(tabKey);
+
+        await expect(getField(app)).toBeFocused();
+
+        await page.waitForTimeout(AFTER_EARLY_TIME);
+
+        await chooseThroughWindow(page, app, photo, () => page.keyboard.press('Space'));
+
+        await expect(app.getByRole('button', {name: 'Cancel'})).toBeVisible();
+
+        await expect(getField(app)).toBeFocused();
+
+        await page.keyboard.press(tabKey);
+
+        await expect(app.getByRole('button', {name: 'Cancel'})).toBeFocused();
+
+        release();
+
+        await expect(getField(app)).toBeFocused();
+
+        await page.keyboard.press(tabKey);
+
+        await expect(app.getByRole('button', {name: 'Remove'})).toBeFocused();
+
+        await page.keyboard.press(tabKey);
+
+        await expect(app.getByRole('button', {exact: true, name: 'Save'})).toBeFocused();
+
+        await page.keyboard.press('Enter');
+
+        await expect(app.getByText('The lamp was saved')).toBeVisible();
+    });
+
+    test('a long name scrolls nothing sideways on a narrow phone with touch', async ({
+        adminApi,
+        authenticatedPage,
+        browser,
+        browserName,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const context = await browser.newContext({
+            baseURL: test.info().project.use.baseURL,
+            hasTouch: true,
+            isMobile: browserName === 'firefox' ? undefined : true,
+            storageState: await authenticatedPage.context().storageState(),
+            viewport: NARROW_SIZE,
+        });
+
+        try {
+            const page = await context.newPage();
+
+            const {app} = await openBlocks(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+            const photo = {...(await createPhoto(page)), name: `${'garden'.repeat(30)}.jpg`};
+
+            const release = await holdUploads(page, photo);
+
+            await app.getByLabel('Item').fill('chair');
+
+            await page.waitForTimeout(AFTER_EARLY_TIME);
+
+            await chooseThroughWindow(page, app, photo, () => getField(app).tap());
+
+            await expect(app.getByText(photo.name)).toBeVisible();
+
+            expect(await getOverflow(app)).toBeLessThanOrEqual(0);
+
+            for (const name of ['Cancel', 'Save']) {
+                const size = await app.getByRole('button', {exact: true, name}).boundingBox();
+
+                expect(size!.x + size!.width).toBeLessThanOrEqual(NARROW_SIZE.width);
+            }
+
+            release();
+
+            await expect(app.getByRole('button', {name: 'Remove'})).toBeVisible();
+
+            expect(await getOverflow(app)).toBeLessThanOrEqual(0);
+
+            await app.getByRole('button', {exact: true, name: 'Save'}).tap();
+
+            await expect(app.getByText('The chair was saved')).toBeVisible();
+
+            await expect(app.getByRole('img', {name: 'Photo of chair'}).and(app.locator('canvas'))).toBeVisible();
+
+            expect(await getOverflow(app)).toBeLessThanOrEqual(0);
+        } finally {
+            await context.close();
+        }
+    });
+
+    test('a stored file above 5 MB is saved with equal bytes, can be canceled and gets a safe name', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(180_000);
+
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('files')
+        );
+
+        const content = Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(6 * MEGABYTE)]);
+
+        await addPictureRow(adminApi, instanceId, 'chair', {content, name: 'manual.pdf\u202egnp.exe'});
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        const button = app.getByRole('button', {name: 'Save the photo of chair'});
+
+        await expect(app.locator('.picture')).toHaveText('Photo of chair');
+
+        await test.step('Cancel ends the load and frees the button', async () => {
+            await page.route(FILES_ADDRESS, () => {}, {times: 1});
+
+            await clickWhenPointerArrives(button);
+
+            await expect(button).toHaveAttribute('aria-busy', 'true');
+
+            await expect(page.getByText('Getting the file\u2026').first()).toBeVisible();
+
+            await page.waitForTimeout(AFTER_EARLY_TIME);
+
+            const failurePromise = page.waitForEvent('requestfailed', (request) => FILES_ADDRESS.test(request.url()));
+
+            await clickWhenPointerArrives(page.getByRole('button', {exact: true, name: 'Cancel'}));
+
+            await failurePromise;
+
+            await expect(button).not.toHaveAttribute('aria-busy');
+
+            await expect(app.getByRole('alert')).toHaveCount(0);
+        });
+
+        await test.step('the next click offers the whole file', async () => {
+            await clickWhenPointerArrives(button);
+
+            const saveButton = page.getByRole('button', {name: /^Save manual/});
+
+            await expect(saveButton).toBeVisible();
+
+            await expect(button).not.toHaveAttribute('aria-busy');
+
+            await page.waitForTimeout(AFTER_EARLY_TIME);
+
+            const downloadPromise = page.waitForEvent('download');
+
+            await clickWhenPointerArrives(saveButton);
+
+            const download = await downloadPromise;
+
+            expect(download.suggestedFilename()).toBe('manual.pdfgnp.exe');
+
+            expect(readFileSync(await download.path()).equals(content)).toBe(true);
         });
     });
 });

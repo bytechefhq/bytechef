@@ -184,15 +184,19 @@ export function listenToEvents(
             (candidate) => candidate?.tag === 'button' && isSubmitButton(candidate)
         );
 
-        if ((button && dom.matches(button.node, ':disabled')) || !dom.reportValidity(form.node)) {
+        if (button && dom.matches(button.node, ':disabled')) {
             return;
         }
 
         const pendingFileField = findPendingFileField(form);
 
         if (pendingFileField) {
+            dom.focus(pendingFileField.fileField!.input, {preventScroll: true});
+
+            pendingFileField.focusedAt = performance.now();
+
             scrollInsideFrame(dom, pendingFileField.node, 'nearest');
-        } else {
+        } else if (dom.reportValidity(form.node)) {
             sendEvent('submit', form);
         }
     }

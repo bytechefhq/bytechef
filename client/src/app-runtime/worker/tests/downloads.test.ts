@@ -57,6 +57,7 @@ describe('downloads', () => {
             ['an object', {name: 'Ana'}, '{"name":"Ana"}'],
             ['a list', ['a', 5], '["a",5]'],
             ['a linked row', {id: 3, label: 'ana', values: {city: 'split'}}, 'ana'],
+            ['a file', {id: 9, isPicture: true, name: 'desk.jpg', size: 5, type: 'image/jpeg'}, 'desk.jpg'],
             ['a big number', 12345678901234567890n, '12345678901234567890'],
             ['NaN', NaN, null],
             ['an infinite number', -Infinity, null],

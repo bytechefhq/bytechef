@@ -189,6 +189,154 @@ describe('hooks', () => {
             expect(calls[1].values).toEqual({customer});
         });
 
+        it('sends of an upload only its id, and the file of a row whole', async () => {
+            const {result} = renderHook(() => hooks.useTable('requests'));
+
+            const file = {id: 9, isPicture: true, name: 'desk.jpg', size: 5, type: 'image/jpeg'};
+            const upload = {isPicture: true, name: 'new.jpg', size: 5, type: 'image/jpeg', uploadId: 'upload-1'};
+
+            act(() => {
+                void result.current.insert({manual: null, photo: upload});
+                void result.current.update(1, {photo: file});
+            });
+
+            expect(getCalls('insert')[0].values).toEqual({manual: null, photo: {uploadId: 'upload-1'}});
+            expect(getCalls('update')[0].values).toEqual({photo: file});
+        });
+
+        describe('while files are on their way', () => {
+            const BUSY_MESSAGE = 'Wait until the file for "Photo" is uploaded.';
+            const FAILED_MESSAGE =
+                'The file for "Photo" was not uploaded. Try again, or click Cancel to save without it.';
+
+            let files: typeof import('../files');
+
+            beforeEach(async () => {
+                files = await import('../files');
+            });
+
+            const addField = (state: 'busy' | 'failed' | 'free', column = 'photo', label = 'Photo') => {
+                const field = files.registerFileField('requests', column, label);
+
+                field.setState(state);
+
+                return field;
+            };
+
+            const useTables = (key = 'requests') => {
+                const {result} = renderHook(() => hooks.useTable(key));
+
+                const {insert, remove, update} = result.current;
+
+                return {insert, remove, update};
+            };
+
+            const expectSent = async (write: () => Promise<unknown>, isSent: boolean | string) => {
+                const previousCount = calls.length;
+
+                if (typeof isSent === 'string') {
+                    await expect(write()).rejects.toThrow(new Error(isSent));
+                } else {
+                    void write();
+                }
+
+                await act(async () => undefined);
+
+                expect(calls.length - previousCount).toBe(isSent === true ? 1 : 0);
+            };
+
+            it.each([
+                ['busy', 'an insert', {photo: null}, 'insert', BUSY_MESSAGE],
+                ['busy', 'an insert without the column', {item: 'a'}, 'insert', BUSY_MESSAGE],
+                ['busy', 'an update', {photo: null}, 'update', BUSY_MESSAGE],
+                ['busy', 'an update without the column', {item: 'a'}, 'update', BUSY_MESSAGE],
+                ['failed', 'an insert', {photo: null}, 'insert', FAILED_MESSAGE],
+                ['failed', 'an insert without the column', {item: 'a'}, 'insert', FAILED_MESSAGE],
+                ['failed', 'an update', {photo: null}, 'update', FAILED_MESSAGE],
+                ['failed', 'an update whose value is missing', {photo: undefined}, 'update', FAILED_MESSAGE],
+                ['failed', 'an update without the column', {item: 'a'}, 'update', true],
+                ['free', 'an insert', {photo: null}, 'insert', true],
+                ['free', 'an update', {photo: null}, 'update', true],
+            ] as const)('with a field that is %s: %s', async (state, _, values, method, result) => {
+                addField(state);
+
+                const {insert, update} = useTables();
+
+                await expectSent(() => (method === 'insert' ? insert(values) : update(2, values)), result);
+            });
+
+            it.each(['busy', 'failed'] as const)(
+                'never holds a delete and other tables with a field that is %s',
+                async (state) => {
+                    addField(state);
+
+                    const {remove} = useTables();
+                    const {insert, update} = useTables('tools');
+
+                    await expectSent(() => remove(1), true);
+                    await expectSent(() => insert({photo: null}), true);
+                    await expectSent(() => update(1, {photo: null}), true);
+                }
+            );
+
+            it('never holds a workflow', () => {
+                addField('busy');
+
+                const {result} = renderHook(() => hooks.useWorkflow('send'));
+
+                act(() => void result.current.run({photo: null}));
+
+                expect(getCalls('runWorkflow')).toHaveLength(1);
+            });
+
+            it('names the busy field before a failed one, and the failed one whose column is saved', async () => {
+                addField('failed');
+
+                const manual = addField('failed', 'manual', 'Manual');
+
+                const {insert, update} = useTables();
+
+                await expectSent(() => update(1, {manual: null}), FAILED_MESSAGE.replace('Photo', 'Manual'));
+                await expectSent(() => update(1, {photo: null}), FAILED_MESSAGE);
+
+                manual.setState('busy');
+
+                await expectSent(() => insert({photo: null}), BUSY_MESSAGE.replace('Photo', 'Manual'));
+                await expectSent(() => update(1, {photo: null}), BUSY_MESSAGE.replace('Photo', 'Manual'));
+            });
+
+            it('waits for each of two fields, also of the same column', async () => {
+                const fields = [addField('busy'), addField('busy')];
+
+                const {insert} = useTables();
+
+                fields[0].setState('free');
+
+                await expectSent(() => insert({item: 'a'}), BUSY_MESSAGE);
+
+                fields[1].remove();
+
+                await expectSent(() => insert({item: 'a'}), true);
+            });
+
+            it('does not count a field that was removed, whatever it says later', async () => {
+                const field = addField('busy');
+
+                field.remove();
+                field.setState('busy');
+
+                const {insert} = useTables();
+
+                await expectSent(() => insert({item: 'a'}), true);
+            });
+
+            it('asks for the name of the table first', async () => {
+                files.registerFileField('', 'photo', 'Photo').setState('busy');
+
+                await expect(useTables('').insert({})).rejects.toThrow('useTable needs the name of a table first');
+            });
+        });
+
         it('filters by the id of a linked row', () => {
             const customer = {id: 3, label: 'ana', values: {city: 'split'}};
 

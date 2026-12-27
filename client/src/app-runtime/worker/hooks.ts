@@ -4,6 +4,7 @@ import {MAXIMUM_DOWNLOAD_ROWS} from '../shared/download';
 import {callServer} from './calls';
 import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
+import {checkFileFields} from './files';
 import {toLabel, toSentValues} from './links';
 import {
     type SummaryGroupType,
@@ -329,6 +330,7 @@ function wait(delay: number, signal?: AbortSignal) {
 
 async function writeRow(key: string, request: Omit<CallRequestI, 'key'>) {
     checkTableName('useTable', key);
+    checkFileFields(key, request.method, request.values);
 
     return await refreshAfterWrite(key, callServer({...request, key}));
 }

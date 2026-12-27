@@ -27,6 +27,7 @@ export type ByteChefAppFileType =
     | 'equipmentRequests'
     | 'evil7'
     | 'exfil'
+    | 'fileField'
     | 'files'
     | 'floodcall'
     | 'floodui'

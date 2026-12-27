@@ -736,6 +736,38 @@ describe('events', () => {
             expect(getTypes().filter(([type]) => type === 'submit')).toEqual([['submit', 1]]);
         });
 
+        const fireAt = (event: Event, element: Element, time: number) => {
+            Object.defineProperty(event, 'timeStamp', {value: time});
+
+            return fireEvent(element, event);
+        };
+
+        it('shows no message of the browser over the buttons below a pending field, and goes to the field', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+
+            const reportValidity = vi.spyOn(HTMLFormElement.prototype, 'reportValidity');
+
+            const {button, choose, draw, getTypes, input} = drawFileField();
+
+            choose(FILE);
+
+            button.focus();
+
+            fireEvent.click(button);
+
+            expect(reportValidity).not.toHaveBeenCalled();
+            expect(input).toHaveFocus();
+            expect(fireAt(createEvent.keyDown(input, {key: 'Enter'}), input, performance.now() + 499)).toBe(false);
+            expect(fireAt(createEvent.keyDown(input, {key: 'Enter'}), input, performance.now() + 500)).toBe(true);
+
+            draw([['attributes', 3, {fileField: describeFileField({canceled: 1})}]]);
+
+            fireEvent.click(button);
+
+            expect(reportValidity).toHaveBeenCalledTimes(1);
+            expect(getTypes().filter(([type]) => type === 'submit')).toHaveLength(1);
+        });
+
         it.each(['its description', 'a block around it'])(
             'keeps the form and shows the field while a file is pending and %s is disabled',
             (place) => {
@@ -781,12 +813,6 @@ describe('events', () => {
                 expect(countForms()).toBe(1);
             }
         );
-
-        const fireAt = (event: Event, element: Element, time: number) => {
-            Object.defineProperty(event, 'timeStamp', {value: time});
-
-            return fireEvent(element, event);
-        };
 
         it.each([
             ['a click', (input: Element) => createEvent.click(input)],
