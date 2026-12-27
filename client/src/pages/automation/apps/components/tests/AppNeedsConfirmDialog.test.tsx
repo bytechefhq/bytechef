@@ -416,7 +416,7 @@ describe('AppNeedsConfirmDialog', () => {
 
         const openSentence = 'Whoever the app lets in can open these files.';
 
-        const ownSentence = 'In the app, only the person whose row it is can open the file.';
+        const ownSentence = 'Through this use of the table, only the person whose row it is can open the file.';
 
         const rowSentence = 'Everyone who can see a row can also open its file.';
 

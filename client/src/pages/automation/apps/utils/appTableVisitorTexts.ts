@@ -9,7 +9,14 @@ import {
 } from '@/shared/middleware/graphql';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 
-import {AppLinkTextI, OPEN_TABLE_SEARCHERS, TABLE_SEARCHERS, isColumnWritable, joinNames} from './appLinkTexts';
+import {
+    AppLinkTextI,
+    OPEN_TABLE_SEARCHERS,
+    TABLE_SEARCHERS,
+    isColumnWritable,
+    joinNames,
+    toDistinctTexts,
+} from './appLinkTexts';
 
 type TableNeedType = Pick<
     AppNeedsFieldsFragment['tables'][number],
@@ -33,7 +40,8 @@ export const TABLE_OPEN_FILES_SENTENCE = 'Whoever the app lets in can open these
 
 export const TABLE_OPEN_ROWS_SENTENCE = 'Whoever the app lets in can {verbs} these rows.';
 
-export const TABLE_OWN_FILES_SENTENCE = 'In the app, only the person whose row it is can open the file.';
+export const TABLE_OWN_FILES_SENTENCE =
+    'Through this use of the table, only the person whose row it is can open the file.';
 
 export const TABLE_OWN_ROWS_OPENED_SENTENCE =
     'Version V{version} no longer keeps these rows apart by person. {people} can{time} {verbs} all rows, also those people saved as their own.';
@@ -134,6 +142,19 @@ export const getTableVisitorTexts = (options: DescribeTableVisitorsOptionsI): Ap
     ...getOpenFileTexts(options.tableNeed, options.isStandalone),
     ...getAddedFileTexts(options.tableNeed),
 ];
+
+export const getUsedTableVisitorTexts = (
+    tableNeeds: TableNeedType[],
+    visitorContext: TableVisitorContextI
+): AppLinkTextI[] => {
+    const opensFiles = tableNeeds.some((tableNeed) =>
+        getOpenFileTexts(tableNeed, visitorContext.isStandalone).some(({warning}) => warning)
+    );
+
+    return toDistinctTexts(
+        tableNeeds.flatMap((tableNeed) => getTableVisitorTexts({...visitorContext, tableNeed}))
+    ).filter(({text}) => !opensFiles || text !== TABLE_OWN_FILES_SENTENCE);
+};
 
 type NeededTableType = AppVersionsQuery['appVersions'][number]['neededTables'][number];
 

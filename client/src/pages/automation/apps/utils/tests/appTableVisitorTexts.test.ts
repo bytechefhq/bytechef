@@ -102,7 +102,7 @@ describe('getTableVisitorTexts', () => {
 
     const OPEN_FILES_SENTENCE = 'Whoever the app lets in can open these files.';
 
-    const OWN_FILES_SENTENCE = 'In the app, only the person whose row it is can open the file.';
+    const OWN_FILES_SENTENCE = 'Through this use of the table, only the person whose row it is can open the file.';
 
     const ROW_FILES_SENTENCE = 'Everyone who can see a row can also open its file.';
 

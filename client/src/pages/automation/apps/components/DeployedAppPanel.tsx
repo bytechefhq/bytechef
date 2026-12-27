@@ -27,7 +27,7 @@ import {
 import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
 import {
     TABLE_VISITORS_LABEL,
-    getTableVisitorTexts,
+    getUsedTableVisitorTexts,
     toTableVisitorContext,
 } from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {
@@ -218,11 +218,7 @@ const DeployedAppPanel = ({
             details,
             linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, tableNeeds) : [],
             title,
-            visitorTexts: toDistinctTexts(
-                tableNeeds.flatMap((tableNeed) =>
-                    getTableVisitorTexts({...toTableVisitorContext(appInstance), tableNeed})
-                )
-            ),
+            visitorTexts: getUsedTableVisitorTexts(tableNeeds, toTableVisitorContext(appInstance)),
         };
     };
 
