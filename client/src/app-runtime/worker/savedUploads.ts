@@ -11,6 +11,9 @@ interface SavedUploadI {
 
 const MAXIMUM_SAVED_UPLOADS = 1000;
 
+const MAXIMUM_WAIT_TIME = 60_000;
+
+const openRowWrites = new Map<string, Promise<unknown>>();
 const savedUploads = new Map<string, SavedUploadI>();
 
 export function forgetSavedUploads(tableKey: string, rowId: RowIdType) {
@@ -79,6 +82,51 @@ export function replaceSavedUploads(request: CallRequestI): CallRequestI {
     return {...request, values: Object.fromEntries(sentEntries)};
 }
 
+export async function sendAfterUploads(
+    {key, method, rowId, values}: CallRequestI,
+    send: () => Promise<unknown>
+): Promise<unknown> {
+    if (method !== 'update' || !key || !isRowId(rowId)) {
+        return await send();
+    }
+
+    const rowName = toRowName(key, rowId);
+
+    const earlierWrite = openRowWrites.get(rowName);
+
+    const hasUpload = isObject(values) && Object.values(values).some(isUpload);
+
+    if (!earlierWrite && !hasUpload) {
+        return await send();
+    }
+
+    const letNextWritesGo = () => {
+        if (openRowWrites.get(rowName) === writeEnd) {
+            openRowWrites.delete(rowName);
+        }
+    };
+
+    const sendInTurn = () => {
+        if (!hasUpload) {
+            letNextWritesGo();
+        }
+
+        return send();
+    };
+
+    const write = earlierWrite ? waitForEnd(earlierWrite).then(sendInTurn) : send();
+
+    const writeEnd = write.catch(() => undefined);
+
+    openRowWrites.set(rowName, writeEnd);
+
+    try {
+        return await write;
+    } finally {
+        letNextWritesGo();
+    }
+}
+
 function toCellName(rowName: string, column: string) {
     return JSON.stringify([rowName, column]);
 }
@@ -89,4 +137,16 @@ function toRowName(tableKey: string, rowId: RowIdType) {
 
 function toStoredFile(value: unknown) {
     return isFileValue(value) && !isUpload(value) ? value : undefined;
+}
+
+function waitForEnd(write: Promise<unknown>) {
+    return new Promise<void>((resolve) => {
+        const timeoutId = setTimeout(resolve, MAXIMUM_WAIT_TIME);
+
+        void write.then(() => {
+            clearTimeout(timeoutId);
+
+            resolve();
+        });
+    });
 }
