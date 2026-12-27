@@ -76,19 +76,25 @@ function parseTokenData(jwtToken: string): ParseResultType {
 }
 
 interface ConnectAppPropsI {
+    integrationInstanceId?: number;
+    newConnection: boolean;
     onClose: () => void;
+    onConnected: (integrationInstanceId: number) => void;
     tokenData: TokenDataI;
 }
 
-function ConnectApp({onClose, tokenData}: ConnectAppPropsI) {
+function ConnectApp({integrationInstanceId, newConnection, onClose, onConnected, tokenData}: ConnectAppPropsI) {
     const openDialogRef = useRef<(() => void) | null>(null);
 
     const dialog = useConnectDialog({
         baseUrl: window.location.origin,
         environment: tokenData.environment,
         integrationId: String(tokenData.integrationId),
+        integrationInstanceId: integrationInstanceId === undefined ? undefined : String(integrationInstanceId),
         jwtToken: tokenData.jwtToken,
+        newConnection,
         onClose,
+        onConnected,
     });
 
     openDialogRef.current = dialog.openDialog;
@@ -102,7 +108,9 @@ function ConnectApp({onClose, tokenData}: ConnectAppPropsI) {
 
 type ConnectPageStateType = 'closed' | 'error' | 'expired' | 'loading' | 'ready';
 
-function ConnectPage() {
+export function ConnectPage() {
+    const [connectedInstanceId, setConnectedInstanceId] = useState<number | undefined>(undefined);
+    const [newConnection, setNewConnection] = useState(false);
     const [pageState, setPageState] = useState<ConnectPageStateType>('loading');
     const [tokenData, setTokenData] = useState<TokenDataI | null>(null);
 
@@ -124,6 +132,7 @@ function ConnectPage() {
             return;
         }
 
+        setNewConnection(urlParams.get('newConnection') === 'true');
         setTokenData(parseResult.tokenData);
         setPageState('ready');
     }, []);
@@ -182,7 +191,13 @@ function ConnectPage() {
             )}
 
             {pageState === 'ready' && tokenData && (
-                <ConnectApp onClose={() => setPageState('closed')} tokenData={tokenData} />
+                <ConnectApp
+                    integrationInstanceId={connectedInstanceId}
+                    newConnection={newConnection && connectedInstanceId === undefined}
+                    onClose={() => setPageState('closed')}
+                    onConnected={setConnectedInstanceId}
+                    tokenData={tokenData}
+                />
             )}
         </>
     );

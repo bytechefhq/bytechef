@@ -58,4 +58,8 @@ dependencies {
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-rest:platform-configuration-rest-api"))
 
     implementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-api"))
+
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation(project(":server:libs:core:rest:rest-impl"))
+    testImplementation(project(":server:libs:test:test-int-support"))
 }

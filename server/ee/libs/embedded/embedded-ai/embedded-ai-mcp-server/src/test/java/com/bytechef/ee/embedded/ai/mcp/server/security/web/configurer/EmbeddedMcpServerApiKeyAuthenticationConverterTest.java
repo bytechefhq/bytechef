@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.authentication.EmbeddedMcpServerApiKeyAuthenticationToken;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.TrustedLoginAuthenticator;
 import com.bytechef.ee.embedded.security.service.SigningKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.tenant.TenantContext;
@@ -46,7 +47,8 @@ class EmbeddedMcpServerApiKeyAuthenticationConverterTest {
 
     private final SigningKeyService signingKeyService = mock(SigningKeyService.class);
     private final EmbeddedMcpServerApiKeyAuthenticationConverter embeddedMcpServerApiKeyAuthenticationConverter =
-        new EmbeddedMcpServerApiKeyAuthenticationConverter(() -> List.of(Environment.values()), signingKeyService);
+        new EmbeddedMcpServerApiKeyAuthenticationConverter(
+            () -> List.of(Environment.values()), signingKeyService, mock(TrustedLoginAuthenticator.class));
 
     @Test
     void testConvertWithoutAuthorizationHeaderYieldsTokenWithoutExternalUser() {

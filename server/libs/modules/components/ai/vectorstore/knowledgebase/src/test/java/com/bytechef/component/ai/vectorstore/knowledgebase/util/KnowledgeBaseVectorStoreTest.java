@@ -39,6 +39,7 @@ import com.bytechef.platform.knowledgebase.domain.KnowledgeBase;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBaseDocument;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBaseDocumentChunk;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoaderImpl;
 import com.bytechef.platform.knowledgebase.file.storage.KnowledgeBaseFileStorage;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentChunkService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
@@ -100,9 +101,10 @@ class KnowledgeBaseVectorStoreTest {
         when(knowledgeBaseFileStorage.storeChunkContent(anyLong(), anyString())).thenReturn(mock(FileEntry.class));
 
         vectorStore = KnowledgeBaseVectorStore.createVectorStore(
-            knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
-            knowledgeBaseFileStorage,
-            knowledgeBaseService, springVectorStore);
+            new KnowledgeBaseDocumentLoaderImpl(
+                knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
+                knowledgeBaseFileStorage, knowledgeBaseService, springVectorStore),
+            springVectorStore);
     }
 
     @Test

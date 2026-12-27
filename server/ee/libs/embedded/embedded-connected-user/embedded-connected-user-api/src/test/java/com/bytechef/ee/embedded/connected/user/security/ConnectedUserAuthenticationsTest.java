@@ -172,6 +172,19 @@ class ConnectedUserAuthenticationsTest {
     }
 
     @Test
+    void testFetchCurrentMcpServerIdFollowsTheConnectLink() {
+        SecurityContextHolder.getContext()
+            .setAuthentication(TestConnectedUserAuthentication.fromMcpServer("external-user", 7L));
+
+        assertThat(ConnectedUserAuthentications.fetchCurrentMcpServerId()).contains(7L);
+
+        SecurityContextHolder.getContext()
+            .setAuthentication(TestConnectedUserAuthentication.of("external-user"));
+
+        assertThat(ConnectedUserAuthentications.fetchCurrentMcpServerId()).isEmpty();
+    }
+
+    @Test
     void testIsConnectionDialogAllowedIsTrueForAPlatformUser() {
         SecurityContextHolder.getContext()
             .setAuthentication(new UsernamePasswordAuthenticationToken("admin", "", List.of()));

@@ -111,6 +111,33 @@ describe('IntegrationDialog', () => {
         });
     });
 
+    describe('several accounts', () => {
+        it('should keep the setting of the integration when it is saved', async () => {
+            const user = userEvent.setup();
+
+            render(
+                <IntegrationDialog integration={{...existingIntegration, multipleInstances: true}} onClose={onClose} />
+            );
+
+            expect(screen.getByRole('switch', {name: 'Users can connect more than one account'})).toBeChecked();
+
+            await user.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(hoisted.updateMutate).toHaveBeenCalledWith(expect.objectContaining({multipleInstances: true}));
+        });
+
+        it('should save the setting when it is switched on', async () => {
+            const user = userEvent.setup();
+
+            render(<IntegrationDialog integration={existingIntegration} onClose={onClose} />);
+
+            await user.click(screen.getByRole('switch', {name: 'Users can connect more than one account'}));
+            await user.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(hoisted.updateMutate).toHaveBeenCalledWith(expect.objectContaining({multipleInstances: true}));
+        });
+    });
+
     describe('dialog chrome', () => {
         it('should render the close, cancel and save controls', () => {
             render(<IntegrationDialog integration={newIntegration} onClose={onClose} />);

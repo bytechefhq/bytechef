@@ -35,12 +35,15 @@ import com.bytechef.platform.security.web.config.McpJwtSecurityConfigurerContrib
 import com.bytechef.platform.security.web.config.McpOAuth2ResourceServerSecurityConfigurerContributor;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
+import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
 import com.bytechef.platform.security.web.mcp.SelfIssuedTokenRevocationChecker;
 import com.bytechef.platform.security.web.mcp.TestMcpEndpoint;
 import com.bytechef.platform.security.web.mcp.oauth2.McpJwtDecoderFactory;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.oauth2.CustomOAuth2User;
+import com.bytechef.security.web.oauth2.CustomOidcUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -60,8 +63,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.regex.Matcher;
@@ -70,6 +75,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -83,15 +90,28 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
 import org.springframework.security.oauth2.server.authorization.settings.ClientSettings;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
+import org.springframework.security.saml2.provider.service.authentication.DefaultSaml2AuthenticatedPrincipal;
+import org.springframework.security.saml2.provider.service.authentication.Saml2Authentication;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -121,10 +141,12 @@ class McpOAuth2EndToEndIntTest {
     private static final int MIN_PORT = 10000;
     private static final int PORT = findAvailablePortBelowEphemeralRange();
     private static final String BASE_URL = "http://localhost:" + PORT;
+    private static final String PUBLIC_URL = "https://bytechef.example.invalid";
     private static final String REDIRECT_URI = "http://127.0.0.1/callback";
     private static final String REGISTERED_CLIENT_ID = "mcp-registered-client";
     private static final String SCOPE = "mcp:management";
     private static final String SESSION_TENANT_PATH = "/test/session-tenant";
+    private static final String SOCIAL_LOGIN_PATH = "/test/social-login";
     private static final String OTHER_USER_LOGIN = "other-user";
     private static final String USER_LOGIN = "user";
 
@@ -146,8 +168,8 @@ class McpOAuth2EndToEndIntTest {
     @DynamicPropertySource
     static void dynamicProperties(DynamicPropertyRegistry dynamicPropertyRegistry) {
         dynamicPropertyRegistry.add("server.port", () -> PORT);
-        dynamicPropertyRegistry.add("bytechef.public-url", () -> BASE_URL);
-        dynamicPropertyRegistry.add("bytechef.oauth2.resource-server.issuers[0].uri", () -> BASE_URL);
+        dynamicPropertyRegistry.add("bytechef.public-url", () -> PUBLIC_URL);
+        dynamicPropertyRegistry.add("bytechef.oauth2.resource-server.issuers[0].uri", () -> PUBLIC_URL);
         dynamicPropertyRegistry.add("bytechef.oauth2.resource-server.issuers[0].self", () -> true);
         dynamicPropertyRegistry.add(
             "bytechef.oauth2.resource-server.issuers[0].tenant-claim", () -> "tenant_id");
@@ -221,9 +243,38 @@ class McpOAuth2EndToEndIntTest {
         }
     }
 
-    private String requestAccessToken(HttpClient httpClient, String login) throws Exception {
-        String sessionCookie = login(httpClient, login);
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "saml-1", "sso-1"
+    })
+    void testIdentityProviderSignInGetsAnAccessTokenForTheMcpEndpoint(String registrationId) throws Exception {
+        try (HttpClient httpClient = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build()) {
 
+            HttpRequest loginRequest = HttpRequest.newBuilder()
+                .uri(URI.create(BASE_URL + SOCIAL_LOGIN_PATH + "?registrationId=" + registrationId))
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+
+            HttpResponse<String> loginResponse = httpClient.send(loginRequest, HttpResponse.BodyHandlers.ofString());
+
+            assertThat(loginResponse.statusCode()).isEqualTo(204);
+
+            String accessToken = requestAccessTokenForSession(httpClient, getSessionCookie(loginResponse));
+
+            HttpResponse<String> mcpResponse = sendMcpRequest(httpClient, accessToken);
+
+            assertThat(mcpResponse.statusCode()).isEqualTo(200);
+            assertThat(mcpResponse.body()).isEqualTo(ACME_TENANT_ID);
+        }
+    }
+
+    private String requestAccessToken(HttpClient httpClient, String login) throws Exception {
+        return requestAccessTokenForSession(httpClient, login(httpClient, login));
+    }
+
+    private String requestAccessTokenForSession(HttpClient httpClient, String sessionCookie) throws Exception {
         HttpRequest sessionTenantRequest = HttpRequest.newBuilder()
             .uri(URI.create(BASE_URL + SESSION_TENANT_PATH + "?tenantId=" + ACME_TENANT_ID))
             .header("Cookie", sessionCookie)
@@ -235,7 +286,7 @@ class McpOAuth2EndToEndIntTest {
 
         assertThat(sessionTenantResponse.statusCode()).isEqualTo(204);
 
-        String resource = URLEncoder.encode(BASE_URL + CANONICAL_MCP_PATH, StandardCharsets.UTF_8);
+        String resource = URLEncoder.encode(PUBLIC_URL + CANONICAL_MCP_PATH, StandardCharsets.UTF_8);
 
         String authorizeQuery = "response_type=code" +
             "&client_id=" + CLIENT_ID +
@@ -301,6 +352,10 @@ class McpOAuth2EndToEndIntTest {
 
         assertThat(loginResponse.statusCode()).isEqualTo(302);
 
+        return getSessionCookie(loginResponse);
+    }
+
+    private static String getSessionCookie(HttpResponse<String> loginResponse) {
         List<String> setCookies = loginResponse.headers()
             .allValues("Set-Cookie");
 
@@ -424,10 +479,12 @@ class McpOAuth2EndToEndIntTest {
         McpOAuth2ResourceServerSecurityConfigurerContributor mcpOAuth2ResourceServerSecurityConfigurerContributor(
             ObjectProvider<McpEndpoint> mcpEndpointProvider,
             ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
+            ObjectProvider<SelfIssuedJwtDecoder> selfIssuedJwtDecoderProvider,
             ApplicationProperties applicationProperties) {
 
             return new McpOAuth2ResourceServerSecurityConfigurerContributor(
-                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, applicationProperties);
+                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, selfIssuedJwtDecoderProvider,
+                applicationProperties);
         }
 
         @Bean
@@ -467,6 +524,7 @@ class McpOAuth2EndToEndIntTest {
                 .formLogin(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
                 .addFilterBefore(new SessionTenantTestFilter(), AuthorizationFilter.class)
+                .addFilterBefore(new SocialLoginTestFilter(), AuthorizationFilter.class)
                 .build();
         }
 
@@ -511,6 +569,64 @@ class McpOAuth2EndToEndIntTest {
                 session.setAttribute(TenantConstants.CURRENT_TENANT_ID, request.getParameter("tenantId"));
 
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            }
+        }
+
+        private static final class SocialLoginTestFilter extends OncePerRequestFilter {
+
+            private final SecurityContextRepository securityContextRepository =
+                new HttpSessionSecurityContextRepository();
+
+            @Override
+            protected void doFilterInternal(
+                HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+                throws ServletException, IOException {
+
+                if (!SOCIAL_LOGIN_PATH.equals(request.getRequestURI())) {
+                    filterChain.doFilter(request, response);
+
+                    return;
+                }
+
+                String registrationId = request.getParameter("registrationId");
+
+                List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_USER"));
+
+                securityContextRepository.saveContext(
+                    new SecurityContextImpl(createAuthentication(registrationId, authorities)), request, response);
+
+                response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+            }
+
+            private static Authentication createAuthentication(
+                String registrationId, List<GrantedAuthority> authorities) throws IOException {
+
+                if (registrationId.startsWith("saml-")) {
+                    return new Saml2Authentication(
+                        new DefaultSaml2AuthenticatedPrincipal(USER_LOGIN, Map.of("groups", List.of("staff"))),
+                        "<response/>", authorities);
+                }
+
+                OAuth2User oAuth2User = registrationId.startsWith("sso-")
+                    ? createOidcUser(authorities)
+                    : new CustomOAuth2User(USER_LOGIN, authorities, Map.of("id", 1, "login", "octocat"));
+
+                return new OAuth2AuthenticationToken(oAuth2User, authorities, registrationId);
+            }
+
+            private static OidcUser createOidcUser(List<GrantedAuthority> authorities) throws IOException {
+                URI issuerUri = URI.create("https://idp.example.com");
+                Instant issuedAt = Instant.now();
+
+                OidcIdToken oidcIdToken = OidcIdToken.withTokenValue("id-token")
+                    .claim("iss", issuerUri.toURL())
+                    .claim("realm_access", Map.of("roles", List.of("staff")))
+                    .subject("external-subject")
+                    .issuedAt(issuedAt)
+                    .expiresAt(issuedAt.plusSeconds(60))
+                    .build();
+
+                return new CustomOidcUser(USER_LOGIN, authorities, new DefaultOidcUser(authorities, oidcIdToken));
             }
         }
     }

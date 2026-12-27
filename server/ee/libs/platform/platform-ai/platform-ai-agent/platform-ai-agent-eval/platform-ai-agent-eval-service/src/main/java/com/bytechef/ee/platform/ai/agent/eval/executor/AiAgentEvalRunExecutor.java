@@ -264,12 +264,18 @@ public class AiAgentEvalRunExecutor {
 
             ClusterElement modelClusterElement = clusterElementMap.getClusterElement(MODEL);
 
-            List<WorkflowTestConfigurationConnection> testConfigurationConnections =
-                workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
-                    aiAgentEvalRun.getWorkflowId(), modelClusterElement.getWorkflowNodeName(),
-                    aiAgentEvalRun.getEnvironmentId());
+            Long connectionId = workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
+                aiAgentEvalRun.getWorkflowId(), aiAgentEvalRun.getWorkflowNodeName(),
+                aiAgentEvalRun.getEnvironmentId())
+                .stream()
+                .filter(
+                    connection -> Objects.equals(
+                        connection.getWorkflowConnectionKey(), modelClusterElement.getWorkflowNodeName()))
+                .map(WorkflowTestConfigurationConnection::getConnectionId)
+                .findFirst()
+                .orElse(null);
 
-            if (testConfigurationConnections.isEmpty()) {
+            if (connectionId == null) {
                 log.warn(
                     "No test connection configured for MODEL cluster element '{}' in workflow '{}'. " +
                         "LLM judges will not be functional.",
@@ -277,9 +283,6 @@ public class AiAgentEvalRunExecutor {
 
                 return null;
             }
-
-            Long connectionId = testConfigurationConnections.getFirst()
-                .getConnectionId();
 
             Connection connection = connectionService.getConnection(connectionId);
 
