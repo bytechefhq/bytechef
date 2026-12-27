@@ -58,10 +58,10 @@ export function createPictureMemory(dom: DomFunctionsType) {
         },
         getRoom,
         hide,
-        makeRoom: (byteCount: number) => {
+        makeRoom: (byteCount: number, share = 1) => {
             const neededBytes = measure(byteCount);
 
-            if (neededBytes > getRoom()) {
+            if (neededBytes > getRoom() * share) {
                 return false;
             }
 

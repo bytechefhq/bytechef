@@ -78,6 +78,13 @@ describe('pictureMemory', () => {
         expect([shownDrawing, hiddenDrawing].map(isDropped)).toEqual([false, true]);
     });
 
+    it('gives a part of the free room only', () => {
+        addDrawing('a', 24 * MEGABYTE);
+
+        expect(memory.makeRoom(10 * MEGABYTE + 1, 0.25)).toBe(false);
+        expect(memory.makeRoom(10 * MEGABYTE, 0.25)).toBe(true);
+    });
+
     it('finds only drawings that belong to no picture', () => {
         const drawing: DrawingI = addDrawing('a', MEGABYTE);
         const onDrop = vi.fn();

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {useTable} from '@bytechef/app';
 
+const COLUMNS = 1;
 const COPIES = 1;
 const SIZE = 'medium';
 
@@ -15,29 +16,31 @@ export default function App() {
         <main style={{padding: 16}}>
             <h1>Requests: {rows.length}</h1>
             <p role="status">Events: {events.join(' ') || 'none'}</p>
-            {rows.map(({id, item, photo}: any, index: number) => (
-                <section key={index} style={{paddingBottom: 40}}>
-                    <h2>{item}</h2>
-                    <picture
-                        picture={JSON.stringify({
-                            alt: `Photo of ${item}`,
-                            column: 'photo',
-                            fileId: photo?.isPicture ? photo.id : null,
-                            rowId: id,
-                            size: SIZE,
-                            tableKey: 'requests',
-                        })}
-                    />
-                    <button
-                        onFile={({detail}: any) =>
-                            setEvents((previousEvents) => [...previousEvents, detail.message ?? detail.state])
-                        }
-                        savedFile={JSON.stringify({column: 'photo', rowId: id, tableKey: 'requests'})}
-                    >
-                        Save the photo of {item}
-                    </button>
-                </section>
-            ))}
+            <div style={{display: 'grid', gap: 16, gridTemplateColumns: `repeat(${COLUMNS}, minmax(0, 1fr))`}}>
+                {rows.map(({id, item, photo}: any, index: number) => (
+                    <section key={index} style={{paddingBottom: 40}}>
+                        <h2>{item}</h2>
+                        <picture
+                            picture={JSON.stringify({
+                                alt: `Photo of ${item}`,
+                                column: 'photo',
+                                fileId: photo?.isPicture ? photo.id : null,
+                                rowId: id,
+                                size: SIZE,
+                                tableKey: 'requests',
+                            })}
+                        />
+                        <button
+                            onFile={({detail}: any) =>
+                                setEvents((previousEvents) => [...previousEvents, detail.message ?? detail.state])
+                            }
+                            savedFile={JSON.stringify({column: 'photo', rowId: id, tableKey: 'requests'})}
+                        >
+                            Save the photo of {item}
+                        </button>
+                    </section>
+                ))}
+            </div>
         </main>
     );
 }

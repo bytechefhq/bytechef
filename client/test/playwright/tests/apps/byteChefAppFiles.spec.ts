@@ -30,6 +30,8 @@ const FILES_ADDRESS = /\/files$/;
 const GUARD_TIME = 500;
 const MAXIMUM_READS = 4;
 const MEGABYTE = 1024 * 1024;
+const MAXIMUM_DRAWING_BYTES = 64 * MEGABYTE;
+const PHONE_SIZE = {height: 700, width: 375};
 const PICTURE_ROWS = 60;
 const READ_TIME = 150;
 const TURNED_RIGHT_EXIF = Buffer.from(
@@ -149,22 +151,25 @@ async function addPictureRow(
     });
 }
 
-async function createTwoColorPhoto(page: Page): Promise<Buffer> {
-    const dataUrl = await page.evaluate(() => {
-        const canvas = document.createElement('canvas');
+async function createTwoColorPhoto(page: Page, width = 800, height = 400): Promise<Buffer> {
+    const dataUrl = await page.evaluate(
+        (size) => {
+            const canvas = document.createElement('canvas');
 
-        canvas.width = 800;
-        canvas.height = 400;
+            canvas.width = size.width;
+            canvas.height = size.height;
 
-        const context = canvas.getContext('2d')!;
+            const context = canvas.getContext('2d')!;
 
-        context.fillStyle = 'rgb(255 0 0)';
-        context.fillRect(0, 0, 400, 400);
-        context.fillStyle = 'rgb(0 0 255)';
-        context.fillRect(400, 0, 400, 400);
+            context.fillStyle = 'rgb(255 0 0)';
+            context.fillRect(0, 0, size.width / 2, size.height);
+            context.fillStyle = 'rgb(0 0 255)';
+            context.fillRect(size.width / 2, 0, size.width / 2, size.height);
 
-        return canvas.toDataURL('image/jpeg', 0.9);
-    });
+            return canvas.toDataURL('image/jpeg', 0.9);
+        },
+        {height, width}
+    );
 
     return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
 }
@@ -225,6 +230,13 @@ const countMissingPicturesInView = (app: FrameLocator) =>
                 return bottom > 0 && top < window.innerHeight && !picture.querySelector('canvas');
             }).length
     );
+
+const measureDrawings = (app: FrameLocator) =>
+    app
+        .locator('canvas')
+        .evaluateAll((drawings) =>
+            (drawings as HTMLCanvasElement[]).reduce((sum, {height, width}) => sum + height * width * 4, 0)
+        );
 
 const scrollThroughPictures = async (app: FrameLocator, indexes: number[]) => {
     for (const index of indexes) {
@@ -628,5 +640,71 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
                 expect(highestReads).toBeLessThanOrEqual(MAXIMUM_READS);
             });
         }
+    });
+
+    test('a grid of 40 large pictures leaves no picture in view empty and nothing overflows on a phone', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(180_000);
+
+        const source = readByteChefAppSource('pictures')
+            .replace('COLUMNS = 1', 'COLUMNS = 4')
+            .replace('COPIES = 1', 'COPIES = 10')
+            .replace("'medium'", "'large'");
+
+        const {instanceId} = await createFileApp({adminApi, cleanUpAfterwards, createByteChefApp, workspaceId}, source);
+
+        const content = await createTwoColorPhoto(page);
+
+        for (let index = 1; index <= 4; index++) {
+            await addPictureRow(adminApi, instanceId, `item ${index}`, {content, name: `${index}.jpg`});
+        }
+
+        let body: Buffer;
+
+        await page.route(FILES_ADDRESS, (route) => route.fulfill({body, contentType: 'application/octet-stream'}));
+
+        const app = page.frameLocator('iframe');
+
+        for (const [width, height] of [
+            [1600, 1600],
+            [1600, 1200],
+        ]) {
+            await test.step(`${width} x ${height}`, async () => {
+                body = await createTwoColorPhoto(page, width, height);
+
+                await openViewer(page, instanceId, true);
+
+                await expect(app.getByText('Requests: 40')).toBeVisible();
+
+                for (const index of [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 39, 20, 0]) {
+                    await scrollThroughPictures(app, [index]);
+
+                    await expect.poll(() => countMissingPicturesInView(app), {timeout: 30_000}).toBe(0);
+
+                    expect(await measureDrawings(app)).toBeLessThanOrEqual(MAXIMUM_DRAWING_BYTES);
+                }
+            });
+        }
+
+        await test.step('a large picture shrinks in a row of a phone', async () => {
+            await page.setViewportSize(PHONE_SIZE);
+
+            const overflow = await app
+                .locator('section')
+                .first()
+                .evaluate((section) => {
+                    section.style.display = 'flex';
+                    section.style.width = '343px';
+
+                    return section.scrollWidth - section.clientWidth;
+                });
+
+            expect(overflow).toBe(0);
+        });
     });
 });

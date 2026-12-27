@@ -15,7 +15,7 @@ describe('the picture', () => {
     let view: ReturnType<typeof installTestPictures>;
 
     beforeEach(() => {
-        vi.useFakeTimers({toFake: ['performance']});
+        vi.useFakeTimers({toFake: ['clearTimeout', 'performance', 'setTimeout']});
 
         view = installTestPictures();
     });
@@ -99,6 +99,7 @@ describe('the picture', () => {
 
             const canvas = getCanvas(container)!;
 
+            expect(vi.getTimerCount()).toBe(0);
             expect(container.childNodes).toHaveLength(1);
             expect(canvas).toHaveAttribute('role', 'img');
             expect(canvas).toHaveAccessibleName('A red chair');
@@ -246,12 +247,31 @@ describe('the picture', () => {
         });
     });
 
+    it('gives its place to a waiting picture when its file is gone', () => {
+        const {describe, drawPicture, drawPictures, fileMessages, root} = createFrame();
+
+        drawPictures(500);
+
+        const lateContainer = drawPicture({rowId: 501}, 501);
+
+        view.see(...root.children);
+
+        expect(fileMessages).toHaveLength(500);
+
+        describe({fileId: null, rowId: 7}, 7);
+
+        view.see(lateContainer);
+
+        expect(fileMessages.at(-1)).toMatchObject({kind: 'loadPicture', rowId: 501});
+    });
+
     describe('view', () => {
-        it('watches the document with a margin of 200 pixels', () => {
+        it('watches the document with a margin of 200 pixels and without', () => {
             createFrame();
 
             expect(view.observers.map(({options}) => options)).toEqual([
                 {root: document, rootMargin: '200px', threshold: [0, 0.01]},
+                {root: document, rootMargin: '0px', threshold: [0, 0.01]},
             ]);
         });
 
@@ -307,6 +327,22 @@ describe('the picture', () => {
                 ['cancelFile', 0],
                 ['loadPicture', 1],
             ]);
+        });
+
+        it('loads after an answer of the observer that came while nothing was watched', () => {
+            const {describe, drawPicture, fileMessages} = createFrame();
+
+            const container = drawPicture({fileId: null});
+
+            for (const {callback} of view.observers) {
+                callback([{intersectionRatio: 1, isIntersecting: true, target: container}]);
+            }
+
+            describe({fileId: 7});
+
+            view.see(container);
+
+            expect(fileMessages).toHaveLength(1);
         });
 
         it('keeps the drawing of a picture that left the view', async () => {
@@ -545,6 +581,67 @@ describe('the picture', () => {
             expect(containers.every(getCanvas)).toBe(true);
         });
 
+        it('ends decoding after a minute, goes on with the next picture and closes a late bitmap', async () => {
+            const {drawPicture, fileMessages, load} = createFrame();
+
+            view.settings.isHeld = true;
+
+            const containers = [1, 2].map((nodeId) => drawPicture({rowId: nodeId}, nodeId));
+
+            view.see(...containers);
+
+            await load(0);
+            await load(1);
+
+            vi.advanceTimersByTime(MINUTE - 1);
+
+            await settle();
+
+            expect(view.bitmaps).toHaveLength(1);
+
+            vi.advanceTimersByTime(1);
+
+            await settle();
+
+            expect(getBox(containers[0])).toHaveAccessibleName(`${FAILED_MESSAGE}. A red chair`);
+            expect(view.bitmaps).toHaveLength(2);
+
+            view.bitmaps[0].finish();
+            view.bitmaps[1].finish();
+
+            await settle();
+
+            expect(view.bitmaps.map(({bitmap}) => bitmap.isClosed)).toEqual([true, true]);
+            expect(containers.map((container) => getCanvas(container) !== null)).toEqual([false, true]);
+            expect(view.drawings).toHaveLength(1);
+            expect(fileMessages.at(-1)).toMatchObject({kind: 'loadPicture', rowId: 1});
+        });
+
+        it('shows a failure when the browser refuses to draw, and can ask again', async () => {
+            const {drawPicture, fileMessages, load} = createFrame();
+
+            view.settings.isDrawingRefused = true;
+
+            const container = drawPicture();
+
+            view.see(container);
+
+            await load(0);
+
+            expect(getBox(container)).toHaveAccessibleName(`${FAILED_MESSAGE}. A red chair`);
+            expect(view.bitmaps[0].bitmap.isClosed).toBe(true);
+
+            view.settings.isDrawingRefused = false;
+
+            view.leave(container);
+            view.see(container);
+
+            await load(1);
+
+            expect(getCanvas(container)).not.toBeNull();
+            expect(fileMessages).toHaveLength(2);
+        });
+
         it.each(['removed', 'out of view', 'changed', 'ended'])(
             'closes the bitmap of a picture that is %s meanwhile and draws nothing',
             async (state) => {
@@ -588,7 +685,7 @@ describe('the picture', () => {
         it('shows the message and the alt text, which takes a new alt', async () => {
             const {describe, drawPicture, fail} = createFrame();
 
-            const container = drawPicture();
+            const container = drawPicture({size: 'medium'});
 
             view.see(container);
 
@@ -596,10 +693,30 @@ describe('the picture', () => {
 
             expect(getBox(container)).toHaveTextContent('The row does not exist A red chair');
             expect(getBox(container)).toHaveAttribute('title', 'The row does not exist\nA red chair');
+            expect(getBox(container)).not.toHaveAttribute('role');
 
-            describe({alt: 'Chair'});
+            describe({alt: 'Chair', size: 'medium'});
 
             expect(getBox(container)).toHaveTextContent('The row does not exist Chair');
+        });
+
+        it('shows only the alt text in a small box and puts the message into its name', async () => {
+            const {describe, drawPicture, fail} = createFrame();
+
+            const container = drawPicture();
+
+            view.see(container);
+
+            await fail(0, false, 'The row does not exist');
+
+            expect(getBox(container).textContent).toBe('A red chair');
+            expect(getBox(container)).toHaveAttribute('role', 'img');
+            expect(getBox(container)).toHaveAccessibleName('The row does not exist. A red chair');
+            expect(getBox(container)).toHaveAttribute('title', 'The row does not exist\nA red chair');
+
+            describe({alt: ''});
+
+            expect(getBox(container)).toHaveAccessibleName('The row does not exist');
         });
 
         it('never asks again after a final answer', async () => {
@@ -620,7 +737,7 @@ describe('the picture', () => {
             view.see(container);
 
             expect(fileMessages).toHaveLength(2);
-            expect(getBox(container)).toHaveTextContent('Refused');
+            expect(getBox(container)).toHaveAccessibleName('Refused. A red chair');
 
             draw([['remove', 1]]);
 
@@ -641,7 +758,7 @@ describe('the picture', () => {
 
                 view.see(container);
 
-                expect(getBox(container)).toHaveTextContent('Refused');
+                expect(getBox(container)).toHaveAccessibleName('Refused. A red chair');
             }
 
             expect(fileMessages).toHaveLength(1);
@@ -667,7 +784,7 @@ describe('the picture', () => {
             view.leave(container);
             view.see(container);
 
-            expect(getBox(container)).toHaveTextContent(`${FAILED_MESSAGE} A red chair`);
+            expect(getBox(container)).toHaveAccessibleName(`${FAILED_MESSAGE}. A red chair`);
             expect(fileMessages).toHaveLength(1);
         });
 
@@ -681,7 +798,7 @@ describe('the picture', () => {
             await fail(0, true, FAILED_MESSAGE);
 
             expect(fileMessages).toHaveLength(1);
-            expect(getBox(container)).toHaveTextContent(FAILED_MESSAGE);
+            expect(getBox(container)).toHaveAccessibleName(`${FAILED_MESSAGE}. A red chair`);
 
             view.leave(container);
             view.see(container);
@@ -708,13 +825,13 @@ describe('the picture', () => {
 
             expect(fileMessages).toHaveLength(4);
 
-            vi.advanceTimersByTime(1);
+            vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1);
 
             await load(2);
 
             expect(fileMessages).toHaveLength(5);
             expect(fileMessages[4]).toMatchObject({kind: 'loadPicture', rowId: 1});
-            expect(getBox(containers[0])).toHaveTextContent('Refused');
+            expect(getBox(containers[0])).toHaveAccessibleName('Refused. A red chair');
 
             await fail(4, true);
             await load(3);
@@ -722,22 +839,163 @@ describe('the picture', () => {
             expect(fileMessages).toHaveLength(5);
         });
 
-        it('makes no loop when the viewer takes no more pictures', async () => {
+        it('asks for one of 500 failed pictures a minute, each in its turn', async () => {
             const {drawPictures, fail, fileMessages} = createFrame();
 
-            const containers = drawPictures(500);
-
-            view.see(...containers);
+            view.see(...drawPictures(500));
 
             for (let requestId = 0; requestId < 500; requestId++) {
                 await fail(requestId, true);
             }
 
-            vi.advanceTimersByTime(10 * MINUTE);
+            expect(vi.getTimerCount()).toBe(1);
 
-            await settle();
+            for (let count = 1; count <= 10; count++) {
+                vi.advanceTimersByTime(MINUTE - 1);
 
-            expect(fileMessages).toHaveLength(500);
+                expect(fileMessages).toHaveLength(499 + count);
+
+                vi.advanceTimersByTime(1);
+
+                expect(fileMessages).toHaveLength(500 + count);
+                expect(fileMessages.at(-1)).toMatchObject({kind: 'loadPicture', rowId: count});
+
+                await fail(499 + count, true);
+
+                expect(vi.getTimerCount()).toBe(1);
+            }
+        });
+
+        it('asks for a failed picture although an older failure is final', async () => {
+            const {drawPictures, fail, fileMessages} = createFrame();
+
+            const [firstContainer, secondContainer] = drawPictures(2);
+
+            view.see(firstContainer);
+
+            await fail(0, false);
+
+            vi.advanceTimersByTime(1);
+
+            view.see(secondContainer);
+
+            await fail(1, true);
+
+            vi.advanceTimersByTime(MINUTE);
+
+            expect(fileMessages).toHaveLength(3);
+            expect(fileMessages[2]).toMatchObject({kind: 'loadPicture', rowId: 2});
+        });
+
+        it('wakes all failed pictures after an outage without scrolling', async () => {
+            const {drawPictures, fail, fileMessages, load} = createFrame();
+
+            const containers = drawPictures(5);
+
+            view.see(...containers);
+
+            for (let requestId = 0; requestId < 5; requestId++) {
+                await fail(requestId, true);
+            }
+
+            vi.advanceTimersByTime(MINUTE);
+
+            expect(fileMessages).toHaveLength(6);
+
+            await load(5);
+
+            expect(fileMessages).toHaveLength(10);
+
+            for (let requestId = 6; requestId < 10; requestId++) {
+                await load(requestId);
+            }
+
+            expect(containers.every(getCanvas)).toBe(true);
+
+            vi.advanceTimersByTime(5 * MINUTE);
+
+            expect(fileMessages).toHaveLength(10);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it.each(['out of view', 'final', 'ended'])('asks for nothing by time when the failure is %s', async (state) => {
+            const {drawPicture, fail, fileMessages, renderer} = createFrame();
+
+            const container = drawPicture();
+
+            view.see(container);
+
+            await fail(0, state !== 'final');
+
+            if (state === 'out of view') {
+                view.leave(container);
+            } else if (state === 'ended') {
+                renderer.end();
+
+                expect(vi.getTimerCount()).toBe(0);
+            }
+
+            vi.advanceTimersByTime(5 * MINUTE);
+
+            expect(fileMessages).toHaveLength(1);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('forgets a failure after a success', async () => {
+            const {drawPictures, fail, load} = createFrame();
+
+            const containers = drawPictures(12, {size: 'large'});
+
+            view.see(containers[0]);
+
+            await fail(0, true);
+
+            vi.advanceTimersByTime(MINUTE);
+
+            await load(1, 2000, 2000);
+
+            view.leave(containers[0]);
+
+            for (const [index, container] of containers.slice(1).entries()) {
+                view.see(container);
+
+                await load(index + 2, 2000, 2000);
+
+                view.leave(container);
+            }
+
+            expect(getCanvas(containers[0])).toBeNull();
+            expect(getBox(containers[0])).toHaveTextContent('');
+            expect(getBox(containers[0])).toHaveAccessibleName('A red chair');
+        });
+
+        it('remembers the last 500 final answers', async () => {
+            const {draw, drawPicture, drawPictures, fail, fileMessages} = createFrame();
+
+            view.see(...drawPictures(500));
+
+            for (let requestId = 0; requestId < 500; requestId++) {
+                await fail(requestId, false);
+            }
+
+            draw([['remove', 500]]);
+
+            view.see(drawPicture({rowId: 501}, 501));
+
+            await fail(500, false);
+
+            draw([
+                ['remove', 1],
+                ['remove', 2],
+            ]);
+
+            view.see(drawPicture({rowId: 2}, 602));
+
+            expect(fileMessages).toHaveLength(501);
+
+            view.see(drawPicture({rowId: 1}, 601));
+
+            expect(fileMessages).toHaveLength(502);
         });
 
         it('says so when the browser gives no canvas', async () => {
@@ -751,7 +1009,7 @@ describe('the picture', () => {
 
             await load(0);
 
-            expect(getBox(container)).toHaveTextContent(FAILED_MESSAGE);
+            expect(getBox(container)).toHaveAccessibleName(`${FAILED_MESSAGE}. A red chair`);
             expect(view.bitmaps[0].bitmap.isClosed).toBe(true);
         });
     });
@@ -794,41 +1052,136 @@ describe('the picture', () => {
             expect(getCanvas(containers[490])).toBeNull();
         });
 
-        it('lets a picture wait that finds no room, and asks for as many as fit when room comes back', async () => {
-            const {draw, drawPicture, fileMessages, load} = createFrame();
+        const loadAll = async (load: ReturnType<typeof createFrame>['load'], count: number) => {
+            for (let requestId = 0; requestId < count; requestId++) {
+                await load(requestId, 2000, 2000);
+            }
+        };
 
-            const containers = Array.from({length: 13}, (_, index) =>
-                drawPicture({rowId: index, size: 'large'}, index + 1)
-            );
+        it('draws smaller when many large pictures are in view, so that 31 squares fit', async () => {
+            const {drawPictures, load} = createFrame();
+
+            const containers = drawPictures(33, {size: 'large'});
 
             view.see(...containers);
 
-            for (let requestId = 0; requestId < 13; requestId++) {
-                await load(requestId, 2000, 2000);
-            }
+            await loadAll(load, 33);
 
-            expect(containers.filter(getCanvas)).toEqual(containers.slice(0, 10));
-            expect(getBox(containers[10])).toHaveAccessibleName('A red chair');
-            expect(fileMessages).toHaveLength(13);
+            expect(view.drawings.map(({width}) => width)).toEqual([
+                ...Array.from({length: 7}, () => 1280),
+                ...Array.from({length: 9}, () => 640),
+                ...Array.from({length: 15}, () => 320),
+            ]);
+            expect(measureCanvases(view.drawings.map(({canvas}) => canvas))).toBeLessThanOrEqual(64 * 1024 * 1024);
+            expect(getCanvas(containers[30])).not.toBeNull();
+            expect(getBox(containers[31]).textContent).toBe('A red chair');
+        });
+
+        it('lets a picture wait that finds no room, and asks for as many as fit when room comes back', async () => {
+            const {draw, drawPictures, fileMessages, load} = createFrame();
+
+            const containers = drawPictures(35, {size: 'large'});
+
+            view.see(...containers);
+
+            await loadAll(load, 35);
+
+            expect(fileMessages).toHaveLength(35);
+
+            view.leave(containers[30]);
+
+            await settle();
+
+            expect(fileMessages).toHaveLength(36);
+            expect(fileMessages[35]).toMatchObject({kind: 'loadPicture', rowId: 32});
+
+            await load(35, 2000, 2000);
 
             draw([['remove', 1]]);
 
             await settle();
 
-            expect(fileMessages).toHaveLength(14);
-            expect(fileMessages[13]).toMatchObject({kind: 'loadPicture', rowId: 10});
+            expect(fileMessages).toHaveLength(39);
 
-            view.leave(containers[1], containers[2]);
-
-            await settle();
-
-            expect(fileMessages).toHaveLength(16);
-
-            for (const requestId of [13, 14, 15]) {
+            for (const requestId of [36, 37, 38]) {
                 await load(requestId, 2000, 2000);
             }
 
-            expect(containers.slice(10).every(getCanvas)).toBe(true);
+            expect(containers.slice(31).every(getCanvas)).toBe(true);
+        });
+
+        it('gives free room to the next picture when a waiting one left', async () => {
+            const {drawPictures, fileMessages, load} = createFrame();
+
+            const containers = drawPictures(33, {size: 'large'});
+
+            view.see(...containers);
+
+            await loadAll(load, 33);
+
+            view.leave(containers[31]);
+            view.leave(containers[30]);
+
+            await settle();
+
+            expect(fileMessages).toHaveLength(34);
+            expect(fileMessages[33]).toMatchObject({kind: 'loadPicture', rowId: 33});
+        });
+
+        it('takes the room of pictures that are only near for one that comes into view', async () => {
+            const {drawPictures, fileMessages, load} = createFrame();
+
+            const containers = drawPictures(32, {size: 'large'});
+
+            view.see(...containers.slice(0, 5));
+            view.comeNear(...containers.slice(5));
+
+            await loadAll(load, 32);
+
+            expect(getCanvas(containers[31])).toBeNull();
+            expect(fileMessages).toHaveLength(32);
+
+            view.see(containers[31]);
+
+            expect(fileMessages).toHaveLength(33);
+
+            await load(32, 2000, 2000);
+
+            expect(getCanvas(containers[31])).not.toBeNull();
+            expect(containers.slice(0, 5).every(getCanvas)).toBe(true);
+            expect(getCanvas(containers[5])).toBeNull();
+            expect(getBox(containers[5]).textContent).toBe('A red chair');
+
+            await settle();
+
+            view.see(containers[5]);
+
+            expect(fileMessages.at(-1)).toMatchObject({kind: 'loadPicture', rowId: 6});
+        });
+
+        it.each(['see', 'comeNear'] as const)('never drops a picture that came back by %s', async (comeBack) => {
+            const {drawPictures, fileMessages, load} = createFrame();
+
+            const [firstContainer, ...containers] = drawPictures(13, {size: 'large'});
+
+            view.see(firstContainer);
+
+            await load(0, 2000, 2000);
+
+            view.leave(firstContainer);
+            view[comeBack](firstContainer);
+
+            for (const [index, container] of containers.entries()) {
+                view.see(container);
+
+                await load(index + 1, 2000, 2000);
+
+                view.leave(container);
+            }
+
+            expect(getCanvas(firstContainer)).not.toBeNull();
+            expect(getCanvas(containers[0])).toBeNull();
+            expect(fileMessages).toHaveLength(13);
         });
 
         it('lets everything go at the end of the app', async () => {

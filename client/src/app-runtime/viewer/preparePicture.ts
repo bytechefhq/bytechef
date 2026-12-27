@@ -1,9 +1,6 @@
-import type {PictureHeaderI} from './pictureHeader';
+import {type PictureSizeI, toBitmapOptions, toTargetSize} from '../shared/pictureSize';
 
-interface SizeI {
-    height: number;
-    width: number;
-}
+import type {PictureHeaderI} from './pictureHeader';
 
 export const MAXIMUM_PICTURE_BYTES = 50 * 1024 * 1024;
 export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
@@ -88,7 +85,7 @@ export async function preparePicture(
     }
 }
 
-function drawPicture(canvas: HTMLCanvasElement, bitmap: ImageBitmap, {height, width}: SizeI) {
+function drawPicture(canvas: HTMLCanvasElement, bitmap: ImageBitmap, {height, width}: PictureSizeI) {
     canvas.height = height;
     canvas.width = width;
 
@@ -157,7 +154,7 @@ function readTestPattern() {
 }
 
 async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeBytes: number, signal: AbortSignal) {
-    const bitmap = await createImageBitmap(file, toBitmapOptions(header));
+    const bitmap = await createImageBitmap(file, toBitmapOptions(header, MAXIMUM_SIDE, MAXIMUM_PICTURE_PIXELS));
 
     const canvas = document.createElement('canvas');
     const longerSide = Math.max(header.height, header.width);
@@ -200,30 +197,12 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
     }
 }
 
-function toBitmapOptions(header: PictureHeaderI): ImageBitmapOptions {
-    if (Math.max(header.height, header.width) <= MAXIMUM_SIDE) {
-        return {};
-    }
-
-    const {width} = toTargetSize(header, MAXIMUM_SIDE);
-
-    const maximumTurnedWidth = Math.floor(Math.sqrt((MAXIMUM_PICTURE_PIXELS * header.height) / header.width));
-
-    return {resizeQuality: 'high', resizeWidth: Math.max(1, Math.min(width, maximumTurnedWidth))};
-}
-
 function toFile(blob: Blob, name: string, header: PictureHeaderI) {
     const extension = blob.type === 'image/png' ? '.png' : '.jpg';
 
     const fileName = blob.type === header.type ? name : `${name.replace(PICTURE_EXTENSION, '')}${extension}`;
 
     return new File([blob], fileName, {type: blob.type});
-}
-
-function toTargetSize({height, width}: SizeI, maximumSide: number): SizeI {
-    const scale = Math.min(1, maximumSide / Math.max(height, width));
-
-    return {height: Math.max(1, Math.round(height * scale)), width: Math.max(1, Math.round(width * scale))};
 }
 
 async function writePicture(canvas: HTMLCanvasElement, type: string, signal: AbortSignal, quality?: number) {

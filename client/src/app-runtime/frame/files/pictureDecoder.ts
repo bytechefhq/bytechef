@@ -1,22 +1,19 @@
+import {MAXIMUM_SHOWN_PIXELS, toBitmapOptions} from '../../shared/pictureSize';
+
 import type {DomFunctionsType} from '../domFunctions';
 import type {PictureLoadedMessageI} from '../frameProtocol';
 
 export type EncodedPictureType = Pick<PictureLoadedMessageI, 'bytes' | 'height' | 'type' | 'width'>;
 
-export type PictureDecoderType = ReturnType<typeof createPictureDecoder>;
+type ReceiveBitmapType = (bitmap: ImageBitmap | undefined, isLate: boolean) => void;
 
 interface JobI {
     maximumSide: number;
     picture: EncodedPictureType;
-    receive: (bitmap: ImageBitmap | undefined) => void;
+    receive: ReceiveBitmapType;
 }
 
-interface SizeI {
-    height: number;
-    width: number;
-}
-
-const MAXIMUM_DECODED_PIXELS = 16_000_000;
+const DECODING_TIME = 60_000;
 
 export function createPictureDecoder(dom: DomFunctionsType) {
     const jobs = new Set<JobI>();
@@ -27,7 +24,7 @@ export function createPictureDecoder(dom: DomFunctionsType) {
         try {
             return await dom.createBitmap(
                 new Blob([picture.bytes], {type: picture.type}),
-                toBitmapOptions(picture, maximumSide)
+                toBitmapOptions(picture, maximumSide, MAXIMUM_SHOWN_PIXELS)
             );
         } catch {
             return undefined;
@@ -43,24 +40,38 @@ export function createPictureDecoder(dom: DomFunctionsType) {
 
         isDecoding = true;
 
-        const bitmap = await decode(job);
+        let isOver = false;
 
-        try {
-            if (jobs.delete(job)) {
-                job.receive(bitmap);
+        const end = (bitmap?: ImageBitmap, isLate = false) => {
+            const isFirst = !isOver;
+
+            isOver = true;
+
+            clearTimeout(timeoutId);
+
+            try {
+                if (jobs.delete(job)) {
+                    job.receive(bitmap, isLate);
+                }
+            } finally {
+                if (bitmap) {
+                    dom.closeBitmap(bitmap);
+                }
+
+                if (isFirst) {
+                    isDecoding = false;
+
+                    void decodeNext();
+                }
             }
-        } finally {
-            if (bitmap) {
-                dom.closeBitmap(bitmap);
-            }
+        };
 
-            isDecoding = false;
+        const timeoutId = setTimeout(() => end(undefined, true), DECODING_TIME);
 
-            void decodeNext();
-        }
+        end(await decode(job));
     };
 
-    return (picture: EncodedPictureType, maximumSide: number, receive: (bitmap: ImageBitmap | undefined) => void) => {
+    return (picture: EncodedPictureType, maximumSide: number, receive: ReceiveBitmapType) => {
         const job = {maximumSide, picture, receive};
 
         jobs.add(job);
@@ -71,22 +82,4 @@ export function createPictureDecoder(dom: DomFunctionsType) {
             jobs.delete(job);
         };
     };
-}
-
-export function toDrawingSize({height, width}: SizeI, maximumSide: number): SizeI {
-    const scale = Math.min(1, maximumSide / Math.max(height, width));
-
-    return {height: Math.max(1, Math.round(height * scale)), width: Math.max(1, Math.round(width * scale))};
-}
-
-function toBitmapOptions(size: SizeI, maximumSide: number): ImageBitmapOptions {
-    if (Math.max(size.height, size.width) <= maximumSide) {
-        return {};
-    }
-
-    const {width} = toDrawingSize(size, maximumSide);
-
-    const maximumTurnedWidth = Math.floor(Math.sqrt((MAXIMUM_DECODED_PIXELS * size.height) / size.width));
-
-    return {resizeQuality: 'high', resizeWidth: Math.max(1, Math.min(width, maximumTurnedWidth))};
 }

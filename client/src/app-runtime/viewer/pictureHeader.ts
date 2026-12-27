@@ -1,3 +1,5 @@
+import {MAXIMUM_SHOWN_PIXELS} from '../shared/pictureSize';
+
 export interface PictureHeaderI {
     height: number;
     orientation: number;
@@ -6,8 +8,6 @@ export interface PictureHeaderI {
 }
 
 export const MAXIMUM_SHOWN_BYTES = 5 * 1024 * 1024;
-
-const MAXIMUM_SHOWN_PIXELS = 16_000_000;
 
 const HEIC_BRANDS = ['heic', 'heim', 'heis', 'heix', 'hevc', 'hevm', 'hevs', 'hevx', 'mif1', 'msf1'];
 const MAXIMUM_BRANDS_END = 256;

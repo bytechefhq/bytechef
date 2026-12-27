@@ -51,6 +51,7 @@ export function installTestPictures() {
         bitmapSize: undefined as SizeI | undefined,
         hasContext: true,
         isBroken: false,
+        isDrawingRefused: false,
         isHeld: false,
     };
 
@@ -77,6 +78,10 @@ export function installTestPictures() {
         constructor(readonly canvas: HTMLCanvasElement) {}
 
         drawImage(bitmap: TestImageBitmap, _x: number, _y: number, width: number, height: number) {
+            if (settings.isDrawingRefused) {
+                throw new Error('The browser refuses to draw.');
+            }
+
             drawings.push({canvas: this.canvas, height, isClosed: bitmap.isClosed, width});
         }
     }
@@ -110,8 +115,13 @@ export function installTestPictures() {
         return settings.hasContext ? new TestContext(this) : null;
     } as unknown as HTMLCanvasElement['getContext']);
 
-    const setRatios = (elements: Element[], intersectionRatio: number, isIntersecting = intersectionRatio > 0) => {
-        for (const {callback, targets} of observers) {
+    const setRatios = (
+        elements: Element[],
+        intersectionRatio: number,
+        isIntersecting = intersectionRatio > 0,
+        wantedObservers = observers
+    ) => {
+        for (const {callback, targets} of wantedObservers) {
             const entries = elements
                 .filter((element) => targets.has(element))
                 .map((target) => ({intersectionRatio, isIntersecting, target}));
@@ -124,6 +134,7 @@ export function installTestPictures() {
 
     return {
         bitmaps,
+        comeNear: (...elements: Element[]) => setRatios(elements, 1, true, observers.slice(0, 1)),
         drawings,
         isObserved: (element: Element) => observers.some(({targets}) => targets.has(element)),
         leave: (...elements: Element[]) => setRatios(elements, 0),
