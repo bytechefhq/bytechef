@@ -3940,6 +3940,20 @@ export type WebSearchProvidersQueryVariables = Exact<{
 
 export type WebSearchProvidersQuery = { webSearchProviders: Array<{ apiKeyFromProperties: boolean, baseUrl: string, defaultBaseUrl: string, description: string, enabled: boolean, icon: string | null, label: string, maskedApiKey: string | null, name: string }> };
 
+export type UpdateWorkspaceSystemPromptMutationVariables = Exact<{
+  input: Types.WorkspaceSystemPromptInput;
+}>;
+
+
+export type UpdateWorkspaceSystemPromptMutation = { updateWorkspaceSystemPrompt: { prompt: string, workspaceId: string } | null };
+
+export type WorkspaceSystemPromptQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type WorkspaceSystemPromptQuery = { workspaceSystemPrompt: { prompt: string, workspaceId: string } | null };
+
 
 export class TypedDocumentString<TResult, TVariables>
   extends String
@@ -18273,6 +18287,53 @@ export const useWebSearchProvidersQuery = <
       {
     queryKey: ['webSearchProviders', variables],
     queryFn: fetcher<WebSearchProvidersQuery, WebSearchProvidersQueryVariables>(WebSearchProvidersDocument, variables),
+    ...options
+  }
+    )};
+
+export const UpdateWorkspaceSystemPromptDocument = new TypedDocumentString(`
+    mutation UpdateWorkspaceSystemPrompt($input: WorkspaceSystemPromptInput!) {
+  updateWorkspaceSystemPrompt(input: $input) {
+    prompt
+    workspaceId
+  }
+}
+    `);
+
+export const useUpdateWorkspaceSystemPromptMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateWorkspaceSystemPromptMutation, TError, UpdateWorkspaceSystemPromptMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateWorkspaceSystemPromptMutation, TError, UpdateWorkspaceSystemPromptMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateWorkspaceSystemPrompt'],
+    mutationFn: (variables?: UpdateWorkspaceSystemPromptMutationVariables) => fetcher<UpdateWorkspaceSystemPromptMutation, UpdateWorkspaceSystemPromptMutationVariables>(UpdateWorkspaceSystemPromptDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const WorkspaceSystemPromptDocument = new TypedDocumentString(`
+    query WorkspaceSystemPrompt($workspaceId: ID!) {
+  workspaceSystemPrompt(workspaceId: $workspaceId) {
+    prompt
+    workspaceId
+  }
+}
+    `);
+
+export const useWorkspaceSystemPromptQuery = <
+      TData = WorkspaceSystemPromptQuery,
+      TError = unknown
+    >(
+      variables: WorkspaceSystemPromptQueryVariables,
+      options?: Omit<UseQueryOptions<WorkspaceSystemPromptQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<WorkspaceSystemPromptQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<WorkspaceSystemPromptQuery, TError, TData>(
+      {
+    queryKey: ['WorkspaceSystemPrompt', variables],
+    queryFn: fetcher<WorkspaceSystemPromptQuery, WorkspaceSystemPromptQueryVariables>(WorkspaceSystemPromptDocument, variables),
     ...options
   }
     )};
