@@ -1,5 +1,13 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {mockScrollIntoView, render, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {
+    fireEvent,
+    mockScrollIntoView,
+    render,
+    screen,
+    userEvent,
+    waitFor,
+    windowResizeObserver,
+} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode, useState} from 'react';
 import {Link, MemoryRouter, Route, Routes} from 'react-router-dom';
@@ -11,7 +19,9 @@ const {useAppPreviewQuery, useMyWorkspaceScopesQuery} = await import('@/shared/m
 
 const hoisted = vi.hoisted(() => ({
     kind: 'BYTECHEF',
+    name: 'Invoice approvals',
     navigate: vi.fn(),
+    prepareAppIcon: vi.fn(async (file: File) => file),
     scopes: ['APP_VIEW', 'APP_MANAGE'] as string[],
 }));
 
@@ -20,8 +30,14 @@ vi.mock('react-router-dom', async (importOriginal) => ({
     useNavigate: () => hoisted.navigate,
 }));
 
+vi.mock('@/pages/automation/apps/appIcon', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/pages/automation/apps/appIcon')>()),
+    prepareAppIcon: hoisted.prepareAppIcon,
+}));
+
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppCategoriesQuery: vi.fn(() => ({data: {appCategories: []}, isLoading: false})),
     useAppPreviewQuery: vi.fn(() => ({
         data: {appPreview: {appInstance: {environmentId: '0', id: '77', workspaceId: '7'}}},
     })),
@@ -32,7 +48,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                 id,
                 instances: [],
                 kind: hoisted.kind,
-                name: 'Invoice approvals',
+                name: hoisted.name,
                 ownerUserId: '1',
                 projectId: '3',
                 status: 'ACTIVE',
@@ -43,6 +59,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         error: null,
         isLoading: false,
     })),
+    useAppTagsQuery: vi.fn(() => ({data: {appTags: []}})),
     useMyWorkspaceScopesQuery: vi.fn(() => ({data: {myWorkspaceScopes: hoisted.scopes}})),
 }));
 
@@ -154,13 +171,29 @@ const createPage = (queryClient = new QueryClient()) => (
 
 const renderPage = () => render(createPage());
 
+const editAppInDialog = async () => {
+    await userEvent.click(screen.getByRole('button', {name: 'App actions'}));
+    await userEvent.click(await screen.findByRole('menuitem', {name: 'Edit'}));
+
+    await userEvent.clear(await screen.findByLabelText('Name'));
+    await userEvent.type(screen.getByLabelText('Name'), 'Changed');
+
+    fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [new File(['icon'], 'photo.jpg')]}});
+
+    await screen.findByText('Selected: photo.jpg');
+};
+
 describe('AppDetail', () => {
     beforeEach(() => {
         vi.clearAllMocks();
         windowResizeObserver();
         mockScrollIntoView();
 
+        URL.createObjectURL = vi.fn(() => 'blob:icon');
+        URL.revokeObjectURL = vi.fn();
+
         hoisted.kind = 'BYTECHEF';
+        hoisted.name = 'Invoice approvals';
         hoisted.scopes = ['APP_VIEW', 'APP_MANAGE'];
     });
 
@@ -268,6 +301,36 @@ describe('AppDetail', () => {
         expect(screen.getByText('Switcher at app 6: Invoice approvals')).toBeInTheDocument();
         expect(screen.getByText('Needs editor')).toBeInTheDocument();
         expect(screen.queryByText(/Unsaved needs/)).not.toBeInTheDocument();
+    });
+
+    it('starts the open dialog fresh for another app', async () => {
+        renderPage();
+
+        await editAppInDialog();
+
+        fireEvent.click(screen.getByText('Other app'));
+
+        await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Invoice approvals'));
+
+        expect(screen.getByText('Switcher at app 6: Invoice approvals')).toBeInTheDocument();
+        expect(screen.queryByText(/Selected:/)).not.toBeInTheDocument();
+    });
+
+    it('keeps the open dialog as it is when the app is loaded again', async () => {
+        const {rerender} = renderPage();
+
+        await editAppInDialog();
+
+        const dialog = screen.getByRole('dialog');
+
+        hoisted.name = 'Renamed by someone';
+
+        rerender(createPage());
+
+        expect(screen.getByText('Switcher at app 5: Renamed by someone')).toBeInTheDocument();
+        expect(screen.getByRole('dialog')).toBe(dialog);
+        expect(screen.getByLabelText('Name')).toHaveValue('Changed');
+        expect(screen.getByText('Selected: photo.jpg')).toBeInTheDocument();
     });
 
     it('goes back to the project of the app after deleting it', async () => {
