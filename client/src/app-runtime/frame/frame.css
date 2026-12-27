@@ -118,6 +118,16 @@ input[type='radio'] {
 textarea {
     min-height: 80px;
 }
+@media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+        font-size: 16px;
+    }
+}
+button {
+    color: inherit;
+}
 .app-checkbox {
     display: flex;
     gap: 8px;
