@@ -137,6 +137,18 @@ describe('validateAppNeeds', () => {
         ).toEqual([]);
     });
 
+    it.each([AppKind.Bytechef, AppKind.Standalone])('accepts a file column, read-only or writable (%s)', (kind) => {
+        const fileNeed = {...tableNeed, columns: [...tableNeed.columns, {name: 'photo', type: ColumnType.File}]};
+
+        expect(validateAppNeeds(kind, needsWith({tables: [fileNeed]}))).toEqual([]);
+        expect(
+            validateAppNeeds(
+                kind,
+                needsWith({tables: [{...fileNeed, writableColumns: [...fileNeed.writableColumns, 'photo']}]})
+            )
+        ).toEqual([]);
+    });
+
     it.each([
         ['no entry', {links: []}, "The link column 'customer' of data table 'requests' needs an entry in links."],
         [
@@ -177,12 +189,7 @@ describe('validateAppNeeds', () => {
         [
             'a linked column that holds files',
             {links: [{...customerLink, columns: [...customerLink.columns, {name: 'photo', type: ColumnType.File}]}]},
-            "The link column 'customer' lists 'photo', which is a file column that an app cannot use.",
-        ],
-        [
-            'a column that holds files',
-            {columns: [...linkedTableNeed.columns, {name: 'photo', type: ColumnType.File}]},
-            "Column 'photo' of data table 'requests' is a file column that an app cannot use.",
+            "The link column 'customer' lists 'photo', which is a file column. An app cannot show files of a linked table.",
         ],
         [
             'a label that is no listed text column',
@@ -201,6 +208,19 @@ describe('validateAppNeeds', () => {
             'a link column as the owner column',
             {ownerColumn: 'customer'},
             "The owner column 'customer' of 'requests' cannot be a link column.",
+        ],
+        [
+            'a file column as the owner column',
+            {columns: [...linkedTableNeed.columns, {name: 'photo', type: ColumnType.File}], ownerColumn: 'photo'},
+            "The owner column 'photo' of 'requests' cannot be a file column.",
+        ],
+        [
+            'a constant in a file column',
+            {
+                columns: [...linkedTableNeed.columns, {name: 'photo', type: ColumnType.File}],
+                serverSetValues: [{column: 'photo', type: AppServerSetValueType.Constant, value: 5}],
+            },
+            "Column 'photo' of type FILE cannot hold the server-set value CONSTANT in 'requests'.",
         ],
         [
             'a constant in a link column',

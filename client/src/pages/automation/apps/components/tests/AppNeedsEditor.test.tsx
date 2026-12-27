@@ -506,52 +506,101 @@ describe('AppNeedsEditor', () => {
 
         const fileColumn = {name: 'photo', type: 'FILE'};
 
-        it('leaves the file columns of the chosen table out and says that an app cannot use them', async () => {
-            render(<AppNeedsEditor app={byteChefApp} />);
+        const fileColumns = [fileColumn, {name: 'contract', type: 'FILE'}];
 
+        const cannotUseText = /^File columns that an app run by ByteChef cannot use yet/;
+
+        const addPeopleNeed = async () => {
             await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
             await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), 'people');
             await chooseOption('Data table', 'people');
+        };
+
+        const usePeopleNeed = (overrides: Record<string, unknown> = {}) => {
+            hoisted.draftNeeds = {
+                ...emptyNeeds,
+                tables: [{...peopleNeed, columns: [...peopleNeed.columns, fileColumn], ...overrides}],
+            };
+            hoisted.needsAccepted = false;
+        };
+
+        const saveAndGetTables = async () => {
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            return updateNeedsMutation.mutate.mock.calls[0][0].needs.tables;
+        };
+
+        it('leaves them out for an app run by ByteChef and names them', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await addPeopleNeed();
 
             expect(screen.getByRole('checkbox', {name: 'Writable name'})).toBeInTheDocument();
             expect(screen.queryByRole('checkbox', {name: 'Writable photo'})).not.toBeInTheDocument();
             expect(
-                screen.getByText('File columns of the data table that an app cannot use: photo, contract')
+                screen.getByText('File columns that an app run by ByteChef cannot use yet: photo, contract')
             ).toBeInTheDocument();
             expect(screen.queryByText(/^Link columns of the data table/)).not.toBeInTheDocument();
 
             await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
-            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
 
-            expect(updateNeedsMutation.mutate.mock.calls[0][0].needs.tables).toEqual([peopleNeed]);
+            expect(await saveAndGetTables()).toEqual([peopleNeed]);
         });
 
-        it('refuses a need that names a file column until the table is chosen again', async () => {
-            hoisted.draftNeeds = {
-                ...emptyNeeds,
-                tables: [{...peopleNeed, columns: [...peopleNeed.columns, fileColumn]}],
-            };
-            hoisted.needsAccepted = false;
+        it('offers them to a standalone app, also to write, and says what that means', async () => {
+            render(<AppNeedsEditor app={standaloneApp} />);
+
+            await addPeopleNeed();
+
+            expect(screen.queryByText(cannotUseText)).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Create'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable photo'}));
+
+            const [visitorTexts] = screen.getAllByRole('list', {name: 'Who reaches the rows'});
+
+            expect(within(visitorTexts).getByText('Whoever the app lets in can open these files.')).toBeInTheDocument();
+            expect(
+                within(visitorTexts).getByText("People can add a file to 'photo'. Files are not checked for viruses.")
+            ).toBeInTheDocument();
+
+            expect(await saveAndGetTables()).toEqual([
+                {
+                    ...peopleNeed,
+                    columns: [...peopleNeed.columns, ...fileColumns],
+                    operations: ['READ', 'CREATE'],
+                    writableColumns: ['photo'],
+                },
+            ]);
+        });
+
+        it('keeps one the need of an app run by ByteChef already has, also when the table is chosen again', async () => {
+            usePeopleNeed({writableColumns: ['photo']});
 
             render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeChecked();
+            expect(
+                screen.getByText('File columns that an app run by ByteChef cannot use yet: contract')
+            ).toBeInTheDocument();
+
+            await chooseOption('Data table', 'people');
+
+            expect(await saveAndGetTables()).toEqual([
+                {...peopleNeed, columns: [...peopleNeed.columns, fileColumn], writableColumns: ['photo']},
+            ]);
+        });
+
+        it.each([true, false])('never offers one as the owner column (standalone: %s)', async (isStandalone) => {
+            usePeopleNeed();
+
+            render(<AppNeedsEditor app={isStandalone ? standaloneApp : byteChefApp} />);
 
             await userEvent.click(screen.getByRole('combobox', {name: 'Owner column'}));
 
             expect(await screen.findByRole('option', {name: 'name'})).toBeInTheDocument();
             expect(screen.queryByRole('option', {name: 'photo'})).not.toBeInTheDocument();
-
-            await userEvent.keyboard('{Escape}');
-            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
-
-            expect(
-                screen.getByText("Column 'photo' of data table 'people' is a file column that an app cannot use.")
-            ).toBeInTheDocument();
-            expect(updateNeedsMutation.mutate).not.toHaveBeenCalled();
-
-            await chooseOption('Data table', 'people');
-            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
-
-            expect(updateNeedsMutation.mutate.mock.calls[0][0].needs.tables).toEqual([peopleNeed]);
         });
     });
 

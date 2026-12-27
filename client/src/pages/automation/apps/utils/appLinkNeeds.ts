@@ -101,21 +101,28 @@ const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNe
         return linkNeeds.filter(({column}) => column === link.column);
     });
 
+export const hasFileColumn = (need: AppTableNeedType, columnName: string): boolean =>
+    need.columns.some(({name, type}) => name === columnName && type === ColumnType.File);
+
 export const chooseDataTable = (
     need: AppTableNeedType,
     dataTable: DataTableType,
-    dataTables: DataTableType[]
+    dataTables: DataTableType[],
+    isStandalone: boolean
 ): AppTableNeedType => {
     const sameTable = need.tableName.toLowerCase() === dataTable.baseName.toLowerCase();
     const linkNeeds = toLinkNeeds(dataTable, dataTables);
     const links = sameTable ? refreshLinks(need.links, dataTable, linkNeeds) : linkNeeds;
 
-    const columns = dataTable.columns
-        .filter(
-            ({name, type}) =>
-                type !== ColumnType.File && (type !== ColumnType.Link || links.some(({column}) => column === name))
-        )
-        .map(({name, type}) => ({name, type}));
+    const isOffered = ({name, type}: DataTableType['columns'][number]) => {
+        if (type === ColumnType.File) {
+            return isStandalone || (sameTable && hasFileColumn(need, name));
+        }
+
+        return type !== ColumnType.Link || links.some(({column}) => column === name);
+    };
+
+    const columns = dataTable.columns.filter(isOffered).map(({name, type}) => ({name, type}));
 
     const columnNames = columns.map(({name}) => name);
 
