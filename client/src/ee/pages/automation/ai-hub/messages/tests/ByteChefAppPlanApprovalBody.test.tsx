@@ -587,6 +587,26 @@ describe('CreateByteChefAppApprovalBody', () => {
             });
         });
 
+        it('makes hidden characters in the name of a second file column visible', async () => {
+            const columns = ['photo', 'rec\u202Eeipt'];
+
+            stubGraphQl(answer({fileColumnNames: {reports: columns}}));
+
+            renderCreate({plan: toFilePlan({...existingFileTable, columns, writableColumns: columns})});
+
+            const receiptSentence = "People can add a file to 'rec<U+202E>eipt'. Files are not checked for viruses.";
+
+            expect(await screen.findByText(receiptSentence)).toBeInTheDocument();
+            expect(screen.getByText(ADD_FILES_SENTENCE)).toBeInTheDocument();
+
+            ['Readable columns', 'Writable columns'].forEach((label) => {
+                const field = within(screen.getByText(label).parentElement!);
+
+                expect(field.getByText('photo (File)')).toBeInTheDocument();
+                expect(field.getByText('rec<U+202E>eipt (File)')).toBeInTheDocument();
+            });
+        });
+
         it('says that only the owner of a row can open its file', async () => {
             stubGraphQl(answer({fileColumnNames}));
 
