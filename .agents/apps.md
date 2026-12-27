@@ -828,8 +828,9 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 - **The needs editor offers `FILE` columns to a standalone app only.** For an app run by ByteChef it names those it leaves
   out, and keeps one that the need already has from the API (`chooseDataTable` in `appLinkNeeds.ts`).
 - **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
-  (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`). The text of a promotion (`AppTableVisitors`) and the plan card
-  don't say it yet.
+  (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), and in the text of a promotion (`AppTableVisitors`). The plan
+  card doesn't say it yet. The note about files that only the person of a row can open speaks for one need: another key on
+  the same table without an owner column opens the same files. The CLI leaves this note out.
 
 **The address of a file** names the row and the column, never the id of the file:
 `GET /api/automation/internal/data-tables/{id}/rows/{rowId}/files/{columnName}/content?environmentId=`
