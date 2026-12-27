@@ -596,6 +596,38 @@ own context object is shared by its parallel requests.
 - A row holds `id` and the columns the table need names, no others, and a filter or a sort may name only those. The owner
   rule applies also when the need does not name the owner column.
 
+### Files of apps run by ByteChef
+
+`ByteChefAppFileApiController` has the two routes for `FILE` columns, both under
+`/api/automation/internal/bytechef-app-instances/{id}`. The session, the CSRF token, the checks of who calls and the form
+of errors are those of `/calls` (`AbstractByteChefAppApiController`), but neither route counts as a call
+(`authorizeWithoutCounting`). Uploads and reads have limits of their own.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /uploads?key=&column=` | The bytes, as `application/octet-stream`; the name in `X-ByteChef-File-Name`, percent-encoded UTF-8 | 201 and `{uploadId, name, size, type, isPicture}` |
+| `POST /files` | `{key, rowId, column, purpose}`, `purpose` is `SAVE` or `SHOW` | The bytes, always as an attachment |
+
+- `/uploads` declares no `consumes`: it checks the type itself, so that a wrong type gets the error form of the apps, and
+  only after the check of who calls. Any other type, or none, is 415.
+- `AppFileNameHeader`, `AppFileUploadRequests` and `AppFileReads` (`automation-app-api`) hold what every route for files of
+  apps needs.
+
+**What a real server does with a body it refuses** (`AppFileIntTest`, raw sockets, 9 MB):
+
+- 403, 409, 413, 429 and 507 are sent before the body is read, and each arrived at a client that was still sending. Tomcat
+  reads at most 2 MB of what is left (`server.tomcat.max-swallow-size`), answers with `Connection: close` and closes the
+  connection, so the client can't send the rest. The test runs over the loopback interface only; a browser, or a proxy in
+  between, can still report a broken connection instead of the answer.
+- A sender that falls silent ends after `server.tomcat.connection-timeout` (60 seconds by default). Its place is free again
+  and nothing is stored. Tomcat answers this one itself: 408 with its own body, without an `errorCode`.
+- A reader that stops loses its connection after the same time, and its place is free again.
+
+**For the viewer (`FileInput`, not built yet):** check the size before sending, because a refusal in the middle of an upload
+is the case that can look like a broken connection. The server must tell the viewer the limit
+(`bytechef.data-table.file.max-size-bytes`); no answer holds it today. Treat a 408 and a broken connection like
+`APP_FILE_NOT_RECEIVED`.
+
 ### Summaries
 
 `{method: 'summarize', key, query}` counts and adds up rows in the database. The answer is `{groups: [{keys, values}],
