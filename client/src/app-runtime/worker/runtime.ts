@@ -1,5 +1,6 @@
 import * as React from 'react';
 
+import {setHasAppIcon} from './AppIcon';
 import * as appModule from './appModule';
 import {settleRequest} from './calls';
 import {reportError, setFirstAppLine} from './errors';
@@ -30,8 +31,9 @@ export function receiveMessage(data: unknown) {
     }
 }
 
-export function startApp(user: AppUserI, compiledApp: CompiledAppType, firstAppLine: number) {
+export function startApp(user: AppUserI, compiledApp: CompiledAppType, firstAppLine: number, hasIcon: boolean) {
     setFirstAppLine(firstAppLine);
+    setHasAppIcon(hasIcon);
     setUser(user);
 
     try {

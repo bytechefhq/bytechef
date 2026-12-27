@@ -180,6 +180,8 @@ In a list:
 ## Components
 
 - `Page {title, description?, actions?}`, `Card {title?, actions?}`, `Stack {gap?}`, `Row {gap?}`, `Columns {count?}`
+- `AppIcon {size?: 'small' | 'medium' | 'large'}`: the app's icon, as a logo inside the title, not beside it:
+  `title={<><AppIcon /> Requests</>}` or `<h2><AppIcon /> Requests</h2>`. Decorative; shows nothing when the app has none.
 - `Button {variant?: 'primary' | 'secondary' | 'danger' | 'ghost', type?, disabled?, onClick?}`
 - `Link {href}`: opens an outside page after the person confirms it. `href` is a full address (`https:`, `http:`,
   `mailto:`), never a page of the app. A link to ByteChef doesn't open; anything that isn't a full address is shown as

@@ -12,7 +12,7 @@ import type {ElementNodeI} from '../nodes';
 
 type WithoutPlaceType<AnswerType> = AnswerType extends unknown ? Omit<AnswerType, 'requestId' | 'version'> : never;
 
-export async function startFrameRuntime(source: string, answer?: (call: CallMessageI) => unknown) {
+export async function startFrameRuntime(source: string, answer?: (call: CallMessageI) => unknown, hasIcon = false) {
     const fileMessages: FileRequestType[] = [];
     const openedAddresses: string[] = [];
     const refusals: RendererMessageType[] = [];
@@ -48,7 +48,7 @@ export async function startFrameRuntime(source: string, answer?: (call: CallMess
         };
     });
 
-    runtime.start(source);
+    runtime.start(source, hasIcon);
 
     await waitFor(() => expect(runtime.root).not.toBeEmptyDOMElement());
 

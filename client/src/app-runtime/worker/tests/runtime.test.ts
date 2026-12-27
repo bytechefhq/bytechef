@@ -37,10 +37,13 @@ function findLine(source: string, text: string) {
 describe('runtime', () => {
     afterEach(stopTestRuntime);
 
-    it('reports an error while rendering once, with its line, and clears the screen', async () => {
+    it.each([
+        ['with', true],
+        ['without', false],
+    ])('reports an error while rendering once, with its line, and clears the screen %s an icon', async (_, hasIcon) => {
         const runtime = await createTestRuntime();
 
-        runtime.start(THROWING_APP);
+        runtime.start(THROWING_APP, hasIcon);
 
         fireEvent.click(await within(runtime.root).findByText('Break'));
 

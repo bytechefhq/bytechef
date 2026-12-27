@@ -82,6 +82,16 @@ describe('ViewerPage', () => {
         expect(localStorage).toHaveLength(1);
     });
 
+    it.each([true, false])('tells the app whether it has an icon: %s', async (hasIcon) => {
+        vi.mocked(loadApp).mockResolvedValue({...APP, hasIcon});
+
+        renderPage();
+
+        const {options} = await waitForSession();
+
+        expect(options.workerCode).toMatch(new RegExp(`\\n},\\d+,${hasIcon}\\);\\n$`));
+    });
+
     it('does not call the published app a preview', async () => {
         renderPage();
 

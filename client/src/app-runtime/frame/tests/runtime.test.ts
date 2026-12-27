@@ -9,8 +9,8 @@ import {startFrameRuntime} from './testFrameRuntime';
 const COMPONENTS_APP = `
 import {useRef, useState} from 'react';
 import {
-    Alert, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, FileButton, FileInput, Form, Input,
-    Link, LinkSelect, Page, Picture, Row, Select, Spinner, Stack, Stat, Table, Tabs, Textarea
+    Alert, AppIcon, Badge, Button, Card, Chart, Checkbox, Columns, Dialog, DownloadButton, FileButton, FileInput, Form,
+    Input, Link, LinkSelect, Page, Picture, Row, Select, Spinner, Stack, Stat, Table, Tabs, Textarea
 } from '@bytechef/app';
 
 const MONTHS = [{cost: 30.5, month: 'Oct', total: 3}, {cost: 20, month: 'Nov', total: 5}];
@@ -23,7 +23,8 @@ export default function App() {
     const inputRef = useRef(null);
 
     return (
-        <Page title="Everything" description="All parts" actions={<Button variant="secondary">New</Button>}>
+        <Page title={<><AppIcon size="medium" /> Everything</>} description="All parts"
+            actions={<Button variant="secondary">New</Button>}>
             <Tabs tabs={[{label: 'First', value: 'a'}, {label: 'Second', value: 'b'}]} value={tab} onChange={setTab} />
             <p>tab {tab}</p>
             <Card title="Form" actions={<Badge tone="success">ok</Badge>}>
@@ -239,10 +240,18 @@ describe('the renderer with the runtime of the worker', () => {
             expect(COMPONENTS_APP).toContain(`<${name}`);
         }
 
-        const {getErrors, openedAddresses, refusals, root, screen} = await startFrameRuntime(COMPONENTS_APP, () => ({
-            isTruncated: true,
-            options: [{id: 3, label: 'smith', values: {}}],
-        }));
+        const {getErrors, openedAddresses, refusals, root, screen} = await startFrameRuntime(
+            COMPONENTS_APP,
+            () => ({
+                isTruncated: true,
+                options: [{id: 3, label: 'smith', values: {}}],
+            }),
+            true
+        );
+
+        const title = screen.getByRole('heading', {name: 'Everything'});
+
+        expect(title.querySelector('.icon')).toHaveClass('icon-medium');
 
         expect(screen.getByRole('dialog', {name: 'Question'})).toHaveClass('app-dialog');
         expect(screen.getByLabelText('Kind')).toHaveValue('2');
