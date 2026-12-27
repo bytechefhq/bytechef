@@ -1,3 +1,4 @@
+import {EmbeddedMcpComponentType} from '@/ee/pages/embedded/mcp-servers/embeddedMcpComponent.types';
 import McpComponentDialogShell, {
     type McpComponentDialogProps,
 } from '@/shared/components/mcp-server/McpComponentDialogShell';
@@ -13,7 +14,10 @@ const McpComponentDialog = ({
     onOpenChange,
     open,
     triggerNode,
-}: McpComponentDialogProps & {integrationUnavailable?: boolean}) => {
+}: Omit<McpComponentDialogProps, 'mcpComponent'> & {
+    integrationUnavailable?: boolean;
+    mcpComponent?: EmbeddedMcpComponentType;
+}) => {
     const {
         aiValuesByTool,
         currentStep,

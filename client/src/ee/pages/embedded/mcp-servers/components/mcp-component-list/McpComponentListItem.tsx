@@ -1,14 +1,21 @@
 import Badge from '@/components/Badge/Badge';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import useMcpComponentListItem from '@/ee/pages/embedded/mcp-servers/components/mcp-component-list/hooks/useMcpComponentListItem';
+import {EmbeddedMcpComponentType} from '@/ee/pages/embedded/mcp-servers/embeddedMcpComponent.types';
 import McpComponentListItemDropdownMenu from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemDropdownMenu';
 import McpComponentListItemLayout from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemLayout';
 import McpComponentToolList from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentToolList';
-import {McpComponent, McpServer} from '@/shared/middleware/graphql';
+import {McpServer} from '@/shared/middleware/graphql';
 
 import McpComponentDialog from '../mcp-component-dialog/McpComponentDialog';
 
-const McpComponentListItem = ({mcpComponent, mcpServer}: {mcpComponent: McpComponent; mcpServer: McpServer}) => {
+const McpComponentListItem = ({
+    mcpComponent,
+    mcpServer,
+}: {
+    mcpComponent: EmbeddedMcpComponentType;
+    mcpServer: McpServer;
+}) => {
     const {componentDefinition, integrationName, integrationUnavailable, setShowEditDialog, showEditDialog} =
         useMcpComponentListItem(mcpComponent.componentName, mcpComponent.componentVersion, mcpComponent.integrationId);
 
