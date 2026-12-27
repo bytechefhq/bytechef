@@ -15,6 +15,8 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -53,6 +55,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.zaxxer.hikari.HikariDataSource;
@@ -94,6 +97,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -118,6 +123,9 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     private DataTableFileFacade dataTableFileFacade;
 
     @Autowired
+    private DataTableFileService dataTableFileService;
+
+    @Autowired
     private FilesystemFileStorageService filesystemFileStorageService;
 
     private long photosTableId;
@@ -133,7 +141,9 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
     @AfterEach
     void afterEach() {
-        Mockito.reset(filesystemFileStorageService);
+        Mockito.reset(
+            filesystemFileStorageService, AopTestUtils.<DataTableFileService>getUltimateTargetObject(
+                dataTableFileService));
 
         setMaxFileSizeBytes(AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES);
 
@@ -734,6 +744,37 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     }
 
     @Test
+    void testFileReplacedAfterItsRowWasHandedOverIsNotGiven() {
+        long dataTableId = createOwnPhotosTable();
+
+        long rowId = insertOwnRowWithFile();
+
+        whenFilesAreRead(() -> handOverWithAnotherFile(dataTableId, rowId));
+
+        assertFileNotFound(OWN_KEY, rowId);
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        assertThat(appTableExecutionFacade.getFile(OWN_KEY, null, rowId, "photo", null)
+            .content()).isEqualTo(OTHER_CONTENT);
+    }
+
+    @Test
+    void testListShowsNoFileReplacedAfterItsRowWasHandedOver() {
+        long dataTableId = createOwnPhotosTable();
+
+        long rowId = insertOwnRowWithFile();
+
+        whenFilesAreRead(() -> handOverWithAnotherFile(dataTableId, rowId));
+
+        AppTablePageDTO appTablePage = appTableExecutionFacade.list(
+            OWN_KEY, null, new AppTableQueryDTO(null, null, 100, 0));
+
+        assertThat(appTablePage.rows()).singleElement()
+            .satisfies(row -> assertThat(row).containsEntry("photo", null));
+    }
+
+    @Test
     void testVisitorReadsFilesOfATableWithoutOwner() {
         useStandaloneApp();
         createOwnPhotosTable();
@@ -1169,6 +1210,15 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
         return developmentAppInstance;
     }
 
+    private void handOverWithAnotherFile(long dataTableId, long rowId) {
+        AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
+            OWN_KEY, null, "photo", "other.txt", OptionalLong.empty(), new ByteArrayInputStream(OTHER_CONTENT));
+
+        appTableExecutionFacade.update(OWN_KEY, null, rowId, Map.of("photo", toValue(appFileUpload)));
+        dataTableRowService.updateRow(dataTableId, rowId, Map.of("requester", USER_B_ID), ENVIRONMENT_ID);
+        jdbcTemplate.update("DELETE FROM data_table_file WHERE name = 'photo.txt'");
+    }
+
     private long insertOwnRow(Map<String, Object> values) {
         return getId(appTableExecutionFacade.insert(OWN_KEY, null, values));
     }
@@ -1291,6 +1341,21 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
 
         confirmPhotos(appInstanceId, KEY, photosTableId, AppDataTableOperation.values());
         authenticateAs(appInstanceId, USER_A_ID);
+    }
+
+    private void whenFilesAreRead(Runnable change) {
+        DataTableFileService dataTableFileServiceSpy = AopTestUtils.getUltimateTargetObject(dataTableFileService);
+        TransactionTemplate newTransactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        newTransactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        doAnswer(invocation -> {
+            newTransactionTemplate.executeWithoutResult(status -> change.run());
+
+            return invocation.callRealMethod();
+        }).doCallRealMethod()
+            .when(dataTableFileServiceSpy)
+            .getFiles(anyLong(), anyLong(), anyCollection());
     }
 
     private void whenTheTableCannotBeReached(Consumer<String> refusalAssertion) {

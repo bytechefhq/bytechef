@@ -240,9 +240,10 @@ public class AppIntTestConfiguration {
         DataTableFileColumnRepository dataTableFileColumnRepository, DataTableFileRepository dataTableFileRepository,
         DataTableRepository dataTableRepository) {
 
-        return new DataTableFileServiceImpl(
-            applicationEventPublisher, applicationProperties, dataTableFileColumnRepository, dataTableFileRepository,
-            dataTableRepository);
+        return Mockito.spy(
+            new DataTableFileServiceImpl(
+                applicationEventPublisher, applicationProperties, dataTableFileColumnRepository,
+                dataTableFileRepository, dataTableRepository));
     }
 
     @Bean
