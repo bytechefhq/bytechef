@@ -127,7 +127,9 @@ An export writes two columns for each Link column: `<column>` with the target `i
 
 A **File** column holds one file per row, for example a photo or a signed contract. You can add it when you create a table or later with **Add column**.
 
-**Files can't be added yet; apps will add them.** Until then the cells of a File column stay empty.
+Files are added by apps: an [app on its own host](/platform/automation/deploy/apps#files-in-an-app-on-its-own-host) can upload and read them. Apps that ByteChef runs can't show or upload files yet. On the page of the data table you can save and remove files, but not add them.
+
+Files are not checked for viruses, and anyone who may see a row may open its file.
 
 A cell with a file shows its name and size. Click it, or press Enter when it has the focus, to:
 
@@ -287,7 +289,7 @@ The total size of all data tables in a tenant is limited to **50 MB** by default
 
 Self-hosted administrators can change or remove the cap with the [`BYTECHEF_DATA_TABLE_MAX_SIZE_BYTES`](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration) environment variable (`0` = unlimited).
 
-Files in [File columns](#file-columns) have limits of their own. By default, one file can have up to **10 MB**, and all files of a workspace can use up to **1 GB** in each environment. When a workspace has files, the Data Tables page shows the space they use, for example `Files: 12.4 MB of 1 GB used`. Self-hosted administrators can change both limits with the [file settings](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration).
+Files in [File columns](#file-columns) have limits of their own. By default, one file can have up to **10 MB**, and all files of a workspace can use up to **1 GB** in each environment. When a workspace has files, the Data Tables page shows the space they use, for example `Files: 12.4 MB of 1 GB used`. Uploads that no row has taken yet count too, for up to about two days. Self-hosted administrators can change both limits with the [file settings](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration).
 
 ---
 

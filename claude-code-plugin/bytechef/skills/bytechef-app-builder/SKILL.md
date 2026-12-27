@@ -213,6 +213,37 @@ live on the app's draft and ship with the project's next version.
 
   A link in `writableColumns` lets everyone who can use the app search and read these columns of every row of the linked
   table, also when the need has an `ownerColumn`. Tell the person before you pass `--accept`.
+- A table need of an app on its own host lists a column that holds files in `columns` as `FILE`, and also in
+  `writableColumns` when people add files. A `FILE` column can't be the `ownerColumn`, a server-set value or a column of a
+  linked table. Apps that ByteChef runs can't show or upload files yet.
+
+  ```json
+  {
+    "tables": {
+      "requests": {
+        "tableName": "requests",
+        "columns": {"title": "STRING", "photo": "FILE"},
+        "operations": ["READ", "CREATE"],
+        "ownerColumn": "owner",
+        "writableColumns": ["title", "photo"]
+      }
+    }
+  }
+  ```
+
+  The SDK has no methods for files yet. Call the two routes from the app's server code, with `Authorization: Bearer <app
+  key>` and the person's token in `X-ByteChef-User-Token`. `rows` is `OWN` for a need with an `ownerColumn`, else `ALL`:
+
+  - `POST /api/app/v1/tables/{key}/uploads?rows=OWN&column=photo` stores a file. The body is the file, as
+    `application/octet-stream`, and the header `X-ByteChef-File-Name` holds its name, percent-encoded as UTF-8. The answer
+    has an `uploadId`. An insert or an update takes the file with `{"photo": {"uploadId": "..."}}`; `null` in an update
+    removes it. It always needs a signed-in person, else 401 `APP_USER_REQUIRED`. By default a file has up to 10 MB.
+  - `POST /api/app/v1/tables/{key}/files?rows=OWN` with `{"rowId": ..., "column": "photo"}` answers the file, as an
+    attachment. Add `"purpose": "SHOW"` when the app only shows it; without it, the read is listed in the app's activity.
+  - Both answer 429 with `Retry-After` over their limits. All visitors without a sign-in share one limit for reads, 4 at
+    once and 600 per minute. Keep copies of the pictures of a public page on the app's server.
+  - Files are not checked for viruses, and whoever may see a row may open its file. Tell the person before you pass
+    `--accept`.
 - `--connection crm=hubspot:1` declares a connection need without a file. It names no actions and tools, so it allows no
   call until a file names them. A connection need names its component,
   connection version, the actions for the app's code (`actionNames`), the tools for the app's own AI (`toolNames`)
@@ -443,9 +474,8 @@ table need with `READ` alone, or through an API endpoint whose workflow queries 
 first. The app never starts a scheduled workflow.
 
 1. Create the table with `createAppDataTable` (`baseName` in snake_case, `columns: [{name, type}]`; types `STRING`,
-   `NUMBER`, `INTEGER`, `DATE`, `DATE_TIME`, `BOOLEAN`). It refuses a `baseName` that already exists; on
-   a re-run, reuse that table. An app, standalone or not, can't use the `FILE` columns of a data table yet: a need that
-   names one is refused.
+   `NUMBER`, `INTEGER`, `DATE`, `DATE_TIME`, `BOOLEAN`, `FILE`). It refuses a `baseName` that already exists; on
+   a re-run, reuse that table. Only an app can add files to a `FILE` column, a workflow cannot.
 2. Write the scheduled workflow as a file with `"kind": "SCHEDULED"`: a schedule trigger, then
    `dataTable/v1/createRecords` or `dataTable/v1/updateRecord` with `table` = the `baseName`.
 3. With a table need, declare and fill it ([The app's needs](#the-app)) and skip step 6. With an endpoint, write the read

@@ -300,8 +300,9 @@ The needs of the app's draft, one per key:
   be called, and a need without endpoints allows none.
 - A **data table** need names the columns and the operations. The app reads, filters and sorts only by the named columns
   and the row's `id`. For a column that links to another table, the need also names the columns of that table the app
-  may show, and the one it shows as the name. With an owner column, each person sees and changes only their own rows. An
-  app can't use [File columns](/platform/automation/data/data-tables#file-columns) yet.
+  may show, and the one it shows as the name. With an owner column, each person sees and changes only their own rows.
+  An app on its own host can also use [File columns](/platform/automation/data/data-tables#file-columns), see
+  [Files in an app on its own host](#files-in-an-app-on-its-own-host). Apps that ByteChef runs can't show files yet.
 - A **workflow** need names the Call-workflow workflow the app starts.
 
 **Save and accept needs** saves the needs and accepts them in one step.
@@ -391,6 +392,63 @@ Good to know:
 - When a person chooses a row of a linked table, they can find all rows of that table, also when they see only their own rows
   of the first one.
 - When many apps show totals at the same time, totals can take longer to appear, or show an error.
+
+### Files in an app on its own host
+
+An app on its own host can upload files into a [File column](/platform/automation/data/data-tables#file-columns) of a data
+table and read them again. The data table need lists the column. To read files it allows reading rows. To add files it
+allows adding or changing rows, and the column is one that the app may write.
+
+ByteChef tells you before you confirm what that means, for example: *Whoever the app lets in can open these files.* or
+*People can add a file to 'photo'. Files are not checked for viruses.*
+
+<Callout title="Files are as open as their rows" type="warn">
+    Anyone who may see a row may open its file. ByteChef does not check files for viruses. Use an owner column when each
+    person may open only their own files.
+</Callout>
+
+The app's server calls the API of ByteChef. The key of the app stays on the app's server and never goes to the browser.
+In these examples, replace the values in `<...>`. `rows=OWN` is for a table need with an owner column, `rows=ALL` for one
+without.
+
+**Upload a file.** The body is the file itself. The name is percent-encoded, so `my cat.png` becomes `my%20cat.png`:
+
+```bash
+curl -X POST "https://<your ByteChef>/api/app/v1/tables/<table key>/uploads?rows=OWN&column=photo" \
+  -H "Authorization: Bearer <key of the app>" \
+  -H "X-ByteChef-User-Token: <token of the signed-in person>" \
+  -H "Content-Type: application/octet-stream" \
+  -H "X-ByteChef-File-Name: my%20cat.png" \
+  --data-binary "@my cat.png"
+```
+
+The answer holds an `uploadId`. The app then adds or changes a row with it, for example with the values
+`{"photo": {"uploadId": "<uploadId>"}}`. Until then the file is in no row.
+
+**Read a file.** The answer is the file, always as a download:
+
+```bash
+curl -X POST "https://<your ByteChef>/api/app/v1/tables/<table key>/files?rows=OWN" \
+  -H "Authorization: Bearer <key of the app>" \
+  -H "X-ByteChef-User-Token: <token of the signed-in person>" \
+  -H "Content-Type: application/json" \
+  -d '{"rowId": "<id of the row>", "column": "photo"}' \
+  --output "my cat.png"
+```
+
+Good to know:
+
+- Only a person who is signed in can upload a file. Visitors who are not signed in can't, also when they may add rows. They
+  can open the files of a table without an owner column, when the app shows them.
+- A file can have up to 10 MB, unless the person who runs your ByteChef sets another limit. All files of a workspace share
+  the [space for files](/platform/automation/data/data-tables#storage-limits).
+- A person can upload 2 files at the same time and 60 per minute in each app. Up to 10 uploads of a person can wait for a
+  row; the next one removes the oldest. An upload that no row takes within 24 hours is removed.
+- A person can open 4 files at the same time, in all apps together, and 600 per minute in each app. **All visitors of an
+  app who are not signed in count as one person.** So a public page with many pictures should keep copies of them on the app's own server.
+- Each ByteChef server handles at most 10 uploads and 10 opened files at the same time, for all apps together.
+- When a limit is reached, ByteChef answers with the status 429, and the header `Retry-After` says after how many seconds
+  to try again.
 
 ## Publishing with the project
 
