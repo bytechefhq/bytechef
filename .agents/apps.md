@@ -918,8 +918,10 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 - **What a need can't do with a `FILE` column:** use it as the owner column, set it on the server, or list it for a linked
   table (`AppDataTableBindingRules`, in the client `appNeeds.ts`).
 - **The needs editor offers `FILE` columns to both kinds of apps.** Choosing a table takes them all to read, and a person
-  ticks those the app may write (`chooseDataTable` in `appLinkNeeds.ts`). A column that the table got later comes in only
-  when the person chooses the table again.
+  ticks those the app may write (`chooseDataTable` in `appLinkNeeds.ts`). A column that the table got later is added on its
+  own under **Columns the app does not have** (`getMissingColumns`), to read only until its writing is ticked. This holds
+  for every type but links, which have their own checkbox. Choosing the table again gives the app all columns, also ones
+  that a person left out on purpose.
 - **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
   (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), and in the text of a promotion (`AppTableVisitors`). The plan
   card doesn't say it yet. The note about files that only the person of a row can open speaks for one need: another key on
@@ -3108,7 +3110,12 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - An `insert` refuses the whole value of a file from another row, so an app can't copy a file to a new row.
 - The original of a photo is never stored, only the smaller one. A turned PNG can come out smaller than 2,048 px, and an
   animated WebP becomes a still picture.
-- JPEG XL and some raws of cameras aren't recognized as pictures. They are uploaded as they are, with their place.
+- Videos keep the place where they were taken: only JPEG, PNG and WebP are redrawn, every other accepted file is uploaded
+  as it is. So do JPEG XL and some raws of cameras, which aren't recognized as pictures.
+- A picture above 50 MB or 64 million pixels is refused before the redrawing (`preparePicture.ts`). A stored one above 5 MB
+  or 16 million pixels isn't a picture for the server (`PictureHeaders`), so it can only be saved.
+- An owner column limits only what the app shows. Members with `DATA_TABLE_VIEW` open every file on the page of the data
+  table.
 - `Picture` always loads the whole stored file, also for `size="small"`. There are no thumbnails.
 - With more than about 30 large pictures in view, some show only their `alt`.
 - The frame decodes one picture at a time. Behind one that never finishes, the others wait up to 60 seconds. The same holds

@@ -215,7 +215,8 @@ live on the app's draft and ship with the project's next version.
   table, also when the need has an `ownerColumn`. Tell the person before you pass `--accept`.
 - A table need lists a column that holds files in `columns` as `FILE`, and also in `writableColumns` when people add
   files. A `FILE` column can't be the `ownerColumn`, a server-set value or a column of a linked table. An app that
-  ByteChef runs uploads and shows files without the two routes below: they are for an app on its own host.
+  ByteChef runs uses the blocks `FileInput`, `Picture` and `FileButton` for them. The two routes below are for an app on
+  its own host.
 
   ```json
   {

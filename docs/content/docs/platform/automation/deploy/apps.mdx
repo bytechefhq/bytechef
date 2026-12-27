@@ -265,41 +265,53 @@ the pictures of rows and offer their files to save. The files are in a
 **Add files to an app.** The assistant can't give an app a File column, so you do this part yourself:
 
 1. Add a File column to the data table.
-2. Open the app's page and its **Needs** tab, and choose the data table. If it is already chosen, choose it again: this
-   adds the new column.
+2. Open the app's page and its **Needs** tab. If the app already uses the data table, click **Add** and the name of the
+   column under **Columns the app does not have**. This gives the app only that column. Choosing the data table, also
+   again, gives the app all its columns.
 3. Tick **Read** if the app should show files. If people should add files, tick **Create** or **Update**, and tick the
    column under **Columns the app can write**.
 4. Read what ByteChef says about the files, and click **Save and accept needs**.
 5. Ask the assistant in the chat to use the column, for example *Let people add a photo to a request, and show it in the
    list*.
 
+If the app is already deployed, publish the project and move the deployment to the new version. In each environment, the
+data table needs the column too, and a person
+[confirms the needs](#confirm-the-needs-and-switch-the-app-on) there.
+
 <Callout title="Files are as open as their rows" type="warn">
-    Everyone who can see a row can also open its file. ByteChef does not check files for viruses. Use an owner column when
-    each person may open only their own files.
+    Everyone who can see a row can also open its file. ByteChef does not check files for viruses. With an owner column, the
+    app shows each person only their own files. Members who can open the data table in ByteChef still see all of them.
 </Callout>
 
 **Add a file.** Click the field and choose a file. The upload starts at once, and the field shows how far it is. Until it
-is finished, the app can't save rows of that table. **Cancel** ends the upload. The file is stored with the row when you
-save.
+is finished, the app can't save rows of that table. **Cancel** ends the upload. When an upload fails, the app can't add
+rows to that table until you click **Try again** and it works, choose another file, or click **Cancel**. The file is
+stored with the row when you save.
 
 - Each file can have up to 10 MB, unless the person who runs your ByteChef sets another limit, and must arrive within 2
   minutes.
 - A file that you upload but don't save in a row is kept for a day. The next daily cleanup then removes it. Up to 10 such
   files per person can wait in an app; the next one removes the oldest.
+- All files of a workspace share the [space for files](/platform/automation/data/data-tables#storage-limits) of each
+  environment. When it is full, nobody can upload until files are removed.
 - Some fields take only JPEG, PNG and WebP pictures.
 - A cell holds one file. You can't drag a file into the app or paste it.
 
 **Photos and other pictures.** ByteChef changes a JPEG, PNG or WebP picture before it uploads it, and doesn't keep the
 original:
 
-- It becomes smaller, at most 2,048 pixels on the longer side. The limit of 10 MB counts after that.
+- It has at most 2,048 pixels on the longer side. A larger one is made smaller, and a smaller one keeps its size. The limit
+  of 10 MB counts after that.
+- A picture above 50 MB or 64 million pixels is refused.
 - It loses the place where it was taken, which phones often store in a photo.
 - An animated WebP becomes a still picture.
 - GIF, TIFF, HEIC and AVIF pictures are refused in every field. When an iPhone photo is refused as HEIC, choose it from
   the photo library instead of from Files.
+- A stored picture above 5 MB isn't shown in the app. It can only be saved.
 
 Put scans and drawings into a PDF, so that small text stays readable. All other files are stored as they are, with
-everything they contain. This includes the place in JPEG XL pictures and in some raw files of cameras.
+everything they contain. Videos keep the place where they were taken, and so do JPEG XL pictures and some raw files of
+cameras.
 
 **Save a file.** Click its button in the app. When the file is ready, a bar above the app shows its name. Click **Save**
 to save it, or **Dismiss** to close the bar. ByteChef never opens the file itself.
@@ -307,8 +319,9 @@ to save it, or **Dismiss** to close the bar. ByteChef never opens the file itsel
 Good to know:
 
 - The preview has no sample files. A file that you add there is a real file in the data table of Development.
-- **Activity** and **External Invocations** list a file that was fetched for saving as `READ_FILE`, also when the person
-  then clicked **Dismiss**. A picture that the app only showed is not listed, unless there was an error.
+- **Activity** and **External Invocations** list each upload as `UPLOAD`, and each file that was fetched for saving as
+  `READ_FILE`, also when the person then clicked **Dismiss**. A picture that the app only showed is not listed, unless
+  there was an error.
 - When very many large pictures are in view, some show only their description. They appear when you scroll.
 
 ## The app page
@@ -459,8 +472,8 @@ ByteChef tells you before you confirm what that means, for example: *Whoever the
 *People can add a file to 'photo'. Files are not checked for viruses.*
 
 <Callout title="Files are as open as their rows" type="warn">
-    Anyone who may see a row may open its file. ByteChef does not check files for viruses. Use an owner column when each
-    person may open only their own files.
+    Anyone who may see a row may open its file. ByteChef does not check files for viruses. With an owner column, the app
+    shows each person only their own files. Members who can open the data table in ByteChef still see all of them.
 </Callout>
 
 The app's server calls the API of ByteChef. The key of the app stays on the app's server and never goes to the browser.
