@@ -558,6 +558,15 @@ sign-in 401s and the 403 are described under **End-user sign-in**.
 | 195 | `APP_DATA_TABLE_ROW_IN_USE` | 409 |
 | 196 | `APP_DATA_TABLE_DELETE_NOT_ALLOWED` | 409 |
 | 197 | `APP_NEEDS_CHANGED` | 409 |
+| 198 | `APP_FILE_NOT_FOUND` | 404 |
+| 199 | `APP_FILE_UPLOAD_NOT_FOUND` | 409 |
+| 200 | `APP_FILE_TOO_LARGE` | 413 |
+| 201 | `APP_FILE_EMPTY` | 400 |
+| 202 | `APP_FILE_NAME_INVALID` | 400 |
+| 203 | `APP_FILE_SPACE_EXCEEDED` | 507 |
+| 204 | `APP_FILE_NOT_STORED` | 500 |
+| 205 | `APP_FILE_NOT_READ` | 500 |
+| 206 | `APP_FILE_NOT_RECEIVED` | 400 |
 
 Keys 130, 131, 142, 143 and 177 to 179 are not used and must not be given out again. Keys 153 to 166 and 190 to 192 are
 listed in `AppErrorType`.
@@ -796,22 +805,31 @@ which compares whole answers: a new field in an answer fails there.
 A `FILE` column of a data table holds files that people upload. The code is in `platform-data-table`, not in the Apps
 modules; what stores, marks and removes files is in the packages `com.bytechef.platform.data.table.file.*`.
 
-**What works now.** People, the public API, the CLI and the tools of the assistant can create the column, with a new table
-or later. Only `createAppDataTable` refuses it, until apps can use it. Nothing calls `DataTableFileFacade.storeUpload`
-yet, so no real file can exist; only tests store one.
+**What works now.** People, the public API, the CLI and the tools of the assistant, `createAppDataTable` included, can
+create the column, with a new table or later. Only apps add files: `AppTableExecutionFacadeImpl` calls
+`DataTableFileFacade.storeUpload` for the upload routes of both kinds of apps.
 
 | Who | Can | Can't yet |
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
-| An app | Nothing: a need or a plan with a `FILE` column is refused | |
+| A standalone app | Upload, save in a row, read and clear files, over the API with its key | Use the SDK for it |
+| An app run by ByteChef | The same over `/uploads` and `/files`, when its need lists the column | Show or upload a file: the viewer and the frame have nothing for it. A plan with a `FILE` column is refused |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
 - **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
   the action **Update Record** only `true` in the field "Remove the file from ..." clears it, because the editor stores
   `null` for a field that looks empty.
-- **Apps take their column types from `AppColumnTypes.TYPES`** (`automation-app-api`): all but `FILE`. Use it, not
-  `ColumnType.values()`, wherever an app names a type. Data table code uses `ColumnType.values()`.
+- **Apps take their column types from `AppColumnTypes`** (`automation-app-api`): needs from `TYPES`, which holds every type,
+  plans of the assistant from `PLAN_TYPES`, all but `FILE`. Use them, not `ColumnType.values()`, wherever an app names a
+  type. Data table code uses `ColumnType.values()`.
+- **What a need can't do with a `FILE` column:** use it as the owner column, set it on the server, or list it for a linked
+  table (`AppDataTableBindingRules`, in the client `appNeeds.ts`).
+- **The needs editor offers `FILE` columns to a standalone app only.** For an app run by ByteChef it names those it leaves
+  out, and keeps one that the need already has from the API (`chooseDataTable` in `appLinkNeeds.ts`).
+- **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
+  (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`). The text of a promotion (`AppTableVisitors`) and the plan card
+  don't say it yet.
 
 **The address of a file** names the row and the column, never the id of the file:
 `GET /api/automation/internal/data-tables/{id}/rows/{rowId}/files/{columnName}/content?environmentId=`
@@ -826,14 +844,21 @@ yet, so no real file can exist; only tests store one.
 - `WorkspaceDataTableFacade.getFileContent` checks the rights and records `DATA_TABLE_FILE_DOWNLOADED`. It runs without a
   transaction, so a slow storage holds no database connection.
 
-**What uploads for apps must bring with them:**
+**Limits.** The whole file is in memory during an upload and a read, so places bound the memory. Over a limit it is 429 with
+`Retry-After`.
 
-- Limits for reads, in one class for the apps and this address: how many at once per person and per node, and how many per
-  minute. The whole file is in memory during a read.
-- Clean file names, without control characters and characters that turn the direction of the text.
-- `FILE` in `AppColumnTypes.TYPES`, which also opens `createAppDataTable` (its description names the types itself),
-  together with the client (`appNeeds.ts`, `toolApprovalArguments.ts`) and the shared examples in
-  `toolApprovalArguments.json`.
+| | At once | Per minute | Waits for a place |
+|---|---|---|---|
+| Uploads (`AppFileUploadLimiter`) | 2 per person and app instance, 10 per node | 60 per person and app instance | No |
+| Reads (`DataTableFileReadLimiterImpl`), also for the address above | 4 per person, 10 per node. All visitors of an app instance are one person | 600 per person and app instance | Up to 5 seconds |
+
+- A body must arrive, and an answer must be taken, within 2 minutes.
+- A person has at most 10 waiting uploads per app instance. The next one removes the oldest.
+- `bytechef.data-table.file.max-size-bytes` is the limit of one file; `0` refuses every upload.
+  `max-total-size-bytes` is the limit per workspace and environment; there `0` means unlimited.
+
+**`FILE` in plans is still to do:** `PLAN_TYPES`, together with `toolApprovalArguments.ts` and the shared examples in
+`toolApprovalArguments.json`.
 
 **Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
 `BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.
@@ -2949,6 +2974,18 @@ Everything below is still true. Add a limit here, not in the section it came fro
   confirmation when a need without that column is still confirmed. Only the review of the deployment in ByteChef warns
   about it. A deployment changed by the CLI, the API or the assistant has no such warning; `app status` then says what
   whoever the app lets in can do. The review compares by table key, so it also warns when the key moves to another table.
+
+### File columns
+
+- Three keys (a person, or the visitors of one app instance) can hold all 10 places for reads of a node for 2 minutes at a
+  time, with downloads they take slowly. A last piece that is stuck lasts a little longer: a blocked write ends only at the
+  connection timeout of the server.
+- When the storage fails after the eleventh waiting upload of a person was entered, the oldest one is already gone, for
+  nothing.
+- When an upload is replaced while its content is still being stored, and the node stops after storing it and before
+  discarding it, the content stays in the storage, and nothing knows of it.
+- Tomcat logs an ERROR line with a stack trace for a reader that is cut off after 2 minutes. It names no file.
+- A sender that falls silent gets the 408 of Tomcat, without an `errorCode` (**Files of apps run by ByteChef**).
 
 ### Linked data tables
 
