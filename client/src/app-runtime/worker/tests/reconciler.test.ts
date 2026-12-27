@@ -101,7 +101,7 @@ describe('reconciler', () => {
 
         expect(operations).toContainEqual(['attributes', nodeId, {fileField: '{}'}]);
 
-        const detail = {name: 'a.txt', state: 'preparing'} as const;
+        const detail = {choice: 1, name: 'a.txt', state: 'preparing'} as const;
 
         runtime.receiveMessage({
             detail,

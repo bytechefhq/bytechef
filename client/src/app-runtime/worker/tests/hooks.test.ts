@@ -208,6 +208,8 @@ describe('hooks', () => {
             const BUSY_MESSAGE = 'Wait until the file for "Photo" is uploaded.';
             const FAILED_MESSAGE =
                 'The file for "Photo" was not uploaded. Try again, or click Cancel to save without it.';
+            const FINAL_MESSAGE =
+                'The file for "Photo" was not uploaded. Choose another one, or click Cancel to save without it.';
 
             let files: typeof import('../files');
 
@@ -218,7 +220,7 @@ describe('hooks', () => {
             const addField = (state: 'busy' | 'failed' | 'free', column = 'photo', label = 'Photo') => {
                 const field = files.registerFileField('requests', column, label);
 
-                field.setState(state);
+                field.setState(state, true);
 
                 return field;
             };
@@ -279,6 +281,14 @@ describe('hooks', () => {
                 }
             );
 
+            it('asks for another file after a failure that cannot be repeated', async () => {
+                addField('free').setState('failed');
+
+                const {insert} = useTables();
+
+                await expectSent(() => insert({item: 'a'}), FINAL_MESSAGE);
+            });
+
             it('never holds a workflow', () => {
                 addField('busy');
 
@@ -334,6 +344,149 @@ describe('hooks', () => {
                 files.registerFileField('', 'photo', 'Photo').setState('busy');
 
                 await expect(useTables('').insert({})).rejects.toThrow('useTable needs the name of a table first');
+            });
+        });
+
+        describe('saves an uploaded file again', () => {
+            const STORED = {id: 9, isPicture: true, name: 'cat.jpg', size: 5, type: 'image/jpeg'};
+            const UPLOAD = {isPicture: true, name: 'cat.jpg', size: 5, type: 'image/jpeg', uploadId: 'upload-1'};
+
+            const useWrites = (key = 'requests') => {
+                const {result} = renderHook(() => hooks.useTable(key));
+
+                const {insert, remove, update} = result.current;
+
+                const send = async (write: Promise<unknown>, value?: unknown) => {
+                    const call = calls.at(-1)!;
+
+                    if (value instanceof Error) {
+                        const refusal = expect(write).rejects.toThrow(value.message);
+
+                        await refuse(call, value.message);
+                        await refusal;
+                    } else {
+                        await answer(call, value);
+                    }
+
+                    return call.values;
+                };
+
+                return {
+                    insert: (values: Record<string, unknown>, value: unknown) => send(insert(values), value),
+                    remove: (rowId: number | string) => send(remove(rowId)),
+                    update: (rowId: number | string, values: Record<string, unknown>, value: unknown = {id: rowId}) =>
+                        send(update(rowId, values), value),
+                };
+            };
+
+            it('sends the stored file after an update that answered with it', async () => {
+                const {update} = useWrites();
+
+                const row = {id: 2, item: 'a', photo: STORED};
+
+                expect(await update(2, {item: 'a', photo: UPLOAD}, row)).toEqual({
+                    item: 'a',
+                    photo: {uploadId: 'upload-1'},
+                });
+
+                for (const item of ['b', 'c']) {
+                    expect(await update(2, {item, photo: UPLOAD}, row)).toEqual({item, photo: STORED});
+                }
+            });
+
+            it('leaves out a column that the app cannot read', async () => {
+                const {update} = useWrites();
+
+                await update(2, {item: 'a', photo: UPLOAD}, {id: 2, item: 'a'});
+
+                expect(await update(2, {item: 'b', photo: UPLOAD}, {id: 2, item: 'b'})).toEqual({item: 'b'});
+                expect(await update(2, {photo: UPLOAD}, {id: 2, item: 'b'})).toEqual({});
+                expect(await update('2', {photo: UPLOAD}, {id: 2, item: 'b'})).toEqual({});
+            });
+
+            it('knows the row of an insert by its answer', async () => {
+                const {insert, update} = useWrites();
+
+                await insert({photo: UPLOAD}, {id: 7, photo: STORED});
+
+                expect(await update(7, {photo: UPLOAD})).toEqual({photo: STORED});
+            });
+
+            it('keeps rows, columns and tables apart', async () => {
+                const {insert, update} = useWrites();
+                const tools = useWrites('tools');
+
+                const sent = {uploadId: 'upload-1'};
+
+                await update(2, {photo: UPLOAD}, {id: 2, photo: STORED});
+
+                expect(await update(3, {photo: UPLOAD}, new Error('gone'))).toEqual({photo: sent});
+                expect(await update(2, {manual: UPLOAD}, new Error('gone'))).toEqual({manual: sent});
+                expect(await tools.update(2, {photo: UPLOAD}, new Error('gone'))).toEqual({photo: sent});
+                expect(await insert({photo: UPLOAD}, new Error('gone'))).toEqual({photo: sent});
+                expect(await update(2, {photo: {...UPLOAD, uploadId: 'upload-2'}}, new Error('gone'))).toEqual({
+                    photo: {uploadId: 'upload-2'},
+                });
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: STORED});
+            });
+
+            it('remembers nothing after a refused save', async () => {
+                const {update} = useWrites();
+
+                await update(2, {photo: UPLOAD}, new Error('Broken'));
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: {uploadId: 'upload-1'}});
+            });
+
+            it.each([
+                ['null', null],
+                ['another upload', {...UPLOAD, uploadId: 'upload-2'}],
+                ['a stored file', {...STORED, id: 10}],
+            ])('forgets the upload after %s was saved there', async (_, photo) => {
+                const {update} = useWrites();
+
+                await update(2, {photo: UPLOAD}, {id: 2, photo: STORED});
+                await update(2, {item: 'b'}, {id: 2, photo: STORED});
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: STORED});
+
+                await update(2, {photo});
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: {uploadId: 'upload-1'}});
+            });
+
+            it('forgets the uploads of a deleted row', async () => {
+                const {remove, update} = useWrites();
+
+                await update(2, {photo: UPLOAD}, {id: 2, photo: STORED});
+                await update(3, {photo: {...UPLOAD, uploadId: 'upload-3'}}, {id: 3, photo: STORED});
+                await remove(2);
+
+                expect(await update(2, {photo: UPLOAD})).toEqual({photo: {uploadId: 'upload-1'}});
+                expect(await update(3, {photo: {...UPLOAD, uploadId: 'upload-3'}})).toEqual({photo: STORED});
+            });
+
+            it('remembers the last 1,000 uploads', async () => {
+                const {forgetSavedUploads, rememberSavedUploads, replaceSavedUploads} = await import('../savedUploads');
+
+                const toRequest = (rowId: number) =>
+                    ({
+                        key: 'requests',
+                        method: 'update',
+                        rowId,
+                        values: {photo: {uploadId: `upload-${rowId}`}},
+                    }) as const;
+
+                for (let rowId = 1; rowId <= 1001; rowId++) {
+                    rememberSavedUploads(toRequest(rowId), {id: rowId});
+                }
+
+                expect(replaceSavedUploads(toRequest(1)).values).toEqual({photo: {uploadId: 'upload-1'}});
+                expect(replaceSavedUploads(toRequest(2)).values).toEqual({});
+
+                forgetSavedUploads('requests', 2);
+
+                expect(replaceSavedUploads(toRequest(2)).values).toEqual({photo: {uploadId: 'upload-2'}});
             });
         });
 

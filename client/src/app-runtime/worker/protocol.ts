@@ -41,6 +41,7 @@ export interface FileFieldDescriptionI {
     descriptionIds: string;
     hasValue: boolean;
     isDisabled: boolean;
+    isInvalid: boolean;
     isPictures: boolean;
     labelId: string;
     labelText: string;
@@ -67,7 +68,7 @@ export interface SavedFileDescriptionI {
 
 export type FileEventDetailType =
     | {canRetry: boolean; message: string; state: 'failed'}
-    | {name: string; state: 'preparing' | 'sending'}
+    | {choice: number; name: string; state: 'preparing' | 'sending'}
     | {state: 'busy' | 'canceled' | 'ready'}
     | {state: 'uploaded'; upload: UploadedFileI};
 

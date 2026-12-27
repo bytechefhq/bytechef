@@ -12,6 +12,7 @@ type ExtraFieldsType = Pick<EventMessageI, 'ctrlKey' | 'detail' | 'key' | 'metaK
 const CONTROL_TAGS = [...FIELD_TAGS, FILE_FIELD_TAG, 'button', 'label', 'summary'];
 const MAXIMUM_KEY_LENGTH = 32;
 const PRESSING_KEYS = ['Enter', ' '];
+const UNREACHABLE_FILE_FIELD_MESSAGE = 'The form waits for the file of a file field that is hidden or disabled.';
 
 export function listenToEvents(
     root: HTMLElement,
@@ -191,7 +192,9 @@ export function listenToEvents(
         const pendingFileField = findPendingFileField(form);
 
         if (pendingFileField) {
-            dom.focus(pendingFileField.fileField!.input, {preventScroll: true});
+            if (!pendingFileField.fileField!.focus()) {
+                renderer.report('submit', UNREACHABLE_FILE_FIELD_MESSAGE);
+            }
 
             pendingFileField.focusedAt = performance.now();
 

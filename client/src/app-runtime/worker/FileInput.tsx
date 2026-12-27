@@ -45,9 +45,11 @@ interface UploadStateI {
     state: FileFieldStateType;
 }
 
+const BREAKING_STYLE = {overflowWrap: 'anywhere'} as const;
 const FREE_STATE: UploadStateI = {canRetry: false, message: '', name: '', state: 'free'};
 const MAXIMUM_LABEL_LENGTH = 200;
 const NOT_SHOWN_MESSAGE = 'This picture is too large to be shown. It can only be saved as a file.';
+const SHOWN_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export const FileInput = (props: FileInputProps) => (
     <FileInputField {...props} key={JSON.stringify([props.tableKey, props.column])} />
@@ -69,6 +71,8 @@ const FileInputField = ({
     const [canceled, setCanceled] = useState(0);
     const [upload, setUpload] = useState(FREE_STATE);
 
+    const canRetryRef = useRef(false);
+    const choiceRef = useRef(0);
     const fieldRef = useRef<HTMLElement>(null);
     const isCancelFocusedRef = useRef(false);
     const registrationRef = useRef<FileFieldRegistrationI>(null);
@@ -83,7 +87,7 @@ const FileInputField = ({
     const isPending = state !== 'free';
     const labelText = toLabelText(label, column);
 
-    const isTooLargeToShow = pictures && file && !file.isPicture && file.type?.startsWith('image/');
+    const isTooLargeToShow = pictures && file && !file.isPicture && SHOWN_PICTURE_TYPES.includes(file.type);
 
     const description: FileFieldDescriptionI = {
         attempt,
@@ -92,6 +96,7 @@ const FileInputField = ({
         descriptionIds: ['status', 'failure', 'hold', 'note', 'hint', 'error'].map((part) => id + part).join(' '),
         hasValue: Boolean(file),
         isDisabled: Boolean(disabled),
+        isInvalid: Boolean(error),
         isPictures: Boolean(pictures),
         labelId: `${id}legend`,
         labelText,
@@ -100,9 +105,10 @@ const FileInputField = ({
     };
 
     const changeUpload = (nextUpload: UploadStateI) => {
+        canRetryRef.current = nextUpload.canRetry;
         stateRef.current = nextUpload.state;
 
-        registrationRef.current?.setState(nextUpload.state);
+        registrationRef.current?.setState(nextUpload.state, nextUpload.canRetry);
 
         setUpload(nextUpload);
     };
@@ -111,7 +117,7 @@ const FileInputField = ({
         isCancelFocusedRef.current = false;
 
         changeUpload(FREE_STATE);
-        setCanceled(canceled + 1);
+        setCanceled(choiceRef.current);
 
         fieldRef.current?.focus();
     };
@@ -134,6 +140,8 @@ const FileInputField = ({
         const {detail} = event;
 
         if (detail.state === 'preparing') {
+            choiceRef.current = detail.choice;
+
             changeUpload({...FREE_STATE, name: detail.name, state: 'busy'});
         } else if (detail.state === 'canceled') {
             changeUpload(FREE_STATE);
@@ -166,7 +174,7 @@ const FileInputField = ({
     useInsertionEffect(() => {
         const registration = registerFileField(tableKey, column, labelText);
 
-        registration.setState(stateRef.current);
+        registration.setState(stateRef.current, canRetryRef.current);
 
         registrationRef.current = registration;
 
@@ -188,8 +196,10 @@ const FileInputField = ({
     } as const;
 
     return (
-        <fieldset className="app-field">
-            <legend id={`${id}legend`}>{label}</legend>
+        <fieldset aria-describedby={isPending ? `${id}hold` : undefined} className="app-field" tabIndex={-1}>
+            <legend id={`${id}legend`} style={BREAKING_STYLE}>
+                {label}
+            </legend>
 
             {createElement('filefield', {
                 fileField: JSON.stringify(description),
@@ -198,13 +208,7 @@ const FileInputField = ({
                 ref: fieldRef,
             })}
 
-            <small
-                aria-live="polite"
-                className="app-muted"
-                id={`${id}status`}
-                role="status"
-                style={{overflowWrap: 'anywhere'}}
-            >
+            <small aria-live="polite" className="app-muted" id={`${id}status`} role="status" style={BREAKING_STYLE}>
                 {isBusy && 'Uploading '}
 
                 {(isBusy || file) && <span dir="auto">{isBusy ? name : file?.name}</span>}
@@ -213,14 +217,14 @@ const FileInputField = ({
             </small>
 
             {state === 'failed' && (
-                <small className="app-field-error" id={`${id}failure`} role="alert">
+                <small className="app-field-error" id={`${id}failure`} role="alert" style={BREAKING_STYLE}>
                     {message}
                 </small>
             )}
 
             {isPending && (
-                <small id={`${id}hold`}>
-                    {isBusy ? getBusyFileMessage(labelText) : getFailedFileMessage(labelText)}
+                <small id={`${id}hold`} style={BREAKING_STYLE}>
+                    {isBusy ? getBusyFileMessage(labelText) : getFailedFileMessage(labelText, canRetry)}
                 </small>
             )}
 

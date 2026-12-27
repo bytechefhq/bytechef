@@ -284,8 +284,16 @@ describe('main', () => {
             answers.forEach((answer) => sendFromParent(answer));
 
             expect(worker.received).toEqual([
-                expect.objectContaining({detail: {name: 'a.txt', state: 'preparing'}, kind: 'event', type: 'file'}),
-                expect.objectContaining({detail: {name: 'a.txt', state: 'sending'}, kind: 'event', type: 'file'}),
+                expect.objectContaining({
+                    detail: {choice: 1, name: 'a.txt', state: 'preparing'},
+                    kind: 'event',
+                    type: 'file',
+                }),
+                expect.objectContaining({
+                    detail: {choice: 1, name: 'a.txt', state: 'sending'},
+                    kind: 'event',
+                    type: 'file',
+                }),
                 expect.objectContaining({detail: {state: 'uploaded', upload: UPLOAD}, kind: 'event', type: 'file'}),
             ]);
             expect(URL.createObjectURL).toHaveBeenCalledTimes(1);

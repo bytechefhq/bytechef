@@ -8,8 +8,8 @@ import type {ChooseFileMessageI, FileAnswerType} from '../frameProtocol';
 import type {FileRequestI, FileRequestsI} from './fileRequests';
 
 export interface FileFieldI {
+    focus: () => boolean;
     hide: () => void;
-    input: HTMLElement;
     isPending: () => boolean;
     remove: () => void;
     show: (description: FileFieldDescriptionI) => void;
@@ -38,6 +38,7 @@ export function createFileField(
     const input = dom.createElement(document, 'input');
 
     let attemptCount = 0;
+    let choice = 0;
     let chosenFile: ChosenFileType | undefined;
     let description: FileFieldDescriptionI | undefined;
     let percent = 0;
@@ -56,6 +57,7 @@ export function createFileField(
     dom.addEventListener(input, 'change', receiveChange);
 
     return {
+        focus: () => [input, dom.parentNode.read(container)].some(takesFocus),
         hide: () => {
             cancel();
 
@@ -66,7 +68,6 @@ export function createFileField(
                 dom.removeChild(container, box);
             }
         },
-        input,
         isPending: () => state !== 'idle',
         remove: () => {
             endRequest();
@@ -82,15 +83,11 @@ export function createFileField(
                 dom.insertBefore(container, box, null);
             }
 
-            const {attempt, canceled} = previousDescription ?? nextDescription;
+            const {attempt} = previousDescription ?? nextDescription;
 
-            description = {
-                ...nextDescription,
-                attempt: Math.max(attempt, nextDescription.attempt),
-                canceled: Math.max(canceled, nextDescription.canceled),
-            };
+            description = {...nextDescription, attempt: Math.max(attempt, nextDescription.attempt)};
 
-            if (nextDescription.canceled > canceled) {
+            if (nextDescription.canceled >= choice) {
                 cancel();
             } else if (nextDescription.attempt > attempt && state === 'failed' && chosenFile) {
                 attemptCount++;
@@ -122,11 +119,12 @@ export function createFileField(
             return;
         }
 
-        const {descriptionIds, hasValue, isDisabled, isPictures, labelId, labelText, required} = description;
+        const {descriptionIds, hasValue, isDisabled, isInvalid, isPictures, labelId, labelText, required} = description;
 
         const attributes: [name: string, value: string | null | undefined][] = [
             ['accept', isPictures ? PICTURE_TYPES : null],
             ['aria-describedby', toIdentifiers(descriptionIds)],
+            ['aria-invalid', isInvalid ? 'true' : null],
             ['aria-labelledby', `${toIdentifier(labelId)} ${boxId}`],
             ['disabled', isDisabled ? '' : null],
             ['required', required && !hasValue ? '' : null],
@@ -172,7 +170,9 @@ export function createFileField(
             return '';
         }
 
-        return state === 'failed' ? getFailedFileMessage(labelText) : getBusyFileMessage(labelText);
+        return state === 'failed'
+            ? getFailedFileMessage(labelText, Boolean(chosenFile))
+            : getBusyFileMessage(labelText);
     }
 
     function receiveAnswer(answer: FileAnswerType) {
@@ -187,11 +187,11 @@ export function createFileField(
         } else if (answer.kind === 'fileFailed') {
             const canRetry = answer.canRetry && attemptCount < MAXIMUM_ATTEMPTS;
 
-            finish('failed');
-
             if (!canRetry) {
                 chosenFile = undefined;
             }
+
+            finish('failed');
 
             sendEvent({canRetry, message: answer.message, state: 'failed'});
         }
@@ -218,6 +218,7 @@ export function createFileField(
         const {column, isPictures, tableKey} = description;
 
         attemptCount = 0;
+        choice++;
         chosenFile = {column, file, pictures: isPictures, tableKey};
 
         sendFile(chosenFile);
@@ -234,7 +235,7 @@ export function createFileField(
         draw();
 
         if (isNewState && chosenFile) {
-            sendEvent({name: chosenFile.file.name, state});
+            sendEvent({choice, name: chosenFile.file.name, state});
         }
     }
 
@@ -245,6 +246,16 @@ export function createFileField(
 
         request = requests.start({...sentFile, kind: 'chooseFile'}, receiveAnswer);
 
-        sendEvent({name: sentFile.file.name, state});
+        sendEvent({choice, name: sentFile.file.name, state});
+    }
+
+    function takesFocus(element: Node | null) {
+        if (!element) {
+            return false;
+        }
+
+        dom.focus(element, {preventScroll: true});
+
+        return dom.matches(element, ':focus');
     }
 }

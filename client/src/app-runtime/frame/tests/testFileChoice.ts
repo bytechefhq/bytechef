@@ -10,6 +10,7 @@ export const FILE_FIELD: FileFieldDescriptionI = {
     descriptionIds: 'r1hint r1status',
     hasValue: false,
     isDisabled: false,
+    isInvalid: false,
     isPictures: false,
     labelId: 'r1legend',
     labelText: 'Photo',

@@ -11,6 +11,7 @@ vi.mock('../../frame/personEvents', () => ({isPersonEvent: () => true}));
 
 const BUSY_MESSAGE = 'Wait until the file for "Photo" is uploaded.';
 const FAILED_MESSAGE = 'The file for "Photo" was not uploaded. Try again, or click Cancel to save without it.';
+const FINAL_MESSAGE = 'The file for "Photo" was not uploaded. Choose another one, or click Cancel to save without it.';
 const TOO_LARGE_TO_SHOW = 'This picture is too large to be shown. It can only be saved as a file.';
 
 const ROW_FILE = {id: 9, isPicture: true, name: 'old.png', size: 2_621_440, type: 'image/png'};
@@ -131,6 +132,7 @@ describe('FileInput', () => {
             expect(screen.getByRole('group', {name: 'Photo'})).toHaveClass('app-field');
             expect(getInput()).toHaveAccessibleName('Photo Choose another file');
             expect(getInput()).toHaveAccessibleDescription('old.png, 2.5 MB Up to 10 MB Missing');
+            expect(getInput()).toBeInvalid();
             expect(getInput()).not.toBeRequired();
             expect(getInput().accept).toBe('image/jpeg,image/png,image/webp');
             expect(screen.getByRole('alert')).toHaveTextContent('Missing');
@@ -141,6 +143,7 @@ describe('FileInput', () => {
             const {getInput, screen} = await startForm(PHOTO_FIELD.replace('label=', 'required label='));
 
             expect(getInput()).toBeRequired();
+            expect(getInput()).not.toHaveAttribute('aria-invalid');
             expect(screen.queryByRole('button', {name: 'Remove'})).toBeNull();
             expect(screen.queryByRole('button', {name: 'Cancel'})).toBeNull();
         });
@@ -160,6 +163,7 @@ describe('FileInput', () => {
             ['a stored picture that cannot be shown', {...ROW_FILE, isPicture: false}, true, true],
             ['a picture', ROW_FILE, true, false],
             ['another file', {...ROW_FILE, isPicture: false, type: 'application/pdf'}, true, false],
+            ['a picture of another kind', {...ROW_FILE, isPicture: false, type: 'image/svg+xml'}, true, false],
             ['a field for any file', {...ROW_FILE, isPicture: false}, false, false],
         ])('says that a picture is too large to be shown only for %s', async (_, value, isPictures, isShown) => {
             const {getInput, screen} = await startForm(
@@ -284,13 +288,18 @@ describe('FileInput', () => {
         });
 
         it('offers no second try when it does not help', async () => {
-            const {answerFile, choose, screen} = await startForm();
+            const {answerFile, choose, getInput, press, screen} = await startForm();
 
             await choose();
 
             answerFile({canRetry: false, kind: 'fileFailed', message: 'The file is empty'});
 
             await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The file is empty'));
+
+            expect(screen.getByText(FINAL_MESSAGE)).toBeInTheDocument();
+            expect(getInput().validationMessage).toBe(FINAL_MESSAGE);
+
+            await press('Insert', FINAL_MESSAGE);
 
             expect(screen.queryByRole('button', {name: 'Try again'})).toBeNull();
             expect(screen.getByRole('button', {name: 'Cancel'})).toBeEnabled();
@@ -365,6 +374,89 @@ describe('FileInput', () => {
             await waitFor(() => expect(getNote()).toBe('written'));
 
             expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        });
+
+        it('keeps a file that was chosen before the click on Cancel arrived', async () => {
+            const {answerFile, choose, expectNoErrors, fileMessages, getInput, getNote, holdUi, press, releaseUi} =
+                await startForm();
+
+            await choose();
+
+            holdUi();
+
+            await press('Cancel');
+
+            choice.choose(getInput(), new File(['bytes'], 'dog.jpg'));
+
+            await press('Insert');
+
+            releaseUi();
+
+            await waitFor(() => expect(getNote()).toBe(BUSY_MESSAGE));
+
+            expect(fileMessages.map(({kind}) => kind)).toEqual(['chooseFile', 'cancelFile', 'chooseFile']);
+
+            answerFile(uploaded);
+
+            await waitFor(() => expect(getNote()).toContain('upload-1'));
+
+            expectNoErrors();
+        });
+
+        it('is over when the app fails while it takes the file', async () => {
+            const {answerFile, choose, getInput, getWrites, press, screen} = await startForm(
+                PHOTO_FIELD.replace('{changePhoto}', `{() => { throw new Error('Broken app'); }}`)
+            );
+
+            await choose();
+
+            answerFile(uploaded);
+
+            await waitFor(() => expect(screen.queryByRole('button', {name: 'Cancel'})).toBeNull());
+
+            expect(getInput().validationMessage).toBe('');
+            expect(screen.getByRole('status')).toBeEmptyDOMElement();
+
+            await press('Insert', 'written');
+
+            expect(getWrites()).toHaveLength(1);
+        });
+
+        it('is over when the description of the field is no longer valid', async () => {
+            const {choose, fileMessages, press, root, screen} = await startForm(
+                PHOTO_FIELD.replace('"photo"', `{'"'.repeat(1000)}`)
+                    .replace('"requests"', `{'"'.repeat(1000)}`)
+                    .replace('"Photo"', `{state.label ? '\\u0001'.repeat(200) : 'Photo'}`)
+            );
+
+            await choose();
+            await press('Rename');
+
+            await waitFor(() => expect(root.querySelector('input[type=file]')).toBeNull());
+
+            expect(fileMessages.at(-1)!.kind).toBe('cancelFile');
+
+            await waitFor(() => expect(screen.queryByRole('button', {name: 'Cancel'})).toBeNull());
+
+            expect(screen.getByRole('status')).toBeEmptyDOMElement();
+        });
+
+        it('breaks a long label and the texts of the field', async () => {
+            const {answerFile, choose, screen} = await startForm(PHOTO_FIELD.replace('"Photo"', `{'x'.repeat(200)}`));
+
+            await choose();
+
+            answerFile(failed);
+
+            await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+
+            for (const element of [
+                screen.getByText('x'.repeat(200)),
+                screen.getByRole('alert'),
+                screen.getByText(/was not uploaded/),
+            ]) {
+                expect(element).toHaveStyle({overflowWrap: 'anywhere'});
+            }
         });
 
         it('gives the focus to the field when Cancel goes away under it', async () => {
@@ -518,6 +610,8 @@ describe('FileInput', () => {
 
             await press('Cancel');
 
+            await waitFor(() => expect(screen.getByRole('group')).toHaveFocus());
+
             await press('Insert', 'written');
 
             expect(screen.queryByText(BUSY_MESSAGE)).toBeNull();
@@ -540,6 +634,24 @@ describe('FileInput', () => {
             await press('Remove', 'nothing | null');
 
             expect(fileMessages.at(-1)!.kind).toBe('cancelFile');
+
+            await waitFor(() => expect(screen.getByRole('group')).toHaveFocus());
+        });
+
+        it('says on its group why a form is not sent', async () => {
+            const {choose, press, screen} = await startForm(
+                `<form onSubmit={() => setNote('sent')}>${FIELD}<button type="submit">Send</button></form>`
+            );
+
+            await choose();
+            await press('Disable');
+
+            await waitFor(() => expect(screen.getByRole('group').querySelector('input')).toBeDisabled());
+
+            await press('Send');
+
+            expect(screen.getByRole('group')).toHaveFocus();
+            expect(screen.getByRole('group')).toHaveAccessibleDescription(BUSY_MESSAGE);
         });
     });
 

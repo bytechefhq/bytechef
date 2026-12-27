@@ -6,6 +6,7 @@ import {toConditions} from './conditions';
 import {UNREADABLE_ANSWER_MESSAGE} from './errors';
 import {checkFileFields} from './files';
 import {toLabel, toSentValues} from './links';
+import {forgetSavedUploads, rememberSavedUploads, replaceSavedUploads} from './savedUploads';
 import {
     type SummaryGroupType,
     type SummaryOptionsI,
@@ -255,6 +256,18 @@ async function runWorkflow(key: string, input: Record<string, unknown>, signal?:
     }
 }
 
+async function sendWrite(request: CallRequestI & {key: string}) {
+    const answer = await callServer(replaceSavedUploads(request));
+
+    if (request.method === 'delete' && request.rowId !== undefined) {
+        forgetSavedUploads(request.key, request.rowId);
+    } else {
+        rememberSavedUploads(request, answer);
+    }
+
+    return answer;
+}
+
 function sortRows(rows: RowType[], {column, direction}: {column: string; direction?: 'asc' | 'desc'}) {
     const isNumberColumn = rows.some((row) => typeof row[column] === 'number');
     const sign = direction === 'desc' ? -1 : 1;
@@ -332,5 +345,5 @@ async function writeRow(key: string, request: Omit<CallRequestI, 'key'>) {
     checkTableName('useTable', key);
     checkFileFields(key, request.method, request.values);
 
-    return await refreshAfterWrite(key, callServer({...request, key}));
+    return await refreshAfterWrite(key, sendWrite({...request, key}));
 }

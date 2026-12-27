@@ -551,7 +551,11 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (focusedNode && nodes.get(focusedNode.nodeId) === focusedNode) {
-            dom.focus(focusedNode.fileField?.input ?? focusedNode.node, {preventScroll: true});
+            if (focusedNode.fileField) {
+                focusedNode.fileField.focus();
+            } else {
+                dom.focus(focusedNode.node, {preventScroll: true});
+            }
 
             focusedNode.focusedAt = performance.now();
 
@@ -1127,7 +1131,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
-    return {apply, end, findElement, markEvent, readTarget, saveFile, takesInsertion, wasFocusedByApp};
+    return {apply, end, findElement, markEvent, readTarget, report, saveFile, takesInsertion, wasFocusedByApp};
 }
 
 export type RendererType = ReturnType<typeof createRenderer>;

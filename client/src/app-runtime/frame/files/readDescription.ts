@@ -19,6 +19,7 @@ const FILE_FIELD_CHECKS: DescriptionChecksType<FileFieldDescriptionI> = {
     descriptionIds: (value) => typeof toIdentifiers(value) === 'string',
     hasValue: isBoolean,
     isDisabled: isBoolean,
+    isInvalid: isBoolean,
     isPictures: isBoolean,
     labelId: (value) => typeof value === 'string' && typeof toIdentifier(value) === 'string',
     labelText: (value) => typeof value === 'string',

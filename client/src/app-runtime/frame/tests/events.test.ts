@@ -688,7 +688,7 @@ describe('events', () => {
 
             expect(getTypes()).toEqual([['file', 3]]);
             expect(events[0]).toEqual({
-                detail: {name: 'a.txt', state: 'preparing'},
+                detail: {choice: 1, name: 'a.txt', state: 'preparing'},
                 kind: 'event',
                 nodeId: 3,
                 sequence: 1,
@@ -813,6 +813,57 @@ describe('events', () => {
                 expect(countForms()).toBe(1);
             }
         );
+
+        const drawGroup = (changes: Record<string, unknown>, tabIndex?: number) => {
+            const frame = drawFileField();
+
+            frame.choose(FILE);
+
+            frame.draw([
+                ['create', 6, 'fieldset'],
+                ['attributes', 6, {tabIndex}],
+                ['append', 1, 6],
+                ['append', 6, 3],
+                ['attributes', 3, {fileField: describeFileField(changes)}],
+            ]);
+
+            return {...frame, group: frame.root.querySelector('fieldset')!};
+        };
+
+        it('gives the focus to the group of a pending field that is disabled', () => {
+            const {button, getErrors, group} = drawGroup({isDisabled: true}, -1);
+
+            fireEvent.click(button);
+
+            expect(group).toHaveFocus();
+            expect(getErrors()).toEqual([]);
+        });
+
+        it('tells the developer once that a form waits for a field that cannot be reached', () => {
+            const {button, getErrors} = drawGroup({isDisabled: true});
+
+            fireEvent.click(button);
+            fireEvent.click(button);
+
+            expect(getErrors()).toEqual([
+                {
+                    kind: 'renderError',
+                    message: 'The form waits for the file of a file field that is hidden or disabled.',
+                    op: 'submit',
+                    version: 1,
+                },
+            ]);
+        });
+
+        it('gives the focus to the group when the app focuses a disabled field', () => {
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, group} = drawGroup({isDisabled: true}, -1);
+
+            draw([['focus', 3]]);
+
+            expect(group).toHaveFocus();
+        });
 
         it.each([
             ['a click', (input: Element) => createEvent.click(input)],

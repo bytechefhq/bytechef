@@ -14,10 +14,11 @@ export type FileFieldStateType = 'busy' | 'failed' | 'free';
 
 export interface FileFieldRegistrationI {
     remove: () => void;
-    setState: (state: FileFieldStateType) => void;
+    setState: (state: FileFieldStateType, canRetry?: boolean) => void;
 }
 
 interface FileFieldI {
+    canRetry: boolean;
     column: string;
     labelText: string;
     state: FileFieldStateType;
@@ -50,7 +51,7 @@ export function checkFileFields(tableKey: string, method: CallRequestI['method']
     );
 
     if (failedField) {
-        throw new Error(getFailedFileMessage(failedField.labelText));
+        throw new Error(getFailedFileMessage(failedField.labelText, failedField.canRetry));
     }
 }
 
@@ -86,7 +87,7 @@ export function isUpload(value: unknown): value is Pick<UploadedFileI, 'uploadId
 }
 
 export function registerFileField(tableKey: string, column: string, labelText: string): FileFieldRegistrationI {
-    const fileField: FileFieldI = {column, labelText, state: 'free', tableKey};
+    const fileField: FileFieldI = {canRetry: false, column, labelText, state: 'free', tableKey};
 
     fileFields.add(fileField);
 
@@ -94,7 +95,8 @@ export function registerFileField(tableKey: string, column: string, labelText: s
         remove: () => {
             fileFields.delete(fileField);
         },
-        setState: (state) => {
+        setState: (state, canRetry = false) => {
+            fileField.canRetry = canRetry;
             fileField.state = state;
         },
     };

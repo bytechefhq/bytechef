@@ -16,6 +16,7 @@ type AnswerWithoutPlaceType = FileAnswerType extends infer AnswerType
 
 const BUSY_MESSAGE = 'Wait until the file for "Photo" is uploaded.';
 const FAILED_MESSAGE = 'The file for "Photo" was not uploaded. Try again, or click Cancel to save without it.';
+const FINAL_MESSAGE = 'The file for "Photo" was not uploaded. Choose another one, or click Cancel to save without it.';
 const INVALID_ERROR = {
     kind: 'renderError',
     message: 'The description of the file field is not valid.',
@@ -114,6 +115,16 @@ describe('the file field', () => {
 
             expect(getInput()).toBeEnabled();
             expect(getInput().required).toBe(false);
+        });
+
+        it('says that its value is not valid', () => {
+            const {describe, getInput} = drawField({isInvalid: true});
+
+            expect(getInput()).toHaveAttribute('aria-invalid', 'true');
+
+            describe({isInvalid: false});
+
+            expect(getInput()).not.toHaveAttribute('aria-invalid');
         });
 
         it.each([
@@ -321,7 +332,7 @@ describe('the file field', () => {
                 },
             ]);
             expect((fileMessages[0] as {file: File}).file).toBe(file);
-            expect(fileEvents).toEqual([[1, {name: 'cat.jpg', state: 'preparing'}]]);
+            expect(fileEvents).toEqual([[1, {choice: 1, name: 'cat.jpg', state: 'preparing'}]]);
             expect(getInput().files).toHaveLength(0);
         });
 
@@ -409,8 +420,8 @@ describe('the file field', () => {
 
             expect(getText()).toBe('Choose a file');
             expect(getDetails()).toEqual([
-                {name: 'cat.jpg', state: 'preparing'},
-                {name: 'cat.jpg', state: 'sending'},
+                {choice: 1, name: 'cat.jpg', state: 'preparing'},
+                {choice: 1, name: 'cat.jpg', state: 'sending'},
                 {state: 'uploaded', upload: UPLOAD},
             ]);
         });
@@ -431,8 +442,8 @@ describe('the file field', () => {
 
             expect(getText()).toBe('Getting ready\u2026');
             expect(getDetails()).toEqual([
-                {name: 'first', state: 'preparing'},
-                {name: 'second', state: 'preparing'},
+                {choice: 1, name: 'first', state: 'preparing'},
+                {choice: 2, name: 'second', state: 'preparing'},
             ]);
         });
 
@@ -533,7 +544,7 @@ describe('the file field', () => {
             expect(fileMessages[1]).toEqual({...fileMessages[0], requestId: 1});
             expect((fileMessages[1] as {file: File}).file).toBe(file);
             expect(getText()).toBe('Getting ready\u2026');
-            expect(getDetails().at(-1)).toEqual({name: 'cat.jpg', state: 'preparing'});
+            expect(getDetails().at(-1)).toEqual({choice: 1, name: 'cat.jpg', state: 'preparing'});
         });
 
         it('does nothing by a lower or equal number, before a failure or after one that is final', () => {
@@ -622,6 +633,33 @@ describe('the file field', () => {
             expect(getDetails().filter((detail) => detail.state === 'canceled')).toHaveLength(1);
         });
 
+        it('ends only the choice that the description names', () => {
+            const {answer, choose, describe, fail, fileMessages, getDetails, getText} = drawField();
+
+            choose(createFile());
+            fail(true);
+
+            choose(createFile('dog.jpg'));
+
+            expect(getDetails().at(-1)).toEqual({choice: 2, name: 'dog.jpg', state: 'preparing'});
+
+            describe({canceled: 1});
+
+            expect(getText()).toBe('Getting ready\u2026');
+            expect(fileMessages.map(({kind}) => kind)).toEqual(['chooseFile', 'chooseFile']);
+
+            answer({kind: 'fileProgress', percent: 5, state: 'sending'});
+
+            describe({canceled: 2});
+
+            expect(getText()).toBe('Choose a file');
+            expect(fileMessages.at(-1)!.kind).toBe('cancelFile');
+            expect(getDetails().slice(-2)).toEqual([
+                {choice: 2, name: 'dog.jpg', state: 'sending'},
+                {state: 'canceled'},
+            ]);
+        });
+
         it('cancels when both numbers rise', () => {
             const {choose, describe, fail, fileMessages, getDetails} = drawField();
 
@@ -672,7 +710,9 @@ describe('the file field', () => {
             choose(createFile());
             fail(false);
 
-            describe({canceled: 1, hasValue: true});
+            expect(getMessage()).toBe(FINAL_MESSAGE);
+
+            describe({canceled: 3, hasValue: true});
 
             expect(getMessage()).toBe('');
         });
