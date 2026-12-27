@@ -116,6 +116,11 @@ Desktop.ini
 .claude/worktrees/
 
 ######################
+# Superpowers (local specs and plans)
+######################
+/docs/superpowers/
+
+######################
 # Mac OSX
 ######################
 .DS_Store
