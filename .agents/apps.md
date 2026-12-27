@@ -807,14 +807,14 @@ modules; what stores, marks and removes files is in the packages `com.bytechef.p
 
 **What works now.** People, the public API, the CLI and the tools of the assistant, `createAppDataTable` included, can
 create the column, with a new table or later. Only apps add files: `AppTableExecutionFacadeImpl` calls
-`DataTableFileFacade.storeUpload` for the upload routes of both kinds of apps.
+`DataTableFileFacade.uploadFile` for the upload routes of both kinds of apps.
 
 | Who | Can | Can't yet |
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
 | A standalone app | Upload, save in a row, read and clear files, over the API with its key | Use the SDK for it |
-| An app run by ByteChef | The same over `/uploads` and `/files`, when its need lists the column | Show or upload a file: the viewer and the frame have nothing for it. A plan with a `FILE` column is refused |
+| An app run by ByteChef | The same over `/uploads` and `/files`, when its need lists the column | Show or upload a file: the viewer and the frame have nothing for it. A plan can't add a `FILE` column, but keeps one that its table already lists |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
 - **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
@@ -858,8 +858,8 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 - `bytechef.data-table.file.max-size-bytes` is the limit of one file; `0` refuses every upload.
   `max-total-size-bytes` is the limit per workspace and environment; there `0` means unlimited.
 
-**`FILE` in plans is still to do:** `PLAN_TYPES`, together with `toolApprovalArguments.ts` and the shared examples in
-`toolApprovalArguments.json`.
+**Adding `FILE` in plans is still to do** (a plan only keeps a `FILE` column that its table already lists): `PLAN_TYPES`,
+together with `toolApprovalArguments.ts` and the shared examples in `toolApprovalArguments.json`.
 
 **Two tables.** `data_table_file_column` marks a column as a file column, because in the data table itself it is a
 `BIGINT` with the id of a file. `data_table_file` has one row per file: name, type, size, who uploaded it and its state.
@@ -1388,10 +1388,11 @@ review and the publish `PROJECT_PUBLISH`.
   `expectedPlanSha256`: when the app was changed since, also while the card was open, the review reports it as a problem
   and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
   `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
-  restriction removed or loosened, a newly read column, a changed column type, a cleared description. Rights count per
-  key, so an entry that keeps its key and table is compared with itself, and any other entry with the closest current
-  one of its table; an owner limit that is added is not listed. An unchanged workflow keeps its need even when its
-  deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
+  restriction removed or loosened, a newly read column, a changed column type, a cleared description. For an entry that
+  keeps its key and table it also lists what the app loses: an operation, a column it read, a column it could write.
+  Rights count per key, so an entry that keeps its key and table is compared with itself, and any other entry with the
+  closest current one of its table; an owner limit that is added is not listed, nor a lost column of a linked table.
+  An unchanged workflow keeps its need even when its deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
   keeps such a workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs
   in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
   rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
@@ -2985,9 +2986,19 @@ Everything below is still true. Add a limit here, not in the section it came fro
   nothing.
 - When an upload is replaced while its content is still being stored, and the node stops after storing it and before
   discarding it, the content stays in the storage, and nothing knows of it.
-- Tomcat logs an ERROR line with a stack trace for a reader that is cut off after 2 minutes. It names no file.
-- A sender that falls silent gets the 408 of Tomcat, without an `errorCode`, on the upload route of a standalone app too
-  (**Files of apps run by ByteChef**).
+- Upload places count per person and app instance. So one person with several apps, or five people, can hold all 10
+  upload places of a node.
+- There is no quota per person. One person can fill the space for files of a workspace and environment, and then every app
+  there gets 507 until files are removed.
+- `SHOW` keeps a read out of the activity, and the caller chooses it. So the list of reads is only as honest as the
+  caller, also for an app run by ByteChef, where a signed-in person can send the call themselves.
+- A file name that the header check refuses (`AppFileNameHeader`) leaves no entry in the activity.
+- A `READ_FILE` success in the activity means that the file was read, not that it arrived.
+- A reader that is cut off after 2 minutes leaves three ERROR entries in the log: one for the writer and two for the
+  dispatch to `/error`, which is refused. They name no file.
+- A sender that falls silent gets the 408 of Tomcat after 60 seconds, without an `errorCode`, on the upload route of a
+  standalone app too (**Files of apps run by ByteChef**). One that sends a byte every few seconds is stopped after about
+  2 minutes with 400 `APP_FILE_NOT_RECEIVED`.
 
 ### Linked data tables
 
