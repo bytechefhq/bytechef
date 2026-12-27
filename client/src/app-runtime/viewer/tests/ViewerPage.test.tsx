@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -854,18 +854,41 @@ describe('ViewerPage', () => {
 
                 transfers = options.createFileTransfers(send);
 
+                vi.useFakeTimers({
+                    toFake: [
+                        'cancelAnimationFrame',
+                        'clearTimeout',
+                        'performance',
+                        'requestAnimationFrame',
+                        'setTimeout',
+                    ],
+                });
+
                 return options;
             };
 
-            const requestFile = (requestId: number) =>
+            const startLoading = (requestId: number) =>
                 act(async () => transfers.receive({...PLACE, kind: 'saveFile', requestId}));
+
+            const requestFile = async (requestId: number) => {
+                await startLoading(requestId);
+
+                act(() => vi.advanceTimersByTime(300));
+            };
+
+            const waitUntil = (check: () => void) =>
+                act(async () => {
+                    await vi.waitFor(check, {interval: 1, timeout: 1000});
+                });
 
             const answer = async (index: number, name = 'a.pdf', content: BodyInit = 'file') => {
                 const headers = {'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`};
 
                 loads[index].answer(new Response(content, {headers}));
 
-                await screen.findByRole('button', {name: /^Save /});
+                await waitUntil(() => expect(send.mock.lastCall?.[0]).toMatchObject({kind: 'fileReady'}));
+
+                expect(screen.getByRole('button', {name: /^Save /})).toBeInTheDocument();
             };
 
             beforeEach(() => {
@@ -985,6 +1008,8 @@ describe('ViewerPage', () => {
                         clickButton(name);
                     });
 
+                    wait(300);
+
                     expect(loads[0].signal.aborted).toBe(false);
                     expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
                 }
@@ -1059,7 +1084,9 @@ describe('ViewerPage', () => {
 
                 await act(async () => loads[0].answer(new Response('{"detail": "No file"}', {status: 404})));
 
-                await waitFor(() => expectNoBar());
+                await waitUntil(() => expect(send).toHaveBeenCalled());
+
+                expectNoBar();
 
                 expect(frame).toHaveFocus();
                 expect(send.mock.lastCall?.[0]).toMatchObject({kind: 'fileFailed', message: 'No file'});
@@ -1077,6 +1104,128 @@ describe('ViewerPage', () => {
 
                 expectNoBar();
                 expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
+
+            it('shows and says nothing before 300 ms, but takes an older file away at once', async () => {
+                const options = await openPage();
+
+                prepareFile(options);
+
+                await startLoading(1);
+
+                expectNoBar();
+
+                act(() => vi.advanceTimersByTime(299));
+
+                expectNoBar();
+
+                act(() => vi.advanceTimersByTime(1));
+
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBeInTheDocument();
+                expect(screen.getByRole('status')).toHaveTextContent(/^Getting the file\u2026$/);
+            });
+
+            it('goes straight to the file when it arrives before 300 ms', async () => {
+                await openPage();
+                await startLoading(1);
+                await answer(0);
+
+                wait(1000);
+
+                expect(screen.getByRole('status')).toHaveTextContent(/^The file is ready: a\.pdf$/);
+                expect(screen.queryByRole('button', {name: 'Cancel'})).not.toBeInTheDocument();
+            });
+
+            it.each([
+                [
+                    'the load fails',
+                    0,
+                    async () => {
+                        loads[0].answer(new Response('', {status: 404}));
+
+                        await waitUntil(() => expect(send).toHaveBeenCalled());
+                    },
+                ],
+                ['the frame cancels', 0, async () => transfers.receive({kind: 'cancelFile', requestId: 1})],
+                ['the person stops the app', 1, async () => clickButton('Stop')],
+                ['the app ends', 1, async ({onEnd}: AppSessionOptionsI) => onEnd({type: 'overflow'})],
+            ])(
+                'never shows the bar when %s before 300 ms, and leaves only the time limits of the request',
+                async (_, timerCount, end) => {
+                    const options = await openPage();
+
+                    await startLoading(1);
+                    await act(async () => end(options));
+
+                    expect(vi.getTimerCount()).toBe(timerCount);
+
+                    wait(1000);
+
+                    expectNoBar();
+                }
+            );
+
+            it('leaves only the time limit of the request when the page is closed', async () => {
+                await openPage();
+                await startLoading(1);
+
+                cleanup();
+
+                expect(vi.getTimerCount()).toBe(1);
+            });
+
+            it('keeps a prepared file that arrives before 300 ms', async () => {
+                const options = await openPage();
+
+                await startLoading(1);
+
+                prepareFile(options, NOTES, 1000);
+
+                expect(loads[0].signal.aborted).toBe(true);
+                expect(screen.getByRole('status')).toHaveTextContent(/^The app prepared a file: notes\.txt$/);
+            });
+
+            it('counts the 300 ms anew for a newer load', async () => {
+                await openPage();
+                await startLoading(1);
+
+                act(() => vi.advanceTimersByTime(200));
+
+                await startLoading(2);
+
+                act(() => vi.advanceTimersByTime(299));
+
+                expectNoBar();
+
+                act(() => vi.advanceTimersByTime(1));
+
+                wait(600);
+                clickButton('Cancel');
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, true]);
+                expectNoBar();
+            });
+
+            it('leaves a visible bar and its focus alone for the next load', async () => {
+                const options = await openPage();
+
+                options.container.appendChild(document.createElement('iframe'));
+
+                await requestFile(1);
+
+                const cancelButton = screen.getByRole('button', {name: 'Cancel'});
+
+                act(() => cancelButton.focus());
+
+                await startLoading(2);
+
+                expect(screen.getByRole('button', {name: 'Cancel'})).toBe(cancelButton);
+                expect(cancelButton).toHaveFocus();
+
+                wait(600);
+                clickButton('Cancel');
+
+                expect(loads.map(({signal}) => signal.aborted)).toEqual([true, true]);
             });
         });
 

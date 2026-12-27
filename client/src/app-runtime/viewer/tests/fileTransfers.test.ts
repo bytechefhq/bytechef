@@ -570,20 +570,21 @@ describe('createFileTransfers', () => {
             receive('saveFile', 2, {...PLACE, rowId: 8});
 
             expect(signals[0].aborted).toBe(true);
-            expect(loads).toEqual([expect.any(Function), 'end', expect.any(Function)]);
+            expect(loads).toEqual([expect.any(Function), expect.any(Function)]);
             expect(sent).toEqual([{kind: 'fileReady', requestId: 1, version: 1}]);
 
             await waitUntil(() => expect(answers).toHaveLength(2));
 
             cancelLoad(0);
 
+            expect(loads).toHaveLength(2);
             expect(signals[1].aborted).toBe(false);
 
             answers[1](new Response('file'));
 
             await waitUntil(() => expect(savedFiles).toHaveLength(1));
 
-            expect(loads).toHaveLength(3);
+            expect(loads).toHaveLength(2);
             expect(sent.slice(1)).toEqual([{kind: 'fileReady', requestId: 2, version: 1}]);
         });
 

@@ -69,9 +69,9 @@ export function createFileTransfers({
     const sendUpload = createUploadSender(instanceId, maxFileSizeBytes);
     const uploadTurns = createTurns();
 
-    let cancelSavedFile: (() => void) | undefined;
     let isStopped = false;
     let lastRequestId = -1;
+    let savedFileRequestId: number | undefined;
 
     const answerRequest = (requestId: number, answer: AnswerType, transfer?: Transferable[]) =>
         send({...answer, requestId, version: PROTOCOL_VERSION} as FileAnswerType, transfer);
@@ -151,27 +151,35 @@ export function createFileTransfers({
         };
     };
 
+    const cancelSavedFile = (requestId: number) => {
+        abortControllers.get(requestId)?.abort();
+
+        answerRequest(requestId, {kind: 'fileReady'});
+    };
+
     const loadSavedFile = (requestId: number, place: FilePlaceI): ActionType => {
         return async (signal) => {
-            const cancel = () => {
-                if (cancelSavedFile === cancel) {
-                    abortControllers.get(requestId)?.abort();
+            const previousRequestId = savedFileRequestId;
 
-                    answerRequest(requestId, {kind: 'fileReady'});
+            const cancel = () => {
+                if (savedFileRequestId === requestId) {
+                    cancelSavedFile(requestId);
                 }
             };
 
             const end = () => {
-                if (cancelSavedFile === cancel) {
-                    cancelSavedFile = undefined;
+                if (savedFileRequestId === requestId) {
+                    savedFileRequestId = undefined;
 
                     onSavedFileEnd();
                 }
             };
 
-            cancelSavedFile?.();
+            savedFileRequestId = requestId;
 
-            cancelSavedFile = cancel;
+            if (previousRequestId !== undefined) {
+                cancelSavedFile(previousRequestId);
+            }
 
             signal.addEventListener('abort', end, {once: true});
 
@@ -182,7 +190,7 @@ export function createFileTransfers({
 
                 signal.throwIfAborted();
 
-                cancelSavedFile = undefined;
+                savedFileRequestId = undefined;
 
                 onSavedFile(file);
 

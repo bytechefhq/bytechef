@@ -55,6 +55,7 @@ type ViewerStateType =
     | {app: LoadedAppI; type: 'starting'}
     | {app: LoadedAppI; previewRun?: PreviewRunI; type: 'running'; workerCode: string};
 
+const LOADING_BAR_DELAY = 300;
 const MAXIMUM_REPORTS = 20;
 
 const NO_REPORTS: ReportsI = {count: 0, latest: []};
@@ -264,8 +265,14 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         };
 
         let cancelLoading: (() => void) | undefined;
+        let isLoadingShown = false;
+        let loadingTimeoutId: ReturnType<typeof setTimeout> | undefined;
 
         const changeBar = (file: BarFileType | undefined) => {
+            clearTimeout(loadingTimeoutId);
+
+            isLoadingShown = file?.type === 'loading';
+
             if (saveBarRef.current?.contains(document.activeElement)) {
                 focusApp();
             }
@@ -279,6 +286,22 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             changeBar({...kind, file, id: ++fileCountRef.current, type: 'offered'});
         };
 
+        const startLoading = (cancel: () => void) => {
+            const loadingFile: BarFileType = {cancel, type: 'loading'};
+
+            cancelLoading = cancel;
+
+            if (isLoadingShown) {
+                setBarFile(loadingFile);
+
+                return;
+            }
+
+            changeBar(undefined);
+
+            loadingTimeoutId = setTimeout(() => changeBar(loadingFile), LOADING_BAR_DELAY);
+        };
+
         const reportCallError = (error: Error) => previewRun?.reportCallError(error);
 
         const session = startAppSession({
@@ -290,11 +313,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                     onProblem: reportCallError,
                     onSavedFile: ({blob, name}) => offerFile({blob, name: toStoredFileName(name)}, {isStored: true}),
                     onSavedFileEnd: () => changeBar(undefined),
-                    onSavedFileStart: (cancel) => {
-                        cancelLoading = cancel;
-
-                        changeBar({cancel, type: 'loading'});
-                    },
+                    onSavedFileStart: startLoading,
                     onSessionEnded: () => setIsSessionEnded(true),
                     send,
                 }),
@@ -341,6 +360,8 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         sessionRef.current = session;
 
         return () => {
+            clearTimeout(loadingTimeoutId);
+
             session.stop();
 
             sessionRef.current = null;
