@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.ai.mcp.server.security.web.configurer;
 
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.authentication.EmbeddedMcpServerApiKeyAuthenticationToken;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.TrustedLoginAuthenticator;
 import com.bytechef.ee.embedded.security.service.SigningKeyService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
@@ -39,12 +40,15 @@ class EmbeddedMcpServerApiKeyAuthenticationConverter extends AbstractApiKeyAuthe
     private static final Pattern SECRET_KEY_PATH_PATTERN = Pattern.compile("^/api/embedded/(.+)/mcp");
 
     private final SigningKeyService signingKeyService;
+    private final TrustedLoginAuthenticator trustedLoginAuthenticator;
 
-    EmbeddedMcpServerApiKeyAuthenticationConverter(EnvironmentService environmentService,
-        SigningKeyService signingKeyService) {
+    EmbeddedMcpServerApiKeyAuthenticationConverter(
+        EnvironmentService environmentService, SigningKeyService signingKeyService,
+        TrustedLoginAuthenticator trustedLoginAuthenticator) {
         super(environmentService);
 
         this.signingKeyService = signingKeyService;
+        this.trustedLoginAuthenticator = trustedLoginAuthenticator;
     }
 
     @Override
@@ -54,7 +58,19 @@ class EmbeddedMcpServerApiKeyAuthenticationConverter extends AbstractApiKeyAuthe
         Environment environment = getEnvironment(request);
         boolean environmentRequested = request.getHeader(ENVIRONMENT_HEADER_NAME) != null;
 
-        Jws<Claims> jws = fetchJws(fetchAuthToken(request), environment.ordinal());
+        String authToken = fetchAuthToken(request);
+
+        if (authToken != null) {
+            EmbeddedMcpServerApiKeyAuthenticationToken trustedLoginAuthenticationToken =
+                trustedLoginAuthenticator.authenticate(
+                    authToken, mcpServerSecretKey, environmentRequested ? environment : null);
+
+            if (trustedLoginAuthenticationToken != null) {
+                return trustedLoginAuthenticationToken;
+            }
+        }
+
+        Jws<Claims> jws = fetchJws(authToken, environment.ordinal());
 
         if (jws == null) {
             return new EmbeddedMcpServerApiKeyAuthenticationToken(

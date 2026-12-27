@@ -18,6 +18,7 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.ai.mcp.server.facade.EmbeddedMcpToolCallback;
 import com.bytechef.ee.embedded.ai.mcp.server.facade.EmbeddedMcpToolFacade;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.authentication.EmbeddedMcpServerApiKeyAuthenticationToken;
 import com.bytechef.ee.embedded.ai.mcp.service.McpAutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpAutomationProjectConfigurationWorkflowService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpConnectedUserProjectWorkflowService;
@@ -35,10 +36,12 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.security.service.JwtTokenService;
 import com.bytechef.ee.embedded.security.service.SigningKeyService;
+import com.bytechef.ee.embedded.security.service.TrustedLoginService;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.external.invocation.config.ExternalInvocationConfiguration;
@@ -75,7 +78,7 @@ import org.springframework.security.core.userdetails.User;
 class EmbeddedMcpServerConfigurationIntTest {
 
     private static final List<Class<?>> MOCKED_DEPENDENCY_TYPES = List.of(
-        ApplicationProperties.class, ClusterElementDefinitionFacade.class, ClusterElementDefinitionService.class,
+        ClusterElementDefinitionFacade.class, ClusterElementDefinitionService.class,
         ComponentDefinitionService.class, ConnectedUserMcpAutomationResolver.class, ConnectedUserService.class,
         ConnectionService.class, EnvironmentService.class, Evaluator.class,
         IntegrationInstanceConfigurationService.class, IntegrationInstanceConfigurationWorkflowService.class,
@@ -87,7 +90,8 @@ class EmbeddedMcpServerConfigurationIntTest {
         McpIntegrationInstanceConfigurationWorkflowService.class,
         McpIntegrationInstanceToolService.class, McpIntegrationInstanceWorkflowService.class, McpServerService.class,
         McpToolService.class,
-        PrincipalJobFacade.class, SigningKeyService.class, TaskExecutionService.class, WorkflowService.class);
+        PrincipalJobFacade.class, SigningKeyService.class, TaskExecutionService.class, TrustedLoginService.class,
+        WorkflowService.class);
 
     @AfterEach
     void afterEach() {
@@ -98,6 +102,7 @@ class EmbeddedMcpServerConfigurationIntTest {
     void testEmbeddedMcpToolFacadeUsesTheDurableTaskFileStorageWithoutAPrivateCoordinator() {
         ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
             .withPropertyValues("bytechef.edition=ee")
+            .withBean(ApplicationProperties.class, ApplicationProperties::new)
             .withBean("durableTaskFileStorage", TaskFileStorage.class, () -> mock(TaskFileStorage.class))
             .withUserConfiguration(EmbeddedMcpServerConfiguration.class, ExternalInvocationConfiguration.class);
 
@@ -129,6 +134,19 @@ class EmbeddedMcpServerConfigurationIntTest {
         assertThat(mcpTransportContext.get("externalUserId")).isEqualTo("ext-user-1");
         assertThat(mcpTransportContext.get("environment")).isEqualTo("PRODUCTION");
         assertThat(mcpTransportContext.get("secretKey")).isEqualTo("server-secret");
+    }
+
+    @Test
+    void testTransportContextTakesTheEnvironmentTheCallerWasAuthenticatedIn() {
+        User user = new User("ext-user-1", "", List.of());
+
+        setAuthentication(new EmbeddedMcpServerApiKeyAuthenticationToken(Environment.STAGING.ordinal(), 5L, user));
+
+        McpTransportContext mcpTransportContext = EmbeddedMcpServerConfiguration.createMcpTransportContext(
+            "server-secret", null);
+
+        assertThat(mcpTransportContext.get("externalUserId")).isEqualTo("ext-user-1");
+        assertThat(mcpTransportContext.get("environment")).isEqualTo("STAGING");
     }
 
     @Test

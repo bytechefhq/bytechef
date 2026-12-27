@@ -4,8 +4,10 @@ import PageLoader from '@/components/PageLoader';
 import {EMBEDDED_SIGNING_KEYS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import SigningKeyDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDialog';
 import SigningKeyTable from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyTable';
+import TrustedLogins from '@/ee/pages/settings/embedded/trusted-logins/TrustedLogins';
 import {useGeSigningKeysQuery} from '@/ee/shared/queries/embedded/signingKeys.queries';
 import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {ClipboardSignatureIcon} from 'lucide-react';
@@ -15,6 +17,7 @@ const SigningKeys = () => {
     const [showEditDialog, setShowEditDialog] = useState(false);
 
     const canManageSigningKeys = useHasEmbeddedScope('EMBEDDED_SETTINGS_MANAGE');
+    const tenantAdmin = useIsTenantAdmin();
 
     const {
         data: signingKeys,
@@ -53,17 +56,21 @@ const SigningKeys = () => {
                 }
                 leftSidebarOpen={false}
             >
-                {signingKeys && signingKeys.length > 0 ? (
-                    <SigningKeyTable signingKeys={signingKeys} />
-                ) : (
-                    <EmptyState
-                        actions={<Button onClick={() => setShowEditDialog(true)}>New Signing Key</Button>}
-                        description="Your backend signs a short-lived token for each user with a signing key, and the frontend SDK passes it to ByteChef to open the Connect popup."
-                        docsLink={{href: EMBEDDED_SIGNING_KEYS_DOCUMENTATION_URL, label: 'How signing keys work'}}
-                        icon={<ClipboardSignatureIcon />}
-                        title="No Signing Keys"
-                    />
-                )}
+                <div className="flex w-full flex-col gap-8">
+                    {signingKeys && signingKeys.length > 0 ? (
+                        <SigningKeyTable signingKeys={signingKeys} />
+                    ) : (
+                        <EmptyState
+                            actions={<Button onClick={() => setShowEditDialog(true)}>New Signing Key</Button>}
+                            description="Your backend signs a short-lived token for each user with a signing key, and the frontend SDK passes it to ByteChef to open the Connect popup."
+                            docsLink={{href: EMBEDDED_SIGNING_KEYS_DOCUMENTATION_URL, label: 'How signing keys work'}}
+                            icon={<ClipboardSignatureIcon />}
+                            title="No Signing Keys"
+                        />
+                    )}
+
+                    {tenantAdmin && <TrustedLogins />}
+                </div>
 
                 {showEditDialog && signingKeys && <SigningKeyDialog onClose={() => setShowEditDialog(false)} />}
             </LayoutContainer>
