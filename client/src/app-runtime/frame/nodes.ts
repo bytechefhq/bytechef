@@ -2,6 +2,7 @@ import {getLayoutFactor} from './layoutCost';
 
 import type {TallyType} from './budgets';
 import type {ChartI} from './charts/createChart';
+import type {FileFieldI} from './files/createFileField';
 
 interface NodeI {
     node: Node;
@@ -19,6 +20,8 @@ export interface ElementNodeI extends NodeI {
     childTextLength: number;
     children: Set<NodeType>;
     childrenCost: number;
+    fileField?: FileFieldI;
+    fileFieldText?: string;
     focusedAt?: number;
     hasValues: boolean;
     height: number;

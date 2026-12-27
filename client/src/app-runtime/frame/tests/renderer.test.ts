@@ -5,6 +5,7 @@ import {createTestChart} from '../charts/tests/testCharts';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {getLayoutFactor} from '../layoutCost';
 import {FORGED_ATTRIBUTES, FORGED_ATTRIBUTE_TAGS, FORGED_INPUT_TYPES, FORGED_TAGS} from './forgedMessages';
+import {describeFileField} from './testFileChoice';
 import {createTestRenderer} from './testRenderer';
 
 const getAttributes = (element: Element) =>
@@ -1194,6 +1195,19 @@ describe('renderer', () => {
             ]);
 
             expect(focusMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('moves the focus of a file field to its input', () => {
+            const {frame} = prepare(true);
+
+            const container = frame.drawElement('filefield', {fileField: describeFileField()}, 3);
+
+            frame.draw([['focus', 3]]);
+
+            const input = container.querySelector('input')!;
+
+            expect(input).toHaveFocus();
+            expect(frame.renderer.wasFocusedByApp(frame.renderer.findElement(input)!, performance.now())).toBe(true);
         });
 
         it('knows for half a second that the app moved the focus to an element', () => {

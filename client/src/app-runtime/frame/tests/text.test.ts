@@ -308,7 +308,7 @@ describe('the text of a frame', () => {
             );
 
             expect(displays).toEqual(CLASS_DISPLAYS);
-            expect(stylesheet.replace(/^\.chart[^{]*\{[^}]*\}/gm, '').match(/\bdisplay:/g)).toHaveLength(
+            expect(stylesheet.replace(/^\.(?:chart|file-field)[^{]*\{[^}]*\}/gm, '').match(/\bdisplay:/g)).toHaveLength(
                 CLASS_DISPLAYS.length + 1
             );
         });

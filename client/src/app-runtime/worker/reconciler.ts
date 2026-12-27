@@ -34,6 +34,7 @@ const HANDLER_NAMES: Record<EventTypeType, string[]> = {
     change: ['onChange'],
     click: ['onClick'],
     dblclick: ['onDoubleClick'],
+    file: ['onFile'],
     focusin: ['onFocus'],
     focusout: ['onBlur'],
     input: ['onInput', 'onChange'],
@@ -201,7 +202,7 @@ function appendChild(parent: ElementNodeI, child: NodeType) {
 }
 
 function callHandlers(path: ElementNodeI[], handlerName: string, message: EventMessageI) {
-    const {ctrlKey, key, metaKey, shiftKey, target, type} = message;
+    const {ctrlKey, detail, key, metaKey, shiftKey, target, type} = message;
 
     let isStopped = false;
 
@@ -209,6 +210,7 @@ function callHandlers(path: ElementNodeI[], handlerName: string, message: EventM
         ctrlKey,
         currentTarget: target,
         defaultPrevented: false,
+        detail,
         key,
         metaKey,
         nativeEvent: {},

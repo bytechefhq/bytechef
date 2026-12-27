@@ -75,6 +75,47 @@ describe('reconciler', () => {
         expect(operations.at(-1)).toEqual(['append', 0, formId]);
     });
 
+    it('hands the detail of a file event to onFile, through a disabled block too', async () => {
+        const runtime = await createTestRuntime();
+
+        runtime.start(`
+            import {createElement, useState} from 'react';
+
+            export default function App() {
+                const [detail, setDetail] = useState(null);
+
+                return (
+                    <fieldset disabled>
+                        {createElement('filefield', {fileField: '{}', onFile: (event) => setDetail(event.detail)})}
+                        <p>{JSON.stringify(detail)}</p>
+                    </fieldset>
+                );
+            }
+        `);
+
+        await waitFor(() => expect(runtime.root.querySelector('p')).toHaveTextContent('null'));
+
+        const operations = getOperations(runtime);
+
+        const nodeId = operations.find(([name, , tag]) => name === 'create' && tag === 'filefield')![1];
+
+        expect(operations).toContainEqual(['attributes', nodeId, {fileField: '{}'}]);
+
+        const detail = {name: 'a.txt', state: 'preparing'} as const;
+
+        runtime.receiveMessage({
+            detail,
+            kind: 'event',
+            nodeId,
+            sequence: 1,
+            target: {},
+            type: 'file',
+            version: 1,
+        });
+
+        await waitFor(() => expect(runtime.root.querySelector('p')).toHaveTextContent(JSON.stringify(detail)));
+    });
+
     it('testControlledInputKeepsCursor', async () => {
         const runtime = await createTestRuntime(createTaskServer());
         const user = userEvent.setup({delay: null});

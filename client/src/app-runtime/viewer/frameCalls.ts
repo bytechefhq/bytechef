@@ -1,3 +1,5 @@
+import {isName, isRowId} from '../shared/callChecks';
+
 import type {CallRequestI} from '../worker/protocol';
 
 type CheckType = (value: unknown) => boolean;
@@ -14,19 +16,11 @@ const FILTER_OPERATIONS = new Set([
     'NOT_EQUALS',
 ]);
 
-const MAXIMUM_NAME_LENGTH = 1000;
-
 const SUMMARY_FUNCTIONS = new Set(['AVERAGE', 'COUNT', 'MAXIMUM', 'MINIMUM', 'SUM']);
 
 const SUMMARY_UNITS = new Set(['DAY', 'MONTH', 'QUARTER', 'WEEK', 'YEAR']);
 
 const MESSAGE_FIELDS = ['id', 'kind', 'method', 'version'];
-
-export const isName = (value: unknown): value is string =>
-    typeof value === 'string' && value.length > 0 && value.length <= MAXIMUM_NAME_LENGTH;
-
-export const isRowId = (value: unknown): value is number | string =>
-    (Number.isSafeInteger(value) && (value as number) >= 0) || (typeof value === 'string' && /^\d{1,38}$/.test(value));
 
 const isCondition = createObjectCheck(
     {

@@ -6,6 +6,7 @@ import {createTestChart} from '../charts/tests/testCharts';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {listenToEvents} from '../events';
 import {isPersonEvent} from '../personEvents';
+import {describeFileField, installTestFileChoice} from './testFileChoice';
 import {createTestRenderer} from './testRenderer';
 
 vi.mock('../personEvents', () => ({isPersonEvent: vi.fn()}));
@@ -17,7 +18,9 @@ function createEventFrame() {
 
     const openLink = vi.fn();
 
-    listenToEvents(frame.root, frame.renderer, (message) => events.push(message), openLink);
+    const {sendFileEvent} = listenToEvents(frame.root, frame.renderer, (message) => events.push(message), openLink);
+
+    frame.files.sendEvent = sendFileEvent;
 
     return {...frame, events, getTypes: () => events.map(({nodeId, type}) => [type, nodeId]), openLink};
 }
@@ -637,6 +640,170 @@ describe('events', () => {
             fireEvent.click(frame.root.querySelector('a')!);
 
             expect(frame.openLink.mock.calls).toEqual([[LINK_ADDRESS]]);
+        });
+    });
+
+    describe('file fields', () => {
+        const drawFileField = () => {
+            const choice = installTestFileChoice();
+
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'form'],
+                ['create', 2, 'a'],
+                ['attributes', 2, {linkAddress: 'https://example.com/a'}],
+                ['create', 3, 'filefield'],
+                ['attributes', 3, {fileField: describeFileField()}],
+                ['append', 2, 3],
+                ['append', 1, 2],
+                ['create', 4, 'button'],
+                ['attributes', 4, {type: 'submit'}],
+                ['append', 1, 4],
+                ['create', 5, 'textarea'],
+                ['append', 0, 5],
+                ['append', 0, 1],
+            ]);
+
+            const input = frame.root.querySelector<HTMLInputElement>('input[type=file]')!;
+
+            return {
+                ...frame,
+                button: frame.root.querySelector('button')!,
+                choose: (file: File) => choice.choose(input, file),
+                input,
+                textarea: frame.root.querySelector('textarea')!,
+            };
+        };
+
+        const FILE = new File(['a'], 'a.txt');
+
+        it('sends the event file and neither input nor change, and never a path', () => {
+            const {choose, events, getTypes} = drawFileField();
+
+            choose(FILE);
+
+            expect(getTypes()).toEqual([['file', 3]]);
+            expect(events[0]).toEqual({
+                detail: {name: 'a.txt', state: 'preparing'},
+                kind: 'event',
+                nodeId: 3,
+                sequence: 1,
+                target: {id: '', name: '', type: '', value: undefined},
+                type: 'file',
+                version: 1,
+            });
+            expect(isEventMessage(events[0])).toBe(true);
+            expect(structuredClone(events)).toEqual(events);
+        });
+
+        it('sends clicks, keys and the focus as events of the field, and follows no link around it', () => {
+            const {getTypes, input, openLink} = drawFileField();
+
+            fireEvent.focusIn(input);
+            fireEvent.click(input);
+
+            expect(fireEvent.keyDown(input, {key: 'Enter'})).toBe(true);
+
+            expect(getTypes()).toEqual([
+                ['focusin', 3],
+                ['click', 3],
+                ['keydown', 3],
+            ]);
+            expect(openLink).not.toHaveBeenCalled();
+        });
+
+        it('keeps the form while a file is uploaded or has failed', () => {
+            const {button, choose, draw, fileRequests, getTypes} = drawFileField();
+
+            choose(FILE);
+
+            fireEvent.click(button);
+
+            fileRequests.receive({canRetry: true, kind: 'fileFailed', message: 'x', requestId: 0, version: 1});
+
+            fireEvent.click(button);
+
+            expect(getTypes().filter(([type]) => type === 'submit')).toEqual([]);
+
+            draw([['attributes', 3, {fileField: describeFileField({canceled: 1})}]]);
+
+            fireEvent.click(button);
+
+            expect(getTypes().filter(([type]) => type === 'submit')).toEqual([['submit', 1]]);
+        });
+
+        const fireAt = (event: Event, element: Element, time: number) => {
+            Object.defineProperty(event, 'timeStamp', {value: time});
+
+            return fireEvent(element, event);
+        };
+
+        it.each([
+            ['a click', (input: Element) => createEvent.click(input)],
+            ['the Enter key', (input: Element) => createEvent.keyDown(input, {key: 'Enter'})],
+            ['the space key', (input: Element) => createEvent.keyDown(input, {key: ' '})],
+        ])('opens no window by %s shortly after the app moved the focus to the field', (_, createFieldEvent) => {
+            vi.useFakeTimers({toFake: ['performance']});
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, input} = drawFileField();
+
+            vi.advanceTimersByTime(1000);
+
+            draw([['focus', 3]]);
+
+            expect(input).toHaveFocus();
+
+            const focusedAt = performance.now();
+
+            vi.advanceTimersByTime(4000);
+
+            expect(fireAt(createFieldEvent(input), input, focusedAt - 100)).toBe(false);
+            expect(fireAt(createFieldEvent(input), input, focusedAt + 499)).toBe(false);
+            expect(fireAt(createFieldEvent(input), input, focusedAt + 500)).toBe(true);
+        });
+
+        it('leaves other keys alone and opens nothing by a key that stays down', () => {
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {draw, input} = drawFileField();
+
+            expect(fireEvent.keyDown(input, {key: 'Enter', repeat: true})).toBe(false);
+            expect(fireEvent.keyDown(input, {key: ' ', repeat: true})).toBe(false);
+
+            draw([['focus', 3]]);
+
+            expect(fireEvent.keyDown(input, {key: 'Tab'})).toBe(true);
+        });
+
+        const fireWithTypes = (type: string, element: Element, types: string[]) => {
+            const event = new Event(type, {bubbles: true, cancelable: true});
+
+            Object.defineProperty(event, 'dataTransfer', {value: {dropEffect: 'copy', types}});
+
+            element.dispatchEvent(event);
+
+            return event as DragEvent;
+        };
+
+        it.each(['dragover', 'drop'])('cancels %s with files in the whole frame and leaves text alone', (type) => {
+            const {input, textarea} = drawFileField();
+
+            for (const element of [input, textarea, document.body]) {
+                const event = fireWithTypes(type, element, ['Files', 'text/uri-list']);
+
+                expect(event.defaultPrevented).toBe(true);
+                expect(event.dataTransfer!.dropEffect).toBe('none');
+                expect(fireWithTypes(type, element, ['text/plain']).defaultPrevented).toBe(false);
+            }
+        });
+
+        it('cancels a paste only in a file field', () => {
+            const {input, textarea} = drawFileField();
+
+            expect(fireEvent.paste(input)).toBe(false);
+            expect(fireEvent.paste(textarea)).toBe(true);
         });
     });
 

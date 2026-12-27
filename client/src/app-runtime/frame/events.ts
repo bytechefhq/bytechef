@@ -1,15 +1,16 @@
-import {type EventMessageI, type EventTypeType, PROTOCOL_VERSION} from '../worker/protocol';
-import {CHOICE_TYPES, FIELD_TAGS} from './allowlist';
+import {type EventMessageI, type EventTypeType, type FileEventDetailType, PROTOCOL_VERSION} from '../worker/protocol';
+import {CHOICE_TYPES, FIELD_TAGS, FILE_FIELD_TAG} from './allowlist';
 import {captureDomFunctions} from './domFunctions';
 import {type ElementNodeI, findPart} from './nodes';
 import {isPersonEvent} from './personEvents';
 
 import type {RendererType} from './renderer';
 
-type KeyFieldsType = Pick<EventMessageI, 'ctrlKey' | 'key' | 'metaKey' | 'shiftKey'>;
+type ExtraFieldsType = Pick<EventMessageI, 'ctrlKey' | 'detail' | 'key' | 'metaKey' | 'shiftKey'>;
 
-const CONTROL_TAGS = [...FIELD_TAGS, 'button', 'label', 'summary'];
+const CONTROL_TAGS = [...FIELD_TAGS, FILE_FIELD_TAG, 'button', 'label', 'summary'];
 const MAXIMUM_KEY_LENGTH = 32;
+const PRESSING_KEYS = ['Enter', ' '];
 
 export function listenToEvents(
     root: HTMLElement,
@@ -31,6 +32,7 @@ export function listenToEvents(
         sendEvent('click', elementNode);
 
         followLink(elementNode, event);
+        guardFileField(elementNode, event);
 
         const button = findPart(elementNode, 'button');
 
@@ -42,7 +44,7 @@ export function listenToEvents(
     });
 
     listen('input', (elementNode) => {
-        if (!isChoice(elementNode)) {
+        if (!isChoice(elementNode) && elementNode.tag !== FILE_FIELD_TAG) {
             sendEvent('input', elementNode);
         }
     });
@@ -60,6 +62,8 @@ export function listenToEvents(
             }
         } else if (key === 'Enter' && !isComposing && !repeat && elementNode.tag === 'a') {
             followLink(elementNode, event);
+        } else if (PRESSING_KEYS.includes(key)) {
+            guardFileField(elementNode, event, repeat);
         }
     });
 
@@ -75,7 +79,22 @@ export function listenToEvents(
         }
     });
 
+    for (const type of ['dragover', 'drop']) {
+        dom.addEventListener(document, type, refuseFiles, {capture: true});
+    }
+
+    dom.addEventListener(root, 'paste', (event) => {
+        if (renderer.findElement(event.target)?.tag === FILE_FIELD_TAG) {
+            event.preventDefault();
+        }
+    });
+
     dom.addEventListener(root, 'submit', (event) => event.preventDefault(), {capture: true});
+
+    return {
+        sendFileEvent: (elementNode: ElementNodeI, detail: FileEventDetailType) =>
+            sendEvent('file', elementNode, {detail}),
+    };
 
     function findLink(elementNode: ElementNodeI) {
         for (
@@ -99,6 +118,12 @@ export function listenToEvents(
         }
     }
 
+    function guardFileField(elementNode: ElementNodeI, event: Event, isHeld = false) {
+        if (elementNode.tag === FILE_FIELD_TAG && (isHeld || renderer.wasFocusedByApp(elementNode, event.timeStamp))) {
+            event.preventDefault();
+        }
+    }
+
     function isChoice({attributes, tag}: ElementNodeI) {
         return tag === 'select' || (tag === 'input' && CHOICE_TYPES.includes(attributes.get('type') || ''));
     }
@@ -117,11 +142,11 @@ export function listenToEvents(
         });
     }
 
-    function sendEvent(type: EventTypeType, elementNode: ElementNodeI, keyFields: KeyFieldsType = {}) {
+    function sendEvent(type: EventTypeType, elementNode: ElementNodeI, extraFields: ExtraFieldsType = {}) {
         renderer.markEvent(elementNode, ++sequence);
 
         send({
-            ...keyFields,
+            ...extraFields,
             kind: 'event',
             nodeId: elementNode.nodeId,
             sequence,
@@ -145,5 +170,15 @@ export function listenToEvents(
         if ((!button || !dom.matches(button.node, ':disabled')) && dom.reportValidity(form.node)) {
             sendEvent('submit', form);
         }
+    }
+}
+
+function refuseFiles(event: Event) {
+    const {dataTransfer} = event as DragEvent;
+
+    if (dataTransfer?.types.includes('Files')) {
+        event.preventDefault();
+
+        dataTransfer.dropEffect = 'none';
     }
 }

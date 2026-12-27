@@ -2,7 +2,7 @@ import type {BudgetType} from './frameProtocol';
 
 export type CountType = 'elements' | 'text' | 'textNodes';
 
-export type TallyType = 'chartMarks' | 'charts' | 'gridSpans' | 'groups' | 'layers' | 'mergedCells';
+export type TallyType = 'chartMarks' | 'charts' | 'fileFields' | 'gridSpans' | 'groups' | 'layers' | 'mergedCells';
 
 export const MAXIMUMS: Record<BudgetType, number> = {
     callData: 10_000_000,
@@ -20,6 +20,7 @@ export const MAXIMUMS: Record<BudgetType, number> = {
 const TALLY_MAXIMUMS: Record<TallyType, number> = {
     chartMarks: 10_000,
     charts: 50,
+    fileFields: 50,
     gridSpans: 20_000,
     groups: 250,
     layers: 100,
@@ -88,6 +89,7 @@ export function createBudgets(onExceeded: (budget: BudgetType) => void) {
     const tallies: Record<TallyType, number> = {
         chartMarks: 0,
         charts: 0,
+        fileFields: 0,
         gridSpans: 0,
         groups: 0,
         layers: 0,

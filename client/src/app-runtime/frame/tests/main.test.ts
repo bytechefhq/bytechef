@@ -4,6 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {createTestChart} from '../charts/tests/testCharts';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {type FrameMessageType} from '../frameProtocol';
+import {UPLOAD, describeFileField, installTestFileChoice} from './testFileChoice';
 
 vi.mock('../personEvents', () => ({isPersonEvent: () => true}));
 
@@ -41,6 +42,7 @@ const workers: TestWorker[] = [];
 
 describe('main', () => {
     let blobs: Blob[];
+    let choice: ReturnType<typeof installTestFileChoice>;
     let listeners: AbortController;
     let messages: FrameMessageType[];
     let sizes: ReturnType<typeof installTestResizeObserver>;
@@ -61,6 +63,7 @@ describe('main', () => {
         workers.length = 0;
 
         blobs = [];
+        choice = installTestFileChoice();
         listeners = new AbortController();
         messages = [];
         sizes = installTestResizeObserver(600);
@@ -217,6 +220,111 @@ describe('main', () => {
         startApp().send({address: 'https://example.com/a', kind: 'openLink', version: 1});
 
         expect(messages.slice(1)).toEqual([]);
+    });
+
+    describe('files', () => {
+        const drawFileField = () => {
+            const worker = startApp();
+
+            worker.send({
+                acknowledgedSequence: 0,
+                kind: 'ui',
+                operations: [
+                    ['create', 1, 'filefield'],
+                    ['attributes', 1, {fileField: describeFileField()}],
+                    ['append', 0, 1],
+                ],
+                version: 1,
+            });
+
+            messages = [];
+
+            const file = new File(['a'], 'a.txt');
+
+            return {choose: () => choice.choose(document.querySelector('input')!, file), file, worker};
+        };
+
+        it('go to the viewer, and the worker hears of them only by events', () => {
+            const {choose, file, worker} = drawFileField();
+
+            choose();
+
+            expect(messages).toEqual([
+                {
+                    column: 'photo',
+                    file,
+                    kind: 'chooseFile',
+                    pictures: false,
+                    requestId: 0,
+                    tableKey: 'requests',
+                    version: 1,
+                },
+            ]);
+
+            const answers = [
+                {kind: 'fileProgress', percent: 40, requestId: 0, state: 'sending', version: 1},
+                {kind: 'fileUploaded', requestId: 0, upload: UPLOAD, version: 1},
+                {kind: 'fileReady', requestId: 8, version: 1},
+                {canRetry: true, kind: 'fileFailed', message: 'x', requestId: 9, version: 1},
+                {
+                    bytes: new ArrayBuffer(8),
+                    height: 1,
+                    kind: 'pictureLoaded',
+                    requestId: 9,
+                    type: 'image/png',
+                    version: 1,
+                    width: 1,
+                },
+            ];
+
+            answers.forEach((answer) => sendFromParent(answer, null));
+
+            expect(worker.received).toHaveLength(1);
+
+            answers.forEach((answer) => sendFromParent(answer));
+
+            expect(worker.received).toEqual([
+                expect.objectContaining({detail: {name: 'a.txt', state: 'preparing'}, kind: 'event', type: 'file'}),
+                expect.objectContaining({detail: {name: 'a.txt', state: 'sending'}, kind: 'event', type: 'file'}),
+                expect.objectContaining({detail: {state: 'uploaded', upload: UPLOAD}, kind: 'event', type: 'file'}),
+            ]);
+            expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+        });
+
+        it('are no longer sent once the app has ended', () => {
+            const {choose, worker} = drawFileField();
+
+            worker.send({
+                acknowledgedSequence: 0,
+                kind: 'ui',
+                operations: Array(5001).fill(['createText', 2, 'x']),
+                version: 1,
+            });
+
+            messages = [];
+
+            choose();
+
+            expect(messages).toEqual([]);
+        });
+
+        it.each(['cancelFile', 'chooseFile', 'loadPicture', 'saveFile'])(
+            'cannot be asked for by the app: %s',
+            (kind) => {
+                startApp().send({
+                    column: 'photo',
+                    file: new File(['a'], 'a.txt'),
+                    kind,
+                    pictures: false,
+                    requestId: 0,
+                    rowId: 1,
+                    tableKey: 'requests',
+                    version: 1,
+                });
+
+                expect(messages).toHaveLength(1);
+            }
+        );
     });
 
     it('passes calls up and results down without changing them', () => {

@@ -1,8 +1,8 @@
+import {isName, isRowId} from '../shared/callChecks';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {CallError, SessionEndedError} from './callSender';
 import {FileError} from './fileErrors';
 import {type FilePlaceI, createFileReader} from './fileReader';
-import {isName, isRowId} from './frameCalls';
 import {readPictureHeader} from './pictureHeader';
 import {MAXIMUM_PICTURE_BYTES, PictureError, UNOPENED_MESSAGE, preparePicture} from './preparePicture';
 import {runWithTimeLimit} from './timeLimit';

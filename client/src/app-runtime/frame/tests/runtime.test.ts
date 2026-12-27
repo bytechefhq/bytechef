@@ -5,6 +5,7 @@ import * as appModule from '../../worker/appModule';
 import {createTestRuntime, readFixture, stopTestRuntime} from '../../worker/tests/testRuntime';
 import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {listenToEvents} from '../events';
+import {createFileRequests} from '../files/fileRequests';
 import {createRenderer} from '../renderer';
 
 import type {CallMessageI, EventMessageI} from '../../worker/protocol';
@@ -238,7 +239,10 @@ describe('the renderer with the runtime of the worker', () => {
 
             let sequence = 0;
 
-            const renderer = createRenderer(root, (message) => refusals.push(message));
+            const renderer = createRenderer(root, (message) => refusals.push(message), {
+                requests: createFileRequests(vi.fn()),
+                sendEvent: vi.fn(),
+            });
 
             const sendEvent = (message: EventMessageI) => {
                 ({sequence} = message);

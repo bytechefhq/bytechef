@@ -1,6 +1,13 @@
 import {WRONG_ADDRESS_MESSAGE, parseLinkAddress} from '../shared/linkAddress';
-import {type ChartDescriptionType, type EventTargetI, PROTOCOL_VERSION, type UiMessageI} from '../worker/protocol';
-import {DATE_TYPES, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
+import {
+    type ChartDescriptionType,
+    type EventTargetI,
+    type FileEventDetailType,
+    type FileFieldDescriptionI,
+    PROTOCOL_VERSION,
+    type UiMessageI,
+} from '../worker/protocol';
+import {DATE_TYPES, FILE_FIELD_TAG, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
 import {
     createAttributeCheck,
     getDefaultAttributes,
@@ -15,6 +22,8 @@ import {type ChartI, createChart} from './charts/createChart';
 import {MAXIMUM_CHARACTERS, readChartDescription} from './charts/readChartDescription';
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
+import {createFileField} from './files/createFileField';
+import {readFileFieldDescription} from './files/readDescription';
 import {getLayoutCost, getLayoutFactor} from './layoutCost';
 import {createLongTexts} from './longTexts';
 import {
@@ -32,7 +41,13 @@ import {
 import {createReportFilter, cutText} from './reports';
 import {scrollInsideFrame} from './scrolling';
 
+import type {FileRequestsI} from './files/fileRequests';
 import type {RendererMessageType} from './frameProtocol';
+
+export interface RendererFilesI {
+    requests: FileRequestsI;
+    sendEvent: (elementNode: ElementNodeI, detail: FileEventDetailType) => void;
+}
 
 const MAXIMUM_DEPTH = 64;
 const MAXIMUM_REPORT_LENGTH = 300;
@@ -51,8 +66,9 @@ const SENTENCE_WORK = 10;
 const CHART_TAG = 'chart';
 const PLAIN_TEXT_TAGS = ['select', 'option', 'textarea'];
 const TOO_MANY_CHARTS_MESSAGE = 'The app shows too many charts at once';
+const TOO_MANY_FILE_FIELDS_MESSAGE = 'The app shows too many file fields at once.';
 
-export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void) {
+export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void, files: RendererFilesI) {
     const dom = captureDomFunctions();
 
     const budgets = createBudgets((budget) => {
@@ -70,6 +86,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     const nodes = new Map<number, NodeType>();
     const rootNode = createElementNode(0, root, 'div');
     const waitingCharts = new Map<ElementNodeI, ChartDescriptionType>();
+    const waitingFileFields = new Map<ElementNodeI, FileFieldDescriptionI>();
 
     const longTexts = createLongTexts(
         dom,
@@ -110,6 +127,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     let checkedAt = 0;
     let focusedNode: ElementNodeI | undefined;
     let hasFreePlaces = false;
+    let hasNewWaitingFileField = false;
     let hasReported = false;
     let hasTextChanges = false;
     let scrolledNode: ElementNodeI | undefined;
@@ -156,6 +174,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         if (!budgets.isExceeded()) {
             showLongTexts();
+            showWaitingFileFields();
             attempt('attributes', () => fields.write(acknowledgedSequence));
             drawCharts();
             attempt('focus', moveFocus);
@@ -280,6 +299,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             return;
         }
 
+        if (tag === FILE_FIELD_TAG) {
+            createFileFieldElement(nodeId);
+
+            return;
+        }
+
         if (!TAGS.has(tag)) {
             report('create', `The element ${quoteName(tag)} is not available in an app.`);
         }
@@ -292,6 +317,19 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         domNodes.set(elementNode.node, elementNode);
 
         writeAttributes(elementNode, getDefaultAttributes(allowedTag));
+    }
+
+    function createFileFieldElement(nodeId: number) {
+        const elementNode = createElementNode(nodeId, dom.createElement(document, 'div'), FILE_FIELD_TAG);
+
+        elementNode.fileField = createFileField(dom, elementNode.node, {
+            boxId: `file-field-${nodeId}`,
+            requests: files.requests,
+            sendEvent: (detail) => files.sendEvent(elementNode, detail),
+        });
+
+        nodes.set(nodeId, elementNode);
+        domNodes.set(elementNode.node, elementNode);
     }
 
     function createText(nodeId: unknown, text: unknown) {
@@ -377,6 +415,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         for (const chart of charts.keys()) {
             chart.remove();
         }
+
+        for (const node of nodes.values()) {
+            if (isElementNode(node)) {
+                node.fileField?.remove();
+            }
+        }
     }
 
     function findElement(target: EventTarget | null) {
@@ -416,6 +460,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
                 charts.delete(node.chart);
                 waitingCharts.delete(node);
             }
+
+            node.fileField?.remove();
+
+            waitingFileFields.delete(node);
         } else {
             budgets.reserve('textNodes', -1);
         }
@@ -461,7 +509,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (focusedNode && nodes.get(focusedNode.nodeId) === focusedNode) {
-            dom.focus(focusedNode.node, {preventScroll: true});
+            dom.focus(focusedNode.fileField?.input ?? focusedNode.node, {preventScroll: true});
 
             focusedNode.focusedAt = performance.now();
 
@@ -496,6 +544,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             throw new Error('A chart cannot have children.');
         }
 
+        if (parent.fileField) {
+            throw new Error('A file field cannot have children.');
+        }
+
         const option = findPart(parent, 'option');
 
         const listParts = [findPart(parent, 'select'), option].filter((part) => part !== undefined);
@@ -510,6 +562,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
             if (plainTextPart && childNodes.some((node) => isElementNode(node) && node.chart)) {
                 throw new Error(`A chart cannot be inside the element '${plainTextPart}'.`);
+            }
+
+            if (plainTextPart && childNodes.some((node) => isElementNode(node) && node.fileField)) {
+                throw new Error(`A file field cannot be inside the element '${plainTextPart}'.`);
             }
 
             for (const {tag} of listParts) {
@@ -576,6 +632,14 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         return url?.href;
     }
 
+    function refuseOtherAttributes(values: Record<string, unknown>, ownName: string, elementName: string) {
+        for (const name of Object.keys(values)) {
+            if (name !== ownName && values[name] !== null && values[name] !== undefined) {
+                report('attributes', `The attribute ${quoteName(name)} is not available in ${elementName}.`);
+            }
+        }
+    }
+
     function releaseTallies(elementNode: ElementNodeI) {
         for (const [tally, amount] of elementNode.tallies) {
             budgets.release(tally, amount);
@@ -617,6 +681,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         if (elementNode.chart) {
             setChart(elementNode, values);
+
+            return;
+        }
+
+        if (elementNode.fileField) {
+            setFileField(elementNode, values);
 
             return;
         }
@@ -684,11 +754,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     }
 
     function setChart(elementNode: ElementNodeI, values: Record<string, unknown>) {
-        for (const name of Object.keys(values)) {
-            if (name !== 'chart' && values[name] !== null && values[name] !== undefined) {
-                report('attributes', `The attribute ${quoteName(name)} is not available in a chart.`);
-            }
-        }
+        refuseOtherAttributes(values, 'chart', 'a chart');
 
         const text = values.chart;
 
@@ -725,6 +791,41 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
             showInChart(elementNode, {message: TOO_MANY_CHARTS_MESSAGE, title: description.title});
         }
+    }
+
+    function setFileField(elementNode: ElementNodeI, values: Record<string, unknown>) {
+        refuseOtherAttributes(values, 'fileField', 'a file field');
+
+        const text = values.fileField;
+
+        if (text !== undefined && text === elementNode.fileFieldText) {
+            return;
+        }
+
+        const description = readFileFieldDescription(text);
+
+        if (
+            !changeTextLength(elementNode, description ? (text as string).length : 0) ||
+            (description && !budgets.rareCharacters(description.labelText))
+        ) {
+            return;
+        }
+
+        elementNode.fileFieldText = description && (text as string);
+
+        if (description) {
+            showFileField(elementNode, description);
+
+            return;
+        }
+
+        report('attributes', 'The description of the file field is not valid.');
+
+        releaseTallies(elementNode);
+
+        waitingFileFields.delete(elementNode);
+
+        elementNode.fileField?.hide();
     }
 
     function setText(node: NodeType, text: unknown) {
@@ -765,6 +866,20 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         hasTextChanges = true;
     }
 
+    function showFileField(elementNode: ElementNodeI, description: FileFieldDescriptionI) {
+        if (!takeFileFieldPlace(elementNode)) {
+            waitingFileFields.set(elementNode, description);
+
+            hasNewWaitingFileField = true;
+
+            return;
+        }
+
+        waitingFileFields.delete(elementNode);
+
+        elementNode.fileField?.show(description);
+    }
+
     function showInChart(elementNode: ElementNodeI, description: ChartDescriptionType) {
         if (changeOwnLayoutCost(elementNode, {chartMarks: getMarkCount(description)})) {
             elementNode.chart?.show(description);
@@ -779,6 +894,22 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
             attempt('text', () => longTexts.show(budgets.getCount('text')));
         }
+    }
+
+    function showWaitingFileFields() {
+        for (const [elementNode, description] of waitingFileFields) {
+            if (!takeFileFieldPlace(elementNode)) {
+                break;
+            }
+
+            showFileField(elementNode, description);
+        }
+
+        if (hasNewWaitingFileField && waitingFileFields.size > 0) {
+            report('attributes', TOO_MANY_FILE_FIELDS_MESSAGE);
+        }
+
+        hasNewWaitingFileField = false;
     }
 
     function takeChartPlace(elementNode: ElementNodeI, description: ChartDescriptionType) {
@@ -798,6 +929,20 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         waitingCharts.delete(elementNode);
+
+        return true;
+    }
+
+    function takeFileFieldPlace({tallies}: ElementNodeI) {
+        if (tallies.length > 0) {
+            return true;
+        }
+
+        if (!budgets.take('fileFields', 1)) {
+            return false;
+        }
+
+        tallies.push(['fileFields', 1]);
 
         return true;
     }

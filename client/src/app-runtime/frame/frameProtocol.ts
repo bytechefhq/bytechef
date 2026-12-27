@@ -158,6 +158,14 @@ export type FrameMessageType =
 
 export type ViewerMessageType = FileAnswerType | PingMessageI | ResultMessageI | StartMessageI;
 
+const FILE_ANSWER_KINDS: FileAnswerType['kind'][] = [
+    'fileFailed',
+    'fileProgress',
+    'fileReady',
+    'fileUploaded',
+    'pictureLoaded',
+];
+
 function isMessage(data: unknown, kind: string): data is Record<string, unknown> {
     if (typeof data !== 'object' || data === null) {
         return false;
@@ -166,6 +174,10 @@ function isMessage(data: unknown, kind: string): data is Record<string, unknown>
     const message = data as Record<string, unknown>;
 
     return message.kind === kind && message.version === PROTOCOL_VERSION;
+}
+
+export function isFileAnswerMessage(data: unknown): data is FileAnswerType {
+    return FILE_ANSWER_KINDS.some((kind) => isMessage(data, kind) && Number.isSafeInteger(data.requestId));
 }
 
 export function isPingMessage(data: unknown): data is PingMessageI {
