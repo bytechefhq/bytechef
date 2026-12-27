@@ -41,6 +41,7 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -83,7 +84,7 @@ import tools.jackson.databind.ObjectMapper;
  */
 @TestPropertySource(
     properties = {
-        "server.tomcat.connection-timeout=3s", "spring.quartz.scheduler-name=appFileScheduler"
+        "server.tomcat.connection-timeout=2s", "spring.quartz.scheduler-name=appFileScheduler"
     })
 @Timeout(120)
 class AppFileIntTest extends AbstractAppSignInIntTest {
@@ -400,7 +401,7 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
 
             Awaitility.await()
                 .pollInterval(Duration.ofMillis(50))
-                .atMost(Duration.ofSeconds(3))
+                .atMost(Duration.ofSeconds(2))
                 .until(() -> upload("photo.png", new byte[0]).statusCode() == 429);
 
             for (Socket socket : sockets) {
@@ -590,6 +591,7 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
             .build();
     }
 
+    @SuppressFBWarnings("UNENCRYPTED_SOCKET")
     private Socket openSocket() throws IOException {
         URI uri = URI.create(baseUrl());
 
