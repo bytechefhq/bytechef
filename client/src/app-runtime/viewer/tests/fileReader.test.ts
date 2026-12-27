@@ -1,9 +1,9 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {createBrands, createJpeg, createPng, join, toBytes} from '../../shared/tests/pictureTestFiles';
 import {CallError, SessionEndedError} from '../callSender';
 import {FileError} from '../fileErrors';
 import {type FileReaderI, createFileReader} from '../fileReader';
-import {createBrands, createJpeg, createPng, join, toBytes} from './pictureTestFiles';
 
 const MAXIMUM_BYTES = 5_242_880;
 const NOT_LOADED = 'The picture could not be loaded';

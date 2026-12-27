@@ -1,10 +1,10 @@
 import {isName, isRowId} from '../shared/callChecks';
+import {readPictureHeader} from '../shared/pictureHeader';
+import {MAXIMUM_PICTURE_BYTES, PictureError, UNOPENED_MESSAGE, preparePicture} from '../shared/preparePicture';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {CallError, SessionEndedError} from './callSender';
 import {FileError} from './fileErrors';
 import {type FilePlaceI, createFileReader} from './fileReader';
-import {readPictureHeader} from './pictureHeader';
-import {MAXIMUM_PICTURE_BYTES, PictureError, UNOPENED_MESSAGE, preparePicture} from './preparePicture';
 import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 import {type UploadI, checkFile, createUploadSender} from './uploadSender';

@@ -1,7 +1,7 @@
+import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from '../shared/pictureHeader';
 import {getInstanceUrl, getRetryTime, postJson, repeatWhileBusy} from './callSender';
 import {DEFAULT_NAME, type DownloadFileI} from './downloadFile';
 import {FileError, NOT_RECEIVED_MESSAGE, readFileError} from './fileErrors';
-import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from './pictureHeader';
 import {createStartWindow} from './startWindow';
 import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';

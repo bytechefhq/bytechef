@@ -1,15 +1,15 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {PictureError, preparePicture} from '../../shared/preparePicture';
+import {createBrands, createExif, createJpeg, createPng, toBytes} from '../../shared/tests/pictureTestFiles';
 import {type FileTransfersI, createFileTransfers} from '../fileTransfers';
-import {PictureError, preparePicture} from '../preparePicture';
 import {FakeUploadRequest} from './fakeUploadRequest';
-import {createBrands, createExif, createJpeg, createPng, toBytes} from './pictureTestFiles';
 
 import type {CallError} from '../callSender';
 import type {DownloadFileI} from '../downloadFile';
 
-vi.mock('../preparePicture', async (importOriginal) => ({
-    ...(await importOriginal<typeof import('../preparePicture')>()),
+vi.mock('../../shared/preparePicture', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('../../shared/preparePicture')>()),
     preparePicture: vi.fn(),
 }));
 

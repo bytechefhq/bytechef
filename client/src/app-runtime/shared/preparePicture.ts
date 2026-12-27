@@ -1,4 +1,4 @@
-import {type PictureSizeI, toBitmapOptions, toTargetSize} from '../shared/pictureSize';
+import {type PictureSizeI, toBitmapOptions, toTargetSize} from './pictureSize';
 
 import type {PictureHeaderI} from './pictureHeader';
 
