@@ -41,7 +41,7 @@ describe('preparePicture', () => {
     let patternReadCount: number;
     let pictureAlpha: number;
     let pictureSize: {height: number; width: number};
-    let preparePicture: (typeof import('../preparePicture'))['preparePicture'];
+    let preparePicture: (file: File, header: PictureHeaderI, limit: number, signal?: AbortSignal) => Promise<File>;
 
     const createBitmapOf = (width: number, height: number): BitmapI => {
         const bitmap = {close: vi.fn<() => void>(), height, width};
@@ -116,8 +116,8 @@ describe('preparePicture', () => {
 
     const getWrittenCanvas = () => vi.mocked(HTMLCanvasElement.prototype.toBlob).mock.contexts[0];
 
-    const createOutput = (size: number, type: string) => {
-        const blob = new Blob(['x'], {type});
+    const createOutput = (size: number, type: string, content = 'redrawn') => {
+        const blob = new Blob([content], {type});
 
         Object.defineProperty(blob, 'size', {value: size});
 
@@ -159,7 +159,10 @@ describe('preparePicture', () => {
 
         vi.resetModules();
 
-        ({preparePicture} = await import('../preparePicture'));
+        const preparation = await import('../preparePicture');
+
+        preparePicture = (file, header, limit, signal = new AbortController().signal) =>
+            preparation.preparePicture(file, header, limit, signal);
     });
 
     afterEach(() => {
@@ -244,6 +247,7 @@ describe('preparePicture', () => {
         expect(file).toBeInstanceOf(File);
         expect(file.name).toBe(preparedName);
         expect(file.type).toBe(preparedType);
+        expect(await file.text()).toBe('redrawn');
     });
 
     it('gives a WebP with transparency back as PNG', async () => {
@@ -309,15 +313,16 @@ describe('preparePicture', () => {
     ])('draws a JPEG again until it fits into %i bytes', async (maxFileSizeBytes, steps) => {
         getOutput = ({quality, type, width}) => {
             if (width === 1024) {
-                return createOutput(MEGABYTE, type);
+                return createOutput(MEGABYTE, type, '1024 0.8');
             }
 
-            return createOutput(quality === 0.9 ? 3 * MEGABYTE : 2 * MEGABYTE, type);
+            return createOutput(quality === 0.9 ? 3 * MEGABYTE : 2 * MEGABYTE, type, `${width} ${quality}`);
         };
 
         const file = await preparePicture(createFile(), createHeader(4032, 3024), maxFileSizeBytes);
 
         expect(outputs.map(({quality, width}) => [width, quality])).toEqual(steps);
+        expect(await file.text()).toBe(steps.at(-1)!.join(' '));
         expect(file.type).toBe('image/jpeg');
         expect(createBitmap).toHaveBeenCalledOnce();
     });
@@ -405,6 +410,41 @@ describe('preparePicture', () => {
     });
 
     it.each([
+        ['InvalidStateError', false],
+        ['EncodingError', false],
+        ['UnknownError', true],
+    ])('names only the error %s in the console, Try again: %s', async (name, canRetry) => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        createBitmap.mockRejectedValue(new DOMException('IMG_1.JPG is broken', name));
+
+        await expect(preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES)).rejects.toMatchObject({
+            canRetry,
+            message: UNOPENED_MESSAGE,
+        });
+
+        expect(warn).toHaveBeenCalledExactlyOnceWith(`A picture could not be prepared: ${name}`);
+    });
+
+    it('can try again when the browser refuses to draw, and warns of no refusal of its own', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+        await expect(preparePicture(createFile(), createHeader(8000, 8001), MAXIMUM_FILE_BYTES)).rejects.toThrow();
+
+        expect(warn).not.toHaveBeenCalled();
+
+        vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation(() => {
+            throw new RangeError('Out of memory');
+        });
+
+        await expect(preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES)).rejects.toMatchObject({
+            canRetry: true,
+        });
+
+        expect(warn).toHaveBeenCalledExactlyOnceWith('A picture could not be prepared: RangeError');
+    });
+
+    it.each([
         ['nothing', () => null],
         ['another type', () => createOutput(100, 'image/png')],
         ['an empty file', ({type}: OutputI) => createOutput(0, type)],
@@ -424,77 +464,6 @@ describe('preparePicture', () => {
         await preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES);
 
         expect(bitmaps[0].close).toHaveBeenCalled();
-    });
-
-    it('fails after 60 seconds without an answer and closes a bitmap that comes later', async () => {
-        vi.useFakeTimers();
-
-        let finishDecoding: (bitmap: BitmapI) => void = () => undefined;
-
-        createBitmap.mockReturnValue(new Promise((resolve) => (finishDecoding = resolve)));
-
-        const onError = vi.fn();
-
-        void preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES).catch(onError);
-
-        await vi.advanceTimersByTimeAsync(59_999);
-
-        expect(onError).not.toHaveBeenCalled();
-
-        await vi.advanceTimersByTimeAsync(1);
-
-        expect(onError).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({canRetry: true, message: UNOPENED_MESSAGE})
-        );
-
-        finishDecoding(createBitmapOf(3, 2));
-
-        await vi.advanceTimersByTimeAsync(0);
-
-        expect(bitmaps[0].close).toHaveBeenCalled();
-        expect(drawings).toEqual([]);
-    });
-
-    it('fails after 60 seconds when the drawing is never written and draws nothing more', async () => {
-        vi.useFakeTimers();
-
-        let finishWriting: BlobCallback = () => undefined;
-
-        vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((callback) => {
-            finishWriting = callback;
-        });
-
-        const onError = vi.fn();
-
-        void preparePicture(createFile(), createHeader(3, 2), MEGABYTE).catch(onError);
-
-        await vi.advanceTimersByTimeAsync(60_000);
-
-        expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({canRetry: true}));
-        expect(bitmaps[0].close).toHaveBeenCalled();
-        expect(getWrittenCanvas()).toMatchObject({height: 0, width: 0});
-
-        finishWriting(createOutput(3 * MEGABYTE, 'image/jpeg'));
-
-        await vi.advanceTimersByTimeAsync(0);
-
-        expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledOnce();
-    });
-
-    it('leaves no timer behind, also after an error', async () => {
-        vi.useFakeTimers();
-
-        await preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES);
-
-        expect(vi.getTimerCount()).toBe(0);
-
-        createBitmap.mockRejectedValue(new DOMException('Broken', 'InvalidStateError'));
-
-        await expect(preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES)).rejects.toThrow(
-            UNOPENED_MESSAGE
-        );
-
-        expect(vi.getTimerCount()).toBe(0);
     });
 
     describe('with a signal', () => {
@@ -556,33 +525,6 @@ describe('preparePicture', () => {
             expect(vi.getTimerCount()).toBe(0);
 
             bitmaps.forEach(({close}) => expect(close).toHaveBeenCalled());
-        });
-
-        it('waits at most 60 seconds for a decoder that never answers', async () => {
-            let finishDecoding: (bitmap: BitmapI) => void = () => undefined;
-
-            createBitmap.mockReturnValue(new Promise((resolve) => (finishDecoding = resolve)));
-
-            start();
-
-            await vi.advanceTimersByTimeAsync(20_000);
-
-            abortController.abort(reason);
-
-            await vi.advanceTimersByTimeAsync(39_999);
-
-            expect(onSettled).not.toHaveBeenCalled();
-
-            await vi.advanceTimersByTimeAsync(1);
-
-            expect(onSettled).toHaveBeenCalledExactlyOnceWith(reason);
-
-            finishDecoding(createBitmapOf(3, 2));
-
-            await vi.advanceTimersByTimeAsync(0);
-
-            expect(bitmaps[0].close).toHaveBeenCalled();
-            expect(drawings).toEqual([]);
         });
 
         it('closes the bitmap and empties the canvas at once when it is aborted after decoding', async () => {

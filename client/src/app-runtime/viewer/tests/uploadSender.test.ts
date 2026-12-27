@@ -203,6 +203,25 @@ describe('createUploadSender', () => {
         }
     );
 
+    it.each([['<html>'], [{detail: 'Payload Too Large'}]])(
+        'names the server after a 413 of a proxy with the answer %j',
+        async (answer) => {
+            const outcome = send();
+
+            FakeUploadRequest.requests[0].answer(413, answer);
+
+            await settle();
+
+            expect(outcome.error).toEqual(
+                new FileError(
+                    'The server does not accept a file of this size. Ask the person who runs your ByteChef.',
+                    false
+                )
+            );
+            expect(outcome.error).toMatchObject({canRetry: false});
+        }
+    );
+
     it('can try again after a 408 with a page of the web server, and after no answer', async () => {
         const timedOut = send();
         const brokenOff = send();

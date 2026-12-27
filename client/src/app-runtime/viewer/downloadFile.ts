@@ -10,11 +10,12 @@ export interface DownloadFileI {
     name: string;
 }
 
+export const DEFAULT_NAME = 'download';
+
 type ExtensionType = 'csv' | 'json' | 'txt';
 
 const ADDRESS_LIFETIME = 60_000;
 const BYTE_ORDER_MARK = '\ufeff';
-const DEFAULT_NAME = 'download';
 const ENDING = /\.[^. ]{1,20}$/u;
 const FORMULA_START = /^(?:[ "\u00a0\ufeff]*(?=[=+\-@\uff1d\uff0b\uff0d\uff20])|(?=[\t\r\n]))/;
 const FORMULA_PART = /([;\t\r\n][ "\u00a0\ufeff]*)([=+\-@\uff1d\uff0b\uff0d\uff20][^;\t\r\n]*)/g;

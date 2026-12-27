@@ -1,11 +1,10 @@
 import {getInstanceUrl, getRetryTime, postJson, repeatWhileBusy} from './callSender';
+import {DEFAULT_NAME, type DownloadFileI} from './downloadFile';
 import {FileError, NOT_RECEIVED_MESSAGE, readFileError} from './fileErrors';
 import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from './pictureHeader';
 import {createStartWindow} from './startWindow';
 import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
-
-import type {DownloadFileI} from './downloadFile';
 
 export interface FilePlaceI {
     column: string;
@@ -36,7 +35,6 @@ interface PictureRequestI {
     resolve: (picture: LoadedPictureI) => void;
 }
 
-const DEFAULT_NAME = 'download';
 const FIRST_PAUSE_TIME = 2000;
 const FULL_SIGNATURE_LENGTH = 12;
 const MAXIMUM_OPEN_PICTURES = 500;
@@ -47,7 +45,7 @@ const MAXIMUM_WAITING_SAVED_FILES = 10;
 const NOT_LOADED_MESSAGE = 'The picture could not be loaded';
 const PICTURES_PER_SECOND = 8;
 const SAVED_FILE_TIME = 150_000;
-const TOO_MANY_FILES_MESSAGE = 'Too many files are waiting to be loaded. Try again in a moment.';
+const TOO_MANY_SAVED_FILES_MESSAGE = 'Too many files are waiting to be loaded. Try again in a moment.';
 
 const EXTENDED_NAME = /^UTF-8'[^']*'(.+)$/i;
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
@@ -264,7 +262,7 @@ export function createFileReader(instanceId: string): FileReaderI {
 
     const loadSavedFile = async (place: FilePlaceI, signal: AbortSignal) => {
         if (savedFileTurns.getWaitingCount() >= MAXIMUM_WAITING_SAVED_FILES) {
-            throw new FileError(TOO_MANY_FILES_MESSAGE, true);
+            throw new FileError(TOO_MANY_SAVED_FILES_MESSAGE, true);
         }
 
         return await savedFileTurns.run(

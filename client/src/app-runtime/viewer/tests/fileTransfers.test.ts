@@ -3,7 +3,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {type FileTransfersI, createFileTransfers} from '../fileTransfers';
 import {PictureError, preparePicture} from '../preparePicture';
 import {FakeUploadRequest} from './fakeUploadRequest';
-import {createBrands, createPng, toBytes} from './pictureTestFiles';
+import {createBrands, createExif, createJpeg, createPng, toBytes} from './pictureTestFiles';
 
 import type {CallError} from '../callSender';
 import type {DownloadFileI} from '../downloadFile';
@@ -147,6 +147,24 @@ describe('createFileTransfers', () => {
         expect(headers['X-ByteChef-File-Name']).toBe('IMG.png');
     });
 
+    it('reads a photo whose size comes after more than 1 KB', async () => {
+        const photo = createJpeg(40, 30, createExif(6, {preview: new Uint8Array(5000)}));
+
+        vi.mocked(preparePicture).mockResolvedValue(createFile(toBytes('small'), 'IMG.jpg'));
+
+        choose(1, {file: createFile(photo, 'IMG.jpg'), pictures: true});
+
+        await waitForRequests(1);
+
+        expect(preparePicture).toHaveBeenCalledExactlyOnceWith(
+            expect.any(File),
+            {height: 40, orientation: 6, type: 'image/jpeg', width: 30},
+            1_048_576,
+            expect.any(AbortSignal)
+        );
+        expect(getSent('fileFailed')).toEqual([]);
+    });
+
     it('refuses a redrawn picture above the limit', async () => {
         vi.mocked(preparePicture).mockResolvedValue(createFile(new Uint8Array(1_048_577), 'large.png'));
 
@@ -258,6 +276,27 @@ describe('createFileTransfers', () => {
         expect(getSent('fileFailed')).toMatchObject([{requestId: 1}, {canRetry: true, requestId: 2}]);
 
         await waitForRequests(1);
+    });
+
+    it('waits at most 60 seconds for a canceled picture that the browser never opens', async () => {
+        vi.mocked(preparePicture).mockReturnValue(new Promise(() => undefined));
+
+        choose(1, {file: createFile(PICTURE)});
+        choose(2);
+
+        await waitUntil(() => expect(preparePicture).toHaveBeenCalledOnce());
+
+        receive('cancelFile', 1);
+
+        await vi.advanceTimersByTimeAsync(59_000);
+
+        expect(FakeUploadRequest.requests).toEqual([]);
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        await waitForRequests(1);
+
+        expect(getSent('fileFailed')).toEqual([]);
     });
 
     it('counts reading and redrawing together and does not redraw a file that was read too late', async () => {
@@ -694,6 +733,7 @@ describe('createFileTransfers', () => {
     it.each([
         ['APP_OPERATION_NOT_ALLOWED', 403, 3],
         ['APP_DATA_TABLE_REQUEST_INVALID', 400, 3],
+        ['APP_DATA_TABLE_NOT_FOUND', 404, 3],
         ['APP_FILE_NOT_FOUND', 404, 0],
         ['APP_DISABLED', 409, 0],
     ])('reports %s with status %d %d times', async (errorCode, status, count) => {

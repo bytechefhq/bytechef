@@ -5,8 +5,8 @@ import type {PictureHeaderI} from './pictureHeader';
 export const MAXIMUM_PICTURE_BYTES = 50 * 1024 * 1024;
 export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
+const DECODING_ERROR_NAMES = ['EncodingError', 'InvalidStateError'];
 const MAXIMUM_PICTURE_PIXELS = 64_000_000;
-const PREPARATION_TIME = 60_000;
 
 const MAXIMUM_SIDE = 2048;
 const QUALITY = 0.9;
@@ -42,9 +42,9 @@ export async function preparePicture(
     file: File,
     header: PictureHeaderI,
     maxFileSizeBytes: number,
-    signal?: AbortSignal
+    signal: AbortSignal
 ): Promise<File> {
-    signal?.throwIfAborted();
+    signal.throwIfAborted();
 
     if (file.size > MAXIMUM_PICTURE_BYTES || header.width * header.height > MAXIMUM_PICTURE_PIXELS) {
         throw new PictureError(TOO_LARGE_MESSAGE);
@@ -56,32 +56,12 @@ export async function preparePicture(
         throw new PictureError(PRIVACY_MESSAGE);
     }
 
-    const abortController = new AbortController();
-
-    const stop = () => abortController.abort();
-
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-    const timeout = new Promise<never>((_, reject) => {
-        timeoutId = setTimeout(() => {
-            stop();
-
-            reject(new PictureError(UNOPENED_MESSAGE, true));
-        }, PREPARATION_TIME);
-    });
-
-    signal?.addEventListener('abort', stop);
-
     try {
-        return await Promise.race([redrawPicture(file, header, maxFileSizeBytes, abortController.signal), timeout]);
+        return await redrawPicture(file, header, maxFileSizeBytes, signal);
     } catch (error) {
-        signal?.throwIfAborted();
+        signal.throwIfAborted();
 
-        throw error instanceof PictureError ? error : new PictureError(UNOPENED_MESSAGE);
-    } finally {
-        clearTimeout(timeoutId);
-
-        signal?.removeEventListener('abort', stop);
+        throw error instanceof PictureError ? error : toPictureError(error);
     }
 }
 
@@ -203,6 +183,14 @@ function toFile(blob: Blob, name: string, header: PictureHeaderI) {
     const fileName = blob.type === header.type ? name : `${name.replace(PICTURE_EXTENSION, '')}${extension}`;
 
     return new File([blob], fileName, {type: blob.type});
+}
+
+function toPictureError(error: unknown) {
+    const name = error instanceof DOMException || error instanceof Error ? error.name : 'unknown';
+
+    console.warn(`A picture could not be prepared: ${name}`);
+
+    return new PictureError(UNOPENED_MESSAGE, !DECODING_ERROR_NAMES.includes(name));
 }
 
 async function writePicture(canvas: HTMLCanvasElement, type: string, signal: AbortSignal, quality?: number) {

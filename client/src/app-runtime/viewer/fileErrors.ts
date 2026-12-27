@@ -4,6 +4,8 @@ export const NOT_RECEIVED_MESSAGE = 'The file was not received completely. Pleas
 
 const FULL_STORAGE_STATUS = 507;
 const NOT_RECEIVED_CODE = 'APP_FILE_NOT_RECEIVED';
+const REFUSED_SIZE_MESSAGE = 'The server does not accept a file of this size. Ask the person who runs your ByteChef.';
+const REFUSED_SIZE_STATUS = 413;
 
 export class FileError extends CallError {
     constructor(
@@ -36,6 +38,10 @@ export async function readFileError(response: Response): Promise<FileError | Ses
 
     if (isNotReceived(status, code)) {
         return new FileError(NOT_RECEIVED_MESSAGE, true, code);
+    }
+
+    if (status === REFUSED_SIZE_STATUS && !code) {
+        return new FileError(REFUSED_SIZE_MESSAGE, false);
     }
 
     return new FileError(message, status === 429 || (status >= 500 && status !== FULL_STORAGE_STATUS), code);

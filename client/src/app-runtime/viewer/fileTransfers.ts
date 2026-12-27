@@ -9,7 +9,7 @@ import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 import {type UploadI, checkFile, createUploadSender} from './uploadSender';
 
-import type {FileAnswerType, FileProgressMessageI} from '../frame/frameProtocol';
+import type {FileAnswerType, FileProgressMessageI, WithoutRequestType} from '../frame/frameProtocol';
 import type {DownloadFileI} from './downloadFile';
 
 export interface FileTransfersOptionsI {
@@ -28,8 +28,6 @@ export interface FileTransfersI {
     stop: () => void;
 }
 
-type WithoutRequestType<MessageType> = MessageType extends unknown ? Omit<MessageType, 'requestId' | 'version'> : never;
-
 type AnswerType = WithoutRequestType<FileAnswerType>;
 
 type ActionType = (
@@ -44,14 +42,14 @@ interface ChosenFileI extends UploadI {
 const FIRST_BYTES_LENGTH = 1024;
 const MAXIMUM_WAITING_UPLOADS = 10;
 const PREPARATION_TIME = 60_000;
-const PROBLEM_CODES = ['APP_DATA_TABLE_REQUEST_INVALID', 'APP_OPERATION_NOT_ALLOWED'];
+const PROBLEM_CODES = ['APP_DATA_TABLE_NOT_FOUND', 'APP_DATA_TABLE_REQUEST_INVALID', 'APP_OPERATION_NOT_ALLOWED'];
 const REQUEST_KINDS = ['cancelFile', 'chooseFile', 'loadPicture', 'saveFile'];
 
 const FORMAT_MESSAGE = 'Please choose a JPEG or PNG picture';
 const HEIC_MESSAGE =
     "This photo format (HEIC) can't be used here. Choose the photo from your photo library, or a JPEG or PNG picture.";
 const REFUSED_MESSAGE = 'The viewer does not accept this file request.';
-const TOO_MANY_FILES_MESSAGE = 'Too many files are waiting to be uploaded. Try again in a moment.';
+const TOO_MANY_UPLOADS_MESSAGE = 'Too many files are waiting to be uploaded. Try again in a moment.';
 const UNREADABLE_MESSAGE = 'The file could not be read. Please choose it again.';
 
 export function createFileTransfers({
@@ -122,7 +120,7 @@ export function createFileTransfers({
             checkFile(file, maxFileSizeBytes);
 
             if (uploadTurns.getWaitingCount() >= MAXIMUM_WAITING_UPLOADS) {
-                throw new FileError(TOO_MANY_FILES_MESSAGE, true);
+                throw new FileError(TOO_MANY_UPLOADS_MESSAGE, true);
             }
 
             const uploadedFile = await uploadTurns.run(async () => {

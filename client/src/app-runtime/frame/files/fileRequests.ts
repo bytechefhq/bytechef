@@ -6,9 +6,8 @@ import type {
     FileRequestType,
     LoadPictureMessageI,
     SaveFileMessageI,
+    WithoutRequestType,
 } from '../frameProtocol';
-
-type WithoutRequestType<MessageType> = MessageType extends unknown ? Omit<MessageType, 'requestId' | 'version'> : never;
 
 export type NewFileRequestType = WithoutRequestType<ChooseFileMessageI | LoadPictureMessageI | SaveFileMessageI>;
 

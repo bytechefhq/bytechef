@@ -144,6 +144,10 @@ export type FileAnswerType =
 
 export type FileRequestType = CancelFileMessageI | ChooseFileMessageI | LoadPictureMessageI | SaveFileMessageI;
 
+export type WithoutRequestType<MessageType> = MessageType extends unknown
+    ? Omit<MessageType, 'requestId' | 'version'>
+    : never;
+
 export type FrameMessageType =
     | CallErrorMessageI
     | CallMessageI
