@@ -34,10 +34,6 @@ public interface ConnectedUserAuthentication extends NonPlatformUserAuthenticati
         return true;
     }
 
-    /**
-     * Returns the MCP server whose tool gave the user the connect link they came with, {@code null} when they did not
-     * come from one.
-     */
     default @Nullable Long mcpServerId() {
         return null;
     }

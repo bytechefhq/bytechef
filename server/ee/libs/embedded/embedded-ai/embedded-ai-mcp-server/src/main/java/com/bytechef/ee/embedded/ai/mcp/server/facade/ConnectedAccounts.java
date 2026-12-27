@@ -18,8 +18,6 @@ import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The accounts a user connected for one integration. A tool offers them by name once there are at least two.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -36,18 +34,12 @@ record ConnectedAccounts(List<ConnectedAccount> accounts) {
         accounts = List.copyOf(accounts);
     }
 
-    /**
-     * Returns the field that names the account. A tool that has an {@code account} parameter of its own keeps it.
-     */
     static String getFieldName(List<FromAiResult> fromAiResults) {
         return fromAiResults.stream()
             .map(FromAiResult::name)
             .anyMatch(ACCOUNT_FIELD_NAME::equals) ? ALTERNATIVE_ACCOUNT_FIELD_NAME : ACCOUNT_FIELD_NAME;
     }
 
-    /**
-     * Returns the names unchanged, except that equal ones get their id, so that a name always means one thing.
-     */
     static List<String> getDistinctNames(List<Long> ids, List<String> names) {
         List<String> distinctNames = new ArrayList<>();
 

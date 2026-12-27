@@ -247,7 +247,6 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             return null;
         }
 
-        // The options of a field can differ between accounts, so they are not loaded before one is chosen.
         Long connectionId = integrationInstance == null || severalAccounts
             ? null
             : integrationInstance.getConnectionId();
@@ -391,10 +390,6 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         return toolCallbacks;
     }
 
-    /**
-     * Returns the tool that gives a link for connecting one more account, or null when none of the integrations allows
-     * several connections or the user has not connected any of them yet.
-     */
     public @Nullable ToolCallback getConnectAnotherAccountToolCallback(
         long mcpServerId, Set<Long> integrationIds, @Nullable String externalUserId, Environment environment,
         String tenantId) {
@@ -693,9 +688,6 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
             .orElse(null);
     }
 
-    /**
-     * Returns the accounts the user connected for the integration of the given instance.
-     */
     private ConnectedAccounts getConnectedAccounts(
         @Nullable IntegrationInstance integrationInstance, Environment environment) {
 
@@ -745,9 +737,6 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
         return new ConnectedAccounts(accounts);
     }
 
-    /**
-     * Returns the accounts that can run the workflows of the configuration of the given instance.
-     */
     private ConnectedAccounts getConfigurationConnectedAccounts(
         @Nullable IntegrationInstance integrationInstance, Environment environment) {
 
@@ -761,9 +750,6 @@ public class EmbeddedMcpToolFacade extends AbstractToolFacade {
                 integrationInstance.getIntegrationInstanceConfigurationId()));
     }
 
-    /**
-     * Never guesses: with several accounts, or with a name that no longer fits, the tool asks instead of running.
-     */
     private static AccountChoice chooseAccount(
         @Nullable IntegrationInstance newestIntegrationInstance, ConnectedAccounts connectedAccounts,
         Predicate<IntegrationInstance> toolEnabledPredicate, String componentName, String accountFieldName,
