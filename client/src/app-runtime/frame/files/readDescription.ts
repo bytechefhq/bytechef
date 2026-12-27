@@ -2,7 +2,13 @@ import {isName, isRowId} from '../../shared/callChecks';
 import {toIdentifier, toIdentifiers} from '../allowlist';
 import {isRecord} from '../attributes';
 
-import type {FileFieldDescriptionI, PictureDescriptionI, SavedFileDescriptionI} from '../../worker/protocol';
+import type {
+    FileFieldDescriptionI,
+    PictureDescriptionI,
+    PictureSizeType,
+    SavedFileDescriptionI,
+} from '../../worker/protocol';
+import type {IconDescriptionI} from './createPicture';
 
 type DescriptionChecksType<DescriptionType> = Record<keyof DescriptionType, (value: unknown) => boolean>;
 
@@ -11,6 +17,8 @@ const PICTURE_SIZES = ['large', 'medium', 'small'];
 
 const isBoolean = (value: unknown) => typeof value === 'boolean';
 const isCounter = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+const isPictureSize = (value: unknown): value is PictureSizeType =>
+    typeof value === 'string' && PICTURE_SIZES.includes(value);
 
 const FILE_FIELD_CHECKS: DescriptionChecksType<FileFieldDescriptionI> = {
     attempt: isCounter,
@@ -32,7 +40,7 @@ const PICTURE_CHECKS: DescriptionChecksType<PictureDescriptionI> = {
     column: isName,
     fileId: (value) => value === null || isRowId(value),
     rowId: isRowId,
-    size: (value) => typeof value === 'string' && PICTURE_SIZES.includes(value),
+    size: isPictureSize,
     tableKey: isName,
 };
 
@@ -43,6 +51,9 @@ const SAVED_FILE_CHECKS: DescriptionChecksType<SavedFileDescriptionI> = {
 };
 
 export const readFileFieldDescription = (text: unknown) => readDescription(text, FILE_FIELD_CHECKS);
+
+export const readIconDescription = (size: unknown): IconDescriptionI | undefined =>
+    isPictureSize(size) ? {size} : undefined;
 
 export const readPictureDescription = (text: unknown) => readDescription(text, PICTURE_CHECKS);
 

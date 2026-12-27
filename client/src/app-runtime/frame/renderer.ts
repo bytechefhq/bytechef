@@ -5,10 +5,17 @@ import {
     type FileEventDetailType,
     type FileFieldDescriptionI,
     PROTOCOL_VERSION,
-    type PictureDescriptionI,
     type UiMessageI,
 } from '../worker/protocol';
-import {DATE_TYPES, FILE_FIELD_TAG, MAXIMUM_FIELD_LENGTH, PICTURE_TAG, TAGS, toAppIdentifier} from './allowlist';
+import {
+    DATE_TYPES,
+    FILE_FIELD_TAG,
+    ICON_TAG,
+    MAXIMUM_FIELD_LENGTH,
+    PICTURE_TAG,
+    TAGS,
+    toAppIdentifier,
+} from './allowlist';
 import {
     createAttributeCheck,
     getDefaultAttributes,
@@ -24,10 +31,15 @@ import {MAXIMUM_CHARACTERS, readChartDescription} from './charts/readChartDescri
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
 import {createFileField} from './files/createFileField';
-import {createPictures} from './files/createPicture';
+import {type ShownDescriptionType, createPictures} from './files/createPicture';
 import {createPlaces} from './files/createPlaces';
 import {createSavedFiles} from './files/createSavedFiles';
-import {readFileFieldDescription, readPictureDescription, readSavedFileDescription} from './files/readDescription';
+import {
+    readFileFieldDescription,
+    readIconDescription,
+    readPictureDescription,
+    readSavedFileDescription,
+} from './files/readDescription';
 import {getLayoutCost, getLayoutFactor} from './layoutCost';
 import {createLongTexts} from './longTexts';
 import {
@@ -74,6 +86,7 @@ const PLAIN_TEXT_TAGS = ['select', 'option', 'textarea'];
 const TOO_MANY_CHARTS_MESSAGE = 'The app shows too many charts at once';
 const TOO_MANY_FILE_FIELDS_MESSAGE = 'The app shows too many file fields at once.';
 const TOO_MANY_PICTURES_MESSAGE = 'The app shows too many pictures at once.';
+const WRONG_ICON_MESSAGE = 'The size of the app icon is not valid.';
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void, files: RendererFilesI) {
     const dom = captureDomFunctions();
@@ -96,7 +109,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         takePlace: (elementNode) => takeOnePlace(elementNode, 'fileFields'),
     });
     const nodes = new Map<number, NodeType>();
-    const picturePlaces = createPlaces<PictureDescriptionI>({
+    const picturePlaces = createPlaces<ShownDescriptionType>({
         reportFull: () => report('attributes', TOO_MANY_PICTURES_MESSAGE),
         show: ({picture}, description) => picture?.show(description),
         takePlace: (elementNode) => takeOnePlace(elementNode, 'pictures'),
@@ -327,8 +340,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             return;
         }
 
-        if (tag === PICTURE_TAG) {
-            createPictureElement(nodeId);
+        if (tag === PICTURE_TAG || tag === ICON_TAG) {
+            createPictureElement(nodeId, tag);
 
             return;
         }
@@ -360,10 +373,14 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         domNodes.set(elementNode.node, elementNode);
     }
 
-    function createPictureElement(nodeId: number) {
-        const elementNode = createElementNode(nodeId, dom.createElement(document, 'div'), PICTURE_TAG);
+    function createPictureElement(nodeId: number, tag: string) {
+        const elementNode = createElementNode(nodeId, dom.createElement(document, 'div'), tag);
 
         elementNode.picture = pictures.create(elementNode.node);
+
+        if (tag === ICON_TAG) {
+            dom.setAttribute(elementNode.node, 'aria-hidden', 'true');
+        }
 
         nodes.set(nodeId, elementNode);
         domNodes.set(elementNode.node, elementNode);
@@ -595,7 +612,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
 
         if (parent.picture) {
-            throw new Error('A picture cannot have children.');
+            throw new Error(`${getPictureName(parent)} cannot have children.`);
         }
 
         const option = findPart(parent, 'option');
@@ -619,8 +636,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
                 throw new Error(`A file field cannot be inside the element '${fileFieldBarrier}'.`);
             }
 
-            if (plainTextPart && childNodes.some((node) => isElementNode(node) && node.picture)) {
-                throw new Error(`A picture cannot be inside the element '${plainTextPart}'.`);
+            const pictureNode = childNodes.filter(isElementNode).find((node) => node.picture);
+
+            if (plainTextPart && pictureNode) {
+                throw new Error(`${getPictureName(pictureNode)} cannot be inside the element '${plainTextPart}'.`);
             }
 
             for (const {tag} of listParts) {
@@ -919,19 +938,25 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     }
 
     function setPicture(elementNode: ElementNodeI, values: Record<string, unknown>) {
-        refuseOtherAttributes(values, 'picture', 'a picture');
+        const isIcon = elementNode.tag === ICON_TAG;
 
-        const text = values.picture;
+        const ownName = isIcon ? 'icon' : 'picture';
+
+        refuseOtherAttributes(values, ownName, getPictureName(elementNode).toLowerCase());
+
+        const text = values[ownName];
 
         if (text !== undefined && text === elementNode.pictureText) {
             return;
         }
 
-        const description = readPictureDescription(text);
+        const description = isIcon ? readIconDescription(text) : readPictureDescription(text);
+
+        const {alt, fileId} = description ?? {};
 
         if (
             !changeTextLength(elementNode, description ? (text as string).length : 0) ||
-            (description && !budgets.rareCharacters(description.alt))
+            (alt !== undefined && !budgets.rareCharacters(alt))
         ) {
             return;
         }
@@ -939,15 +964,13 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         elementNode.pictureText = description && (text as string);
 
         if (!description) {
-            report('attributes', 'The description of the picture is not valid.');
-        } else if (description.alt.trim() === '') {
+            report('attributes', isIcon ? WRONG_ICON_MESSAGE : 'The description of the picture is not valid.');
+        } else if (alt?.trim() === '') {
             report('attributes', EMPTY_ALT_MESSAGE);
         }
 
-        if (description?.fileId != null) {
-            const hasPlace = picturePlaces.take(elementNode, description);
-
-            elementNode.picture?.show(hasPlace ? description : {...description, fileId: null});
+        if (description && fileId !== null) {
+            elementNode.picture?.show(description, picturePlaces.take(elementNode, description));
 
             return;
         }
@@ -1147,6 +1170,10 @@ function getFieldType({attributes, tag}: ElementNodeI) {
         default:
             return tag === 'textarea' ? tag : '';
     }
+}
+
+function getPictureName({tag}: ElementNodeI) {
+    return tag === ICON_TAG ? 'An app icon' : 'A picture';
 }
 
 function listChartTexts(description: ChartDescriptionType) {

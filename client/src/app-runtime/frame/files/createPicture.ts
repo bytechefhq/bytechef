@@ -1,16 +1,28 @@
 import {type PictureSizeI, toTargetSize} from '../../shared/pictureSize';
+import {createIcon} from './createIcon';
 import {createPictureDecoder} from './pictureDecoder';
 import {type DrawingI, createPictureMemory} from './pictureMemory';
 
 import type {PictureDescriptionI, PictureSizeType} from '../../worker/protocol';
 import type {DomFunctionsType} from '../domFunctions';
-import type {FileAnswerType} from '../frameProtocol';
-import type {FileRequestsI} from './fileRequests';
+import type {FileRequestsI, NewFileRequestType} from './fileRequests';
+
+export interface IconDescriptionI {
+    alt?: undefined;
+    fileId?: undefined;
+    size: PictureSizeType;
+}
+
+export type ShownDescriptionType = IconDescriptionI | PictureDescriptionI;
+
+export type LoadPictureType = (receive: ReceivePictureType) => () => void;
+
+export type ReceivePictureType = (bitmap?: ImageBitmap, failure?: FailureI) => boolean | void;
 
 export interface PictureI {
     hide: () => void;
     remove: () => void;
-    show: (description: PictureDescriptionI) => void;
+    show: (description: ShownDescriptionType, hasPlace?: boolean) => void;
 }
 
 export interface PicturesI {
@@ -21,6 +33,17 @@ export interface PicturesI {
 interface FailureI {
     canRetry: boolean;
     message: string;
+}
+
+interface PictureSourceI {
+    alt?: string;
+    className: string;
+    enter?: () => void;
+    isSmall: boolean;
+    key?: string;
+    leave?: () => void;
+    load: LoadPictureType;
+    maximumSide: number;
 }
 
 interface PictureControlsI extends PictureI {
@@ -35,6 +58,7 @@ interface PictureControlsI extends PictureI {
 const DRAWING_SIDES: Record<PictureSizeType, number> = {large: 1280, medium: 320, small: 128};
 const BYTES_PER_PIXEL = 4;
 const FAILED_MESSAGE = 'The picture could not be loaded';
+const ICON_SIDES: Record<PictureSizeType, number> = {large: 256, medium: 128, small: 64};
 const MAXIMUM_REMEMBERED_FAILURES = 500;
 const MINIMUM_RATIO = 0.01;
 const REPEAT_TIME = 60_000;
@@ -46,6 +70,7 @@ const VIEW_MARGIN = '200px';
 export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): PicturesI {
     const decode = createPictureDecoder(dom);
     const finalFailures = new Map<string, {failure: FailureI; time: number}>();
+    const icon = createIcon(dom, (receive) => load({kind: 'loadIcon'}, ICON_SIDES.large, receive));
     const memory = createPictureMemory(dom);
     const observers = [
         observe(VIEW_MARGIN, (picture, isNear) => picture.setNear(isNear)),
@@ -114,14 +139,13 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
 
         let askedAt = -Infinity;
         let content: HTMLElement | undefined;
-        let description: PictureDescriptionI | undefined;
         let drawing: DrawingI | undefined;
         let failure: FailureI | undefined;
         let isInView = false;
         let isNear = false;
         let isObserved = false;
-        let key: string | undefined;
         let missingBytes = 0;
+        let source: PictureSourceI | undefined;
         let stopLoading: (() => void) | undefined;
 
         dom.setAttribute(box, 'class', 'picture-box');
@@ -131,7 +155,7 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
         const controls: PictureControlsI = {
             askAgain: () => {
                 if (failure?.canRetry && performance.now() - askedAt >= REPEAT_TIME) {
-                    load();
+                    loadSource();
                 }
             },
             askWhenRoom: (room) => {
@@ -143,7 +167,7 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
 
                 missingBytes = 0;
 
-                load();
+                loadSource();
 
                 return neededBytes;
             },
@@ -167,7 +191,7 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
                 } else if (isInView && missingBytes > 0) {
                     missingBytes = 0;
 
-                    load();
+                    loadSource();
                 }
             },
             setNear: (nextIsNear) => {
@@ -180,22 +204,24 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
                 if (isNear && drawing) {
                     memory.show(drawing);
                 } else if (isNear) {
-                    load();
+                    loadSource();
                 } else {
                     leaveView();
                 }
             },
-            show: (nextDescription) => {
-                const nextKey = toKey(nextDescription);
+            show: (description, hasPlace = true) => {
+                const nextSource = toSource(description, hasPlace);
 
-                description = nextDescription;
+                const {className, key} = nextSource;
 
-                dom.setAttribute(container, 'class', `picture picture-${nextDescription.size}`);
+                dom.setAttribute(container, 'class', className);
 
-                if (nextKey !== key) {
+                if (key !== source?.key) {
+                    if (key !== undefined) {
+                        nextSource.enter?.();
+                    }
+
                     forget();
-
-                    key = nextKey;
 
                     if (key !== undefined) {
                         drawing = memory.take(key, loseDrawing);
@@ -204,6 +230,8 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
                         observers.forEach((observer) => dom.observeView(observer, container));
                     }
                 }
+
+                source = nextSource;
 
                 draw();
             },
@@ -214,25 +242,31 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
         return controls;
 
         function draw() {
-            if (!description) {
+            if (!source) {
                 return;
             }
 
-            const {alt} = description;
+            const {alt, isSmall, key} = source;
 
-            const nextContent = drawing?.canvas ?? box;
+            const nextContent = drawing?.canvas ?? (alt === undefined ? undefined : box);
 
             if (content !== nextContent) {
                 removeContent();
 
                 content = nextContent;
 
-                dom.insertBefore(container, content, null);
+                if (content) {
+                    dom.insertBefore(container, content, null);
+                }
+            }
+
+            if (alt === undefined || !content) {
+                return;
             }
 
             const texts = [failure?.message, alt].filter(Boolean);
 
-            const isShort = failure !== undefined && description.size === 'small';
+            const isShort = failure !== undefined && isSmall;
             const isText = !drawing && (failure !== undefined || key === undefined || missingBytes > 0);
 
             const text = texts.join('\n');
@@ -247,8 +281,8 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
                 dom.removeAttribute(box, 'aria-label');
                 dom.removeAttribute(box, 'role');
             } else {
-                dom.setAttribute(nextContent, 'aria-label', texts.join('. '));
-                dom.setAttribute(nextContent, 'role', 'img');
+                dom.setAttribute(content, 'aria-label', texts.join('. '));
+                dom.setAttribute(content, 'role', 'img');
             }
 
             dom.textData.write(boxText, isText ? (isShort ? alt : text) : '');
@@ -345,16 +379,17 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
                 isObserved = false;
 
                 observers.forEach((observer) => dom.unobserveView(observer, container));
+
+                source?.leave?.();
             }
 
             failure = undefined;
-            key = undefined;
         }
 
         function hide() {
             forget();
 
-            description = undefined;
+            source = undefined;
 
             removeContent();
         }
@@ -367,7 +402,7 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
 
                 checkRoomLater();
             } else if (failure) {
-                finalFailures.delete(key!);
+                finalFailures.delete(source!.key!);
 
                 failure = undefined;
 
@@ -375,8 +410,10 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
             }
         }
 
-        function load() {
-            if (!description || key === undefined || !isNear || drawing || stopLoading || failure?.canRetry === false) {
+        function loadSource() {
+            const {key, maximumSide} = source ?? {};
+
+            if (key === undefined || !isNear || drawing || stopLoading || failure?.canRetry === false) {
                 return;
             }
 
@@ -390,14 +427,15 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
 
             askedAt = performance.now();
 
-            const {column, rowId, size, tableKey} = description;
+            stopLoading = source!.load((bitmap, nextFailure) => {
+                stopLoading = undefined;
 
-            const {cancel} = requests.start(
-                {column, kind: 'loadPicture', rowId, tableKey},
-                createAnswerReceiver(key, size)
-            );
-
-            stopLoading = cancel;
+                if (bitmap) {
+                    tryToDraw(bitmap, key, maximumSide!);
+                } else {
+                    endLoading(key, nextFailure!);
+                }
+            });
         }
 
         function loseDrawing() {
@@ -407,26 +445,6 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
             drawing = undefined;
 
             draw();
-        }
-
-        function createAnswerReceiver(loadedKey: string, size: PictureSizeType) {
-            return (answer: FileAnswerType) => {
-                stopLoading = undefined;
-
-                if (answer.kind === 'fileFailed') {
-                    endLoading(loadedKey, {canRetry: answer.canRetry, message: answer.message});
-                } else if (answer.kind === 'pictureLoaded') {
-                    stopLoading = decode(answer, DRAWING_SIDES[size], (bitmap, isLate) => {
-                        stopLoading = undefined;
-
-                        if (bitmap) {
-                            tryToDraw(bitmap, loadedKey, DRAWING_SIDES[size]);
-                        } else {
-                            endLoading(loadedKey, {canRetry: isLate, message: FAILED_MESSAGE});
-                        }
-                    });
-                }
-            };
         }
 
         function endLoading(loadedKey: string, nextFailure: FailureI) {
@@ -465,6 +483,20 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
         return SIDE_PARTS.map((sidePart) => toTargetSize(bitmap, maximumSide / sidePart)).find((size, index) =>
             memory.makeRoom(getByteCount(size), SIDE_PARTS[index] === SMALLEST_SIDE_PART ? 1 : SHARE_OF_ROOM)
         );
+    }
+
+    function load(request: NewFileRequestType, maximumSide: number, receive: ReceivePictureType) {
+        let {cancel} = requests.start(request, (answer) => {
+            if (answer.kind === 'fileFailed') {
+                receive(undefined, {canRetry: answer.canRetry, message: answer.message});
+            } else if (answer.kind === 'pictureLoaded') {
+                cancel = decode(answer, maximumSide, (bitmap, isLate) =>
+                    receive(bitmap, {canRetry: isLate, message: FAILED_MESSAGE})
+                );
+            }
+        });
+
+        return () => cancel();
     }
 
     function observe(rootMargin: string, setState: (picture: PictureControlsI, isIntersecting: boolean) => void) {
@@ -512,6 +544,35 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
         if (finalFailures.size > MAXIMUM_REMEMBERED_FAILURES) {
             finalFailures.delete(oldestKey);
         }
+    }
+
+    function toSource(description: ShownDescriptionType, hasPlace: boolean): PictureSourceI {
+        const {size} = description;
+
+        const isSmall = size === 'small';
+
+        if (description.alt === undefined) {
+            return {
+                ...icon,
+                className: `icon icon-${size}`,
+                isSmall,
+                key: hasPlace ? `icon-${size}` : undefined,
+                maximumSide: ICON_SIDES[size],
+            };
+        }
+
+        const {alt, column, rowId, tableKey} = description;
+
+        const maximumSide = DRAWING_SIDES[size];
+
+        return {
+            alt,
+            className: `picture picture-${size}`,
+            isSmall,
+            key: hasPlace ? toKey(description) : undefined,
+            load: (receive) => load({column, kind: 'loadPicture', rowId, tableKey}, maximumSide, receive),
+            maximumSide,
+        };
     }
 }
 

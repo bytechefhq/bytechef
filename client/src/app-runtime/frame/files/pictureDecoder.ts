@@ -5,7 +5,7 @@ import type {PictureLoadedMessageI} from '../frameProtocol';
 
 export type EncodedPictureType = Pick<PictureLoadedMessageI, 'bytes' | 'height' | 'type' | 'width'>;
 
-type ReceiveBitmapType = (bitmap: ImageBitmap | undefined, isLate: boolean) => void;
+type ReceiveBitmapType = (bitmap: ImageBitmap | undefined, isLate: boolean) => boolean | void;
 
 interface JobI {
     maximumSide: number;
@@ -45,16 +45,18 @@ export function createPictureDecoder(dom: DomFunctionsType) {
         const end = (bitmap?: ImageBitmap, isLate = false) => {
             const isFirst = !isOver;
 
+            let isKept: boolean | void = false;
+
             isOver = true;
 
             clearTimeout(timeoutId);
 
             try {
                 if (jobs.delete(job)) {
-                    job.receive(bitmap, isLate);
+                    isKept = job.receive(bitmap, isLate);
                 }
             } finally {
-                if (bitmap) {
+                if (bitmap && !isKept) {
                     dom.closeBitmap(bitmap);
                 }
 

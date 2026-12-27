@@ -474,6 +474,31 @@ th {
     height: auto;
     aspect-ratio: 1;
 }
+.icon {
+    contain: strict;
+    display: inline-block;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    vertical-align: middle;
+}
+.icon .picture-drawing {
+    object-fit: contain;
+}
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+    .icon .picture-drawing {
+        forced-color-adjust: none;
+        background: #fff;
+    }
+}
+.icon-medium {
+    width: 64px;
+    height: 64px;
+}
+.icon-large {
+    width: 128px;
+    height: 128px;
+}
 .picture-drawing {
     width: 100%;
     height: 100%;
