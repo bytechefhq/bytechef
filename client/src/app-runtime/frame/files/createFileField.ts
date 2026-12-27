@@ -38,9 +38,11 @@ export function createFileField(
     const input = dom.createElement(document, 'input');
 
     let attemptCount = 0;
+    let attemptNumber: number | undefined;
     let choice = 0;
     let chosenFile: ChosenFileType | undefined;
     let description: FileFieldDescriptionI | undefined;
+    let failureMessage = '';
     let percent = 0;
     let request: FileRequestI | undefined;
     let state: StateType = 'idle';
@@ -76,23 +78,22 @@ export function createFileField(
             description = undefined;
         },
         show: (nextDescription) => {
-            const previousDescription = description;
-
-            if (!previousDescription) {
+            if (!description) {
                 dom.insertBefore(container, input, null);
                 dom.insertBefore(container, box, null);
             }
 
-            const {attempt} = previousDescription ?? nextDescription;
+            const {attempt, canceled} = nextDescription;
 
-            description = {...nextDescription, attempt: Math.max(attempt, nextDescription.attempt)};
+            const isNewAttempt = attempt > (attemptNumber ?? attempt);
 
-            if (nextDescription.canceled >= choice) {
+            attemptNumber = Math.max(attemptNumber ?? 0, attempt);
+            description = nextDescription;
+
+            if (canceled >= choice && state !== 'idle') {
                 cancel();
-            } else if (nextDescription.attempt > attempt && state === 'failed' && chosenFile) {
-                attemptCount++;
-
-                sendFile(chosenFile);
+            } else if (isNewAttempt) {
+                tryAgain();
             }
 
             draw();
@@ -191,9 +192,11 @@ export function createFileField(
                 chosenFile = undefined;
             }
 
+            failureMessage = answer.message;
+
             finish('failed');
 
-            sendEvent({canRetry, message: answer.message, state: 'failed'});
+            sendEvent({canRetry, message: failureMessage, state: 'failed'});
         }
     }
 
@@ -257,5 +260,17 @@ export function createFileField(
         dom.focus(element, {preventScroll: true});
 
         return dom.matches(element, ':focus');
+    }
+
+    function tryAgain() {
+        if (state === 'idle') {
+            sendEvent({state: 'canceled'});
+        } else if (state === 'failed' && chosenFile) {
+            attemptCount++;
+
+            sendFile(chosenFile);
+        } else if (state === 'failed') {
+            sendEvent({canRetry: false, message: failureMessage, state});
+        }
     }
 }

@@ -630,7 +630,59 @@ describe('the file field', () => {
             describe({attempt: 1, canceled: 2});
 
             expect(fileMessages).toHaveLength(length);
-            expect(getDetails().filter((detail) => detail.state === 'canceled')).toHaveLength(1);
+            expect(getDetails().filter((detail) => detail.state === 'canceled')).toHaveLength(2);
+        });
+
+        it('answers a second try that comes too late, so that the worker does not wait', () => {
+            const {answer, choose, describe, fail, fileMessages, getDetails} = drawField({attempt: 1});
+
+            expect(getDetails()).toEqual([]);
+
+            describe({attempt: 2});
+
+            expect(getDetails()).toEqual([{state: 'canceled'}]);
+
+            choose(createFile());
+
+            const {length} = getDetails();
+
+            describe({attempt: 3});
+
+            expect(getDetails()).toHaveLength(length);
+
+            fail(false, 'The file is empty');
+
+            describe({attempt: 4});
+
+            const failure = {canRetry: false, message: 'The file is empty', state: 'failed'};
+
+            expect(getDetails().slice(length)).toEqual([failure, failure]);
+
+            choose(createFile());
+            answer({kind: 'fileUploaded', upload: UPLOAD});
+
+            describe({attempt: 5});
+            describe({attempt: 5, hasValue: true});
+
+            expect(getDetails().slice(-2)).toEqual([{state: 'uploaded', upload: UPLOAD}, {state: 'canceled'}]);
+            expect(fileMessages).toHaveLength(2);
+        });
+
+        it('answers a second try that rose while the field had no valid description', () => {
+            const {choose, describe, fail, getDetails} = drawField();
+
+            choose(createFile());
+            fail(true);
+
+            describe({attempt: -1});
+
+            expect(getDetails().at(-1)).toEqual({state: 'canceled'});
+
+            const {length} = getDetails();
+
+            describe({attempt: 1});
+
+            expect(getDetails().slice(length)).toEqual([{state: 'canceled'}]);
         });
 
         it('ends only the choice that the description names', () => {
