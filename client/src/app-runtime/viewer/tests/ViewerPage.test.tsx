@@ -15,6 +15,7 @@ vi.mock('../loadApp', () => ({loadApp: vi.fn()}));
 const APP: LoadedAppI = {
     appName: 'Purchase requests',
     environment: 'PRODUCTION',
+    maxFileSizeBytes: 10485760,
     ownerName: 'Marko Horvat',
     sha256: 'a'.repeat(64),
     source: 'app source',

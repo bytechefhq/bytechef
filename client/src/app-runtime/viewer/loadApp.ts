@@ -9,6 +9,7 @@ export type ViewerModeType = 'preview' | 'published';
 export interface LoadedAppI {
     appName: string;
     environment: string;
+    maxFileSizeBytes: number;
     ownerName?: string;
     publicUrl?: string;
     sha256: string;
@@ -27,7 +28,7 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
 
     const app = await getJson(`${INSTANCES_URL}/${instanceId}/${mode === 'preview' ? 'source' : 'published-source'}`);
 
-    const {appName, environment, ownerName, publicUrl, sha256, source} = app;
+    const {appName, environment, maxFileSizeBytes, ownerName, publicUrl, sha256, source} = app;
 
     if (
         typeof appName !== 'string' ||
@@ -45,6 +46,7 @@ export async function loadApp(instanceId: string, mode: ViewerModeType): Promise
     return {
         appName,
         environment,
+        maxFileSizeBytes: toMaxFileSizeBytes(maxFileSizeBytes),
         ...(typeof ownerName === 'string' && {ownerName}),
         ...(typeof publicUrl === 'string' && {publicUrl}),
         sha256,
@@ -87,6 +89,10 @@ async function getJson(url: string): Promise<Record<string, unknown>> {
     }
 
     throw new Error(UNLOADED_MESSAGE);
+}
+
+function toMaxFileSizeBytes(value: unknown): number {
+    return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
 }
 
 function toUser({firstName, id, lastName, login}: Record<string, unknown>): AppUserI {

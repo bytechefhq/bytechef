@@ -32,6 +32,7 @@ describe('loadApp', () => {
     it('loads the published source with the app and the person', async () => {
         expect(await loadApp('7', 'published')).toEqual({
             ...APP,
+            maxFileSizeBytes: 0,
             sha256: SHA_256,
             source: SOURCE,
             user: {id: 1050, login: 'ana@example.com', name: 'Ana Kovac'},
@@ -59,6 +60,33 @@ describe('loadApp', () => {
             new Response(JSON.stringify({...APP, ...answer, sha256: SHA_256, source: SOURCE}));
 
         expect(await loadApp('7', 'published')).not.toHaveProperty('publicUrl');
+    });
+
+    it.each([
+        ['published', 'published-source'],
+        ['preview', 'source'],
+    ] as const)('takes over the size limit of files for %s', async (mode, path) => {
+        answers[`/api/automation/internal/bytechef-app-instances/7/${path}`] = () =>
+            new Response(JSON.stringify({...APP, maxFileSizeBytes: 10485760, sha256: SHA_256, source: SOURCE}));
+
+        expect((await loadApp('7', mode)).maxFileSizeBytes).toBe(10485760);
+    });
+
+    it.each([
+        ['no size limit', ''],
+        ['a size limit of zero', '"maxFileSizeBytes":0,'],
+        ['a negative size limit', '"maxFileSizeBytes":-1,'],
+        ['a size limit with a fraction', '"maxFileSizeBytes":10.5,'],
+        ['an endless size limit', '"maxFileSizeBytes":1e999,'],
+        ['an empty size limit', '"maxFileSizeBytes":null,'],
+        ['a size limit as text', '"maxFileSizeBytes":"10485760",'],
+    ])('lets no file be sent for %s', async (_, field) => {
+        const answer = JSON.stringify({...APP, sha256: SHA_256, source: SOURCE});
+
+        answers['/api/automation/internal/bytechef-app-instances/7/published-source'] = () =>
+            new Response(`{${field}${answer.slice(1)}`);
+
+        expect((await loadApp('7', 'published')).maxFileSizeBytes).toBe(0);
     });
 
     it('loads the draft in preview mode', async () => {
