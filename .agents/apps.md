@@ -716,7 +716,8 @@ neither can take it, because the field is hidden, the preview tells the develope
 **The same upload twice.** The server takes an upload once, but a form that stays open still holds it after the save. So
 `worker/savedUploads.ts` remembers the last upload each cell got, for 1,000 cells. A later `update` of that cell with the same
 upload sends the stored file from the answer of the save, or leaves the column out when the app can't read it. With nothing
-left it still sends an `update` without values: the server checks the row and answers with it, as always.
+left it still sends an `update` without values: the server checks the row and answers with it, as always. While a save with an
+upload is under way, later updates of the same row wait for its end, at most a minute, so that they know the stored file.
 
 **Canceling.** The frame numbers the choices of a field and names the number in the event `file`. `canceled` in the
 description is the number of the choice that ended, so a late **Cancel** never ends a newer one.
