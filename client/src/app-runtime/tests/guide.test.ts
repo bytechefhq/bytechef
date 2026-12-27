@@ -103,13 +103,13 @@ describe('guide', () => {
         expect(new TextEncoder().encode(guide.slice(start, end) + componentLine).length).toBeLessThanOrEqual(1600);
     });
 
-    it('says where the icon stands and that it can be missing', () => {
+    it('says who uploads the icon, where it stands and that it can be missing', () => {
         const words = guide.replace(/\s+/g, ' ');
 
         expect(words).toContain(
-            "- `AppIcon {size?: 'small' | 'medium' | 'large'}`: the app's icon, as a logo inside the title, not beside it: " +
-                '`title={<><AppIcon /> Requests</>}` or `<h2><AppIcon /> Requests</h2>`. ' +
-                'Decorative; shows nothing when the app has none.'
+            "- `AppIcon {size?: 'small' | 'medium' | 'large'}`: the app's icon, which only people upload, as a logo " +
+                'inside the title: `<Page title={<><AppIcon /> Requests</>}>` or `<h2><AppIcon /> Requests</h2>`. ' +
+                'Decorative; shows nothing without an icon.'
         );
     });
 
