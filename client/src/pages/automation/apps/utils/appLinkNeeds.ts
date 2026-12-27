@@ -98,6 +98,27 @@ export const getMissingColumns = (need: AppTableNeedType, dataTable: DataTableTy
         .map(({name, type}) => ({name, type}));
 };
 
+export const getUnsavedColumnNames = (need: AppTableNeedType, savedNeed?: AppTableNeedType): string[] => {
+    const sameTable = savedNeed?.tableName.toLowerCase() === need.tableName.toLowerCase();
+    const savedColumnKeys = sameTable ? savedNeed.columns.map(({name}) => toColumnKey(name)) : [];
+
+    return need.columns
+        .filter(({name, type}) => type !== ColumnType.Link && !savedColumnKeys.includes(toColumnKey(name)))
+        .map(({name}) => name);
+};
+
+export const removeColumn = (need: AppTableNeedType, columnName: string): AppTableNeedType => {
+    const isOtherColumn = (name: string) => toColumnKey(name) !== toColumnKey(columnName);
+
+    return {
+        ...need,
+        columns: need.columns.filter(({name}) => isOtherColumn(name)),
+        ownerColumn: need.ownerColumn && isOtherColumn(need.ownerColumn) ? need.ownerColumn : null,
+        serverSetValues: need.serverSetValues.filter(({column}) => isOtherColumn(column)),
+        writableColumns: need.writableColumns.filter(isOtherColumn),
+    };
+};
+
 const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNeeds: AppLinkNeedType[]) =>
     links.flatMap((link) => {
         const columnLink = dataTable.columns.find(({name}) => name === link.column)?.link;

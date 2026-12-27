@@ -656,6 +656,74 @@ describe('AppNeedsEditor', () => {
             expect(screen.getByRole('checkbox', {name: 'Writable photo'})).not.toBeChecked();
         });
 
+        it('moves the focus to the write tick of an added column, also of the last one', async () => {
+            usePeopleNeed();
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add contract'}));
+
+            expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
+            expect(screen.getByRole('checkbox', {name: 'Writable contract'})).toHaveFocus();
+        });
+
+        it('removes only a column that was added since the last save and moves the focus to its Add button', async () => {
+            usePeopleNeed({writableColumns: ['photo']});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.queryByRole('button', {name: /^Remove (name|photo|contract)$/})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add contract'}));
+            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable contract'}));
+
+            expect(screen.queryByRole('button', {name: /^Remove (name|photo)$/})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Remove contract'}));
+
+            expect(screen.queryByRole('checkbox', {name: 'Writable contract'})).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Add contract'})).toHaveFocus();
+            expect(await saveAndGetTables()).toEqual([
+                {...peopleNeed, columns: [...peopleNeed.columns, fileColumn], writableColumns: ['photo']},
+            ]);
+        });
+
+        it('removes a column that came with choosing the table again, also as the owner column', async () => {
+            usePeopleNeed({columns: [fileColumn]});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await chooseOption('Data table', 'people');
+            await chooseOption('Owner column', 'name');
+
+            expect(screen.queryByRole('button', {name: 'Remove photo'})).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Remove name'}));
+
+            expect(await saveAndGetTables()).toEqual([{...peopleNeed, columns: fileColumns}]);
+        });
+
+        it('knows the saved columns after the key changed and a need above was removed', async () => {
+            usePeopleNeed();
+
+            hoisted.draftNeeds = {
+                ...emptyNeeds,
+                tables: [
+                    {...peopleNeed, columns: [], key: 'first'},
+                    ...(hoisted.draftNeeds as {tables: unknown[]}).tables,
+                ],
+            };
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getAllByRole('button', {name: 'Remove need'})[0]);
+            await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), '2');
+            await userEvent.click(screen.getByRole('button', {name: 'Add contract'}));
+
+            expect(screen.getByRole('button', {name: 'Remove contract'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: /^Remove (name|photo)$/})).not.toBeInTheDocument();
+        });
+
         it('says that the app can read all its columns, not only the ones it writes', async () => {
             usePeopleNeed();
 
@@ -874,6 +942,16 @@ describe('AppNeedsEditor', () => {
                 links: [],
                 writableColumns: [],
             });
+        });
+
+        it('offers no Remove for a link column that was not saved yet', async () => {
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
+            await chooseOption('Data table', 'orders');
+
+            expect(screen.getByRole('button', {name: 'Remove title'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Remove customer'})).not.toBeInTheDocument();
         });
 
         it('leaves link columns to their own checkboxes when other columns are missing', () => {
