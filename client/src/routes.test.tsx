@@ -401,6 +401,10 @@ describe('settings route authorities', () => {
         ]);
     });
 
+    it('lets only a tenant admin open the Trusted Logins settings page', () => {
+        expect(getRouteAuthorities('trusted-logins')).toEqual([[AUTHORITIES.ADMIN]]);
+    });
+
     it('wraps the embedded routes in the environment access guard', () => {
         const router = getRouter(new QueryClient());
 

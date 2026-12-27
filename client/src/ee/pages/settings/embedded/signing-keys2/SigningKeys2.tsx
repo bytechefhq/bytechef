@@ -5,7 +5,6 @@ import PageLoader from '@/components/PageLoader';
 import {EMBEDDED_SIGNING_KEYS_DOCUMENTATION_URL} from '@/ee/pages/embedded/embeddedDocumentationUrls';
 import SigningKeyDeleteDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDeleteDialog';
 import SigningKeyDialog from '@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDialog';
-import TrustedLogins from '@/ee/pages/settings/embedded/trusted-logins/TrustedLogins';
 import {SigningKey} from '@/ee/shared/middleware/embedded/security';
 import {useGeSigningKeysQuery} from '@/ee/shared/queries/embedded/signingKeys.queries';
 import KeyList from '@/shared/components/api-keys2/components/KeyList';
@@ -15,7 +14,6 @@ import useKeyListControls from '@/shared/components/api-keys2/hooks/useKeyListCo
 import {type KeyListItemI, toOptionalDate} from '@/shared/components/api-keys2/utils/keyList';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListPageTitle from '@/shared/components/list2/ListPageTitle';
-import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {ClipboardSignatureIcon, EditIcon, Trash2Icon} from 'lucide-react';
@@ -31,8 +29,6 @@ const SigningKeys2 = () => {
     const [currentSigningKey, setCurrentSigningKey] = useState<SigningKey>();
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [showEditDialog, setShowEditDialog] = useState(false);
-
-    const tenantAdmin = useIsTenantAdmin();
 
     const {data: signingKeys, error: signingKeysError, isLoading: signingKeysLoading} = useGeSigningKeysQuery();
 
@@ -165,11 +161,7 @@ const SigningKeys2 = () => {
     return (
         <LayoutContainer header={header} leftSidebarOpen={false}>
             <PageLoader errors={[signingKeysError]} loading={false}>
-                <div className="flex w-full flex-col gap-8">
-                    {content}
-
-                    {tenantAdmin && !signingKeysLoading && <TrustedLogins />}
-                </div>
+                {content}
             </PageLoader>
 
             {showDeleteDialog && currentSigningKey?.id !== undefined && (

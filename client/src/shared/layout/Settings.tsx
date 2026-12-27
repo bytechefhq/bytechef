@@ -54,6 +54,7 @@ const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
     'notifications',
     'registered-clients',
     'trigger-events',
+    'trusted-logins',
     'users',
     'workspaces',
 ]);

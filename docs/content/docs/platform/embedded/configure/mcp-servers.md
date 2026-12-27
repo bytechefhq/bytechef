@@ -178,7 +178,7 @@ A client your backend does not control, such as Claude or another MCP client you
 
 1. Set `BYTECHEF_PUBLIC_URL` to the address clients use to reach ByteChef. Without it, tokens of trusted logins are rejected.
 2. Select the environment of your MCP servers. A trusted login applies to every embedded MCP server of that environment that requires authentication.
-3. Go to **Embedded → Settings → Signing Keys** and click **New Trusted Login** in the **Trusted Logins** section. Only tenant admins see the section.
+3. Go to **Embedded → Settings → Trusted Logins** and click **New Trusted Login**. Only tenant admins can open the page.
 4. Enter a **Name**, the **Issuer URL** exactly as it stands in the `iss` claim, and the **External user ID claim**, the access token claim that holds the connected user's external ID. There is no default. Use `sub` only if it holds the same ID that your Signing Key JWTs carry.
 5. Give your user the server's address, `https://your-bytechef-host.example.com/api/embedded/<secret-key>/mcp`.
 

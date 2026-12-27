@@ -39,10 +39,6 @@ vi.mock('@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDeleteDi
     default: () => null,
 }));
 
-vi.mock('@/ee/pages/settings/embedded/trusted-logins/TrustedLogins', () => ({
-    default: () => <section>Trusted logins</section>,
-}));
-
 vi.mock('@/shared/layout/LayoutContainer', () => ({
     default: ({children, header}: {children: ReactNode; header: ReactNode}) => (
         <div>
@@ -130,24 +126,6 @@ describe('embedded SigningKeys', () => {
         expect(screen.getByRole('button', {name: 'New Signing Key'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Edit Signing Key'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Delete Signing Key'})).toBeInTheDocument();
-    });
-
-    it('testOnlyATenantAdminSeesTheTrustedLogins', () => {
-        hoisted.grants = {[PRODUCTION]: ['EMBEDDED_SETTINGS_MANAGE']};
-
-        render(<SigningKeys />);
-
-        expect(screen.getByText('SDK key')).toBeInTheDocument();
-        expect(screen.queryByText('Trusted logins')).not.toBeInTheDocument();
-
-        act(() => {
-            authenticationStore.setState({
-                account: {authorities: ['ROLE_ADMIN'], login: 'admin'} as never,
-                authenticated: true,
-            });
-        });
-
-        expect(screen.getByText('Trusted logins')).toBeInTheDocument();
     });
 
     it('testATenantAdminSeesEveryControl', () => {

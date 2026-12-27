@@ -76,6 +76,7 @@ const tenantAdminNavItems: SettingsNavItemI[] = [
     {href: 'notifications', title: 'Notifications'},
     {href: 'identity-providers', title: 'Identity Providers'},
     {href: 'audit-events', title: 'Audit Events'},
+    {href: '/embedded/settings/trusted-logins', title: 'Trusted Logins'},
 ];
 
 describe('Settings', () => {

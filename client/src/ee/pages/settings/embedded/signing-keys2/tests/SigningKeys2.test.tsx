@@ -1,9 +1,8 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
-import {act, render, screen, userEvent, within} from '@/shared/util/test-utils';
+import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {ReactNode} from 'react';
 import {MemoryRouter} from 'react-router-dom';
-import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import SigningKeys2 from '../SigningKeys2';
 
@@ -44,10 +43,6 @@ vi.mock('@/ee/pages/settings/embedded/signing-keys/components/SigningKeyDeleteDi
     default: ({apiKeyId}: {apiKeyId: number}) => <div role="alertdialog">{`Delete ${apiKeyId}`}</div>,
 }));
 
-vi.mock('@/ee/pages/settings/embedded/trusted-logins/TrustedLogins', () => ({
-    default: () => <section>Trusted logins</section>,
-}));
-
 vi.mock('@/shared/layout/LayoutContainer', () => ({
     default: ({children, header}: {children: ReactNode; header: ReactNode}) => (
         <div>
@@ -75,27 +70,6 @@ const getRowIds = () =>
 describe('SigningKeys2', () => {
     beforeEach(() => {
         hoisted.queryState.isLoading = false;
-    });
-
-    afterEach(() => {
-        act(() => {
-            authenticationStore.setState({account: undefined, authenticated: false});
-        });
-    });
-
-    it('shows the trusted logins only to a tenant admin', () => {
-        renderPage();
-
-        expect(screen.queryByText('Trusted logins')).not.toBeInTheDocument();
-
-        act(() => {
-            authenticationStore.setState({
-                account: {authorities: ['ROLE_ADMIN'], login: 'admin'} as never,
-                authenticated: true,
-            });
-        });
-
-        expect(screen.getByText('Trusted logins')).toBeInTheDocument();
     });
 
     it('lists the signing keys with their key ID and shows Never for an unused key', () => {
