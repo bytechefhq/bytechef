@@ -89,6 +89,7 @@ dependencies {
     testImplementation("org.springframework.security:spring-security-test")
     testImplementation(project(":server:libs:core:rest:rest-impl"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-api"))
+    testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:test:test-support"))
 }

@@ -35,7 +35,10 @@ import com.bytechef.ee.automation.app.security.AppCallRateLimiter;
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiter;
+import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
+import java.time.Clock;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,6 +73,7 @@ class AppExecutionControllersGlobalHandlerTest {
                 new AppProxyApiController(appExecutionFacade),
                 new AppTableApiController(
                     mock(AppCallRateLimiter.class), new ApplicationProperties(), appTableExecutionFacade,
+                    new DataTableFileContentWriter(Clock.systemUTC()), mock(DataTableFileReadLimiter.class),
                     new ObjectMapper()),
                 new AppWorkflowApiController(appWorkflowExecutionFacade))
             .setControllerAdvice(new GlobalResponseEntityExceptionHandler())
