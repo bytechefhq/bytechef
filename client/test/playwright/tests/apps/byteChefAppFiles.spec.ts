@@ -837,6 +837,49 @@ test.describe('The blocks for files in apps run by ByteChef', () => {
         });
     }
 
+    test('a form that shows another row stops the upload and says so', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('openFileForm')
+        );
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        const photo = await createPhoto(page);
+
+        const stoppedText = app.getByText(
+            `The upload of "${photo.name}" was stopped because the form changed. Choose the file again if you still need it.`
+        );
+
+        const release = await holdUploads(page, photo);
+
+        await chooseThroughWindow(page, app, photo);
+
+        await expect(app.getByText(`Uploading ${photo.name}`)).toBeVisible();
+
+        await clickButton(app, 'Show another row');
+
+        await expect(stoppedText).toBeVisible();
+        await expect(app.getByRole('button', {name: 'Cancel'})).toHaveCount(0);
+
+        expect(await readValidationMessage(app)).toBe('');
+
+        release();
+
+        await chooseThroughWindow(page, app, photo);
+
+        await expect(app.getByText(new RegExp(`^${photo.name}, `))).toBeVisible();
+        await expect(stoppedText).toHaveCount(0);
+    });
+
     test('a form that waits for a disabled field focuses its group, and a hidden field is reported', async ({
         adminApi,
         authenticatedPage: page,
@@ -1034,6 +1077,18 @@ test.describe('The blocks for files in apps run by ByteChef', () => {
             const page = await context.newPage();
 
             const {app} = await openBlocks(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+            const isTouched = await app.locator('body').evaluate(() => matchMedia('(pointer: coarse)').matches);
+
+            await expect(app.getByLabel('Item')).toHaveCSS('font-size', isTouched ? '16px' : '14px');
+            await expect(app.getByRole('button', {name: 'Save without the form'})).toHaveCSS(
+                'color',
+                'rgb(31, 35, 40)'
+            );
+
+            if (browserName !== 'firefox') {
+                expect(isTouched).toBe(true);
+            }
 
             const photo = {...(await createPhoto(page)), name: `${'garden'.repeat(30)}.jpg`};
 
