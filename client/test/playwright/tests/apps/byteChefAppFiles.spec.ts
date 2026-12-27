@@ -32,6 +32,7 @@ const GUARD_TIME = 500;
 const MAXIMUM_READS = 4;
 const MEGABYTE = 1024 * 1024;
 const MAXIMUM_DRAWING_BYTES = 64 * MEGABYTE;
+const LONG_LABEL = 'x'.repeat(200);
 const NARROW_SIZE = {height: 640, width: 320};
 const PHONE_SIZE = {height: 700, width: 375};
 const PICTURE_ROWS = 60;
@@ -54,7 +55,8 @@ interface TestFileI {
 
 async function createFileApp(
     {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId}: FileAppProps,
-    source: string
+    source: string,
+    operations = ['READ', 'CREATE', 'UPDATE']
 ) {
     const tableName = `requests_${getRandomString().slice(0, 8)}`;
 
@@ -75,7 +77,7 @@ async function createFileApp(
                     {name: 'photo', type: 'FILE'},
                 ],
                 key: 'requests',
-                operations: ['READ', 'CREATE', 'UPDATE'],
+                operations,
                 serverSetValues: [],
                 tableName,
                 writableColumns: ['item', 'photo'],
@@ -454,6 +456,10 @@ test.describe('File fields in apps run by ByteChef', () => {
             });
 
             await expect(app.getByText(`${message} (cannot be sent again)`)).toBeVisible();
+
+            expect(await readValidationMessage(app)).toBe(
+                'The file for "Photo" was not uploaded. Choose another one, or click Cancel to save without it.'
+            );
 
             expect(uploadRequests).toEqual([]);
         });
@@ -894,6 +900,206 @@ test.describe('The blocks for files in apps run by ByteChef', () => {
         await expect(app.getByRole('button', {name: 'Cancel'})).toHaveCount(0);
 
         expect(await readPhotos()).toEqual([]);
+    });
+
+    for (const {name, operations} of [
+        {name: 'an app that reads the column', operations: ['READ', 'CREATE', 'UPDATE']},
+        {name: 'an app that cannot read the column', operations: ['CREATE', 'UPDATE']},
+    ]) {
+        test(`${name} saves a form that stays open again and again`, async ({
+            adminApi,
+            authenticatedPage: page,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        }) => {
+            const {instanceId, tableId} = await createFileApp(
+                {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+                readByteChefAppSource('openFileForm'),
+                operations
+            );
+
+            await openViewer(page, instanceId, true);
+
+            const app = page.frameLocator('iframe');
+
+            const message = app.locator('p[role=status]');
+
+            let saveCount = 0;
+
+            const save = async (button: string, text: string) => {
+                await clickButton(app, button);
+
+                await expect(message).toHaveText(`${++saveCount}: ${text}`);
+            };
+
+            const readRow = async () => {
+                const [{values}] = await getDataTableRows(adminApi, tableId);
+
+                return {item: values.item, photo: JSON.stringify(values.photo ?? null)};
+            };
+
+            const photo = await createPhoto(page);
+
+            await chooseThroughWindow(page, app, photo);
+
+            await expect(app.getByRole('button', {name: 'Remove'})).toBeVisible();
+
+            await save('Insert', 'Inserted');
+
+            const {photo: insertedPhoto} = await readRow();
+
+            expect(insertedPhoto).toContain(photo.name);
+
+            await save('Update', 'Updated');
+            await save('Update the photo', 'Updated the photo');
+
+            expect(await readRow()).toEqual({item: 'second', photo: insertedPhoto});
+
+            await chooseThroughWindow(page, app, {...photo, name: 'second.jpg'});
+
+            await expect(app.getByText(/^second\.jpg, /)).toBeVisible();
+
+            await save('Update', 'Updated');
+
+            const {photo: updatedPhoto} = await readRow();
+
+            expect(updatedPhoto).toContain('second.jpg');
+
+            await save('Update the photo', 'Updated the photo');
+            await save('Update', 'Updated');
+
+            expect(await readRow()).toEqual({item: 'second', photo: updatedPhoto});
+
+            await save('Clear the photo', 'Cleared');
+            await save('Update', 'The file is no longer there. Please choose it again.');
+
+            expect(await readRow()).toEqual({item: 'second', photo: 'null'});
+        });
+    }
+
+    test('a form that waits for a disabled field focuses its group, and a hidden field is reported', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('openFileForm')
+        );
+
+        const reports: string[] = [];
+
+        await page.exposeFunction('receiveReport', (message: string) => reports.push(message));
+
+        await page.addInitScript(() => {
+            window.addEventListener('message', ({data}) => {
+                if (data?.kind === 'renderError') {
+                    (window as unknown as {receiveReport: (message: string) => void}).receiveReport(data.message);
+                }
+            });
+        });
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        const group = app.getByRole('group', {name: 'Photo'});
+
+        const photo = await createPhoto(page);
+
+        await holdUploads(page, photo);
+
+        await chooseThroughWindow(page, app, photo);
+
+        await expect(group).toHaveAccessibleDescription('Wait until the file for "Photo" is uploaded.');
+
+        await clickButton(app, 'Disable');
+
+        await expect(getField(app)).toBeDisabled();
+
+        await clickButton(app, 'Insert');
+
+        await expect(group).toBeFocused();
+
+        expect(reports).toEqual([]);
+
+        await clickButton(app, 'Hide');
+
+        await expect(group).toBeHidden();
+
+        await clickButton(app, 'Insert');
+        await clickButton(app, 'Insert');
+
+        await expect
+            .poll(() => reports)
+            .toEqual(['The form waits for the file of a file field that is hidden or disabled.']);
+
+        await expect(app.locator('p[role=status]')).toHaveText('No message');
+    });
+
+    test('Cancel in a disabled field gives the focus to its group', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('openFileForm')
+        );
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        const photo = await createPhoto(page);
+
+        await holdUploads(page, photo);
+
+        await chooseThroughWindow(page, app, photo);
+
+        await clickButton(app, 'Disable');
+
+        await expect(getField(app)).toBeDisabled();
+
+        await clickButton(app, 'Cancel');
+
+        await expect(app.getByRole('group', {name: 'Photo'})).toBeFocused();
+    });
+
+    test('a long label without spaces scrolls nothing sideways on a narrow screen', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('openFileForm').replace("LABEL = 'Photo'", `LABEL = '${LONG_LABEL}'`)
+        );
+
+        await page.setViewportSize(NARROW_SIZE);
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        await page.route(UPLOADS_ADDRESS, (route) => route.abort('connectionreset'));
+
+        await expect(app.getByText(LONG_LABEL)).toBeVisible();
+
+        expect(await getOverflow(app)).toBeLessThanOrEqual(0);
+
+        await chooseThroughWindow(page, app, await createPhoto(page));
+
+        await expect(app.getByText(`The file for "${LONG_LABEL}" was not uploaded.`)).toBeVisible();
+
+        expect(await getOverflow(app)).toBeLessThanOrEqual(0);
     });
 
     test('the keyboard alone saves a photo', async ({

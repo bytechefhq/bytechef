@@ -37,6 +37,7 @@ export type ByteChefAppFileType =
     | 'hostileLinks'
     | 'links'
     | 'linksAndDownloads'
+    | 'openFileForm'
     | 'pictures'
     | 'summaries';
 

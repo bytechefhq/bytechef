@@ -8,6 +8,7 @@ const SPACE_FOR_VALIDATION_BUBBLE = 120;
 export default function App() {
     const [attempt, setAttempt] = useState(0);
     const [canceled, setCanceled] = useState(0);
+    const [choice, setChoice] = useState(0);
     const [events, setEvents] = useState<string[]>([]);
     const [message, setMessage] = useState('No message');
     const [sentForms, setSentForms] = useState(0);
@@ -19,6 +20,10 @@ export default function App() {
 
     function receive({detail}: any) {
         setEvents((previousEvents) => [...previousEvents, detail.state]);
+
+        if (detail.state === 'preparing') {
+            setChoice(detail.choice);
+        }
 
         if (detail.state === 'uploaded') {
             setUpload(detail.upload);
@@ -48,6 +53,7 @@ export default function App() {
         descriptionIds: 'photo-hint',
         hasValue: upload !== null,
         isDisabled: false,
+        isInvalid: false,
         isPictures: true,
         labelId: 'photo-label',
         labelText: 'Photo',
@@ -74,7 +80,7 @@ export default function App() {
                 </button>
             </form>
             <button onClick={() => setAttempt(attempt + 1)}>Try again</button>
-            <button onClick={() => setCanceled(canceled + 1)}>Cancel</button>
+            <button onClick={() => setCanceled(choice)}>Cancel</button>
             <button onKeyDown={() => fieldRef.current.focus()}>Go to the photo</button>
             <p role="status">{message}</p>
             <p>Events: {events.join(' ') || 'none'}</p>
