@@ -108,6 +108,8 @@ Browse to `http://<instance-public-dns>:8080/login` (or your `BYTECHEF_PUBLIC_UR
   sudo certbot --nginx -d your-domain.com
   ```
 
+  nginx refuses files above 1 MB until you raise `client_max_body_size`. See [the limit for files in data tables](/platform/use-bytechef/self-hosted/configuration/environment-variables#data-table-configuration).
+
 - **Health checks:** configure the target group / load balancer health check to `GET /actuator/health/readiness` on port `8080`.
 - **Persistence:** all state is in PostgreSQL except file entries, whose provider defaults to **`FILESYSTEM`** - mount an EBS volume for `BYTECHEF_FILE_STORAGE_FILESYSTEM_BASEDIR` if you keep that default, or set `BYTECHEF_FILE_STORAGE_PROVIDER=JDBC` to keep files in the database, or `AWS` (with `BYTECHEF_CLOUD_PROVIDER=AWS`) to keep them in S3.
 - **Restart policy:** the `--restart unless-stopped` flag above brings the container back after a reboot. Manage it with a systemd unit if you need more control.
