@@ -7,8 +7,13 @@ springBoot {
 
 val liquibaseConfigProject = project(":server:libs:config:liquibase-config")
 
+val tenantMultiServiceProject = project(":server:ee:libs:core:tenant:tenant-multi-service")
+
+// The changelogs of these projects come with their jars, and Liquibase refuses a changelog it finds twice
+val classpathChangelogProjects = setOf(liquibaseConfigProject, tenantMultiServiceProject)
+
 val changelogResourceDirs = rootProject.subprojects
-    .filter { it != project && it != liquibaseConfigProject }
+    .filter { it != project && it !in classpathChangelogProjects }
     .map { it.layout.projectDirectory.dir("src/main/resources") }
     .filter { it.dir("config/liquibase").asFile.isDirectory }
 
