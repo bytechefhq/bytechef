@@ -100,9 +100,11 @@ class AiAgentStopTest {
         ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService();
 
         chatActionDefinition = AiAgentChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of(),
+            List.of());
         streamChatActionDefinition = AiAgentStreamChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of(),
+            List.of());
     }
 
     @AfterEach
