@@ -25,6 +25,7 @@ const COMMENT_MARKER = 0xfe;
 const GPS_TAG = 0x8825;
 const LATITUDE_VALUES = [45, 48, 53];
 const ORIENTATION_TAG = 0x0112;
+const PREVIEW_LENGTH = 5000;
 const TURNED_RIGHT_ORIENTATION = 6;
 
 const LOSSLESS_CHUNK_START = 12;
@@ -186,6 +187,7 @@ function createExifWithPlace() {
         createExifEntry(2, 5, 3, toBigEndian(latitudeStart)),
         toBigEndian(0),
         ...LATITUDE_VALUES.flatMap((value) => [toBigEndian(value), toBigEndian(1)]),
+        Buffer.alloc(PREVIEW_LENGTH),
     ]);
 }
 

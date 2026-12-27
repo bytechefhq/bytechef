@@ -453,7 +453,7 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
         });
     });
 
-    test('pictures of 60 rows load while a person scrolls, also when the server is busy at first', async ({
+    test('the viewer asks for at most 3 pictures of 60 rows at once while a person scrolls, also when the server is busy', async ({
         adminApi,
         authenticatedPage: page,
         cleanUpAfterwards,
