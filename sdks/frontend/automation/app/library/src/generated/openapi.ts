@@ -556,7 +556,7 @@ export type components = {
         };
         /** @description An uploaded file that no row has yet. */
         readonly AppFileUpload: {
-            /** @description Whether an app may show the file as a picture. */
+            /** @description Whether the file is a picture that an app may show in a page. An app offers any other file as a download only. */
             readonly isPicture: boolean;
             readonly name: string;
             /**
@@ -564,7 +564,7 @@ export type components = {
              * @description The size in bytes.
              */
             readonly size: number;
-            /** @description The content type that ByteChef found in the file. */
+            /** @description The content type of the file. It can come from the name of the file, so an app never decides by it whether to show the file in a page; isPicture says that. */
             readonly type: string;
             /** @description The id that a row takes the file with. */
             readonly uploadId: string;
@@ -1465,7 +1465,7 @@ export interface operations {
             };
         };
         readonly responses: {
-            /** @description The file. The content type is the one stored with it. */
+            /** @description The file. The content type is the one stored with it and can come from the name of the file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged. */
             readonly 200: {
                 headers: {
                     /** @description attachment, with the name of the file. */
