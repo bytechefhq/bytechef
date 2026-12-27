@@ -710,7 +710,16 @@ before a call is made (`checkFileFields`):
   taking the field off the page ends it.
 
 A form is refused in the frame as well, and the field is focused and scrolled into view (`frame/events.ts`). Both use the
-texts of `shared/fileMessages.ts`.
+texts of `shared/fileMessages.ts`. A disabled field gives the focus to its group, which is described by the same text. When
+neither can take it, because the field is hidden, the preview tells the developer once.
+
+**The same upload twice.** The server takes an upload once, but a form that stays open still holds it after the save. So
+`worker/savedUploads.ts` remembers the last upload each cell got, for 1,000 cells. A later `update` of that cell with the same
+upload sends the stored file from the answer of the save, or leaves the column out when the app can't read it. With nothing
+left it still sends an `update` without values: the server checks the row and answers with it, as always.
+
+**Canceling.** The frame numbers the choices of a field and names the number in the event `file`. `canceled` in the
+description is the number of the choice that ended, so a late **Cancel** never ends a newer one.
 
 **To add a file block:** write the component in `worker/`, export it from `worker/appModule.ts`, and let it send one JSON
 text in an attribute of its own. Add the element to `frame/allowlist.ts` and its description to `worker/protocol.ts` and
@@ -2964,6 +2973,11 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - A workflow that a pull or a user adds while the project is being published can land in the version just published instead of
   the new draft: the draft's number is read before the write waits for the publish.
 - A project with more than 500 apps can be exported but not imported or pulled.
+- In an app run by ByteChef, a plain button that awaits something before `insert` can save the old value of a file column:
+  the upload ends meanwhile, and the function still holds the value from before. A `Form` is safe, because it isn't sent
+  during an upload. The guide says both.
+- The memory of saved uploads (`worker/savedUploads.ts`) ends with the page, and knows nothing of a save whose answer was
+  lost. Then the second save is refused with "The file is no longer there", and the person chooses the file again.
 - The status sweep runs only where `appExecutor` exists (only `server-app` sets the property); elsewhere provider
   deployments are never advanced.
 - A crash between claiming a release and storing the provider's answer leaves a row that blocks releases of that instance
