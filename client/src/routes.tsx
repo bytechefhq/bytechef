@@ -427,6 +427,18 @@ const currentWorkspaceSettingsRoutes = {
                     ),
                     path: 'rules/new',
                 },
+                {
+                    element: (
+                        <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                            <EEVersion>
+                                <LazyLoadWrapper>
+                                    <Agents tab="system-prompt" />
+                                </LazyLoadWrapper>
+                            </EEVersion>
+                        </PrivateRoute>
+                    ),
+                    path: 'system-prompt',
+                },
             ],
             path: 'ai/agents',
         },
