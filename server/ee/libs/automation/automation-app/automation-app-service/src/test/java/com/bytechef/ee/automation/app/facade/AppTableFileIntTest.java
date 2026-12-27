@@ -726,6 +726,38 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     }
 
     @Test
+    void testARefusedUpdateOfAForeignOrMissingRowKeepsTheUpload() {
+        createOwnPhotosTable();
+
+        long foreignRowId = insertOwnRowWithFile();
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        Map<String, Object> values = Map.of("photo", toValue(uploadOwn(OTHER_CONTENT)));
+
+        for (long rowId : new long[] {
+            foreignRowId, foreignRowId + 1000
+        }) {
+            assertRefusedWithExactMessage(
+                () -> appTableExecutionFacade.update(OWN_KEY, null, rowId, values),
+                AppErrorType.APP_DATA_TABLE_ROW_NOT_FOUND,
+                "No row %s in the data table 'own'".formatted(rowId));
+        }
+
+        authenticateAs(appInstanceId, USER_A_ID);
+
+        assertThat(getOwnFile(foreignRowId).content()).isEqualTo(CONTENT);
+
+        authenticateAs(appInstanceId, USER_B_ID);
+
+        long rowId = insertOwnRow(Map.of("title", "Empty"));
+
+        appTableExecutionFacade.update(OWN_KEY, null, rowId, values);
+
+        assertThat(getOwnFile(rowId).content()).isEqualTo(OTHER_CONTENT);
+    }
+
+    @Test
     void testFileFollowsTheOwnerOfItsRow() {
         long dataTableId = createOwnPhotosTable();
 
@@ -1215,6 +1247,10 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
             .toList();
     }
 
+    private DataTableFileContent getOwnFile(long rowId) {
+        return appTableExecutionFacade.getFile(OWN_KEY, null, rowId, "photo", null);
+    }
+
     private static long getId(Map<String, Object> row) {
         return (long) row.get("id");
     }
@@ -1272,10 +1308,7 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     }
 
     private long insertOwnRowWithFile() {
-        AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
-            OWN_KEY, null, "photo", "photo.txt", OptionalLong.empty(), new ByteArrayInputStream(CONTENT));
-
-        return insertOwnRow(Map.of("photo", toValue(appFileUpload)));
+        return insertOwnRow(Map.of("photo", toValue(uploadOwn(CONTENT))));
     }
 
     private List<Map<String, Object>> listRows() {
@@ -1358,6 +1391,11 @@ class AppTableFileIntTest extends AppTableIntTestSupport {
     private AppFileUploadDTO uploadAnnouncedAs(OptionalLong announcedLength, byte[] content) {
         return appTableExecutionFacade.uploadFile(
             KEY, null, "photo", "photo.txt", announcedLength, new ByteArrayInputStream(content));
+    }
+
+    private AppFileUploadDTO uploadOwn(byte[] content) {
+        return appTableExecutionFacade.uploadFile(
+            OWN_KEY, null, "photo", "photo.txt", OptionalLong.empty(), new ByteArrayInputStream(content));
     }
 
     private void waitUntilASessionWaitsForALock() {
