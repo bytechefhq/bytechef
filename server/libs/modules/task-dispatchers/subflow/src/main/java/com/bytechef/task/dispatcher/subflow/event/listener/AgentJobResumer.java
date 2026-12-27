@@ -17,7 +17,6 @@
 package com.bytechef.task.dispatcher.subflow.event.listener;
 
 import com.bytechef.atlas.execution.domain.Job;
-import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
@@ -26,7 +25,6 @@ import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -304,9 +302,9 @@ class AgentJobResumer {
     private boolean tryResume(long agentJobId, String agentJobResumeId, SubflowOutcome subflowOutcome) {
         Job agentJob = jobService.getJob(agentJobId);
 
-        if (agentJob.getStatus() != Job.Status.STOPPED) {
+        if (agentJob.getStatus() != Job.Status.WAITING) {
             log.warn(
-                "Agent job {} is {} (expected STOPPED); not resuming it for suspend {}", agentJobId,
+                "Agent job {} is {} (expected WAITING); not resuming it for suspend {}", agentJobId,
                 agentJob.getStatus(), agentJobResumeId);
 
             return false;
@@ -338,7 +336,6 @@ class AgentJobResumer {
 
         agentJob.setMetadata(updatedMetadata);
 
-        Instant endDate = agentJob.getEndDate();
         Job consumedAgentJob;
 
         try {
@@ -363,10 +360,10 @@ class AgentJobResumer {
         } catch (RuntimeException exception) {
             log.error(
                 "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; setting it back to " +
-                    "STOPPED so a user can cancel it",
+                    "WAITING so a user can stop it",
                 agentJobId, agentJobResumeId, exception);
 
-            rollBackLegacyClaim(agentJobId, agentJobResumeId, consumedAgentJob.getVersion(), endDate);
+            rollBackLegacyClaim(agentJobId, agentJobResumeId, consumedAgentJob.getVersion());
 
             return false;
         }
@@ -377,9 +374,7 @@ class AgentJobResumer {
     /**
      * Writes only when the job is exactly the claimed copy.
      */
-    private void rollBackLegacyClaim(
-        long agentJobId, String agentJobResumeId, int consumedVersion, @Nullable Instant endDate) {
-
+    private void rollBackLegacyClaim(long agentJobId, String agentJobResumeId, int consumedVersion) {
         try {
             Job claimedAgentJob = jobService.getJob(agentJobId);
 
@@ -388,19 +383,18 @@ class AgentJobResumer {
                 !isConsumed(claimedAgentJob, agentJobResumeId)) {
 
                 log.error(
-                    "Agent job {} changed after its resume for suspend {} was claimed; not setting it back to STOPPED",
+                    "Agent job {} changed after its resume for suspend {} was claimed; not setting it back to WAITING",
                     agentJobId, agentJobResumeId);
 
                 return;
             }
 
-            claimedAgentJob.setEndDate(endDate);
-            claimedAgentJob.setStatus(Job.Status.STOPPED);
+            claimedAgentJob.setStatus(Job.Status.WAITING);
 
             jobService.update(claimedAgentJob);
         } catch (RuntimeException exception) {
             log.error(
-                "Failed to set agent job {} back to STOPPED after its resume for suspend {} could not be dispatched; " +
+                "Failed to set agent job {} back to WAITING after its resume for suspend {} could not be dispatched; " +
                     "it shows as running until a user stops it",
                 agentJobId, agentJobResumeId, exception);
         }
@@ -420,10 +414,7 @@ class AgentJobResumer {
 
         agentJobMetadata.put(MetadataConstants.CLAIMED_JOB_RESUME_ID, agentJobResumeId);
 
-        Instant endDate = agentJob.getEndDate();
-
         agentJob.setMetadata(agentJobMetadata);
-        agentJob.setEndDate(null);
         agentJob.setStatus(Job.Status.STARTED);
 
         Job claimedAgentJob;
@@ -439,7 +430,7 @@ class AgentJobResumer {
         } catch (RuntimeException exception) {
             log.error(
                 "Failed to claim the resume of agent job {} for suspend {}; the batch is closed, so the agent stays " +
-                    "STOPPED until a duplicate sub-workflow event re-drives the resume or a user cancels the job",
+                    "WAITING until a duplicate sub-workflow event re-drives the resume or a user stops the job",
                 agentJobId, agentJobResumeId, exception);
 
             return Attempt.FAILED;
@@ -454,7 +445,7 @@ class AgentJobResumer {
                     "a duplicate sub-workflow event re-drives the resume",
                 agentJobId, agentJobResumeId, exception);
 
-            releaseClaim(claimedAgentJob, agentJobResumeId, endDate);
+            releaseClaim(claimedAgentJob, agentJobResumeId);
 
             return Attempt.FAILED;
         }
@@ -465,14 +456,13 @@ class AgentJobResumer {
     /**
      * Leaves the agent as it is when the write fails.
      */
-    private void releaseClaim(Job claimedAgentJob, String agentJobResumeId, @Nullable Instant endDate) {
+    private void releaseClaim(Job claimedAgentJob, String agentJobResumeId) {
         Map<String, Object> agentJobMetadata = new HashMap<>(claimedAgentJob.getMetadata());
 
         agentJobMetadata.remove(MetadataConstants.CLAIMED_JOB_RESUME_ID);
 
         claimedAgentJob.setMetadata(agentJobMetadata);
-        claimedAgentJob.setEndDate(endDate);
-        claimedAgentJob.setStatus(Job.Status.STOPPED);
+        claimedAgentJob.setStatus(Job.Status.WAITING);
 
         try {
             jobService.update(claimedAgentJob);
@@ -529,7 +519,7 @@ class AgentJobResumer {
         Job.Status status = childJob.getStatus();
 
         if (status == Job.Status.COMPLETED || status == Job.Status.FAILED || status == Job.Status.CANCELLED ||
-            SuspendedJobs.isStoppedByUser(childJob)) {
+            status == Job.Status.STOPPED) {
 
             return status;
         }
@@ -585,26 +575,21 @@ class AgentJobResumer {
     }
 
     private static boolean isWaitingOn(Job agentJob, String agentJobResumeId) {
-        if (agentJob.getStatus() != Job.Status.STOPPED) {
+        if (agentJob.getStatus() != Job.Status.WAITING) {
             if (isConsumed(agentJob, agentJobResumeId)) {
                 log.debug(
                     "Agent job {} already resumed from suspend {}; ignoring a late sub-workflow event",
                     agentJob.getId(), agentJobResumeId);
             } else {
                 log.warn(
-                    "Agent job {} is {} (expected STOPPED); not recording its sub-workflow for suspend {}",
+                    "Agent job {} is {} (expected WAITING); not recording its sub-workflow for suspend {}",
                     agentJob.getId(), agentJob.getStatus(), agentJobResumeId);
             }
 
             return false;
         }
 
-        Map<String, ?> agentJobMetadata = agentJob.getMetadata();
-
-        if (!Objects.equals(agentJobResumeId, agentJobMetadata.get(MetadataConstants.JOB_RESUME_ID)) ||
-            Objects.equals(agentJobResumeId, agentJobMetadata.get(MetadataConstants.CANCELLED_JOB_RESUME_ID)) ||
-            Objects.equals(agentJobResumeId, agentJobMetadata.get(MetadataConstants.EXPIRED_JOB_RESUME_ID))) {
-
+        if (!Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID))) {
             log.warn(
                 "Agent job {} no longer waits on suspend {}; not recording its sub-workflow", agentJob.getId(),
                 agentJobResumeId);

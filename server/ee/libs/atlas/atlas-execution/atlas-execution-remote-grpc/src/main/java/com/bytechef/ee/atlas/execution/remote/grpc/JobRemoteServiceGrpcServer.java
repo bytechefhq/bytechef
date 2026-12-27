@@ -102,8 +102,8 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
     }
 
     @Override
-    public void resumeToStatusStarted(IdRequest request, StreamObserver<RemoteJob> responseObserver) {
-        responseObserver.onNext(atlasExecutionProtoMapper.toProto(jobService.resumeToStatusStarted(request.getId())));
+    public void restartToStatusStarted(IdRequest request, StreamObserver<RemoteJob> responseObserver) {
+        responseObserver.onNext(atlasExecutionProtoMapper.toProto(jobService.restartToStatusStarted(request.getId())));
         responseObserver.onCompleted();
     }
 

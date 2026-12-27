@@ -17,7 +17,6 @@
 package com.bytechef.task.dispatcher.subflow.event.listener;
 
 import com.bytechef.atlas.execution.domain.Job;
-import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
@@ -96,14 +95,12 @@ class SubflowJobStopper {
 
         Job.Status childJobStatus = childJob.getStatus();
 
-        if (childJobStatus == Job.Status.CREATED || childJobStatus == Job.Status.STARTED) {
+        if (childJobStatus == Job.Status.CREATED || childJobStatus == Job.Status.STARTED ||
+            childJobStatus == Job.Status.WAITING) {
+
             log.info("Stopping sub-workflow job {} of agent job {}", childJobId, agentJobId);
 
             jobFacade.stopJob(childJobId);
-        } else if (jobResumeFacade == null && SuspendedJobs.isSuspended(childJob)) {
-            log.warn(
-                "Sub-workflow job {} of agent job {} is suspended and cannot be cancelled here (no JobResumeFacade)",
-                childJobId, agentJobId);
         }
     }
 

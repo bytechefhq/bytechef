@@ -89,6 +89,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -197,7 +198,7 @@ class RemoteApprovalTaskFacadeClientIntTest {
     @Test
     void testAResumedJobCompletesItsApprovalTask() {
         String token =
-            approvalTokens.toSignedToken(jobResumeId(saveJob(Job.Status.STOPPED, null)), Duration.ofHours(1));
+            approvalTokens.toSignedToken(jobResumeId(saveJob(Job.Status.WAITING, null)), Duration.ofHours(1));
 
         ApprovalTask approvalTask = approvalTaskService.create(approvalTask(token));
         ApprovalTask otherApprovalTask = approvalTaskService.create(approvalTask(null));
@@ -212,12 +213,18 @@ class RemoteApprovalTaskFacadeClientIntTest {
     void testAJobThatNoLongerWaitsExpiresItsApprovalTask() {
         long jobId = saveJob(Job.Status.FAILED, null);
 
-        ApprovalTask approvalTask = approvalTaskService.create(
+        String closedJobResumeId = jobResumeId(jobId);
+
+        ApprovalTask closedApprovalTask = approvalTaskService.create(
+            approvalTask(approvalTokens.toSignedToken(closedJobResumeId, Duration.ofHours(1))));
+        ApprovalTask laterApprovalTask = approvalTaskService.create(
             approvalTask(approvalTokens.toSignedToken(jobResumeId(jobId), Duration.ofHours(1))));
 
-        remoteApprovalTaskEventListener.onJobApprovalClosed(new JobApprovalClosedEvent(jobId));
+        remoteApprovalTaskEventListener.onJobApprovalClosed(
+            new JobApprovalClosedEvent(jobId, Set.of(closedJobResumeId)));
 
-        assertThat(getStatus(approvalTask)).isEqualTo(ApprovalTask.Status.EXPIRED);
+        assertThat(getStatus(closedApprovalTask)).isEqualTo(ApprovalTask.Status.EXPIRED);
+        assertThat(getStatus(laterApprovalTask)).isEqualTo(ApprovalTask.Status.OPEN);
     }
 
     @Test
@@ -230,7 +237,7 @@ class RemoteApprovalTaskFacadeClientIntTest {
 
     @Test
     void testCreateApprovalTaskStoresItInTheEnvironmentOfItsRun() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         principalJobService.create(jobId, 7L, PlatformType.AUTOMATION);
 
@@ -292,7 +299,7 @@ class RemoteApprovalTaskFacadeClientIntTest {
     }
 
     private long saveSuspendedJob(boolean approvalResume) {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         Job job = jobService.getJob(jobId);
 

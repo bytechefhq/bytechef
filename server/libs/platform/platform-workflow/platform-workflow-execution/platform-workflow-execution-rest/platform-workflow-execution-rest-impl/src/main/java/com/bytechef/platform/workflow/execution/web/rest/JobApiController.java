@@ -19,17 +19,20 @@
 package com.bytechef.platform.workflow.execution.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.platform.security.util.SecurityUtils;
-import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobModel;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.convert.ConversionService;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -45,6 +48,8 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("${openapi.openAPIDefinition.base-path.platform:}/internal")
 @ConditionalOnCoordinator
 public class JobApiController implements JobApi {
+
+    private static final Logger log = LoggerFactory.getLogger(JobApiController.class);
 
     private final ConversionService conversionService;
     private final JobFacade jobFacade;
@@ -83,11 +88,10 @@ public class JobApiController implements JobApi {
 
     @Override
     public ResponseEntity<Void> restartJob(Long id) {
-        if (JobSuspends.isAwaitingApproval(jobService.getJob(id))) {
+        if (SuspendedJobs.isSuspended(jobService.getJob(id))) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
-                "Job %s is waiting on an approval; resolve the approval or stop the job instead of restarting it"
-                    .formatted(id));
+                "Job %s is waiting and continues when its wait ends; stop it before restarting it".formatted(id));
         }
 
         Optional<String> currentUserLoginOptional = SecurityUtils.fetchCurrentUserLogin();
@@ -100,11 +104,21 @@ public class JobApiController implements JobApi {
 
     @Override
     public ResponseEntity<Void> stopJob(Long id) {
-        if (!jobResumeFacade.cancelSuspendedJob(id)) {
+        if (!stopWaitingJob(id)) {
             jobFacade.stopJob(id);
         }
 
         return ResponseEntity.noContent()
             .build();
+    }
+
+    private boolean stopWaitingJob(long id) {
+        try {
+            return jobResumeFacade.cancelSuspendedJob(id);
+        } catch (OptimisticLockingFailureException exception) {
+            log.debug("Job {} changed while it was stopped; leaving the stop to the coordinator", id, exception);
+
+            return false;
+        }
     }
 }
