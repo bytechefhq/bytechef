@@ -72,6 +72,15 @@ describe('loadApp', () => {
         expect((await loadApp('7', mode)).maxFileSizeBytes).toBe(10485760);
     });
 
+    it('takes over a size limit above the whole numbers that JavaScript keeps', async () => {
+        const answer = JSON.stringify({...APP, sha256: SHA_256, source: SOURCE});
+
+        answers['/api/automation/internal/bytechef-app-instances/7/published-source'] = () =>
+            new Response(`{"maxFileSizeBytes":9223372036854775807,${answer.slice(1)}`);
+
+        expect((await loadApp('7', 'published')).maxFileSizeBytes).toBe(2 ** 63);
+    });
+
     it.each([
         ['no size limit', ''],
         ['a size limit of zero', '"maxFileSizeBytes":0,'],
