@@ -9,20 +9,36 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-import com.bytechef.ee.remote.client.DefaultRestClient;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.platform.component.remote.grpc.ActionDefinitionFacadeRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.ee.remote.grpc.InProcessGrpc;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
-import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.core.ParameterizedTypeReference;
-import tools.jackson.databind.JsonNode;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.cloud.client.discovery.simple.InstanceProperties;
+import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryClient;
+import org.springframework.cloud.client.discovery.simple.SimpleDiscoveryProperties;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -30,16 +46,46 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class RemoteActionDefinitionFacadeClientTest {
 
-    private final DefaultRestClient defaultRestClient = mock(DefaultRestClient.class);
-    private final JsonMapper jsonMapper = new JsonMapper();
+    private final ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
+    private final List<Optional<AiUsageContext>> aiUsageContexts = new CopyOnWriteArrayList<>();
 
-    private final RemoteActionDefinitionFacadeClient remoteActionDefinitionFacadeClient =
-        new RemoteActionDefinitionFacadeClient(defaultRestClient, mock(DiscoveryClient.class), jsonMapper);
+    private InProcessGrpc inProcessGrpc;
+    private RemoteActionDefinitionFacadeClient remoteActionDefinitionFacadeClient;
+
+    @BeforeEach
+    void beforeEach() throws IOException {
+        JsonMapper jsonMapper = new JsonMapper();
+
+        inProcessGrpc = new InProcessGrpc(
+            new ActionDefinitionFacadeRemoteServiceGrpcServer(
+                actionDefinitionFacade, new ComponentProtoMapper(jsonMapper)),
+            List.of(), List.of());
+
+        remoteActionDefinitionFacadeClient = new RemoteActionDefinitionFacadeClient(
+            new ApplicationProperties(), new FixedGrpcChannels(inProcessGrpc.channel()), createDiscoveryClient(),
+            jsonMapper);
+
+        when(
+            actionDefinitionFacade.executePerform(
+                eq("openAi"), eq(1), eq("ask"), isNull(), isNull(), isNull(), isNull(), isNull(), any(), any(), any(),
+                eq(2L), isNull(), anyBoolean(), any(), any(), any()))
+                    .thenAnswer(invocation -> {
+                        aiUsageContexts.add(Optional.ofNullable(AiUsageContextHolder.fetchCurrent()));
+
+                        return "ok";
+                    });
+    }
+
+    @AfterEach
+    void afterEach() {
+        inProcessGrpc.close();
+    }
 
     @Test
-    void testExecutePerformSendsTheAiUsageContextApartFromTheJobPrincipal() {
+    void testExecutePerformRunsInTheAiUsageContextOfTheCaller() throws Exception {
         AiUsageContext aiUsageContext = AiUsageContext.builder(AiUsageSource.OTHER)
             .connectedUserId(8L)
             .jobPrincipalId(4L)
@@ -48,31 +94,35 @@ class RemoteActionDefinitionFacadeClientTest {
 
         AiUsageContextHolder.runWith(aiUsageContext, this::executePerform);
 
-        JsonNode requestJsonNode = captureRequest();
+        assertThat(aiUsageContexts).containsExactly(Optional.of(aiUsageContext));
 
-        JsonNode aiUsageContextJsonNode = requestJsonNode.get("aiUsageContext");
+        ExecutorService serverExecutorService = inProcessGrpc.serverExecutorService();
 
-        assertThat(jsonMapper.treeToValue(aiUsageContextJsonNode, AiUsageContext.class)).isEqualTo(aiUsageContext);
-        assertThat(requestJsonNode.hasNonNull("jobPrincipalId")).isFalse();
-        assertThat(requestJsonNode.hasNonNull("type")).isFalse();
+        assertThat(serverExecutorService.submit(AiUsageContextHolder::fetchCurrent)
+            .get()).isNull();
     }
 
     @Test
     void testExecutePerformWithoutAnAiUsageContext() {
         executePerform();
 
-        JsonNode requestJsonNode = captureRequest();
-
-        assertThat(requestJsonNode.hasNonNull("aiUsageContext")).isFalse();
+        assertThat(aiUsageContexts).containsExactly(Optional.empty());
     }
 
-    private JsonNode captureRequest() {
-        ArgumentCaptor<Object> requestArgumentCaptor = ArgumentCaptor.forClass(Object.class);
+    private static SimpleDiscoveryClient createDiscoveryClient() {
+        InstanceProperties instanceProperties = new InstanceProperties();
 
-        verify(defaultRestClient).post(
-            any(), requestArgumentCaptor.capture(), any(ParameterizedTypeReference.class));
+        instanceProperties.setHost("worker-1");
+        instanceProperties.setInstanceId("worker-1");
+        instanceProperties.setMetadata(Map.of("components", "[{\"name\":\"openAi\"}]", "grpc-port", "9090"));
+        instanceProperties.setPort(8080);
+        instanceProperties.setServiceId("worker-app");
 
-        return jsonMapper.valueToTree(requestArgumentCaptor.getValue());
+        SimpleDiscoveryProperties simpleDiscoveryProperties = new SimpleDiscoveryProperties();
+
+        simpleDiscoveryProperties.setInstances(Map.of("worker-app", List.of(instanceProperties)));
+
+        return new SimpleDiscoveryClient(simpleDiscoveryProperties);
     }
 
     private void executePerform() {

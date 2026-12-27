@@ -26,9 +26,16 @@ import com.bytechef.component.definition.unified.base.model.ProviderInputModel;
 import com.bytechef.component.definition.unified.base.model.ProviderOutputModel;
 import com.bytechef.component.definition.unified.base.model.UnifiedInputModel;
 import com.bytechef.component.definition.unified.base.model.UnifiedOutputModel;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.context.ContextFactory;
+import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.UnifiedApiPage;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
@@ -39,9 +46,107 @@ import org.springframework.stereotype.Service;
 public class UnifiedApiDefinitionServiceImpl implements UnifiedApiDefinitionService {
 
     private final ComponentDefinitionRegistry componentDefinitionRegistry;
+    private final ContextFactory contextFactory;
 
-    public UnifiedApiDefinitionServiceImpl(@Lazy ComponentDefinitionRegistry componentDefinitionRegistry) {
+    @SuppressFBWarnings("EI")
+    public UnifiedApiDefinitionServiceImpl(
+        @Lazy ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory) {
+
         this.componentDefinitionRegistry = componentDefinitionRegistry;
+        this.contextFactory = contextFactory;
+    }
+
+    @Override
+    public String executeCreate(
+        UnifiedApiCategory category, ModelType modelType, UnifiedInputModel unifiedInputModel,
+        ComponentConnection componentConnection) {
+
+        String componentName = componentConnection.getComponentName();
+
+        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
+            getProviderModelAdapter(componentName, category, modelType);
+        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
+            getProviderModelMapper(componentName, category, modelType);
+
+        return providerModelAdapter.create(
+            providerModelMapper.desunify(unifiedInputModel, List.of()),
+            ParametersFactory.create(componentConnection.getParameters()),
+            contextFactory.createContext(componentName, componentConnection));
+    }
+
+    @Override
+    public void executeDelete(
+        UnifiedApiCategory category, ModelType modelType, String id, ComponentConnection componentConnection) {
+
+        String componentName = componentConnection.getComponentName();
+
+        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
+            getProviderModelAdapter(componentName, category, modelType);
+
+        providerModelAdapter.delete(
+            id, ParametersFactory.create(componentConnection.getParameters()),
+            contextFactory.createContext(componentName, componentConnection));
+    }
+
+    @Override
+    public UnifiedOutputModel executeGet(
+        UnifiedApiCategory category, ModelType modelType, String id, ComponentConnection componentConnection) {
+
+        String componentName = componentConnection.getComponentName();
+
+        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
+            getProviderModelAdapter(componentName, category, modelType);
+        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
+            getProviderModelMapper(componentName, category, modelType);
+
+        ProviderOutputModel providerOutputModel = providerModelAdapter.get(
+            id, ParametersFactory.create(componentConnection.getParameters()),
+            contextFactory.createContext(componentName, componentConnection));
+
+        return providerModelMapper.unify(providerOutputModel, List.of());
+    }
+
+    @Override
+    public UnifiedApiPage executeGetPage(
+        UnifiedApiCategory category, ModelType modelType, Map<String, ?> cursorParameters,
+        ComponentConnection componentConnection) {
+
+        String componentName = componentConnection.getComponentName();
+
+        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
+            getProviderModelAdapter(componentName, category, modelType);
+        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
+            getProviderModelMapper(componentName, category, modelType);
+
+        ProviderModelAdapter.Page<? extends ProviderOutputModel> page = providerModelAdapter.getPage(
+            ParametersFactory.create(componentConnection.getParameters()), ParametersFactory.create(cursorParameters),
+            contextFactory.createContext(componentName, componentConnection));
+
+        List<UnifiedOutputModel> content = new ArrayList<>();
+
+        for (ProviderOutputModel providerOutputModel : page.content()) {
+            content.add(providerModelMapper.unify(providerOutputModel, List.of()));
+        }
+
+        return new UnifiedApiPage(content, page.cursorParameters());
+    }
+
+    @Override
+    public void executeUpdate(
+        UnifiedApiCategory category, ModelType modelType, String id, UnifiedInputModel unifiedInputModel,
+        ComponentConnection componentConnection) {
+
+        String componentName = componentConnection.getComponentName();
+
+        ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> providerModelAdapter =
+            getProviderModelAdapter(componentName, category, modelType);
+        ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel> providerModelMapper =
+            getProviderModelMapper(componentName, category, modelType);
+
+        providerModelAdapter.update(
+            id, providerModelMapper.desunify(unifiedInputModel, List.of()),
+            ParametersFactory.create(componentConnection.getParameters()),
+            contextFactory.createContext(componentName, componentConnection));
     }
 
     @Override
@@ -56,11 +161,10 @@ public class UnifiedApiDefinitionServiceImpl implements UnifiedApiDefinitionServ
             .toList();
     }
 
-    @Override
     @SuppressWarnings("unchecked")
-    public
+    private
         ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel>
-        getUnifiedApiProviderModelMapper(
+        getProviderModelMapper(
             String componentName, UnifiedApiDefinition.UnifiedApiCategory category, ModelType modelType) {
 
         return (ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel>) componentDefinitionRegistry
@@ -83,10 +187,9 @@ public class UnifiedApiDefinitionServiceImpl implements UnifiedApiDefinitionServ
                 "Unified API provider model mapper for model type: %s not found".formatted(modelType)));
     }
 
-    @Override
     @SuppressWarnings("unchecked")
-    public ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel>
-        getUnifiedApiProviderModelAdapter(
+    private ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel>
+        getProviderModelAdapter(
             String componentName, UnifiedApiCategory category, ModelType modelType) {
 
         return (ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel>) componentDefinitionRegistry

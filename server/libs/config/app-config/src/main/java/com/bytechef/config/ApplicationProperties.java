@@ -219,6 +219,8 @@ public class ApplicationProperties {
      */
     private Redis redis = new Redis();
 
+    private Remote remote = new Remote();
+
     /**
      * Static resources configuration
      */
@@ -418,6 +420,10 @@ public class ApplicationProperties {
         return redis;
     }
 
+    public Remote getRemote() {
+        return remote;
+    }
+
     public Resources getResources() {
         return resources;
     }
@@ -604,6 +610,10 @@ public class ApplicationProperties {
 
     public void setRedis(Redis redis) {
         this.redis = redis;
+    }
+
+    public void setRemote(Remote remote) {
+        this.remote = remote;
     }
 
     public void setResources(Resources resources) {
@@ -4789,6 +4799,7 @@ public class ApplicationProperties {
     public static class Embedded {
 
         private List<String> allowedParentOrigins = List.of();
+        private Pages pages = new Pages();
 
         /**
          * Workflows an AI agent builds for a connected user
@@ -4808,6 +4819,10 @@ public class ApplicationProperties {
             return connectedUserWorkflow;
         }
 
+        public Pages getPages() {
+            return pages;
+        }
+
         public TriggerSubscription getTriggerSubscription() {
             return triggerSubscription;
         }
@@ -4818,6 +4833,10 @@ public class ApplicationProperties {
 
         public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
             this.connectedUserWorkflow = connectedUserWorkflow;
+        }
+
+        public void setPages(Pages pages) {
+            this.pages = pages;
         }
 
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
@@ -4876,6 +4895,19 @@ public class ApplicationProperties {
 
             public void setMaxGenerationsPerUserPerDay(int maxGenerationsPerUserPerDay) {
                 this.maxGenerationsPerUserPerDay = maxGenerationsPerUserPerDay;
+            }
+        }
+
+        public static class Pages {
+
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
             }
         }
 
@@ -5923,6 +5955,82 @@ public class ApplicationProperties {
         }
     }
 
+    public static class Remote {
+
+        private Grpc grpc = new Grpc();
+
+        public Grpc getGrpc() {
+            return grpc;
+        }
+
+        public void setGrpc(Grpc grpc) {
+            this.grpc = grpc;
+        }
+
+        public static class Grpc {
+
+            private Duration deadline;
+
+            private Duration executionDeadline;
+
+            private DataSize maxInboundMessageSize;
+
+            private boolean plaintext;
+
+            private String serviceToken;
+
+            private Map<String, String> targets;
+
+            public Duration getDeadline() {
+                return deadline;
+            }
+
+            public Duration getExecutionDeadline() {
+                return executionDeadline;
+            }
+
+            public DataSize getMaxInboundMessageSize() {
+                return maxInboundMessageSize;
+            }
+
+            public String getServiceToken() {
+                return serviceToken;
+            }
+
+            public Map<String, String> getTargets() {
+                return targets;
+            }
+
+            public boolean isPlaintext() {
+                return plaintext;
+            }
+
+            public void setDeadline(Duration deadline) {
+                this.deadline = deadline;
+            }
+
+            public void setExecutionDeadline(Duration executionDeadline) {
+                this.executionDeadline = executionDeadline;
+            }
+
+            public void setMaxInboundMessageSize(DataSize maxInboundMessageSize) {
+                this.maxInboundMessageSize = maxInboundMessageSize;
+            }
+
+            public void setPlaintext(boolean plaintext) {
+                this.plaintext = plaintext;
+            }
+
+            public void setServiceToken(String serviceToken) {
+                this.serviceToken = serviceToken;
+            }
+
+            public void setTargets(Map<String, String> targets) {
+                this.targets = targets;
+            }
+        }
+    }
+
     /**
      * Static resources configuration.
      */
@@ -6204,6 +6312,8 @@ public class ApplicationProperties {
          */
         private String contentSecurityPolicy;
 
+        private Login login = new Login();
+
         /**
          * Remember-me authentication configuration
          */
@@ -6233,12 +6343,20 @@ public class ApplicationProperties {
             return contentSecurityPolicy;
         }
 
+        public Login getLogin() {
+            return login;
+        }
+
         public RememberMe getRememberMe() {
             return rememberMe;
         }
 
         public void setContentSecurityPolicy(String contentSecurityPolicy) {
             this.contentSecurityPolicy = contentSecurityPolicy;
+        }
+
+        public void setLogin(Login login) {
+            this.login = login;
         }
 
         public void setRememberMe(RememberMe rememberMe) {
@@ -6275,6 +6393,19 @@ public class ApplicationProperties {
 
         public void setTwoFactorAuthentication(TwoFactorAuthentication twoFactorAuthentication) {
             this.twoFactorAuthentication = twoFactorAuthentication;
+        }
+
+        public static class Login {
+
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         /**

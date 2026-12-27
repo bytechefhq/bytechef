@@ -37,6 +37,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
+import com.bytechef.platform.connection.service.ConnectionServiceImpl;
 import com.bytechef.platform.mcp.service.McpComponentServiceImpl;
 import com.bytechef.platform.mcp.service.McpServerServiceImpl;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -61,7 +62,8 @@ import tools.jackson.databind.ObjectMapper;
 @EnableAutoConfiguration
 @EnableCaching
 @Import({
-    EmbeddedOwnerContributorConfiguration.class, ConnectedUserServiceImpl.class, EncryptionImpl.class,
+    EmbeddedOwnerContributorConfiguration.class, ConnectedUserServiceImpl.class,
+    ConnectionServiceImpl.class, EncryptionImpl.class,
     IntegrationInstanceConfigurationServiceImpl.class,
     IntegrationInstanceConfigurationWorkflowServiceImpl.class, IntegrationInstanceServiceImpl.class,
     IntegrationInstanceWorkflowServiceImpl.class, IntegrationServiceImpl.class, JacksonConfiguration.class,

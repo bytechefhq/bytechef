@@ -47,6 +47,7 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.ee.embedded.connected.user.constant.ConnectedUserConstants;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -112,6 +113,8 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 @SkipAutomationAuthorization
 public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrationFacade {
+
+    private static final int MAX_CONNECTION_NAME_LENGTH = 100;
 
     private static final Logger log = LoggerFactory.getLogger(ConnectedUserIntegrationFacadeImpl.class);
 
@@ -208,7 +211,8 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
 
     @Override
     public IntegrationInstance createIntegrationInstance(
-        String externalUserId, long integrationId, Map<String, Object> connectionParameters, Environment environment) {
+        String externalUserId, long integrationId, @Nullable String connectionName,
+        Map<String, Object> connectionParameters, Environment environment) {
 
         ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, environment);
 
@@ -220,7 +224,7 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
             integrationId, environment, connectedUser);
 
         return createIntegrationInstance(
-            connectedUser, integration, integrationInstanceConfiguration, connectionParameters);
+            connectedUser, integration, integrationInstanceConfiguration, connectionName, connectionParameters);
     }
 
     private IntegrationInstanceConfiguration getSelfServeConfiguration(
@@ -241,15 +245,22 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
 
     private IntegrationInstance createIntegrationInstance(
         ConnectedUser connectedUser, Integration integration,
-        IntegrationInstanceConfiguration integrationInstanceConfiguration, Map<String, Object> connectionParameters) {
+        IntegrationInstanceConfiguration integrationInstanceConfiguration, @Nullable String connectionName,
+        Map<String, Object> connectionParameters) {
 
         long connectionId = createConnection(
-            connectedUser, integration, integrationInstanceConfiguration, connectionParameters);
+            connectedUser, integration, integrationInstanceConfiguration, connectionName, connectionParameters);
 
         IntegrationInstance integrationInstance = integrationInstanceService.create(
             connectedUser.getId(), connectionId, integrationInstanceConfiguration.getId());
 
-        mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(integrationInstance.getId());
+        long integrationInstanceId = integrationInstance.getId();
+
+        ConnectedUserAuthentications.fetchCurrentMcpServerId()
+            .ifPresentOrElse(
+                mcpServerId -> mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(
+                    integrationInstanceId, mcpServerId),
+                () -> mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(integrationInstanceId));
 
         return integrationInstance;
     }
@@ -472,7 +483,7 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
             connectedUser, integration, integrationInstanceConfiguration, workflows == null ? List.of() : workflows);
 
         long connectionId = createConnection(
-            connectedUser, integration, integrationInstanceConfiguration,
+            connectedUser, integration, integrationInstanceConfiguration, null,
             connectionParameters == null ? Map.of() : connectionParameters);
 
         IntegrationInstance integrationInstance = null;
@@ -509,7 +520,8 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
 
     private long createConnection(
         ConnectedUser connectedUser, Integration integration,
-        IntegrationInstanceConfiguration integrationInstanceConfiguration, Map<String, Object> connectionParameters) {
+        IntegrationInstanceConfiguration integrationInstanceConfiguration, @Nullable String connectionName,
+        Map<String, Object> connectionParameters) {
 
         ComponentDefinition componentDefinition = componentDefinitionService.getComponentDefinition(
             integration.getComponentName(), integration.getComponentVersion());
@@ -523,8 +535,11 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
 
         Environment environment = integrationInstanceConfiguration.getEnvironment();
 
-        String connectionName = getConnectionName(
-            connectedUser.getId(), integration.getComponentName(), integrationInstanceConfiguration.getName(),
+        String uniqueConnectionName = getConnectionName(
+            connectedUser.getId(), integration.getComponentName(),
+            StringUtils.isBlank(connectionName)
+                ? integrationInstanceConfiguration.getName()
+                : StringUtils.truncate(connectionName.trim(), MAX_CONNECTION_NAME_LENGTH),
             environment);
 
         ConnectionDTO connectionDTO = ConnectionDTO.builder()
@@ -532,7 +547,7 @@ public class ConnectedUserIntegrationFacadeImpl implements ConnectedUserIntegrat
             .componentName(integration.getComponentName())
             .connectionVersion(connectionDefinition.getVersion())
             .environmentId(environment.ordinal())
-            .name(connectionName)
+            .name(uniqueConnectionName)
             .parameters(mergedParameters)
             .tags(List.of())
             .build();

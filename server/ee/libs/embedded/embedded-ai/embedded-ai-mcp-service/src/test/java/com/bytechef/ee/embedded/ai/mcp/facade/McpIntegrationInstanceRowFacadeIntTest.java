@@ -172,6 +172,55 @@ public class McpIntegrationInstanceRowFacadeIntTest {
     }
 
     @Test
+    public void testConnectingForAToolSwitchesOnTheToolsOfItsServer() {
+        mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(integrationInstanceId, mcpServer.getId());
+
+        assertThat(mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(integrationInstanceId))
+            .extracting(McpIntegrationInstanceTool::getMcpToolId, McpIntegrationInstanceTool::isEnabled)
+            .containsExactlyInAnyOrder(tuple(searchEmailToolId, true), tuple(getEmailToolId, true));
+        assertThat(mcpIntegrationInstanceWorkflowService.getMcpIntegrationInstanceWorkflows(integrationInstanceId))
+            .extracting(
+                McpIntegrationInstanceWorkflow::getMcpIntegrationInstanceConfigurationWorkflowId,
+                McpIntegrationInstanceWorkflow::isEnabled)
+            .containsExactly(tuple(sendEmailLinkId, true));
+        assertThat(fixture.getInstanceWorkflowEnabled(integrationInstanceId, SEND_EMAIL_WORKFLOW_ID))
+            .containsExactly(false);
+        assertThat(mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(otherIntegrationInstanceId))
+            .isEmpty();
+    }
+
+    @Test
+    public void testConnectingForAToolLeavesTheUsersOtherInstancesAlone() {
+        long secondIntegrationInstanceId = fixture.insertIntegrationInstance(
+            integrationInstanceConfigurationId, connectedUserId, connectionId);
+
+        mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(
+            secondIntegrationInstanceId, mcpServer.getId());
+
+        assertThat(mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(secondIntegrationInstanceId))
+            .extracting(McpIntegrationInstanceTool::isEnabled)
+            .containsExactly(true, true);
+        assertThat(mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(integrationInstanceId))
+            .isEmpty();
+    }
+
+    @Test
+    public void testConnectingForAToolKeepsAServerSwitchedOffForTheUserOff() {
+        long secondIntegrationInstanceId = fixture.insertIntegrationInstance(
+            integrationInstanceConfigurationId, connectedUserId, connectionId);
+
+        mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
+            integrationInstanceId, searchEmailToolId, false);
+
+        mcpIntegrationInstanceRowFacade.addMissingRowsForIntegrationInstance(
+            secondIntegrationInstanceId, mcpServer.getId());
+
+        assertThat(mcpIntegrationInstanceToolService.getMcpIntegrationInstanceTools(secondIntegrationInstanceId))
+            .extracting(McpIntegrationInstanceTool::isEnabled)
+            .containsExactly(false, false);
+    }
+
+    @Test
     public void testAddMissingRowsKeepsSwitchedOffRow() {
         mcpIntegrationInstanceToolService.createMcpIntegrationInstanceTool(
             integrationInstanceId, searchEmailToolId, true);

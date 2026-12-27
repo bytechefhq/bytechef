@@ -11,13 +11,15 @@ declare module '@bytechef/embedded' {
 
     interface FullModePropsI {
         connectionOnly?: false;
-        onConnected?: never;
+        newConnection?: boolean;
+        onConnected?: (integrationInstanceId: number, connectionId: number | undefined) => void;
         onReauthorized?: never;
         reauthorizeConnectionId?: never;
     }
 
     interface ConnectionOnlyModePropsI {
         connectionOnly: true;
+        newConnection?: boolean;
         onConnected?: (integrationInstanceId: number, connectionId: number | undefined) => void;
         onReauthorized?: never;
         reauthorizeConnectionId?: never;
@@ -25,6 +27,7 @@ declare module '@bytechef/embedded' {
 
     interface ReauthorizeModePropsI {
         connectionOnly?: false;
+        newConnection?: never;
         onConnected?: never;
         onReauthorized?: (connectionId: number) => void;
         reauthorizeConnectionId: number;

@@ -22,6 +22,8 @@ public interface McpIntegrationInstanceRowFacade {
 
     void addMissingRowsForIntegrationInstance(long integrationInstanceId);
 
+    void addMissingRowsForIntegrationInstance(long integrationInstanceId, long mcpServerId);
+
     void addMissingRowsForIntegrationInstanceConfiguration(long integrationInstanceConfigurationId);
 
     Set<Long> getConnectedUserIds(long mcpServerId);

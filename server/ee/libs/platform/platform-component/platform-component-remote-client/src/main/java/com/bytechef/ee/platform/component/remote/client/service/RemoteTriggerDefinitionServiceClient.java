@@ -11,8 +11,19 @@ import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.exception.ProviderException;
-import com.bytechef.ee.platform.component.remote.client.AbstractWorkerClient;
-import com.bytechef.ee.remote.client.DefaultRestClient;
+import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
+import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
+import com.bytechef.ee.platform.component.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ComponentVersionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.DefinitionPropertyRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ExecuteWorkflowNodeDescriptionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.GetTriggerDefinitionRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteTriggerDefinitions;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.StringsResponse;
+import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerDefinitionRemoteServiceGrpc;
+import com.bytechef.ee.platform.component.remote.grpc.proto.TriggerDefinitionRemoteServiceGrpc.TriggerDefinitionRemoteServiceBlockingStub;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
@@ -26,7 +37,6 @@ import com.bytechef.platform.domain.OutputResponse;
 import java.util.List;
 import java.util.Map;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -36,14 +46,18 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @Component
-public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient implements TriggerDefinitionService {
+public class RemoteTriggerDefinitionServiceClient implements TriggerDefinitionService {
 
-    private static final String TRIGGER_DEFINITION_SERVICE = "/trigger-definition-service";
+    private final ComponentProtoMapper componentProtoMapper;
+    private final GrpcChannels grpcChannels;
+    private final WorkerInstances workerInstances;
 
     public RemoteTriggerDefinitionServiceClient(
-        DefaultRestClient defaultRestClient, DiscoveryClient discoveryClient, ObjectMapper objectMapper) {
+        GrpcChannels grpcChannels, DiscoveryClient discoveryClient, ObjectMapper objectMapper) {
 
-        super(defaultRestClient, discoveryClient, objectMapper);
+        this.componentProtoMapper = new ComponentProtoMapper(objectMapper);
+        this.grpcChannels = grpcChannels;
+        this.workerInstances = new WorkerInstances(discoveryClient);
     }
 
     @Override
@@ -140,75 +154,86 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
 
     @Override
     public String executeWorkflowNodeDescription(
-        String componentName, int componentVersion, String triggerName,
-        Map<String, ?> inputParameters) {
+        String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters) {
 
-        return defaultRestClient.post(
-            uriBuilder -> toUri(
-                uriBuilder, componentName, TRIGGER_DEFINITION_SERVICE + "/execute-workflow-node-description"),
-            new WorkflowNodeDescriptionRequest(
-                componentName, componentVersion, triggerName, inputParameters),
-            String.class);
+        ExecuteWorkflowNodeDescriptionRequest executeWorkflowNodeDescriptionRequest =
+            ExecuteWorkflowNodeDescriptionRequest.newBuilder()
+                .setComponentName(componentName)
+                .setComponentVersion(componentVersion)
+                .setTriggerName(triggerName)
+                .setInputParameters(componentProtoMapper.toBytes(inputParameters))
+                .build();
+
+        StringResponse stringResponse = getStub(componentName).executeWorkflowNodeDescription(
+            executeWorkflowNodeDescriptionRequest);
+
+        return stringResponse.hasValue() ? stringResponse.getValue() : null;
     }
 
     @Override
     public List<String> getPropertyLookupDependsOn(
         String componentName, int componentVersion, String triggerName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        StringsResponse stringsResponse = getStub(componentName).getPropertyLookupDependsOn(
+            getDefinitionPropertyRequest(componentName, componentVersion, triggerName, propertyName));
+
+        return stringsResponse.getValuesList();
     }
 
     @Override
-    public TriggerDefinition getTriggerDefinition(
-        String componentName, int componentVersion, String triggerName) {
-
-        return defaultRestClient.get(
-            uriBuilder -> toUri(
-                uriBuilder, componentName,
-                TRIGGER_DEFINITION_SERVICE + "/get-trigger-definition/{componentName}/{componentVersion}/{triggerName}",
-                componentName, componentVersion, triggerName),
-            TriggerDefinition.class);
+    public TriggerDefinition getTriggerDefinition(String componentName, int componentVersion, String triggerName) {
+        return componentProtoMapper.toTriggerDefinition(
+            getStub(componentName).getTriggerDefinition(
+                getTriggerDefinitionRequest(componentName, componentVersion, triggerName)));
     }
 
     @Override
     public List<TriggerDefinition> getTriggerDefinitions(String componentName, int componentVersion) {
-        return defaultRestClient.get(
-            uriBuilder -> toUri(
-                uriBuilder, componentName,
-                TRIGGER_DEFINITION_SERVICE + "/get-trigger-definitions/{componentName}/{componentVersion}",
-                componentName,
-                componentVersion),
-            new ParameterizedTypeReference<>() {});
+        ComponentVersionRequest componentVersionRequest = ComponentVersionRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .build();
+
+        RemoteTriggerDefinitions remoteTriggerDefinitions = getStub(componentName).getTriggerDefinitions(
+            componentVersionRequest);
+
+        return remoteTriggerDefinitions.getTriggerDefinitionsList()
+            .stream()
+            .map(componentProtoMapper::toTriggerDefinition)
+            .toList();
     }
 
     @Override
-    public WebhookTriggerFlags getWebhookTriggerFlags(
-        String componentName, int componentVersion, String triggerName) {
-
-        return defaultRestClient.get(
-            uriBuilder -> toUri(
-                uriBuilder, componentName,
-                TRIGGER_DEFINITION_SERVICE + "/get-webhook-trigger-flags/{componentName}/{componentVersion}" +
-                    "/{triggerName}",
-                componentName, componentVersion, triggerName),
-            WebhookTriggerFlags.class);
+    public WebhookTriggerFlags getWebhookTriggerFlags(String componentName, int componentVersion, String triggerName) {
+        return componentProtoMapper.toWebhookTriggerFlags(
+            getStub(componentName).getWebhookTriggerFlags(
+                getTriggerDefinitionRequest(componentName, componentVersion, triggerName)));
     }
 
     @Override
-    public boolean isDynamicOutputDefined(String componentName, int componentVersion, String actionName) {
-        throw new UnsupportedOperationException();
+    public boolean isDynamicOutputDefined(String componentName, int componentVersion, String triggerName) {
+        BoolResponse boolResponse = getStub(componentName).isDynamicOutputDefined(
+            getTriggerDefinitionRequest(componentName, componentVersion, triggerName));
+
+        return boolResponse.getValue();
     }
 
     @Override
     public boolean propertyHasOptionsDataSource(
         String componentName, int componentVersion, String triggerName, String propertyName) {
 
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).propertyHasOptionsDataSource(
+            getDefinitionPropertyRequest(componentName, componentVersion, triggerName, propertyName));
+
+        return boolResponse.getValue();
     }
 
     @Override
     public boolean triggerDefinesConnection(String componentName, int componentVersion, String triggerName) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub(componentName).triggerDefinesConnection(
+            getTriggerDefinitionRequest(componentName, componentVersion, triggerName));
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -228,7 +253,29 @@ public class RemoteTriggerDefinitionServiceClient extends AbstractWorkerClient i
         throw new UnsupportedOperationException();
     }
 
-    private record WorkflowNodeDescriptionRequest(
-        String componentName, int componentVersion, String triggerName, Map<String, ?> inputParameters) {
+    private static DefinitionPropertyRequest getDefinitionPropertyRequest(
+        String componentName, int componentVersion, String triggerName, String propertyName) {
+
+        return DefinitionPropertyRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setOperationName(triggerName)
+            .setPropertyName(propertyName)
+            .build();
+    }
+
+    private TriggerDefinitionRemoteServiceBlockingStub getStub(String componentName) {
+        return TriggerDefinitionRemoteServiceGrpc.newBlockingStub(
+            grpcChannels.getChannel(workerInstances.getInstance(componentName)));
+    }
+
+    private static GetTriggerDefinitionRequest getTriggerDefinitionRequest(
+        String componentName, int componentVersion, String triggerName) {
+
+        return GetTriggerDefinitionRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setTriggerName(triggerName)
+            .build();
     }
 }
