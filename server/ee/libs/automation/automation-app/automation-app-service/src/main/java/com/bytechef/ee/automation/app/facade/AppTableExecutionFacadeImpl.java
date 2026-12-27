@@ -123,6 +123,7 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
         "Rows of this table cannot be deleted here, because other data would change.";
     private static final String FILE_NAME_MISSING_MESSAGE = "The name of the file is missing or not valid";
     private static final String FILE_NOT_FOUND_MESSAGE = "The file does not exist";
+    private static final String FILE_NOT_STORED_MESSAGE = "The file could not be stored";
     private static final String LINKED_ROW_NOT_FOUND_MESSAGE = "The chosen entry no longer exists.";
     private static final int MAX_LIMIT = 200;
     private static final int MAX_OPTIONS_LIMIT = 50;
@@ -703,6 +704,15 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
                 "The data table storage limit is reached", storageLimitExceededException,
                 AppErrorType.APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED);
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
+            AppInstance appInstance = tableCall.appInstance();
+            TableReach tableReach = tableCall.tableReach();
+
+            Class<?> exceptionClass = dataIntegrityViolationException.getClass();
+
+            log.info(
+                "The database refused a value of app instance {} under '{}': {}", appInstance.getId(),
+                tableReach.key(), exceptionClass.getName());
+
             throw new ConfigurationException(
                 "The data table cannot hold a value that was sent", dataIntegrityViolationException,
                 AppErrorType.APP_DATA_TABLE_REQUEST_INVALID);
@@ -1462,6 +1472,14 @@ public class AppTableExecutionFacadeImpl implements AppTableExecutionFacade {
             }
 
             throw dataTableException;
+        } catch (DataIntegrityViolationException dataIntegrityViolationException) {
+            Class<?> exceptionClass = dataIntegrityViolationException.getClass();
+
+            log.error(
+                "The file of app instance {} under '{}' could not be stored: {}", appInstance.getId(),
+                tableReach.key(), exceptionClass.getName());
+
+            throw new ConfigurationException(FILE_NOT_STORED_MESSAGE, AppErrorType.APP_FILE_NOT_STORED);
         }
 
         return new AppFileUploadDTO(

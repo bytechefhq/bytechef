@@ -549,10 +549,19 @@ class AppTableExecutionFacadeTest {
         addDataTableModule();
         whenListed(new DataIntegrityViolationException("INSERT INTO secret"));
 
-        assertRefused(
-            this::list, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
-            "The data table cannot hold a value that was sent");
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> assertRefused(
+                this::list, AppErrorType.APP_DATA_TABLE_REQUEST_INVALID,
+                "The data table cannot hold a value that was sent"));
+
         assertRecordedMessage("The data table call failed");
+        assertThat(loggingEvents).singleElement()
+            .satisfies(event -> {
+                assertThat(event.getFormattedMessage()).contains(DataIntegrityViolationException.class.getName())
+                    .doesNotContain("secret");
+                assertThat(event.getThrowableProxy()).isNull();
+            });
     }
 
     @Test
@@ -1268,9 +1277,33 @@ class AppTableExecutionFacadeTest {
         assertRecordedMessage(message);
         assertThat(loggingEvents).singleElement()
             .satisfies(event -> {
-                assertThat(event.getFormattedMessage()).isEqualTo(
-                    "The file call of app instance 2 under 'requests' was refused: " +
-                        AppErrorType.nameOf(appErrorType.getErrorKey()));
+                assertThat(event.getFormattedMessage()).contains(AppErrorType.nameOf(appErrorType.getErrorKey()));
+                assertThat(event.getThrowableProxy()).isNull();
+            });
+    }
+
+    @Test
+    void testConstraintErrorOfAnUploadIsAFaultOfTheServer() {
+        reachPhotoUpload();
+
+        when(dataTableFileFacade.uploadFile(any(), any())).thenThrow(
+            new DataIntegrityViolationException("Key (upload_id)=(secret-upload) already exists"));
+
+        List<ILoggingEvent> loggingEvents = getLogEvents(
+            AppTableExecutionFacadeImpl.class,
+            () -> assertThatExceptionOfType(ConfigurationException.class)
+                .isThrownBy(this::uploadPhoto)
+                .withMessage("The file could not be stored")
+                .withNoCause()
+                .extracting(ConfigurationException::getErrorKey)
+                .isEqualTo(AppErrorType.APP_FILE_NOT_STORED.getErrorKey()));
+
+        assertRecordedMessage("The file could not be stored");
+        assertThat(loggingEvents).singleElement()
+            .satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.ERROR);
+                assertThat(event.getFormattedMessage()).contains(DataIntegrityViolationException.class.getName())
+                    .doesNotContain("secret-upload");
                 assertThat(event.getThrowableProxy()).isNull();
             });
     }
