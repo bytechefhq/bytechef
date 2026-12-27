@@ -730,8 +730,9 @@ description is the number of the choice that ended, so a late **Cancel** never e
 
 **Another row in the same field.** When `value` becomes another file from outside, an upload of the field ends as with
 **Cancel** (`isSameFile` in `worker/files.ts`). A value that the field gave through `onChange`, a new object for the same file
-and the stored file in place of its upload don't end it. From `null` to `null` nothing can be seen, so the guide keeps
-`key={row.id}`.
+and the stored file in place of its upload don't end it. The status of the field then says that the upload was stopped,
+until the next choice, **Remove** or the next change of `value`; it holds no save. From `null` to `null` nothing can be
+seen, so the guide keeps `key={row.id}`.
 
 **To add a file block:** write the component in `worker/`, export it from `worker/appModule.ts`, and let it send one JSON
 text in an attribute of its own. Add the element to `frame/allowlist.ts` and its description to `worker/protocol.ts` and
