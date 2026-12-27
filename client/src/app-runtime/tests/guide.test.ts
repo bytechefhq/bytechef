@@ -179,7 +179,10 @@ describe('guide', () => {
 
                 fireEvent.click(screen.getByRole('button', {name: 'Save'}));
 
+                await waitFor(() => expect(input).toBeDisabled());
                 await waitFor(() => expect(screen.getByText('Saved')).toBeInTheDocument());
+
+                expect(input).toBeEnabled();
 
                 expect(getInserts()).toEqual([
                     expect.objectContaining({key: 'requests', values: {photo: {uploadId: UPLOAD.uploadId}}}),

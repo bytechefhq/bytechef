@@ -138,28 +138,28 @@ list only once; copy it to send it twice.
 
 A File column holds one file or `null`: `photo: {id: 5, name: 'desk.jpg', size: 81234, type: 'image/jpeg', isPicture: true}`.
 
-    function NewRequest() {
+    function App() {
         const {insert} = useTable('requests');
         const [photo, setPhoto] = useState(null);
-        const [message, setMessage] = useState('');
+        const [text, setText] = useState('');
 
         const save = async () => {
+            setText('Saving');
             try {
                 await insert({photo});
                 setPhoto(null);
-                setMessage('Saved');
+                setText('Saved');
             } catch (error) {
-                setMessage(error.message);
+                setText(error.message);
             }
         };
 
-        return (
-            <Form onSubmit={save}>
-                <FileInput tableKey="requests" column="photo" label="Photo" pictures value={photo} onChange={setPhoto} />
-                <Button type="submit">Save</Button>
-                <p role="status">{message}</p>
-            </Form>
-        );
+        return <Form onSubmit={save}>
+            <FileInput tableKey="requests" column="photo" label="Photo" pictures value={photo} onChange={setPhoto}
+                disabled={text === 'Saving'} />
+            <Button type="submit">Save</Button>
+            <p role="status">{text}</p>
+        </Form>;
     }
 
 In a list:
@@ -168,13 +168,13 @@ In a list:
         <Picture tableKey="requests" column="photo" rowId={row.id} file={row.photo} alt="Photo" size="small" />}
     {row.photo && <FileButton tableKey="requests" column="photo" rowId={row.id}>Save {row.photo.name}</FileButton>}
 
-- `value` is `null`, `row.photo` or what `onChange` gave: save it unchanged. `null` clears the cell. Set it to `null` after an
-  insert. Give an edit form `key={row.id}`.
+- `value` is `null`, `row.photo` or what `onChange` gave: save it as is. `null` clears the cell. Set it to `null` after an
+  insert. Give edit forms `key={row.id}`.
 - Save rows with files from a `Form`. Write the row with the file before awaiting anything else.
 - While a file uploads, every `insert` and `update` of its table is rejected; after a failure every `insert`, and an
   `update` only if it names the column. So always send the column, even as `null`, and show the error.
-- `pictures` takes only JPEG, PNG and WebP. Photos get smaller, animated ones still: scans belong in a PDF.
-- Filter files only by `null` or `{ne: null}`. You can't sort by them; your code can't create or read files.
+- `pictures` takes JPEG, PNG and WebP. Photos shrink and lose animation: scans belong in a PDF.
+- Filter files only by `null` or `{ne: null}`, never sort by them; your code can't create or read files.
 - `Picture` and `FileButton` need a saved row. Only 500 pictures show at once.
 
 ## Components
