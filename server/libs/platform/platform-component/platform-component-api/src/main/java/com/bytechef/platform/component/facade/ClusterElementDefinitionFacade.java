@@ -71,6 +71,11 @@ public interface ClusterElementDefinitionFacade {
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId, long environmentId, PlatformType type);
 
+    Object executeTool(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment);
+
     List<McpRemoteTool> listMcpTools(
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId);

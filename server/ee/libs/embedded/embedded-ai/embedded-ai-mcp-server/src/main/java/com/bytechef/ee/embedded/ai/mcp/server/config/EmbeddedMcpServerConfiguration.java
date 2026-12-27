@@ -14,7 +14,11 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.ai.mcp.server.facade.EmbeddedMcpToolCallback;
 import com.bytechef.ee.embedded.ai.mcp.server.facade.EmbeddedMcpToolFacade;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.authentication.EmbeddedMcpServerApiKeyAuthenticationToken;
 import com.bytechef.ee.embedded.ai.mcp.server.security.web.configurer.EmbeddedMcpServerSecurityConfigurer;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.EmbeddedMcpProtectedResource;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.TrustedLoginAuthenticator;
+import com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.TrustedLoginJwtDecoder;
 import com.bytechef.ee.embedded.ai.mcp.service.McpAutomationProjectConfigurationService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpAutomationProjectConfigurationWorkflowService;
 import com.bytechef.ee.embedded.ai.mcp.service.McpConnectedUserProjectWorkflowService;
@@ -32,12 +36,15 @@ import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.security.service.JwtTokenService;
 import com.bytechef.ee.embedded.security.service.SigningKeyService;
+import com.bytechef.ee.embedded.security.service.TrustedLoginService;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.server.FilterableMcpAsyncServer;
@@ -59,11 +66,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.mcp.McpToolUtils;
 import org.springframework.ai.mcp.server.webmvc.transport.WebMvcStreamableServerTransportProvider;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.HttpSecurityBuilder;
@@ -110,7 +121,8 @@ public class EmbeddedMcpServerConfiguration {
         ClusterElementDefinitionService clusterElementDefinitionService,
         ComponentDefinitionService componentDefinitionService,
         ConnectedUserMcpAutomationResolver connectedUserMcpAutomationResolver,
-        ConnectedUserService connectedUserService, TaskFileStorage durableTaskFileStorage, Evaluator evaluator,
+        ConnectedUserService connectedUserService, ConnectionService connectionService,
+        TaskFileStorage durableTaskFileStorage, Evaluator evaluator,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceService integrationInstanceService,
@@ -128,7 +140,7 @@ public class EmbeddedMcpServerConfiguration {
 
         return new EmbeddedMcpToolFacade(
             clusterElementDefinitionFacade, clusterElementDefinitionService, componentDefinitionService,
-            connectedUserMcpAutomationResolver, connectedUserService, evaluator,
+            connectedUserMcpAutomationResolver, connectedUserService, connectionService, evaluator,
             integrationInstanceConfigurationService, integrationInstanceConfigurationWorkflowService,
             integrationInstanceService, integrationInstanceWorkflowService, integrationService, jobCompletionAwaiter,
             jwtTokenService, mcpAutomationProjectConfigurationWorkflowService, mcpComponentService,
@@ -158,12 +170,12 @@ public class EmbeddedMcpServerConfiguration {
                     .logging()
                     .build())
             .toolFilter((exchange) -> {
-                List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = new ArrayList<>();
+                List<ToolCallback> toolCallbacks = new ArrayList<>();
 
                 McpTransportContext mcpTransportContext = exchange.transportContext();
 
                 String externalUserId = (String) mcpTransportContext.get(EXTERNAL_USER_ID);
-                com.bytechef.platform.configuration.domain.Environment environment = getEnvironment(
+                Environment environment = getEnvironment(
                     (String) mcpTransportContext.get(ENVIRONMENT));
                 McpServer mcpServer = mcpServerService.getMcpServer((String) mcpTransportContext.get(SECRET_KEY));
 
@@ -181,7 +193,7 @@ public class EmbeddedMcpServerConfiguration {
                             mcpTool, externalUserId, environment, tenantId);
 
                         if (callback != null) {
-                            toolSpecifications.add(toAsyncToolSpecification(callback));
+                            toolCallbacks.add(callback);
                         }
                     });
 
@@ -191,8 +203,7 @@ public class EmbeddedMcpServerConfiguration {
                     .flatMap(mcpIntegrationInstanceConfiguration -> CollectionUtils.stream(
                         embeddedMcpToolFacade.getFunctionToolCallbacks(
                             mcpIntegrationInstanceConfiguration, externalUserId, environment, tenantId)))
-                    .map(EmbeddedMcpServerConfiguration::toAsyncToolSpecification)
-                    .forEach(toolSpecifications::add);
+                    .forEach(toolCallbacks::add);
 
                 mcpAutomationProjectConfigurationService
                     .getMcpServerMcpAutomationProjectConfigurations(mcpServer.getId())
@@ -200,19 +211,42 @@ public class EmbeddedMcpServerConfiguration {
                     .flatMap(mcpAutomationProjectConfiguration -> CollectionUtils.stream(
                         embeddedMcpToolFacade.getAutomationToolCallbacks(
                             mcpAutomationProjectConfiguration, externalUserId, environment, tenantId)))
-                    .map(EmbeddedMcpServerConfiguration::toAsyncToolSpecification)
-                    .forEach(toolSpecifications::add);
+                    .forEach(toolCallbacks::add);
 
-                return toolSpecifications;
+                return addConnectAnotherAccountTool(
+                    toolCallbacks,
+                    integrationIds -> embeddedMcpToolFacade.getConnectAnotherAccountToolCallback(
+                        mcpServer.getId(), integrationIds, externalUserId, environment, tenantId))
+                            .stream()
+                            .map(EmbeddedMcpServerConfiguration::toAsyncToolSpecification)
+                            .toList();
             })
             .build();
     }
 
     @Bean
+    EmbeddedMcpProtectedResource embeddedMcpProtectedResource(
+        ApplicationProperties applicationProperties, McpServerService mcpServerService,
+        TrustedLoginService trustedLoginService) {
+
+        return new EmbeddedMcpProtectedResource(
+            mcpServerService, applicationProperties.getPublicUrl(), trustedLoginService);
+    }
+
+    @Bean
     SecurityConfigurerContributor embeddedMcpServerSecurityConfigurerContributor(
-        ConnectedUserService connectedUserService, EnvironmentService environmentService,
-        McpServerService mcpServerService,
-        SigningKeyService signingKeyService) {
+        ApplicationProperties applicationProperties, ConnectedUserService connectedUserService,
+        EmbeddedMcpProtectedResource embeddedMcpProtectedResource, EnvironmentService environmentService,
+        McpServerService mcpServerService, SigningKeyService signingKeyService,
+        TrustedLoginService trustedLoginService) {
+
+        List<String> allowedHosts = applicationProperties.getOauth2()
+            .getDiscovery()
+            .getAllowedHosts();
+
+        TrustedLoginAuthenticator trustedLoginAuthenticator = new TrustedLoginAuthenticator(
+            mcpServerService, applicationProperties.getPublicUrl(),
+            new TrustedLoginJwtDecoder(Set.copyOf(allowedHosts)), trustedLoginService);
 
         return new SecurityConfigurerContributor() {
 
@@ -222,7 +256,8 @@ public class EmbeddedMcpServerConfiguration {
                 getSecurityConfigurerAdapter() {
 
                 return (T) new EmbeddedMcpServerSecurityConfigurer(
-                    connectedUserService, environmentService, mcpServerService, signingKeyService);
+                    connectedUserService, embeddedMcpProtectedResource, environmentService, mcpServerService,
+                    signingKeyService, trustedLoginAuthenticator);
             }
         };
     }
@@ -232,17 +267,65 @@ public class EmbeddedMcpServerConfiguration {
 
         context.put(SECRET_KEY, secretKey);
 
-        if (environment != null) {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        if (securityContext.getAuthentication() instanceof EmbeddedMcpServerApiKeyAuthenticationToken token) {
+            Environment authenticatedEnvironment = Environment.values()[(int) token.environmentId()];
+
+            context.put(ENVIRONMENT, authenticatedEnvironment.name());
+        } else if (environment != null) {
             context.put(ENVIRONMENT, environment);
         }
-
-        SecurityContext securityContext = SecurityContextHolder.getContext();
 
         if (!(securityContext.getAuthentication() instanceof McpAnonymousAuthenticationToken)) {
             context.put(EXTERNAL_USER_ID, SecurityUtils.getCurrentUserLogin());
         }
 
         return McpTransportContext.create(context);
+    }
+
+    static List<ToolCallback> addConnectAnotherAccountTool(
+        List<ToolCallback> toolCallbacks, Function<Set<Long>, @Nullable ToolCallback> toolCallbackFunction) {
+
+        Set<Long> integrationIds = toolCallbacks.stream()
+            .filter(EmbeddedMcpToolCallback.class::isInstance)
+            .map(EmbeddedMcpToolCallback.class::cast)
+            .map(EmbeddedMcpToolCallback::meta)
+            .map(meta -> meta.get(EmbeddedMcpToolCallback.INTEGRATION_ID_META_KEY))
+            .filter(Long.class::isInstance)
+            .map(Long.class::cast)
+            .collect(Collectors.toSet());
+
+        if (integrationIds.isEmpty()) {
+            return toolCallbacks;
+        }
+
+        ToolCallback connectAnotherAccountToolCallback = toolCallbackFunction.apply(integrationIds);
+
+        if (connectAnotherAccountToolCallback == null) {
+            return toolCallbacks;
+        }
+
+        String name = getName(connectAnotherAccountToolCallback);
+
+        if (toolCallbacks.stream()
+            .map(EmbeddedMcpServerConfiguration::getName)
+            .anyMatch(name::equals)) {
+
+            return toolCallbacks;
+        }
+
+        List<ToolCallback> extendedToolCallbacks = new ArrayList<>(toolCallbacks);
+
+        extendedToolCallbacks.add(connectAnotherAccountToolCallback);
+
+        return extendedToolCallbacks;
+    }
+
+    private static String getName(ToolCallback toolCallback) {
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        return toolDefinition.name();
     }
 
     static McpServerFeatures.AsyncToolSpecification toAsyncToolSpecification(ToolCallback toolCallback) {
@@ -269,15 +352,15 @@ public class EmbeddedMcpServerConfiguration {
         return new McpServerFeatures.AsyncToolSpecification(toolWithMeta, toolSpecification.callHandler());
     }
 
-    private com.bytechef.platform.configuration.domain.Environment getEnvironment(String environment) {
+    private Environment getEnvironment(String environment) {
         if (StringUtils.isNotBlank(environment)) {
             try {
-                return com.bytechef.platform.configuration.domain.Environment.valueOf(environment.toUpperCase());
+                return Environment.valueOf(environment.toUpperCase());
             } catch (IllegalArgumentException illegalArgumentException) {
-                return com.bytechef.platform.configuration.domain.Environment.PRODUCTION;
+                return Environment.PRODUCTION;
             }
         }
 
-        return com.bytechef.platform.configuration.domain.Environment.PRODUCTION;
+        return Environment.PRODUCTION;
     }
 }

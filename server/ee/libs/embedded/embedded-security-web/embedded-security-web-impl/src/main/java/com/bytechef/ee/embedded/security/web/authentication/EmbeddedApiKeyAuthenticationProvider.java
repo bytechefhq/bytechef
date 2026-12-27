@@ -74,7 +74,8 @@ public class EmbeddedApiKeyAuthenticationProvider implements AuthenticationProvi
 
         return new EmbeddedApiKeyAuthenticationToken(
             environmentId, connectedUser.getId(), user, secretKey != null, apiKeyId,
-            embeddedApiKeyAuthenticationToken.connectionDialogAllowed());
+            embeddedApiKeyAuthenticationToken.connectionDialogAllowed(),
+            embeddedApiKeyAuthenticationToken.mcpServerId());
     }
 
     private ConnectedUser createConnectedUser(String externalUserId, long environmentId) {

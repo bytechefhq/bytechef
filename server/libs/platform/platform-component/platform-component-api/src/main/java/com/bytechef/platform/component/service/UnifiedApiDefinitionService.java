@@ -16,29 +16,38 @@
 
 package com.bytechef.platform.component.service;
 
-import com.bytechef.component.definition.UnifiedApiDefinition;
-import com.bytechef.component.definition.unified.base.adapter.ProviderModelAdapter;
-import com.bytechef.component.definition.unified.base.mapper.ProviderModelMapper;
-import com.bytechef.component.definition.unified.base.model.ProviderInputModel;
-import com.bytechef.component.definition.unified.base.model.ProviderOutputModel;
+import com.bytechef.component.definition.UnifiedApiDefinition.ModelType;
+import com.bytechef.component.definition.UnifiedApiDefinition.UnifiedApiCategory;
 import com.bytechef.component.definition.unified.base.model.UnifiedInputModel;
 import com.bytechef.component.definition.unified.base.model.UnifiedOutputModel;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.domain.UnifiedApiPage;
 import java.util.List;
+import java.util.Map;
 
 /**
  * @author Ivica Cardic
  */
 public interface UnifiedApiDefinitionService {
 
-    List<ComponentDefinition> getUnifiedApiComponentDefinitions(UnifiedApiDefinition.UnifiedApiCategory category);
+    String executeCreate(
+        UnifiedApiCategory category, ModelType modelType, UnifiedInputModel unifiedInputModel,
+        ComponentConnection componentConnection);
 
-    ProviderModelAdapter<? super ProviderInputModel, ? extends ProviderOutputModel> getUnifiedApiProviderModelAdapter(
-        String componentName, UnifiedApiDefinition.UnifiedApiCategory category,
-        UnifiedApiDefinition.ModelType modelType);
+    void executeDelete(
+        UnifiedApiCategory category, ModelType modelType, String id, ComponentConnection componentConnection);
 
-    ProviderModelMapper<? super UnifiedInputModel, ? extends UnifiedOutputModel, ? extends ProviderInputModel, ? super ProviderOutputModel>
-        getUnifiedApiProviderModelMapper(
-            String componentName, UnifiedApiDefinition.UnifiedApiCategory category,
-            UnifiedApiDefinition.ModelType modelType);
+    UnifiedOutputModel executeGet(
+        UnifiedApiCategory category, ModelType modelType, String id, ComponentConnection componentConnection);
+
+    UnifiedApiPage executeGetPage(
+        UnifiedApiCategory category, ModelType modelType, Map<String, ?> cursorParameters,
+        ComponentConnection componentConnection);
+
+    void executeUpdate(
+        UnifiedApiCategory category, ModelType modelType, String id, UnifiedInputModel unifiedInputModel,
+        ComponentConnection componentConnection);
+
+    List<ComponentDefinition> getUnifiedApiComponentDefinitions(UnifiedApiCategory category);
 }

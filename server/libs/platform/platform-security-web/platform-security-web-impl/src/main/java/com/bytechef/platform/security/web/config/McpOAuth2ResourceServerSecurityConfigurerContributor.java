@@ -21,6 +21,7 @@ import com.bytechef.config.ApplicationProperties.Oauth2;
 import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer;
 import com.bytechef.config.ApplicationProperties.Oauth2.ResourceServer.Issuer;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
+import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
 import com.bytechef.platform.security.web.mcp.oauth2.IssuerLocationMcpJwtDecoderFactory;
 import com.bytechef.platform.security.web.mcp.oauth2.McpBearerTokenResolver;
 import com.bytechef.platform.security.web.mcp.oauth2.McpEndpointRequestMatcher;
@@ -71,6 +72,7 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
     public McpOAuth2ResourceServerSecurityConfigurerContributor(
         ObjectProvider<McpEndpoint> mcpEndpointProvider,
         ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
+        ObjectProvider<SelfIssuedJwtDecoder> selfIssuedJwtDecoderProvider,
         ApplicationProperties applicationProperties) {
 
         Oauth2 oauth2 = applicationProperties.getOauth2();
@@ -80,7 +82,9 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
         McpResourceServerIssuerValidator.validate(resourceServer.getIssuers());
 
         this.mcpJwtDecoderFactory = mcpJwtDecoderFactoryProvider.getIfAvailable(
-            () -> new IssuerLocationMcpJwtDecoderFactory(trustedIssuerUris(resourceServer)));
+            () -> new IssuerLocationMcpJwtDecoderFactory(
+                trustedIssuerUris(resourceServer), selfIssuerUris(resourceServer),
+                toJwtDecoder(selfIssuedJwtDecoderProvider.getIfAvailable())));
         this.mcpEndpointProvider = mcpEndpointProvider;
         this.publicUrl = applicationProperties.getPublicUrl();
         this.resourceServer = resourceServer;
@@ -161,6 +165,23 @@ public class McpOAuth2ResourceServerSecurityConfigurerContributor implements Sec
     private static List<String> trustedIssuerUris(ResourceServer resourceServer) {
         return resourceServer.getIssuers()
             .stream()
+            .map(Issuer::getUri)
+            .filter(Objects::nonNull)
+            .toList();
+    }
+
+    private static @Nullable JwtDecoder toJwtDecoder(@Nullable SelfIssuedJwtDecoder selfIssuedJwtDecoder) {
+        if (selfIssuedJwtDecoder == null) {
+            return null;
+        }
+
+        return selfIssuedJwtDecoder::decode;
+    }
+
+    private static List<String> selfIssuerUris(ResourceServer resourceServer) {
+        return resourceServer.getIssuers()
+            .stream()
+            .filter(Issuer::isSelf)
             .map(Issuer::getUri)
             .filter(Objects::nonNull)
             .toList();

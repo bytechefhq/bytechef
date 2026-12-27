@@ -7105,6 +7105,18 @@ export type TaskDispatcherDefinition = {
   version: Scalars['Int']['output'];
 };
 
+export type TaskProperty = Property & {
+  __typename?: 'TaskProperty';
+  advancedOption?: Maybe<Scalars['Boolean']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  displayCondition?: Maybe<Scalars['String']['output']>;
+  expressionEnabled?: Maybe<Scalars['Boolean']['output']>;
+  hidden?: Maybe<Scalars['Boolean']['output']>;
+  name?: Maybe<Scalars['String']['output']>;
+  required?: Maybe<Scalars['Boolean']['output']>;
+  type: PropertyType;
+};
+
 export type TimeProperty = Property & {
   __typename?: 'TimeProperty';
   advancedOption?: Maybe<Scalars['Boolean']['output']>;

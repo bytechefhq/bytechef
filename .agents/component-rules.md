@@ -288,10 +288,10 @@ too, or it does not start. server-app takes all three modules; configuration-app
 no agent tool calls; worker-app takes the enforcer and workspace modules plus `platform-component-rule-remote-client`.
 
 On a distributed EE deployment configuration-app owns the rule data (service, GraphQL and
-`platform-component-rule-remote-rest`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules
-from `/remote/component-rule-service/get-enabled-component-rules/{componentName}` on every tool call.
-`RemoteComponentRuleSettingsServiceClient` reads the settings the same way from
-`/remote/component-rule-settings-service/get-settings`, so observe mode and the approval expiry apply on worker-app
+`platform-component-rule-remote-grpc`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules
+over gRPC (`ComponentRuleRemoteService`) on every tool call.
+`RemoteComponentRuleSettingsServiceClient` reads the settings the same way
+(`ComponentRuleSettingsRemoteService`), so observe mode and the approval expiry apply on worker-app
 too; a failed read falls back to `ComponentRuleSettings.DEFAULT`. Only those two reads are remote; the authoring
 methods throw `UnsupportedOperationException` on worker-app.
 

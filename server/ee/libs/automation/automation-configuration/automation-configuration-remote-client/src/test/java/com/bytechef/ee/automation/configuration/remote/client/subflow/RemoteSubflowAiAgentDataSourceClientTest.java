@@ -8,21 +8,20 @@
 package com.bytechef.ee.automation.configuration.remote.client.subflow;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.automation.configuration.remote.grpc.SubflowAiAgentDataSourceRemoteServiceGrpcServer;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.ee.remote.grpc.InProcessGrpc;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.CallableAiAgentEntry;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource.ResolvedAiAgent;
+import java.io.IOException;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.test.json.JsonCompareMode;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
 
 /**
  * @version ee
@@ -31,56 +30,53 @@ import org.springframework.web.client.RestClient;
  */
 class RemoteSubflowAiAgentDataSourceClientTest {
 
-    private MockRestServiceServer mockRestServiceServer;
+    private final SubflowAiAgentDataSource subflowAiAgentDataSource = mock(SubflowAiAgentDataSource.class);
+
+    private InProcessGrpc inProcessGrpc;
     private RemoteSubflowAiAgentDataSourceClient remoteSubflowAiAgentDataSourceClient;
 
     @BeforeEach
-    void beforeEach() {
-        RestClient.Builder restClientBuilder = RestClient.builder()
-            .baseUrl("http://localhost");
-
-        mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
-            .build();
+    void beforeEach() throws IOException {
+        inProcessGrpc = new InProcessGrpc(
+            new SubflowAiAgentDataSourceRemoteServiceGrpcServer(subflowAiAgentDataSource), List.of(), List.of());
 
         remoteSubflowAiAgentDataSourceClient = new RemoteSubflowAiAgentDataSourceClient(
-            new LoadBalancedRestClient(restClientBuilder));
+            new FixedGrpcChannels(inProcessGrpc.channel()));
+    }
+
+    @AfterEach
+    void afterEach() {
+        inProcessGrpc.close();
     }
 
     @Test
     void testGetCallableAgents() {
-        mockRestServiceServer
-            .expect(requestTo("http://configuration-app/remote/subflow-ai-agent-data-source/get-callable-agents"))
-            .andExpect(method(HttpMethod.POST))
-            .andExpect(
-                content().json("{\"callerWorkflowId\":\"caller-id\",\"search\":\"support\"}", JsonCompareMode.LENIENT))
-            .andRespond(
-                withSuccess(
-                    "[{\"agentUuid\":\"agent-uuid\",\"title\":\"Support Bot\",\"description\":\"Helps.\"}]",
-                    MediaType.APPLICATION_JSON));
+        CallableAiAgentEntry callableAiAgentEntry = new CallableAiAgentEntry("agent-uuid", "Support Bot", "Helps.");
+
+        when(subflowAiAgentDataSource.getCallableAgents("caller-id", "support"))
+            .thenReturn(List.of(callableAiAgentEntry));
 
         assertThat(remoteSubflowAiAgentDataSourceClient.getCallableAgents("caller-id", "support"))
-            .containsExactly(new CallableAiAgentEntry("agent-uuid", "Support Bot", "Helps."));
+            .containsExactly(callableAiAgentEntry);
+    }
 
-        mockRestServiceServer.verify();
+    @Test
+    void testMissingValuesStayMissing() {
+        CallableAiAgentEntry callableAiAgentEntry = new CallableAiAgentEntry("agent-uuid", "Support Bot", null);
+
+        when(subflowAiAgentDataSource.getCallableAgents(null, null)).thenReturn(List.of(callableAiAgentEntry));
+
+        assertThat(remoteSubflowAiAgentDataSourceClient.getCallableAgents(null, null))
+            .containsExactly(callableAiAgentEntry);
     }
 
     @Test
     void testResolveAgent() {
-        mockRestServiceServer
-            .expect(requestTo("http://configuration-app/remote/subflow-ai-agent-data-source/resolve-agent"))
-            .andExpect(method(HttpMethod.POST))
-            .andExpect(
-                content().json(
-                    "{\"agentUuid\":\"agent-uuid\",\"callerWorkflowId\":\"caller-id\",\"editorEnvironment\":false}",
-                    JsonCompareMode.LENIENT))
-            .andRespond(
-                withSuccess(
-                    "{\"workflowUuid\":\"workflow-uuid\",\"name\":\"supportBot\",\"description\":\"Helps.\"}",
-                    MediaType.APPLICATION_JSON));
+        ResolvedAiAgent resolvedAiAgent = new ResolvedAiAgent("workflow-uuid", "supportBot", "Helps.");
+
+        when(subflowAiAgentDataSource.resolveAgent("agent-uuid", "caller-id", false)).thenReturn(resolvedAiAgent);
 
         assertThat(remoteSubflowAiAgentDataSourceClient.resolveAgent("agent-uuid", "caller-id", false))
-            .isEqualTo(new ResolvedAiAgent("workflow-uuid", "supportBot", "Helps."));
-
-        mockRestServiceServer.verify();
+            .isEqualTo(resolvedAiAgent);
     }
 }

@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.connected.user.security;
 
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -31,5 +32,9 @@ public interface ConnectedUserAuthentication extends NonPlatformUserAuthenticati
      */
     default boolean connectionDialogAllowed() {
         return true;
+    }
+
+    default @Nullable Long mcpServerId() {
+        return null;
     }
 }

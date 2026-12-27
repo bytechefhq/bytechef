@@ -8,19 +8,19 @@
 package com.bytechef.ee.platform.component.rule.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.platform.component.rule.remote.grpc.ComponentRuleSettingsRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.ee.remote.grpc.InProcessGrpc;
+import java.io.IOException;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
 
 /**
  * @version ee
@@ -29,53 +29,44 @@ import org.springframework.web.client.RestClient;
  */
 class RemoteComponentRuleSettingsServiceClientTest {
 
-    private static final String SETTINGS_JSON = """
-        {"observeMode": true, "approvalExpiresInHours": 24}""";
-    private static final String SETTINGS_URL =
-        "http://configuration-app/remote/component-rule-settings-service/get-settings";
+    private final ComponentRuleSettingsService componentRuleSettingsService = mock(ComponentRuleSettingsService.class);
 
-    private MockRestServiceServer mockRestServiceServer;
+    private InProcessGrpc inProcessGrpc;
     private RemoteComponentRuleSettingsServiceClient remoteComponentRuleSettingsServiceClient;
 
     @BeforeEach
-    void beforeEach() {
-        RestClient.Builder restClientBuilder = RestClient.builder()
-            .baseUrl("http://localhost");
-
-        mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
-            .build();
+    void beforeEach() throws IOException {
+        inProcessGrpc = new InProcessGrpc(
+            new ComponentRuleSettingsRemoteServiceGrpcServer(componentRuleSettingsService), List.of(), List.of());
 
         remoteComponentRuleSettingsServiceClient = new RemoteComponentRuleSettingsServiceClient(
-            new LoadBalancedRestClient(restClientBuilder));
+            new FixedGrpcChannels(inProcessGrpc.channel()));
+    }
+
+    @AfterEach
+    void afterEach() {
+        inProcessGrpc.close();
     }
 
     @Test
     void testGetSettingsOfAWorkspace() {
-        mockRestServiceServer.expect(requestTo(SETTINGS_URL + "?workspaceId=3"))
-            .andExpect(method(HttpMethod.GET))
-            .andRespond(withSuccess(SETTINGS_JSON, MediaType.APPLICATION_JSON));
+        when(componentRuleSettingsService.getSettings(3L)).thenReturn(new ComponentRuleSettings(true, 24));
 
         assertThat(remoteComponentRuleSettingsServiceClient.getSettings(3L))
             .isEqualTo(new ComponentRuleSettings(true, 24));
-
-        mockRestServiceServer.verify();
     }
 
     @Test
     void testGetSettingsWithoutAWorkspaceSendsNoWorkspaceId() {
-        mockRestServiceServer.expect(requestTo(SETTINGS_URL))
-            .andRespond(withSuccess(SETTINGS_JSON, MediaType.APPLICATION_JSON));
+        when(componentRuleSettingsService.getSettings(null)).thenReturn(new ComponentRuleSettings(true, 24));
 
         assertThat(remoteComponentRuleSettingsServiceClient.getSettings(null))
             .isEqualTo(new ComponentRuleSettings(true, 24));
-
-        mockRestServiceServer.verify();
     }
 
     @Test
     void testGetSettingsFallsBackToTheDefaultWhenTheRequestFails() {
-        mockRestServiceServer.expect(requestTo(SETTINGS_URL + "?workspaceId=3"))
-            .andRespond(withServerError());
+        when(componentRuleSettingsService.getSettings(3L)).thenThrow(new IllegalStateException("failed"));
 
         assertThat(remoteComponentRuleSettingsServiceClient.getSettings(3L)).isEqualTo(ComponentRuleSettings.DEFAULT);
     }

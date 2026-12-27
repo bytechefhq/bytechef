@@ -53,6 +53,7 @@ import com.bytechef.platform.knowledgebase.domain.KnowledgeBaseDocument;
 import com.bytechef.platform.knowledgebase.domain.KnowledgeBaseDocumentChunk;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentChunkFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoaderImpl;
 import com.bytechef.platform.knowledgebase.file.storage.KnowledgeBaseFileStorage;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentChunkService;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
@@ -102,8 +103,11 @@ class KnowledgeBaseEntryPointsTest {
 
     private final ComponentDefinition componentDefinition = new KnowledgeBaseComponentHandler(
         clusterElementDefinitionService, mock(KnowledgeBaseDocumentChunkFacade.class),
-        knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
-        mock(KnowledgeBaseDocumentTagService.class), mock(KnowledgeBaseFileStorage.class), knowledgeBaseService,
+        knowledgeBaseDocumentChunkService,
+        new KnowledgeBaseDocumentLoaderImpl(
+            knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
+            mock(KnowledgeBaseFileStorage.class), knowledgeBaseService, vectorStore),
+        knowledgeBaseDocumentService, mock(KnowledgeBaseDocumentTagService.class), knowledgeBaseService,
         knowledgeBaseWorkspaceResolver, vectorStore).getDefinition();
 
     @BeforeEach
