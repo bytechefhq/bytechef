@@ -92,8 +92,8 @@ step needs the first two rows, and the other rows add to them:
    > request. Below it, show their own requests with the status, newest first.
 
 3. The assistant may ask a few questions. Then a card shows the plan: the project, the pages, the data tables and
-   workflows, and what the app may do with them. Click **Allow** to create the app, or **Deny** and say what should be
-   different.
+   workflows, and what the app may do with them. When the app uses files, the card also says who can open them and whether
+   people can add them. Click **Allow** to create the app, or **Deny** and say what should be different.
 4. The assistant builds the workflows and the page, and opens the app in a tab beside the chat. Try it there. The preview
    works with the real data of Development.
 5. Ask for changes in the chat, as often as you like. **Undo** above the preview takes back the last change of the page.
@@ -262,7 +262,19 @@ An app that runs in ByteChef can let people add a file to a row, such as a photo
 the pictures of rows and offer their files to save. The files are in a
 [File column](/platform/automation/data/data-tables#file-columns) of a data table.
 
-**Add files to an app.** The assistant can't give an app a File column, so you do this part yourself:
+**Add files to an app.** Ask the assistant in the chat, for example *Let people add a photo to a request, and show it in
+the list*. If the data table already exists and has no File column, the assistant adds one to it first. That changes the
+table at once, without a card. Then a card shows the plan, and the app can use the column only after you click **Allow**.
+The card marks each File column, such as `photo (File)`, and says what it means:
+
+- *Everyone who can see a row can also open its file.* If the table has an owner column, it says instead: *Through this use
+  of the table, only the person whose row it is can open the file.*
+- *People can add a file to 'photo'. Files are not checked for viruses.* This appears when people can add files in the app.
+
+When you change an app, the card also lists what is new, for example *the app can now also open the files in 'photo'* or
+*people can now also add files to 'photo'*. In Development you don't need to accept the needs again after **Allow**.
+
+You can also change the app's needs yourself:
 
 1. Add a File column to the data table.
 2. Open the app's page and its **Needs** tab. If the app already uses the data table, click **Add** and the name of the
@@ -271,11 +283,10 @@ the pictures of rows and offer their files to save. The files are in a
 3. Tick **Read** if the app should show files. If people should add files, tick **Create** or **Update**, and tick the
    column under **Columns the app can write**.
 4. Read what ByteChef says about the files, and click **Save and accept needs**.
-5. Ask the assistant in the chat to use the column, for example *Let people add a photo to a request, and show it in the
-   list*.
+5. Ask the assistant in the chat to use the column on the app's page.
 
-If the app is already deployed, publish the project and move the deployment to the new version. In each environment, the
-data table needs the column too, and a person
+If the app is already deployed, publish the project and move the deployment to the new version, whichever way you chose.
+In each environment, the data table needs the column too, and a person
 [confirms the needs](#confirm-the-needs-and-switch-the-app-on) there.
 
 <Callout title="Files are as open as their rows" type="warn">
@@ -333,8 +344,9 @@ Open the app from its project. The page has the **Draft**, **Needs**, **Preview*
 ### New App and Edit
 
 The **New App** dialog sets the app's name, description, category, [where it runs](#where-an-app-runs) and **Show in App
-Portal**. To change an app, open the **⋮** menu on its page and click **Edit**. An app appears in the App Portal only when
-it is active and has an instance the member can open.
+Portal**. To change an app, open the **⋮** menu on its page and click **Edit**. There you can also give the app an
+[icon](#the-icon-of-an-app). An app appears in the App Portal only when it is active and has an instance the member can
+open.
 
 - **Administrator:** creates, edits and deletes apps, and switches them active.
 - **Agent:** `bytechef automation app create --project <id or name> --name <name> --env-file .env.local` creates the
@@ -344,6 +356,26 @@ it is active and has an instance the member can open.
   `app create` printed, so the workflows and the app ship together. For code workflows,
   `bytechef automation project deploy` comes first, then `app create --project <id>`. The agent cannot suspend or delete
   an app.
+
+#### The icon of an app
+
+The App Portal shows the icon beside the app's name. To set it, open the **⋮** menu on the app's page, click **Edit** and
+then **Upload icon**. Choose a PNG, JPEG or WebP picture and click **Save**. **Replace icon** and **Remove icon** change it
+later. This needs `APP_MANAGE` in Development. The assistant can't choose or draw an icon.
+
+- You can choose a picture of up to 50 MB and 64 million pixels. ByteChef makes a large one smaller before it uploads it,
+  and never keeps the original. If the icon is still too large after that, choose a simpler picture.
+- A photo loses the place where it was taken. An icon that was uploaded with an older version of ByteChef stays as it was.
+  Upload it again to remove the place.
+- An animated WebP becomes a still picture.
+
+**Show the icon in the app.** An app that runs in ByteChef can show its icon as a logo in the title of its page. Ask the
+assistant in the chat, for example *Show the app's logo in the title*. If the app has no icon, the title stands alone. When
+you upload one later, it appears without another change of the page.
+
+**A new icon doesn't wait for publishing.** It belongs to the app and not to a version, so it changes in every environment
+as soon as you save it. People see it in the app when they open the app again. In the App Portal, a browser can show the old
+icon for up to five minutes.
 
 ### Draft
 
