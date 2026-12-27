@@ -193,7 +193,7 @@ close the bar. The buttons do not work in the first half second, and a click tha
 new file replaces the one in the bar.
 
 - A file is a table (`.csv`), a text (`.txt`) or data (`.json`).
-- A table has at most 5,000 rows and 50 columns. Every file has at most 5 MB.
+- A table has at most 5,000 rows and 50 columns. Every file that the app prepares has at most 5 MB.
 - An app can prepare at most five files in ten seconds.
 - *There are more rows than this file holds.* means that the app put only some of the rows into the file, for example the
   ones it had loaded. You can still save it. If you want all of them, ask the assistant to put all rows into the file.
@@ -256,6 +256,61 @@ One chart shows at most 500 groups and 2,000 values. A chart over time that has 
 Other charts show a sentence instead. An app shows at most 50 charts at the same time, with 10,000 values in total. For
 a chart above that, a sentence appears in its place, and the rest of the app goes on.
 
+### Files in an app that ByteChef runs
+
+An app that runs in ByteChef can let people add a file to a row, such as a photo or a signed contract. It can also show
+the pictures of rows and offer their files to save. The files are in a
+[File column](/platform/automation/data/data-tables#file-columns) of a data table.
+
+**Add files to an app.** The assistant can't give an app a File column, so you do this part yourself:
+
+1. Add a File column to the data table.
+2. Open the app's page and its **Needs** tab, and choose the data table. If it is already chosen, choose it again: this
+   adds the new column.
+3. Tick **Read** if the app should show files. If people should add files, tick **Create** or **Update**, and tick the
+   column under **Columns the app can write**.
+4. Read what ByteChef says about the files, and click **Save and accept needs**.
+5. Ask the assistant in the chat to use the column, for example *Let people add a photo to a request, and show it in the
+   list*.
+
+<Callout title="Files are as open as their rows" type="warn">
+    Everyone who can see a row can also open its file. ByteChef does not check files for viruses. Use an owner column when
+    each person may open only their own files.
+</Callout>
+
+**Add a file.** Click the field and choose a file. The upload starts at once, and the field shows how far it is. Until it
+is finished, the app can't save rows of that table. **Cancel** ends the upload. The file is stored with the row when you
+save.
+
+- Each file can have up to 10 MB, unless the person who runs your ByteChef sets another limit, and must arrive within 2
+  minutes.
+- A file that you upload but don't save in a row is kept for a day. The next daily cleanup then removes it. Up to 10 such
+  files per person can wait in an app; the next one removes the oldest.
+- Some fields take only JPEG, PNG and WebP pictures.
+- A cell holds one file. You can't drag a file into the app or paste it.
+
+**Photos and other pictures.** ByteChef changes a JPEG, PNG or WebP picture before it uploads it, and doesn't keep the
+original:
+
+- It becomes smaller, at most 2,048 pixels on the longer side. The limit of 10 MB counts after that.
+- It loses the place where it was taken, which phones often store in a photo.
+- An animated WebP becomes a still picture.
+- GIF, TIFF, HEIC and AVIF pictures are refused in every field. When an iPhone photo is refused as HEIC, choose it from
+  the photo library instead of from Files.
+
+Put scans and drawings into a PDF, so that small text stays readable. All other files are stored as they are, with
+everything they contain. This includes the place in JPEG XL pictures and in some raw files of cameras.
+
+**Save a file.** Click its button in the app. When the file is ready, a bar above the app shows its name. Click **Save**
+to save it, or **Dismiss** to close the bar. ByteChef never opens the file itself.
+
+Good to know:
+
+- The preview has no sample files. A file that you add there is a real file in the data table of Development.
+- **Activity** and **External Invocations** list a file that was fetched for saving as `READ_FILE`, also when the person
+  then clicked **Dismiss**. A picture that the app only showed is not listed, unless there was an error.
+- When very many large pictures are in view, some show only their description. They appear when you scroll.
+
 ## The app page
 
 Open the app from its project. The page has the **Draft**, **Needs**, **Preview** and **Activity** tabs, and
@@ -301,8 +356,9 @@ The needs of the app's draft, one per key:
 - A **data table** need names the columns and the operations. The app reads, filters and sorts only by the named columns
   and the row's `id`. For a column that links to another table, the need also names the columns of that table the app
   may show, and the one it shows as the name. With an owner column, each person sees and changes only their own rows.
-  An app on its own host can also use [File columns](/platform/automation/data/data-tables#file-columns), see
-  [Files in an app on its own host](#files-in-an-app-on-its-own-host). Apps that ByteChef runs can't show files yet.
+  An app can also use [File columns](/platform/automation/data/data-tables#file-columns), see
+  [Files in an app that ByteChef runs](#files-in-an-app-that-bytechef-runs) and
+  [Files in an app on its own host](#files-in-an-app-on-its-own-host).
 - A **workflow** need names the Call-workflow workflow the app starts.
 
 **Save and accept needs** saves the needs and accepts them in one step.

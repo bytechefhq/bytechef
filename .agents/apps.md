@@ -635,10 +635,93 @@ of errors are those of `/calls` (`AbstractByteChefAppApiController`), but neithe
   and nothing is stored. Tomcat answers this one itself: 408 with its own body, without an `errorCode`.
 - A reader that stops loses its connection after the same time, and its place is free again.
 
-**For the viewer (`FileInput`, not built yet):** check the size before sending, because a refusal in the middle of an upload
-is the case that can look like a broken connection. The server must tell the viewer the limit
-(`bytechef.data-table.file.max-size-bytes`); no answer holds it today. Treat a 408 and a broken connection like
-`APP_FILE_NOT_RECEIVED`.
+**The way of the bytes.** The app only describes a field, a picture or a button. No byte ever reaches the worker. All paths
+below are in `client/src/app-runtime`.
+
+| Part | Work |
+|---|---|
+| `worker/FileInput.tsx`, `Picture.tsx`, `FileButton.tsx` | The three blocks. Each sends one JSON description |
+| `worker/files.ts`, `writeRow` in `worker/hooks.ts` | Knows every `FileInput` on the page and holds the save |
+| `frame/files/readDescription.ts` | Checks the descriptions, at most 5,000 characters each |
+| `frame/files/createFileField.ts` | The real `input type=file`, its text and its validity |
+| `frame/files/createPicture.ts`, `pictureDecoder.ts`, `pictureMemory.ts` | Asks for the pictures near the view, decodes and draws them, bounds the memory |
+| `frame/files/createSavedFiles.ts`, `fileRequests.ts` | The click on a `FileButton`; the number of each request |
+| `frame/files/createPlaces.ts`, `frame/budgets.ts` | 50 file fields and 500 pictures at once |
+| `viewer/fileTransfers.ts` | Takes the requests of the frame and gives each one answer |
+| `viewer/pictureHeader.ts`, `preparePicture.ts` | Reads the format, refuses or redraws a picture |
+| `viewer/uploadSender.ts`, `fileReader.ts`, `fileErrors.ts` | `/uploads` and `/files`, with the session of the person |
+| `viewer/SaveBar.tsx`, `downloadFile.ts` | The bar for a stored file, its name and its bytes |
+
+- **Choosing.** Only a `change` that the browser marks as trusted counts. The frame takes the `File`, empties the field at
+  once and passes the `File` to the viewer. For 500 ms after the app moved the focus to the field, a click or key opens
+  nothing. The frame cancels every drag, drop and paste of files (`frame/events.ts`). An app still can't make an
+  `input type=file` itself.
+- **Redrawing** is what removes the place, so the original of a JPEG, PNG or WebP is never sent. That holds for every
+  field, not only with `pictures`. GIF, TIFF, HEIC, AVIF and CR3 are refused in every field, and so is a JPEG, PNG or WebP
+  whose header can't be read, because its place would be sent. A field with `pictures` takes nothing but the three. All
+  other files are sent as they are.
+- **The rules of `pictureHeader.ts` are those of `PictureHeaders`** (`platform-data-table-service`), which sets `isPicture`.
+  Change both together.
+- **The size is checked before sending,** after the redrawing, because a refusal in the middle of an upload can look like a
+  broken connection. The limit is `maxFileSizeBytes` (**Links and downloads**).
+- **`uploadSender.ts` sends `new Blob([file])`:** Chrome refuses the `File` of the frame itself with `ERR_ACCESS_DENIED`. The
+  headless shell of Chromium hides this, so test uploads with `channel: 'chromium'`.
+- **A stored file is offered, never opened.** The blob is always `application/octet-stream`, `toStoredFileName` cleans the
+  name, and only a click in the bar saves it.
+
+**Messages** (`frame/frameProtocol.ts`). Each has a `requestId`, from one counter that only rises. A request gets one final
+answer, and none after `cancelFile`.
+
+| To the viewer | Final answer | Before it |
+|---|---|---|
+| `chooseFile {tableKey, column, file, pictures}` | `fileUploaded {upload}` or `fileFailed` | `fileProgress {percent, state}` |
+| `loadPicture {tableKey, column, rowId}` | `pictureLoaded {bytes, type, width, height}` or `fileFailed` | |
+| `saveFile {tableKey, column, rowId}` | `fileReady` or `fileFailed` | |
+| `cancelFile` | | |
+
+- `fileFailed {message, canRetry}` holds the text for the person. `fileReady` only frees the button: it also comes when the
+  person cancels, or when another file takes the bar.
+- The viewer writes `purpose` itself, `SHOW` for a picture and `SAVE` for a file. The frame can't choose it.
+- The worker gets none of these. The frame tells it the state in an event `file` (`FileEventDetailType`), without bytes.
+
+**Queues**
+
+| | At once | Waiting | Ends after |
+|---|---|---|---|
+| Uploads, with the preparation | 1 | 10; one more fails and can be tried again | 60 seconds of preparation, then 130 seconds of sending |
+| Pictures | 3, at most 8 starts a second | 500 with the running ones | 2 minutes |
+| Files to save | 1; a new one cancels the one before | 10 | 150 seconds |
+
+- An upload that gets 429 is sent again at most 3 times (`repeatWhileBusy` in `callSender.ts`). After a failure that can be
+  repeated the person has **Try again**, at most 5 times for one file. A 408 and a broken connection count as
+  `APP_FILE_NOT_RECEIVED`.
+- After 429, 408 or no answer all pictures pause, for 2 seconds and then twice as long up to 60. After a 5xx only that
+  picture does. Any other 4xx is final. When the browser is online again, all go on at once.
+- In the frame, a picture that failed and can be repeated is asked for again while it is near the view, one a minute.
+- Drawings share 64 MB. Those out of view go first. Without enough room a picture is drawn at half or a quarter of its size,
+  and after that it waits with its `alt`.
+
+**The held save.** Many apps save from a plain button, which no form checks. So `insert` and `update` of `useTable` reject
+before a call is made (`checkFileFields`):
+
+- While a file of the table is on its way: every `insert` and `update` of that table.
+- After a failed upload: every `insert`, and an `update` that names the column.
+- Never `remove`, another table or a workflow. A disabled or hidden field counts too. Success, **Cancel**, **Remove** or
+  taking the field off the page ends it.
+
+A form is refused in the frame as well, and the field is focused and scrolled into view (`frame/events.ts`). Both use the
+texts of `shared/fileMessages.ts`.
+
+**To add a file block:** write the component in `worker/`, export it from `worker/appModule.ts`, and let it send one JSON
+text in an attribute of its own. Add the element to `frame/allowlist.ts` and its description to `worker/protocol.ts` and
+`readDescription.ts`. Make the element in `frame/renderer.ts` from a new file in `frame/files`, and give it places in
+`budgets.ts` if there can be many. A new message goes into `frameProtocol.ts` and `fileTransfers.ts`, with a limit for its
+queue and one final answer. Never send bytes or the `File` to the worker. The script of the frame must stay ASCII. Then
+describe the block in `GUIDE.md`; `tests/guide.test.ts` limits the length of that part.
+
+jsdom can't choose a file, decode or draw. `byteChefAppFiles.spec.ts` checks the window, a real upload, turned photos, the
+memory and the saved bytes in three browsers. Files in it must be paths on disk: a file given as a buffer makes a `change`
+that isn't trusted.
 
 ### Summaries
 
@@ -814,7 +897,7 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
 | A standalone app | Upload, save in a row, read and clear files, over the API with its key | Use the SDK for it |
-| An app run by ByteChef | The same over `/uploads` and `/files`, when its need lists the column | Show or upload a file: the viewer and the frame have nothing for it. A plan can't add a `FILE` column, but keeps one that its table already lists |
+| An app run by ByteChef | Upload, save in a row, show, offer and clear files with `FileInput`, `Picture` and `FileButton`, when its need lists the column (**Files of apps run by ByteChef**) | Get the column from a plan: a plan can't add a `FILE` column or make one writable, but keeps what its table already lists. A person does both in the needs |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
 - **Clearing is `null` in the API, GraphQL and the tools,** in an update and in an upsert, also in a batch. In
@@ -825,8 +908,9 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
   type. Data table code uses `ColumnType.values()`.
 - **What a need can't do with a `FILE` column:** use it as the owner column, set it on the server, or list it for a linked
   table (`AppDataTableBindingRules`, in the client `appNeeds.ts`).
-- **The needs editor offers `FILE` columns to a standalone app only.** For an app run by ByteChef it names those it leaves
-  out, and keeps one that the need already has from the API (`chooseDataTable` in `appLinkNeeds.ts`).
+- **The needs editor offers `FILE` columns to both kinds of apps.** Choosing a table takes them all to read, and a person
+  ticks those the app may write (`chooseDataTable` in `appLinkNeeds.ts`). A column that the table got later comes in only
+  when the person chooses the table again.
 - **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
   (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), and in the text of a promotion (`AppTableVisitors`). The plan
   card doesn't say it yet. The note about files that only the person of a row can open speaks for one need: another key on
@@ -1268,6 +1352,9 @@ Where each check lives:
 - **`publicUrl`** comes with the source of the app (`ByteChefAppSourceDTO`, from `bytechef.public-url`), because the page
   can be open at another address than the public one. The viewer refuses the host names of both, whatever the port:
   cookies belong to a host name, not to a port.
+- **`maxFileSizeBytes`** comes the same way (`ByteChefAppSources`, from `bytechef.data-table.file.max-size-bytes` through
+  `DataTableFileFacade.getMaxFileSizeBytes()`). It is 0 when that bean is missing, and `loadApp.ts` reads anything but a
+  positive whole number as 0. With 0 every upload fails with "Files cannot be uploaded on this server".
 - **A file needs no click in the app to be offered,** because the content is often ready long after the click, and a
   click can't be proved across the worker. Offering only shows the bar, which names the app as the source. **Saving needs
   a click in the bar,** which belongs to the viewer, so the app can't make it. The bar stays above the reports, so that an
@@ -2999,6 +3086,20 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - A sender that falls silent gets the 408 of Tomcat after 60 seconds, without an `errorCode`, on the upload route of a
   standalone app too (**Files of apps run by ByteChef**). One that sends a byte every few seconds is stopped after about
   2 minutes with 400 `APP_FILE_NOT_RECEIVED`.
+- In apps run by ByteChef, Cancel ends only the sending. The server isn't told, so an upload that had already arrived waits
+  until the daily job.
+- The eleventh waiting upload of a person removes the oldest, which can belong to another field of the same form. The save
+  then fails, and the person has to choose that file again.
+- An upload has 2 minutes. On a slow connection a file below the limit can be impossible to send.
+- An `insert` refuses the whole value of a file from another row, so an app can't copy a file to a new row.
+- The original of a photo is never stored, only the smaller one. A turned PNG can come out smaller than 2,048 px, and an
+  animated WebP becomes a still picture.
+- JPEG XL and some raws of cameras aren't recognized as pictures. They are uploaded as they are, with their place.
+- `Picture` always loads the whole stored file, also for `size="small"`. There are no thumbnails.
+- With more than about 30 large pictures in view, some show only their `alt`.
+- The frame decodes one picture at a time. Behind one that never finishes, the others wait up to 60 seconds. The same holds
+  for uploads behind a file that can't be read.
+- Nobody has tried files in Safari or on a real phone yet. WebKit was tested only in Playwright.
 
 ### Linked data tables
 
