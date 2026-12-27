@@ -231,6 +231,30 @@ describe('the renderer with the runtime of the worker', () => {
         vi.unstubAllGlobals();
     });
 
+    it('names each open dialog after its title, plain or mixed', async () => {
+        const {getErrors, refusals, root, screen} = await startFrameRuntime(
+            `
+            import {AppIcon, Dialog} from '@bytechef/app';
+
+            export default function App() {
+                return (
+                    <main>
+                        <Dialog open title="New request">First</Dialog>
+                        <Dialog open title={<><AppIcon /> Change <em>chair</em> {3}</>}>Second</Dialog>
+                    </main>
+                );
+            }
+            `,
+            undefined,
+            true
+        );
+
+        expect(screen.getByRole('dialog', {name: /^New request$/})).toHaveTextContent('First');
+        expect(screen.getByRole('dialog', {name: /^Change chair 3$/})).toHaveTextContent('Second');
+        expect(new Set([...root.querySelectorAll('h2')].map(({id}) => id)).size).toBe(2);
+        expect([...getErrors(), ...refusals]).toEqual([]);
+    });
+
     it('draws every component and refuses nothing', async () => {
         vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
 

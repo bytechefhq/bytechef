@@ -146,8 +146,10 @@ export const Dialog = ({
     children?: ReactNode;
     onClose?: () => void;
     open: boolean;
-    title: string;
+    title: ReactNode;
 }) => {
+    const titleId = useId();
+
     if (!open) {
         return null;
     }
@@ -155,14 +157,14 @@ export const Dialog = ({
     return (
         <div className="app-backdrop" onClick={() => onClose?.()}>
             <div
-                aria-label={title}
+                aria-labelledby={titleId}
                 aria-modal="true"
                 className="app-dialog"
                 onClick={(event) => event.stopPropagation()}
                 role="dialog"
             >
                 <header>
-                    <h2>{title}</h2>
+                    <h2 id={titleId}>{title}</h2>
 
                     <button
                         aria-label="Close"
