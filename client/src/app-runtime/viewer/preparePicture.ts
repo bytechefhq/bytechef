@@ -6,6 +6,7 @@ interface SizeI {
 }
 
 export const MAXIMUM_PICTURE_BYTES = 50 * 1024 * 1024;
+export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
 const MAXIMUM_PICTURE_PIXELS = 64_000_000;
 const PREPARATION_TIME = 60_000;
@@ -19,7 +20,8 @@ const SMALLER_STEPS = [
 
 const PATTERN_COLORS = ['#e02020', '#20a040', '#2040c0', '#f0c010'];
 const PATTERN_SIDE = 8;
-const PATTERN_TOLERANCE = 16;
+
+const READ_TOLERANCE = 16;
 
 const PICTURE_EXTENSION = /\.(jpe?g|png|webp)$/i;
 
@@ -27,7 +29,6 @@ const PRIVACY_MESSAGE =
     "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be " +
     'uploaded here. Allow this site to read canvas data, or use another browser.';
 const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
-const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
 let isCanvasReadable = false;
 
@@ -40,7 +41,14 @@ export class PictureError extends Error {
     }
 }
 
-export async function preparePicture(file: File, header: PictureHeaderI, maxFileSizeBytes: number): Promise<File> {
+export async function preparePicture(
+    file: File,
+    header: PictureHeaderI,
+    maxFileSizeBytes: number,
+    signal?: AbortSignal
+): Promise<File> {
+    signal?.throwIfAborted();
+
     if (file.size > MAXIMUM_PICTURE_BYTES || header.width * header.height > MAXIMUM_PICTURE_PIXELS) {
         throw new PictureError(TOO_LARGE_MESSAGE);
     }
@@ -53,22 +61,30 @@ export async function preparePicture(file: File, header: PictureHeaderI, maxFile
 
     const abortController = new AbortController();
 
+    const stop = () => abortController.abort();
+
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const timeout = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(() => {
-            abortController.abort();
+            stop();
 
             reject(new PictureError(UNOPENED_MESSAGE, true));
         }, PREPARATION_TIME);
     });
 
+    signal?.addEventListener('abort', stop);
+
     try {
         return await Promise.race([redrawPicture(file, header, maxFileSizeBytes, abortController.signal), timeout]);
     } catch (error) {
+        signal?.throwIfAborted();
+
         throw error instanceof PictureError ? error : new PictureError(UNOPENED_MESSAGE);
     } finally {
         clearTimeout(timeoutId);
+
+        signal?.removeEventListener('abort', stop);
     }
 }
 
@@ -97,7 +113,7 @@ function hasTransparency(canvas: HTMLCanvasElement) {
     const {data} = getContext(canvas).getImageData(0, 0, canvas.width, canvas.height);
 
     for (let index = 3; index < data.length; index += 4) {
-        if (data[index] < 255) {
+        if (data[index] < 255 - READ_TOLERANCE) {
             return true;
         }
     }
@@ -133,7 +149,7 @@ function readTestPattern() {
 
             const expectedValue = channel === 3 ? 255 : parseInt(color.slice(1 + channel * 2, 3 + channel * 2), 16);
 
-            return Math.abs(value - expectedValue) <= PATTERN_TOLERANCE;
+            return Math.abs(value - expectedValue) <= READ_TOLERANCE;
         });
     } catch {
         return false;
@@ -145,6 +161,15 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
 
     const canvas = document.createElement('canvas');
     const longerSide = Math.max(header.height, header.width);
+
+    const release = () => {
+        bitmap.close();
+
+        canvas.height = 0;
+        canvas.width = 0;
+    };
+
+    signal.addEventListener('abort', release);
 
     try {
         signal.throwIfAborted();
@@ -171,17 +196,20 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
 
         return toFile(blob, file.name, header);
     } finally {
-        bitmap.close();
-
-        canvas.height = 0;
-        canvas.width = 0;
+        release();
     }
 }
 
 function toBitmapOptions(header: PictureHeaderI): ImageBitmapOptions {
+    if (Math.max(header.height, header.width) <= MAXIMUM_SIDE) {
+        return {};
+    }
+
     const {width} = toTargetSize(header, MAXIMUM_SIDE);
 
-    return {resizeQuality: 'high', resizeWidth: width};
+    const maximumTurnedWidth = Math.floor(Math.sqrt((MAXIMUM_PICTURE_PIXELS * header.height) / header.width));
+
+    return {resizeQuality: 'high', resizeWidth: Math.max(1, Math.min(width, maximumTurnedWidth))};
 }
 
 function toFile(blob: Blob, name: string, header: PictureHeaderI) {

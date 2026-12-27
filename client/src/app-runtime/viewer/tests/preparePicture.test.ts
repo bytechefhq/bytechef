@@ -1,7 +1,7 @@
 import {type Mock, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {type PictureHeaderI, readPictureHeader} from '../pictureHeader';
-import {toBytes} from './pictureTestFiles';
+import {createWebpExtended, toBytes} from './pictureTestFiles';
 
 const MAXIMUM_FILE_BYTES = 10 * 1024 * 1024;
 const MEGABYTE = 1024 * 1024;
@@ -114,6 +114,8 @@ describe('preparePicture', () => {
         return {height, orientation, type, width};
     };
 
+    const getWrittenCanvas = () => vi.mocked(HTMLCanvasElement.prototype.toBlob).mock.contexts[0];
+
     const createOutput = (size: number, type: string) => {
         const blob = new Blob(['x'], {type});
 
@@ -125,7 +127,9 @@ describe('preparePicture', () => {
     beforeEach(async () => {
         bitmaps = [];
         createBitmap = vi.fn(async (_file, {resizeWidth}) =>
-            createBitmapOf(resizeWidth!, Math.round((pictureSize.height * resizeWidth!) / pictureSize.width))
+            resizeWidth
+                ? createBitmapOf(resizeWidth, Math.round((pictureSize.height * resizeWidth) / pictureSize.width))
+                : createBitmapOf(pictureSize.width, pictureSize.height)
         );
         drawings = [];
         getOutput = ({type}) => createOutput(100, type);
@@ -170,6 +174,7 @@ describe('preparePicture', () => {
         ['exactly at the limit', createHeader(2048, 10), 2048, 10],
         ['small', createHeader(300, 200), 300, 200],
         ['very narrow', createHeader(1, 60_000), 1, 2048],
+        ['wide', createHeader(15_000, 1000), 2048, 137],
     ])('decodes and draws a picture that is %s with the upright target width', async (_, header, width, height) => {
         const file = createFile();
 
@@ -177,7 +182,10 @@ describe('preparePicture', () => {
 
         await preparePicture(file, header, MAXIMUM_FILE_BYTES);
 
-        expect(createBitmap).toHaveBeenCalledExactlyOnceWith(file, {resizeQuality: 'high', resizeWidth: width});
+        expect(createBitmap).toHaveBeenCalledExactlyOnceWith(
+            file,
+            width < header.width || height < header.height ? {resizeQuality: 'high', resizeWidth: width} : {}
+        );
         expect(drawings).toEqual([{bitmap: bitmaps[0], height, width}]);
         expect(outputs).toEqual([{height, quality: 0.9, type: 'image/jpeg', width}]);
     });
@@ -196,6 +204,23 @@ describe('preparePicture', () => {
             expect(outputs).toEqual([{height, quality: undefined, type: 'image/png', width}]);
         }
     );
+
+    it.each([
+        [64_000, 1000],
+        [32_000, 2000],
+        [8_000_000, 8],
+        [64_000_000, 1],
+    ])('opens at most 64 million pixels when only the browser turns a PNG of %i x %i', async (width, height) => {
+        const header = createHeader(width, height, 'image/png');
+
+        pictureSize = {height: width, width: height};
+
+        await preparePicture(createFile('scan.png'), header, MAXIMUM_FILE_BYTES);
+
+        expect(bitmaps[0].width).toBeGreaterThanOrEqual(1);
+        expect(bitmaps[0].width * bitmaps[0].height).toBeLessThanOrEqual(64_000_000);
+        expect(Math.max(outputs[0].height, outputs[0].width)).toBeLessThanOrEqual(2048);
+    });
 
     it('draws the picture down when the browser ignores the options', async () => {
         createBitmap.mockImplementation(async () => createBitmapOf(4032, 3024));
@@ -222,7 +247,7 @@ describe('preparePicture', () => {
     });
 
     it('gives a WebP with transparency back as PNG', async () => {
-        pictureAlpha = 254;
+        pictureAlpha = 200;
 
         const file = await preparePicture(
             createFile('logo.webp'),
@@ -232,6 +257,36 @@ describe('preparePicture', () => {
 
         expect(file.name).toBe('logo.png');
         expect(file.type).toBe('image/png');
+    });
+
+    it('takes a WebP as opaque when the browser adds noise to what it reads', async () => {
+        pictureAlpha = 240;
+
+        const file = await preparePicture(
+            createFile('photo.webp'),
+            createHeader(30, 20, 'image/webp'),
+            MAXIMUM_FILE_BYTES
+        );
+
+        expect(file.name).toBe('photo.jpg');
+        expect(file.type).toBe('image/jpeg');
+    });
+
+    it('makes a still picture of an animated WebP', async () => {
+        const animatedWebp = createWebpExtended(30, 20);
+
+        animatedWebp[20] = 0x02;
+
+        const header = readPictureHeader(animatedWebp) as PictureHeaderI;
+
+        pictureSize = {height: 20, width: 30};
+
+        const file = await preparePicture(new File([animatedWebp], 'party.webp'), header, MAXIMUM_FILE_BYTES);
+
+        expect(drawings).toEqual([{bitmap: bitmaps[0], height: 20, width: 30}]);
+        expect(outputs).toHaveLength(1);
+        expect(file.name).toBe('party.jpg');
+        expect(file.type).toBe('image/jpeg');
     });
 
     it.each([
@@ -362,13 +417,13 @@ describe('preparePicture', () => {
         });
 
         expect(bitmaps).toHaveLength(1);
-        expect(bitmaps[0].close).toHaveBeenCalledOnce();
+        expect(bitmaps[0].close).toHaveBeenCalled();
     });
 
     it('closes the bitmap of a prepared picture', async () => {
         await preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES);
 
-        expect(bitmaps[0].close).toHaveBeenCalledOnce();
+        expect(bitmaps[0].close).toHaveBeenCalled();
     });
 
     it('fails after 60 seconds without an answer and closes a bitmap that comes later', async () => {
@@ -396,7 +451,7 @@ describe('preparePicture', () => {
 
         await vi.advanceTimersByTimeAsync(0);
 
-        expect(bitmaps[0].close).toHaveBeenCalledOnce();
+        expect(bitmaps[0].close).toHaveBeenCalled();
         expect(drawings).toEqual([]);
     });
 
@@ -416,20 +471,150 @@ describe('preparePicture', () => {
         await vi.advanceTimersByTimeAsync(60_000);
 
         expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({canRetry: true}));
+        expect(bitmaps[0].close).toHaveBeenCalled();
+        expect(getWrittenCanvas()).toMatchObject({height: 0, width: 0});
 
         finishWriting(createOutput(3 * MEGABYTE, 'image/jpeg'));
 
         await vi.advanceTimersByTimeAsync(0);
 
         expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledOnce();
-        expect(bitmaps[0].close).toHaveBeenCalledOnce();
     });
 
-    it('leaves no timer behind', async () => {
+    it('leaves no timer behind, also after an error', async () => {
         vi.useFakeTimers();
 
         await preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES);
 
         expect(vi.getTimerCount()).toBe(0);
+
+        createBitmap.mockRejectedValue(new DOMException('Broken', 'InvalidStateError'));
+
+        await expect(preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES)).rejects.toThrow(
+            UNOPENED_MESSAGE
+        );
+
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    describe('with a signal', () => {
+        const reason = new Error('Canceled');
+
+        let abortController: AbortController;
+        let onSettled: Mock<(result: unknown) => void>;
+
+        const start = () => {
+            void preparePicture(createFile(), createHeader(3, 2), MEGABYTE, abortController.signal).then(
+                onSettled,
+                onSettled
+            );
+        };
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+
+            abortController = new AbortController();
+            onSettled = vi.fn();
+        });
+
+        it('opens nothing when it was aborted before', async () => {
+            abortController.abort(reason);
+
+            start();
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(onSettled).toHaveBeenCalledExactlyOnceWith(reason);
+            expect(createBitmap).not.toHaveBeenCalled();
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it.each([
+            ['opens the picture', () => createBitmapOf(3, 2)],
+            ['cannot open the picture', () => Promise.reject(new Error('Broken'))],
+        ])('waits when it is aborted while decoding until the decoder %s', async (_, getAnswer) => {
+            let finishDecoding: (bitmap: BitmapI | Promise<BitmapI>) => void = () => undefined;
+
+            createBitmap.mockReturnValue(new Promise((resolve) => (finishDecoding = resolve)));
+
+            start();
+
+            await vi.advanceTimersByTimeAsync(1000);
+
+            abortController.abort(reason);
+
+            await vi.advanceTimersByTimeAsync(1000);
+
+            expect(onSettled).not.toHaveBeenCalled();
+
+            finishDecoding(getAnswer());
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(onSettled).toHaveBeenCalledExactlyOnceWith(reason);
+            expect(drawings).toEqual([]);
+            expect(vi.getTimerCount()).toBe(0);
+
+            bitmaps.forEach(({close}) => expect(close).toHaveBeenCalled());
+        });
+
+        it('waits at most 60 seconds for a decoder that never answers', async () => {
+            let finishDecoding: (bitmap: BitmapI) => void = () => undefined;
+
+            createBitmap.mockReturnValue(new Promise((resolve) => (finishDecoding = resolve)));
+
+            start();
+
+            await vi.advanceTimersByTimeAsync(20_000);
+
+            abortController.abort(reason);
+
+            await vi.advanceTimersByTimeAsync(39_999);
+
+            expect(onSettled).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(onSettled).toHaveBeenCalledExactlyOnceWith(reason);
+
+            finishDecoding(createBitmapOf(3, 2));
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(bitmaps[0].close).toHaveBeenCalled();
+            expect(drawings).toEqual([]);
+        });
+
+        it('closes the bitmap and empties the canvas at once when it is aborted after decoding', async () => {
+            let finishWriting: BlobCallback = () => undefined;
+
+            vi.mocked(HTMLCanvasElement.prototype.toBlob).mockImplementation((callback) => {
+                finishWriting = callback;
+            });
+
+            start();
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            abortController.abort(reason);
+
+            expect(bitmaps[0].close).toHaveBeenCalled();
+            expect(getWrittenCanvas()).toMatchObject({height: 0, width: 0});
+
+            finishWriting(createOutput(3 * MEGABYTE, 'image/jpeg'));
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(onSettled).toHaveBeenCalledExactlyOnceWith(reason);
+            expect(HTMLCanvasElement.prototype.toBlob).toHaveBeenCalledOnce();
+        });
+
+        it('gives the picture back when it is never aborted', async () => {
+            start();
+
+            await vi.advanceTimersByTimeAsync(0);
+
+            expect(onSettled).toHaveBeenCalledExactlyOnceWith(expect.any(File));
+        });
     });
 });
