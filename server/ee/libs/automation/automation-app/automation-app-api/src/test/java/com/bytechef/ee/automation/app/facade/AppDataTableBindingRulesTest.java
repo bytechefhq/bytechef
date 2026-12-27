@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.dto.AppDataTableBindingDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
@@ -21,15 +22,25 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -41,7 +52,10 @@ import org.junit.jupiter.params.provider.ValueSource;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AppDataTableBindingRulesTest {
+
+    private static final Pattern JSON_EXAMPLE_PATTERN = Pattern.compile("```json\\s*\\n(.*?)```", Pattern.DOTALL);
 
     private static final LinkNeed CUSTOMER_LINK = new LinkNeed(
         "customers", Map.of("name", ColumnType.STRING, "visits", ColumnType.NUMBER), "name");
@@ -443,6 +457,65 @@ class AppDataTableBindingRulesTest {
 
         assertThat(AppDataTableBindingRules.normalizeNeeds(withoutOwnerNeeds))
             .containsOnlyKeys("requests", "customers");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "claude-code-plugin/bytechef/skills/bytechef-app-builder/SKILL.md",
+        "sdks/frontend/automation/app/create/template/AGENTS.md"
+    })
+    void testTheExamplesForAgentsAreValidTableNeeds(String file) throws IOException {
+        List<Map<String, TableNeed>> examples = readTableNeedExamples(file);
+
+        assertThat(examples).isNotEmpty();
+        assertThat(examples).allSatisfy(
+            tableNeeds -> assertThat(AppDataTableBindingRules.normalizeNeeds(tableNeeds))
+                .containsOnlyKeys(tableNeeds.keySet()));
+    }
+
+    private static Path getRepositoryFile(String file) {
+        Path directory = Path.of("")
+            .toAbsolutePath();
+
+        while (directory != null && !Files.exists(directory.resolve(file))) {
+            directory = directory.getParent();
+        }
+
+        Path rootPath = Objects.requireNonNull(directory, "No directory above the module holds " + file);
+
+        return rootPath.resolve(file);
+    }
+
+    private static List<Map<String, TableNeed>> readTableNeedExamples(String file) throws IOException {
+        List<Map<String, TableNeed>> examples = new ArrayList<>();
+        Matcher matcher = JSON_EXAMPLE_PATTERN.matcher(Files.readString(getRepositoryFile(file)));
+
+        while (matcher.find()) {
+            String example = matcher.group(1);
+
+            if (example.contains("\"tables\"")) {
+                Map<String, ?> needs = JsonUtils.readMap(example);
+
+                examples.add(toTableNeeds((Map<?, ?>) needs.get("tables")));
+            }
+        }
+
+        return examples;
+    }
+
+    private static Map<String, TableNeed> toTableNeeds(Map<?, ?> tables) {
+        Map<String, TableNeed> tableNeeds = new LinkedHashMap<>();
+
+        for (Map.Entry<?, ?> entry : tables.entrySet()) {
+            Map<Object, Object> tableNeed = new HashMap<>((Map<?, ?>) entry.getValue());
+
+            tableNeed.putIfAbsent("serverSetValues", Map.of());
+
+            tableNeeds.put(
+                String.valueOf(entry.getKey()), JsonUtils.read(JsonUtils.write(tableNeed), TableNeed.class));
+        }
+
+        return tableNeeds;
     }
 
     private static Stream<AppServerSetValue> serverSetValuesOfEveryKind() {
