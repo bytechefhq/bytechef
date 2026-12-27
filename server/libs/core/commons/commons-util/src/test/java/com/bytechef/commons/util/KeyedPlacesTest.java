@@ -19,6 +19,10 @@ package com.bytechef.commons.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.commons.util.KeyedPlaces.Limit;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -32,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -131,9 +136,13 @@ class KeyedPlacesTest {
 
         awaitWaiting(fifthCall.thread);
 
-        fifthCall.thread.interrupt();
-        fifthCall.thread.join();
+        List<ILoggingEvent> loggingEvents = captureLog(fifthCall.thread);
 
+        assertThat(loggingEvents).singleElement()
+            .satisfies(event -> {
+                assertThat(event.getLevel()).isEqualTo(Level.DEBUG);
+                assertThat(event.getFormattedMessage()).isEqualTo("The wait for a place was interrupted (KEY)");
+            });
         assertThat(fifthCall.ran).isFalse();
         assertThat(fifthCall.interrupted).isTrue();
         assertThat(fifthCall.exceptionReference.get())
@@ -275,6 +284,27 @@ class KeyedPlacesTest {
 
             Thread.onSpinWait();
         }
+    }
+
+    private static List<ILoggingEvent> captureLog(Thread waitingThread) throws InterruptedException {
+        Logger logger = (Logger) LoggerFactory.getLogger(KeyedPlaces.class);
+        Level level = logger.getLevel();
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+        logger.setLevel(Level.DEBUG);
+
+        try {
+            waitingThread.interrupt();
+            waitingThread.join();
+        } finally {
+            logger.detachAppender(listAppender);
+            logger.setLevel(level);
+        }
+
+        return listAppender.list;
     }
 
     private static void countRunning(AtomicInteger runningCount, AtomicInteger maxRunningCount, Runnable runnable) {

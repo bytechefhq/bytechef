@@ -23,11 +23,15 @@ import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
  */
 public final class KeyedPlaces<K> {
+
+    private static final Logger log = LoggerFactory.getLogger(KeyedPlaces.class);
 
     private final ConcurrentMap<K, KeyUsage> keyUsages = new ConcurrentHashMap<>();
     private final Duration maxWait;
@@ -62,6 +66,8 @@ public final class KeyedPlaces<K> {
         try {
             acquired = semaphore.tryAcquire(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
         } catch (InterruptedException interruptedException) {
+            log.debug("The wait for a place was interrupted ({})", limit);
+
             Thread currentThread = Thread.currentThread();
 
             currentThread.interrupt();
