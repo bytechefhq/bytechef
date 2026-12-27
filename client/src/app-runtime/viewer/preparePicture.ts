@@ -29,7 +29,7 @@ const PRIVACY_MESSAGE =
 const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
-let isCanvasReadable: boolean | undefined;
+let isCanvasReadable = false;
 
 export class PictureError extends Error {
     constructor(
@@ -45,7 +45,7 @@ export async function preparePicture(file: File, header: PictureHeaderI, maxFile
         throw new PictureError(TOO_LARGE_MESSAGE);
     }
 
-    isCanvasReadable ??= readTestPattern();
+    isCanvasReadable ||= readTestPattern();
 
     if (!isCanvasReadable) {
         throw new PictureError(PRIVACY_MESSAGE);
@@ -144,11 +144,12 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
     const bitmap = await createImageBitmap(file, toBitmapOptions(header));
 
     const canvas = document.createElement('canvas');
+    const longerSide = Math.max(header.height, header.width);
 
     try {
         signal.throwIfAborted();
 
-        drawPicture(canvas, bitmap, toTargetSize(header, MAXIMUM_SIDE));
+        drawPicture(canvas, bitmap, toTargetSize(bitmap, Math.min(longerSide, MAXIMUM_SIDE)));
 
         const isPng = header.type === 'image/png' || (header.type === 'image/webp' && hasTransparency(canvas));
 
@@ -163,7 +164,7 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
                 break;
             }
 
-            drawPicture(canvas, bitmap, toTargetSize(header, maximumSide));
+            drawPicture(canvas, bitmap, toTargetSize(bitmap, Math.min(longerSide, maximumSide)));
 
             blob = await writePicture(canvas, 'image/jpeg', signal, quality);
         }
@@ -178,9 +179,9 @@ async function redrawPicture(file: File, header: PictureHeaderI, maxFileSizeByte
 }
 
 function toBitmapOptions(header: PictureHeaderI): ImageBitmapOptions {
-    const {height, width} = toTargetSize(header, MAXIMUM_SIDE);
+    const {width} = toTargetSize(header, MAXIMUM_SIDE);
 
-    return {resizeHeight: height, resizeQuality: 'high', resizeWidth: width};
+    return {resizeQuality: 'high', resizeWidth: width};
 }
 
 function toFile(blob: Blob, name: string, header: PictureHeaderI) {
@@ -191,7 +192,7 @@ function toFile(blob: Blob, name: string, header: PictureHeaderI) {
     return new File([blob], fileName, {type: blob.type});
 }
 
-function toTargetSize({height, width}: PictureHeaderI, maximumSide: number): SizeI {
+function toTargetSize({height, width}: SizeI, maximumSide: number): SizeI {
     const scale = Math.min(1, maximumSide / Math.max(height, width));
 
     return {height: Math.max(1, Math.round(height * scale)), width: Math.max(1, Math.round(width * scale))};

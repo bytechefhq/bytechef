@@ -40,6 +40,7 @@ describe('preparePicture', () => {
     let outputs: OutputI[];
     let patternReadCount: number;
     let pictureAlpha: number;
+    let pictureSize: {height: number; width: number};
     let preparePicture: (typeof import('../preparePicture'))['preparePicture'];
 
     const createBitmapOf = (width: number, height: number): BitmapI => {
@@ -107,7 +108,11 @@ describe('preparePicture', () => {
         height: number,
         type: PictureHeaderI['type'] = 'image/jpeg',
         orientation = 1
-    ): PictureHeaderI => ({height, orientation, type, width});
+    ): PictureHeaderI => {
+        pictureSize = {height, width};
+
+        return {height, orientation, type, width};
+    };
 
     const createOutput = (size: number, type: string) => {
         const blob = new Blob(['x'], {type});
@@ -119,7 +124,9 @@ describe('preparePicture', () => {
 
     beforeEach(async () => {
         bitmaps = [];
-        createBitmap = vi.fn(async (_file, {resizeHeight, resizeWidth}) => createBitmapOf(resizeWidth!, resizeHeight!));
+        createBitmap = vi.fn(async (_file, {resizeWidth}) =>
+            createBitmapOf(resizeWidth!, Math.round((pictureSize.height * resizeWidth!) / pictureSize.width))
+        );
         drawings = [];
         getOutput = ({type}) => createOutput(100, type);
         isPatternChanged = false;
@@ -163,18 +170,32 @@ describe('preparePicture', () => {
         ['exactly at the limit', createHeader(2048, 10), 2048, 10],
         ['small', createHeader(300, 200), 300, 200],
         ['very narrow', createHeader(1, 60_000), 1, 2048],
-    ])('decodes and draws a picture that is %s in the upright target size', async (_, header, width, height) => {
+    ])('decodes and draws a picture that is %s with the upright target width', async (_, header, width, height) => {
         const file = createFile();
+
+        pictureSize = {height: header.height, width: header.width};
 
         await preparePicture(file, header, MAXIMUM_FILE_BYTES);
 
-        expect(createBitmap).toHaveBeenCalledExactlyOnceWith(
-            file,
-            expect.objectContaining({resizeHeight: height, resizeWidth: width})
-        );
+        expect(createBitmap).toHaveBeenCalledExactlyOnceWith(file, {resizeQuality: 'high', resizeWidth: width});
         expect(drawings).toEqual([{bitmap: bitmaps[0], height, width}]);
         expect(outputs).toEqual([{height, quality: 0.9, type: 'image/jpeg', width}]);
     });
+
+    it.each([
+        ['a wide', createHeader(4000, 3000, 'image/png'), {height: 4000, width: 3000}, 1536, 2048],
+        ['a narrow', createHeader(3000, 4000, 'image/png'), {height: 3000, width: 4000}, 1536, 1152],
+        ['a small', createHeader(300, 200, 'image/png'), {height: 300, width: 200}, 200, 300],
+    ])(
+        'keeps the proportions of %s PNG that only the browser turns and never enlarges it',
+        async (_, header, turnedSize, width, height) => {
+            pictureSize = turnedSize;
+
+            await preparePicture(createFile('scan.png'), header, MAXIMUM_FILE_BYTES);
+
+            expect(outputs).toEqual([{height, quality: undefined, type: 'image/png', width}]);
+        }
+    );
 
     it('draws the picture down when the browser ignores the options', async () => {
         createBitmap.mockImplementation(async () => createBitmapOf(4032, 3024));
@@ -279,7 +300,7 @@ describe('preparePicture', () => {
         expect(createBitmap).toHaveBeenCalledOnce();
     });
 
-    it('draws the test pattern once per page', async () => {
+    it('draws the test pattern only once after a good result', async () => {
         expect(patternReadCount).toBe(0);
 
         await preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES);
@@ -288,7 +309,7 @@ describe('preparePicture', () => {
         expect(patternReadCount).toBe(1);
     });
 
-    it('refuses pictures, but no PDF, when the browser changes the test pattern', async () => {
+    it('refuses pictures, but no PDF, until the browser gives the test pattern back unchanged', async () => {
         isPatternChanged = true;
 
         for (let round = 0; round < 2; round++) {
@@ -299,8 +320,14 @@ describe('preparePicture', () => {
         }
 
         expect(createBitmap).not.toHaveBeenCalled();
-        expect(patternReadCount).toBe(1);
+        expect(patternReadCount).toBe(2);
         expect(readPictureHeader(toBytes('%PDF-1.7'))).toBeUndefined();
+
+        isPatternChanged = false;
+
+        await expect(preparePicture(createFile(), createHeader(3, 2), MAXIMUM_FILE_BYTES)).resolves.toBeInstanceOf(
+            File
+        );
     });
 
     it('refuses pictures when the browser forbids to read a canvas', async () => {
