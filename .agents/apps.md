@@ -609,9 +609,12 @@ of errors are those of `/calls` (`AbstractByteChefAppApiController`), but neithe
 | `POST /files` | `{key, rowId, column, purpose}`, `purpose` is `SAVE` or `SHOW` | The bytes, always as an attachment |
 
 - `/uploads` declares no `consumes`: it checks the type itself, so that a wrong type gets the error form of the apps, and
-  only after the check of who calls. Any other type, or none, is 415.
+  only after the check of who calls. Any other type, or none, is 415. `AppFileUploadRequests.readParameters` checks the type
+  before it reads a parameter, so a form body never gives one.
+- `/files` declares `consumes`, as `/calls` does. So another type gets the 415 of the server, not the error form of the apps.
 - `AppFileNameHeader`, `AppFileUploadRequests` and `AppFileReads` (`automation-app-api`) hold what every route for files of
-  apps needs.
+  apps needs. `DataTableFileResponses` (`platform-data-table-api`) sends the headers and the bytes, also for the page of the
+  data table.
 
 **What a real server does with a body it refuses** (`AppFileIntTest`, raw sockets, 9 MB):
 
@@ -894,6 +897,8 @@ is `client.tables`.
 | `DELETE /tables/{key}/rows/{rowId}` | Deletes a row | 204 |
 | `POST /tables/{key}/summary` | A summary | 200 |
 | `POST /tables/{key}/options` | The rows a link column may point to | 200 |
+| `POST /tables/{key}/uploads?column=` | Stores a file for a `FILE` column; body and name header as in **Files of apps run by ByteChef** | 201 |
+| `POST /tables/{key}/files` | Gives the file of a row (`{rowId, column, purpose?}`), always as an attachment | 200 |
 
 **`rows` says whose rows a call means.** Every route but the first requires the query parameter `rows`, `OWN` or `ALL`; a
 missing, repeated or other value is 400 `APP_CALL_INVALID`. `OWN` fits a need with an owner column, `ALL` one without. A
@@ -921,6 +926,11 @@ instance key is enough. So every screen and command where a person fills or conf
 the sign-in to `NONE` or `OPTIONAL`, says what whoever the app lets in can do. The texts are in `appTableVisitorTexts.ts` (screens), `AppTableVisitors` (promotion)
 and `AppTableWarnings` (CLI, compared with the first by `AppTableWarningsTest`).
 
+**Files.** An upload always needs a person, else 401 `APP_USER_REQUIRED`, also on a table that visitors may use. Reading a
+file follows the same rule as reading its row, so a visitor may read one from a table without an owner column. A read
+without `purpose` is recorded like `SAVE`. Neither route counts as a call; the limits of uploads and of reads hold
+instead, with the same 429. A failed storage is 500 `APP_EXECUTION_FAILED`.
+
 **Filling the need** of a standalone app takes `DATA_TABLE_VIEW` on the table and on every linked table, and
 `DATA_TABLE_EDIT` on the table when the need writes (`AppNeedFillings`), besides `APP_MANAGE`. A table the person may not see
 answers like one that does not exist.
@@ -938,7 +948,8 @@ reads it with `AppTableCallReader`, the reader that the calls of apps run by Byt
 the content type (415) and `rows` itself, without `consumes` and `@RequestParam`. A test compares the registered routes with
 `openapi.yaml`, from which the types of the SDK are made.
 
-- **Order of a call:** content type, limit, size, JSON and its fields, `rows`, row id, then the facade.
+- **Order of a call:** content type, limit, size, JSON and its fields, `rows`, row id, then the facade. `/files` has no limit
+  there. `/uploads`: content type, `column`, `rows`, name, then the facade, which reads the body last.
 - **Answers.** Rows and lists have `Cache-Control: no-store`. A row from an insert or a change holds only its `id` when the
   need doesn't allow `READ`. Every error has the header `X-ByteChef-App-Error: true`, a wrong method (405) and an unknown path
   (404) below `/tables` included.
@@ -2924,7 +2935,10 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - `available` can be true while a call is refused: a list whose rows link to a table that was removed answers 409, and so does
   a summary by a link whose label column is gone.
 - A request that is refused before it reaches the controller, for example for `%2F` in its path, doesn't have the error form
-  of the app API. A multipart body, up to 80 MB, is read before its content type is refused, and that isn't counted.
+  of the app API.
+- A multipart body, up to 80 MB, is read before its content type is refused, and that isn't counted. This holds for every
+  `POST` route here, `/uploads` and `/files` included, and for the routes of apps run by ByteChef: there it is read even
+  before the check of who may use the app.
 - The SDK takes conditions in the form of the API (`{column, operation, value}`), not in the shorter form of `useTable`, and has
   no `loadAll`.
 - `automation app confirm` describes a row in use by what the live version does, not by what the confirmed version will do.
