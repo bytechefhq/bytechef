@@ -20,15 +20,10 @@ import java.time.ZoneOffset;
  */
 public class TestClock extends Clock {
 
-    private volatile Duration durationPerReading = Duration.ZERO;
     private volatile Instant instant = Instant.parse("2026-12-26T10:00:00Z");
 
     public synchronized void advance(Duration duration) {
         instant = instant.plus(duration);
-    }
-
-    public void advanceWithEachReading(Duration duration) {
-        durationPerReading = duration;
     }
 
     @Override
@@ -38,8 +33,6 @@ public class TestClock extends Clock {
 
     @Override
     public Instant instant() {
-        advance(durationPerReading);
-
         return instant;
     }
 

@@ -154,6 +154,7 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
                 assertThat(response.body()).doesNotContain("APP_USER_REQUIRED");
             }
 
+            assertThat(countFiles(tableApp)).isZero();
             assertThat(getStoredRows(tableApp)).isEmpty();
         }
     }
@@ -186,6 +187,8 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
                 assertRefused(response, 401, "APP_USER_TOKEN_INVALID");
             }
 
+            assertThat(countFiles(firstTableApp)).isZero();
+            assertThat(countFiles(secondTableApp)).isZero();
             assertThat(getStoredRows(secondTableApp)).hasSize(1);
         }
     }
@@ -216,6 +219,7 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
                 assertRefused(response, 401, "APP_USER_TOKEN_INVALID");
             }
 
+            assertThat(countFiles(tableApp)).isZero();
             assertThat(getStoredRows(tableApp)).hasSize(1);
         }
     }
@@ -253,6 +257,7 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
             assertThat(httpHeaders.allValues("Content-Length")).containsExactly(String.valueOf(CONTENT.length));
             assertThat(httpHeaders.allValues("Content-Security-Policy"))
                 .containsExactly("default-src 'none'; sandbox");
+            assertThat(httpHeaders.allValues("Content-Type")).containsExactly("image/png");
             assertThat(httpHeaders.allValues("X-Content-Type-Options")).containsExactly("nosniff");
 
             assertRefused(sendRead(ivoCaller, "OWN", rowId), 404, "APP_FILE_NOT_FOUND");
@@ -261,6 +266,33 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
 
             assertStatus(ivoUploadResponse, 201);
             assertRefused(sendInsertWithFile(anaCaller, "OWN", ivoUploadResponse), 409, "APP_FILE_UPLOAD_NOT_FOUND");
+        }
+    }
+
+    @Test
+    void testAnUploadIsSavedWithARenewedToken() throws Exception {
+        User ana = createUser("ana", AuthorityConstants.USER, WorkspaceRole.VIEWER);
+
+        TableApp tableApp = insertTableApp();
+
+        try (HttpClient httpClient = createHttpClient()) {
+            TableCaller firstCaller = signIn(httpClient, ana, tableApp);
+
+            HttpResponse<String> uploadResponse = upload(firstCaller, "OWN");
+
+            assertStatus(uploadResponse, 201);
+
+            TableCaller renewedCaller = signIn(httpClient, ana, tableApp);
+
+            assertThat(Objects.equals(renewedCaller.userToken(), firstCaller.userToken())).isFalse();
+
+            String rowId = insertRowWithFile(renewedCaller, "OWN", uploadResponse);
+
+            HttpResponse<byte[]> readResponse = readFile(renewedCaller, "OWN", rowId);
+
+            assertThat(readResponse.statusCode()).isEqualTo(200);
+            assertThat(readResponse.body()).isEqualTo(CONTENT);
+            assertThat(countFiles(tableApp)).isEqualTo(1);
         }
     }
 
@@ -290,12 +322,17 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
             assertThat(readResponse.body()).isEqualTo(CONTENT);
 
             assertRefused(upload(visitor, "ALL"), 401, "APP_USER_REQUIRED");
+
+            assertThat(countFiles(tableApp)).isEqualTo(1);
         }
     }
 
     private static void assertRefused(HttpResponse<String> response, int statusCode, String errorCode) {
         assertStatus(response, statusCode);
 
+        HttpHeaders httpHeaders = response.headers();
+
+        assertThat(httpHeaders.allValues("X-ByteChef-App-Error")).containsExactly("true");
         assertThat(response.body()).contains(errorCode);
     }
 
@@ -303,6 +340,13 @@ class AppTableCallsIntTest extends AbstractAppSignInIntTest {
         assertThat(response.statusCode())
             .as(response.body())
             .isEqualTo(statusCode);
+    }
+
+    private int countFiles(TableApp tableApp) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM data_table_file WHERE data_table_id = ?", Integer.class, tableApp.dataTableId());
+
+        return count == null ? -1 : count;
     }
 
     private HttpResponse<String> deleteRow(TableCaller caller, String rowId) throws Exception {

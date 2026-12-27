@@ -79,7 +79,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -702,7 +701,7 @@ class AppTableApiControllerIntTest {
     @Test
     void testPlaceIsFreeAfterTheReaderHungUp() throws Exception {
         for (int index = 0; index < 11; index++) {
-            readInto(new BrokenOutputStream())
+            readInto(new BrokenOutputStream(new IOException("Broken pipe")))
                 .andExpect(content().string(""))
                 .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
         }
@@ -924,39 +923,53 @@ class AppTableApiControllerIntTest {
         }
     }
 
-    @Test
-    void testACallerWhoHangsUpGetsNoAnswerAndNoErrorIsLogged() throws Exception {
+    @ParameterizedTest
+    @MethodSource("disconnections")
+    void testACallerWhoHangsUpGetsNoAnswerAndNoErrorIsLogged(IOException exception) throws Exception {
+        List<MockHttpServletRequestBuilder> requestBuilders = new ArrayList<>();
+
+        for (Arguments callArguments : bodyCalls().toList()) {
+            Object[] arguments = callArguments.get();
+
+            requestBuilders.add(newRequest((String) arguments[0], (String) arguments[1]).queryParam("rows", "ALL"));
+        }
+
+        requestBuilders.add(get(BASE_PATH + "/tables"));
+        requestBuilders.add(uploadRequest("?rows=ALL&column=photo"));
+
         Logger logger = (Logger) LoggerFactory.getLogger(AppTableApiController.class);
+        Logger rootLogger = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
         ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
         Level level = logger.getLevel();
 
         listAppender.start();
-        logger.addAppender(listAppender);
+        rootLogger.addAppender(listAppender);
         logger.setLevel(Level.DEBUG);
 
         try {
-            throwFromFacade(new UncheckedIOException(new IOException("Broken pipe")));
+            for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
+                BrokenOutputStream outputStream = new BrokenOutputStream(exception);
 
-            for (Arguments callArguments : calls().toList()) {
-                Object[] arguments = callArguments.get();
+                listAppender.list.clear();
 
-                perform((String) arguments[0], "ALL", (String) arguments[1])
+                mockMvc
+                    .perform(requestBuilder.requestAttr(ResponseStreamFilter.OUTPUT_STREAM_ATTRIBUTE, outputStream))
                     .andExpect(content().string(""))
                     .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
+
+                assertThat(outputStream.writeCount).isEqualTo(1);
+                assertThat(listAppender.list)
+                    .filteredOn(event -> AppTableApiController.class.getName()
+                        .equals(event.getLoggerName()))
+                    .hasSize(1);
+                assertThat(listAppender.list)
+                    .filteredOn(event -> event.getLevel()
+                        .isGreaterOrEqual(Level.WARN))
+                    .isEmpty();
             }
-
-            mockMvc.perform(get(BASE_PATH + "/tables"))
-                .andExpect(content().string(""))
-                .andExpect(header().doesNotExist("X-ByteChef-App-Error"));
-
-            assertThat(appTableApiController.handleException(new AsyncRequestNotUsableException("Response not usable")))
-                .isNull();
-            assertThat(listAppender.list).isNotEmpty()
-                .extracting(ILoggingEvent::getLevel)
-                .containsOnly(Level.DEBUG);
         } finally {
             logger.setLevel(level);
-            logger.detachAppender(listAppender);
+            rootLogger.detachAppender(listAppender);
         }
     }
 
@@ -1128,6 +1141,10 @@ class AppTableApiControllerIntTest {
         return new DataTableFileContent(new DataTableFileInfo(3, name, "image/png", content.length, true), content);
     }
 
+    private static Stream<IOException> disconnections() {
+        return Stream.of(new IOException("Broken pipe"), new AsyncRequestNotUsableException("Response not usable"));
+    }
+
     private static AppErrorType getAppErrorType(String name) throws ReflectiveOperationException {
         return (AppErrorType) AppErrorType.class.getField(name)
             .get(null);
@@ -1228,9 +1245,18 @@ class AppTableApiControllerIntTest {
 
     private static final class BrokenOutputStream extends OutputStream {
 
+        private final IOException exception;
+        private int writeCount;
+
+        private BrokenOutputStream(IOException exception) {
+            this.exception = exception;
+        }
+
         @Override
         public void write(int value) throws IOException {
-            throw new IOException("Broken pipe");
+            writeCount++;
+
+            throw exception;
         }
     }
 
