@@ -373,6 +373,19 @@ class AutomationMethodSecurityConfigurationTest {
         Map.entry(
             "AppTableApiController#updateRow",
             "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#getFile",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name"),
+        Map.entry(
+            "AppTableApiController#uploadFile",
+            "app runtime, authenticated by the app secret key and confined to the tables the app's accepted needs name, "
+                + "and to a signed-in person"),
+        Map.entry(
+            "ByteChefAppFileApiController#getFile",
+            "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
+        Map.entry(
+            "ByteChefAppFileApiController#uploadFile",
+            "ByteChefAppCallAuthorizerImpl requires APP_USE on the instance, and APP_MANAGE in Development"),
         Map.entry("ApprovalController#approve", "permit-all inbound callback addressed by an approval id"),
         Map.entry(
             "ApprovalController#approveFromConfirmationPage",
