@@ -136,11 +136,13 @@ class ByteChefAppPlanReviewer {
         AppInstance appInstance = newAppInstance(workspaceId);
 
         Map<String, String> tableNames = new LinkedHashMap<>();
+        Map<String, List<String>> fileColumnNames = new LinkedHashMap<>();
         Map<String, List<String>> triggeredWorkflowNames = new LinkedHashMap<>();
         Map<String, Map<String, ResolvedLink>> links = new LinkedHashMap<>();
 
         Map<String, TableNeed> tableNeeds = byteChefAppPlanTableReviewer.review(
-            appInstance, currentPlan, plan.tables(), tableNames, triggeredWorkflowNames, links, problems);
+            appInstance, currentPlan, plan.tables(), tableNames, fileColumnNames, triggeredWorkflowNames, links,
+            problems);
 
         Map<String, String> workflowNames = reviewWorkflows(
             app, appInstance, currentPlan, project, plan, problems);
@@ -149,8 +151,8 @@ class ByteChefAppPlanReviewer {
             ? getChanges(appInstance, currentPlan, project, plan, tableNeeds, links) : List.of();
 
         return new ByteChefAppPlanReviewDTO(
-            problems, project == null ? null : project.getName(), tableNames, workflowNames, triggeredWorkflowNames,
-            changes, List.of(), false, false, getPlanLinks(tableNeeds, links));
+            problems, project == null ? null : project.getName(), tableNames, fileColumnNames, workflowNames,
+            triggeredWorkflowNames, changes, List.of(), false, false, getPlanLinks(tableNeeds, links));
     }
 
     private Optional<CallableWorkflow> fetchProjectWorkflow(Project project, String workflowUuid) {

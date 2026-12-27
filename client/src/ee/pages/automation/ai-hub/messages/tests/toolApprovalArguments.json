@@ -188,13 +188,19 @@
     {
         "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"item\"}]}]}}",
         "name": "a new column without a type",
-        "problem": "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK. Call the tool again.",
+        "problem": "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK, FILE. Call the tool again.",
         "tool": "createByteChefApp"
     },
     {
         "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"photo\", \"type\": \"FILE\"}]}]}}",
         "name": "a new column for files",
-        "problem": "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK. Call the tool again.",
+        "problem": null,
+        "tool": "createByteChefApp"
+    },
+    {
+        "arguments": "{\"plan\": {\"name\": \"A\", \"tables\": [{\"key\": \"one\", \"newColumns\": [{\"name\": \"photo\", \"type\": \"PICTURE\"}]}]}}",
+        "name": "a new column of an unknown type",
+        "problem": "The plan is not valid at tables[0].newColumns[0].type: it must be one of STRING, NUMBER, INTEGER, DATE, DATE_TIME, BOOLEAN, LINK, FILE. Call the tool again.",
         "tool": "createByteChefApp"
     },
     {

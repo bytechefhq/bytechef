@@ -18,6 +18,7 @@ dependencies {
     // The authorization tests run the REAL app facade guards through the EE PermissionServiceImpl, and AppFacadeIntTest
     // runs the app facade against the REAL project facade and database. They live here, not in automation-app-service,
     // because the Liquibase-backed IntTests of that module stub the project and workspace tables.
+    testImplementation("org.apache.tika:tika-core:3.2.3")
     testImplementation("org.springframework.boot:spring-boot-actuator")
     testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
@@ -75,12 +76,16 @@ dependencies {
     testImplementation(project(":server:libs:core:rest:rest-api"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-api"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-base64-impl"))
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:platform:platform-category:platform-category-service"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-service"))
     testImplementation(project(":server:libs:platform:platform-configuration:platform-configuration-service"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-service"))
     testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
+    testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-api"))
+    testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-file-storage:platform-data-table-file-storage-impl"))
     testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
+    testImplementation(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-api"))
     testImplementation(project(":server:libs:platform:platform-github-proxy-client"))
     testImplementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-api"))
     testImplementation(project(":server:libs:platform:platform-security:platform-security-api"))

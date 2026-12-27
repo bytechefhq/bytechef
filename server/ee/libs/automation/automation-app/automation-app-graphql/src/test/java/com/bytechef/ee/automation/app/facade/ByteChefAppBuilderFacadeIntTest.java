@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -55,6 +56,7 @@ import com.bytechef.ee.automation.app.domain.AppBuilderPlan;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.dto.AppDTO;
+import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppPublishReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
@@ -83,6 +85,8 @@ import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
+import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppBuilderPlanService;
 import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
@@ -91,6 +95,7 @@ import com.bytechef.ee.automation.configuration.security.scope.DataTablePermissi
 import com.bytechef.ee.automation.configuration.security.scope.ProjectPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.service.PermissionScopeRegistry;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
 import com.bytechef.platform.component.domain.TriggerDefinition;
@@ -106,6 +111,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.repository.DataTableFileColumnRepository;
+import com.bytechef.platform.data.table.configuration.repository.DataTableFileRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableLinkColumnRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableRepository;
 import com.bytechef.platform.data.table.configuration.repository.DataTableWebhookRepository;
@@ -118,21 +124,28 @@ import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.data.table.domain.LinkDeleteRule;
 import com.bytechef.platform.data.table.domain.LinkSpec;
+import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacadeImpl;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
 import com.bytechef.platform.data.table.execution.service.DataTableRowServiceImpl;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageService;
 import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacadeImpl;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
+import com.bytechef.platform.data.table.file.service.DataTableFileServiceImpl;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
 import com.bytechef.platform.data.table.util.DataTablePhysicalNameUtils;
+import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -144,11 +157,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.ToLongFunction;
 import java.util.stream.Collectors;
+import org.apache.tika.Tika;
+import org.apache.tika.mime.MimeTypes;
+import org.apache.tika.parser.EmptyParser;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -164,6 +182,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
@@ -199,6 +218,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
     @Autowired
     private AppPreviewFacade appPreviewFacade;
+
+    @Autowired
+    private AppTableExecutionFacade appTableExecutionFacade;
 
     @Autowired
     private ByteChefAppBuilderFacade byteChefAppBuilderFacade;
@@ -319,6 +341,65 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(state.planPublishOpen()).isFalse();
         assertThat(state.planDeploymentOpen()).isFalse();
         assertThat(appBuilderPlan.getKnownWorkflowUuids()).isEmpty();
+    }
+
+    @Test
+    void testCreateAppWithAFileColumn() {
+        PlannedTable table = new PlannedTable(
+            "requests", null, "requests",
+            List.of(new PlannedColumn("item", ColumnType.STRING), new PlannedColumn("photo", ColumnType.FILE)), null,
+            READ_AND_CREATE, null, List.of("item", "photo"), null);
+
+        ByteChefAppPlanDTO plan = newPlan(table);
+
+        ByteChefAppPlanReviewDTO review = byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan);
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo")));
+
+        ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(workspaceId, plan);
+
+        DataTable dataTable = getDataTable("requests");
+
+        DataTableInfo dataTableInfo = dataTableService.fetchDataTableInfo(dataTable.getId(), DEVELOPMENT)
+            .orElseThrow();
+
+        assertThat(dataTableInfo.columns()).extracting(ColumnSpec::name, ColumnSpec::type)
+            .containsExactly(tuple("item", ColumnType.STRING), tuple("photo", ColumnType.FILE));
+
+        App app = appService.getApp(state.appId());
+
+        AppNeeds needs = app.getNeeds();
+
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("item", ColumnType.STRING, "photo", ColumnType.FILE), READ_AND_CREATE, null,
+            List.of("item", "photo"), Map.of());
+
+        assertThat(needs.tables()).isEqualTo(Map.of("requests", tableNeed));
+        assertThat(getAcceptedTableNeed(state.appId())).isEqualTo(tableNeed);
+        assertThat(state.missingNeeds()).isEmpty();
+
+        ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
+
+        ApplicationProperties.DataTable.File fileProperties = dataTableProperties.getFile();
+
+        fileProperties.setMaxSizeBytes(1024);
+
+        byte[] content = "some text".getBytes(StandardCharsets.UTF_8);
+
+        Map<String, Object> row = callAsVisitor(getPreview(state.appId()), () -> {
+            AppFileUploadDTO appFileUpload = appTableExecutionFacade.uploadFile(
+                "requests", null, "photo", "photo.txt", OptionalLong.of(content.length),
+                new ByteArrayInputStream(content));
+
+            return appTableExecutionFacade.insert(
+                "requests", null, Map.of("item", "Laptop", "photo", Map.of("uploadId", appFileUpload.uploadId())));
+        });
+
+        assertThat(row.get("photo")).asInstanceOf(InstanceOfAssertFactories.map(String.class, Object.class))
+            .containsEntry("name", "photo.txt")
+            .containsEntry("size", (long) content.length)
+            .containsEntry("type", "text/plain");
     }
 
     @Test
@@ -970,7 +1051,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
                 "olumn");
         }
 
-        for (ColumnType columnType : Arrays.asList(ColumnType.LINK, ColumnType.FILE, null)) {
+        for (ColumnType columnType : Arrays.asList(ColumnType.LINK, null)) {
             assertProblem(
                 newPlan(newTable("requests", "requests", List.of(new PlannedColumn("name", columnType)))), "'name'");
         }
@@ -2988,11 +3069,22 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             "requests", dataTableId, null, null, List.of("item", "photo", "scan"), READ_AND_CREATE, null,
             writableColumns, null);
 
-        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, withTables(plan, List.of(tableWithANewFileColumn)));
+        ByteChefAppPlanDTO planWithANewFileColumn = withTables(plan, List.of(tableWithANewFileColumn));
 
-        assertThat(review.problems()).singleElement()
-            .asString()
-            .contains("Column 'scan' holds files");
+        ByteChefAppPlanReviewDTO review = reviewChangedPlan(appId, planWithANewFileColumn);
+
+        assertThat(review.problems()).isEmpty();
+        assertThat(review.changes()).contains(
+            "Data table 'requests': the app can now also open the files in 'scan' of all people");
+        assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo", "scan")));
+
+        updatePlan(appId, planWithANewFileColumn);
+
+        TableNeed changedTableNeed = getAcceptedTableNeed(appId);
+
+        assertThat(changedTableNeed.columns()).isEqualTo(
+            Map.of("item", ColumnType.STRING, "photo", ColumnType.FILE, "scan", ColumnType.FILE));
+        assertThat(changedTableNeed.writableColumns()).containsExactlyElementsOf(writableColumns);
     }
 
     @Test
@@ -3582,6 +3674,26 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         return projectDeploymentId;
     }
 
+    private <T> T callAsVisitor(AppInstance appInstance, Supplier<T> step) {
+        SecurityContext previousSecurityContext = SecurityContextHolder.getContext();
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        AppPrincipal appPrincipal = new AppPrincipal(
+            TenantContext.getCurrentTenantId(), appInstance.getAppId(), Objects.requireNonNull(appInstance.getId()),
+            workspaceId, Environment.DEVELOPMENT, new AppUser(USER_ID, "visitor"));
+
+        securityContext.setAuthentication(new TestingAuthenticationToken(appPrincipal, null));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            return step.get();
+        } finally {
+            SecurityContextHolder.setContext(previousSecurityContext);
+        }
+    }
+
     private <T> T callWithScopes(Set<String> scopes, Supplier<T> step) {
         Set<String> grantedScopes = new HashSet<>(scopes);
 
@@ -4162,11 +4274,35 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
     }
 
     @Configuration
+    @Import({
+        AppFileBodyReader.class, AppFileUploadLimiter.class, AppTableExecutionFacadeImpl.class,
+        AppTableSummaryPlaces.class
+    })
     static class DataTableConfiguration {
 
         @Bean
-        DataTableFileService dataTableFileService() {
-            return mock(DataTableFileService.class);
+        DataTableFileFacade dataTableFileFacade(DataTableFileService dataTableFileService) {
+            return new DataTableFileFacadeImpl(
+                dataTableFileService, new DataTableFileStorageImpl(new Base64FileStorageService()),
+                new Tika(MimeTypes.getDefaultMimeTypes(), EmptyParser.INSTANCE));
+        }
+
+        @Bean
+        DataTableFileService dataTableFileService(
+            ApplicationEventPublisher applicationEventPublisher, ApplicationProperties applicationProperties,
+            DataTableFileColumnRepository dataTableFileColumnRepository,
+            DataTableFileRepository dataTableFileRepository, DataTableRepository dataTableRepository) {
+
+            return new DataTableFileServiceImpl(
+                applicationEventPublisher, applicationProperties, dataTableFileColumnRepository,
+                dataTableFileRepository, dataTableRepository);
+        }
+
+        @Bean
+        DataTableRowFacade dataTableRowFacade(
+            DataTableRowService dataTableRowService, DataTableStorageService dataTableStorageService) {
+
+            return new DataTableRowFacadeImpl(dataTableRowService, dataTableStorageService);
         }
 
         @Bean
@@ -4205,6 +4341,11 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
             DataTableRepository dataTableRepository, DataTableWebhookRepository dataTableWebhookRepository) {
 
             return new DataTableWebhookServiceImpl(dataTableRepository, dataTableWebhookRepository);
+        }
+
+        @Bean
+        ExternalInvocationRecorder externalInvocationRecorder() {
+            return mock(ExternalInvocationRecorder.class);
         }
 
         @Bean

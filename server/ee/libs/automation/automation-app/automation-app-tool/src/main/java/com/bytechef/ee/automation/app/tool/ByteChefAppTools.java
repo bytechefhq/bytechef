@@ -325,9 +325,12 @@ public class ByteChefAppTools {
                 "an existing project; without it the app gets a new one. screens: one sentence per screen. tables: " +
                 "{key, dataTableId, columns} for an existing table, where columns are those the app may read, or " +
                 "{key, newTableName, newColumns: [{name, type}]} for a new one, with type STRING, NUMBER, INTEGER, " +
-                "DATE, DATE_TIME, BOOLEAN or LINK, which needs linkTo ({tableKey} or {dataTableId}); both with " +
-                "operations (READ, CREATE, UPDATE, DELETE), ownerColumn? (a STRING or NUMBER column that holds the " +
-                "user id, so that each person gets only their own rows), writableColumns (those the app may write) " +
+                "DATE, DATE_TIME, BOOLEAN, FILE or LINK, which needs linkTo ({tableKey} or {dataTableId}). FILE " +
+                "holds one file per row, such as a photo, that people add in the app. For an existing table without " +
+                "such a column, add it with addDataTableColumn first. List it in writableColumns when people should " +
+                "add files. Both forms take operations (READ, CREATE, UPDATE, DELETE), " +
+                "ownerColumn? (a STRING or NUMBER column that holds the user id, so that each person gets only their own rows), writableColumns (those the app may write) "
+                +
                 "and serverSetValues? ({column: {type, value?}}, set by the server on a write, with type CONSTANT, " +
                 "which needs value, NOW or CALLER_ID). A LINK column the app uses needs links: {column: " +
                 "{dataTableId, columns, labelColumn?}}, with the id of the linked table " +

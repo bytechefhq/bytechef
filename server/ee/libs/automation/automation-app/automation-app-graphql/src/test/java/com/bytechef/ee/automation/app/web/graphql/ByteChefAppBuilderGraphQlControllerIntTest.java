@@ -108,8 +108,8 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             byteChefAppPlanReview(
                 workspaceId: $workspaceId, appId: $appId, plan: $plan, expectedPlanSha256: $expectedPlanSha256
             ) {
-                problems projectName tableNames workflowNames triggeredWorkflowNames changes builtWorkflowKeys
-                planPublishOpen planDeploymentOpen
+                problems projectName tableNames fileColumnNames workflowNames triggeredWorkflowNames changes
+                builtWorkflowKeys planPublishOpen planDeploymentOpen
                 links { key column tableName columns labelColumn writable blocksDeletes }
             }
         }""";
@@ -200,8 +200,9 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     @Test
     void testPlanReviewOfANewApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
-            List.of("The app needs a table"), null, Map.of("requests", "requests"), Map.of("notify", "Notify"),
-            Map.of("requests", List.of("Audit")), List.of(), List.of(), false, false,
+            List.of("The app needs a table"), null, Map.of("requests", "requests"),
+            Map.of("requests", List.of("photo")), Map.of("notify", "Notify"), Map.of("requests", List.of("Audit")),
+            List.of(), List.of(), false, false,
             List.of(
                 new PlanLink("requests", "customer", "customers", List.of("name"), "name", true, false)));
 
@@ -216,6 +217,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
         assertThat(data).containsEntry("problems", List.of("The app needs a table"))
             .containsEntry("projectName", null)
             .containsEntry("tableNames", Map.of("requests", "requests"))
+            .containsEntry("fileColumnNames", Map.of("requests", List.of("photo")))
             .containsEntry("workflowNames", Map.of("notify", "Notify"))
             .containsEntry("triggeredWorkflowNames", Map.of("requests", List.of("Audit")))
             .containsEntry("changes", List.of())
@@ -232,7 +234,7 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
     @Test
     void testPlanReviewOfAnExistingApp() {
         ByteChefAppPlanReviewDTO planReview = new ByteChefAppPlanReviewDTO(
-            List.of(), "Equipment", Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
+            List.of(), "Equipment", Map.of(), Map.of(), Map.of(), Map.of(), List.of("The app loses its description"),
             List.of("notify"), true, false, List.of());
 
         doReturn(planReview).when(getTarget(byteChefAppBuilderFacade))
