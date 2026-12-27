@@ -921,7 +921,7 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
   ticks those the app may write (`chooseDataTable` in `appLinkNeeds.ts`). A column that the table got later is added on its
   own under **Columns the app does not have** (`getMissingColumns`), to read only until its writing is ticked. This holds
   for every type but links, which have their own checkbox. Choosing the table again gives the app all columns, also ones
-  that a person left out on purpose.
+  that a person left out on purpose, except link columns they left out (`chooseDataTable` keeps to `need.links`).
 - **Who can open and add files** is said wherever a person fills or confirms the need, for both kinds of apps
   (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), and in the text of a promotion (`AppTableVisitors`). The plan
   card doesn't say it yet. The note about files that only the person of a row can open speaks for one need: another key on
