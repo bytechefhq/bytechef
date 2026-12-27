@@ -37,14 +37,18 @@ import java.util.Set;
  */
 final class AppTableWarnings {
 
+    static final String ADD_FILES = "People can add a file to '%s'. Files are not checked for viruses.";
     static final String ADD_ONLY = "Whoever the app lets in can add rows to this table.";
+    static final String OPEN_FILES = "Whoever the app lets in can open these files.";
     static final String OPEN_ROWS = "Whoever the app lets in can %s these rows.";
     static final String OPEN_ENTRIES = "%s can search and see every entry in '%s' (%s), to choose one.";
     static final String OPEN_TABLE_SEARCHERS = "Whoever the app lets in";
+    static final String ROW_FILES = "Everyone who can see a row can also open its file.";
     static final String SIGN_IN_OFF = "This table needs sign-in, which is switched off for this app.";
     static final String TABLE_SEARCHERS = "Everyone who can use the app";
     static final Map<AppDataTableOperationModel, String> VERBS;
 
+    private static final String FILE_COLUMN_TYPE = "FILE";
     private static final Set<AppDataTableOperationModel> WRITE_OPERATIONS =
         EnumSet.of(AppDataTableOperationModel.CREATE, AppDataTableOperationModel.UPDATE);
 
@@ -77,21 +81,11 @@ final class AppTableWarnings {
 
         List<String> warnings = new ArrayList<>();
 
-        if (hostingTarget == AppHostingTargetModel.BYTECHEF) {
-            return warnings;
+        if (hostingTarget != AppHostingTargetModel.BYTECHEF) {
+            warnings.addAll(describeVisitors(appTableNeedModel, userAuthMode));
         }
 
-        List<AppDataTableOperationModel> operations = appTableNeedModel.getOperations();
-
-        if (appTableNeedModel.getOwnerColumn() == null && operations != null && !operations.isEmpty()) {
-            warnings.add(describeOpenRows(operations));
-        }
-
-        warnings.addAll(describeOpenLinks(appTableNeedModel));
-
-        if (userAuthMode == AppUserAuthModeModel.NONE && dependsOnPerson(appTableNeedModel)) {
-            warnings.add(SIGN_IN_OFF);
-        }
+        warnings.addAll(describeFiles(appTableNeedModel, hostingTarget));
 
         return warnings;
     }
@@ -109,6 +103,39 @@ final class AppTableWarnings {
             .anyMatch(serverSetValue -> serverSetValue.getType() == AppServerSetValueModel.TypeEnum.CALLER_ID);
     }
 
+    private static List<String> describeFiles(
+        AppTableNeedModel appTableNeedModel, AppHostingTargetModel hostingTarget) {
+
+        Map<String, String> columns = appTableNeedModel.getColumns();
+
+        if (columns == null) {
+            return List.of();
+        }
+
+        List<String> fileColumns = columns.entrySet()
+            .stream()
+            .filter(entry -> FILE_COLUMN_TYPE.equalsIgnoreCase(entry.getValue()))
+            .map(Map.Entry::getKey)
+            .toList();
+
+        List<AppDataTableOperationModel> operations = AppCommandSupport.nullToEmpty(appTableNeedModel.getOperations());
+        List<String> warnings = new ArrayList<>();
+
+        if (!fileColumns.isEmpty() && operations.contains(AppDataTableOperationModel.READ) &&
+            appTableNeedModel.getOwnerColumn() == null) {
+
+            warnings.add(hostingTarget == AppHostingTargetModel.BYTECHEF ? ROW_FILES : OPEN_FILES);
+        }
+
+        for (String fileColumn : fileColumns) {
+            if (isWritable(appTableNeedModel, fileColumn)) {
+                warnings.add(ADD_FILES.formatted(fileColumn));
+            }
+        }
+
+        return warnings;
+    }
+
     private static String describeOpenLink(AppLinkNeedModel appLinkNeedModel, String searchers) {
         Map<String, String> columns = appLinkNeedModel.getColumns();
         Set<String> shownColumns = new LinkedHashSet<>();
@@ -120,24 +147,17 @@ final class AppTableWarnings {
     }
 
     private static List<String> describeOpenLinks(AppTableNeedModel appTableNeedModel) {
-        List<AppDataTableOperationModel> operations = AppCommandSupport.nullToEmpty(appTableNeedModel.getOperations());
         Map<String, AppLinkNeedModel> links = appTableNeedModel.getLinks();
 
-        if (links == null || Collections.disjoint(operations, WRITE_OPERATIONS)) {
+        if (links == null) {
             return List.of();
         }
 
-        List<String> writableColumns = AppCommandSupport.nullToEmpty(appTableNeedModel.getWritableColumns());
         String searchers = appTableNeedModel.getOwnerColumn() == null ? OPEN_TABLE_SEARCHERS : TABLE_SEARCHERS;
         List<String> warnings = new ArrayList<>();
 
         for (Map.Entry<String, AppLinkNeedModel> entry : links.entrySet()) {
-            String linkColumn = entry.getKey();
-
-            boolean writable = writableColumns.stream()
-                .anyMatch(linkColumn::equalsIgnoreCase);
-
-            if (writable) {
+            if (isWritable(appTableNeedModel, entry.getKey())) {
                 warnings.add(describeOpenLink(entry.getValue(), searchers));
             }
         }
@@ -161,5 +181,33 @@ final class AppTableWarnings {
             ? verbs.getFirst() : String.join(", ", verbs.subList(0, lastIndex)) + " and " + verbs.get(lastIndex);
 
         return OPEN_ROWS.formatted(joinedVerbs);
+    }
+
+    private static List<String> describeVisitors(
+        AppTableNeedModel appTableNeedModel, AppUserAuthModeModel userAuthMode) {
+
+        List<String> warnings = new ArrayList<>();
+
+        List<AppDataTableOperationModel> operations = appTableNeedModel.getOperations();
+
+        if (appTableNeedModel.getOwnerColumn() == null && operations != null && !operations.isEmpty()) {
+            warnings.add(describeOpenRows(operations));
+        }
+
+        warnings.addAll(describeOpenLinks(appTableNeedModel));
+
+        if (userAuthMode == AppUserAuthModeModel.NONE && dependsOnPerson(appTableNeedModel)) {
+            warnings.add(SIGN_IN_OFF);
+        }
+
+        return warnings;
+    }
+
+    private static boolean isWritable(AppTableNeedModel appTableNeedModel, String column) {
+        List<AppDataTableOperationModel> operations = AppCommandSupport.nullToEmpty(appTableNeedModel.getOperations());
+        List<String> writableColumns = AppCommandSupport.nullToEmpty(appTableNeedModel.getWritableColumns());
+
+        return !Collections.disjoint(operations, WRITE_OPERATIONS) && writableColumns.stream()
+            .anyMatch(column::equalsIgnoreCase);
     }
 }
