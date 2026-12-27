@@ -34,6 +34,7 @@ export type ByteChefAppFileType =
     | 'focus'
     | 'forgedRequests'
     | 'hostileChart'
+    | 'hostileFiles'
     | 'hostileLinks'
     | 'links'
     | 'linksAndDownloads'

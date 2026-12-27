@@ -1,4 +1,5 @@
 import {
+    type APIRequestContext,
     type APIResponse,
     type Browser,
     type BrowserContext,
@@ -11,8 +12,21 @@ import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
 import {byteChefAppTest, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
+import {
+    type FileAppI,
+    addFileRow,
+    chooseThroughWindow,
+    clickButton,
+    createFileApp,
+    createPhoto,
+    getBox,
+    readFile,
+    sendFileRead,
+    sendUpload,
+} from '../../utils/appFileUtils';
 import {chooseComboBoxOption, createAppInProject, openProjectTab, publishProjectInPage} from '../../utils/appPageUtils';
 import {
+    acceptAppDraft,
     activateApp,
     addProjectWorkflow,
     buildCallableWorkflow,
@@ -28,6 +42,7 @@ import {
     getDeployedApps,
     getProjectApps,
     promote,
+    publishAppProject,
     saveAppNeeds,
     uploadAssetFile,
 } from '../../utils/appUtils';
@@ -45,12 +60,26 @@ import {
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
+const FOCUS_GUARD_TIME = 500;
+
 const INSTANCES_PATH = '/api/automation/internal/bytechef-app-instances';
 
 const SECOND_USER = {
     email: process.env.PLAYWRIGHT_SECOND_USER_EMAIL || 'user@localhost.com',
     password: process.env.PLAYWRIGHT_SECOND_USER_PASSWORD || 'user',
 };
+
+async function expectFieldToBeFree(app: FrameLocator): Promise<void> {
+    await expect(getBox(app)).not.toContainText(/Getting ready|Uploading/);
+
+    await clickButton(app, 'Cancel');
+
+    await expect(app.getByRole('button', {name: 'Cancel'})).toHaveCount(0);
+
+    await expect(getBox(app)).toHaveText(/^Choose a/);
+
+    await getBox(app).page().waitForTimeout(FOCUS_GUARD_TIME);
+}
 
 async function openInProduction(
     browser: Browser,
@@ -83,6 +112,45 @@ async function readRefusal(response: APIResponse): Promise<{detail: unknown; err
     const {detail, errorCode} = await response.json();
 
     return {detail, errorCode};
+}
+
+async function releaseToProduction(
+    adminApi: APIRequestContext,
+    workspaceId: string,
+    {appId, need, projectId, tableId}: FileAppI
+): Promise<{developmentInstanceId: string; productionInstanceId: string}> {
+    await addProjectWorkflow(adminApi, projectId, buildCallableWorkflow('Remind the desk', 'Reminded'));
+
+    const projectVersion = await publishAppProject(adminApi, projectId);
+
+    const developmentDeploymentId = await deployAppProject({
+        apiContext: adminApi,
+        environment: 'DEVELOPMENT',
+        projectId,
+        projectVersion,
+    });
+
+    const [developmentInstance] = await getDeployedApps(adminApi, developmentDeploymentId);
+
+    await promote(adminApi, 'DATA_TABLE', tableId, 'PRODUCTION');
+
+    const {targetId} = await promote(adminApi, 'PROJECT_DEPLOYMENT', developmentDeploymentId, 'PRODUCTION');
+
+    const [productionInstance] = await getDeployedApps(adminApi, Number(targetId));
+
+    const [productionTableId] = await findDataTableIds(adminApi, workspaceId, 'PRODUCTION', need.tableName);
+
+    await confirmAppNeeds(adminApi, productionInstance.id, projectVersion, {
+        tables: [{id: productionTableId, key: need.key}],
+    });
+
+    await enableAppInstance(adminApi, productionInstance.id, true);
+
+    await enableProjectDeployment(adminApi, Number(targetId));
+
+    await activateApp(adminApi, appId);
+
+    return {developmentInstanceId: developmentInstance.id, productionInstanceId: productionInstance.id};
 }
 
 async function submitRequest(appFrame: FrameLocator, item: string, reason: string): Promise<void> {
@@ -427,6 +495,196 @@ test.describe('An app run by ByteChef used by a second person', () => {
 
                 await viewerSession.context.close();
             }
+        });
+    });
+});
+
+test.describe('Files of an app run by ByteChef used by several people', () => {
+    test('two people see only their own pictures, and a switched off app answers with its text', async ({
+        adminApi,
+        authenticatedPage: page,
+        baseURL,
+        browser,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(240_000);
+
+        const fileApp = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('files'),
+            {otherColumns: [{name: 'requester', type: 'STRING'}]}
+        );
+
+        await saveAppNeeds(adminApi, fileApp.appId, {
+            tables: [
+                {
+                    ...fileApp.need,
+                    columns: [...fileApp.need.columns, {name: 'requester', type: 'STRING'}],
+                    ownerColumn: 'requester',
+                },
+            ],
+        });
+
+        await acceptAppDraft(adminApi, fileApp.appId);
+
+        const {developmentInstanceId, productionInstanceId} = await releaseToProduction(adminApi, workspaceId, fileApp);
+
+        const photo = await createPhoto(page);
+        const secondUserApi = await createUserApiContext(baseURL!, SECOND_USER.email, SECOND_USER.password);
+        const secondUserSession = await openInProduction(browser, baseURL!, workspaceId);
+
+        try {
+            const adminRowId = await addFileRow(adminApi, productionInstanceId, 'monitor', photo);
+            const secondUserRowId = await addFileRow(secondUserApi, productionInstanceId, 'chair', photo);
+
+            await test.step('each person reads only the files of their own rows', async () => {
+                for (const [apiContext, ownRowId, otherRowId] of [
+                    [adminApi, adminRowId, secondUserRowId],
+                    [secondUserApi, secondUserRowId, adminRowId],
+                ] as const) {
+                    const ownFile = await readFile(apiContext, productionInstanceId, ownRowId);
+
+                    expect(ownFile.equals(photo.content)).toBe(true);
+
+                    const otherAnswer = await sendFileRead(apiContext, productionInstanceId, otherRowId);
+                    const unknownAnswer = await sendFileRead(apiContext, productionInstanceId, '999999999');
+
+                    expect(otherAnswer.status()).toBe(404);
+
+                    expect(await otherAnswer.json()).toEqual(await unknownAnswer.json());
+                }
+            });
+
+            const secondUserPage = secondUserSession.page;
+
+            await login(secondUserPage, SECOND_USER.email, SECOND_USER.password);
+
+            for (const [viewerPage, ownItem, otherItem] of [
+                [page, 'monitor', 'chair'],
+                [secondUserPage, 'chair', 'monitor'],
+            ] as const) {
+                await test.step(`a person sees only the picture of the ${ownItem}`, async () => {
+                    await openViewer(viewerPage, productionInstanceId);
+
+                    const app = viewerPage.frameLocator('iframe');
+
+                    await expect(app.getByRole('img', {name: /^Photo of/})).toHaveCount(1);
+
+                    await expect(app.locator('canvas')).toBeVisible();
+
+                    await expect(
+                        app.getByRole('button', {exact: true, name: `Save the photo of ${ownItem}`})
+                    ).toBeVisible();
+
+                    await expect(app.getByText(otherItem)).toHaveCount(0);
+                });
+            }
+
+            await test.step('the app is switched off while the second person uses it', async () => {
+                await enableAppInstance(adminApi, productionInstanceId, false);
+
+                const app = secondUserPage.frameLocator('iframe');
+
+                await clickButton(app, 'Save the photo of chair');
+
+                await expect(app.getByText('App is disabled')).toHaveCount(1);
+
+                await chooseThroughWindow(secondUserPage, app, photo);
+
+                await expect(app.getByText('App is disabled')).toHaveCount(2);
+
+                await expectFieldToBeFree(app);
+            });
+        } finally {
+            await secondUserApi.dispose();
+
+            await secondUserSession.context.close();
+        }
+
+        await test.step('a person without APP_MANAGE gets no file and no upload in Development', async () => {
+            const viewer = await createRoleUser(
+                adminApi,
+                baseURL!,
+                {id: Number(workspaceId)} as RbacWorkspaceI,
+                'VIEWER'
+            );
+
+            cleanUpAfterwards(`delete the user ${viewer.login}`, () => deleteRoleUser(adminApi, viewer));
+
+            const viewerApi = await createRoleUserApiContext(baseURL!, viewer);
+
+            const previewRowId = await addFileRow(adminApi, fileApp.instanceId, 'lamp', photo);
+
+            try {
+                for (const instanceId of [fileApp.instanceId, developmentInstanceId]) {
+                    expect(await readRefusal(await sendFileRead(viewerApi, instanceId, previewRowId))).toEqual(
+                        await readRefusal(await sendFileRead(viewerApi, '999999999', previewRowId))
+                    );
+
+                    expect(
+                        await readRefusal(await sendUpload(viewerApi, {column: 'photo', instanceId}, photo))
+                    ).toEqual(
+                        await readRefusal(
+                            await sendUpload(viewerApi, {column: 'photo', instanceId: '999999999'}, photo)
+                        )
+                    );
+                }
+            } finally {
+                await viewerApi.dispose();
+            }
+        });
+    });
+
+    test('a need that is withdrawn while the app is open is answered with its text', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {appId, instanceId, need} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('files')
+        );
+
+        const photo = await createPhoto(page);
+
+        await addFileRow(adminApi, instanceId, 'chair', photo);
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        await expect(app.getByRole('img', {name: 'Photo of chair'})).toBeVisible();
+
+        await test.step('the app may only read now', async () => {
+            await saveAppNeeds(adminApi, appId, {tables: [{...need, operations: ['READ'], writableColumns: []}]});
+
+            await acceptAppDraft(adminApi, appId);
+
+            await chooseThroughWindow(page, app, photo);
+
+            await expect(app.getByText("The app may not upload files for 'photo'")).toBeVisible();
+
+            await expectFieldToBeFree(app);
+        });
+
+        await test.step('the app has no table now', async () => {
+            await saveAppNeeds(adminApi, appId, {tables: []});
+
+            await acceptAppDraft(adminApi, appId);
+
+            await clickButton(app, 'Save the photo of chair');
+
+            await expect(app.getByText("No data table is bound to the app under 'requests'")).toBeVisible();
+
+            await chooseThroughWindow(page, app, photo);
+
+            await expect(app.getByText("No data table is bound to the app under 'requests'")).toHaveCount(2);
+
+            await expectFieldToBeFree(app);
         });
     });
 });

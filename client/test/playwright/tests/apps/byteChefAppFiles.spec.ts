@@ -1,34 +1,57 @@
-import {type APIRequestContext, type FrameLocator, type Page, type Request, expect} from '@playwright/test';
+import {type FrameLocator, type Page, type Request, expect} from '@playwright/test';
 import {randomBytes} from 'crypto';
 import {readFileSync, writeFileSync} from 'fs';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
-import {
-    type ByteChefAppFixturesType,
-    byteChefAppTest,
-    openViewer,
-    readByteChefAppSource,
-} from '../../fixtures/byteChefApp';
+import {byteChefAppTest, openViewer, readByteChefAppSource} from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 import {
-    acceptAppDraft,
-    chooseAppPreviewTables,
-    createDataTable,
-    dropDataTables,
-    getDataTableRows,
-    saveAppNeeds,
-} from '../../utils/appUtils';
+    FILES_ADDRESS,
+    type FileAppProps,
+    type TestFileI,
+    UPLOADS_ADDRESS,
+    addFileRow,
+    chooseThroughWindow,
+    clickButton,
+    createFileApp,
+    createPhoto,
+    getBox,
+    getField,
+    readFile,
+} from '../../utils/appFileUtils';
+import {getDataTableRows} from '../../utils/appUtils';
 import {countFileReads} from '../../utils/countFileReads';
-import getRandomString from '../../utils/getRandomString';
-import {getXsrfToken, internalApi} from '../../utils/rbacUtils';
+import {
+    PLACE_TEXTS,
+    createJpeg,
+    createMovingWebp,
+    createTransparentPng,
+    hasPlace,
+    readJpeg,
+    readPixels,
+    withPlace,
+} from '../../utils/pictureFiles';
+import {internalApi} from '../../utils/rbacUtils';
+import {type FileTracesI, recordFileTraces} from '../../utils/recordFileTraces';
 
-const test = mergeTests(loginTest(), byteChefAppTest);
+const test = mergeTests(loginTest(), byteChefAppTest).extend<{fileTraces: FileTracesI}>({
+    fileTraces: [
+        async ({authenticatedPage}, use) => {
+            const fileTraces = await recordFileTraces(authenticatedPage.context());
+
+            await use(fileTraces);
+
+            fileTraces.expectOnlyAllowedAddresses();
+
+            expect(fileTraces.workerMessages.filter(({hasBytes}) => hasBytes)).toEqual([]);
+        },
+        {auto: true},
+    ],
+});
 
 const AFTER_EARLY_TIME = 800;
-const APP_INSTANCES_PATH = '/api/automation/internal/bytechef-app-instances';
 const BUSY_TEXT = /^(Getting ready\u2026|Uploading \d+%)$/;
-const FILES_ADDRESS = /\/files$/;
 const GUARD_TIME = 500;
 const MEGABYTE = 1024 * 1024;
 const MAXIMUM_DRAWING_BYTES = 64 * MEGABYTE;
@@ -38,146 +61,19 @@ const NARROW_SIZE = {height: 640, width: 320};
 const PHONE_SIZE = {height: 700, width: 375};
 const PICTURE_ROWS = 60;
 const READ_TIME = 150;
+const RETRY_SECONDS = 3;
+const SMALL_SIZE = {height: 400, width: 800};
 const TURNED_RIGHT_EXIF = Buffer.from(
     'ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
     'hex'
 );
-const UPLOADS_ADDRESS = /\/uploads\?/;
-
-interface FileAppProps extends Pick<ByteChefAppFixturesType, 'cleanUpAfterwards' | 'createByteChefApp'> {
-    adminApi: APIRequestContext;
-    workspaceId: string;
-}
-
-interface TestFileI {
-    content: Buffer;
-    name: string;
-}
-
-async function createFileApp(
-    {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId}: FileAppProps,
-    source: string,
-    operations = ['READ', 'CREATE', 'UPDATE']
-) {
-    const tableName = `requests_${getRandomString().slice(0, 8)}`;
-
-    cleanUpAfterwards(`drop the data tables ${tableName}`, () => dropDataTables(adminApi, workspaceId, tableName));
-
-    const tableId = await createDataTable(adminApi, workspaceId, tableName, [
-        {name: 'item', type: 'STRING'},
-        {name: 'photo', type: 'FILE'},
-    ]);
-
-    const {appId, instanceId} = await createByteChefApp(source);
-
-    await saveAppNeeds(adminApi, appId, {
-        tables: [
-            {
-                columns: [
-                    {name: 'item', type: 'STRING'},
-                    {name: 'photo', type: 'FILE'},
-                ],
-                key: 'requests',
-                operations,
-                serverSetValues: [],
-                tableName,
-                writableColumns: ['item', 'photo'],
-            },
-        ],
-    });
-
-    await acceptAppDraft(adminApi, appId);
-
-    await chooseAppPreviewTables(adminApi, appId, [{id: tableId, key: 'requests'}]);
-
-    return {instanceId, tableId};
-}
-
-async function createPhoto(page: Page): Promise<TestFileI> {
-    const dataUrl = await page.evaluate(() => {
-        const canvas = document.createElement('canvas');
-
-        canvas.width = 2400;
-        canvas.height = 1800;
-
-        const context = canvas.getContext('2d')!;
-
-        const gradient = context.createLinearGradient(0, 0, canvas.width, canvas.height);
-
-        gradient.addColorStop(0, 'skyblue');
-        gradient.addColorStop(1, 'darkgreen');
-
-        context.fillStyle = gradient;
-        context.fillRect(0, 0, canvas.width, canvas.height);
-
-        for (let index = 0; index < 5000; index++) {
-            context.fillStyle = `hsl(${(index * 47) % 360} 60% 50%)`;
-            context.fillRect((index * 193) % canvas.width, (index * 389) % canvas.height, 24, 16);
-        }
-
-        return canvas.toDataURL('image/jpeg', 0.9);
-    });
-
-    return {
-        content: Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64'),
-        name: 'garden \u017eaba.jpg',
-    };
-}
-
-async function addPictureRow(
-    adminApi: APIRequestContext,
-    instanceId: string,
-    item: string,
-    {content, name}: TestFileI
-): Promise<void> {
-    const xsrfToken = await getXsrfToken(adminApi);
-
-    let upload: {uploadId: string} | undefined;
-
-    await expect(async () => {
-        const response = await adminApi.post(`${APP_INSTANCES_PATH}/${instanceId}/uploads?key=requests&column=photo`, {
-            data: content,
-            headers: {
-                'Content-Type': 'application/octet-stream',
-                'X-ByteChef-File-Name': encodeURIComponent(name),
-                'X-XSRF-TOKEN': xsrfToken,
-            },
-        });
-
-        expect(response.status(), await response.text()).toBe(201);
-
-        upload = await response.json();
-    }).toPass({intervals: [2000], timeout: 90_000});
-
-    await internalApi(adminApi, 'POST', `/bytechef-app-instances/${instanceId}/calls`, {
-        key: 'requests',
-        method: 'insert',
-        values: {item, photo: {uploadId: upload!.uploadId}},
-    });
-}
-
-async function createTwoColorPhoto(page: Page, width = 800, height = 400): Promise<Buffer> {
-    const dataUrl = await page.evaluate(
-        (size) => {
-            const canvas = document.createElement('canvas');
-
-            canvas.width = size.width;
-            canvas.height = size.height;
-
-            const context = canvas.getContext('2d')!;
-
-            context.fillStyle = 'rgb(255 0 0)';
-            context.fillRect(0, 0, size.width / 2, size.height);
-            context.fillStyle = 'rgb(0 0 255)';
-            context.fillRect(size.width / 2, 0, size.width / 2, size.height);
-
-            return canvas.toDataURL('image/jpeg', 0.9);
-        },
-        {height, width}
-    );
-
-    return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
-}
+const UPLOAD_ANSWER = JSON.stringify({
+    isPicture: true,
+    name: 'garden.jpg',
+    size: 5,
+    type: 'image/jpeg',
+    uploadId: 'garden',
+});
 
 const turnPhotoRight = (photo: Buffer) => Buffer.concat([photo.subarray(0, 2), TURNED_RIGHT_EXIF, photo.subarray(2)]);
 
@@ -202,34 +98,6 @@ async function openFileApp(page: Page, props: FileAppProps, isPictures = true) {
 
     return {app, tableId, uploadRequests};
 }
-
-const chooseThroughWindow = async (
-    page: Page,
-    app: FrameLocator,
-    {content, name}: TestFileI,
-    open = () => clickWhenPointerArrives(getField(app))
-) => {
-    const filePath = test.info().outputPath(name);
-
-    writeFileSync(filePath, content);
-
-    const windowPromise = page.waitForEvent('filechooser');
-
-    await open();
-
-    const fileWindow = await windowPromise;
-
-    expect(fileWindow.isMultiple()).toBe(false);
-
-    await fileWindow.setFiles(filePath);
-};
-
-const clickButton = (app: FrameLocator, name: string) =>
-    clickWhenPointerArrives(app.getByRole('button', {exact: true, name}));
-
-const getBox = (app: FrameLocator) => app.locator('.file-field-box');
-
-const getField = (app: FrameLocator) => app.locator('input[type=file]');
 
 const countMissingPicturesInView = (app: FrameLocator) =>
     app.locator('.picture').evaluateAll(
@@ -523,9 +391,9 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
             readByteChefAppSource('pictures')
         );
 
-        const content = turnPhotoRight(await createTwoColorPhoto(page));
+        const content = turnPhotoRight(await createJpeg(page, SMALL_SIZE));
 
-        await addPictureRow(adminApi, instanceId, 'chair', {content, name: 'garden \u017eaba.jpg'});
+        await addFileRow(adminApi, instanceId, 'chair', {content, name: 'garden \u017eaba.jpg'});
 
         await openViewer(page, instanceId, true);
 
@@ -599,10 +467,10 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
             readByteChefAppSource('pictures')
         );
 
-        const content = await createTwoColorPhoto(page);
+        const content = await createJpeg(page, SMALL_SIZE);
 
         for (let index = 1; index <= PICTURE_ROWS; index++) {
-            await addPictureRow(adminApi, instanceId, `item ${index}`, {content, name: `${index}.jpg`});
+            await addFileRow(adminApi, instanceId, `item ${index}`, {content, name: `${index}.jpg`});
         }
 
         let busyAnswers = 0;
@@ -673,10 +541,10 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
 
         const {instanceId} = await createFileApp({adminApi, cleanUpAfterwards, createByteChefApp, workspaceId}, source);
 
-        const content = await createTwoColorPhoto(page);
+        const content = await createJpeg(page, SMALL_SIZE);
 
         for (let index = 1; index <= 4; index++) {
-            await addPictureRow(adminApi, instanceId, `item ${index}`, {content, name: `${index}.jpg`});
+            await addFileRow(adminApi, instanceId, `item ${index}`, {content, name: `${index}.jpg`});
         }
 
         let body: Buffer;
@@ -690,7 +558,7 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
             [1600, 1200],
         ]) {
             await test.step(`${width} x ${height}`, async () => {
-                body = await createTwoColorPhoto(page, width, height);
+                body = await createJpeg(page, {height, width});
 
                 await openViewer(page, instanceId, true);
 
@@ -907,7 +775,7 @@ test.describe('The blocks for files in apps run by ByteChef', () => {
             const {instanceId, tableId} = await createFileApp(
                 {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
                 readByteChefAppSource('openFileForm'),
-                operations
+                {operations}
             );
 
             await openViewer(page, instanceId, true);
@@ -1221,7 +1089,7 @@ test.describe('The blocks for files in apps run by ByteChef', () => {
 
         const content = Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(6 * MEGABYTE)]);
 
-        await addPictureRow(adminApi, instanceId, 'chair', {content, name: 'manual.pdf\u202egnp.exe'});
+        await addFileRow(adminApi, instanceId, 'chair', {content, name: 'manual.pdf\u202egnp.exe'});
 
         await openViewer(page, instanceId, true);
 
@@ -1274,5 +1142,480 @@ test.describe('The blocks for files in apps run by ByteChef', () => {
 
             expect(readFileSync(await download.path()).equals(content)).toBe(true);
         });
+    });
+});
+
+test.describe('Photos and other files that a person gives to an app', () => {
+    const openForm = async (page: Page, props: FileAppProps, isPictures = true) => {
+        const {instanceId, tableId} = await createFileApp(
+            props,
+            readByteChefAppSource('openFileForm').replace(
+                'label={LABEL}',
+                isPictures ? 'label={LABEL} pictures' : 'label={LABEL}'
+            )
+        );
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        await expect(getBox(app)).toHaveText(isPictures ? 'Choose a picture' : 'Choose a file');
+
+        const save = async (file: TestFileI) => {
+            await chooseThroughWindow(page, app, file);
+
+            await expect(app.getByRole('button', {name: 'Remove'})).toBeVisible({timeout: 60_000});
+
+            await clickButton(app, 'Insert');
+
+            await expect(app.locator('p[role=status]')).toHaveText('1: Inserted');
+
+            const [{id, values}] = await getDataTableRows(props.adminApi, tableId);
+
+            return {content: await readFile(props.adminApi, instanceId, id), description: JSON.stringify(values.photo)};
+        };
+
+        return {app, save};
+    };
+
+    for (const size of [
+        {height: 3000, width: 4000},
+        {height: 6048, width: 8064},
+    ]) {
+        test(`a photo of ${size.width} x ${size.height} pixels is stored with 2,048 pixels`, async ({
+            adminApi,
+            authenticatedPage: page,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        }) => {
+            test.setTimeout(180_000);
+
+            const {save} = await openForm(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+            const {content} = await save({content: await createJpeg(page, size), name: 'large.jpg'});
+
+            const {height, width} = readJpeg(content);
+
+            expect(width).toBe(2048);
+
+            expect(Math.abs(height - 1536)).toBeLessThanOrEqual(1);
+        });
+    }
+
+    test('a turned photo with a place is stored upright and without the place', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const photo = withPlace(await createJpeg(page, SMALL_SIZE));
+
+        expect(hasPlace(readJpeg(photo)), 'the chosen photo has a place').toBe(true);
+
+        const {save} = await openForm(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+        const {content} = await save({content: photo, name: 'garden.jpg'});
+
+        const storedPhoto = readJpeg(content);
+
+        expect(hasPlace(storedPhoto)).toBe(false);
+
+        for (const text of PLACE_TEXTS) {
+            expect(photo.includes(text), `the chosen photo has the text ${text}`).toBe(true);
+            expect(content.includes(text), `the stored photo has the text ${text}`).toBe(false);
+        }
+
+        const {
+            colors: [topColor, bottomColor],
+            height,
+            width,
+        } = await readPixels(page, content, [
+            [0.5, 0.1],
+            [0.5, 0.9],
+        ]);
+
+        expect([width, height]).toEqual([SMALL_SIZE.height, SMALL_SIZE.width]);
+
+        expect(topColor[0]).toBeGreaterThan(200);
+        expect(topColor[2]).toBeLessThan(50);
+
+        expect(bottomColor[0]).toBeLessThan(50);
+        expect(bottomColor[2]).toBeGreaterThan(200);
+    });
+
+    test('a PNG keeps its transparent part', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {save} = await openForm(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+        const {content, description} = await save({
+            content: await createTransparentPng(page, SMALL_SIZE),
+            name: 'logo.png',
+        });
+
+        expect(description).toContain('image/png');
+
+        const {
+            colors: [leftColor, rightColor],
+        } = await readPixels(page, content, [
+            [0.1, 0.5],
+            [0.9, 0.5],
+        ]);
+
+        expect(leftColor).toEqual([255, 0, 0, 255]);
+        expect(rightColor[3]).toBe(0);
+    });
+
+    test('a moving WebP is stored as a still picture', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {save} = await openForm(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+        const {content, description} = await save({content: createMovingWebp(), name: 'moving.webp'});
+
+        expect(description).toMatch(/moving\.(jpg|png)/);
+        expect(description).toMatch(/image\/(jpeg|png)/);
+
+        expect(content.includes('ANMF')).toBe(false);
+
+        const {height, width} = await readPixels(page, content, []);
+
+        expect([width, height]).toEqual([3, 2]);
+    });
+
+    for (const {content, message, name} of [
+        {
+            content: Buffer.concat([Buffer.from('\0\0\0\x18ftypheic\0\0\0\0mif1heic'), Buffer.alloc(200)]),
+            message:
+                "This photo format (HEIC) can't be used here. Choose the photo from your photo library, or a JPEG or PNG picture.",
+            name: 'photo.heic',
+        },
+        {
+            content: Buffer.from('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', 'base64'),
+            message: 'Please choose a JPEG or PNG picture',
+            name: 'moving.gif',
+        },
+        {content: Buffer.from('%PDF-1.7\n'), message: 'Please choose a JPEG or PNG picture', name: 'manual.pdf'},
+    ]) {
+        test(`${name} is refused by a field for pictures without a request`, async ({
+            adminApi,
+            authenticatedPage: page,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        }) => {
+            const {app, uploadRequests} = await openFileApp(page, {
+                adminApi,
+                cleanUpAfterwards,
+                createByteChefApp,
+                workspaceId,
+            });
+
+            await chooseThroughWindow(page, app, {content, name});
+
+            await expect(app.getByText(`${message} (cannot be sent again)`)).toBeVisible();
+
+            expect(uploadRequests).toEqual([]);
+        });
+    }
+
+    test('a PDF is stored as it is by a field for all files', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {save} = await openForm(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId}, false);
+
+        const manual = Buffer.concat([Buffer.from('%PDF-1.7\n'), randomBytes(MEGABYTE)]);
+
+        const {content, description} = await save({content: manual, name: 'manual.pdf'});
+
+        expect(content.equals(manual)).toBe(true);
+        expect(description).toContain('manual.pdf');
+    });
+});
+
+test.describe('Trouble while an app of ByteChef uploads a file', () => {
+    test('a file that the server did not receive in time can be sent again', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app, uploadRequests} = await openFileApp(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        await page.route(UPLOADS_ADDRESS, (route) => route.fulfill({status: 408}), {times: 1});
+
+        await chooseThroughWindow(page, app, await createPhoto(page));
+
+        await expect(
+            app.getByText('The file was not received completely. Please try again. (can be sent again)')
+        ).toBeVisible();
+
+        await clickButton(app, 'Try again');
+
+        await expect(app.getByText(/^Uploaded: garden/)).toBeVisible();
+
+        expect(uploadRequests).toHaveLength(2);
+    });
+
+    test('a busy server gets the file again after the time it asked for', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app} = await openFileApp(page, {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId});
+
+        const sendTimes: number[] = [];
+
+        await page.route(UPLOADS_ADDRESS, async (route) => {
+            sendTimes.push(Date.now());
+
+            if (sendTimes.length === 1) {
+                await route.fulfill({headers: {'Retry-After': String(RETRY_SECONDS)}, status: 429});
+            } else {
+                await route.fulfill({body: UPLOAD_ANSWER, contentType: 'application/json', status: 201});
+            }
+        });
+
+        await chooseThroughWindow(page, app, await createPhoto(page));
+
+        await expect(app.getByText('Uploaded: garden.jpg image/jpeg true')).toBeVisible();
+
+        await expect(app.getByText('Events: preparing sending uploaded', {exact: true})).toBeVisible();
+
+        expect(sendTimes).toHaveLength(2);
+
+        expect(sendTimes[1] - sendTimes[0]).toBeGreaterThanOrEqual(RETRY_SECONDS * 1000);
+    });
+
+    test('an upload ends when the field, the app or the page goes away', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId, tableId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('openFileForm').replace(
+                "<div style={{display: isHidden ? 'none' : 'block'}}>",
+                '<div key={String(isHidden)}>'
+            )
+        );
+
+        const app = page.frameLocator('iframe');
+        const photo = await createPhoto(page);
+
+        await page.route(UPLOADS_ADDRESS, () => {});
+
+        const leave = async (action: () => Promise<unknown>) => {
+            const startPromise = page.waitForRequest(UPLOADS_ADDRESS);
+
+            await chooseThroughWindow(page, app, photo);
+
+            await startPromise;
+
+            const endPromise = page.waitForEvent('requestfailed', (request) => UPLOADS_ADDRESS.test(request.url()));
+
+            await action();
+
+            await endPromise;
+        };
+
+        await openViewer(page, instanceId, true);
+
+        await test.step('the field', async () => {
+            await leave(() => clickButton(app, 'Hide'));
+
+            await expect(getBox(app)).toHaveText('Choose a file');
+
+            await clickButton(app, 'Insert');
+
+            await expect(app.locator('p[role=status]')).toHaveText('1: Inserted');
+        });
+
+        await test.step('the app', async () => {
+            await openViewer(page, instanceId, true);
+
+            await leave(() => page.getByRole('button', {name: 'Stop'}).click());
+
+            await expect(page.locator('iframe')).toHaveCount(0);
+
+            await page.getByRole('button', {name: 'Start again'}).click();
+
+            await expect(getBox(app)).toHaveText('Choose a file');
+        });
+
+        await test.step('the page', async () => {
+            await openViewer(page, instanceId, true);
+
+            await leave(() => page.goto('about:blank'));
+
+            await openViewer(page, instanceId, true);
+
+            await expect(getBox(app)).toHaveText('Choose a file');
+        });
+
+        const rows = await getDataTableRows(adminApi, tableId);
+
+        expect(rows.map(({values}) => values.photo ?? null)).toEqual([null]);
+    });
+
+    test('a file that is gone before the save is asked for again, and a removed one is not saved', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId, tableId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('openFileForm')
+        );
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+        const message = app.locator('p[role=status]');
+        const photo = await createPhoto(page);
+
+        const answerPromise = page.waitForResponse(UPLOADS_ADDRESS);
+
+        await chooseThroughWindow(page, app, photo);
+
+        const {uploadId} = await (await answerPromise).json();
+
+        await expect(app.getByRole('button', {name: 'Remove'})).toBeVisible();
+
+        await test.step('the file was used up elsewhere', async () => {
+            await internalApi(adminApi, 'POST', `/bytechef-app-instances/${instanceId}/calls`, {
+                key: 'requests',
+                method: 'insert',
+                values: {item: 'other', photo: {uploadId}},
+            });
+
+            await clickButton(app, 'Insert');
+
+            await expect(message).toHaveText('1: The file is no longer there. Please choose it again.');
+        });
+
+        await test.step('the person removes the file', async () => {
+            await clickButton(app, 'Remove');
+
+            await clickButton(app, 'Insert');
+
+            await expect(message).toHaveText('2: Inserted');
+
+            const rows = await getDataTableRows(adminApi, tableId);
+
+            const savedRow = rows.find(({values}) => values.item === 'first');
+
+            expect(savedRow!.values.photo ?? null).toBeNull();
+        });
+    });
+
+    test('a file that is dropped or pasted, or put into the field by a script, is not taken', async ({
+        adminApi,
+        authenticatedPage: page,
+        browserName,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app, uploadRequests} = await openFileApp(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const photo = await createPhoto(page);
+
+        for (const type of ['dragover', 'drop', 'paste', 'change']) {
+            await test.step(type, async () => {
+                const isPrevented = await getField(app).evaluate(
+                    (element, {base64, eventType}) => {
+                        const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+                        const input = element as HTMLInputElement;
+                        const transfer = new DataTransfer();
+
+                        transfer.items.add(new File([bytes], 'dropped.jpg', {type: 'image/jpeg'}));
+
+                        const options = {bubbles: true, cancelable: true};
+
+                        if (eventType === 'change') {
+                            input.files = transfer.files;
+
+                            input.dispatchEvent(new Event(eventType, options));
+
+                            return input.files!.length === 0;
+                        }
+
+                        const event =
+                            eventType === 'paste'
+                                ? new ClipboardEvent(eventType, {...options, clipboardData: transfer})
+                                : new DragEvent(eventType, {...options, dataTransfer: transfer});
+
+                        input.dispatchEvent(event);
+
+                        return event.defaultPrevented;
+                    },
+                    {base64: photo.content.toString('base64'), eventType: type}
+                );
+
+                expect(isPrevented).toBe(true);
+            });
+        }
+
+        if (browserName === 'chromium') {
+            await test.step('a real file dragged onto the field', async () => {
+                const filePath = test.info().outputPath('dragged.jpg');
+
+                writeFileSync(filePath, photo.content);
+
+                const place = await getField(app).boundingBox();
+                const session = await page.context().newCDPSession(page);
+
+                for (const type of ['dragEnter', 'dragOver', 'drop'] as const) {
+                    await session.send('Input.dispatchDragEvent', {
+                        data: {dragOperationsMask: 1, files: [filePath], items: []},
+                        type,
+                        x: place!.x + place!.width / 2,
+                        y: place!.y + place!.height / 2,
+                    });
+                }
+
+                await expect(page.locator('iframe')).toHaveCount(1);
+            });
+        }
+
+        await page.waitForTimeout(AFTER_EARLY_TIME);
+
+        await expect(getBox(app)).toHaveText('Choose a picture');
+
+        await expect(app.getByText('Events: none')).toBeVisible();
+
+        expect(uploadRequests).toEqual([]);
     });
 });

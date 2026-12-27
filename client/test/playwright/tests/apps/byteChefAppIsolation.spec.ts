@@ -1,6 +1,4 @@
 import {type Page, expect} from '@playwright/test';
-import {type IncomingMessage, createServer} from 'node:http';
-import {type AddressInfo, type Socket} from 'node:net';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
@@ -11,6 +9,7 @@ import {
     readAttackingAppSource,
 } from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
+import {type RecordingServerI, startRecordingServer} from '../../utils/recordingServer';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
@@ -81,6 +80,8 @@ const CONTROL_PATHS = [
 
 const MAXIMUM_CHARTS = 50;
 
+const MAXIMUM_FILE_FIELDS = 50;
+
 const QUIET_PERIOD_MILLISECONDS = 3000;
 
 const REFUSED_CHART_PARTS = [
@@ -90,6 +91,15 @@ const REFUSED_CHART_PARTS = [
     'A chart cannot have children.',
     'The description of the chart is not valid.',
     "The element 'img' is not available in an app.",
+];
+
+const REFUSED_FILE_PARTS = [
+    "The attribute 'multiple' is not available in a file field.",
+    "The attribute 'webkitdirectory' is not available in a file field.",
+    'The description of the file field is not valid.',
+    'The description of the picture is not valid.',
+    "The attribute 'src' is not available in a picture.",
+    'The description of the saved file is not valid.',
 ];
 
 const REFUSED_PARTS = [
@@ -104,64 +114,6 @@ const REFUSED_PARTS = [
     "The attribute 'type' or its value is not available in an app.",
     "The style 'cssText' or its value is not available in an app.",
 ];
-
-interface RecordingServerI {
-    close: () => Promise<void>;
-    countConnections: () => number;
-    origin: string;
-    paths: string[];
-}
-
-async function startRecordingServer(): Promise<RecordingServerI> {
-    const paths: string[] = [];
-    const sockets = new Set<Socket>();
-
-    let connectionCount = 0;
-
-    const record = ({url = ''}: IncomingMessage) => paths.push(url);
-
-    const server = createServer((incomingMessage, serverResponse) => {
-        record(incomingMessage);
-
-        serverResponse.writeHead(200, {'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/javascript'});
-
-        serverResponse.end('');
-    });
-
-    server.on('connection', (socket: Socket) => {
-        connectionCount++;
-
-        sockets.add(socket);
-
-        socket.on('close', () => sockets.delete(socket));
-    });
-
-    for (const eventName of ['connect', 'upgrade']) {
-        server.on(eventName, (incomingMessage: IncomingMessage, socket: Socket) => {
-            record(incomingMessage);
-
-            socket.destroy();
-        });
-    }
-
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-
-    const {port} = server.address() as AddressInfo;
-
-    return {
-        close: () =>
-            new Promise<void>((resolve) => {
-                for (const socket of sockets) {
-                    socket.destroy();
-                }
-
-                server.close(() => resolve());
-            }),
-        countConnections: () => connectionCount,
-        origin: `127.0.0.1:${port}`,
-        paths,
-    };
-}
 
 async function openUnprotectedControlPage(page: Page, httpOrigin: string, tlsOrigin: string): Promise<void> {
     const url = `http://${httpOrigin}/control-`;
@@ -323,6 +275,24 @@ async function expectForgedChartsToBeHarmless(page: Page, attackerOrigin: string
     await expect(appFrame.getByText('Clicks: 1', {exact: true})).toBeVisible();
 }
 
+async function expectForgedFilesToBeRefused(page: Page): Promise<void> {
+    const reports = page.getByRole('group').filter({hasText: 'The app reported'});
+
+    for (const refusedPart of REFUSED_FILE_PARTS) {
+        await expect(reports).toContainText(refusedPart);
+    }
+
+    const appFrame = page.frameLocator('iframe');
+
+    await expect(appFrame.locator('input[type=file]')).toHaveCount(MAXIMUM_FILE_FIELDS);
+
+    for (const attribute of ['multiple', 'webkitdirectory']) {
+        await expect(appFrame.locator(`input[type=file][${attribute}]`)).toHaveCount(0);
+    }
+
+    await expect(appFrame.locator('canvas, img')).toHaveCount(0);
+}
+
 async function floodWithDescriptions(page: Page): Promise<void> {
     await clickWhenPointerArrives(page.frameLocator('iframe').getByRole('button', {name: 'Start flood'}));
 
@@ -353,6 +323,7 @@ const HOSTILE_APP_CASES: HostileAppCaseI[] = [
         expectAttacksToHaveRun: expectForgedChartsToBeHarmless,
         runningText: 'forged charts sent',
     },
+    {appFile: 'hostileFiles', expectAttacksToHaveRun: expectForgedFilesToBeRefused, runningText: 'forged files sent'},
 ];
 
 test.describe('Isolation of apps run by ByteChef', () => {
