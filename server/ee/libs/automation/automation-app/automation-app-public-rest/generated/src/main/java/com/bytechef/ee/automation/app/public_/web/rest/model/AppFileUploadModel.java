@@ -22,7 +22,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppFileUpload", description = "An uploaded file that no row has yet.")
 @JsonTypeName("AppFileUpload")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T01:56:15.258619+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T03:51:08.180609+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppFileUploadModel {
 
   private String uploadId;
@@ -119,11 +119,11 @@ public class AppFileUploadModel {
   }
 
   /**
-   * The content type that ByteChef found in the file.
+   * The content type of the file. It can come from the name of the file, so an app never decides by it whether to show the file in a page; isPicture says that.
    * @return type
    */
   @NotNull 
-  @Schema(name = "type", description = "The content type that ByteChef found in the file.", requiredMode = Schema.RequiredMode.REQUIRED)
+  @Schema(name = "type", description = "The content type of the file. It can come from the name of the file, so an app never decides by it whether to show the file in a page; isPicture says that.", requiredMode = Schema.RequiredMode.REQUIRED)
   @JsonProperty("type")
   public String getType() {
     return type;
@@ -140,11 +140,11 @@ public class AppFileUploadModel {
   }
 
   /**
-   * Whether an app may show the file as a picture.
+   * Whether the file is a picture that an app may show in a page. An app offers any other file as a download only.
    * @return isPicture
    */
   @NotNull 
-  @Schema(name = "isPicture", description = "Whether an app may show the file as a picture.", requiredMode = Schema.RequiredMode.REQUIRED)
+  @Schema(name = "isPicture", description = "Whether the file is a picture that an app may show in a page. An app offers any other file as a download only.", requiredMode = Schema.RequiredMode.REQUIRED)
   @JsonProperty("isPicture")
   public Boolean getIsPicture() {
     return isPicture;

@@ -45,7 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T01:56:15.258619+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T03:51:08.180609+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app-table", description = "The App Data Table Public API")
 public interface AppTableApi {
@@ -680,7 +680,7 @@ public interface AppTableApi {
      * @param tableKey The key of a data table, as GET /tables lists it. (required)
      * @param rows Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. (required)
      * @param appFileQueryModel  (required)
-     * @return The file. The content type is the one stored with it. (status code 200)
+     * @return The file. The content type is the one stored with it and can come from the name of the file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged. (status code 200)
      *         or Bad request (status code 400)
      *         or Unauthorized (status code 401)
      *         or Forbidden (status code 403)
@@ -697,7 +697,7 @@ public interface AppTableApi {
         description = "Reads the file in a cell of a row. The answer is the file itself, always as an attachment. It does not count towards the limit of calls per minute, but reads have limits of their own (429).",
         tags = { "app-table" },
         responses = {
-            @ApiResponse(responseCode = "200", description = "The file. The content type is the one stored with it.", content = {
+            @ApiResponse(responseCode = "200", description = "The file. The content type is the one stored with it and can come from the name of the file. An app that sends the file on to a browser passes Content-Type, Content-Disposition, X-Content-Type-Options and Content-Security-Policy on unchanged.", content = {
                 @Content(mediaType = "*/*", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
                 @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
             }),
