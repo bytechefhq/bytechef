@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppServerSetValue;
 import com.bytechef.ee.automation.app.needs.AppServerSetValueType;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.web.rest.ByteChefAppCallApiController;
@@ -462,10 +463,16 @@ final class AppTableTestHelper {
 
         bytechefHosting.setMaxRequestBytes(1000);
 
+        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer = Mockito.mock(ByteChefAppCallAuthorizer.class);
+
+        Mockito.when(byteChefAppCallAuthorizer.authorize(appPrincipal.appInstanceId()))
+            .thenReturn(appPrincipal);
+
         MockMvc mockMvc = MockMvcBuilders
             .standaloneSetup(
                 new ByteChefAppCallApiController(
-                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class), id -> appPrincipal,
+                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class),
+                    byteChefAppCallAuthorizer,
                     Mockito.mock(ByteChefAppPreviewReportFacade.class), Mockito.mock(ByteChefAppPublishFacade.class),
                     Mockito.mock(ByteChefAppSourceFacade.class), appTableExecutionFacade, objectMapper))
             .build();

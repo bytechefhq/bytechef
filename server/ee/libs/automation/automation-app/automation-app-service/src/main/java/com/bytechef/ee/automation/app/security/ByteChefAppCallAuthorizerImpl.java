@@ -50,6 +50,15 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
 
     @Override
     public AppPrincipal authorize(long appInstanceId) {
+        AppPrincipal appPrincipal = authorizeWithoutCounting(appInstanceId);
+
+        appCallRateLimiter.countCall(appPrincipal);
+
+        return appPrincipal;
+    }
+
+    @Override
+    public AppPrincipal authorizeWithoutCounting(long appInstanceId) {
         if (!permissionService.hasResourceScope(appInstanceId, "AppInstance", "APP_USE")) {
             throw accessDenied();
         }
@@ -63,13 +72,9 @@ public class ByteChefAppCallAuthorizerImpl implements ByteChefAppCallAuthorizer 
             .filter(User::isActivated)
             .orElseThrow(ByteChefAppCallAuthorizerImpl::accessDenied);
 
-        AppPrincipal appPrincipal = new AppPrincipal(
+        return new AppPrincipal(
             TenantContext.getCurrentTenantId(), appInstance.getAppId(), appInstanceId, appInstance.getWorkspaceId(),
             appInstance.getEnvironment(), new AppUser(user.getId(), user.getLogin()));
-
-        appCallRateLimiter.countCall(appPrincipal);
-
-        return appPrincipal;
     }
 
     private boolean isOpenToCurrentUser(AppInstance appInstance) {

@@ -15,4 +15,6 @@ package com.bytechef.ee.automation.app.security;
 public interface ByteChefAppCallAuthorizer {
 
     AppPrincipal authorize(long appInstanceId);
+
+    AppPrincipal authorizeWithoutCounting(long appInstanceId);
 }

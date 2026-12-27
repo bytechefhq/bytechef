@@ -60,10 +60,13 @@ import com.bytechef.platform.data.table.execution.service.DataTableStorageServic
 import com.bytechef.platform.data.table.execution.service.DataTableStorageServiceImpl;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.data.table.file.facade.DataTableFileFacadeImpl;
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiter;
+import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiterImpl;
 import com.bytechef.platform.data.table.file.service.DataTableFileService;
 import com.bytechef.platform.data.table.file.service.DataTableFileServiceImpl;
 import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.data.table.file.storage.DataTableFileStorageImpl;
+import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
@@ -79,6 +82,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import org.apache.tika.Tika;
@@ -213,11 +217,21 @@ public class AppIntTestConfiguration {
     }
 
     @Bean
+    DataTableFileContentWriter dataTableFileContentWriter() {
+        return new DataTableFileContentWriter(Clock.systemUTC());
+    }
+
+    @Bean
     DataTableFileFacade dataTableFileFacade(
         DataTableFileService dataTableFileService, DataTableFileStorage dataTableFileStorage,
         @Qualifier("dataTableFileTika") Tika tika) {
 
         return new DataTableFileFacadeImpl(dataTableFileService, dataTableFileStorage, tika);
+    }
+
+    @Bean
+    DataTableFileReadLimiter dataTableFileReadLimiter() {
+        return new DataTableFileReadLimiterImpl();
     }
 
     @Bean
