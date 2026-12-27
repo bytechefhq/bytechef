@@ -471,8 +471,8 @@ final class AppTableTestHelper {
         MockMvc mockMvc = MockMvcBuilders
             .standaloneSetup(
                 new ByteChefAppCallApiController(
-                    callApplicationProperties, Mockito.mock(AppWorkflowExecutionFacade.class),
-                    byteChefAppCallAuthorizer,
+                    Mockito.mock(AppFacade.class), callApplicationProperties,
+                    Mockito.mock(AppWorkflowExecutionFacade.class), byteChefAppCallAuthorizer,
                     Mockito.mock(ByteChefAppPreviewReportFacade.class), Mockito.mock(ByteChefAppPublishFacade.class),
                     Mockito.mock(ByteChefAppSourceFacade.class), appTableExecutionFacade, objectMapper))
             .build();

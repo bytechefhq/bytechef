@@ -17,10 +17,12 @@ import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.listener.AppProjectDeleteEventListener;
 import com.bytechef.ee.automation.app.reach.AppLiveVersions;
+import com.bytechef.ee.automation.app.security.AppCallRateLimiterImpl;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
+import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizerImpl;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
 import com.bytechef.ee.automation.app.workflow.AppBindableApiCollectionsImpl;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolver;
@@ -59,10 +61,11 @@ import org.springframework.context.annotation.Import;
     AppApiCollectionResolver.class, AppBindableApiCollectionsImpl.class, AppLinkedTables.class,
     AppLiveVersions.class, AppNeedFillings.class,
     AppPreviews.class,
-    AppCallableWorkflowResolverImpl.class, AppConnectionUsabilityImpl.class, AppFacadeImpl.class,
+    AppCallRateLimiterImpl.class, AppCallableWorkflowResolverImpl.class, AppConnectionUsabilityImpl.class,
+    AppFacadeImpl.class,
     AppInstanceClients.class, AppInstanceViewability.class,
     AppProjectAccess.class, AppProjectDeleteEventListener.class, AppProjectVisibilityImpl.class,
-    AppRemover.class
+    AppRemover.class, ByteChefAppCallAuthorizerImpl.class
 })
 public class AppFacadeIntTestConfiguration {
 

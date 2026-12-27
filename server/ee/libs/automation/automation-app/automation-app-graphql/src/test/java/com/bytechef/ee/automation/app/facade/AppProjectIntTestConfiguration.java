@@ -33,10 +33,12 @@ import com.bytechef.ee.automation.app.listener.ByteChefAppAssetFileDeletedListen
 import com.bytechef.ee.automation.app.promotion.AppProjectDeploymentPromotionExtension;
 import com.bytechef.ee.automation.app.reach.AppLiveVersions;
 import com.bytechef.ee.automation.app.reach.AppReachResolverImpl;
+import com.bytechef.ee.automation.app.security.AppCallRateLimiterImpl;
 import com.bytechef.ee.automation.app.security.AppConnectionUsabilityImpl;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
 import com.bytechef.ee.automation.app.security.AppProjectVisibilityImpl;
+import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizerImpl;
 import com.bytechef.ee.automation.app.workflow.AppApiCollectionResolver;
 import com.bytechef.ee.automation.app.workflow.AppBindableApiCollectionsImpl;
 import com.bytechef.ee.automation.app.workflow.AppCallableWorkflowResolverImpl;
@@ -89,7 +91,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
     AppProjectDeploymentPromotionExtension.class,
     AppProjectDeploymentDeleteEventListener.class, AppCallableWorkflowResolverImpl.class,
     AppConnectionUsabilityImpl.class, AppDraftFacadeImpl.class,
-    AppFacadeImpl.class, AppInstanceClients.class, AppInstanceViewability.class, AppLiveVersions.class,
+    AppCallRateLimiterImpl.class, AppFacadeImpl.class, AppInstanceClients.class, AppInstanceViewability.class,
+    AppLiveVersions.class,
     AppMovedLinks.class,
     AppProjectAccess.class,
     AppProjectContentChangeChecker.class, AppProjectContentContributor.class, AppProjectContents.class,
@@ -97,6 +100,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
     AppReachResolverImpl.class, AppReleaseQueue.class, AppReleaseStarter.class,
     AppProjectVersionDeleteEventListener.class, AppProjectVisibilityImpl.class, AppPublishReviewFacadeImpl.class,
     AppRemover.class, ByteChefAppAssetFileDeletedListener.class, ByteChefAppBuilderFacadeImpl.class,
+    ByteChefAppCallAuthorizerImpl.class,
     ByteChefAppPlanReviewer.class, ByteChefAppPublishFacadeImpl.class, ByteChefAppSourceFacadeImpl.class,
     ByteChefAppWorkflowDeployer.class,
     ProjectGitFacadeImpl.class,

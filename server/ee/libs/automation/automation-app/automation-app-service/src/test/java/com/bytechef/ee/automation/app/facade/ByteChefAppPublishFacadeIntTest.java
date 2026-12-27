@@ -116,6 +116,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Import(PostgreSQLContainerConfiguration.class)
 class ByteChefAppPublishFacadeIntTest {
 
+    private static final byte[] PNG = {
+        (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A
+    };
     private static final String SOURCE = "export default function App() { return 'Zdravo, čovječe'; }\n";
     private static final String TENANT_ID = "public";
     private static final long USER_ID = 1L;
@@ -202,7 +205,9 @@ class ByteChefAppPublishFacadeIntTest {
 
         User user = new User();
 
+        user.setActivated(true);
         user.setId(USER_ID);
+        user.setLogin("viewer");
 
         Workspace workspace = new Workspace();
 
@@ -260,7 +265,7 @@ class ByteChefAppPublishFacadeIntTest {
         assertThat(getPublishedSource(appInstanceId)).isEqualTo(
             new ByteChefAppSourceDTO(
                 SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, "Marko Horvat",
-                "https://bytechef.example.com", AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES));
+                "https://bytechef.example.com", AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES, false));
 
         accept(sha256("changed"));
 
@@ -280,6 +285,36 @@ class ByteChefAppPublishFacadeIntTest {
         ByteChefAppSourceDTO byteChefAppSourceDTO = getPublishedSource(appInstanceId);
 
         assertThat(byteChefAppSourceDTO.maxFileSizeBytes()).isZero();
+    }
+
+    @Test
+    void testPublishedSourceAndTheIconOfTheInstanceFollowTheIconWithoutAPublish() {
+        when(permissionService.hasResourceScope(anyLong(), eq("AppInstance"), eq("APP_USE"))).thenReturn(true);
+
+        publish();
+
+        assertThat(getPublishedSource(appInstanceId).hasIcon()).isFalse();
+        assertThat(appFacade.getAppInstanceIcon(appInstanceId)).isEmpty();
+
+        appFacade.updateAppIcon(appId, new ByteArrayInputStream(PNG));
+
+        assertThat(getPublishedSource(appInstanceId).hasIcon()).isTrue();
+        assertThat(appFacade.getAppInstanceIcon(appInstanceId)).hasValueSatisfying(
+            appIconDTO -> {
+                assertThat(appIconDTO.content()).isEqualTo(PNG);
+                assertThat(appIconDTO.contentType()).isEqualTo("image/png");
+            });
+
+        appInstanceService.updateEnabled(appInstanceId, false);
+
+        assertErrorType(() -> appFacade.getAppInstanceIcon(appInstanceId), AppErrorType.APP_DISABLED);
+
+        appInstanceService.updateEnabled(appInstanceId, true);
+
+        appFacade.deleteAppIcon(appId);
+
+        assertThat(getPublishedSource(appInstanceId).hasIcon()).isFalse();
+        assertThat(appFacade.getAppInstanceIcon(appInstanceId)).isEmpty();
     }
 
     @Test

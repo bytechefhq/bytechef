@@ -49,6 +49,8 @@ public interface AppFacade {
      */
     Optional<AppIconDTO> getAppIcon(long id);
 
+    Optional<AppIconDTO> getAppInstanceIcon(long appInstanceId);
+
     /**
      * The categories the visible apps of a workspace use, sorted by name, for the app dialog to offer.
      */

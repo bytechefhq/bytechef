@@ -12,6 +12,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.dto.AppWorkflowRunDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -47,6 +48,10 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnEEVersion
 public class ByteChefAppCallApiController extends AbstractByteChefAppApiController {
 
+    private static final String CROSS_ORIGIN_RESOURCE_POLICY = "Cross-Origin-Resource-Policy";
+    private static final String X_CONTENT_TYPE_OPTIONS = "X-Content-Type-Options";
+
+    private final AppFacade appFacade;
     private final AppWorkflowExecutionFacade appWorkflowExecutionFacade;
     private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final ByteChefAppCallRequestReader byteChefAppCallRequestReader;
@@ -57,12 +62,13 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
 
     @SuppressFBWarnings("EI")
     public ByteChefAppCallApiController(
-        ApplicationProperties applicationProperties, AppWorkflowExecutionFacade appWorkflowExecutionFacade,
-        ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
+        AppFacade appFacade, ApplicationProperties applicationProperties,
+        AppWorkflowExecutionFacade appWorkflowExecutionFacade, ByteChefAppCallAuthorizer byteChefAppCallAuthorizer,
         ByteChefAppPreviewReportFacade byteChefAppPreviewReportFacade,
         ByteChefAppPublishFacade byteChefAppPublishFacade, ByteChefAppSourceFacade byteChefAppSourceFacade,
         AppTableExecutionFacade appTableExecutionFacade, ObjectMapper objectMapper) {
 
+        this.appFacade = appFacade;
         this.appWorkflowExecutionFacade = appWorkflowExecutionFacade;
         this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.byteChefAppCallRequestReader = new ByteChefAppCallRequestReader(applicationProperties, objectMapper);
@@ -84,6 +90,20 @@ public class ByteChefAppCallApiController extends AbstractByteChefAppApiControll
             .cacheControl(CacheControl.noStore())
             .contentType(MediaType.APPLICATION_JSON)
             .body(AppTableCallResults.toJsonValue(result));
+    }
+
+    @GetMapping("/{id}/icon")
+    public ResponseEntity<byte[]> getIcon(@PathVariable long id) {
+        return appFacade.getAppInstanceIcon(id)
+            .map(appIcon -> ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .contentType(MediaType.parseMediaType(appIcon.contentType()))
+                .header(CROSS_ORIGIN_RESOURCE_POLICY, "same-origin")
+                .header(X_CONTENT_TYPE_OPTIONS, "nosniff")
+                .body(appIcon.content()))
+            .orElseGet(() -> ResponseEntity.notFound()
+                .cacheControl(CacheControl.noStore())
+                .build());
     }
 
     @GetMapping("/{id}/published-source")

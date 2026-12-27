@@ -35,6 +35,7 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
+import com.bytechef.ee.automation.app.dto.AppIconDTO;
 import com.bytechef.ee.automation.app.dto.AppTableOptionsDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.dto.AppTableQueryDTO;
@@ -49,6 +50,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPreviewReportDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSourceDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -157,6 +159,7 @@ class ByteChefAppCallApiControllerIntTest {
     private static final String CALLS_PATH = "/api/automation/internal/bytechef-app-instances/{id}/calls";
     private static final String CSRF_TOKEN = "7b0c0f6e-2f0e-4a53-9d7c-1f6f6c9f3c55";
     private static final String DELETE_BODY = "{\"method\":\"delete\",\"key\":\"requests\",\"rowId\":7}";
+    private static final String ICON_PATH = "/api/automation/internal/bytechef-app-instances/{id}/icon";
     private static final String LIST_BODY = "{\"method\":\"list\",\"key\":\"requests\"}";
     private static final String MARKER = "leakedMarker";
     private static final int MAX_REQUEST_BYTES = 1048576;
@@ -179,6 +182,9 @@ class ByteChefAppCallApiControllerIntTest {
 
     @MockitoBean
     private ApiKeyService apiKeyService;
+
+    @MockitoBean
+    private AppFacade appFacade;
 
     @MockitoBean
     private AppInstanceService appInstanceService;
@@ -1086,7 +1092,7 @@ class ByteChefAppCallApiControllerIntTest {
 
             return new ByteChefAppSourceDTO(
                 "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat",
-                "https://bytechef.example.com", 10485760);
+                "https://bytechef.example.com", 10485760, true);
         });
 
         mockMvc.perform(
@@ -1101,7 +1107,8 @@ class ByteChefAppCallApiControllerIntTest {
                 content().json(
                     "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
                         + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\","
-                        + "\"publicUrl\":\"https://bytechef.example.com\",\"maxFileSizeBytes\":10485760}",
+                        + "\"publicUrl\":\"https://bytechef.example.com\",\"maxFileSizeBytes\":10485760,"
+                        + "\"hasIcon\":true}",
                     JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");
@@ -1170,7 +1177,7 @@ class ByteChefAppCallApiControllerIntTest {
 
             return new ByteChefAppSourceDTO(
                 "<script>alert(1)</script>", "hash", "Purchase requests", Environment.PRODUCTION, "Marko Horvat",
-                "https://bytechef.example.com", 10485760);
+                "https://bytechef.example.com", 10485760, true);
         });
 
         mockMvc.perform(
@@ -1185,7 +1192,8 @@ class ByteChefAppCallApiControllerIntTest {
                 content().json(
                     "{\"source\":\"<script>alert(1)</script>\",\"sha256\":\"hash\",\"appName\":\"Purchase requests\","
                         + "\"environment\":\"PRODUCTION\",\"ownerName\":\"Marko Horvat\","
-                        + "\"publicUrl\":\"https://bytechef.example.com\",\"maxFileSizeBytes\":10485760}",
+                        + "\"publicUrl\":\"https://bytechef.example.com\",\"maxFileSizeBytes\":10485760,"
+                        + "\"hasIcon\":true}",
                     JsonCompareMode.STRICT));
 
         assertThat(loginReference).hasValue("viewer");
@@ -1240,6 +1248,112 @@ class ByteChefAppCallApiControllerIntTest {
             .andExpect(status().isUnauthorized());
 
         verifyNoInteractions(byteChefAppSourceFacade);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "image/jpeg", "image/png", "image/webp"
+    })
+    void testIcon(String contentType) throws Exception {
+        AtomicReference<String> loginReference = new AtomicReference<>();
+        byte[] content = {
+            1, 2, 3
+        };
+
+        when(appFacade.getAppInstanceIcon(APP_INSTANCE_ID)).thenAnswer(invocation -> {
+            loginReference.set(SecurityUtils.getCurrentUserLogin());
+
+            return Optional.of(new AppIconDTO(content, contentType));
+        });
+
+        mockMvc.perform(
+            get(ICON_PATH, APP_INSTANCE_ID)
+                .session(session("viewer"))
+                .accept(MediaType.TEXT_HTML))
+            .andExpect(status().isOk())
+            .andExpect(header().stringValues("Cache-Control", "no-store"))
+            .andExpect(header().stringValues("Content-Type", contentType))
+            .andExpect(header().stringValues("Cross-Origin-Resource-Policy", "same-origin"))
+            .andExpect(header().stringValues("X-Content-Type-Options", "nosniff"))
+            .andExpect(content().bytes(content));
+
+        assertThat(loginReference).hasValue("viewer");
+
+        verifyNoInteractions(appInstanceService, appService, permissionService);
+    }
+
+    @Test
+    void testIconOfAnAppWithoutIconAnswersNotFound() throws Exception {
+        when(appFacade.getAppInstanceIcon(APP_INSTANCE_ID)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get(ICON_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isNotFound())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().string(""));
+    }
+
+    @Test
+    void testIconRefusalsAnswerTheSameBodyAsTheCallEndpoint() throws Exception {
+        when(appFacade.getAppInstanceIcon(APP_INSTANCE_ID)).thenThrow(new AccessDeniedException("Access Denied"));
+        when(appFacade.getAppInstanceIcon(99L)).thenThrow(new AccessDeniedException("Access denied"));
+
+        List<String> bodies = new ArrayList<>();
+
+        for (Object appInstanceId : List.of(APP_INSTANCE_ID, 99L, "abc")) {
+            MvcResult mvcResult = mockMvc.perform(
+                get(ICON_PATH, appInstanceId)
+                    .session(session("viewer"))
+                    .accept("image/avif", "image/webp", "image/png"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"))
+                .andExpect(jsonPath("$.detail").value("Access denied"))
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            String body = response.getContentAsString();
+
+            bodies.add(body.replace("/" + appInstanceId + "/", "/id/"));
+        }
+
+        assertThat(bodies).containsOnly(bodies.getFirst());
+    }
+
+    @ParameterizedTest
+    @MethodSource("iconErrors")
+    void testIconErrors(AppErrorType appErrorType, int status) throws Exception {
+        when(appFacade.getAppInstanceIcon(APP_INSTANCE_ID)).thenThrow(
+            new ConfigurationException("The icon is refused", appErrorType));
+
+        mockMvc.perform(get(ICON_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().is(status))
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value(AppErrorType.nameOf(appErrorType.getErrorKey())));
+    }
+
+    @Test
+    void testIconFailureTellsNothingInternal() throws Exception {
+        when(appFacade.getAppInstanceIcon(APP_INSTANCE_ID)).thenThrow(new IllegalStateException("secret"));
+
+        MvcResult mvcResult = mockMvc.perform(get(ICON_PATH, APP_INSTANCE_ID).session(session("viewer")))
+            .andExpect(status().isInternalServerError())
+            .andReturn();
+
+        assertNothingInternal(mvcResult);
+    }
+
+    @Test
+    void testIconWithoutASessionIsRefused() throws Exception {
+        mockMvc.perform(get(ICON_PATH, APP_INSTANCE_ID))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get(ICON_PATH, APP_INSTANCE_ID).header("X-App-Key", appKey))
+            .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(appFacade);
     }
 
     @Test
@@ -1426,6 +1540,13 @@ class ByteChefAppCallApiControllerIntTest {
             summaryQuery(2, 5, 7), measureQuery("\"name\":\"" + "a".repeat(100) + "\",\"function\":\"COUNT\""),
             "{\"groupBy\":[{\"column\":\"status\",\"unit\":null}],\"timeZone\":null,\"measures\":[" +
                 "{\"name\":\"rows\",\"function\":\"COUNT\",\"column\":null}]}");
+    }
+
+    static Stream<Arguments> iconErrors() {
+        return Stream.of(
+            Arguments.of(AppErrorType.APP_DISABLED, 409),
+            Arguments.of(AppErrorType.APP_ICON_INVALID, 400),
+            Arguments.of(AppErrorType.APP_NOT_FOUND, 404));
     }
 
     static Stream<Arguments> publishedSourceErrors() {

@@ -48,8 +48,9 @@ class AppFacadeGuardsTest {
     private static final Pattern PARENTHESES_PATTERN = Pattern.compile("\\([^()]*\\)");
 
     private static final Set<String> USES_OF_THE_APP = Set.of(
-        "AppPortalFacadeImpl.getPortalAppIcon", "AppPortalFacadeImpl.recordAppLaunch",
-        "AppPortalFacadeImpl.setAppFavorite", "ByteChefAppPublishFacadeImpl.getPublishedSource");
+        "AppFacadeImpl.getAppInstanceIcon", "AppPortalFacadeImpl.getPortalAppIcon",
+        "AppPortalFacadeImpl.recordAppLaunch", "AppPortalFacadeImpl.setAppFavorite",
+        "ByteChefAppPublishFacadeImpl.getPublishedSource");
 
     @Test
     void testEveryMethodOnAnAppOrAnInstanceAsksForTheProjectFirst() {

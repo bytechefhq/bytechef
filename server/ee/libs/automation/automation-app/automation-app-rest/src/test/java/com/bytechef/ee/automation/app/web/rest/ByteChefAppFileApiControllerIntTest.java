@@ -33,6 +33,7 @@ import com.bytechef.ee.automation.app.dto.AppFileUploadDTO;
 import com.bytechef.ee.automation.app.dto.AppTablePageDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.facade.AppFacade;
 import com.bytechef.ee.automation.app.facade.AppTableExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPreviewReportFacade;
@@ -146,6 +147,9 @@ class ByteChefAppFileApiControllerIntTest {
 
     @MockitoBean
     private ApiKeyService apiKeyService;
+
+    @MockitoBean
+    private AppFacade appFacade;
 
     @MockitoBean
     private AppInstanceService appInstanceService;

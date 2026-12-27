@@ -29,7 +29,6 @@ import com.bytechef.ee.automation.app.service.AppInstanceUsageService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
 import com.bytechef.exception.ConfigurationException;
-import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.service.CategoryService;
@@ -125,17 +124,7 @@ public class AppPortalFacadeImpl implements AppPortalFacade {
             return Optional.empty();
         }
 
-        FileEntry icon = app.getIcon();
-
-        if (icon == null) {
-            return Optional.empty();
-        }
-
-        byte[] content = appFileStorage.readIcon(icon);
-
-        AppIconType iconType = AppIconType.detect(content);
-
-        return Optional.of(new AppIconDTO(content, iconType.getContentType()));
+        return AppIcons.read(app, appFileStorage);
     }
 
     @Override

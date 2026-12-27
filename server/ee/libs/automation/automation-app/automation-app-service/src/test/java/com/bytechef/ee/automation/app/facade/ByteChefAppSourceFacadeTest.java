@@ -140,7 +140,7 @@ class ByteChefAppSourceFacadeTest {
 
         assertThat(runnableDraft).isEqualTo(
             new ByteChefAppSourceDTO(
-                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null, null, 0));
+                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null, null, 0, false));
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
     }
@@ -176,6 +176,17 @@ class ByteChefAppSourceFacadeTest {
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
 
         assertThat(runnableDraft.maxFileSizeBytes()).isZero();
+    }
+
+    @Test
+    void testRunnableDraftTellsThatTheAppHasAnIcon() {
+        app.setIcon(new FileEntry("icon.png", "file://icon.png"));
+
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
+
+        ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
+
+        assertThat(runnableDraft.hasIcon()).isTrue();
     }
 
     @ParameterizedTest

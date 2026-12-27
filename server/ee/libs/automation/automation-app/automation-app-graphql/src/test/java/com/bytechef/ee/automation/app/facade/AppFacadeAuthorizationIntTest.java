@@ -8,14 +8,18 @@
 package com.bytechef.ee.automation.app.facade;
 
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.DEVELOPMENT_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.EDITOR;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.FOREIGN_APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.OUTSIDER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRIVATE_APP;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRIVATE_APP_INSTANCE;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_ONLY_VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PRODUCTION_VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.PROJECT;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TENANT_ADMIN;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.TWO_WORKSPACE_ADMIN;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.VIEWER;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_A;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.WORKSPACE_ADMIN;
@@ -23,6 +27,7 @@ import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.asse
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticate;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.authenticateAnonymously;
 import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.newApp;
+import static com.bytechef.ee.automation.app.facade.AppAuthorizationFixture.userId;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -35,20 +40,31 @@ import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.ee.automation.app.domain.App;
+import com.bytechef.ee.automation.app.domain.AppHostingTarget;
+import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppDTO;
+import com.bytechef.ee.automation.app.dto.AppIconDTO;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
+import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.ee.automation.configuration.service.CustomRoleScopeResolver;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.security.domain.ResourceVisibility;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
 import java.io.ByteArrayInputStream;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +75,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
 
@@ -94,6 +112,9 @@ class AppFacadeAuthorizationIntTest {
 
     @Autowired
     private ConnectionService connectionService;
+
+    @Autowired
+    private CustomRoleScopeResolver customRoleScopeResolver;
 
     @Autowired
     private ProjectRepository projectRepository;
@@ -481,6 +502,214 @@ class AppFacadeAuthorizationIntTest {
             assertErrorType(() -> appFacade.getAppIcon(PRIVATE_APP), AppErrorType.APP_NOT_FOUND);
 
             verify(appService, never()).getApp(anyLong());
+        }
+    }
+
+    @Nested
+    class RunningAppIcon {
+
+        private static final long CUSTOM_ROLE = 9L;
+        private static final byte[] PNG = {
+            (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A
+        };
+
+        @BeforeEach
+        void beforeEach() {
+            for (long appInstanceId : List.of(APP_INSTANCE, PRIVATE_APP_INSTANCE, FOREIGN_APP_INSTANCE)) {
+                AppInstance appInstance = appInstanceService.getAppInstance(appInstanceId);
+
+                appInstance.setHostingTarget(AppHostingTarget.BYTECHEF);
+
+                FileEntry icon = new FileEntry("icon.png", "base64:///app_icons/%s.png".formatted(appInstanceId));
+
+                App app = appService.getApp(appInstance.getAppId());
+
+                app.setIcon(icon);
+
+                when(appFileStorage.readIcon(icon)).thenReturn(PNG);
+            }
+
+            when(userService.fetchCurrentUser()).thenAnswer(invocation -> {
+                SecurityContext securityContext = SecurityContextHolder.getContext();
+
+                Authentication authentication = Objects.requireNonNull(securityContext.getAuthentication());
+
+                User user = new User();
+
+                user.setActivated(true);
+                user.setId(userId(authentication.getName()));
+                user.setLogin(authentication.getName());
+
+                return Optional.of(user);
+            });
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+            VIEWER, EDITOR, WORKSPACE_ADMIN, TENANT_ADMIN, PRODUCTION_ONLY_VIEWER
+        })
+        void testAppUseGivesTheIcon(String login) {
+            authenticate(login);
+
+            assertIcon(APP_INSTANCE);
+        }
+
+        @Test
+        void testAppUseWithoutAppViewGivesTheIcon() {
+            when(workspaceUserRepository.findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId(VIEWER), WORKSPACE_A))
+                .thenReturn(Optional.of(WorkspaceUser.forCustomRole(userId(VIEWER), WORKSPACE_A, CUSTOM_ROLE)));
+            when(customRoleScopeResolver.resolveScopes(CUSTOM_ROLE)).thenReturn(Optional.of(Set.of("APP_USE")));
+
+            authenticate(VIEWER);
+
+            assertThatThrownBy(() -> appFacade.getAppIcon(APP)).isInstanceOf(AccessDeniedException.class);
+            assertIcon(APP_INSTANCE);
+        }
+
+        @Test
+        void testAppViewWithoutAppUseIsDenied() {
+            when(workspaceUserRepository.findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId(VIEWER), WORKSPACE_A))
+                .thenReturn(Optional.of(WorkspaceUser.forCustomRole(userId(VIEWER), WORKSPACE_A, CUSTOM_ROLE)));
+            when(customRoleScopeResolver.resolveScopes(CUSTOM_ROLE)).thenReturn(Optional.of(Set.of("APP_VIEW")));
+
+            authenticate(VIEWER);
+
+            assertDenied(APP_INSTANCE);
+        }
+
+        @Test
+        void testAnotherWorkspaceIsDeniedLikeAnUnknownInstance() {
+            authenticate(VIEWER);
+
+            assertDenied(FOREIGN_APP_INSTANCE);
+            assertDenied(999L);
+
+            authenticate(OUTSIDER);
+
+            assertDenied(APP_INSTANCE);
+            assertIcon(FOREIGN_APP_INSTANCE);
+        }
+
+        @Test
+        void testAnUnknownInstanceIsDeniedToATenantAdmin() {
+            authenticate(TENANT_ADMIN);
+
+            assertDenied(999L);
+        }
+
+        @Test
+        void testAnInstanceOfAnotherTenantIsDenied() {
+            Optional<AppInstance> appInstance = appInstanceService.fetchAppInstance(APP_INSTANCE);
+
+            when(appInstanceService.fetchAppInstance(APP_INSTANCE)).thenAnswer(
+                invocation -> Objects.equals(TenantContext.getCurrentTenantId(), "000042")
+                    ? appInstance : Optional.empty());
+
+            authenticate(TENANT_ADMIN);
+
+            assertDenied(APP_INSTANCE);
+
+            TenantContext.runWithTenantId("000042", () -> assertIcon(APP_INSTANCE));
+        }
+
+        @Test
+        void testAColleaguesPrivateInstanceIsDenied() {
+            authenticate(VIEWER);
+
+            assertDenied(PRIVATE_APP_INSTANCE);
+
+            authenticate(WORKSPACE_ADMIN);
+
+            assertIcon(PRIVATE_APP_INSTANCE);
+        }
+
+        @Test
+        void testAStandaloneInstanceIsDenied() {
+            AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
+
+            appInstance.setHostingTarget(AppHostingTarget.VERCEL);
+
+            for (String login : List.of(VIEWER, WORKSPACE_ADMIN, TENANT_ADMIN)) {
+                authenticate(login);
+
+                assertDenied(APP_INSTANCE);
+            }
+        }
+
+        @Test
+        void testADevelopmentInstanceNeedsAppManage() {
+            AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
+
+            appInstance.setEnvironment(Environment.DEVELOPMENT);
+
+            for (String login : List.of(VIEWER, EDITOR)) {
+                authenticate(login);
+
+                assertDenied(APP_INSTANCE);
+            }
+
+            authenticate(DEVELOPMENT_ADMIN);
+
+            assertIcon(APP_INSTANCE);
+        }
+
+        @Test
+        void testASwitchedOffDevelopmentInstanceIsDeniedWithoutAppManage() {
+            AppInstance appInstance = appInstanceService.getAppInstance(APP_INSTANCE);
+
+            appInstance.setEnabled(false);
+            appInstance.setEnvironment(Environment.DEVELOPMENT);
+
+            authenticate(VIEWER);
+
+            assertDenied(APP_INSTANCE);
+
+            authenticate(WORKSPACE_ADMIN);
+
+            assertErrorType(() -> appFacade.getAppInstanceIcon(APP_INSTANCE), AppErrorType.APP_DISABLED);
+        }
+
+        @Test
+        void testThePreviewNeedsAccessToItsProject() {
+            AppInstance preview = appInstanceService.getAppInstance(PRIVATE_APP_INSTANCE);
+
+            preview.setEnvironment(Environment.DEVELOPMENT);
+            preview.setProjectDeploymentId(null);
+            preview.setVisibility(ResourceVisibility.WORKSPACE);
+
+            App app = appService.getApp(PRIVATE_APP);
+
+            app.setStatus(AppStatus.SUSPENDED);
+
+            for (String login : List.of(VIEWER, TWO_WORKSPACE_ADMIN)) {
+                authenticate(login);
+
+                assertDenied(PRIVATE_APP_INSTANCE);
+            }
+
+            authenticate(WORKSPACE_ADMIN);
+
+            assertIcon(PRIVATE_APP_INSTANCE);
+        }
+
+        private void assertDenied(long appInstanceId) {
+            assertThatThrownBy(() -> appFacade.getAppInstanceIcon(appInstanceId))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageMatching("(?i)access denied");
+
+            verify(appFileStorage, never()).readIcon(any());
+        }
+
+        private void assertIcon(long appInstanceId) {
+            Optional<AppIconDTO> appIcon = appFacade.getAppInstanceIcon(appInstanceId);
+
+            assertThat(appIcon).hasValueSatisfying(appIconDTO -> {
+                assertThat(appIconDTO.content()).isEqualTo(PNG);
+                assertThat(appIconDTO.contentType()).isEqualTo("image/png");
+            });
+
+            verify(appFileStorage).readIcon(
+                new FileEntry("icon.png", "base64:///app_icons/%s.png".formatted(appInstanceId)));
         }
     }
 

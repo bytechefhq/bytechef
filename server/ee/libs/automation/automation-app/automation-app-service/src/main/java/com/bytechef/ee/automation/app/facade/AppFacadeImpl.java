@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.app.audit.AppAuditEvent;
 import com.bytechef.ee.automation.app.audit.AppAuditPublisher;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
+import com.bytechef.ee.automation.app.domain.AppKeyAccess;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppCategoryDTO;
@@ -31,7 +32,9 @@ import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.ee.automation.app.security.AppConnectionUsability;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
+import com.bytechef.ee.automation.app.security.AppPrincipal;
 import com.bytechef.ee.automation.app.security.AppProjectAccess;
+import com.bytechef.ee.automation.app.security.ByteChefAppCallAuthorizer;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.exception.ConfigurationException;
@@ -101,6 +104,7 @@ public class AppFacadeImpl implements AppFacade {
     private final AppProjectAccess appProjectAccess;
     private final AppRemover appRemover;
     private final AppService appService;
+    private final ByteChefAppCallAuthorizer byteChefAppCallAuthorizer;
     private final CategoryService categoryService;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final PermissionService permissionService;
@@ -117,7 +121,7 @@ public class AppFacadeImpl implements AppFacade {
         AppInstanceClients appInstanceClients, AppInstanceService appInstanceService,
         AppInstanceViewability appInstanceViewability, AppPreviews appPreviews, AppProjectAccess appProjectAccess,
         AppRemover appRemover,
-        AppService appService, CategoryService categoryService,
+        AppService appService, ByteChefAppCallAuthorizer byteChefAppCallAuthorizer, CategoryService categoryService,
         ClusterElementDefinitionService clusterElementDefinitionService, PermissionService permissionService,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
         TagService tagService, UserService userService, WorkspaceConnectionFacade workspaceConnectionFacade) {
@@ -133,6 +137,7 @@ public class AppFacadeImpl implements AppFacade {
         this.appProjectAccess = appProjectAccess;
         this.appRemover = appRemover;
         this.appService = appService;
+        this.byteChefAppCallAuthorizer = byteChefAppCallAuthorizer;
         this.categoryService = categoryService;
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.permissionService = permissionService;
@@ -274,19 +279,26 @@ public class AppFacadeImpl implements AppFacade {
     @PreAuthorize("@appProjectAccess.checkAppAccess(#id) and hasPermission(#id, 'App', 'APP_VIEW')")
     @Transactional(readOnly = true)
     public Optional<AppIconDTO> getAppIcon(long id) {
-        App app = getAppInDraft(id);
+        return AppIcons.read(getAppInDraft(id), appFileStorage);
+    }
 
-        FileEntry icon = app.getIcon();
+    @Override
+    @PreAuthorize("hasPermission(#appInstanceId, 'AppInstance', 'APP_USE')")
+    @Transactional(readOnly = true)
+    public Optional<AppIconDTO> getAppInstanceIcon(long appInstanceId) {
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorizeWithoutCounting(appInstanceId);
 
-        if (icon == null) {
-            return Optional.empty();
+        App app = appService.getApp(appPrincipal.appId());
+        AppInstance appInstance = appInstanceService.getAppInstance(appPrincipal.appInstanceId());
+
+        if (appInstance.isPreview()) {
+            AppDraftChecks.checkInDraft(app);
+        } else if (!AppKeyAccess.isAllowed(app.getStatus(), appInstance)) {
+            throw new ConfigurationException(
+                "App instance %s is not active".formatted(appInstanceId), AppErrorType.APP_DISABLED);
         }
 
-        byte[] content = appFileStorage.readIcon(icon);
-
-        AppIconType iconType = AppIconType.detect(content);
-
-        return Optional.of(new AppIconDTO(content, iconType.getContentType()));
+        return AppIcons.read(app, appFileStorage);
     }
 
     @Override
