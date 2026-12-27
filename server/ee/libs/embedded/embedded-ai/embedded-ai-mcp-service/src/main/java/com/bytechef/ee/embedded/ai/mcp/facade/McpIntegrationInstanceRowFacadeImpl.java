@@ -138,7 +138,6 @@ public class McpIntegrationInstanceRowFacadeImpl implements McpIntegrationInstan
         Optional<Boolean> connectedUserState = mcpServerMembership.getConnectedUserState(
             integrationInstance.getConnectedUserId(), mcpServerId);
 
-        // A user the server already knows got their rows above, on or off like the rest of the server.
         if (connectedUserState.isPresent()) {
             return;
         }

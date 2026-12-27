@@ -157,8 +157,6 @@ class EmbeddedApiKeyAuthenticationConverter extends AbstractApiKeyAuthentication
         return connectionDialogAllowed;
     }
 
-    // Only a connect link that ByteChef signed itself names a server. A token signed with a tenant's signing key does
-    // not switch tools on.
     private @Nullable Long fetchMcpServerIdClaim(Claims payload, String keyId) {
         Object mcpServerIdClaim = payload.get(JwtTokenService.MCP_SERVER_ID_CLAIM);
 

@@ -64,9 +64,6 @@ public interface IntegrationInstanceService {
     List<IntegrationInstance> getIntegrationInstances(
         long connectedUserId, String componentName, Environment environment);
 
-    /**
-     * Returns the instances a user has of one integration, the oldest first.
-     */
     List<IntegrationInstance> getConnectedUserIntegrationInstancesByIntegrationId(
         long connectedUserId, long integrationId, Environment environment);
 
