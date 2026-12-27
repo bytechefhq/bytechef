@@ -226,6 +226,29 @@ describe('createUploadSender', () => {
         expect(outcome.error).toEqual(new FileError(NOT_RECEIVED, true));
     });
 
+    it.each([199, 600, 999])('takes the status %d for no answer', async (status) => {
+        const outcome = send();
+
+        FakeUploadRequest.requests[0].answer(status, 'text');
+
+        await settle();
+
+        expect(outcome.error).toMatchObject({canRetry: true, message: NOT_RECEIVED});
+    });
+
+    it('does not take a text of the server for a lost answer', async () => {
+        const outcome = send();
+
+        await vi.advanceTimersByTimeAsync(115_000);
+
+        FakeUploadRequest.requests[0].progress(1, 2);
+        FakeUploadRequest.requests[0].answer(409, {detail: NOT_RECEIVED});
+
+        await settle();
+
+        expect(outcome.error).toMatchObject({canRetry: false, message: NOT_RECEIVED});
+    });
+
     it('says that the session has ended', async () => {
         const outcome = send();
 

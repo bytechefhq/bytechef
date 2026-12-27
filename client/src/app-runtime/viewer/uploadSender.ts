@@ -1,5 +1,5 @@
 import {UnreachableError, getCsrfHeader, getInstanceUrl, repeatWhileBusy} from './callSender';
-import {FileError, NOT_RECEIVED_MESSAGE, readFileError} from './fileErrors';
+import {FileError, NOT_RECEIVED_MESSAGE, isNotReceived, readFileError} from './fileErrors';
 import {isRecord} from './frameCalls';
 
 import type {UploadedFileI} from '../worker/protocol';
@@ -95,9 +95,9 @@ export function createUploadSender(instanceId: string, maxFileSizeBytes: number)
         if (!response.ok) {
             const error = await readFileError(response);
 
-            throw error.message === NOT_RECEIVED_MESSAGE
-                ? createNotReceivedError(error instanceof FileError ? error.code : undefined)
-                : error;
+            const code = error instanceof FileError ? error.code : undefined;
+
+            throw isNotReceived(response.status, code) ? createNotReceivedError(code) : error;
         }
 
         const uploadedFile = await readUploadedFile(response);
@@ -135,9 +135,13 @@ function postFile(url: string, file: File, onProgress: (event: ProgressEvent) =>
         request.addEventListener('timeout', fail);
 
         request.addEventListener('load', () => {
-            signal.removeEventListener('abort', cancel);
+            try {
+                resolve(toResponse(request));
 
-            resolve(toResponse(request));
+                signal.removeEventListener('abort', cancel);
+            } catch {
+                fail();
+            }
         });
 
         request.upload.addEventListener('progress', onProgress);

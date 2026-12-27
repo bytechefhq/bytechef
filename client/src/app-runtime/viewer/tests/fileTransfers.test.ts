@@ -133,7 +133,8 @@ describe('createFileTransfers', () => {
         expect(preparePicture).toHaveBeenCalledWith(
             file,
             expect.objectContaining({height: 30, type: 'image/png', width: 40}),
-            1_048_576
+            1_048_576,
+            expect.any(AbortSignal)
         );
 
         const [{body, headers}] = FakeUploadRequest.requests;
@@ -342,19 +343,95 @@ describe('createFileTransfers', () => {
         expect(sent.some(({requestId}) => requestId === 2)).toBe(false);
     });
 
-    it('leaves a file that is being redrawn when it is canceled', async () => {
-        vi.mocked(preparePicture).mockReturnValue(new Promise(() => undefined));
+    it('redraws one picture at a time, also when the person cancels and chooses again quickly', async () => {
+        const finishDecoders: (() => void)[] = [];
 
-        choose(1, {file: createFile(PICTURE)});
-        choose(2);
+        let decoderCount = 0;
+        let maximumDecoderCount = 0;
 
-        await waitUntil(() => expect(preparePicture).toHaveBeenCalled());
+        vi.mocked(preparePicture).mockImplementation(async (file, _header, _maxFileSizeBytes, signal) => {
+            decoderCount++;
 
-        receive('cancelFile', 1);
+            maximumDecoderCount = Math.max(maximumDecoderCount, decoderCount);
+
+            await new Promise<void>((resolve) => finishDecoders.push(resolve));
+
+            decoderCount--;
+
+            signal?.throwIfAborted();
+
+            return file;
+        });
+
+        for (let requestId = 1; requestId <= 5; requestId++) {
+            choose(requestId, {file: createFile(PICTURE)});
+
+            await vi.advanceTimersByTimeAsync(20);
+
+            receive('cancelFile', requestId);
+        }
+
+        choose(6, {file: createFile(PICTURE)});
+
+        await vi.advanceTimersByTimeAsync(20);
+
+        expect(preparePicture).toHaveBeenCalledTimes(1);
+        expect(vi.mocked(preparePicture).mock.calls[0][3]?.aborted).toBe(true);
+        expect(sent.some(({requestId}) => requestId === 6)).toBe(false);
+
+        finishDecoders[0]();
+
+        await waitUntil(() => expect(preparePicture).toHaveBeenCalledTimes(2));
+
+        finishDecoders[1]();
 
         await waitForRequests(1);
 
+        FakeUploadRequest.requests[0].answer(201, UPLOAD);
+
+        await settle();
+
+        expect(maximumDecoderCount).toBe(1);
         expect(getSent('fileFailed')).toEqual([]);
+        expect(getSent('fileUploaded')).toMatchObject([{requestId: 6}]);
+    });
+
+    it('does not read on after a cancel between the two reads', async () => {
+        const file = createFile(PICTURE);
+
+        let finishReading: (content: ArrayBuffer) => void = () => undefined;
+
+        const slice = vi.spyOn(file, 'slice').mockReturnValue({
+            arrayBuffer: () =>
+                new Promise((resolve) => {
+                    finishReading = resolve;
+                }),
+        } as unknown as Blob);
+
+        choose(1, {file});
+        choose(2);
+
+        receive('cancelFile', 1);
+
+        finishReading(PICTURE.buffer);
+
+        await waitForRequests(1);
+
+        expect(slice).toHaveBeenCalledTimes(1);
+        expect(preparePicture).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the next file when an upload gets an impossible status', async () => {
+        choose(1);
+        choose(2);
+
+        await waitForRequests(1);
+
+        FakeUploadRequest.requests[0].answer(700);
+
+        await waitForRequests(2);
+
+        expect(getSent('fileFailed')).toMatchObject([{canRetry: true, requestId: 1}]);
     });
 
     it('transfers the bytes of a picture and asks for it only to show', async () => {

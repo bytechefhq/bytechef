@@ -4,7 +4,8 @@ import {FileError} from './fileErrors';
 import {type FilePlaceI, createFileReader} from './fileReader';
 import {isName, isRowId} from './frameCalls';
 import {readPictureHeader} from './pictureHeader';
-import {MAXIMUM_PICTURE_BYTES, PictureError, preparePicture} from './preparePicture';
+import {MAXIMUM_PICTURE_BYTES, PictureError, UNOPENED_MESSAGE, preparePicture} from './preparePicture';
+import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 import {type UploadI, checkFile, createUploadSender} from './uploadSender';
 
@@ -49,7 +50,6 @@ const HEIC_MESSAGE =
     "This photo format (HEIC) can't be used here. Choose the photo from your photo library, or a JPEG or PNG picture.";
 const REFUSED_MESSAGE = 'The viewer does not accept this file request.';
 const TOO_MANY_FILES_MESSAGE = 'Too many files are waiting to be uploaded. Try again in a moment.';
-const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 const UNREADABLE_MESSAGE = 'The file could not be read. Please choose it again.';
 
 export function createFileTransfers({
@@ -124,6 +124,8 @@ export function createFileTransfers({
                 sendProgress(0, 'preparing');
 
                 const preparedFile = await prepareFile(file, pictures, maxFileSizeBytes, signal);
+
+                signal.throwIfAborted();
 
                 return await sendUpload(
                     {column, file: preparedFile, tableKey},
@@ -216,66 +218,51 @@ function isRequestId(value: unknown): value is number {
 }
 
 function prepareFile(file: File, isPictures: boolean, maxFileSizeBytes: number, signal: AbortSignal) {
-    return new Promise<File>((resolve, reject) => {
-        let isEnded = false;
-        let timeoutMessage = UNREADABLE_MESSAGE;
+    let timeoutMessage = UNREADABLE_MESSAGE;
 
-        const end = () => {
-            isEnded = true;
+    const prepare = async (limitedSignal: AbortSignal) => {
+        const header = await readHeader(file, limitedSignal);
 
-            clearTimeout(timeoutId);
+        if (header === 'heic') {
+            throw new PictureError(HEIC_MESSAGE);
+        }
 
-            signal.removeEventListener('abort', cancel);
-        };
+        if (header === 'refused' || (!header && isPictures)) {
+            throw new PictureError(FORMAT_MESSAGE);
+        }
 
-        const fail = (error: unknown) => {
-            end();
+        if (!header) {
+            return file;
+        }
 
-            reject(error);
-        };
+        timeoutMessage = UNOPENED_MESSAGE;
 
-        const cancel = () => fail(signal.reason);
+        return await preparePicture(file, header, maxFileSizeBytes, limitedSignal);
+    };
 
-        const timeoutId = setTimeout(() => fail(new PictureError(timeoutMessage, true)), PREPARATION_TIME);
-
-        const prepare = async () => {
-            const header = await readHeader(file);
-
-            if (header === 'heic') {
-                throw new PictureError(HEIC_MESSAGE);
-            }
-
-            if (header === 'refused' || (!header && isPictures)) {
-                throw new PictureError(FORMAT_MESSAGE);
-            }
-
-            if (!header || isEnded) {
-                return file;
-            }
-
-            timeoutMessage = UNOPENED_MESSAGE;
-
-            return await preparePicture(file, header, maxFileSizeBytes);
-        };
-
-        signal.addEventListener('abort', cancel, {once: true});
-
-        prepare().then((preparedFile) => {
-            end();
-
-            resolve(preparedFile);
-        }, fail);
+    return runWithTimeLimit(prepare, {
+        createError: () => new PictureError(timeoutMessage, true),
+        signal,
+        time: PREPARATION_TIME,
     });
 }
 
-async function readHeader(file: File) {
-    const firstHeader = readPictureHeader(await readBytes(file, FIRST_BYTES_LENGTH));
+async function readHeader(file: File, signal: AbortSignal) {
+    const firstBytes = await readBytes(file, FIRST_BYTES_LENGTH);
+
+    signal.throwIfAborted();
+
+    const firstHeader = readPictureHeader(firstBytes);
 
     if (!firstHeader || firstHeader === 'heic') {
         return firstHeader;
     }
 
-    return readPictureHeader(await readBytes(file, MAXIMUM_PICTURE_BYTES));
+    const bytes = await readBytes(file, MAXIMUM_PICTURE_BYTES);
+
+    signal.throwIfAborted();
+
+    return readPictureHeader(bytes);
 }
 
 async function readBytes(file: File, length: number) {

@@ -493,6 +493,96 @@ describe('createFileReader', () => {
         expect(sentReads.map(({body}) => body.rowId)).toEqual([8, 9]);
     });
 
+    it('refuses more than 500 open pictures and takes one again when one has ended', async () => {
+        const outcomes = loadPictures(501);
+
+        await settle();
+
+        expect(outcomes[499]).toEqual({});
+        expect(outcomes[500].error).toMatchObject({canRetry: true, message: NOT_LOADED});
+
+        abortControllers[10].abort();
+
+        const outcome = loadPicture(501);
+
+        await settle();
+
+        expect(outcome).toEqual({});
+        expect(sentReads).toHaveLength(3);
+    });
+
+    it('refuses more than 10 waiting files to save and takes one again when one was sent', async () => {
+        const outcomes = Array.from({length: 12}, (_, index) => saveFile(index));
+
+        await settle();
+
+        expect(outcomes[10]).toEqual({});
+        expect(outcomes[11].error).toMatchObject({
+            canRetry: true,
+            message: 'Too many files are waiting to be loaded. Try again in a moment.',
+        });
+
+        sentReads[0].answer(new Response('file'));
+
+        await settle();
+
+        const outcome = saveFile(12);
+
+        await settle();
+
+        expect(outcome).toEqual({});
+        expect(sentReads.map(({body}) => body.rowId)).toEqual([0, 1]);
+    });
+
+    it('gives up a file to save after 150 seconds, waits included, and loads the next one', async () => {
+        const outcome = saveFile(1);
+
+        const nextOutcome = saveFile(2);
+
+        sentReads[0].answer(toProblem(429, 'Busy', {'Retry-After': '50'}));
+
+        await vi.advanceTimersByTimeAsync(149_999);
+
+        expect(outcome).toEqual({});
+        expect(sentReads).toHaveLength(2);
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(outcome.error).toMatchObject({
+            canRetry: true,
+            message: 'The file was not received completely. Please try again.',
+        });
+        expect(sentReads[1].init.signal?.aborted).toBe(true);
+        expect(sentReads[2].body.rowId).toBe(2);
+
+        sentReads[2].answer(new Response('file'));
+
+        await settle();
+
+        expect(nextOutcome.value?.name).toBe('download');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('starts the pauses at 2 seconds again after bytes that are no picture', async () => {
+        loadPicture(1);
+
+        sentReads[0].breakOff();
+
+        await vi.advanceTimersByTimeAsync(2000);
+
+        sentReads[1].answer(new Response('<!doctype html><p>'));
+
+        await settle();
+
+        loadPicture(2);
+
+        sentReads[2].breakOff();
+
+        await vi.advanceTimersByTimeAsync(2000);
+
+        expect(sentReads).toHaveLength(4);
+    });
+
     it('starts nothing after it was stopped', async () => {
         loadPictures(4);
 

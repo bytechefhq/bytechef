@@ -1,7 +1,8 @@
 import {getInstanceUrl, getRetryTime, postJson, repeatWhileBusy} from './callSender';
 import {FileError, NOT_RECEIVED_MESSAGE, readFileError} from './fileErrors';
-import {type PictureHeaderI, isShownPicture, readPictureHeader} from './pictureHeader';
+import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from './pictureHeader';
 import {createStartWindow} from './startWindow';
+import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 
 import type {DownloadFileI} from './downloadFile';
@@ -28,7 +29,6 @@ export interface FileReaderI {
 interface PictureRequestI {
     abortController: AbortController;
     failureCount: number;
-    isRunning: boolean;
     pauseCount: number;
     pauseEndTime: number;
     place: FilePlaceI;
@@ -39,12 +39,15 @@ interface PictureRequestI {
 const DEFAULT_NAME = 'download';
 const FIRST_PAUSE_TIME = 2000;
 const FULL_SIGNATURE_LENGTH = 12;
+const MAXIMUM_OPEN_PICTURES = 500;
 const MAXIMUM_PAUSE_TIME = 60_000;
 const MAXIMUM_PICTURE_TIME = 120_000;
-const MAXIMUM_PICTURES = 3;
-const MAXIMUM_SHOWN_BYTES = 5 * 1024 * 1024;
+const MAXIMUM_RUNNING_PICTURES = 3;
+const MAXIMUM_WAITING_SAVED_FILES = 10;
 const NOT_LOADED_MESSAGE = 'The picture could not be loaded';
 const PICTURES_PER_SECOND = 8;
+const SAVED_FILE_TIME = 150_000;
+const TOO_MANY_FILES_MESSAGE = 'Too many files are waiting to be loaded. Try again in a moment.';
 
 const EXTENDED_NAME = /^UTF-8'[^']*'(.+)$/i;
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
@@ -53,6 +56,7 @@ export function createFileReader(instanceId: string): FileReaderI {
     const url = `${getInstanceUrl(instanceId)}/files`;
 
     const pictureRequests = new Set<PictureRequestI>();
+    const runningRequests = new Set<PictureRequestI>();
     const savedFileTurns = createTurns();
     const startWindow = createStartWindow(PICTURES_PER_SECOND);
 
@@ -91,8 +95,27 @@ export function createFileReader(instanceId: string): FileReaderI {
         }
     };
 
+    const findNextRequest = (now: number) => {
+        let waitTime = MAXIMUM_PAUSE_TIME;
+
+        for (const request of pictureRequests) {
+            if (runningRequests.has(request)) {
+                continue;
+            }
+
+            if (request.pauseEndTime <= now) {
+                return {nextRequest: request, waitTime: 0};
+            }
+
+            waitTime = Math.min(waitTime, request.pauseEndTime - now);
+        }
+
+        return {nextRequest: undefined, waitTime};
+    };
+
     const run = async (request: PictureRequestI) => {
-        request.isRunning = true;
+        runningRequests.add(request);
+
         request.pauseCount = pauseCount;
 
         try {
@@ -109,12 +132,14 @@ export function createFileReader(instanceId: string): FileReaderI {
             }
         } catch (error) {
             if (error instanceof FileError) {
+                failureCount = 0;
+
                 request.reject(error);
             } else if (pictureRequests.has(request)) {
                 pauseAll(request);
             }
         } finally {
-            request.isRunning = false;
+            runningRequests.delete(request);
 
             startNext();
         }
@@ -123,30 +148,21 @@ export function createFileReader(instanceId: string): FileReaderI {
     const startNext = () => {
         clearTimeout(timeoutId);
 
-        while (!isStopped) {
-            const requests = [...pictureRequests];
-
-            const waitingRequests = requests.filter(({isRunning}) => !isRunning);
-
-            if (waitingRequests.length === 0 || requests.length - waitingRequests.length >= MAXIMUM_PICTURES) {
-                return;
-            }
-
+        while (
+            !isStopped &&
+            runningRequests.size < MAXIMUM_RUNNING_PICTURES &&
+            runningRequests.size < pictureRequests.size
+        ) {
             const now = performance.now();
 
-            const firstPauseEndTime = Math.min(...waitingRequests.map((request) => request.pauseEndTime));
+            const sharedWaitTime = Math.max(startWindow.getWaitTime(), pauseEndTime - now);
 
-            const waitTime = Math.max(startWindow.getWaitTime(), pauseEndTime - now, firstPauseEndTime - now);
-
-            if (waitTime > 0) {
-                timeoutId = setTimeout(startNext, Math.min(Math.ceil(waitTime), MAXIMUM_PAUSE_TIME));
-
-                return;
-            }
-
-            const nextRequest = waitingRequests.find((request) => request.pauseEndTime <= now);
+            const {nextRequest, waitTime} =
+                sharedWaitTime > 0 ? {nextRequest: undefined, waitTime: sharedWaitTime} : findNextRequest(now);
 
             if (!nextRequest) {
+                timeoutId = setTimeout(startNext, Math.min(Math.ceil(waitTime), MAXIMUM_PAUSE_TIME));
+
                 return;
             }
 
@@ -168,18 +184,24 @@ export function createFileReader(instanceId: string): FileReaderI {
 
     const loadPicture = (place: FilePlaceI, signal: AbortSignal) =>
         new Promise<LoadedPictureI>((resolve, reject) => {
+            if (pictureRequests.size >= MAXIMUM_OPEN_PICTURES) {
+                reject(new FileError(NOT_LOADED_MESSAGE, true));
+
+                return;
+            }
+
             const end = () => {
                 clearTimeout(endTimeoutId);
 
                 signal.removeEventListener('abort', cancel);
 
                 pictureRequests.delete(request);
+                runningRequests.delete(request);
             };
 
             const request: PictureRequestI = {
                 abortController: new AbortController(),
                 failureCount: 0,
-                isRunning: false,
                 pauseCount: 0,
                 pauseEndTime: 0,
                 place,
@@ -217,29 +239,44 @@ export function createFileReader(instanceId: string): FileReaderI {
             startNext();
         });
 
-    const loadSavedFile = (place: FilePlaceI, signal: AbortSignal) =>
-        savedFileTurns.run(async () => {
-            const body = toBody(place, 'SAVE');
+    const receiveSavedFile = async (place: FilePlaceI, signal: AbortSignal) => {
+        const body = toBody(place, 'SAVE');
 
-            let response: Response;
+        let response: Response;
 
-            try {
-                response = await repeatWhileBusy(() => postJson(url, body, signal), {signal});
+        try {
+            response = await repeatWhileBusy(() => postJson(url, body, signal), {signal});
 
-                if (response.ok) {
-                    const blob = await response.blob();
+            if (response.ok) {
+                const blob = await response.blob();
 
-                    return {
-                        blob: blob.slice(0, blob.size, 'application/octet-stream'),
-                        name: readFileName(response.headers.get('Content-Disposition') ?? ''),
-                    };
-                }
-            } catch {
-                throw new FileError(NOT_RECEIVED_MESSAGE, true);
+                return {
+                    blob: blob.slice(0, blob.size, 'application/octet-stream'),
+                    name: readFileName(response.headers.get('Content-Disposition') ?? ''),
+                };
             }
+        } catch {
+            throw new FileError(NOT_RECEIVED_MESSAGE, true);
+        }
 
-            throw await readFileError(response);
-        }, signal);
+        throw await readFileError(response);
+    };
+
+    const loadSavedFile = async (place: FilePlaceI, signal: AbortSignal) => {
+        if (savedFileTurns.getWaitingCount() >= MAXIMUM_WAITING_SAVED_FILES) {
+            throw new FileError(TOO_MANY_FILES_MESSAGE, true);
+        }
+
+        return await savedFileTurns.run(
+            () =>
+                runWithTimeLimit((limitedSignal) => receiveSavedFile(place, limitedSignal), {
+                    createError: () => new FileError(NOT_RECEIVED_MESSAGE, true),
+                    signal,
+                    time: SAVED_FILE_TIME,
+                }),
+            signal
+        );
+    };
 
     window.addEventListener('online', resumeAll);
 

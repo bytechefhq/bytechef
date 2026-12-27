@@ -15,10 +15,14 @@ export class FileError extends CallError {
     }
 }
 
+export function isNotReceived(status: number, code?: string): boolean {
+    return status === 408 || code === NOT_RECEIVED_CODE;
+}
+
 export async function readFileError(response: Response): Promise<FileError | SessionEndedError> {
     const {status} = response;
 
-    if (status === 408) {
+    if (isNotReceived(status)) {
         return new FileError(NOT_RECEIVED_MESSAGE, true);
     }
 
@@ -30,7 +34,7 @@ export async function readFileError(response: Response): Promise<FileError | Ses
 
     const {code, message} = error;
 
-    if (code === NOT_RECEIVED_CODE) {
+    if (isNotReceived(status, code)) {
         return new FileError(NOT_RECEIVED_MESSAGE, true, code);
     }
 
