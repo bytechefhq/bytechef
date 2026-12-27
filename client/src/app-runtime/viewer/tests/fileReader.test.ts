@@ -838,6 +838,104 @@ describe('createFileReader', () => {
             expect(outcomes.map(({value}) => value?.width)).toEqual([40, 40]);
         });
 
+        it('is refused while 500 pictures are open and can be asked for again', async () => {
+            loadPictures(500);
+
+            const outcome = loadIcon();
+
+            await settle();
+
+            expect(outcome.error).toEqual(new FileError(NOT_LOADED, true));
+
+            abortControllers[10].abort();
+
+            await settle();
+
+            const nextOutcome = loadIcon();
+
+            await settle();
+
+            expect(nextOutcome).toEqual({});
+
+            abortControllers.slice(0, 500).forEach((abortController) => abortController.abort());
+
+            await vi.advanceTimersByTimeAsync(1000);
+
+            expect(getIconReads()).toHaveLength(1);
+
+            getIconReads()[0].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(nextOutcome.value).toMatchObject({width: 40});
+        });
+
+        it('pauses alone after a broken connection while the pictures go on', async () => {
+            const outcome = loadIcon();
+
+            sentReads[0].breakOff();
+
+            await settle();
+
+            loadPictures(4);
+
+            expect(getPictureRows()).toEqual([0, 1, 2]);
+
+            sentReads[1].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(getPictureRows()).toEqual([0, 1, 2, 3]);
+
+            sentReads[2].answer(new Response(PICTURE));
+
+            await vi.advanceTimersByTimeAsync(1999);
+
+            expect(getIconReads()).toHaveLength(1);
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            expect(getIconReads()).toHaveLength(2);
+
+            getIconReads()[1].breakOff();
+
+            await vi.advanceTimersByTimeAsync(3999);
+
+            expect(getIconReads()).toHaveLength(2);
+
+            await vi.advanceTimersByTimeAsync(1);
+
+            getIconReads()[2].answer(new Response(PICTURE));
+
+            await settle();
+
+            expect(outcome.value).toMatchObject({width: 40});
+        });
+
+        it('is asked for at most 8 times in a second after the session has ended', async () => {
+            vi.mocked(fetch).mockImplementation(async () => {
+                sentReads.push({time: performance.now() - startTime} as SentReadI);
+
+                return new Response('', {status: 401});
+            });
+
+            for (let count = 0; count < 100; count++) {
+                loadIcon();
+
+                await vi.advanceTimersByTimeAsync(25);
+            }
+
+            const times = sentReads.map(({time}) => time);
+
+            expect(times.length).toBeGreaterThan(16);
+
+            for (const time of times) {
+                expect(times.filter((otherTime) => otherTime >= time && otherTime < time + 1000).length).toBeLessThan(
+                    9
+                );
+            }
+        });
+
         it('pauses alone after a 5xx, then loads', async () => {
             const outcome = loadIcon();
 
