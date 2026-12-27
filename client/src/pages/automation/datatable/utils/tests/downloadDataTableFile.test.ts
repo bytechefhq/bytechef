@@ -62,6 +62,7 @@ describe('downloadDataTableFile', () => {
     it.each([
         [403, "You don't have access to this file."],
         [404, 'The file is no longer there.'],
+        [429, 'Too many files are being opened. Try again in a moment.'],
         [500, 'The file could not be saved. Please try again.'],
     ])('fails with its own text on status %i', async (status, message) => {
         fetchMock.mockResolvedValue(new Response(null, {status}));
