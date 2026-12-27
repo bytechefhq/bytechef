@@ -68,12 +68,9 @@ The request environment comes from the `X-Environment` header (`DEVELOPMENT`, `S
 2. Deploy the new private key and Key Id to your backend.
 3. When all tokens are signed with the new key, delete the old key with the delete icon in its row. Tokens signed with a deleted key are rejected.
 
-## Trusted logins
-
-The page also lists the outside logins that your embedded MCP servers accept, for AI agents your users connect themselves. See [Trusted logins](/platform/embedded/configure/mcp-servers#trusted-logins).
-
 ## Related
 
 - [API Keys](/platform/embedded/administration/api-keys)
+- [Trusted logins of embedded MCP servers](/platform/embedded/configure/mcp-servers#trusted-logins)
 - [Quick Start](/platform/embedded/get-started/quick-start)
 - [Syncing Connected Users](/platform/embedded/get-started/initial-setup/syncing-connected-users-programmatically)
