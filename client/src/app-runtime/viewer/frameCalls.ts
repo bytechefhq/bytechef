@@ -22,10 +22,10 @@ const SUMMARY_UNITS = new Set(['DAY', 'MONTH', 'QUARTER', 'WEEK', 'YEAR']);
 
 const MESSAGE_FIELDS = ['id', 'kind', 'method', 'version'];
 
-const isName: CheckType = (value) =>
+export const isName = (value: unknown): value is string =>
     typeof value === 'string' && value.length > 0 && value.length <= MAXIMUM_NAME_LENGTH;
 
-const isRowId: CheckType = (value) =>
+export const isRowId = (value: unknown): value is number | string =>
     (Number.isSafeInteger(value) && (value as number) >= 0) || (typeof value === 'string' && /^\d{1,38}$/.test(value));
 
 const isCondition = createObjectCheck(

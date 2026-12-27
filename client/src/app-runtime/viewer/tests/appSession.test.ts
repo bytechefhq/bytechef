@@ -4,8 +4,10 @@ import {DOWNLOAD_TOO_LARGE_MESSAGE} from '../../shared/download';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from '../appSession';
 import {CallError} from '../callSender';
 
+import type {FileAnswerType} from '../../frame/frameProtocol';
 import type {DownloadContentType} from '../../shared/download';
 import type {CallRequestI} from '../../worker/protocol';
+import type {FileTransfersI} from '../fileTransfers';
 
 const WORKER_CODE = 'worker code';
 
@@ -13,6 +15,7 @@ describe('startAppSession', () => {
     let callErrors: Error[];
     let container: HTMLElement;
     let ends: AppEndI[];
+    let fileTransfers: {[Name in keyof FileTransfersI]: ReturnType<typeof vi.fn<FileTransfersI[Name]>>};
     let frame: HTMLIFrameElement;
     let frameWindow: Window;
     let isAnsweringPings: boolean;
@@ -20,6 +23,7 @@ describe('startAppSession', () => {
     let openedLinks: string[];
     let renderedCount: number;
     let reports: AppReportI[];
+    let sendAnswer: (message: FileAnswerType, transfer?: Transferable[]) => void;
     let sendCall: ReturnType<typeof vi.fn<(call: CallRequestI) => Promise<unknown>>>;
     let sentToFrame: Record<string, unknown>[];
     let session: AppSessionI;
@@ -42,6 +46,7 @@ describe('startAppSession', () => {
         callErrors = [];
         container = document.body.appendChild(document.createElement('div'));
         ends = [];
+        fileTransfers = {receive: vi.fn(), stop: vi.fn()};
         isAnsweringPings = true;
         onDownload = vi.fn<(content: DownloadContentType) => void>();
         openedLinks = [];
@@ -52,6 +57,11 @@ describe('startAppSession', () => {
 
         session = startAppSession({
             container,
+            createFileTransfers: (send) => {
+                sendAnswer = send;
+
+                return fileTransfers;
+            },
             frameDocument: '<!doctype html><title>app</title>',
             onCallError: (error) => callErrors.push(error),
             onDownload,
@@ -315,6 +325,66 @@ describe('startAppSession', () => {
 
             expect(onDownload).toHaveBeenCalledTimes(1);
             expect(getResults()).toEqual([]);
+        });
+    });
+
+    describe('files', () => {
+        it('passes on requests for files only from its frame and only while the app runs', () => {
+            receive({kind: 'loadPicture', requestId: 1, version: 1});
+
+            receiveReady();
+
+            receive({kind: 'loadPicture', requestId: 2, version: 1}, window);
+            receive({kind: 'loadPicture', requestId: 3, version: 2});
+
+            expect(fileTransfers.receive).not.toHaveBeenCalled();
+
+            const messages = ['chooseFile', 'loadPicture', 'saveFile', 'cancelFile'].map((kind, requestId) => ({
+                kind,
+                requestId,
+                version: 1,
+            }));
+
+            messages.forEach((message) => receive(message));
+
+            expect(fileTransfers.receive.mock.calls).toEqual(messages.map((message) => [message]));
+
+            session.stop();
+
+            receive({kind: 'loadPicture', requestId: 9, version: 1});
+
+            expect(fileTransfers.receive).toHaveBeenCalledTimes(messages.length);
+        });
+
+        it('transfers the bytes of a picture and nothing else', () => {
+            const bytes = new ArrayBuffer(3);
+
+            const picture = {
+                bytes,
+                height: 1,
+                kind: 'pictureLoaded',
+                requestId: 1,
+                type: 'image/png',
+                version: 1,
+                width: 1,
+            } as const;
+
+            sendAnswer(picture, [bytes]);
+            sendAnswer({kind: 'fileReady', requestId: 2, version: 1});
+
+            expect(vi.mocked(frameWindow.postMessage).mock.calls).toEqual([
+                [picture, '*', [bytes]],
+                [{kind: 'fileReady', requestId: 2, version: 1}, '*', undefined],
+            ]);
+        });
+
+        it('ends them with the app and sends nothing more', () => {
+            session.stop();
+
+            sendAnswer({kind: 'fileReady', requestId: 2, version: 1});
+
+            expect(fileTransfers.stop).toHaveBeenCalledTimes(1);
+            expect(sentToFrame).toEqual([]);
         });
     });
 

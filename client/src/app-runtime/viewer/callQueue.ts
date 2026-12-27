@@ -1,3 +1,5 @@
+import {createStartWindow} from './startWindow';
+
 import type {CallRequestI} from '../worker/protocol';
 
 export interface CallQueueOptionsI {
@@ -20,7 +22,6 @@ interface WaitingCallI {
 }
 
 export const STOPPED_MESSAGE = 'The app is stopped.';
-const WINDOW_TIME = 1000;
 
 export function createCallQueue({
     concurrency = 4,
@@ -30,12 +31,12 @@ export function createCallQueue({
     send,
 }: CallQueueOptionsI): CallQueueI {
     const abortController = new AbortController();
+    const startWindow = createStartWindow(perSecond);
     const waitingCalls: WaitingCallI[] = [];
 
     let isStopped = false;
     let isSummarizing = false;
     let runningCount = 0;
-    let startTimes: number[] = [];
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     const startNext = () => {
@@ -48,17 +49,15 @@ export function createCallQueue({
                 return;
             }
 
-            const now = performance.now();
+            const waitTime = startWindow.getWaitTime();
 
-            startTimes = startTimes.filter((startTime) => now - startTime < WINDOW_TIME);
-
-            if (startTimes.length >= perSecond) {
-                timeoutId = setTimeout(startNext, startTimes[0] + WINDOW_TIME - now);
+            if (waitTime > 0) {
+                timeoutId = setTimeout(startNext, waitTime);
 
                 return;
             }
 
-            startTimes.push(now);
+            startWindow.take();
 
             const [nextCall] = waitingCalls.splice(nextIndex, 1);
 

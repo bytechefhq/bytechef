@@ -7,6 +7,7 @@ import {ViewerPage} from '../ViewerPage';
 import {type AppSessionOptionsI, startAppSession} from '../appSession';
 import {compileInWorker} from '../compile';
 import {type LoadedAppI, type ViewerModeType, loadApp} from '../loadApp';
+import {FakeUploadRequest} from './fakeUploadRequest';
 
 vi.mock('../appSession', () => ({startAppSession: vi.fn()}));
 vi.mock('../compile', () => ({compileInWorker: vi.fn()}));
@@ -287,6 +288,100 @@ describe('ViewerPage', () => {
         expect(screen.getByRole('alert')).toHaveTextContent(
             'Your session has ended. Sign in to ByteChef again, then reload this page.'
         );
+    });
+
+    describe('files', () => {
+        const PLACE = {column: 'photo', rowId: 7, tableKey: 'requests'};
+
+        const chooseFile = (options: AppSessionOptionsI, file: File) => {
+            const send = vi.fn();
+
+            options.createFileTransfers(send).receive({
+                column: 'photo',
+                file,
+                kind: 'chooseFile',
+                pictures: false,
+                requestId: 1,
+                tableKey: 'requests',
+            });
+
+            return send;
+        };
+
+        beforeEach(() => {
+            FakeUploadRequest.requests = [];
+
+            vi.stubGlobal('XMLHttpRequest', FakeUploadRequest);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('says that the session has ended when an upload is refused', async () => {
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            chooseFile(options, new File(['a'], 'a.pdf'));
+
+            await waitFor(() => expect(FakeUploadRequest.requests).toHaveLength(1));
+
+            expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+            FakeUploadRequest.requests[0].answer(401);
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('Your session has ended.');
+        });
+
+        it.each(['loadPicture', 'saveFile'])('says that the session has ended when %s is refused', async (kind) => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(async () => new Response('', {status: 401}))
+            );
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            options.createFileTransfers(vi.fn()).receive({...PLACE, kind, requestId: 1});
+
+            expect(await screen.findByRole('alert')).toHaveTextContent('Your session has ended.');
+        });
+
+        it('takes the size limit from the server', async () => {
+            vi.mocked(loadApp).mockResolvedValue({...APP, maxFileSizeBytes: 1_048_576});
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            const send = chooseFile(options, new File([new Uint8Array(1_048_577)], 'a.pdf'));
+
+            await waitFor(() =>
+                expect(send.mock.lastCall?.[0]).toMatchObject({
+                    kind: 'fileFailed',
+                    message: 'The file is larger than 1 MB',
+                })
+            );
+        });
+
+        it('offers a stored file in the bar', async () => {
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(
+                    async () => new Response('file', {headers: {'Content-Disposition': 'attachment; filename="a.pdf"'}})
+                )
+            );
+
+            renderPage();
+
+            const {options} = await waitForSession();
+
+            options.createFileTransfers(vi.fn()).receive({...PLACE, kind: 'saveFile', requestId: 1});
+
+            expect(await screen.findByRole('button', {name: 'Save a.pdf'})).toBeInTheDocument();
+        });
     });
 
     describe('links', () => {

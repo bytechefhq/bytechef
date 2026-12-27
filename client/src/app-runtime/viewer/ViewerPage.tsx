@@ -11,6 +11,7 @@ import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
 import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
+import {createFileTransfers} from './fileTransfers';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
 import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
@@ -243,19 +244,30 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             }));
         };
 
+        const offerFile = (file: DownloadFileI, isPartial = false) => {
+            if (saveBarRef.current?.contains(document.activeElement)) {
+                focusApp();
+            }
+
+            setPreparedFile({file, id: ++fileCountRef.current, isPartial});
+        };
+
+        const reportCallError = (error: Error) => previewRun?.reportCallError(error);
+
         const session = startAppSession({
             container: containerRef.current,
+            createFileTransfers: (send) =>
+                createFileTransfers({
+                    instanceId,
+                    maxFileSizeBytes: app.maxFileSizeBytes,
+                    onProblem: reportCallError,
+                    onSavedFile: offerFile,
+                    onSessionEnded: () => setIsSessionEnded(true),
+                    send,
+                }),
             frameDocument,
-            onCallError: (error) => previewRun?.reportCallError(error),
-            onDownload: (content) => {
-                const file = toDownloadFile(content);
-
-                if (saveBarRef.current?.contains(document.activeElement)) {
-                    focusApp();
-                }
-
-                setPreparedFile({file, id: ++fileCountRef.current, isPartial: 'isPartial' in content});
-            },
+            onCallError: reportCallError,
+            onDownload: (content) => offerFile(toDownloadFile(content), 'isPartial' in content),
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
 

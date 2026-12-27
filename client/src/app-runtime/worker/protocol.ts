@@ -26,6 +26,14 @@ export interface UiMessageI {
     version: number;
 }
 
+export interface UploadedFileI {
+    isPicture: boolean;
+    name: string;
+    size: number;
+    type: string;
+    uploadId: string;
+}
+
 export type FilterOperationType =
     | 'CONTAINS_IGNORE_CASE'
     | 'EMPTY'

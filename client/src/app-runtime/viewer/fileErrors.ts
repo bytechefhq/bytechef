@@ -1,0 +1,38 @@
+import {CallError, type SessionEndedError, readError} from './callSender';
+
+export const NOT_RECEIVED_MESSAGE = 'The file was not received completely. Please try again.';
+
+const FULL_STORAGE_STATUS = 507;
+const NOT_RECEIVED_CODE = 'APP_FILE_NOT_RECEIVED';
+
+export class FileError extends CallError {
+    constructor(
+        message: string,
+        readonly canRetry: boolean,
+        code?: string
+    ) {
+        super(message, code);
+    }
+}
+
+export async function readFileError(response: Response): Promise<FileError | SessionEndedError> {
+    const {status} = response;
+
+    if (status === 408) {
+        return new FileError(NOT_RECEIVED_MESSAGE, true);
+    }
+
+    const error = await readError(response);
+
+    if (!(error instanceof CallError)) {
+        return error;
+    }
+
+    const {code, message} = error;
+
+    if (code === NOT_RECEIVED_CODE) {
+        return new FileError(NOT_RECEIVED_MESSAGE, true, code);
+    }
+
+    return new FileError(message, status === 429 || (status >= 500 && status !== FULL_STORAGE_STATUS), code);
+}

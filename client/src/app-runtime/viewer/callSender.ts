@@ -17,6 +17,14 @@ const MAXIMUM_SUMMARY_WAIT_TIME = 60_000;
 
 const UNANSWERED_MESSAGE = 'The server could not answer the call.';
 
+type WaitType = (milliseconds: number, signal?: AbortSignal) => Promise<void>;
+
+interface RepeatOptionsI {
+    isLastTry?: (retryCount: number, retryTime: number) => boolean;
+    signal?: AbortSignal;
+    wait?: WaitType;
+}
+
 export class CallError extends Error {
     constructor(
         message: string,
@@ -32,13 +40,9 @@ export class UnreachableError extends Error {}
 
 export function createCallSender(
     instanceId: string,
-    wait: (milliseconds: number, signal?: AbortSignal) => Promise<void> = waitUnlessStopped
+    wait: WaitType = waitUnlessStopped
 ): (call: CallRequestI, signal?: AbortSignal) => Promise<unknown> {
-    if (!isInstanceId(instanceId)) {
-        throw new Error('The address of the app is not valid.');
-    }
-
-    const url = `${INSTANCES_URL}/${instanceId}/calls`;
+    const url = `${getInstanceUrl(instanceId)}/calls`;
 
     return async (call, signal) => {
         const body = JSON.stringify(call);
@@ -49,35 +53,63 @@ export function createCallSender(
 
         const firstTryTime = performance.now();
 
-        for (let retryCount = 0; ; retryCount++) {
-            const response = await postCall(url, body);
+        const isSummaryOver = (_: number, retryTime: number) =>
+            performance.now() - firstTryTime + retryTime > MAXIMUM_SUMMARY_WAIT_TIME;
 
-            if (response.status !== 429) {
-                return await readAnswer(response);
-            }
+        const response = await repeatWhileBusy(() => postJson(url, body), {
+            ...(call.method === 'summarize' && {isLastTry: isSummaryOver}),
+            signal,
+            wait,
+        });
 
-            const retryTime = getRetrySeconds(response) * 1000;
-
-            const isLastTry =
-                call.method === 'summarize'
-                    ? performance.now() - firstTryTime + retryTime > MAXIMUM_SUMMARY_WAIT_TIME
-                    : retryCount === MAXIMUM_RETRIES;
-
-            if (isLastTry) {
-                return await readAnswer(response);
-            }
-
-            await wait(Math.min(retryTime, MAXIMUM_RETRY_TIME), signal);
-
-            if (signal?.aborted) {
-                throw new Error(STOPPED_MESSAGE);
-            }
-        }
+        return await readAnswer(response);
     };
+}
+
+export function getCsrfHeader() {
+    return {'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''};
+}
+
+export function getInstanceUrl(instanceId: string) {
+    if (!isInstanceId(instanceId)) {
+        throw new Error('The address of the app is not valid.');
+    }
+
+    return `${INSTANCES_URL}/${instanceId}`;
+}
+
+export function getRetryTime(response: Response) {
+    const seconds = Number(response.headers.get('Retry-After') ?? '');
+
+    return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds * 1000 : 1000;
 }
 
 export function isInstanceId(instanceId: string) {
     return INSTANCE_ID_PATTERN.test(instanceId);
+}
+
+export async function postJson(url: string, body: string, signal?: AbortSignal) {
+    try {
+        return await fetch(url, {
+            body,
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', ...getCsrfHeader()},
+            method: 'POST',
+            signal,
+        });
+    } catch {
+        throw new UnreachableError('The server could not be reached.');
+    }
+}
+
+export async function readError(response: Response): Promise<CallError | SessionEndedError> {
+    if (response.status === 401) {
+        return new SessionEndedError('Your session has ended. Sign in again.');
+    }
+
+    const {detail, errorCode} = await readProblem(response);
+
+    return new CallError(detail || (response.status === 403 ? FORBIDDEN_MESSAGE : UNANSWERED_MESSAGE), errorCode);
 }
 
 export async function readProblem(response: Response): Promise<{detail?: string; errorCode?: string}> {
@@ -93,34 +125,34 @@ export async function readProblem(response: Response): Promise<{detail?: string;
     }
 }
 
-function getRetrySeconds(response: Response) {
-    const seconds = Number(response.headers.get('Retry-After') ?? '');
+export async function repeatWhileBusy(
+    send: () => Promise<Response>,
+    {isLastTry = (retryCount) => retryCount === MAXIMUM_RETRIES, signal, wait = waitUnlessStopped}: RepeatOptionsI = {}
+): Promise<Response> {
+    for (let retryCount = 0; ; retryCount++) {
+        const response = await send();
 
-    return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : 1;
-}
+        if (response.status !== 429) {
+            return response;
+        }
 
-async function postCall(url: string, body: string) {
-    try {
-        return await fetch(url, {
-            body,
-            credentials: 'same-origin',
-            headers: {'Content-Type': 'application/json', 'X-XSRF-TOKEN': getCookie('XSRF-TOKEN') || ''},
-            method: 'POST',
-        });
-    } catch {
-        throw new UnreachableError('The server could not be reached.');
+        const retryTime = getRetryTime(response);
+
+        if (isLastTry(retryCount, retryTime)) {
+            return response;
+        }
+
+        await wait(Math.min(retryTime, MAXIMUM_RETRY_TIME), signal);
+
+        if (signal?.aborted) {
+            throw new Error(STOPPED_MESSAGE);
+        }
     }
 }
 
 async function readAnswer(response: Response) {
-    if (response.status === 401) {
-        throw new SessionEndedError('Your session has ended. Sign in again.');
-    }
-
     if (!response.ok) {
-        const {detail, errorCode} = await readProblem(response);
-
-        throw new CallError(detail || (response.status === 403 ? FORBIDDEN_MESSAGE : UNANSWERED_MESSAGE), errorCode);
+        throw await readError(response);
     }
 
     try {
