@@ -1,4 +1,6 @@
 import {type APIRequestContext, type Page, expect, mergeTests} from '@playwright/test';
+import {readFileSync} from 'fs';
+import {join} from 'path';
 
 import {aiHubChatsTest, loginTest, scriptedAssistantTest} from '../../fixtures';
 import {byteChefAppTest, readByteChefAppSource} from '../../fixtures/byteChefApp';
@@ -14,6 +16,7 @@ import {
     readChatArtifacts,
     trackCreatedAiHubChats,
 } from '../../utils/aiHubUtils';
+import {type TestFileI, chooseThroughWindow, clickButton, createPhoto, getField} from '../../utils/appFileUtils';
 import {openProjectTab, openPublishDialog} from '../../utils/appPageUtils';
 import {
     activateApp,
@@ -24,6 +27,7 @@ import {
     enableAppInstance,
     enableProjectDeployment,
     findDataTableIds,
+    getDataTableRows,
     getDeployedApps,
     getProjectDeployments,
     promote,
@@ -38,6 +42,7 @@ import {
     SCRIPTED_PROVIDER_CATALOG,
     type ScriptedHubModelI,
 } from '../../utils/scriptedHubModel';
+import {type ScriptedToolCallI} from '../../utils/scriptedModel';
 
 const test = mergeTests(loginTest(), scriptedAssistantTest, byteChefAppTest, aiHubChatsTest);
 
@@ -46,7 +51,38 @@ const SECOND_USER = {
     password: process.env.PLAYWRIGHT_SECOND_USER_PASSWORD || 'user',
 };
 
+const AFTER_EARLY_TIME = 800;
+
 const EXEMPT_MODE = 1;
+
+const FILE_TEXTS_LABEL = 'What this use of the table opens';
+
+const OPEN_FILES_SENTENCE = 'Everyone who can see a row can also open its file.';
+
+const PHOTO_REQUESTS_CALLS = join(__dirname, '../../fixtures/apps/photoRequestsCalls.json');
+
+const RECEIPT_FIELD = `
+                            <FileInput
+                                tableKey="requests"
+                                column="receipt"
+                                label="Receipt"
+                                value={receipt}
+                                onChange={setReceipt}
+                                disabled={sending}
+                            />
+`;
+
+const RECEIPT_COLUMN = `
+                                {
+                                    key: 'receipt',
+                                    title: 'Receipt',
+                                    render: (row: any) =>
+                                        row.receipt && (
+                                            <FileButton tableKey="requests" column="receipt" rowId={row.id}>
+                                                Save {row.receipt.name}
+                                            </FileButton>
+                                        ),
+                                },`;
 
 const SERVER_DATABASE = process.env.PLAYWRIGHT_DB_NAME || '';
 
@@ -114,6 +150,17 @@ interface BuiltAppI {
     sourceSha256: string;
 }
 
+interface DataTableSummaryI {
+    id: number;
+    name: string;
+}
+
+interface PlanReviewI {
+    changes: string[];
+    fileColumnNames: Record<string, string[]>;
+    problems: string[];
+}
+
 interface BuilderToolsI {
     adminApi: APIRequestContext;
     cleanUpAfterwards: (name: string, action: () => Promise<unknown>) => void;
@@ -147,6 +194,45 @@ const readRequestsSource = () => {
 };
 
 const readRequestsSourceWithoutFilter = () => replaceOnce(readRequestsSource(), STATUS_FILTER, '');
+
+const readPhotoRequestsSourceWithReceipt = () =>
+    [
+        ['FileInput, Form', 'FileButton, FileInput, Form'],
+        ['    const [sending,', '    const [receipt, setReceipt] = useState<any>(null);\n    const [sending,'],
+        ['photo});', 'photo, receipt});'],
+        ['            setPhoto(null);\n', '            setPhoto(null);\n            setReceipt(null);\n'],
+        [
+            '\n                            {sendError && (',
+            `${RECEIPT_FIELD}\n                            {sendError && (`,
+        ],
+        [
+            "\n                                {key: 'createdat'",
+            `${RECEIPT_COLUMN}\n                                {key: 'createdat'`,
+        ],
+    ].reduce(
+        (source, [searched, replacement]) => replaceOnce(source, searched, replacement),
+        readByteChefAppSource('photoRequests')
+    );
+
+const readPhotoRequestsCalls = (appName: string, tableName: string) => {
+    const calls = JSON.parse(
+        readFileSync(PHOTO_REQUESTS_CALLS, 'utf-8')
+            .replaceAll('Photo Requests', appName)
+            .replaceAll('photo_requests', tableName)
+    ) as ScriptedToolCallI[][];
+
+    return (toolName: string, values: Record<string, number | string> = {}): ScriptedToolCallI => {
+        const [call] = calls.shift()!;
+
+        expect(call.name, 'the next call of the assistant').toBe(toolName);
+
+        return JSON.parse(JSON.stringify(call), (key, value) => {
+            const currentValue = values[key] ?? value;
+
+            return typeof value === 'number' ? Number(currentValue) : currentValue;
+        }) as ScriptedToolCallI;
+    };
+};
 
 const simpleSource = (title: string) =>
     `import {Page} from '@bytechef/app';\n\nexport default function App() {\n    return <Page title="${title}">Hello</Page>;\n}\n`;
@@ -649,6 +735,250 @@ test.describe('Building an app run by ByteChef in an AI Hub chat with a scripted
             } finally {
                 await context.close();
             }
+        });
+    });
+
+    test('plans photos, then adds a file column to the table, and a person saves files with both versions', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        workspaceId,
+    }) => {
+        const suffix = getRandomString().slice(0, 8).toLowerCase();
+
+        const appName = `Photos ${suffix}`;
+        const tableName = `photo_requests_${suffix}`;
+
+        const app = builderPage.app(appName);
+        const nextCall = readPhotoRequestsCalls(appName, tableName);
+        const {approvalCard} = builderPage;
+
+        const tableEntry = approvalCard.getByRole('listitem', {name: 'Data table requests'});
+
+        const fileTexts = tableEntry.getByRole('list', {name: FILE_TEXTS_LABEL}).getByRole('listitem');
+
+        const getPlanItem = (label: string, name: string) =>
+            tableEntry
+                .locator('dl > div')
+                .filter({has: page.getByText(label, {exact: true})})
+                .getByRole('listitem')
+                .filter({hasText: name});
+
+        const getRequestRow = (item: string) =>
+            app.getByRole('row').filter({has: page.getByRole('cell', {exact: true, name: item})});
+
+        let appId = 0;
+        let dataTableId = '';
+        let sourceSha256 = '';
+        let state: ByteChefAppBuilderStateI;
+
+        const expectRunningPreview = async (message: string) =>
+            expect(
+                await builderPage.runTool<PreviewErrorsI>(
+                    message,
+                    nextCall('getByteChefAppPreviewErrors', {appId, sourceSha256})
+                )
+            ).toMatchObject({errors: [], status: 'RUNNING'});
+
+        const sendRequest = async (item: string, photo: TestFileI, receipt?: TestFileI) => {
+            await app.getByLabel('Item').fill(item);
+
+            await chooseThroughWindow(page, app, photo, () => clickWhenPointerArrives(getField(app).first()));
+
+            await expect(app.getByText(`${photo.name}, `)).toBeVisible({timeout: 30000});
+
+            if (receipt) {
+                await chooseThroughWindow(page, app, receipt, () => clickWhenPointerArrives(getField(app).last()));
+
+                await expect(app.getByText(`${receipt.name}, `)).toBeVisible({timeout: 30000});
+            }
+
+            await clickButton(app, 'Send request');
+
+            await expect(app.getByText('Your request was sent.')).toBeVisible({timeout: 30000});
+
+            const drawing = getRequestRow(item).locator('canvas');
+
+            await drawing.scrollIntoViewIfNeeded({timeout: 30000});
+
+            await expect(drawing).toHaveAccessibleName(`Photo of ${item}`);
+        };
+
+        const photo = await createPhoto(page);
+
+        await test.step('the card of the first plan says who can open and add photos', async () => {
+            const {fileColumnNames, problems} = await builderPage.runTool<PlanReviewI>(
+                'A page where people request things with a photo.',
+                nextCall('reviewByteChefAppPlan')
+            );
+
+            expect(problems).toEqual([]);
+            expect(fileColumnNames).toEqual({requests: ['photo']});
+
+            await builderPage.requestApproval('Build it', nextCall('createByteChefApp'));
+
+            await expect(builderPage.allowButton).toBeEnabled({timeout: 30000});
+
+            await expect(getPlanItem('New columns, all readable', 'photo')).toHaveText('photo (File)');
+            await expect(getPlanItem('Writable columns', 'photo')).toHaveText('photo (File)');
+
+            await expect(fileTexts).toHaveText([
+                OPEN_FILES_SENTENCE,
+                "People can add a file to 'photo'. Files are not checked for viruses.",
+            ]);
+
+            cleanUpAfterwards(`drop the data tables ${tableName}`, () =>
+                dropDataTables(adminApi, workspaceId, tableName)
+            );
+
+            state = await allowAppCreation(builderPage, {adminApi, cleanUpAfterwards, workspaceId});
+
+            ({appId} = state);
+        });
+
+        await test.step('a person saves a photo and sees it in the list', async () => {
+            const {request} = nextCall('buildByteChefAppUi', {appId}).arguments;
+
+            const {saved, sourceSha256: savedSha256} = await builderPage.buildScreen(
+                String(request),
+                appId,
+                readByteChefAppSource('photoRequests'),
+                null
+            );
+
+            expect(saved).toBe(true);
+
+            sourceSha256 = savedSha256!;
+
+            const sourceFileId = await findSourceFileId(adminApi, workspaceId, appName);
+
+            cleanUpAfterwards(`delete the source file of ${appName}`, () => deleteAssetFile(adminApi, sourceFileId));
+
+            await builderPage.send('Open the app', nextCall('openByteChefAppTab', {appId}));
+
+            await expect(app.getByRole('heading', {name: 'Photo requests'})).toBeVisible({timeout: 30000});
+
+            await sendRequest('Chair', photo);
+
+            await expectRunningPreview('Does the page run?');
+        });
+
+        await test.step('the assistant adds a file column to the table that exists', async () => {
+            const dataTables = await builderPage.runTool<DataTableSummaryI[]>(
+                'Let people also attach a receipt.',
+                nextCall('listDataTables')
+            );
+
+            dataTableId = String(dataTables.find(({name}) => name === tableName)!.id);
+
+            expect(
+                await builderPage.runTool('Add a column for the receipt', nextCall('addDataTableColumn', {dataTableId}))
+            ).toEqual({added: true, columnName: 'receipt'});
+        });
+
+        await test.step('the card of the changed plan says what the new column opens up', async () => {
+            const {plan, planSha256, projectId} = await builderPage.runTool<ByteChefAppBuilderStateI>(
+                'Which plan does the app have?',
+                nextCall('getByteChefApp', {appId})
+            );
+
+            expect(plan).toMatchObject({
+                tables: [{columns: ['item', 'photo', 'createdat'], dataTableId: Number(dataTableId)}],
+            });
+
+            const values = {appId, dataTableId, expectedPlanSha256: planSha256, projectId};
+
+            const {changes, fileColumnNames, problems} = await builderPage.runTool<PlanReviewI>(
+                'Is the changed plan right?',
+                nextCall('reviewByteChefAppPlan', values)
+            );
+
+            expect(problems).toEqual([]);
+            expect(fileColumnNames).toEqual({requests: ['photo', 'receipt']});
+            expect(changes).toHaveLength(2);
+
+            await builderPage.requestApproval('Change the plan', nextCall('updateByteChefAppPlan', values));
+
+            await expect(builderPage.allowButton).toBeEnabled({timeout: 30000});
+
+            const changeItems = approvalCard
+                .getByRole('list', {name: 'What this change opens up or takes away'})
+                .getByRole('listitem');
+
+            await expect(changeItems).toHaveText([
+                /the app can now also open the files in 'receipt'/,
+                /people can now also add files to 'receipt'/,
+            ]);
+
+            for (const label of ['Readable columns', 'Writable columns']) {
+                await expect(getPlanItem(label, 'photo')).toHaveText('photo (File)');
+                await expect(getPlanItem(label, 'receipt')).toHaveText('receipt (File)Added');
+            }
+
+            await expect(fileTexts).toHaveText([
+                OPEN_FILES_SENTENCE,
+                "People can add a file to 'photo'. Files are not checked for viruses.",
+                "People can add a file to 'receipt'. Files are not checked for viruses.",
+            ]);
+
+            await builderPage.allowAndRead<ByteChefAppBuilderStateI>('updateByteChefAppPlan');
+        });
+
+        await test.step('a person saves a photo with a receipt and gets the receipt back', async () => {
+            const {request} = nextCall('buildByteChefAppUi', {appId}).arguments;
+
+            const {saved, sourceSha256: savedSha256} = await builderPage.buildScreen(
+                String(request),
+                appId,
+                readPhotoRequestsSourceWithReceipt(),
+                sourceSha256
+            );
+
+            expect(saved).toBe(true);
+
+            sourceSha256 = savedSha256!;
+
+            await expect(getField(app)).toHaveCount(2, {timeout: 30000});
+
+            const receipt = {content: Buffer.from('%PDF-1.7\n%%EOF\n'), name: 'receipt.pdf'};
+
+            await sendRequest('Desk', photo, receipt);
+
+            await expectRunningPreview('Does the changed page run?');
+
+            await expect(getRequestRow('Chair').getByRole('button')).toHaveCount(0);
+
+            await clickWhenPointerArrives(getRequestRow('Desk').getByRole('button', {name: 'Save receipt.pdf'}));
+
+            const saveButton = builderPage
+                .previewFrame(appName)
+                .contentFrame()
+                .getByRole('button', {exact: true, name: 'Save receipt.pdf'});
+
+            await expect(saveButton).toBeVisible({timeout: 30000});
+
+            await page.waitForTimeout(AFTER_EARLY_TIME);
+
+            const downloadPromise = page.waitForEvent('download');
+
+            await clickWhenPointerArrives(saveButton);
+
+            const download = await downloadPromise;
+
+            expect(readFileSync(await download.path()).equals(receipt.content)).toBe(true);
+
+            const rows = await getDataTableRows(adminApi, dataTableId);
+
+            expect(rows.map(({values}) => values)).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({item: 'Chair', receipt: null}),
+                    expect.objectContaining({
+                        item: 'Desk',
+                        photo: expect.objectContaining({isPicture: true, name: photo.name, type: 'image/jpeg'}),
+                        receipt: expect.objectContaining({name: 'receipt.pdf', type: 'application/pdf'}),
+                    }),
+                ])
+            );
         });
     });
 

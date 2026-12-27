@@ -1,0 +1,219 @@
+[
+    [
+        {
+            "arguments": {
+                "plan": {
+                    "name": "Photo Requests",
+                    "description": "People send a request with a photo of what they need.",
+                    "screens": [
+                        "A form with Item and Photo and a Send request button, and below it the requests of everyone with the photo, newest first."
+                    ],
+                    "tables": [
+                        {
+                            "key": "requests",
+                            "newTableName": "photo_requests",
+                            "newColumns": [
+                                {
+                                    "name": "item",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "photo",
+                                    "type": "FILE"
+                                },
+                                {
+                                    "name": "createdat",
+                                    "type": "DATE_TIME"
+                                }
+                            ],
+                            "operations": ["READ", "CREATE"],
+                            "writableColumns": ["item", "photo"],
+                            "serverSetValues": {
+                                "createdat": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "reviewByteChefAppPlan"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "plan": {
+                    "name": "Photo Requests",
+                    "description": "People send a request with a photo of what they need.",
+                    "screens": [
+                        "A form with Item and Photo and a Send request button, and below it the requests of everyone with the photo, newest first."
+                    ],
+                    "tables": [
+                        {
+                            "key": "requests",
+                            "newTableName": "photo_requests",
+                            "newColumns": [
+                                {
+                                    "name": "item",
+                                    "type": "STRING"
+                                },
+                                {
+                                    "name": "photo",
+                                    "type": "FILE"
+                                },
+                                {
+                                    "name": "createdat",
+                                    "type": "DATE_TIME"
+                                }
+                            ],
+                            "operations": ["READ", "CREATE"],
+                            "writableColumns": ["item", "photo"],
+                            "serverSetValues": {
+                                "createdat": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "createByteChefApp"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "request": "Build one page for the table requests. At the top a form with a required text field Item, a required photo field Photo that takes pictures, and a \"Send request\" button; clear the form after a request was saved. Below it a list of the requests of everyone, newest first by createdat, each with the item, a small picture of the photo and the date."
+            },
+            "name": "buildByteChefAppUi"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": "1052",
+                "name": "Photo Requests"
+            },
+            "name": "openByteChefAppTab"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "name": "getByteChefAppPreviewErrors"
+        }
+    ],
+    [
+        {
+            "arguments": {},
+            "name": "listDataTables"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "dataTableId": "1053",
+                "columnName": "receipt",
+                "columnType": "FILE"
+            },
+            "name": "addDataTableColumn"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052
+            },
+            "name": "getByteChefApp"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "expectedPlanSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "plan": {
+                    "name": "Photo Requests",
+                    "description": "People send a request with a photo of what they need.",
+                    "projectId": 1052,
+                    "screens": [
+                        "A form with Item, Photo and Receipt and a Send request button, and below it the requests of everyone with the photo and a button that saves the receipt, newest first."
+                    ],
+                    "tables": [
+                        {
+                            "key": "requests",
+                            "dataTableId": 1053,
+                            "columns": ["item", "photo", "createdat", "receipt"],
+                            "operations": ["READ", "CREATE"],
+                            "writableColumns": ["item", "photo", "receipt"],
+                            "serverSetValues": {
+                                "createdat": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "reviewByteChefAppPlan"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "expectedPlanSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+                "plan": {
+                    "name": "Photo Requests",
+                    "description": "People send a request with a photo of what they need.",
+                    "projectId": 1052,
+                    "screens": [
+                        "A form with Item, Photo and Receipt and a Send request button, and below it the requests of everyone with the photo and a button that saves the receipt, newest first."
+                    ],
+                    "tables": [
+                        {
+                            "key": "requests",
+                            "dataTableId": 1053,
+                            "columns": ["item", "photo", "createdat", "receipt"],
+                            "operations": ["READ", "CREATE"],
+                            "writableColumns": ["item", "photo", "receipt"],
+                            "serverSetValues": {
+                                "createdat": {
+                                    "type": "NOW"
+                                }
+                            }
+                        }
+                    ],
+                    "workflows": []
+                }
+            },
+            "name": "updateByteChefAppPlan"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "request": "Add an optional file field Receipt below Photo that takes any file, and show in each row of the list a button that saves the receipt. Change nothing else."
+            },
+            "name": "buildByteChefAppUi"
+        }
+    ],
+    [
+        {
+            "arguments": {
+                "appId": 1052,
+                "sourceSha256": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "name": "getByteChefAppPreviewErrors"
+        }
+    ]
+]

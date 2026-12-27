@@ -52,6 +52,10 @@ interface GraphQlRequestBodyI {
 const GRAPHQL_OPERATION_NAME_PATTERN = /^\s*(?:query|mutation)\s+(\w+)/;
 
 export function readGraphQlOperationName(request: Request): string | undefined {
+    if (!new URL(request.url()).pathname.endsWith('/graphql')) {
+        return undefined;
+    }
+
     const requestBody = request.postDataJSON() as GraphQlRequestBodyI | null;
 
     const query = requestBody?.query;
