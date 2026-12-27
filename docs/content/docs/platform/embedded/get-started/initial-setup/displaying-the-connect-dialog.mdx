@@ -120,8 +120,8 @@ Only one Connect dialog renders per page. Do not keep a `useConnectDialog` insta
 | `mode` | `'dark' \| 'light'` | `'light'` | Color palette of the dialog. |
 | `onClose` | `() => void` | - | Runs whenever the dialog closes. |
 | `connectionOnly` | `boolean` | `false` | Closes the dialog once the integration instance exists. |
-| `newConnection` | `boolean` | `false` | With `connectionOnly`, creates a new instance even if one with valid credentials exists. |
-| `onConnected` | `(integrationInstanceId: number, connectionId: number \| undefined) => void` | - | With `connectionOnly`, runs once the instance exists. |
+| `newConnection` | `boolean` | `false` | Starts on an empty connection form and creates a new instance, even if one with valid credentials exists. The form also asks for an optional account name. |
+| `onConnected` | `(integrationInstanceId: number, connectionId: number \| undefined) => void` | - | Runs once the instance is created. With `connectionOnly`, it also runs when a valid one already exists. |
 | `reauthorizeConnectionId` | `number` | - | Opens the connection form for an existing connection and replaces its credentials. |
 | `onReauthorized` | `(connectionId: number) => void` | - | With `reauthorizeConnectionId`, runs after the credentials are replaced. |
 

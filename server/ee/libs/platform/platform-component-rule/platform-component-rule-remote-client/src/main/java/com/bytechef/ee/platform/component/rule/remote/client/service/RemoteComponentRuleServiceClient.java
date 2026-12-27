@@ -8,15 +8,17 @@
 package com.bytechef.ee.platform.component.rule.remote.client.service;
 
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
+import com.bytechef.ee.platform.component.rule.remote.grpc.ComponentRuleProtoMapper;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.ComponentRuleRemoteServiceGrpc;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.ComponentRuleRemoteServiceGrpc.ComponentRuleRemoteServiceBlockingStub;
+import com.bytechef.ee.platform.component.rule.remote.grpc.proto.EnabledComponentRulesRequest;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleService;
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -28,13 +30,13 @@ import org.springframework.stereotype.Component;
 public class RemoteComponentRuleServiceClient implements ComponentRuleService {
 
     private static final String CONFIGURATION_APP = "configuration-app";
-    private static final String COMPONENT_RULE_SERVICE = "/remote/component-rule-service";
 
-    private final LoadBalancedRestClient loadBalancedRestClient;
+    private final ComponentRuleProtoMapper componentRuleProtoMapper;
+    private final GrpcChannels grpcChannels;
 
-    @SuppressFBWarnings("EI")
-    public RemoteComponentRuleServiceClient(LoadBalancedRestClient loadBalancedRestClient) {
-        this.loadBalancedRestClient = loadBalancedRestClient;
+    public RemoteComponentRuleServiceClient(GrpcChannels grpcChannels, ObjectMapper objectMapper) {
+        this.componentRuleProtoMapper = new ComponentRuleProtoMapper(objectMapper);
+        this.grpcChannels = grpcChannels;
     }
 
     @Override
@@ -54,13 +56,17 @@ public class RemoteComponentRuleServiceClient implements ComponentRuleService {
 
     @Override
     public List<ComponentRule> getEnabledComponentRules(String componentName, @Nullable Long workspaceId) {
-        return loadBalancedRestClient.get(
-            uriBuilder -> uriBuilder
-                .host(CONFIGURATION_APP)
-                .path(COMPONENT_RULE_SERVICE + "/get-enabled-component-rules/{componentName}")
-                .queryParamIfPresent("workspaceId", Optional.ofNullable(workspaceId))
-                .build(componentName),
-            new ParameterizedTypeReference<>() {});
+        ComponentRuleRemoteServiceBlockingStub stub = ComponentRuleRemoteServiceGrpc.newBlockingStub(
+            grpcChannels.getChannel(CONFIGURATION_APP));
+
+        EnabledComponentRulesRequest.Builder builder = EnabledComponentRulesRequest.newBuilder()
+            .setComponentName(componentName);
+
+        if (workspaceId != null) {
+            builder.setWorkspaceId(workspaceId);
+        }
+
+        return componentRuleProtoMapper.toComponentRules(stub.getEnabledComponentRules(builder.build()));
     }
 
     @Override

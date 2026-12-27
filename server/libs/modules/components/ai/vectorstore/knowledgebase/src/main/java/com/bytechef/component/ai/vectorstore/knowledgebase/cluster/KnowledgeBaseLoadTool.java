@@ -30,11 +30,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
-import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
-import com.bytechef.platform.knowledgebase.file.storage.KnowledgeBaseFileStorage;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentChunkService;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentService;
-import com.bytechef.platform.knowledgebase.service.KnowledgeBaseService;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoader;
 import java.util.List;
 import java.util.Map;
 import org.springframework.ai.document.Document;
@@ -49,16 +45,9 @@ public class KnowledgeBaseLoadTool {
 
     public static ClusterElementDefinition<MultipleConnectionsToolFunction> of(
         org.springframework.ai.vectorstore.VectorStore vectorStore,
-        KnowledgeBaseDocumentChunkService knowledgeBaseDocumentChunkService,
-        KnowledgeBaseDocumentFacade knowledgeBaseDocumentFacade,
-        KnowledgeBaseDocumentService knowledgeBaseDocumentService,
-        KnowledgeBaseFileStorage knowledgeBaseFileStorage, KnowledgeBaseResolver knowledgeBaseResolver,
-        KnowledgeBaseService knowledgeBaseService) {
+        KnowledgeBaseDocumentLoader knowledgeBaseDocumentLoader, KnowledgeBaseResolver knowledgeBaseResolver) {
 
-        VectorStore kbVectorStore = createVectorStore(
-            knowledgeBaseDocumentChunkService, knowledgeBaseDocumentFacade, knowledgeBaseDocumentService,
-            knowledgeBaseFileStorage,
-            knowledgeBaseService, vectorStore);
+        VectorStore kbVectorStore = createVectorStore(knowledgeBaseDocumentLoader, vectorStore);
 
         return ComponentDsl.<MultipleConnectionsToolFunction>clusterElement(LOAD)
             .title("Load Knowledge Base Documents")

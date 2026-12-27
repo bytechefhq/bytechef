@@ -23,8 +23,15 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ConnectedUserIntegrationFacade {
 
+    default IntegrationInstance createIntegrationInstance(
+        String externalUserId, long integrationId, Map<String, Object> connectionParameters, Environment environment) {
+
+        return createIntegrationInstance(externalUserId, integrationId, null, connectionParameters, environment);
+    }
+
     IntegrationInstance createIntegrationInstance(
-        String externalUserId, long integrationId, Map<String, Object> connectionParameters, Environment environment);
+        String externalUserId, long integrationId, @Nullable String connectionName,
+        Map<String, Object> connectionParameters, Environment environment);
 
     void deleteIntegrationInstance(String externalUserId, long integrationInstanceId);
 

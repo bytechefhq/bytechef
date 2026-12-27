@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -37,7 +38,6 @@ import com.bytechef.component.definition.ClusterElementDefinition.ClusterElement
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.file.storage.domain.FileEntry;
-import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.domain.ActionDefinition;
 import com.bytechef.platform.component.domain.ArrayProperty;
 import com.bytechef.platform.component.domain.FileEntryProperty;
@@ -45,8 +45,9 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.facade.CodeEditorScriptInputFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
-import com.bytechef.platform.component.script.ScriptCodeEditorInputProvider;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
@@ -76,11 +77,9 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @author Ivica Cardic
@@ -101,10 +100,13 @@ class WorkflowNodeTestOutputFacadeIntTest {
     private ActionDefinitionService actionDefinitionService;
 
     @Autowired
+    private ClusterElementDefinitionFacade clusterElementDefinitionFacade;
+
+    @Autowired
     private ClusterElementDefinitionService clusterElementDefinitionService;
 
-    @MockitoBean
-    private ScriptCodeEditorInputProvider scriptCodeEditorInputProvider;
+    @Autowired
+    private CodeEditorScriptInputFacade codeEditorScriptInputFacade;
 
     @Autowired
     private ConnectionService connectionService;
@@ -320,7 +322,7 @@ class WorkflowNodeTestOutputFacadeIntTest {
     }
 
     @Test
-    void testSaveClusterElementTestOutputPassesTheSourceConnectionOfTheRootTaskToTheScriptInputProvider() {
+    void testSaveClusterElementTestOutputPassesTheSourceConnectionIdOfTheRootTaskToTheScriptInputFacade() {
         Workflow workflow = createWorkflow(
             """
                 {
@@ -349,9 +351,9 @@ class WorkflowNodeTestOutputFacadeIntTest {
             .thenReturn(new ClusterElementType("PROCESSOR", "processor", "Processor"));
         when(connectionService.getConnection(20L)).thenReturn(connection);
         when(connection.getId()).thenReturn(20L);
-        when(scriptCodeEditorInputProvider.getRootComponentName()).thenReturn("dataStream");
-        when(scriptCodeEditorInputProvider.getScriptInputParameters(
-            anyInt(), anyString(), anyInt(), anyString(), any(), any())).thenReturn(Map.of("row", "value"));
+        when(codeEditorScriptInputFacade.getScriptInputParameters(
+            anyString(), anyInt(), anyString(), anyInt(), anyString(), any(), any()))
+                .thenReturn(Map.of("row", "value"));
         when(actionDefinitionFacade.executePerform(
             eq("script"), eq(1), eq("javascript"), any(), any(), any(), any(), any(), anyMap(), anyMap(), anyMap(),
             any(), any(), anyBoolean(), any(), any(), any()))
@@ -360,16 +362,8 @@ class WorkflowNodeTestOutputFacadeIntTest {
         workflowNodeTestOutputFacade.saveClusterElementTestOutput(
             workflow.getId(), "dataStream_1", "PROCESSOR", "script_1", ENVIRONMENT_ID);
 
-        ArgumentCaptor<ComponentConnection> componentConnectionArgumentCaptor =
-            ArgumentCaptor.forClass(ComponentConnection.class);
-
-        verify(scriptCodeEditorInputProvider).getScriptInputParameters(
-            eq(1), eq("postgresql"), eq(1), eq("read"), any(), componentConnectionArgumentCaptor.capture());
-
-        ComponentConnection componentConnection = componentConnectionArgumentCaptor.getValue();
-
-        assertThat(componentConnection).isNotNull();
-        assertThat(componentConnection.connectionId()).isEqualTo(20L);
+        verify(codeEditorScriptInputFacade).getScriptInputParameters(
+            eq("dataStream"), eq(1), eq("postgresql"), eq(1), eq("read"), any(), eq(20L));
 
         WorkflowNodeTestOutput workflowNodeTestOutput = getTestOutput(workflow.getId(), "script_1");
 
@@ -721,6 +715,50 @@ class WorkflowNodeTestOutputFacadeIntTest {
         when(triggerDefinition.isOutputSchemaDefined()).thenReturn(outputSchemaDefined);
         when(triggerDefinition.isOutputFunctionDefined()).thenReturn(outputFunctionDefined);
         when(triggerDefinitionService.getTriggerDefinition("webhook", 1, triggerName)).thenReturn(triggerDefinition);
+    }
+
+    @Test
+    void testSaveClusterElementTestOutputExecutesToolByConnectionIdInEditorEnvironment() {
+        Workflow workflow = createWorkflow(
+            """
+                {
+                    "triggers": [
+                        {"name": "trigger_1", "type": "manual/v1/manual", "parameters": {}}
+                    ],
+                    "tasks": [
+                        {
+                            "name": "aiAgent_1",
+                            "type": "aiAgent/v1/chat",
+                            "parameters": {},
+                            "clusterElements": {
+                                "tools": [
+                                    {"name": "googleMail_1", "type": "googleMail/v1/getEmail", "parameters": {"id": "m1"}}
+                                ]
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        workflowTestConfigurationService.saveWorkflowTestConfigurationConnection(
+            workflow.getId(), "aiAgent_1", "googleMail_1", 21L, false, ENVIRONMENT_ID);
+
+        when(triggerDefinitionService.getTriggerDefinition("manual", 1, "manual"))
+            .thenReturn(mock(TriggerDefinition.class));
+        when(clusterElementDefinitionService.getClusterElementType("aiAgent", 1, "tools"))
+            .thenReturn(new ClusterElementType("tools", "tools", "Tools", true, false));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("googleMail"), eq(1), eq("getEmail"), anyMap(), eq(21L), eq(ENVIRONMENT_ID), isNull(), eq(true)))
+                .thenReturn(Map.of("id", "m1"));
+
+        workflowNodeTestOutputFacade.saveClusterElementTestOutput(
+            workflow.getId(), "aiAgent_1", "tools", "googleMail_1", ENVIRONMENT_ID);
+
+        WorkflowNodeTestOutput workflowNodeTestOutput = getTestOutput(workflow.getId(), "googleMail_1");
+
+        assertThat(workflowNodeTestOutput.getSampleOutput()).isEqualTo(Map.of("id", "m1"));
+
+        verifyNoInteractions(connectionService);
     }
 
     private Workflow createWorkflow(String definition) {

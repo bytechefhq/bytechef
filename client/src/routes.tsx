@@ -235,6 +235,7 @@ const Integrations2 = lazy(() => import('@/ee/pages/embedded/integrations2/Integ
 const SigningKeys = lazy(() => import('@/ee/pages/settings/embedded/signing-keys/SigningKeys'));
 const SigningKeys2 = lazy(() => import('@/ee/pages/settings/embedded/signing-keys2/SigningKeys2'));
 const TriggerEvents = lazy(() => import('@/ee/pages/settings/embedded/trigger-events/TriggerEvents'));
+const TrustedLogins = lazy(() => import('@/ee/pages/settings/embedded/trusted-logins/TrustedLogins'));
 const WorkspaceApiKeys = lazy(() => import('@/pages/settings/automation/workspace-api-keys/WorkspaceApiKeys'));
 const WorkspaceApiKeys2 = lazy(() => import('@/pages/settings/automation/workspace-api-keys2/WorkspaceApiKeys2'));
 const Workspaces = lazy(() => import('@/ee/pages/settings/automation/workspaces/Workspaces'));
@@ -2194,6 +2195,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 </PrivateRoute>
                                             ),
                                             path: 'signing-keys2',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
+                                                            <TrustedLogins />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'trusted-logins',
                                         },
                                         {
                                             element: (

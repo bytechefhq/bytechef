@@ -71,8 +71,8 @@ interface UseConnectDialogBaseProps {
 
 interface FullModePropsI {
     connectionOnly?: false;
-    newConnection?: never;
-    onConnected?: never;
+    newConnection?: boolean;
+    onConnected?: (integrationInstanceId: number, connectionId: number | undefined) => void;
     onReauthorized?: never;
     reauthorizeConnectionId?: never;
 }
@@ -128,6 +128,7 @@ export default function useConnectDialog({
     const [isLoading, setIsLoading] = useState(false);
     const [reauthorizingInstance, setReauthorizingInstance] = useState<IntegrationInstanceType | undefined>(undefined);
     const [saveError, setSaveError] = useState<string | undefined>(undefined);
+    const [accountName, setAccountName] = useState('');
     const [workflowsView, setWorkflowsView] = useState(!!integrationInstanceId);
     const [currentIntegrationInstanceId, setCurrentIntegrationInstanceId] = useState<number | undefined>(
         integrationInstanceId ? Number(integrationInstanceId) : undefined
@@ -319,6 +320,7 @@ export default function useConnectDialog({
                     method: 'POST',
                     body: {
                         connection: {
+                            ...(newConnection && accountName.trim() ? {name: accountName.trim()} : {}),
                             parameters,
                         },
                     },
@@ -370,13 +372,23 @@ export default function useConnectDialog({
             setIntegration(integrationData);
             setWorkflowsView(true);
 
-            return undefined;
+            return () => {
+                try {
+                    if (createdInstance) {
+                        onConnected?.(createdInstance.id, createdInstance.connectionId);
+                    }
+                } catch (error) {
+                    console.error('The onConnected callback failed:', error);
+                }
+            };
         },
         [
+            accountName,
             connectionOnly,
             fetch,
             finishAndClose,
             integrationId,
+            newConnection,
             onConnected,
             onReauthorized,
             reauthorizeTargetConnectionId,
@@ -699,6 +711,7 @@ export default function useConnectDialog({
         setMcpWorkflowInputOverrides({});
         setReauthorizingInstance(undefined);
         setSaveError(undefined);
+        setAccountName('');
         setIsLoading(true);
         setIsOpen(true);
 
@@ -733,8 +746,16 @@ export default function useConnectDialog({
                 }
 
                 setReauthorizingInstance(
-                    existingInstance?.credentialStatus === 'INVALID' ? existingInstance : undefined
+                    !newConnection && existingInstance?.credentialStatus === 'INVALID' ? existingInstance : undefined
                 );
+                setCurrentIntegrationInstanceId(undefined);
+                setWorkflowsView(false);
+                setIntegration(integrationData);
+
+                return;
+            }
+
+            if (newConnection) {
                 setCurrentIntegrationInstanceId(undefined);
                 setWorkflowsView(false);
                 setIntegration(integrationData);
@@ -1077,6 +1098,7 @@ export default function useConnectDialog({
 
         rootRef.current.render(
             <ConnectDialog
+                accountName={accountName}
                 apiFetch={fetch}
                 closeDialog={closeDialog}
                 executeAction={executeAction}
@@ -1099,6 +1121,9 @@ export default function useConnectDialog({
                 mergedMcpWorkflows={mergedMcpWorkflows}
                 mergedWorkflows={mergedWorkflows}
                 mode={mode}
+                onAccountNameChange={
+                    newConnection && reauthorizeTargetConnectionId === undefined ? setAccountName : undefined
+                }
                 properties={activeConnectionConfig?.inputs}
                 registerFormSubmit={registerFormSubmit}
                 saveError={saveError}
@@ -1112,6 +1137,7 @@ export default function useConnectDialog({
             />
         );
     }, [
+        accountName,
         isOpen,
         closeDialog,
         executeAction,
@@ -1135,6 +1161,7 @@ export default function useConnectDialog({
         mergedMcpWorkflows,
         mergedWorkflows,
         mode,
+        newConnection,
         reauthorizeTargetConnectionId,
         registerFormSubmit,
         saveError,

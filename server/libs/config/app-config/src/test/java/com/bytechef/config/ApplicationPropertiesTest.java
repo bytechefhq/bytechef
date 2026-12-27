@@ -73,7 +73,7 @@ class ApplicationPropertiesTest {
     void testShippedVertexGeminiDefaultModelIsNotRetired() {
         for (String path : new String[] {
             "../../../apps/server-app/src/main/resources/config/application-bytechef.yml",
-            "../../../ee/apps/config-server-app/src/main/resources/config/apps/application.yml"
+            "../../../ee/libs/config/microservice-config/src/main/resources/config/microservice.yml"
         }) {
             YamlPropertiesFactoryBean yamlPropertiesFactoryBean = new YamlPropertiesFactoryBean();
 

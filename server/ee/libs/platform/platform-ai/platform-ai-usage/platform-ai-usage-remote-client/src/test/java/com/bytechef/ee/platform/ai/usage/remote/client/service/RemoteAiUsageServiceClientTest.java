@@ -7,21 +7,23 @@
 
 package com.bytechef.ee.platform.ai.usage.remote.client.service;
 
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withNoContent;
+import static org.assertj.core.api.Assertions.assertThat;
 
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.platform.ai.usage.remote.grpc.AiUsageProtoMapper;
+import com.bytechef.ee.platform.ai.usage.remote.grpc.AiUsageRemoteServiceGrpcServer;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.ee.remote.grpc.InProcessGrpc;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageEvent;
 import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.constant.PlatformType;
+import java.io.IOException;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -30,44 +32,27 @@ import org.springframework.web.client.RestClient;
  */
 class RemoteAiUsageServiceClientTest {
 
-    private static final String EVENT_JSON = """
-        {
-          "context": {
-            "source": "WORKFLOW",
-            "tenantId": "public",
-            "environmentId": 2,
-            "platformType": "AUTOMATION",
-            "jobId": 5,
-            "workflowId": "workflow-1"
-          },
-          "provider": "openAi",
-          "model": "gpt-5.1",
-          "inputTokens": 1000,
-          "outputTokens": 100,
-          "durationMs": 150,
-          "createdDate": "2026-12-16T10:00:00Z"
-        }
-        """;
-
     @Test
-    void testSavePostsTheEventToTheConfigurationApp() {
-        RestClient.Builder restClientBuilder = RestClient.builder()
-            .baseUrl("http://localhost");
-
-        MockRestServiceServer mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
+    void testSaveSendsTheEventToTheConfigurationApp() throws IOException {
+        List<AiUsageEvent> savedAiUsageEvents = new CopyOnWriteArrayList<>();
+        ObjectMapper objectMapper = JsonMapper.builder()
             .build();
 
-        mockRestServiceServer.expect(requestTo("http://configuration-app/remote/ai-usage-service/save"))
-            .andExpect(method(HttpMethod.POST))
-            .andExpect(content().json(EVENT_JSON))
-            .andRespond(withNoContent());
+        AiUsageRemoteServiceGrpcServer aiUsageRemoteServiceGrpcServer = new AiUsageRemoteServiceGrpcServer(
+            savedAiUsageEvents::add, new AiUsageProtoMapper(objectMapper));
 
-        RemoteAiUsageServiceClient remoteAiUsageServiceClient = new RemoteAiUsageServiceClient(
-            new LoadBalancedRestClient(restClientBuilder));
+        try (InProcessGrpc inProcessGrpc = new InProcessGrpc(
+            aiUsageRemoteServiceGrpcServer, List.of(), List.of())) {
 
-        remoteAiUsageServiceClient.save(createEvent());
+            RemoteAiUsageServiceClient remoteAiUsageServiceClient = new RemoteAiUsageServiceClient(
+                new FixedGrpcChannels(inProcessGrpc.channel()), objectMapper);
 
-        mockRestServiceServer.verify();
+            AiUsageEvent aiUsageEvent = createEvent();
+
+            remoteAiUsageServiceClient.save(aiUsageEvent);
+
+            assertThat(savedAiUsageEvents).containsExactly(aiUsageEvent);
+        }
     }
 
     private static AiUsageEvent createEvent() {

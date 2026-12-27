@@ -42,6 +42,7 @@ import com.bytechef.platform.security.web.config.McpOAuth2ResourceServerSecurity
 import com.bytechef.platform.security.web.mcp.McpAuthenticationRequiredResolver;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
+import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
 import com.bytechef.platform.security.web.mcp.SelfIssuedTokenRevocationChecker;
 import com.bytechef.platform.security.web.mcp.oauth2.McpJwtDecoderFactory;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -162,10 +163,11 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
     McpOAuth2ResourceServerSecurityConfigurerContributor mcpOAuth2ResourceServerSecurityConfigurerContributor(
         ObjectProvider<McpEndpoint> mcpEndpointProvider,
         ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
+        ObjectProvider<SelfIssuedJwtDecoder> selfIssuedJwtDecoderProvider,
         ApplicationProperties applicationProperties) {
 
         return new McpOAuth2ResourceServerSecurityConfigurerContributor(
-            mcpEndpointProvider, mcpJwtDecoderFactoryProvider, applicationProperties);
+            mcpEndpointProvider, mcpJwtDecoderFactoryProvider, selfIssuedJwtDecoderProvider, applicationProperties);
     }
 
     @Bean

@@ -10,9 +10,10 @@ import {
     DialogMain,
     DialogTrigger,
 } from '@/components/Dialog';
-import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {Label} from '@/components/ui/label';
 import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
+import {Switch} from '@/components/ui/switch';
 import {Textarea} from '@/components/ui/textarea';
 import {Integration, Tag} from '@/ee/shared/middleware/embedded/configuration';
 import {
@@ -63,7 +64,7 @@ const IntegrationDialog = ({integration, onClose, onSuccess, triggerNode}: Integ
                 : undefined,
             componentName: integration?.componentName || '',
             description: integration?.description || '',
-            multipleInstances: false,
+            multipleInstances: integration?.multipleInstances ?? false,
             name: integration?.name || '',
             permissionExpression: integration?.permissionExpression ?? '',
             tags:
@@ -300,6 +301,27 @@ const IntegrationDialog = ({integration, onClose, onSuccess, triggerNode}: Integ
                             <CategoryFormField categories={categories} categoriesLoading={categoriesLoading} />
 
                             <DescriptionFormField placeholder="Cute description of your integration" />
+
+                            <FormField
+                                control={control}
+                                name="multipleInstances"
+                                render={({field}) => (
+                                    <FormItem className="flex flex-row items-center justify-between gap-4">
+                                        <div>
+                                            <FormLabel>Users can connect more than one account</FormLabel>
+
+                                            <FormDescription>
+                                                For example a work and a private mailbox. AI agents pick the account by
+                                                name.
+                                            </FormDescription>
+                                        </div>
+
+                                        <FormControl>
+                                            <Switch checked={field.value} onCheckedChange={field.onChange} />
+                                        </FormControl>
+                                    </FormItem>
+                                )}
+                            />
 
                             <FormField
                                 control={control}

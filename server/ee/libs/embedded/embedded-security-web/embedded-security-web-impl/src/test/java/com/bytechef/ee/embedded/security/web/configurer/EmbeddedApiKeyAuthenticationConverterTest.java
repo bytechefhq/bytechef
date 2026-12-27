@@ -398,6 +398,22 @@ class EmbeddedApiKeyAuthenticationConverterTest {
     }
 
     @Test
+    void testConvertWithAConnectLinkTokenCarriesItsMcpServer() throws NoSuchAlgorithmException {
+        EmbeddedApiKeyAuthenticationToken token = (EmbeddedApiKeyAuthenticationToken) convertWithJwt(
+            createJwtWithMcpServerIdClaim(true, 7), "/api/embedded/v1/integrations/1/instances", "PRODUCTION");
+
+        assertThat(token.mcpServerId()).isEqualTo(7L);
+    }
+
+    @Test
+    void testConvertIgnoresTheMcpServerOfATokenSignedWithASigningKey() throws NoSuchAlgorithmException {
+        EmbeddedApiKeyAuthenticationToken token = (EmbeddedApiKeyAuthenticationToken) convertWithJwt(
+            createJwtWithMcpServerIdClaim(false, 7), "/api/embedded/v1/integrations/1/instances", "PRODUCTION");
+
+        assertThat(token.mcpServerId()).isNull();
+    }
+
+    @Test
     void testConvertWithNonJwtTokenAllowsTheConnectionDialog() {
         String tenantKey = EncodingUtils.base64EncodeToString("test-tenant:randomData");
 
@@ -742,6 +758,27 @@ class EmbeddedApiKeyAuthenticationConverterTest {
             .and()
             .subject("user-a")
             .claim(JwtTokenService.CONNECTION_DIALOG_ALLOWED_CLAIM, connectionDialogAllowedClaim)
+            .signWith(keyPair.getPrivate())
+            .compact();
+    }
+
+    private String createJwtWithMcpServerIdClaim(boolean connectLink, long mcpServerId)
+        throws NoSuchAlgorithmException {
+
+        KeyPair keyPair = generateKeyPair();
+
+        if (connectLink) {
+            when(jwtTokenService.getPublicKey(anyString())).thenReturn(keyPair.getPublic());
+        } else {
+            when(signingKeyService.getPublicKey(anyString(), anyLong())).thenReturn(keyPair.getPublic());
+        }
+
+        return Jwts.builder()
+            .header()
+            .keyId(EncodingUtils.base64EncodeToString(JWT_TENANT_ID + ":keyId"))
+            .and()
+            .subject("user-a")
+            .claim(JwtTokenService.MCP_SERVER_ID_CLAIM, mcpServerId)
             .signWith(keyPair.getPrivate())
             .compact();
     }

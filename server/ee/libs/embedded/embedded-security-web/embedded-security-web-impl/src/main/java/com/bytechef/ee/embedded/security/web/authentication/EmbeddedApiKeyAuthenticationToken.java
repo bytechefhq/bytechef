@@ -27,22 +27,24 @@ public class EmbeddedApiKeyAuthenticationToken extends AbstractApiKeyAuthenticat
     private boolean connectionDialogAllowed = true;
     private long connectedUserId;
     private String externalUserId;
+    private @Nullable Long mcpServerId;
     private String secretKey;
 
     public EmbeddedApiKeyAuthenticationToken(
         long environmentId, String externalUserId, String secretKey, String tenantId) {
 
-        this(environmentId, externalUserId, secretKey, tenantId, true);
+        this(environmentId, externalUserId, secretKey, tenantId, true, null);
     }
 
     public EmbeddedApiKeyAuthenticationToken(
         long environmentId, String externalUserId, String secretKey, String tenantId,
-        boolean connectionDialogAllowed) {
+        boolean connectionDialogAllowed, @Nullable Long mcpServerId) {
 
         super(environmentId, tenantId);
 
         this.connectionDialogAllowed = connectionDialogAllowed;
         this.externalUserId = externalUserId;
+        this.mcpServerId = mcpServerId;
         this.secretKey = secretKey;
     }
 
@@ -55,13 +57,13 @@ public class EmbeddedApiKeyAuthenticationToken extends AbstractApiKeyAuthenticat
     public EmbeddedApiKeyAuthenticationToken(
         long environmentId, long connectedUserId, User user, boolean apiKeyAuthenticated, @Nullable Long apiKeyId) {
 
-        this(environmentId, connectedUserId, user, apiKeyAuthenticated, apiKeyId, true);
+        this(environmentId, connectedUserId, user, apiKeyAuthenticated, apiKeyId, true, null);
     }
 
     @SuppressFBWarnings("EI")
     public EmbeddedApiKeyAuthenticationToken(
         long environmentId, long connectedUserId, User user, boolean apiKeyAuthenticated, @Nullable Long apiKeyId,
-        boolean connectionDialogAllowed) {
+        boolean connectionDialogAllowed, @Nullable Long mcpServerId) {
 
         super(environmentId, user, apiKeyId);
 
@@ -69,6 +71,7 @@ public class EmbeddedApiKeyAuthenticationToken extends AbstractApiKeyAuthenticat
         this.connectedUserId = connectedUserId;
         this.connectionDialogAllowed = connectionDialogAllowed;
         this.externalUserId = user.getUsername();
+        this.mcpServerId = mcpServerId;
     }
 
     @Override
@@ -79,6 +82,11 @@ public class EmbeddedApiKeyAuthenticationToken extends AbstractApiKeyAuthenticat
     @Override
     public boolean connectionDialogAllowed() {
         return connectionDialogAllowed;
+    }
+
+    @Override
+    public @Nullable Long mcpServerId() {
+        return mcpServerId;
     }
 
     @Override
