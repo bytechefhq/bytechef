@@ -27,6 +27,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.Map;
 import java.util.OptionalLong;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -93,17 +94,15 @@ public class ByteChefAppFileApiController extends AbstractByteChefAppApiControll
 
         AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorizeWithoutCounting(id);
 
-        AppFileUploadRequests.checkContentType(httpServletRequest);
-
+        Map<String, String> parameters = AppFileUploadRequests.readParameters(httpServletRequest, "key", "column");
         String name = AppFileNameHeader.read(httpServletRequest.getHeader(AppFileNameHeader.NAME));
-        String key = AppFileUploadRequests.readParameter(httpServletRequest, "key");
-        String column = AppFileUploadRequests.readParameter(httpServletRequest, "column");
         OptionalLong announcedLength = AppFileUploadRequests.getAnnouncedLength(httpServletRequest);
         InputStream inputStream = httpServletRequest.getInputStream();
 
         AppFileUploadDTO appFileUploadDTO = runAs(
             appPrincipal,
-            () -> appTableExecutionFacade.uploadFile(key, null, column, name, announcedLength, inputStream));
+            () -> appTableExecutionFacade.uploadFile(
+                parameters.get("key"), null, parameters.get("column"), name, announcedLength, inputStream));
 
         return ResponseEntity.status(HttpStatus.CREATED)
             .cacheControl(CacheControl.noStore())

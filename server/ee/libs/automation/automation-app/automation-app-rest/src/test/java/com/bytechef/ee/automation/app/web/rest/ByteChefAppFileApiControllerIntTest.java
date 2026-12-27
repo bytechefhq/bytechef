@@ -475,6 +475,24 @@ class ByteChefAppFileApiControllerIntTest {
         verifyNoInteractions(appTableExecutionFacade);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "?key=requests&key=orders"
+    })
+    void testUploadWithAFormBodyIs415WhateverItsParametersAre(String query) throws Exception {
+        MockHttpServletRequestBuilder requestBuilder = withCsrf(
+            post(UPLOADS_PATH + query, APP_INSTANCE_ID)
+                .content("key=requests&column=photo")
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .session(session("viewer")));
+
+        mockMvc.perform(requestBuilder)
+            .andExpect(status().isUnsupportedMediaType())
+            .andExpect(jsonPath("$.errorCode").value("APP_CALL_INVALID"));
+
+        verifyNoInteractions(appTableExecutionFacade);
+    }
+
     @Test
     void testReadOfAnotherContentTypeIs415() throws Exception {
         MockHttpServletRequestBuilder requestBuilder = withCsrf(

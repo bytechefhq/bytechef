@@ -13,6 +13,9 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.exception.ConfigurationException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -37,7 +40,7 @@ class AppFileUploadRequestsTest {
     void testTakesBytes(String contentType) {
         httpServletRequest.setContentType(contentType);
 
-        assertThatCode(() -> AppFileUploadRequests.checkContentType(httpServletRequest)).doesNotThrowAnyException();
+        assertThatCode(() -> AppFileUploadRequests.readParameters(httpServletRequest)).doesNotThrowAnyException();
     }
 
     @ParameterizedTest
@@ -46,11 +49,25 @@ class AppFileUploadRequestsTest {
         " ", "application/json", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "image/png",
         "application/*", "*/*", "nothing"
     })
-    void testRefusesEveryOtherContentType(@Nullable String contentType) {
-        httpServletRequest.setContentType(contentType);
+    void testRefusesEveryOtherContentTypeBeforeAParameterIsRead(@Nullable String contentType) {
+        List<String> readNames = new ArrayList<>();
+        MockHttpServletRequest recordingHttpServletRequest = new MockHttpServletRequest() {
+
+            @Override
+            public String[] getParameterValues(String name) {
+                readNames.add(name);
+
+                return super.getParameterValues(name);
+            }
+        };
+
+        recordingHttpServletRequest.setContentType(contentType);
+        recordingHttpServletRequest.setParameter("column", "photo");
 
         assertThatExceptionOfType(HttpMediaTypeNotSupportedException.class)
-            .isThrownBy(() -> AppFileUploadRequests.checkContentType(httpServletRequest));
+            .isThrownBy(() -> AppFileUploadRequests.readParameters(recordingHttpServletRequest, "column"));
+
+        assertThat(readNames).isEmpty();
     }
 
     @Test
@@ -67,10 +84,13 @@ class AppFileUploadRequestsTest {
     }
 
     @Test
-    void testReadsAParameter() {
+    void testReadsTheParameters() throws HttpMediaTypeNotSupportedException {
+        httpServletRequest.setContentType("application/octet-stream");
         httpServletRequest.setParameter("column", "photo");
+        httpServletRequest.setParameter("key", "requests");
 
-        assertThat(AppFileUploadRequests.readParameter(httpServletRequest, "column")).isEqualTo("photo");
+        assertThat(AppFileUploadRequests.readParameters(httpServletRequest, "key", "column"))
+            .containsOnly(Map.entry("key", "requests"), Map.entry("column", "photo"));
     }
 
     @Test
@@ -108,8 +128,10 @@ class AppFileUploadRequestsTest {
     }
 
     private static void assertParameterRefused(MockHttpServletRequest httpServletRequest) {
+        httpServletRequest.setContentType("application/octet-stream");
+
         assertThatExceptionOfType(ConfigurationException.class)
-            .isThrownBy(() -> AppFileUploadRequests.readParameter(httpServletRequest, "column"))
+            .isThrownBy(() -> AppFileUploadRequests.readParameters(httpServletRequest, "column"))
             .withMessage("'column' must be given once, as text")
             .satisfies(
                 exception -> assertThat(exception.getErrorKey()).isEqualTo(

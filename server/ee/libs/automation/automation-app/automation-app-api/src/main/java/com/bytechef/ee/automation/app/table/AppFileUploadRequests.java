@@ -9,7 +9,9 @@ package com.bytechef.ee.automation.app.table;
 
 import com.bytechef.exception.ConfigurationException;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalLong;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.InvalidMediaTypeException;
@@ -26,7 +28,27 @@ public final class AppFileUploadRequests {
     private AppFileUploadRequests() {
     }
 
-    public static void checkContentType(HttpServletRequest httpServletRequest)
+    public static OptionalLong getAnnouncedLength(HttpServletRequest httpServletRequest) {
+        long contentLength = httpServletRequest.getContentLengthLong();
+
+        return contentLength < 0 ? OptionalLong.empty() : OptionalLong.of(contentLength);
+    }
+
+    public static Map<String, String> readParameters(HttpServletRequest httpServletRequest, String... names)
+        throws HttpMediaTypeNotSupportedException {
+
+        checkContentType(httpServletRequest);
+
+        Map<String, String> parameters = new HashMap<>();
+
+        for (String name : names) {
+            parameters.put(name, readParameter(httpServletRequest, name));
+        }
+
+        return parameters;
+    }
+
+    private static void checkContentType(HttpServletRequest httpServletRequest)
         throws HttpMediaTypeNotSupportedException {
 
         MediaType contentType = fetchContentType(httpServletRequest);
@@ -34,28 +56,6 @@ public final class AppFileUploadRequests {
         if (contentType == null || !contentType.equalsTypeAndSubtype(MediaType.APPLICATION_OCTET_STREAM)) {
             throw new HttpMediaTypeNotSupportedException(contentType, List.of(MediaType.APPLICATION_OCTET_STREAM));
         }
-    }
-
-    public static OptionalLong getAnnouncedLength(HttpServletRequest httpServletRequest) {
-        long contentLength = httpServletRequest.getContentLengthLong();
-
-        return contentLength < 0 ? OptionalLong.empty() : OptionalLong.of(contentLength);
-    }
-
-    public static String readParameter(HttpServletRequest httpServletRequest, String name) {
-        String[] values;
-
-        try {
-            values = httpServletRequest.getParameterValues(name);
-        } catch (IllegalStateException illegalStateException) {
-            throw newInvalidParameterException(name);
-        }
-
-        if (values == null || values.length != 1 || values[0].isBlank() || values[0].indexOf('\0') >= 0) {
-            throw newInvalidParameterException(name);
-        }
-
-        return values[0];
     }
 
     private static @Nullable MediaType fetchContentType(HttpServletRequest httpServletRequest) {
@@ -74,5 +74,21 @@ public final class AppFileUploadRequests {
 
     private static ConfigurationException newInvalidParameterException(String name) {
         return AppTableCallReader.invalid("'%s' must be given once, as text".formatted(name));
+    }
+
+    private static String readParameter(HttpServletRequest httpServletRequest, String name) {
+        String[] values;
+
+        try {
+            values = httpServletRequest.getParameterValues(name);
+        } catch (IllegalStateException illegalStateException) {
+            throw newInvalidParameterException(name);
+        }
+
+        if (values == null || values.length != 1 || values[0].isBlank() || values[0].indexOf('\0') >= 0) {
+            throw newInvalidParameterException(name);
+        }
+
+        return values[0];
     }
 }
