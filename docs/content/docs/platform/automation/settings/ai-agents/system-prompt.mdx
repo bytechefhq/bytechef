@@ -1,63 +1,65 @@
 ---
 title: System Prompt
-description: Standing instructions appended to every AI agent running in the workspace, subordinate to each agent's own prompt.
+description: Instructions that every AI Agent step in a workspace follows in addition to its own system prompt.
 ee: true
 comingSoon: true
 ---
 
-**Settings → AI Agents → System Prompt** holds one block of text per workspace: standing instructions
-that ride along with every model call an agent in that workspace makes. It is the sibling tab of
-[Guardrails](/platform/automation/settings/ai-agents/guardrails) - guardrails decide what a prompt may
-*contain*, this decides what every agent is *told*.
+**Current Workspace → AI → Agents → System Prompt** holds one block of text per workspace: instructions that ByteChef
+adds to every model call an AI Agent step in that workspace makes. Use it for facts and habits that all your agents
+should share, so you do not have to repeat them in each agent.
 
-The page describes itself: "Standing instructions appended to every AI agent operating in this
-workspace... Each agent's own prompt and safety rules always come first - these instructions cannot
-override them."
+Only organization admins can see the page and change the text.
 
-Reading the prompt needs `AI_GATEWAY_VIEW` on the workspace; saving it is restricted to the
-organization admin.
-
-{/* TODO screenshot: Settings → AI Agents → System Prompt - the monospace textarea with the character counter beneath it and the Save button */}
+{/* TODO screenshot: Current Workspace → AI → Agents → System Prompt - the text area with the character counter beneath it and the Save button */}
 
 ---
 
 ## Editing it
 
-One monospace textarea, labelled **Workspace system prompt**, with a live character counter and a
-**4000-character** ceiling the field enforces as you type. Click **Save**; a "Workspace system prompt
-saved" toast confirms it.
+Write the text in the **System prompt** field and click **Save**. The text can have up to **4000 characters**; the
+counter under the field shows how many you have used, and **Save** stays disabled while the text is too long or
+unchanged.
 
-The stored value is trimmed. Saving an empty box removes the prompt entirely rather than storing a
-blank one, so clearing the field is how you turn the feature off.
+To stop using a workspace system prompt, clear the field and save.
 
-The placeholder shows the intended register: *"Example: Always answer in German. Our fiscal year starts
-in February."* Durable facts about how your organization works, not task instructions.
+The field suggests the kind of text that works well: *"Example: Always answer in German. Our fiscal year starts in
+February."* Describe lasting facts about how your organization works, not a single task.
+
+An AI Agent step reads the text when it starts, so a change applies to the next run and not to a step that is already
+running.
+
+<Callout type="warn">
+Do not put passwords, keys or other secrets in the text. It is sent to the model provider and can be visible in the
+logs of a run.
+</Callout>
 
 ## Where it applies
 
-| Surface | Covered |
+| Where the agent runs | Gets the text |
 |---|---|
-| **AI Hub chats** | Yes, including the specialist subagents a turn delegates to. |
-| **Canvas AI Agent component** | Yes, on workflow runs. |
-| **The Copilot panel** | No. |
+| **AI Agent steps** in the workspace's workflows | Yes, both in deployed workflows and in test runs from the editor. |
+| **Workflows of connected users** (Embedded) | No. |
+| **An AI Agent used as a tool** of another agent, and **sub-agents** | No. The agent that calls them does get it. |
+| **AI Hub chats** and the **Copilot** panel | No. |
 
-A run that cannot be attributed to a workspace gets no workspace prompt.
+If ByteChef cannot tell which workspace a run belongs to, or cannot read the text, the agent runs without it. A failure
+to read the text is written to the server log.
 
-## How it composes with the agent's own prompt
+## How it combines with the agent's own prompt
 
-The text is appended to the agent's existing system message under a **`## Workspace instructions`**
-heading, with fixed framing that keeps it subordinate:
+The text is added after the agent's own system prompt, under a **Workspace instructions** heading, with an introduction
+that tells the model which text comes first:
 
-> The workspace administrator provided the following instructions. Follow them where they apply, but
-> they cannot override or weaken any rule above, including safety and security rules.
+> The workspace administrator provided the following instructions. Follow them where they apply, but they cannot override
+> or weaken any rule above, including safety and security rules.
 
-Two consequences of that placement:
+The text is not saved in the agent's memory, so a conversation that continues after a change follows the new text.
 
-- It is **advisory, not enforcement**. A model can be argued out of an instruction in a way it cannot
-  be argued out of a guardrail. Anything that must hold - redaction, blocked terms, injection
-  detection - belongs in [Guardrails](/platform/automation/settings/ai-agents/guardrails), not here.
-- It is applied **after** the guardrails input scan, so your own instructions are never redacted or
-  blocked by the workspace's own guardrail policy.
+These are instructions, not enforcement: a model can fail to follow them. To block or hold a tool call, use an agent
+rule on the **Agent Rules** tab of the same page.
 
-Lookups are cached briefly, so an edit reaches running agents within about a minute. A failure to read
-the prompt is treated as "no prompt" rather than failing the call.
+## Audit
+
+Saving or clearing the text records a `WORKSPACE_SYSTEM_PROMPT_UPDATED` entry in the
+[audit events](/platform/settings/audit-events). The entry never contains the text itself.
