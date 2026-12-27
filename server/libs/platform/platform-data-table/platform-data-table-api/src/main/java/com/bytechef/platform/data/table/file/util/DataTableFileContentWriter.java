@@ -21,14 +21,14 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 
 /**
  * @author Ivica Cardic
  */
 public final class DataTableFileContentWriter {
 
-    private static final long MAX_MILLIS = Duration.ofMinutes(2)
-        .toMillis();
+    private static final Duration MAX_DURATION = Duration.ofMinutes(2);
     private static final int PIECE_SIZE = 8192;
 
     private final Clock clock;
@@ -38,11 +38,13 @@ public final class DataTableFileContentWriter {
     }
 
     public void write(byte[] content, OutputStream outputStream) throws IOException {
-        long startMillis = clock.millis();
+        Instant start = clock.instant();
         int offset = 0;
 
         while (offset < content.length) {
-            if (clock.millis() - startMillis > MAX_MILLIS) {
+            Duration duration = Duration.between(start, clock.instant());
+
+            if (duration.compareTo(MAX_DURATION) > 0) {
                 outputStream.close();
 
                 throw new DataTableFileNotSentException();
