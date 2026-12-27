@@ -91,7 +91,6 @@ if (!('IntersectionObserver' in window)) {
     (window as any).IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
 }
 
-// jsdom draws nothing, so it has neither bitmaps nor the context of a canvas
 if (!('CanvasRenderingContext2D' in window)) {
     class MockCanvasRenderingContext2D {
         drawImage() {}
