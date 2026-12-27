@@ -163,7 +163,7 @@ live on the app's draft and ship with the project's next version.
     "tables": {
       "requests": {
         "tableName": "requests",
-        "columns": {"title": "STRING", "status": "STRING"},
+        "columns": {"title": "STRING", "status": "STRING", "owner": "STRING"},
         "operations": ["READ", "CREATE"],
         "ownerColumn": "owner",
         "writableColumns": ["title"]
@@ -172,8 +172,8 @@ live on the app's draft and ship with the project's next version.
   }
   ```
 
-  - **Rows that belong to a person get an `ownerColumn`,** a `STRING` or `NUMBER` column of the table that is not in
-    `writableColumns`. ByteChef writes the signed-in person's id into it and shows each person only their own rows. The
+  - **Rows that belong to a person get an `ownerColumn`,** a `STRING` or `NUMBER` column that is listed in
+    `columns` but not in `writableColumns`. ByteChef writes the signed-in person's id into it and shows each person only their own rows. The
     code then calls `tables.own`. Leave `ownerColumn` out only for rows that are the same for everybody, and call
     `tables.all`. ByteChef refuses the call that does not fit the need.
   - `tables.own` needs a signed-in person, so it does not work in an app whose sign-in mode is `NONE`.
@@ -222,7 +222,7 @@ live on the app's draft and ship with the project's next version.
     "tables": {
       "requests": {
         "tableName": "requests",
-        "columns": {"title": "STRING", "photo": "FILE"},
+        "columns": {"title": "STRING", "photo": "FILE", "owner": "STRING"},
         "operations": ["READ", "CREATE"],
         "ownerColumn": "owner",
         "writableColumns": ["title", "photo"]
