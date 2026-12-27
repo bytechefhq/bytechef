@@ -128,6 +128,7 @@ describe('guide', () => {
                 'one file or `null`',
                 'row.photo?.isPicture && <Picture',
                 'Set it to `null` after an insert.',
+                'Save rows with files from a `Form`. Write the row with the file before awaiting anything else.',
                 'While a file uploads, every `insert` and `update` of its table is rejected',
                 'an `update` only if it names the column',
                 'always send the column, even as `null`, and show the error',
