@@ -18,7 +18,7 @@ export interface PictureProps {
 const MAXIMUM_ALT_LENGTH = 500;
 const WRONG_FILE_MESSAGE =
     'The prop file of Picture must be the value of a File column, such as row.photo, or null. ' +
-    'It is undefined when the row has no such column.';
+    "It is undefined when the row has no such column or the row isn't loaded yet.";
 
 export const Picture = ({alt, column, file, rowId, size = 'medium', tableKey}: PictureProps) => {
     const fileId = isFileValue(file) && 'id' in file && file.isPicture ? file.id : null;
