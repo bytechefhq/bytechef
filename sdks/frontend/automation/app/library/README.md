@@ -403,8 +403,9 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
 When your server sends a file of a data table on to a browser, copy the headers `Content-Type`, `Content-Disposition`,
 `X-Content-Type-Options` and `Content-Security-Policy` of ByteChef's answer unchanged, and never set `Content-Disposition`
 to `inline`: an uploaded file can be a web page with a script. Show a file inside a page only when its `isPicture` is
-`true`, never by its `type`, because the type can come from the file's name. A photo keeps the place where it was taken;
-remove it before the upload when others should not see it.
+`true`, never by its `type`, because the type can come from the file's name. Never open a file from a `blob:` or `data:`
+URL in a tab or a frame; save it with a download link. A photo keeps the place where it was taken; remove it before the
+upload when others should not see it.
 
 An older ByteChef without `/actions` answers 404, which `actions.list` raises as `HTTP_ERROR` with `status` 404.
 

@@ -448,6 +448,8 @@ server sends a file on to a browser:
   upload both hold `isPicture`. Offer every other file as a download.
 - Never decide by `type`. It can come from the name of the file, so a file named `cat.png` can have the type `image/png`
   without being a picture.
+- Never open a file from a `blob:` or `data:` URL in a tab or a frame. Such a page runs as part of the app, without the
+  headers above. Save the file with a download link instead.
 - ByteChef stores a photo as it was uploaded. A photo from a phone often holds the place where it was taken, and everyone
   who can open the file can read that place. If people should not see it, the app has to remove it before it uploads the
   photo.
