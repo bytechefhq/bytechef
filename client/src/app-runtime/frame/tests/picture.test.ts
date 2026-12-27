@@ -1184,6 +1184,100 @@ describe('the picture', () => {
             expect(fileMessages).toHaveLength(13);
         });
 
+        it('loads a picture again that was drawn smaller, when it is shown anew', async () => {
+            const {draw, drawPicture, drawPictures, fileMessages, load} = createFrame();
+
+            view.see(...drawPictures(8, {size: 'large'}));
+
+            await loadAll(load, 8);
+
+            expect(view.drawings.map(({width}) => width)).toEqual([...Array(7).fill(1280), 640]);
+
+            draw(Array.from({length: 8}, (_, index) => ['remove', index + 1]));
+
+            const container = drawPicture({rowId: 8, size: 'large'}, 20);
+
+            view.see(container);
+
+            expect(getCanvas(container)).toBeNull();
+            expect(fileMessages).toHaveLength(9);
+
+            await load(8, 2000, 2000);
+
+            expect(getCanvas(container)!.width).toBe(1280);
+
+            const fullContainer = drawPicture({rowId: 7, size: 'large'}, 21);
+
+            expect(getCanvas(fullContainer)!.width).toBe(1280);
+        });
+
+        it('takes a small photo again that has its full size without much room', async () => {
+            const {draw, drawPicture, drawPictures, load} = createFrame();
+
+            view.see(...drawPictures(31, {size: 'large'}));
+
+            await loadAll(load, 30);
+
+            await load(30, 300, 300);
+
+            draw([['remove', 31]]);
+
+            expect(getCanvas(drawPicture({rowId: 31, size: 'large'}, 40))!.width).toBe(300);
+        });
+
+        it('drops the picture that is out of view for the longest time first, also when others give their room', async () => {
+            const {drawPicture, drawPictures, load} = createFrame();
+
+            const containers = drawPictures(32, {size: 'large'});
+            const oldestContainer = drawPicture({rowId: 40}, 40);
+
+            view.see(oldestContainer);
+
+            await load(0, 2000, 2000);
+
+            view.leave(oldestContainer);
+            view.comeNear(...containers.slice(0, 31));
+
+            for (let requestId = 1; requestId <= 31; requestId++) {
+                await load(requestId, 2000, 2000);
+            }
+
+            expect(getCanvas(oldestContainer)).not.toBeNull();
+
+            view.see(containers[31]);
+
+            await load(32, 2000, 2000);
+
+            expect(getCanvas(containers[31])).not.toBeNull();
+            expect(getCanvas(oldestContainer)).toBeNull();
+            expect(getCanvas(containers[1])).not.toBeNull();
+        });
+
+        it('does not load a picture each minute that failed once and then found no room', async () => {
+            const {drawPictures, fail, fileMessages, load} = createFrame();
+
+            const containers = drawPictures(32, {size: 'large'});
+
+            view.see(...containers);
+
+            await loadAll(load, 31);
+
+            await fail(31, true);
+
+            vi.advanceTimersByTime(MINUTE);
+
+            expect(fileMessages).toHaveLength(33);
+
+            await load(32, 2000, 2000);
+
+            expect(getBox(containers[31]).textContent).toBe('A red chair');
+
+            vi.advanceTimersByTime(5 * MINUTE);
+
+            expect(fileMessages).toHaveLength(33);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
         it('lets everything go at the end of the app', async () => {
             const {draw, drawPicture, getRequests, load, renderer} = createFrame();
 

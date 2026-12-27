@@ -3,7 +3,7 @@ import type {DomFunctionsType} from '../domFunctions';
 export interface DrawingI {
     byteCount: number;
     canvas: HTMLElement;
-    key: string;
+    key?: string;
     onDrop?: () => void;
 }
 

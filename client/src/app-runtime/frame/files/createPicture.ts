@@ -150,7 +150,7 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
             getFailedAt: () => (failure?.canRetry && isNear && !stopLoading ? askedAt : undefined),
             hide,
             offerRoom: () => {
-                if (drawing && !isInView) {
+                if (isNear && drawing && !isInView) {
                     memory.hide(drawing);
                 }
             },
@@ -258,6 +258,7 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
             const drawingSize = findDrawingSize(bitmap, maximumSide);
 
             if (!drawingSize) {
+                failure = undefined;
                 missingBytes = getByteCount(toTargetSize(bitmap, maximumSide / SMALLEST_SIDE_PART));
 
                 draw();
@@ -285,7 +286,11 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
             dom.drawImage(context, bitmap, 0, 0, width, height);
             dom.setAttribute(canvas, 'class', 'picture-drawing');
 
-            drawing = {byteCount: getByteCount(drawingSize), canvas, key: loadedKey, onDrop: loseDrawing};
+            const byteCount = getByteCount(drawingSize);
+
+            const isFullSize = byteCount === getByteCount(toTargetSize(bitmap, maximumSide));
+
+            drawing = {byteCount, canvas, key: isFullSize ? loadedKey : undefined, onDrop: loseDrawing};
             failure = undefined;
 
             memory.add(drawing);
