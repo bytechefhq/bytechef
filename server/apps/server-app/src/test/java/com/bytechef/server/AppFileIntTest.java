@@ -339,7 +339,7 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
         file.setMaxSizeBytes(1024);
 
         try {
-            assertRefused(sendLargeUpload(cookies), 413, "APP_FILE_TOO_LARGE");
+            assertRefusedAndClosed(sendLargeUpload(cookies), 413, "APP_FILE_TOO_LARGE");
         } finally {
             file.setMaxSizeBytes(maxSizeBytes);
         }
@@ -350,18 +350,18 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
         file.setMaxTotalSizeBytes(1);
 
         try {
-            assertRefused(sendLargeUpload(cookies), 507, "APP_FILE_SPACE_EXCEEDED");
+            assertRefusedAndClosed(sendLargeUpload(cookies), 507, "APP_FILE_SPACE_EXCEEDED");
         } finally {
             file.setMaxTotalSizeBytes(maxTotalSizeBytes);
         }
 
         User viewer = createUser("viewer", AuthorityConstants.USER, WorkspaceRole.VIEWER);
 
-        assertRefused(sendLargeUpload(login(httpClient, viewer)), 403, "ACCESS_DENIED");
+        assertRefusedAndClosed(sendLargeUpload(login(httpClient, viewer)), 403, "ACCESS_DENIED");
 
         updateAppStatus(AppStatus.SUSPENDED);
 
-        assertRefused(sendLargeUpload(cookies), 409, "APP_DISABLED");
+        assertRefusedAndClosed(sendLargeUpload(cookies), 409, "APP_DISABLED");
 
         updateAppStatus(AppStatus.ACTIVE);
 
@@ -375,7 +375,7 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
 
         String limitResponse = sendLargeUpload(cookies);
 
-        assertRefused(limitResponse, 429, "APP_CALL_LIMIT_EXCEEDED");
+        assertRefusedAndClosed(limitResponse, 429, "APP_CALL_LIMIT_EXCEEDED");
         assertThat(limitResponse).containsPattern("Retry-After: \\d+");
 
         assertThat(countFiles()).isEqualTo(1);
@@ -414,6 +414,9 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
         }
 
         assertThat(countFiles()).isZero();
+
+        replaceHttpClient();
+
         assertThat(upload("photo.png", CONTENT)
             .statusCode()).isEqualTo(201);
     }
@@ -438,6 +441,8 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
             }
         }
 
+        replaceHttpClient();
+
         HttpResponse<byte[]> readResponse = read(rowId);
 
         assertThat(readResponse.statusCode()).isEqualTo(200);
@@ -448,6 +453,12 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
         assertThat(response)
             .startsWith("HTTP/1.1 " + statusCode)
             .contains("\"errorCode\":\"" + errorCode + "\"");
+    }
+
+    private static void assertRefusedAndClosed(String response, int statusCode, String errorCode) {
+        assertRefused(response, statusCode, errorCode);
+
+        assertThat(response).contains("\r\nConnection: close\r\n");
     }
 
     private int countFiles() {
@@ -506,13 +517,18 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
 
     private String exchange(byte[] head, byte[] chunk, long contentLength) throws Exception {
         try (Socket socket = openSocket(); ExecutorService executorService = Executors.newSingleThreadExecutor()) {
-            Future<?> sendingFuture = executorService.submit(() -> send(socket, head, chunk, contentLength));
+            Future<@Nullable IOException> sendingFuture = executorService.submit(
+                () -> send(socket, head, chunk, contentLength));
 
             String response = readFirstResponse(socket);
 
             socket.close();
 
-            sendingFuture.get();
+            IOException sendingException = sendingFuture.get();
+
+            if (sendingException != null) {
+                assertThat(sendingException).isInstanceOf(SocketException.class);
+            }
 
             return response;
         }
@@ -647,7 +663,13 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
         return byteArrayOutputStream.toString(StandardCharsets.ISO_8859_1);
     }
 
-    private static void send(Socket socket, byte[] head, byte[] chunk, long contentLength) {
+    private void replaceHttpClient() {
+        httpClient.close();
+
+        httpClient = createHttpClient();
+    }
+
+    private static @Nullable IOException send(Socket socket, byte[] head, byte[] chunk, long contentLength) {
         try {
             OutputStream outputStream = socket.getOutputStream();
 
@@ -656,8 +678,10 @@ class AppFileIntTest extends AbstractAppSignInIntTest {
             for (long sentByteCount = 0; sentByteCount < contentLength; sentByteCount += chunk.length) {
                 outputStream.write(chunk, 0, (int) Math.min(chunk.length, contentLength - sentByteCount));
             }
+
+            return null;
         } catch (IOException ioException) {
-            assertThat(socket.isConnected()).isTrue();
+            return ioException;
         }
     }
 
