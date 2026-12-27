@@ -134,6 +134,48 @@ than 100 waiting calls is stopped, so write many rows in groups of at most 50 an
 is tried again three times before it fails. One call can send at most 1 MB and 100,000 values, and the same object or
 list only once; copy it to send it twice.
 
+## Files
+
+A File column holds one file or `null`: `photo: {id: 5, name: 'desk.jpg', size: 81234, type: 'image/jpeg', isPicture: true}`.
+
+    function NewRequest() {
+        const {insert} = useTable('requests');
+        const [photo, setPhoto] = useState(null);
+        const [message, setMessage] = useState('');
+
+        const save = async () => {
+            try {
+                await insert({photo});
+                setPhoto(null);
+                setMessage('Saved');
+            } catch (error) {
+                setMessage(error.message);
+            }
+        };
+
+        return (
+            <Form onSubmit={save}>
+                <FileInput tableKey="requests" column="photo" label="Photo" pictures value={photo} onChange={setPhoto} />
+                <Button type="submit">Save</Button>
+                <p role="status">{message}</p>
+            </Form>
+        );
+    }
+
+In a list, for each `row`:
+
+    {row.photo?.isPicture &&
+        <Picture tableKey="requests" column="photo" rowId={row.id} file={row.photo} alt="Photo" size="small" />}
+    {row.photo && <FileButton tableKey="requests" column="photo" rowId={row.id}>Save {row.photo.name}</FileButton>}
+
+- `value` is `null`, `row.photo` or what `onChange` gave; save it unchanged. `null` clears the cell. Set it to `null` after an
+  insert. Give a form that edits a row `key={row.id}`.
+- While a file uploads, every `insert` and `update` of its table is rejected; after a failure every `insert`, and an
+  `update` only if it names the column. So always send the column, even as `null`, and show the error.
+- `pictures` takes only JPEG, PNG and WebP. Photos are made smaller, animated ones become still: scans belong in a PDF.
+- Filter files only by `null` or `{ne: null}`. You can't sort by them, and your code can't create or read files.
+- `Picture` and `FileButton` need a saved row. Beyond 500 pictures on a page, the others show `alt` and wait.
+
 ## Components
 
 - `Page {title, description?, actions?}`, `Card {title?, actions?}`, `Stack {gap?}`, `Row {gap?}`, `Columns {count?}`
@@ -150,6 +192,9 @@ list only once; copy it to send it twice.
 - `Input`, `Textarea`: `{label, value, onChange, type?, required?, error?, hint?, placeholder?, ...}`
 - `Select {label, options: (string | {label, value})[], value, onChange, placeholder?}`. `event.target.value` is always text.
 - `LinkSelect {tableKey, column, label, value, onChange(id, option), required?, disabled?, hint?, error?}`
+- `FileInput {tableKey, column, label, value, onChange(file), pictures?, required?, disabled?, hint?, error?}`
+- `Picture {tableKey, column, rowId, file, alt, size?: 'small' | 'medium' | 'large'}`
+- `FileButton {tableKey, column, rowId, variant?, disabled?}`
 - `Checkbox {label, checked, onChange}`. `onChange` always receives an event, as in React.
 - `Table {columns: {key, title, align?, render?(row)}[], rows, rowKey?, empty?, onRowClick?(row)}`
 - `Badge {tone?: 'neutral' | 'info' | 'success' | 'warning' | 'error'}`,
