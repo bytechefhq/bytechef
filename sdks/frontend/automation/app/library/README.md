@@ -391,7 +391,11 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
   (409, the upload is gone, used or of someone else), `APP_FILE_TOO_LARGE` (413), `APP_FILE_EMPTY` (400),
   `APP_FILE_NAME_INVALID` (400, the header `X-ByteChef-File-Name` is missing or not valid), `APP_FILE_NOT_RECEIVED` (400,
   the file did not arrive completely) and `APP_FILE_SPACE_EXCEEDED` (507). When ByteChef can't store or read a file, the
-  routes answer 500 `APP_EXECUTION_FAILED`; the activity of the app then says `APP_FILE_NOT_STORED` or `APP_FILE_NOT_READ`.
+  routes answer 500 `APP_EXECUTION_FAILED`; the activity of the app then says "The file could not be stored" or "The file
+  could not be read". An upload always needs a signed-in person, also in an app that is open to visitors, else it is
+  `APP_USER_REQUIRED` (401). Both routes answer `APP_CALL_LIMIT_EXCEEDED` (429, with `Retry-After`) from limits of their
+  own, apart from the limit of the other calls. A sender that falls silent during an upload gets a 408 from the server
+  itself, without a `code`.
 - `UNAUTHORIZED` - ByteChef rejected the app key (`APP_DISABLED` when the app is disabled).
 - `COMPONENT_ERROR` - the action or tool itself failed.
 - `PROVIDER_ERROR` - the external service behind the connection answered with an error.

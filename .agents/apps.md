@@ -2985,7 +2985,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - When an upload is replaced while its content is still being stored, and the node stops after storing it and before
   discarding it, the content stays in the storage, and nothing knows of it.
 - Tomcat logs an ERROR line with a stack trace for a reader that is cut off after 2 minutes. It names no file.
-- A sender that falls silent gets the 408 of Tomcat, without an `errorCode` (**Files of apps run by ByteChef**).
+- A sender that falls silent gets the 408 of Tomcat, without an `errorCode`, on the upload route of a standalone app too
+  (**Files of apps run by ByteChef**).
 
 ### Linked data tables
 
