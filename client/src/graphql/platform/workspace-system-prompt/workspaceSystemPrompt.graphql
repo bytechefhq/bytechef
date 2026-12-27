@@ -1,0 +1,6 @@
+query WorkspaceSystemPrompt($workspaceId: ID!) {
+    workspaceSystemPrompt(workspaceId: $workspaceId) {
+        prompt
+        workspaceId
+    }
+}

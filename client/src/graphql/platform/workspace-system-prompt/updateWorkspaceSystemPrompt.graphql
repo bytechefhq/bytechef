@@ -1,0 +1,6 @@
+mutation UpdateWorkspaceSystemPrompt($input: WorkspaceSystemPromptInput!) {
+    updateWorkspaceSystemPrompt(input: $input) {
+        prompt
+        workspaceId
+    }
+}
