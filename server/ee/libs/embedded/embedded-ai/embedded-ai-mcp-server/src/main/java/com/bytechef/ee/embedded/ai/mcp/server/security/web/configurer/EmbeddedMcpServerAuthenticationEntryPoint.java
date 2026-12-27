@@ -22,9 +22,6 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
 /**
- * Answers a refused request. If a login is trusted for the MCP server, the answer tells the MCP client where to sign in
- * and which scope to ask for (RFC 6750 and RFC 9728).
- *
  * @version ee
  *
  * @author Ivica Cardic

@@ -95,9 +95,6 @@ public class AbstractApiKeyHttpConfigurer
         http.addFilterBefore(filter, BasicAuthenticationFilter.class);
     }
 
-    /**
-     * Answers a request whose credential is missing or not valid.
-     */
     protected AuthenticationEntryPoint getAuthenticationEntryPoint() {
         return new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED);
     }

@@ -101,9 +101,6 @@ class TrustedLoginJwtDecoderTest {
             .containsExactly("/.well-known/oauth-authorization-server/api/auth", "/jwks");
     }
 
-    /**
-     * A Node.js server with a WebSocket listener never answers a request that offers another protocol.
-     */
     @Test
     void testDecodeDoesNotOfferAnotherProtocol() {
         decode(TestAuthorizationServer.sign(ecKey, JWSAlgorithm.ES256, claims().build()));

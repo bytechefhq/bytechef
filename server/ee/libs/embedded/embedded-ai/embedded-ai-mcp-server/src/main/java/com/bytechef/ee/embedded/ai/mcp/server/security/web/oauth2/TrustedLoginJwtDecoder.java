@@ -55,12 +55,6 @@ import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
- * Checks the signature, the issuer and the expiry of access tokens with the keys their trusted login publishes.
- *
- * <p>
- * A tenant admin chooses the address of the login, so every request it causes must use https and must not reach a
- * private address, unless the host is on the installation's allow-list. Redirects are not followed.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -75,18 +69,10 @@ public class TrustedLoginJwtDecoder {
     private static final Duration TIMEOUT = Duration.ofSeconds(5);
 
     private final Set<String> allowedHosts;
-    /**
-     * Anyone can name a trusted issuer in a token, so an unreachable login must not cost a request thread and a new
-     * connection each time.
-     */
     private final Cache<String, String> failureMessages = Caffeine.newBuilder()
         .expireAfterWrite(FAILURE_TIME_TO_LIVE)
         .maximumSize(MAX_JWT_DECODERS)
         .build();
-    /**
-     * HTTP/1.1, because over plain HTTP the client would offer an upgrade to HTTP/2, which a Node.js server with a
-     * WebSocket listener never answers.
-     */
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(TIMEOUT)
         .followRedirects(HttpClient.Redirect.NEVER)
@@ -101,10 +87,6 @@ public class TrustedLoginJwtDecoder {
         this.allowedHosts = Set.copyOf(allowedHosts);
     }
 
-    /**
-     * @throws BadJwtException                  if the token is not valid
-     * @throws TrustedLoginUnavailableException if the token can't be checked now
-     */
     public Jwt decode(String token, String issuerUri) {
         IssuerJwtDecoder issuerJwtDecoder = jwtDecoders.get(issuerUri, this::createJwtDecoderUnlessFailed);
 
@@ -117,7 +99,6 @@ public class TrustedLoginJwtDecoder {
         } catch (JwtException jwtException) {
             AtomicBoolean keysRead = issuerJwtDecoder.keysRead();
 
-            // The keys were read moments ago and none of them signed this token.
             if (keysRead.get() && ExceptionUtils.indexOfType(jwtException, RateLimitReachedException.class) >= 0) {
                 throw new BadJwtException("The token is signed with an unknown key", jwtException);
             }
@@ -127,9 +108,6 @@ public class TrustedLoginJwtDecoder {
         }
     }
 
-    /**
-     * Runs under the lock of the issuer, so the requests that waited for a failed attempt end here too.
-     */
     private IssuerJwtDecoder createJwtDecoderUnlessFailed(String issuerUri) {
         String failureMessage = failureMessages.getIfPresent(issuerUri);
 
@@ -158,7 +136,6 @@ public class TrustedLoginJwtDecoder {
         jwtProcessor.setJWSTypeVerifier(
             new DefaultJOSEObjectTypeVerifier<>(JOSEObjectType.JWT, new JOSEObjectType("at+jwt"), null));
 
-        // The claims are checked by the validator below.
         jwtProcessor.setJWTClaimsSetVerifier((claimsSet, securityContext) -> {});
 
         NimbusJwtDecoder nimbusJwtDecoder = new NimbusJwtDecoder(jwtProcessor);
@@ -237,9 +214,6 @@ public class TrustedLoginJwtDecoder {
         throw new TrustedLoginUnavailableException("The trusted login " + issuerUri + " publishes no metadata");
     }
 
-    /**
-     * The addresses an MCP client tries for the same issuer, in the same order.
-     */
     private static List<String> getMetadataUrls(String issuerUri) {
         URI uri = URI.create(issuerUri);
 
