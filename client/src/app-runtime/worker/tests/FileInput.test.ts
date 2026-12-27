@@ -48,6 +48,8 @@ describe('FileInput', () => {
                     setNote((previousNote) => previousNote + ' | ' + JSON.stringify(value));
                 };
 
+                const changeLater = (later) => change({later})();
+
                 const run = (write) => async () => {
                     try {
                         await write();
@@ -70,6 +72,11 @@ describe('FileInput', () => {
                         <Button onClick={run(() => requests.remove(1))}>Delete</Button>
                         <Button onClick={run(() => tools.insert({item: 'c'}))}>Other</Button>
                         <Button onClick={() => setPhoto(null)}>Clear</Button>
+                        <Button onClick={() => setPhoto((previousPhoto) => previousPhoto && {...previousPhoto})}>
+                            Refresh
+                        </Button>
+                        <Button onClick={() => setPhoto({...photo, id: 11, uploadId: undefined})}>Store</Button>
+                        <Button onClick={() => setPhoto(${JSON.stringify({...ROW_FILE, id: 10, name: 'other.png'})})}>Other row</Button>
                         <Button onClick={change({isDisabled: true})}>Disable</Button>
                         <Button onClick={change({isGone: true})}>Take away</Button>
                         <Button onClick={change({tableKey: 'tools'})}>Change table</Button>
@@ -175,12 +182,38 @@ describe('FileInput', () => {
             expect((getInput().getAttribute('aria-describedby') || '').split(' ').length).toBeGreaterThan(1);
         });
 
-        it.each([['undefined'], [`'desk.jpg'`], ['5'], ['{}'], ['[]']])('takes %s for no file', async (value) => {
-            const {expectNoErrors, screen} = await startForm(PHOTO_FIELD.replace('{photo}', `{${value}}`));
+        it.each([
+            ['undefined', false],
+            ['null', false],
+            [JSON.stringify(UPLOAD), false],
+            [JSON.stringify({...ROW_FILE, isPicture: false}), false],
+            [`'desk.jpg'`, true],
+            ['0', true],
+            ['{}', true],
+            ['[]', true],
+        ])('tells the developer about the value %s: %s', async (value, isReported) => {
+            const {getErrors, press, refusals, screen} = await startForm(PHOTO_FIELD.replace('{photo}', `{${value}}`));
 
-            expect(screen.queryByRole('button', {name: 'Remove'})).toBeNull();
-            expect(screen.getByRole('status')).toBeEmptyDOMElement();
-            expectNoErrors();
+            if (isReported) {
+                expect(screen.queryByRole('button', {name: 'Remove'})).toBeNull();
+                expect(screen.getByRole('status')).toBeEmptyDOMElement();
+            }
+
+            expect(refusals).toEqual([]);
+
+            await press('Insert', 'written');
+
+            expect(getErrors()).toEqual(
+                isReported
+                    ? [
+                          expect.objectContaining({
+                              message:
+                                  'The prop value of FileInput must be the value of a File column, what onChange gave, ' +
+                                  'or null.',
+                          }),
+                      ]
+                    : []
+            );
         });
 
         it('stays there with a very long label', async () => {
@@ -267,6 +300,30 @@ describe('FileInput', () => {
             await waitFor(() => expect(getNote()).toContain('upload-1'));
 
             expectNoErrors();
+        });
+
+        it('keeps the name when the failure arrives together with the start', async () => {
+            const {answerFile, getInput, press, screen} = await startForm();
+
+            const texts: string[] = [];
+
+            const observer = new MutationObserver(() => texts.push(screen.getByRole('status').textContent!));
+
+            observer.observe(screen.getByRole('status'), {characterData: true, childList: true, subtree: true});
+
+            choice.choose(getInput(), new File(['bytes'], 'cat.jpg'));
+
+            answerFile(failed);
+
+            await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+
+            await press('Try again');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Uploading cat.jpg'));
+
+            observer.disconnect();
+
+            expect(texts).not.toContain('Uploading ');
         });
 
         it('says next to the field why nothing is saved, tied to the input', async () => {
@@ -531,6 +588,121 @@ describe('FileInput', () => {
             await waitFor(() => expect(screen.getByRole('status')).toBeEmptyDOMElement());
 
             expect(screen.getByText('Choose a file')).toBeInTheDocument();
+        });
+
+        it.each(['busy', 'failed'])('ends an upload that is %s when the app shows another row', async (state) => {
+            const {answerFile, choose, expectNoErrors, fileMessages, getInput, getNote, press, screen} =
+                await startForm(PHOTO_FIELD, ROW_FILE);
+
+            await choose();
+
+            if (state === 'failed') {
+                answerFile(failed);
+
+                await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+            }
+
+            await press('Other row');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('other.png, 2.5 MB'));
+
+            expect(screen.queryByRole('button', {name: 'Cancel'})).toBeNull();
+
+            await waitFor(() => expect(getInput().validationMessage).toBe(''));
+
+            expect(fileMessages.map(({kind}) => kind)).toEqual(
+                state === 'busy' ? ['chooseFile', 'cancelFile'] : ['chooseFile']
+            );
+            expect(getInput()).not.toHaveFocus();
+
+            answerFile(uploaded, fileMessages[0].requestId);
+
+            await press('Insert', 'written');
+
+            expect(getNote()).toBe('written');
+            expectNoErrors();
+        });
+
+        it('ends an upload when the app empties the field or fills an empty one', async () => {
+            const {choose, fileMessages, press} = await startForm(PHOTO_FIELD, ROW_FILE);
+
+            await choose();
+            await press('Clear');
+
+            await waitFor(() => expect(fileMessages.at(-1)!.kind).toBe('cancelFile'));
+
+            await choose('dog.jpg');
+            await press('Clear');
+            await press('Refresh');
+            await press('Insert', BUSY_MESSAGE);
+
+            expect(fileMessages.at(-1)!.kind).toBe('chooseFile');
+
+            await press('Other row');
+
+            await waitFor(() => expect(fileMessages.at(-1)!.kind).toBe('cancelFile'));
+        });
+
+        it.each([
+            ['a new object for the same file', ['Refresh', 'Refresh']],
+            ['the stored file in place of the upload', ['Store', 'Refresh']],
+        ])('goes on with %s', async (_, names) => {
+            const {answerFile, choose, fileMessages, getInput, getNote, press, screen} = await startForm();
+
+            await choose();
+
+            answerFile(uploaded);
+
+            await waitFor(() => expect(screen.getByRole('button', {name: 'Remove'})).toBeInTheDocument());
+
+            choice.choose(getInput(), new File(['bytes'], 'dog.jpg'));
+
+            for (const name of names) {
+                await press(name);
+            }
+
+            await press('Insert', BUSY_MESSAGE);
+
+            answerFile({kind: 'fileUploaded', upload: {...UPLOAD, name: 'dog.jpg', uploadId: 'upload-2'}});
+
+            await waitFor(() => expect(getNote()).toContain('upload-2'));
+
+            expect(fileMessages.map(({kind}) => kind)).toEqual(['chooseFile', 'chooseFile']);
+        });
+
+        it.each([
+            ['a file', 'uploaded', '{changeLater}'],
+            ['an empty field', 'removed', '{changeLater}'],
+        ])('goes on when the app takes %s from the field late', async (_, kind, handler) => {
+            const {answerFile, choose, fileMessages, getInput, press, screen} = await startForm(
+                PHOTO_FIELD.replace('{changePhoto}', handler) +
+                    `<Button onClick={() => setPhoto(state.later)}>Apply</Button>`,
+                ROW_FILE
+            );
+
+            if (kind === 'uploaded') {
+                await choose();
+
+                answerFile(uploaded);
+
+                await waitFor(() => expect(screen.queryByRole('button', {name: 'Cancel'})).toBeNull());
+            } else {
+                await press('Remove');
+            }
+
+            choice.choose(getInput(), new File(['bytes'], 'dog.jpg'));
+
+            await press('Apply');
+
+            await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Uploading dog.jpg'));
+
+            await press('Insert', BUSY_MESSAGE);
+
+            expect(fileMessages.at(-1)!.kind).toBe('chooseFile');
+
+            await press('Other row');
+
+            await waitFor(() => expect(fileMessages.at(-1)!.kind).toBe('cancelFile'));
         });
 
         it('starts a new field for another table and drops the late answer', async () => {

@@ -6,6 +6,7 @@ import {
     useEffect,
     useId,
     useInsertionEffect,
+    useLayoutEffect,
     useRef,
     useState,
 } from 'react';
@@ -13,12 +14,14 @@ import {
 import {getBusyFileMessage, getFailedFileMessage} from '../shared/fileMessages';
 import {Button} from './components';
 import {cutText} from './cutText';
+import {reportError} from './errors';
 import {
     type FileFieldRegistrationI,
     type FileFieldStateType,
     type FileValueI,
     formatFileSize,
     isFileValue,
+    isSameFile,
     registerFileField,
 } from './files';
 import {joinSpaces} from './links';
@@ -50,6 +53,8 @@ const FREE_STATE: UploadStateI = {canRetry: false, message: '', name: '', state:
 const MAXIMUM_LABEL_LENGTH = 200;
 const NOT_SHOWN_MESSAGE = 'This picture is too large to be shown. It can only be saved as a file.';
 const SHOWN_PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const WRONG_VALUE_MESSAGE =
+    'The prop value of FileInput must be the value of a File column, what onChange gave, or null.';
 
 export const FileInput = (props: FileInputProps) => (
     <FileInputField {...props} key={JSON.stringify([props.tableKey, props.column])} />
@@ -75,8 +80,10 @@ const FileInputField = ({
     const choiceRef = useRef(0);
     const fieldRef = useRef<HTMLElement>(null);
     const isCancelFocusedRef = useRef(false);
+    const ownValueRef = useRef<UploadedFileI | null>(undefined);
     const registrationRef = useRef<FileFieldRegistrationI>(null);
     const stateRef = useRef<FileFieldStateType>('free');
+    const valueRef = useRef(value);
 
     const id = useId();
 
@@ -84,6 +91,7 @@ const FileInputField = ({
 
     const file = isFileValue(value) ? value : undefined;
     const isBusy = state === 'busy';
+    const isMistake = value !== null && value !== undefined && !file;
     const isPending = state !== 'free';
     const labelText = toLabelText(label, column);
 
@@ -104,20 +112,30 @@ const FileInputField = ({
         tableKey,
     };
 
-    const changeUpload = (nextUpload: UploadStateI) => {
+    const changeOwnValue = (nextValue: UploadedFileI | null) => {
+        ownValueRef.current = nextValue;
+
+        onChange(nextValue);
+    };
+
+    const changeUpload = (nextUpload: Omit<UploadStateI, 'name'> & {name?: string}) => {
         canRetryRef.current = nextUpload.canRetry;
         stateRef.current = nextUpload.state;
 
         registrationRef.current?.setState(nextUpload.state, nextUpload.canRetry);
 
-        setUpload(nextUpload);
+        setUpload((previousUpload) => ({...previousUpload, ...nextUpload}));
     };
 
     const endUpload = () => {
-        isCancelFocusedRef.current = false;
-
         changeUpload(FREE_STATE);
         setCanceled(choiceRef.current);
+    };
+
+    const endUploadAndFocus = () => {
+        isCancelFocusedRef.current = false;
+
+        endUpload();
 
         fieldRef.current?.focus();
     };
@@ -125,7 +143,7 @@ const FileInputField = ({
     const handleCancelClick = (event: MouseEvent) => {
         event.stopPropagation();
 
-        endUpload();
+        endUploadAndFocus();
     };
 
     const handleEnterKeyDown = (event: KeyboardEvent) => {
@@ -146,30 +164,36 @@ const FileInputField = ({
         } else if (detail.state === 'canceled') {
             changeUpload(FREE_STATE);
         } else if (stateRef.current === 'busy' && detail.state === 'failed') {
-            changeUpload({...upload, canRetry: detail.canRetry, message: detail.message, state: 'failed'});
+            changeUpload({canRetry: detail.canRetry, message: detail.message, state: 'failed'});
         } else if (stateRef.current === 'busy' && detail.state === 'uploaded') {
             changeUpload(FREE_STATE);
 
-            onChange(detail.upload);
+            changeOwnValue(detail.upload);
         }
     };
 
     const handleRemoveClick = (event: MouseEvent) => {
         event.stopPropagation();
 
-        endUpload();
+        endUploadAndFocus();
 
-        onChange(null);
+        changeOwnValue(null);
     };
 
     const handleRetryClick = (event: MouseEvent) => {
         event.stopPropagation();
 
-        changeUpload({...FREE_STATE, name, state: 'busy'});
+        changeUpload({canRetry: false, message: '', state: 'busy'});
         setAttempt(attempt + 1);
 
         fieldRef.current?.focus();
     };
+
+    const buttonProps = {
+        'aria-describedby': `${id}legend`,
+        onKeyDown: handleEnterKeyDown,
+        variant: 'secondary',
+    } as const;
 
     useInsertionEffect(() => {
         const registration = registerFileField(tableKey, column, labelText);
@@ -181,6 +205,30 @@ const FileInputField = ({
         return registration.remove;
     }, [column, labelText, tableKey]);
 
+    useLayoutEffect(() => {
+        const previousValue = valueRef.current;
+
+        valueRef.current = value;
+
+        if (isSameFile(value, previousValue)) {
+            return;
+        }
+
+        const ownValue = ownValueRef.current;
+
+        ownValueRef.current = undefined;
+
+        if (stateRef.current !== 'free' && (ownValue === undefined || !isSameFile(value, ownValue))) {
+            endUpload();
+        }
+    });
+
+    useEffect(() => {
+        if (isMistake) {
+            reportError(new Error(WRONG_VALUE_MESSAGE), 'render');
+        }
+    }, [isMistake]);
+
     useEffect(() => {
         if (!isPending && isCancelFocusedRef.current) {
             isCancelFocusedRef.current = false;
@@ -188,12 +236,6 @@ const FileInputField = ({
             fieldRef.current?.focus();
         }
     }, [isPending]);
-
-    const buttonProps = {
-        'aria-describedby': `${id}legend`,
-        onKeyDown: handleEnterKeyDown,
-        variant: 'secondary',
-    } as const;
 
     return (
         <fieldset aria-describedby={isPending ? `${id}hold` : undefined} className="app-field" tabIndex={-1}>

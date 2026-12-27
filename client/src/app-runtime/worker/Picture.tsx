@@ -1,6 +1,7 @@
-import {createElement} from 'react';
+import {createElement, useEffect} from 'react';
 
 import {cutText} from './cutText';
+import {reportError} from './errors';
 import {type FileValueI, isFileValue} from './files';
 
 import type {PictureDescriptionI, PictureSizeType, RowIdType, UploadedFileI} from './protocol';
@@ -15,9 +16,14 @@ export interface PictureProps {
 }
 
 const MAXIMUM_ALT_LENGTH = 500;
+const WRONG_FILE_MESSAGE =
+    'The prop file of Picture must be the value of a File column, such as row.photo, or null. ' +
+    'It is undefined when the row has no such column.';
 
 export const Picture = ({alt, column, file, rowId, size = 'medium', tableKey}: PictureProps) => {
     const fileId = isFileValue(file) && 'id' in file && file.isPicture ? file.id : null;
+
+    const isMistake = file !== null && !isFileValue(file);
 
     const description: PictureDescriptionI = {
         alt: typeof alt === 'string' ? cutText(alt, MAXIMUM_ALT_LENGTH) : '',
@@ -27,6 +33,12 @@ export const Picture = ({alt, column, file, rowId, size = 'medium', tableKey}: P
         size,
         tableKey,
     };
+
+    useEffect(() => {
+        if (isMistake) {
+            reportError(new Error(WRONG_FILE_MESSAGE), 'render');
+        }
+    }, [isMistake]);
 
     return createElement('picture', {picture: JSON.stringify(description)});
 };

@@ -52,7 +52,15 @@ describe('Picture', () => {
 
         observedView.see(container);
 
-        return {...view, container};
+        return {
+            ...view,
+            container,
+            press: async () => {
+                fireEvent.click(container);
+
+                await waitFor(() => expect(view.root.querySelector('output')).toHaveTextContent('1'));
+            },
+        };
     };
 
     it.each([
@@ -74,16 +82,36 @@ describe('Picture', () => {
 
     it.each([
         ['null', 'null', 'rowId={5}'],
-        ['undefined', 'undefined', 'rowId={5}'],
         ["an upload's answer", JSON.stringify(UPLOAD), ''],
         ['a file that is no picture', JSON.stringify({...ROW_FILE, isPicture: false}), 'rowId={5}'],
-        ['a file with another isPicture', JSON.stringify({...ROW_FILE, isPicture: 'true'}), 'rowId={5}'],
     ])('shows the alt text and asks for nothing for %s', async (_, file, extra) => {
         const {container, fileMessages, getErrors, refusals} = await startPicture(file, extra);
 
         expect(container).toHaveTextContent('A chair');
         expect(fileMessages).toEqual([]);
         expect([...getErrors(), ...refusals]).toEqual([]);
+    });
+
+    it.each([
+        ['undefined', 'undefined'],
+        ['a name', `'desk.jpg'`],
+        ['a file with another isPicture', JSON.stringify({...ROW_FILE, isPicture: 'true'})],
+    ])('shows the alt text and tells the developer once about %s', async (_, file) => {
+        const {container, fileMessages, getErrors, press, refusals} = await startPicture(file);
+
+        expect(container).toHaveTextContent('A chair');
+
+        await press();
+
+        expect(fileMessages).toEqual([]);
+        expect(refusals).toEqual([]);
+        expect(getErrors()).toEqual([
+            expect.objectContaining({
+                message:
+                    'The prop file of Picture must be the value of a File column, such as row.photo, or null. ' +
+                    'It is undefined when the row has no such column.',
+            }),
+        ]);
     });
 
     it('stays there with a very long alt text', async () => {

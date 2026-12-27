@@ -82,6 +82,22 @@ export function isFileValue(value: unknown): value is FileValueI | UploadedFileI
     );
 }
 
+export function isSameFile(first: unknown, second: unknown) {
+    if (!isFileValue(first) || !isFileValue(second)) {
+        return isFileValue(first) === isFileValue(second);
+    }
+
+    if (isUpload(first) && isUpload(second)) {
+        return first.uploadId === second.uploadId;
+    }
+
+    if (isUpload(first) || isUpload(second)) {
+        return first.name === second.name && first.size === second.size && first.type === second.type;
+    }
+
+    return String(first.id) === String(second.id);
+}
+
 export function isUpload(value: unknown): value is Pick<UploadedFileI, 'uploadId'> {
     return typeof value === 'object' && value !== null && 'uploadId' in value && typeof value.uploadId === 'string';
 }
