@@ -273,6 +273,11 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         }
     }
 
+    @AfterEach
+    void resetMaxFileSize() {
+        setMaxFileSizeBytes(0);
+    }
+
     @Test
     void testCreateAppFromPlan() {
         ByteChefAppBuilderStateDTO state = byteChefAppBuilderFacade.createApp(
@@ -379,11 +384,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         assertThat(getAcceptedTableNeed(state.appId())).isEqualTo(tableNeed);
         assertThat(state.missingNeeds()).isEmpty();
 
-        ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
-
-        ApplicationProperties.DataTable.File fileProperties = dataTableProperties.getFile();
-
-        fileProperties.setMaxSizeBytes(1024);
+        setMaxFileSizeBytes(1024);
 
         byte[] content = "some text".getBytes(StandardCharsets.UTF_8);
 
@@ -4180,6 +4181,14 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
         } finally {
             SecurityContextHolder.setContext(previousSecurityContext);
         }
+    }
+
+    private void setMaxFileSizeBytes(long maxFileSizeBytes) {
+        ApplicationProperties.DataTable dataTableProperties = applicationProperties.getDataTable();
+
+        ApplicationProperties.DataTable.File fileProperties = dataTableProperties.getFile();
+
+        fileProperties.setMaxSizeBytes(maxFileSizeBytes);
     }
 
     private void verifyPlanAudited(ByteChefAppBuilderStateDTO state, List<String> pendingWorkflowKeys) {
