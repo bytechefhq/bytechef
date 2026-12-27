@@ -1,5 +1,5 @@
 import Button from '@/components/Button/Button';
-import {APP_ICON_ACCEPTED_TYPES, getAppIconPreviewUrl, validateAppIconFile} from '@/pages/automation/apps/appIcon';
+import {APP_ICON_ACCEPTED_TYPES, getAppIconPreviewUrl, prepareAppIcon} from '@/pages/automation/apps/appIcon';
 import {AppWindowIcon} from 'lucide-react';
 import {ChangeEvent, useEffect, useRef, useState} from 'react';
 
@@ -10,8 +10,10 @@ interface PendingIconPreviewI {
 
 interface AppIconFieldProps {
     appId?: string;
+    disabled?: boolean;
     hasIcon: boolean;
     onPendingFileChange: (file: File | undefined) => void;
+    onPreparingChange: (isPreparing: boolean) => void;
     onRemoveChange: (remove: boolean) => void;
     pendingFile?: File;
     remove: boolean;
@@ -19,16 +21,20 @@ interface AppIconFieldProps {
 
 const AppIconField = ({
     appId,
+    disabled,
     hasIcon,
     onPendingFileChange,
+    onPreparingChange,
     onRemoveChange,
     pendingFile,
     remove,
 }: AppIconFieldProps) => {
     const [failedIconUrl, setFailedIconUrl] = useState<string | undefined>();
+    const [isPreparing, setIsPreparing] = useState(false);
     const [pendingIconPreview, setPendingIconPreview] = useState<PendingIconPreviewI | undefined>();
-    const [validationError, setValidationError] = useState<string | undefined>();
+    const [preparationError, setPreparationError] = useState<string | undefined>();
 
+    const abortControllerRef = useRef<AbortController | undefined>(undefined);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const pendingIconUrl = pendingFile && pendingIconPreview?.file === pendingFile ? pendingIconPreview.url : undefined;
@@ -39,7 +45,13 @@ const AppIconField = ({
 
     const hasAnyIcon = !!pendingFile || (hasIcon && !remove);
 
-    const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const changePreparing = (preparing: boolean) => {
+        setIsPreparing(preparing);
+
+        onPreparingChange(preparing);
+    };
+
+    const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
 
         event.target.value = '';
@@ -48,20 +60,40 @@ const AppIconField = ({
             return;
         }
 
-        const error = validateAppIconFile(file);
+        abortControllerRef.current?.abort();
 
-        setValidationError(error);
+        const abortController = new AbortController();
 
-        if (error) {
-            return;
+        abortControllerRef.current = abortController;
+
+        setPreparationError(undefined);
+        changePreparing(true);
+
+        try {
+            const preparedFile = await prepareAppIcon(file, abortController.signal);
+
+            if (abortController.signal.aborted) {
+                return;
+            }
+
+            onPendingFileChange(preparedFile);
+            onRemoveChange(false);
+        } catch (error) {
+            if (abortController.signal.aborted) {
+                return;
+            }
+
+            setPreparationError(error instanceof Error ? error.message : 'The icon could not be prepared.');
         }
 
-        onPendingFileChange(file);
-        onRemoveChange(false);
+        changePreparing(false);
     };
 
     const handleRemove = () => {
-        setValidationError(undefined);
+        abortControllerRef.current?.abort();
+
+        setPreparationError(undefined);
+        changePreparing(false);
 
         onPendingFileChange(undefined);
         onRemoveChange(hasIcon);
@@ -81,8 +113,10 @@ const AppIconField = ({
         return () => URL.revokeObjectURL(objectUrl);
     }, [pendingFile]);
 
+    useEffect(() => () => abortControllerRef.current?.abort(), []);
+
     return (
-        <fieldset className="space-y-2 border-0 p-0">
+        <fieldset className="space-y-2 border-0 p-0" disabled={disabled}>
             <legend className="text-sm font-medium">Icon</legend>
 
             <div className="flex items-center gap-3">
@@ -122,19 +156,29 @@ const AppIconField = ({
                     variant="outline"
                 />
 
-                {hasAnyIcon && (
+                {(hasAnyIcon || isPreparing) && (
                     <Button label="Remove icon" onClick={handleRemove} size="sm" type="button" variant="ghost" />
                 )}
             </div>
 
             {pendingFile && <p className="text-xs text-content-neutral-secondary">{`Selected: ${pendingFile.name}`}</p>}
 
-            {validationError ? (
-                <p className="text-xs text-content-destructive" role="alert">
-                    {validationError}
+            {isPreparing && (
+                <p className="text-xs text-content-neutral-secondary" role="status">
+                    Preparing the icon...
                 </p>
-            ) : (
-                <p className="text-xs text-content-neutral-secondary">PNG, JPEG or WebP, up to 256 KB.</p>
+            )}
+
+            {preparationError && (
+                <p className="text-xs text-content-destructive" role="alert">
+                    {preparationError}
+                </p>
+            )}
+
+            {!isPreparing && !preparationError && (
+                <p className="text-xs text-content-neutral-secondary">
+                    PNG, JPEG or WebP. Larger pictures are made smaller.
+                </p>
             )}
         </fieldset>
     );

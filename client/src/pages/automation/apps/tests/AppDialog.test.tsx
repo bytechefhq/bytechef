@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
+    act,
     fireEvent,
     mockScrollIntoView,
     render,
@@ -24,8 +25,10 @@ const hoisted = vi.hoisted(() => ({
         {id: '5', name: 'crm'},
         {id: '6', name: 'internal'},
     ],
+    prepareAppIcon: vi.fn<(file: File, signal: AbortSignal) => Promise<File>>(),
     scopes: ['APP_VIEW', 'APP_MANAGE'] as string[],
     updateAppTagsMutateAsync: vi.fn(),
+    updateAppTagsPending: false,
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
@@ -35,7 +38,15 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     useCreateAppMutation: vi.fn(),
     useMyWorkspaceScopesQuery: vi.fn(() => ({data: {myWorkspaceScopes: hoisted.scopes}})),
     useUpdateAppMutation: vi.fn(),
-    useUpdateAppTagsMutation: vi.fn(() => ({isPending: false, mutateAsync: hoisted.updateAppTagsMutateAsync})),
+    useUpdateAppTagsMutation: vi.fn(() => ({
+        isPending: hoisted.updateAppTagsPending,
+        mutateAsync: hoisted.updateAppTagsMutateAsync,
+    })),
+}));
+
+vi.mock('@/pages/automation/apps/appIcon', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/pages/automation/apps/appIcon')>()),
+    prepareAppIcon: hoisted.prepareAppIcon,
 }));
 
 const {useAppCategoriesQuery, useCreateAppMutation, useUpdateAppMutation} = await import('@/shared/middleware/graphql');
@@ -49,7 +60,20 @@ const updateMutation = stubMutation(vi.mocked(useUpdateAppMutation));
 
 const createMutation = stubMutation(vi.mocked(useCreateAppMutation));
 
-const iconFile = (name = 'icon.png', type = 'image/png', size = 16) => new File([new Uint8Array(size)], name, {type});
+const iconFile = (name = 'icon.png') => new File([new Uint8Array(16)], name, {type: 'image/png'});
+
+const chooseIcon = (file = iconFile()) =>
+    fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [file]}});
+
+const holdPreparations = () => {
+    const preparations: {reject: (error: Error) => void; resolve: (file: File) => void; signal: AbortSignal}[] = [];
+
+    hoisted.prepareAppIcon.mockImplementation(
+        (_file, signal) => new Promise((resolve, reject) => preparations.push({reject, resolve, signal}))
+    );
+
+    return preparations;
+};
 
 const fetchMock = vi.fn();
 
@@ -78,12 +102,15 @@ describe('AppDialog', () => {
         vi.clearAllMocks();
 
         hoisted.scopes = ['APP_VIEW', 'APP_MANAGE'];
+        hoisted.updateAppTagsPending = false;
 
         vi.mocked(useAppCategoriesQuery).mockImplementation(loadedCategories);
 
         hoisted.updateAppTagsMutateAsync.mockResolvedValue({updateAppTags: {id: '5', tagIds: []}});
 
         fetchMock.mockResolvedValue(new Response(null, {status: 204}));
+
+        hoisted.prepareAppIcon.mockImplementation(async (file) => file);
 
         vi.stubGlobal('fetch', fetchMock);
 
@@ -225,20 +252,155 @@ describe('AppDialog', () => {
         expect(await screen.findByLabelText('Name')).toHaveValue('crm-renamed');
     });
 
-    it('refuses an icon of another type or over 256 KB before uploading anything', async () => {
+    it('says which pictures an icon can be made of', () => {
         render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('icon.gif', 'image/gif')]}});
+        expect(screen.getByText('PNG, JPEG or WebP. Larger pictures are made smaller.')).toBeInTheDocument();
+    });
 
-        expect(await screen.findByText('The icon must be a PNG, JPEG or WebP image.')).toBeInTheDocument();
+    it('previews and uploads the redrawn icon and never the chosen file', async () => {
+        const redrawnFile = iconFile('photo.jpg');
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {
-            target: {files: [iconFile('big.png', 'image/png', 256 * 1024 + 1)]},
-        });
+        hoisted.prepareAppIcon.mockResolvedValue(redrawnFile);
 
-        expect(await screen.findByText('The icon cannot be larger than 256 KB.')).toBeInTheDocument();
-        expect(screen.queryByText(/Selected:/)).not.toBeInTheDocument();
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        chooseIcon(iconFile('photo.webp'));
+
+        expect(await screen.findByText('Selected: photo.jpg')).toBeInTheDocument();
+        expect(createObjectURLMock).toHaveBeenCalledExactlyOnceWith(redrawnFile);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        updateMutation.triggerOnSuccess(undefined, undefined);
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+
+        expect(fetchMock.mock.calls[0][1].body.get('file')).toBe(redrawnFile);
+    });
+
+    it('says that the icon is prepared and cannot be saved until it is ready', async () => {
+        const preparations = holdPreparations();
+
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        chooseIcon();
+
+        expect(screen.getByRole('status')).toHaveTextContent('Preparing the icon...');
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+        await act(async () => preparations[0].resolve(iconFile()));
+
+        expect(screen.queryByText('Preparing the icon...')).not.toBeInTheDocument();
+        expect(screen.getByText('Selected: icon.png')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('leaves the icon as it was after an error', async () => {
+        const preparations = holdPreparations();
+
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        chooseIcon();
+
+        await act(async () => preparations[0].resolve(iconFile('first.png')));
+
+        chooseIcon();
+
+        await act(async () => preparations[1].reject(new Error('The icon must be a PNG, JPEG or WebP image.')));
+
+        expect(screen.getByRole('alert')).toHaveTextContent('The icon must be a PNG, JPEG or WebP image.');
+        expect(screen.getByText('Selected: first.png')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps a removed icon removed when the next one cannot be used', async () => {
+        hoisted.prepareAppIcon.mockRejectedValue(new Error('Refused'));
+
+        render(
+            <AppDialog
+                app={{description: '', hasIcon: true, id: '5', name: 'crm'} as never}
+                onOpenChange={vi.fn()}
+                open={true}
+            />
+        );
+
+        await userEvent.click(screen.getByRole('button', {name: 'Remove icon'}));
+
+        chooseIcon();
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Refused');
+        expect(screen.queryByRole('img', {name: 'Current icon'})).not.toBeInTheDocument();
+    });
+
+    it('takes the second choice when the first one is still being prepared', async () => {
+        const preparations = holdPreparations();
+
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        chooseIcon();
+        chooseIcon();
+
+        expect(preparations[0].signal.aborted).toBe(true);
+        expect(preparations[1].signal.aborted).toBe(false);
+
+        await act(async () => preparations[0].resolve(iconFile('first.png')));
+
+        expect(screen.queryByText(/Selected:/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+        await act(async () => preparations[1].resolve(iconFile('second.png')));
+
+        expect(screen.getByText('Selected: second.png')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('ends the preparation when the icon is removed', async () => {
+        const preparations = holdPreparations();
+
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        chooseIcon();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Remove icon'}));
+
+        expect(preparations[0].signal.aborted).toBe(true);
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+
+        await act(async () => preparations[0].reject(new Error('Too late')));
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(screen.queryByText(/Selected:/)).not.toBeInTheDocument();
+    });
+
+    it('ends the preparation when the dialog is closed and starts anew when it is opened again', async () => {
+        const preparations = holdPreparations();
+
+        render(<AppDialog app={existingApp} triggerNode={<Button label="Edit" />} />);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+
+        chooseIcon();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+
+        expect(preparations[0].signal.aborted).toBe(true);
+
+        await act(async () => preparations[0].resolve(iconFile()));
+
+        await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
+
+        expect(screen.queryByText(/Selected:/)).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('does not take another icon while the app is saved', () => {
+        hoisted.updateAppTagsPending = true;
+
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        expect(screen.getByRole('button', {name: 'Upload icon'})).toBeDisabled();
     });
 
     it('previews the current icon from the admin endpoint and removes it after the save', async () => {
@@ -286,7 +448,9 @@ describe('AppDialog', () => {
             />
         );
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
+        chooseIcon();
+
+        await screen.findByText('Selected: icon.png');
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -380,11 +544,11 @@ describe('AppDialog', () => {
     it('previews a pending icon from an object URL and revokes it when the file changes and on unmount', async () => {
         const {unmount} = render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('first.png')]}});
+        chooseIcon(iconFile('first.png'));
 
         expect(await screen.findByRole('img', {name: 'Selected icon'})).toHaveAttribute('src', 'blob:icon-1');
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('second.png')]}});
+        chooseIcon(iconFile('second.png'));
 
         await waitFor(() => {
             expect(screen.getByRole('img', {name: 'Selected icon'})).toHaveAttribute('src', 'blob:icon-2');
@@ -404,7 +568,9 @@ describe('AppDialog', () => {
 
         const srcBefore = screen.getByRole('img', {name: 'Current icon'}).getAttribute('src');
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
+        chooseIcon();
+
+        await screen.findByText('Selected: icon.png');
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -517,7 +683,9 @@ describe('AppDialog', () => {
 
         expect(screen.queryByRole('img', {name: 'Current icon'})).not.toBeInTheDocument();
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile()]}});
+        chooseIcon();
+
+        await screen.findByText('Selected: icon.png');
 
         await userEvent.click(screen.getByRole('button', {name: 'Save'}));
 
@@ -538,11 +706,11 @@ describe('AppDialog', () => {
 
         render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('first.png')]}});
+        chooseIcon(iconFile('first.png'));
 
         expect(await screen.findByRole('img', {name: 'Selected icon'})).toHaveAttribute('src', 'blob:icon-1');
 
-        fireEvent.change(screen.getByLabelText('Icon file'), {target: {files: [iconFile('second.png')]}});
+        chooseIcon(iconFile('second.png'));
 
         await waitFor(() => {
             expect(screen.getByRole('img', {name: 'Selected icon'})).toHaveAttribute('src', 'blob:icon-2');

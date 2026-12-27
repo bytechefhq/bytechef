@@ -3,6 +3,8 @@ import {type Mock, afterEach, beforeEach, describe, expect, it, vi} from 'vitest
 import {type PictureHeaderI, readPictureHeader} from '../pictureHeader';
 import {createWebpExtended, toBytes} from './pictureTestFiles';
 
+import type {PictureStepI} from '../preparePicture';
+
 const MAXIMUM_FILE_BYTES = 10 * 1024 * 1024;
 const MEGABYTE = 1024 * 1024;
 
@@ -41,7 +43,13 @@ describe('preparePicture', () => {
     let patternReadCount: number;
     let pictureAlpha: number;
     let pictureSize: {height: number; width: number};
-    let preparePicture: (file: File, header: PictureHeaderI, limit: number, signal?: AbortSignal) => Promise<File>;
+    let preparePicture: (
+        file: File,
+        header: PictureHeaderI,
+        limit: number,
+        signal?: AbortSignal,
+        steps?: PictureStepI[]
+    ) => Promise<File>;
 
     const createBitmapOf = (width: number, height: number): BitmapI => {
         const bitmap = {close: vi.fn<() => void>(), height, width};
@@ -161,8 +169,8 @@ describe('preparePicture', () => {
 
         const preparation = await import('../preparePicture');
 
-        preparePicture = (file, header, limit, signal = new AbortController().signal) =>
-            preparation.preparePicture(file, header, limit, signal);
+        preparePicture = (file, header, limit, signal = new AbortController().signal, steps) =>
+            preparation.preparePicture(file, header, limit, signal, steps);
     });
 
     afterEach(() => {
@@ -342,6 +350,76 @@ describe('preparePicture', () => {
         await preparePicture(createFile('scan.png'), createHeader(4032, 3024, 'image/png'), MEGABYTE);
 
         expect(outputs).toHaveLength(1);
+    });
+
+    describe('with steps', () => {
+        const steps = [
+            {maximumSide: 512, quality: 0.9},
+            {maximumSide: 256, quality: 0.6},
+        ];
+
+        it('decodes a picture only as large as the first step needs it', async () => {
+            await preparePicture(createFile(), createHeader(4032, 3024), MEGABYTE, undefined, steps);
+
+            expect(createBitmap).toHaveBeenCalledExactlyOnceWith(expect.any(File), {
+                resizeQuality: 'high',
+                resizeWidth: 512,
+            });
+            expect(outputs).toEqual([{height: 384, quality: 0.9, type: 'image/jpeg', width: 512}]);
+        });
+
+        it('never enlarges a picture', async () => {
+            await preparePicture(createFile(), createHeader(300, 200), MEGABYTE, undefined, steps);
+
+            expect(createBitmap).toHaveBeenCalledExactlyOnceWith(expect.any(File), {});
+            expect(outputs).toEqual([{height: 200, quality: 0.9, type: 'image/jpeg', width: 300}]);
+        });
+
+        it('draws a JPEG again with the side and the quality of each step', async () => {
+            getOutput = ({type}) => createOutput(2 * MEGABYTE, type);
+
+            await preparePicture(createFile(), createHeader(4032, 3024), MEGABYTE, undefined, steps);
+
+            expect(outputs.map(({quality, width}) => [width, quality])).toEqual([
+                [512, 0.9],
+                [256, 0.6],
+            ]);
+        });
+
+        it.each(['image/png', 'image/webp'] as const)(
+            'draws a transparent %s above the limit again as PNG with each smaller side',
+            async (type) => {
+                pictureAlpha = 0;
+
+                getOutput = ({type: outputType, width}) => createOutput(width * 4096, outputType);
+
+                const file = await preparePicture(
+                    createFile('logo.png'),
+                    createHeader(4000, 3000, type),
+                    MEGABYTE,
+                    undefined,
+                    steps
+                );
+
+                expect(outputs).toEqual([
+                    {height: 384, quality: undefined, type: 'image/png', width: 512},
+                    {height: 192, quality: undefined, type: 'image/png', width: 256},
+                ]);
+                expect(file).toMatchObject({name: 'logo.png', type: 'image/png'});
+            }
+        );
+
+        it('draws a PNG that fits only once', async () => {
+            await preparePicture(
+                createFile('logo.png'),
+                createHeader(4000, 3000, 'image/png'),
+                MEGABYTE,
+                undefined,
+                steps
+            );
+
+            expect(outputs).toHaveLength(1);
+        });
     });
 
     it('opens 50 MB and 64 million pixels and nothing larger', async () => {
