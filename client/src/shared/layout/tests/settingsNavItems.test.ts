@@ -94,10 +94,10 @@ describe('getSettingsNavItems', () => {
 
         expect(hrefs.slice(0, 5)).toEqual([
             '/embedded/settings/signing-keys',
-            '/embedded/settings/trusted-logins',
             '/embedded/settings/api-keys',
             '/embedded/settings/trigger-events',
             '/embedded/settings/ai/memories',
+            '/embedded/settings/trusted-logins',
         ]);
     });
 
