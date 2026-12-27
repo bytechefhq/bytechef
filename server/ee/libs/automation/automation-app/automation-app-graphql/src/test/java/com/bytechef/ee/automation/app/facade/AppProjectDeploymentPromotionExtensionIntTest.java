@@ -356,6 +356,12 @@ class AppProjectDeploymentPromotionExtensionIntTest extends AbstractAppDeploymen
 
         stubTable(7002L, "Items", new ColumnSpec("photo", ColumnType.FILE));
 
+        PromotionChange appChange = getAppChange(preview(sourceProjectDeploymentId));
+
+        assertThat(appChange.detail()).contains(
+            appKind == AppKind.BYTECHEF
+                ? "everyone who can see a row can also open its file" : "whoever the app lets in can open these files");
+
         appConfirmedNeedsFacade.confirm(targetAppInstanceId, fileVersion, itemsChoice(7002L));
 
         promote(sourceProjectDeploymentId, null);
