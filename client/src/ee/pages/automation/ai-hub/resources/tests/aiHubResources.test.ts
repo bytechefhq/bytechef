@@ -134,7 +134,7 @@ describe('aiHubResources', () => {
             'renameDataTableColumn',
             'updateDataTable',
             'updateDataTableRow',
-        ].map((toolName): [string, string[][]] => [toolName, [['dataTables'], ['dataTableRowsPage']]]),
+        ].map((toolName): [string, string[][]] => [toolName, [...DATA_TABLE_QUERY_KEYS, ['byteChefAppPlanReview']]]),
         [
             'startAiAgentEvalRun',
             [['aiAgentEvalRun'], ['aiAgentEvalRuns'], ['aiAgentEvalTest'], ['aiAgentEvalTests'], ['aiAgentJudges']],

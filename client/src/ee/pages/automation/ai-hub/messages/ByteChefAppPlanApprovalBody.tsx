@@ -3,6 +3,7 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
     ByteChefAppBuilderStateQuery,
     ByteChefAppPlanReviewQuery,
+    ColumnType,
     useByteChefAppBuilderStateQuery,
     useByteChefAppPlanReviewQuery,
 } from '@/shared/middleware/graphql';
@@ -63,6 +64,12 @@ const describeProject = (
 
 const toBeforeDescription = (currentPlan: ByteChefAppPlanType, builderState: BuilderStateType) =>
     describePlan(currentPlan, {
+        fileColumnNames: Object.fromEntries(
+            builderState.tables.map(({columns, key}) => [
+                key,
+                columns.filter(({type}) => type === ColumnType.File).map(({name}) => name),
+            ])
+        ),
         links: builderState.tables.flatMap(({key, links}) =>
             links.map(({column, columns, labelColumn, tableName}) => ({
                 column,
@@ -98,6 +105,7 @@ const PlanView = ({builderState, currentPlan, planArguments, planReview, planRev
     const description = describePlan(plan, {
         ...planReview,
         builtWorkflowUuids,
+        fileColumnNames: planReviewCurrent ? planReview?.fileColumnNames : undefined,
         links: planReviewCurrent ? planReview?.links : undefined,
     });
 

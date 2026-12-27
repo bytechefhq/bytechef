@@ -295,7 +295,7 @@ const ADDITIONAL_TOOL_QUERIES: ToolQueriesI[] = [
             'updateDataTable',
             'updateDataTableRow',
         ],
-        queryKeys: DATA_TABLE_QUERY_KEYS,
+        queryKeys: [...DATA_TABLE_QUERY_KEYS, ['byteChefAppPlanReview']],
     },
     {
         mutatingToolNames: ['deployByteChefAppWorkflows', 'publishProject', 'publishProjectWithApps'],
