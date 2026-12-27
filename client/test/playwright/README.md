@@ -149,6 +149,9 @@ BYTECHEF_AI_PROVIDER_OLLAMA_URL=http://127.0.0.1:11939
 BYTECHEF_AI_PROVIDER_EMBEDDING_OLLAMA_OPTIONS_MODEL=scripted-embedding:latest
 ```
 
+A server with the `dev` profile stores vectors of 768 numbers, but the scripted ones have 1536. Start it with
+`--bytechef.ai.vectorstore.pgvector.dimensions=1536` too, and with an empty pgvector database, or no tool is indexed.
+
 ## Usage Pattern
 
 The key pattern is to use `mergeTests` at the top of your test file to combine independent fixtures:
@@ -414,9 +417,10 @@ build an app from a chat are:
   then checks the app, not the way the model got there. It is tagged `@live` and skips unless `PLAYWRIGHT_LIVE=1`.
   `PLAYWRIGHT_LIVE_REHEARSAL` runs the same spec without a model: `utils/recordedAssistant.ts` answers with the tool
   calls a real model once sent (`fixtures/apps/equipmentRequestsCalls.json`). `recorded` includes its wrong publish calls,
-  `corrected` leaves them out. The server needs tool search, see **AI Hub Tool Search**. Run it before a paid run.
+  `corrected` leaves them out. The server needs tool search, see **AI Hub Tool Search**, also for the `dev`
+  profile. Run it before a paid run.
   `PLAYWRIGHT_LIVE_APP=damageReports` sends two other fixed sentences instead: a page with photos, and then a file that
-  everyone can save. There are no recorded calls for them.
+  everyone can save. There are no recorded calls for them, so a rehearsal skips that test. Any other value stops the run.
 
 `pages/byteChefAppBuilderPage.ts` scripts one tool call per message. The messages of one chat must differ. Click a button
 inside an app with `clickWhenPointerArrives`: a browser sends the mouse to the page around a new frame for a moment.

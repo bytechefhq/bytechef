@@ -1,5 +1,6 @@
 /* eslint-disable react-hooks/rules-of-hooks -- Playwright fixtures use 'use' callback, not React hooks */
 import {type APIRequestContext, type Page, expect, mergeTests} from '@playwright/test';
+import * as ts from 'typescript';
 
 import {loginTest} from '../../fixtures';
 import {byteChefAppTest, openViewer} from '../../fixtures/byteChefApp';
@@ -14,6 +15,7 @@ import {
     trackCreatedAiHubChats,
 } from '../../utils/aiHubUtils';
 import {DEVELOPMENT_ENVIRONMENT_ID} from '../../utils/apiUtils';
+import {getField} from '../../utils/appFileUtils';
 import {
     type AppTableNeedInputI,
     deleteAppProject,
@@ -49,9 +51,17 @@ const OLLAMA_MODEL = process.env.PLAYWRIGHT_OLLAMA_MODEL;
 
 const OLLAMA_URL = process.env.PLAYWRIGHT_OLLAMA_URL || 'http://127.0.0.1:11434';
 
+const PREVIEW_SETTLE_TIME = 3000;
+
 const REHEARSAL = process.env.PLAYWRIGHT_LIVE_REHEARSAL as RehearsalType | undefined;
 
-const DAMAGE_REPORTS = process.env.PLAYWRIGHT_LIVE_APP === 'damageReports';
+const LIVE_APP = process.env.PLAYWRIGHT_LIVE_APP;
+
+if (LIVE_APP !== undefined && LIVE_APP !== 'damageReports') {
+    throw new Error(`PLAYWRIGHT_LIVE_APP is '${LIVE_APP}'. Leave it out or set it to 'damageReports'.`);
+}
+
+const DAMAGE_REPORTS = LIVE_APP === 'damageReports';
 
 const DAMAGE_REPORTS_PROMPT =
     'A page where people on site report damage. They write what is broken, add a photo and press Report. Below it, ' +
@@ -59,11 +69,14 @@ const DAMAGE_REPORTS_PROMPT =
 
 const REPAIR_QUOTES_PROMPT = 'Let people also attach a repair quote, and let everyone save it from the list.';
 
-const PICTURE_FIELD = /<FileInput\b(?:(?!\/>)[\s\S])*\bpictures\b(?!=\{false)/;
-
 const EQUIPMENT_REQUESTS_PROMPT =
     'A page where my team requests equipment and sees the status. People fill in Item and Reason and press Submit ' +
     'request. Below it, show their own requests with the status, newest first, and let them filter by status.';
+
+interface ElementI {
+    attributes: Record<string, string>;
+    name: string;
+}
 
 interface LiveAppI {
     appId: string;
@@ -163,6 +176,84 @@ async function getAcceptedAppSource(adminApi: APIRequestContext, appId: string):
 
 function getWritableFileColumns({columns, writableColumns}: AppTableNeedInputI): string[] {
     return columns.filter(({name, type}) => type === 'FILE' && writableColumns.includes(name)).map(({name}) => name);
+}
+
+function readAttributeValue(initializer?: ts.JsxAttributeValue): string {
+    if (!initializer) {
+        return 'true';
+    }
+
+    const value = ts.isJsxExpression(initializer) ? initializer.expression : initializer;
+
+    if (!value) {
+        return '';
+    }
+
+    return ts.isStringLiteralLike(value) ? value.text : value.getText();
+}
+
+function readElements(source: string): ElementI[] {
+    const elements: ElementI[] = [];
+
+    const visit = (node: ts.Node) => {
+        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+            const attributes = node.attributes.properties
+                .filter(ts.isJsxAttribute)
+                .map(({initializer, name}) => [name.getText(), readAttributeValue(initializer)]);
+
+            elements.push({attributes: Object.fromEntries(attributes), name: node.tagName.getText()});
+        }
+
+        ts.forEachChild(node, visit);
+    };
+
+    visit(ts.createSourceFile('App.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX));
+
+    return elements;
+}
+
+function expectPictureField(source: string): void {
+    const elements = readElements(source);
+
+    const pictureFields = elements.filter(
+        ({attributes, name}) => name === 'FileInput' && 'pictures' in attributes && attributes.pictures !== 'false'
+    );
+
+    expect(pictureFields, 'the field of the photo takes pictures').not.toHaveLength(0);
+
+    expect(elements.map(({name}) => name)).toContain('Picture');
+}
+
+function expectFieldAndButtonOfColumn(source: string, column: string): void {
+    const columnElementNames = readElements(source)
+        .filter(({attributes}) => attributes.column === column)
+        .map(({name}) => name);
+
+    expect(columnElementNames, `a field for '${column}'`).toContain('FileInput');
+    expect(columnElementNames, `a button that saves '${column}'`).toContain('FileButton');
+}
+
+async function expectWorkingPreview(page: Page, instanceId: string): Promise<void> {
+    const viewerPage = await page.context().newPage();
+
+    await openViewer(viewerPage, instanceId, true);
+
+    const app = viewerPage.frameLocator('iframe');
+
+    await expect(getField(app).first(), 'the form is shown').toBeVisible({timeout: 30000});
+
+    await expect(app.getByRole('button', {name: /^Report\b/}).first()).toBeVisible();
+
+    await viewerPage.waitForTimeout(PREVIEW_SETTLE_TIME);
+
+    await expect(viewerPage.getByText(/^The app reported /), 'the app reported no problem').toBeHidden();
+    await expect(viewerPage.locator('main'), 'the app still runs').toHaveCount(0);
+
+    await expect(app.getByRole('alert'), 'the app shows no error').toHaveCount(0);
+
+    await expect(getField(app).first(), 'the form is still shown').toBeVisible();
+
+    await viewerPage.close();
 }
 
 const test = mergeTests(loginTest(), byteChefAppTest).extend<{liveChat: LiveChatI}>({
@@ -417,7 +508,7 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
     damageReportsTest(
         'plans photos of damage for everyone, and then a file that everyone can save',
-        async ({adminApi, liveChat: {countBuilds, getApp, readSourceSha256, talkUntil}}) => {
+        async ({adminApi, authenticatedPage: page, liveChat: {countBuilds, getApp, readSourceSha256, talkUntil}}) => {
             await test.step('the assistant builds a page with a photo in each report', async () => {
                 await talkUntil(DAMAGE_REPORTS_PROMPT, async () => !!(await readSourceSha256()));
             });
@@ -437,13 +528,14 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
 
                 expect(reportTable.ownerColumn ?? null, 'the reports of everyone are shown').toBeNull();
 
-                const source = await getAcceptedAppSource(adminApi, appId);
-
-                expect(source).toMatch(PICTURE_FIELD);
-                expect(source).toMatch(/<Picture\b/);
+                expectPictureField(await getAcceptedAppSource(adminApi, appId));
 
                 expect(firstBuildCount, 'builds of the first page').toBeLessThanOrEqual(1 + MAX_REPAIR_ROUNDS);
             });
+
+            const instanceId = await getAppPreviewInstanceId(adminApi, appId);
+
+            await test.step('the first page runs', async () => expectWorkingPreview(page, instanceId));
 
             const firstSourceSha256 = await readSourceSha256();
 
@@ -467,12 +559,16 @@ test.describe('@live Building an app run by ByteChef in an AI Hub chat', () => {
                 expect(fileColumns).toEqual(expect.arrayContaining(firstFileColumns));
                 expect(fileColumns).toHaveLength(firstFileColumns.length + 1);
 
-                expect(await getAcceptedAppSource(adminApi, appId)).toMatch(/<FileButton\b/);
+                const newColumn = fileColumns.find((column) => !firstFileColumns.includes(column))!;
+
+                expectFieldAndButtonOfColumn(await getAcceptedAppSource(adminApi, appId), newColumn);
 
                 expect((await countBuilds()) - firstBuildCount, 'builds of the change').toBeLessThanOrEqual(
                     1 + MAX_REPAIR_ROUNDS
                 );
             });
+
+            await test.step('the changed page runs', async () => expectWorkingPreview(page, instanceId));
         }
     );
 });
