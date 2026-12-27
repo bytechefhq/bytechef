@@ -36,7 +36,6 @@ export const FORGED_TAGS = [
     'A',
     'area',
     'map',
-    'picture',
     'track',
     'applet',
     'bgsound',

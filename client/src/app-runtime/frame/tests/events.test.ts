@@ -7,7 +7,10 @@ import {installTestResizeObserver} from '../charts/tests/testResizeObserver';
 import {listenToEvents} from '../events';
 import {isPersonEvent} from '../personEvents';
 import {describeFileField, installTestFileChoice} from './testFileChoice';
+import {SAVED_FILE} from './testPictures';
 import {createTestRenderer} from './testRenderer';
+
+import type {FileAnswerType} from '../frameProtocol';
 
 vi.mock('../personEvents', () => ({isPersonEvent: vi.fn()}));
 
@@ -850,6 +853,178 @@ describe('events', () => {
 
             expect(fireEvent.paste(input)).toBe(false);
             expect(fireEvent.paste(textarea)).toBe(true);
+        });
+    });
+
+    describe('buttons that save a file', () => {
+        const REQUEST = {...SAVED_FILE, kind: 'saveFile', version: 1};
+
+        const drawSaveButton = (attributes: Record<string, unknown> = {savedFile: JSON.stringify(SAVED_FILE)}) => {
+            const frame = createEventFrame();
+
+            frame.draw([
+                ['create', 1, 'button'],
+                ['attributes', 1, attributes],
+                ['create', 2, 'span'],
+                ['append', 1, 2],
+                ['append', 0, 1],
+            ]);
+
+            return {
+                ...frame,
+                answer: (answer: Record<string, unknown>) =>
+                    frame.fileRequests.receive({requestId: 0, version: 1, ...answer} as unknown as FileAnswerType),
+                button: frame.root.querySelector('button')!,
+                getDetails: () => frame.events.flatMap(({detail}) => detail ?? []),
+                label: frame.root.querySelector('span')!,
+            };
+        };
+
+        it('asks for the file by a click on a part of the button and says that it is busy', () => {
+            const {button, events, fileMessages, getTypes, label} = drawSaveButton();
+
+            fireEvent.click(label);
+
+            expect(fileMessages).toEqual([{...REQUEST, requestId: 0}]);
+            expect(getTypes()).toEqual([
+                ['click', 2],
+                ['file', 1],
+            ]);
+            expect(events[1].detail).toEqual({state: 'busy'});
+            expect(events.every(isEventMessage)).toBe(true);
+            expect(button.getAttributeNames()).not.toContain('savedfile');
+        });
+
+        it('does nothing by a second click while it is busy, and asks again afterwards', () => {
+            const {answer, button, fileMessages, getDetails} = drawSaveButton();
+
+            fireEvent.click(button);
+            fireEvent.click(button);
+
+            answer({kind: 'fileProgress', percent: 50});
+
+            fireEvent.click(button);
+
+            expect(fileMessages).toHaveLength(1);
+
+            answer({kind: 'fileReady'});
+
+            fireEvent.click(button);
+
+            expect(fileMessages).toHaveLength(2);
+            expect(getDetails()).toEqual([{state: 'busy'}, {state: 'ready'}, {state: 'busy'}]);
+        });
+
+        it('tells the app why it failed', () => {
+            const {answer, button, getDetails} = drawSaveButton();
+
+            fireEvent.click(button);
+
+            answer({canRetry: false, kind: 'fileFailed', message: 'The row does not exist'});
+
+            expect(getDetails()).toEqual([
+                {state: 'busy'},
+                {canRetry: false, message: 'The row does not exist', state: 'failed'},
+            ]);
+        });
+
+        it('asks for nothing by an event that no person caused or on a disabled button', () => {
+            const {button, draw, fileMessages} = drawSaveButton();
+
+            vi.mocked(isPersonEvent).mockReturnValue(false);
+
+            fireEvent.click(button);
+
+            vi.mocked(isPersonEvent).mockReturnValue(true);
+
+            draw([['attributes', 1, {disabled: true, savedFile: JSON.stringify(SAVED_FILE)}]]);
+
+            fireEvent(button, new MouseEvent('click', {bubbles: true}));
+
+            expect(fileMessages).toEqual([]);
+        });
+
+        it('asks for nothing shortly after the app moved the focus to the button', () => {
+            vi.useFakeTimers({toFake: ['performance']});
+            vi.spyOn(Document.prototype, 'hasFocus').mockReturnValue(true);
+
+            const {button, draw, fileMessages} = drawSaveButton();
+
+            vi.advanceTimersByTime(1000);
+
+            draw([['focus', 1]]);
+
+            const focusedAt = performance.now();
+
+            for (const [time, count] of [
+                [focusedAt + 499, 0],
+                [focusedAt + 500, 1],
+            ]) {
+                const event = createEvent.click(button);
+
+                Object.defineProperty(event, 'timeStamp', {value: time});
+
+                fireEvent(button, event);
+
+                expect(fileMessages).toHaveLength(count);
+            }
+        });
+
+        it('refuses a held key, so that one press asks once', () => {
+            const {button} = drawSaveButton();
+
+            expect(fireEvent.keyDown(button, {key: 'Enter'})).toBe(true);
+            expect(fireEvent.keyDown(button, {key: 'Enter', repeat: true})).toBe(false);
+        });
+
+        it.each([
+            ['text that is no JSON', '{'],
+            ['an unknown field', JSON.stringify({...SAVED_FILE, purpose: 'SAVE'})],
+            ['a row that is no id', JSON.stringify({...SAVED_FILE, rowId: {}})],
+            ['an object', SAVED_FILE],
+        ])('reports %s and asks for nothing', (_, savedFile) => {
+            const {button, fileMessages, getErrors} = drawSaveButton({savedFile});
+
+            fireEvent.click(button);
+
+            expect(getErrors().map(({message}) => message)).toEqual([
+                'The description of the saved file is not valid.',
+            ]);
+            expect(fileMessages).toEqual([]);
+        });
+
+        it('takes the attribute on a button only', () => {
+            const frame = createEventFrame();
+
+            const box = frame.drawElement('div', {savedFile: JSON.stringify(SAVED_FILE)});
+
+            fireEvent.click(box);
+
+            expect(frame.getErrors()).toHaveLength(1);
+            expect(frame.fileMessages).toEqual([]);
+        });
+
+        it('goes on saving when the app removes the button, without an event', () => {
+            const {answer, button, draw, fileMessages, getDetails} = drawSaveButton();
+
+            fireEvent.click(button);
+
+            draw([['remove', 1]]);
+
+            answer({kind: 'fileReady'});
+
+            expect(fileMessages).toHaveLength(1);
+            expect(getDetails()).toEqual([{state: 'busy'}]);
+        });
+
+        it('cancels at the end of the app', () => {
+            const {button, fileMessages, renderer} = drawSaveButton();
+
+            fireEvent.click(button);
+
+            renderer.end();
+
+            expect(fileMessages.map(({kind}) => kind)).toEqual(['saveFile', 'cancelFile']);
         });
     });
 

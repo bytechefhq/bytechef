@@ -1,5 +1,5 @@
 import {type APIRequestContext, type FrameLocator, type Page, type Request, expect} from '@playwright/test';
-import {writeFileSync} from 'fs';
+import {readFileSync, writeFileSync} from 'fs';
 
 import {mergeTests} from '../../fixtures';
 import {loginTest} from '../../fixtures/authenticated';
@@ -19,12 +19,23 @@ import {
     saveAppNeeds,
 } from '../../utils/appUtils';
 import getRandomString from '../../utils/getRandomString';
+import {getXsrfToken, internalApi} from '../../utils/rbacUtils';
 
 const test = mergeTests(loginTest(), byteChefAppTest);
 
+const AFTER_EARLY_TIME = 800;
+const APP_INSTANCES_PATH = '/api/automation/internal/bytechef-app-instances';
 const BUSY_TEXT = /^(Getting ready\u2026|Uploading \d+%)$/;
+const FILES_ADDRESS = /\/files$/;
 const GUARD_TIME = 500;
+const MAXIMUM_READS = 4;
 const MEGABYTE = 1024 * 1024;
+const PICTURE_ROWS = 60;
+const READ_TIME = 150;
+const TURNED_RIGHT_EXIF = Buffer.from(
+    'ffe1002245786966000049492a0008000000010012010300010000000600000000000000',
+    'hex'
+);
 const UPLOADS_ADDRESS = /\/uploads\?/;
 
 interface FileAppProps extends Pick<ByteChefAppFixturesType, 'cleanUpAfterwards' | 'createByteChefApp'> {
@@ -106,6 +117,60 @@ async function createPhoto(page: Page): Promise<TestFileI> {
     };
 }
 
+async function addPictureRow(
+    adminApi: APIRequestContext,
+    instanceId: string,
+    item: string,
+    {content, name}: TestFileI
+): Promise<void> {
+    const xsrfToken = await getXsrfToken(adminApi);
+
+    let upload: {uploadId: string} | undefined;
+
+    await expect(async () => {
+        const response = await adminApi.post(`${APP_INSTANCES_PATH}/${instanceId}/uploads?key=requests&column=photo`, {
+            data: content,
+            headers: {
+                'Content-Type': 'application/octet-stream',
+                'X-ByteChef-File-Name': encodeURIComponent(name),
+                'X-XSRF-TOKEN': xsrfToken,
+            },
+        });
+
+        expect(response.status(), await response.text()).toBe(201);
+
+        upload = await response.json();
+    }).toPass({intervals: [2000], timeout: 90_000});
+
+    await internalApi(adminApi, 'POST', `/bytechef-app-instances/${instanceId}/calls`, {
+        key: 'requests',
+        method: 'insert',
+        values: {item, photo: {uploadId: upload!.uploadId}},
+    });
+}
+
+async function createTwoColorPhoto(page: Page): Promise<Buffer> {
+    const dataUrl = await page.evaluate(() => {
+        const canvas = document.createElement('canvas');
+
+        canvas.width = 800;
+        canvas.height = 400;
+
+        const context = canvas.getContext('2d')!;
+
+        context.fillStyle = 'rgb(255 0 0)';
+        context.fillRect(0, 0, 400, 400);
+        context.fillStyle = 'rgb(0 0 255)';
+        context.fillRect(400, 0, 400, 400);
+
+        return canvas.toDataURL('image/jpeg', 0.9);
+    });
+
+    return Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64');
+}
+
+const turnPhotoRight = (photo: Buffer) => Buffer.concat([photo.subarray(0, 2), TURNED_RIGHT_EXIF, photo.subarray(2)]);
+
 async function openFileApp(page: Page, props: FileAppProps, isPictures = true) {
     const uploadRequests: Request[] = [];
 
@@ -150,6 +215,22 @@ const clickButton = (app: FrameLocator, name: string) =>
 const getBox = (app: FrameLocator) => app.locator('.file-field-box');
 
 const getField = (app: FrameLocator) => app.locator('input[type=file]');
+
+const countMissingPicturesInView = (app: FrameLocator) =>
+    app.locator('.picture').evaluateAll(
+        (pictures) =>
+            pictures.filter((picture) => {
+                const {bottom, top} = picture.getBoundingClientRect();
+
+                return bottom > 0 && top < window.innerHeight && !picture.querySelector('canvas');
+            }).length
+    );
+
+const scrollThroughPictures = async (app: FrameLocator, indexes: number[]) => {
+    for (const index of indexes) {
+        await app.locator('.picture').nth(index).scrollIntoViewIfNeeded();
+    }
+};
 
 const readValidationMessage = (app: FrameLocator) =>
     getField(app).evaluate((input) => (input as HTMLInputElement).validationMessage);
@@ -389,5 +470,163 @@ test.describe('File fields in apps run by ByteChef', () => {
 
             await windowPromise;
         });
+    });
+});
+
+test.describe('Pictures and saved files in apps run by ByteChef', () => {
+    test('a turned photo is drawn upright, and only a click offers the stored file', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('pictures')
+        );
+
+        const content = turnPhotoRight(await createTwoColorPhoto(page));
+
+        await addPictureRow(adminApi, instanceId, 'chair', {content, name: 'garden \u017eaba.jpg'});
+
+        await openViewer(page, instanceId, true);
+
+        const app = page.frameLocator('iframe');
+
+        await test.step('the photo is upright and not stretched', async () => {
+            const drawing = app.locator('canvas');
+
+            await expect(drawing).toHaveAccessibleName('Photo of chair');
+
+            const {bottomColor, height, topColor, width} = await drawing.evaluate((element) => {
+                const canvas = element as HTMLCanvasElement;
+
+                const context = canvas.getContext('2d')!;
+
+                const readColor = (y: number) => [...context.getImageData(canvas.width / 2, y, 1, 1).data];
+
+                return {
+                    bottomColor: readColor(canvas.height - 20),
+                    height: canvas.height,
+                    topColor: readColor(20),
+                    width: canvas.width,
+                };
+            });
+
+            expect([width, height]).toEqual([160, 320]);
+
+            expect(topColor[0]).toBeGreaterThan(200);
+            expect(topColor[2]).toBeLessThan(50);
+
+            expect(bottomColor[0]).toBeLessThan(50);
+            expect(bottomColor[2]).toBeGreaterThan(200);
+
+            const boxSize = await app.locator('.picture').boundingBox();
+
+            expect([boxSize!.width, boxSize!.height]).toEqual([160, 160]);
+        });
+
+        await test.step('the button gives the stored file to the bar', async () => {
+            await clickButton(app, 'Save the photo of chair');
+
+            await expect(app.getByText('Events: busy ready')).toBeVisible();
+
+            const saveButton = page.getByRole('button', {exact: true, name: 'Save garden \u017eaba.jpg'});
+
+            await expect(saveButton).toBeVisible();
+
+            await page.waitForTimeout(AFTER_EARLY_TIME);
+
+            const downloadPromise = page.waitForEvent('download');
+
+            await clickWhenPointerArrives(saveButton);
+
+            const download = await downloadPromise;
+
+            expect(readFileSync(await download.path()).equals(content)).toBe(true);
+        });
+    });
+
+    test('pictures of 60 rows load while a person scrolls, also when the server is busy at first', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(300_000);
+
+        const {instanceId} = await createFileApp(
+            {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+            readByteChefAppSource('pictures')
+        );
+
+        const content = await createTwoColorPhoto(page);
+
+        for (let index = 1; index <= PICTURE_ROWS; index++) {
+            await addPictureRow(adminApi, instanceId, `item ${index}`, {content, name: `${index}.jpg`});
+        }
+
+        let busyAnswers = 0;
+        let highestReads = 0;
+
+        const runningReads = new Set<Request>();
+
+        page.on('request', (request) => {
+            if (FILES_ADDRESS.test(request.url())) {
+                runningReads.add(request);
+
+                highestReads = Math.max(highestReads, runningReads.size);
+            }
+        });
+
+        page.on('requestfailed', (request) => runningReads.delete(request));
+        page.on('requestfinished', (request) => runningReads.delete(request));
+
+        await page.route(FILES_ADDRESS, async (route) => {
+            if (busyAnswers > 0) {
+                busyAnswers--;
+
+                await route.fulfill({headers: {'Retry-After': '1'}, status: 429});
+
+                return;
+            }
+
+            await page.waitForTimeout(READ_TIME);
+
+            await route.continue();
+        });
+
+        const indexes = Array.from({length: PICTURE_ROWS}, (_, index) => index);
+
+        for (const busyCount of [0, 5]) {
+            await test.step(`with ${busyCount} busy answers`, async () => {
+                busyAnswers = busyCount;
+                highestReads = 0;
+
+                await openViewer(page, instanceId, true);
+
+                const app = page.frameLocator('iframe');
+
+                await expect(app.getByText(`Requests: ${PICTURE_ROWS}`)).toBeVisible();
+
+                await scrollThroughPictures(app, indexes);
+
+                await expect.poll(() => countMissingPicturesInView(app), {timeout: 60_000}).toBe(0);
+
+                await expect(app.locator('.picture').last().locator('canvas')).toBeVisible();
+
+                await scrollThroughPictures(app, indexes.toReversed());
+
+                await expect.poll(() => countMissingPicturesInView(app), {timeout: 60_000}).toBe(0);
+
+                await expect(app.locator('.picture').first().locator('canvas')).toBeVisible();
+
+                expect(busyAnswers).toBe(0);
+                expect(highestReads).toBeGreaterThan(1);
+                expect(highestReads).toBeLessThanOrEqual(MAXIMUM_READS);
+            });
+        }
     });
 });

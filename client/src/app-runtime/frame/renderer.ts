@@ -5,9 +5,10 @@ import {
     type FileEventDetailType,
     type FileFieldDescriptionI,
     PROTOCOL_VERSION,
+    type PictureDescriptionI,
     type UiMessageI,
 } from '../worker/protocol';
-import {DATE_TYPES, FILE_FIELD_TAG, MAXIMUM_FIELD_LENGTH, TAGS, toAppIdentifier} from './allowlist';
+import {DATE_TYPES, FILE_FIELD_TAG, MAXIMUM_FIELD_LENGTH, PICTURE_TAG, TAGS, toAppIdentifier} from './allowlist';
 import {
     createAttributeCheck,
     getDefaultAttributes,
@@ -23,7 +24,10 @@ import {MAXIMUM_CHARACTERS, readChartDescription} from './charts/readChartDescri
 import {captureDomFunctions} from './domFunctions';
 import {createFields} from './fields';
 import {createFileField} from './files/createFileField';
-import {readFileFieldDescription} from './files/readDescription';
+import {createPictures} from './files/createPicture';
+import {createPlaces} from './files/createPlaces';
+import {createSavedFiles} from './files/createSavedFiles';
+import {readFileFieldDescription, readPictureDescription, readSavedFileDescription} from './files/readDescription';
 import {getLayoutCost, getLayoutFactor} from './layoutCost';
 import {createLongTexts} from './longTexts';
 import {
@@ -57,6 +61,7 @@ const CHART_WORK = 500;
 const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
 const DISPLAY_ATTRIBUTES = ['class', 'hidden'];
+const EMPTY_ALT_MESSAGE = "A picture needs a text in 'alt' that says what it shows.";
 const FILE_FIELD_BARRIER_TAGS = ['select', 'option', 'textarea', 'label'];
 const FOCUS_GUARD_TIME = 500;
 const MARK_WORK = 10;
@@ -68,6 +73,7 @@ const CHART_TAG = 'chart';
 const PLAIN_TEXT_TAGS = ['select', 'option', 'textarea'];
 const TOO_MANY_CHARTS_MESSAGE = 'The app shows too many charts at once';
 const TOO_MANY_FILE_FIELDS_MESSAGE = 'The app shows too many file fields at once.';
+const TOO_MANY_PICTURES_MESSAGE = 'The app shows too many pictures at once.';
 
 export function createRenderer(root: HTMLElement, post: (message: RendererMessageType) => void, files: RendererFilesI) {
     const dom = captureDomFunctions();
@@ -84,10 +90,25 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     const changedCharts = new Set<ElementNodeI>();
     const charts = new Map<ChartI, ElementNodeI>();
     const domNodes = new WeakMap<Node, NodeType>();
+    const fileFieldPlaces = createPlaces<FileFieldDescriptionI>({
+        reportFull: () => report('attributes', TOO_MANY_FILE_FIELDS_MESSAGE),
+        show: ({fileField}, description) => fileField?.show(description),
+        takePlace: (elementNode) => takeOnePlace(elementNode, 'fileFields'),
+    });
     const nodes = new Map<number, NodeType>();
+    const picturePlaces = createPlaces<PictureDescriptionI>({
+        reportFull: () => report('attributes', TOO_MANY_PICTURES_MESSAGE),
+        show: ({picture}, description) => picture?.show(description),
+        takePlace: (elementNode) => takeOnePlace(elementNode, 'pictures'),
+    });
+    const pictures = createPictures(dom, files.requests);
     const rootNode = createElementNode(0, root, 'div');
+    const savedFiles = createSavedFiles(files.requests, (button, detail) => {
+        if (nodes.get(button.nodeId) === button) {
+            files.sendEvent(button, detail);
+        }
+    });
     const waitingCharts = new Map<ElementNodeI, ChartDescriptionType>();
-    const waitingFileFields = new Map<ElementNodeI, FileFieldDescriptionI>();
 
     const longTexts = createLongTexts(
         dom,
@@ -128,7 +149,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
     let checkedAt = 0;
     let focusedNode: ElementNodeI | undefined;
     let hasFreePlaces = false;
-    let hasNewWaitingFileField = false;
     let hasReported = false;
     let hasTextChanges = false;
     let scrolledNode: ElementNodeI | undefined;
@@ -175,7 +195,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         if (!budgets.isExceeded()) {
             showLongTexts();
-            showWaitingFileFields();
+            fileFieldPlaces.showWaiting();
+            picturePlaces.showWaiting();
             attempt('attributes', () => fields.write(acknowledgedSequence));
             drawCharts();
             attempt('focus', moveFocus);
@@ -306,6 +327,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             return;
         }
 
+        if (tag === PICTURE_TAG) {
+            createPictureElement(nodeId);
+
+            return;
+        }
+
         if (!TAGS.has(tag)) {
             report('create', `The element ${quoteName(tag)} is not available in an app.`);
         }
@@ -328,6 +355,15 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             requests: files.requests,
             sendEvent: (detail) => files.sendEvent(elementNode, detail),
         });
+
+        nodes.set(nodeId, elementNode);
+        domNodes.set(elementNode.node, elementNode);
+    }
+
+    function createPictureElement(nodeId: number) {
+        const elementNode = createElementNode(nodeId, dom.createElement(document, 'div'), PICTURE_TAG);
+
+        elementNode.picture = pictures.create(elementNode.node);
 
         nodes.set(nodeId, elementNode);
         domNodes.set(elementNode.node, elementNode);
@@ -422,6 +458,9 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
                 node.fileField?.remove();
             }
         }
+
+        pictures.end();
+        savedFiles.end();
     }
 
     function findElement(target: EventTarget | null) {
@@ -463,8 +502,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             }
 
             node.fileField?.remove();
+            node.picture?.remove();
 
-            waitingFileFields.delete(node);
+            fileFieldPlaces.forget(node);
+            picturePlaces.forget(node);
         } else {
             budgets.reserve('textNodes', -1);
         }
@@ -549,6 +590,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
             throw new Error('A file field cannot have children.');
         }
 
+        if (parent.picture) {
+            throw new Error('A picture cannot have children.');
+        }
+
         const option = findPart(parent, 'option');
 
         const listParts = [findPart(parent, 'select'), option].filter((part) => part !== undefined);
@@ -568,6 +613,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
             if (fileFieldBarrier && childNodes.some((node) => isElementNode(node) && node.fileField)) {
                 throw new Error(`A file field cannot be inside the element '${fileFieldBarrier}'.`);
+            }
+
+            if (plainTextPart && childNodes.some((node) => isElementNode(node) && node.picture)) {
+                throw new Error(`A picture cannot be inside the element '${plainTextPart}'.`);
             }
 
             for (const {tag} of listParts) {
@@ -634,6 +683,20 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         return url?.href;
     }
 
+    function readSavedFile({tag}: ElementNodeI, {savedFile}: Record<string, unknown>) {
+        if (tag !== 'button' || isWithoutEffect('savedFile', savedFile)) {
+            return undefined;
+        }
+
+        const description = readSavedFileDescription(savedFile);
+
+        if (!description) {
+            report('attributes', 'The description of the saved file is not valid.');
+        }
+
+        return description;
+    }
+
     function refuseOtherAttributes(values: Record<string, unknown>, ownName: string, elementName: string) {
         for (const name of Object.keys(values)) {
             if (name !== ownName && values[name] !== null && values[name] !== undefined) {
@@ -676,6 +739,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
+    function saveFile(button: ElementNodeI) {
+        if (button.savedFile) {
+            savedFiles.save(button, button.savedFile);
+        }
+    }
+
     function setAttributes(elementNode: ElementNodeI, values: unknown) {
         if (!checkAttributes(values)) {
             return;
@@ -689,6 +758,12 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         if (elementNode.fileField) {
             setFileField(elementNode, values);
+
+            return;
+        }
+
+        if (elementNode.picture) {
+            setPicture(elementNode, values);
 
             return;
         }
@@ -709,12 +784,18 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         });
 
         const linkAddress = readLinkAddress(elementNode, values);
+        const savedFile = readSavedFile(elementNode, values);
         const wantedValues = fields.toWantedValues(elementNode, values);
 
         const texts = [
             ...attributes.values(),
             ...declarations.flat(),
-            ...[linkAddress ?? [], wantedValues.defaultValue ?? [], wantedValues.value ?? []].flat(),
+            ...[
+                linkAddress ?? [],
+                savedFile ? (values.savedFile as string) : [],
+                wantedValues.defaultValue ?? [],
+                wantedValues.value ?? [],
+            ].flat(),
         ];
 
         const textLength = texts.reduce((sum, text) => sum + text.length, 0);
@@ -743,6 +824,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         elementNode.isReadOnly = attributes.has('readonly');
         elementNode.linkAddress = linkAddress;
+        elementNode.savedFile = savedFile;
         elementNode.styleDisplay = styleDisplay;
         elementNode.valueLength = fields.measureValue(values);
 
@@ -816,7 +898,9 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         elementNode.fileFieldText = description && (text as string);
 
         if (description) {
-            showFileField(elementNode, description);
+            if (fileFieldPlaces.take(elementNode, description)) {
+                elementNode.fileField?.show(description);
+            }
 
             return;
         }
@@ -825,9 +909,54 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
         releaseTallies(elementNode);
 
-        waitingFileFields.delete(elementNode);
+        fileFieldPlaces.forget(elementNode);
 
         elementNode.fileField?.hide();
+    }
+
+    function setPicture(elementNode: ElementNodeI, values: Record<string, unknown>) {
+        refuseOtherAttributes(values, 'picture', 'a picture');
+
+        const text = values.picture;
+
+        if (text !== undefined && text === elementNode.pictureText) {
+            return;
+        }
+
+        const description = readPictureDescription(text);
+
+        if (
+            !changeTextLength(elementNode, description ? (text as string).length : 0) ||
+            (description && !budgets.rareCharacters(description.alt))
+        ) {
+            return;
+        }
+
+        elementNode.pictureText = description && (text as string);
+
+        if (!description) {
+            report('attributes', 'The description of the picture is not valid.');
+        } else if (description.alt.trim() === '') {
+            report('attributes', EMPTY_ALT_MESSAGE);
+        }
+
+        if (description?.fileId != null) {
+            const hasPlace = picturePlaces.take(elementNode, description);
+
+            elementNode.picture?.show(hasPlace ? description : {...description, fileId: null});
+
+            return;
+        }
+
+        releaseTallies(elementNode);
+
+        picturePlaces.forget(elementNode);
+
+        if (description) {
+            elementNode.picture?.show(description);
+        } else {
+            elementNode.picture?.hide();
+        }
     }
 
     function setText(node: NodeType, text: unknown) {
@@ -868,20 +997,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         hasTextChanges = true;
     }
 
-    function showFileField(elementNode: ElementNodeI, description: FileFieldDescriptionI) {
-        if (!takeFileFieldPlace(elementNode)) {
-            waitingFileFields.set(elementNode, description);
-
-            hasNewWaitingFileField = true;
-
-            return;
-        }
-
-        waitingFileFields.delete(elementNode);
-
-        elementNode.fileField?.show(description);
-    }
-
     function showInChart(elementNode: ElementNodeI, description: ChartDescriptionType) {
         if (changeOwnLayoutCost(elementNode, {chartMarks: getMarkCount(description)})) {
             elementNode.chart?.show(description);
@@ -896,22 +1011,6 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
 
             attempt('text', () => longTexts.show(budgets.getCount('text')));
         }
-    }
-
-    function showWaitingFileFields() {
-        for (const [elementNode, description] of waitingFileFields) {
-            if (!takeFileFieldPlace(elementNode)) {
-                break;
-            }
-
-            showFileField(elementNode, description);
-        }
-
-        if (hasNewWaitingFileField && waitingFileFields.size > 0) {
-            report('attributes', TOO_MANY_FILE_FIELDS_MESSAGE);
-        }
-
-        hasNewWaitingFileField = false;
     }
 
     function takeChartPlace(elementNode: ElementNodeI, description: ChartDescriptionType) {
@@ -935,16 +1034,16 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         return true;
     }
 
-    function takeFileFieldPlace({tallies}: ElementNodeI) {
+    function takeOnePlace({tallies}: ElementNodeI, tally: TallyType) {
         if (tallies.length > 0) {
             return true;
         }
 
-        if (!budgets.take('fileFields', 1)) {
+        if (!budgets.take(tally, 1)) {
             return false;
         }
 
-        tallies.push(['fileFields', 1]);
+        tallies.push([tally, 1]);
 
         return true;
     }
@@ -1028,7 +1127,7 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         }
     }
 
-    return {apply, end, findElement, markEvent, readTarget, takesInsertion, wasFocusedByApp};
+    return {apply, end, findElement, markEvent, readTarget, saveFile, takesInsertion, wasFocusedByApp};
 }
 
 export type RendererType = ReturnType<typeof createRenderer>;

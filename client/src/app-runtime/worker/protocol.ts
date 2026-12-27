@@ -48,6 +48,23 @@ export interface FileFieldDescriptionI {
     tableKey: string;
 }
 
+export type PictureSizeType = 'large' | 'medium' | 'small';
+
+export interface PictureDescriptionI {
+    alt: string;
+    column: string;
+    fileId: number | string | null;
+    rowId: RowIdType;
+    size: PictureSizeType;
+    tableKey: string;
+}
+
+export interface SavedFileDescriptionI {
+    column: string;
+    rowId: RowIdType;
+    tableKey: string;
+}
+
 export type FileEventDetailType =
     | {canRetry: boolean; message: string; state: 'failed'}
     | {name: string; state: 'preparing' | 'sending'}

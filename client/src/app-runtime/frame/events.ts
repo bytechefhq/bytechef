@@ -33,9 +33,13 @@ export function listenToEvents(
         sendEvent('click', elementNode);
 
         followLink(elementNode, event);
-        guardFileField(elementNode, event);
+        guardFileControl(elementNode, event);
 
         const button = findPart(elementNode, 'button');
+
+        if (button?.savedFile && canOpen(button, event) && !dom.matches(button.node, ':disabled')) {
+            renderer.saveFile(button);
+        }
 
         if (button && isSubmitButton(button)) {
             event.preventDefault();
@@ -64,7 +68,7 @@ export function listenToEvents(
         } else if (key === 'Enter' && !isComposing && !repeat && elementNode.tag === 'a') {
             followLink(elementNode, event);
         } else if (PRESSING_KEYS.includes(key)) {
-            guardFileField(elementNode, event, repeat);
+            guardFileControl(elementNode, event, repeat);
         }
     });
 
@@ -97,6 +101,10 @@ export function listenToEvents(
             sendEvent('file', elementNode, {detail}),
     };
 
+    function canOpen(elementNode: ElementNodeI, event: Event) {
+        return isPersonEvent(event) && !renderer.wasFocusedByApp(elementNode, event.timeStamp);
+    }
+
     function findLink(elementNode: ElementNodeI) {
         for (
             let node: ElementNodeI | null = elementNode;
@@ -114,13 +122,15 @@ export function listenToEvents(
     function followLink(elementNode: ElementNodeI, event: Event) {
         const link = findLink(elementNode);
 
-        if (link?.linkAddress && isPersonEvent(event) && !renderer.wasFocusedByApp(link, event.timeStamp)) {
+        if (link?.linkAddress && canOpen(link, event)) {
             openLink(link.linkAddress);
         }
     }
 
-    function guardFileField(elementNode: ElementNodeI, event: Event, isHeld = false) {
-        if (elementNode.tag === FILE_FIELD_TAG && (isHeld || renderer.wasFocusedByApp(elementNode, event.timeStamp))) {
+    function guardFileControl(elementNode: ElementNodeI, event: Event, isHeld = false) {
+        const isGuarded = isHeld || renderer.wasFocusedByApp(elementNode, event.timeStamp);
+
+        if (elementNode.tag === FILE_FIELD_TAG ? isGuarded : elementNode.savedFile && isHeld) {
             event.preventDefault();
         }
     }

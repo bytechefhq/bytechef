@@ -36,6 +36,7 @@ export type ByteChefAppFileType =
     | 'hostileLinks'
     | 'links'
     | 'linksAndDownloads'
+    | 'pictures'
     | 'summaries';
 
 export type ByteChefAppFixturesType = {

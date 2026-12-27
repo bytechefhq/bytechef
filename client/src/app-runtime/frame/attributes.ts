@@ -152,7 +152,11 @@ export function isWithoutEffect(name: string, value: unknown) {
 }
 
 function isLeftToRenderer(tag: string, name: string) {
-    return tag === 'a' ? name === 'linkAddress' : FIELD_TAGS.includes(tag) && [...FIELD_NAMES, 'value'].includes(name);
+    if (name === 'linkAddress' || name === 'savedFile') {
+        return tag === (name === 'linkAddress' ? 'a' : 'button');
+    }
+
+    return FIELD_TAGS.includes(tag) && [...FIELD_NAMES, 'value'].includes(name);
 }
 
 function measureRecord(values: Record<string, unknown>, names: string[]) {

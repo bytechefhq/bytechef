@@ -91,6 +91,22 @@ if (!('IntersectionObserver' in window)) {
     (window as any).IntersectionObserver = MockIntersectionObserver as unknown as typeof IntersectionObserver;
 }
 
+// jsdom draws nothing, so it has neither bitmaps nor the context of a canvas
+if (!('CanvasRenderingContext2D' in window)) {
+    class MockCanvasRenderingContext2D {
+        drawImage() {}
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).CanvasRenderingContext2D = MockCanvasRenderingContext2D;
+}
+if (!('ImageBitmap' in window)) {
+    class MockImageBitmap {
+        close() {}
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (window as any).ImageBitmap = MockImageBitmap;
+}
+
 // Ensure scrollIntoView exists
 if (!Element.prototype.scrollIntoView) {
     // eslint-disable-next-line @typescript-eslint/no-empty-function
