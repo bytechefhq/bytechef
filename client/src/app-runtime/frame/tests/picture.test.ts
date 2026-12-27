@@ -719,7 +719,35 @@ describe('the picture', () => {
             expect(getBox(container)).toHaveAccessibleName('The row does not exist');
         });
 
-        it('never asks again after a final answer', async () => {
+        it('asks once more after a final answer when the picture comes back into view', async () => {
+            const {drawPicture, fail, fileMessages, load} = createFrame();
+
+            const container = drawPicture();
+
+            for (let requestId = 0; requestId < 3; requestId++) {
+                view.see(container);
+                view.see(container);
+
+                await fail(requestId, false);
+
+                vi.advanceTimersByTime(5 * MINUTE);
+
+                expect(fileMessages).toHaveLength(requestId + 1);
+                expect(getBox(container)).toHaveAccessibleName('Refused. A red chair');
+
+                view.leave(container);
+
+                expect(fileMessages).toHaveLength(requestId + 1);
+            }
+
+            view.see(container);
+
+            await load(3);
+
+            expect(getCanvas(container)).toHaveAccessibleName('A red chair');
+        });
+
+        it('never asks again after a final answer while the picture stays in view', async () => {
             const {draw, drawPicture, fail, fileMessages, load} = createFrame();
 
             const container = drawPicture();
@@ -732,9 +760,6 @@ describe('the picture', () => {
             vi.advanceTimersByTime(5 * MINUTE);
 
             await load(1);
-
-            view.leave(container);
-            view.see(container);
 
             expect(fileMessages).toHaveLength(2);
             expect(getBox(container)).toHaveAccessibleName('Refused. A red chair');
@@ -781,8 +806,7 @@ describe('the picture', () => {
 
             await load(0);
 
-            view.leave(container);
-            view.see(container);
+            vi.advanceTimersByTime(5 * MINUTE);
 
             expect(getBox(container)).toHaveAccessibleName(`${FAILED_MESSAGE}. A red chair`);
             expect(fileMessages).toHaveLength(1);

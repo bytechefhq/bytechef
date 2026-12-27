@@ -366,7 +366,9 @@ export function createPictures(dom: DomFunctionsType, requests: FileRequestsI): 
                 memory.hide(drawing);
 
                 checkRoomLater();
-            } else if (failure?.canRetry) {
+            } else if (failure) {
+                finalFailures.delete(key!);
+
                 failure = undefined;
 
                 draw();
