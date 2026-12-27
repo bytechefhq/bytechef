@@ -95,9 +95,6 @@ public class ApiKeyAuthenticationFilter extends OncePerRequestFilter {
             new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED));
     }
 
-    /**
-     * @param authenticationEntryPoint answers a request whose credential is missing or not valid
-     */
     public ApiKeyAuthenticationFilter(
         RequestMatcher requestMatcher, AuthenticationConverter authenticationConverter,
         AuthenticationManager authenticationManager,

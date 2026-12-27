@@ -19,9 +19,6 @@ import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.Table;
 
 /**
- * An outside login (OAuth 2 authorization server) whose access tokens the account's embedded MCP servers accept in one
- * environment. Unlike an identity provider, it never signs anyone in to ByteChef itself.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -40,18 +37,12 @@ public class TrustedLogin {
     @Column
     private int environment;
 
-    /**
-     * The access token claim that carries the external user id of the connected user.
-     */
     @Column("external_user_id_claim")
     private String externalUserIdClaim;
 
     @Id
     private Long id;
 
-    /**
-     * Compared exactly with the {@code iss} claim of a token.
-     */
     @Column("issuer_uri")
     private String issuerUri;
 

@@ -28,8 +28,5 @@ public interface TrustedLoginService {
 
     List<TrustedLogin> getTrustedLogins(long environmentId);
 
-    /**
-     * Changes everything but the environment, which stays the one the login was created in.
-     */
     TrustedLogin update(TrustedLogin trustedLogin);
 }

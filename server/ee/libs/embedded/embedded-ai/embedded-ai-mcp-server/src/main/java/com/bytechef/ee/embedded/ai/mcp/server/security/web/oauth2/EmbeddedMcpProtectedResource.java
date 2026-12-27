@@ -23,8 +23,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Tells an MCP client where the users of an embedded MCP server sign in (RFC 9728).
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -44,10 +42,6 @@ public class EmbeddedMcpProtectedResource {
         this.trustedLoginService = trustedLoginService;
     }
 
-    /**
-     * @return empty if there is no such server, if it needs no authentication, or if no login is trusted in its
-     *         environment
-     */
     public Optional<Metadata> fetchMetadata(String mcpServerSecretKey) {
         if (StringUtils.isBlank(publicUrl)) {
             return Optional.empty();
@@ -65,9 +59,6 @@ public class EmbeddedMcpProtectedResource {
                 List.of(TrustedLoginAuthenticator.SCOPE), List.of("header")));
     }
 
-    /**
-     * @return the address of {@link #fetchMetadata the metadata}, empty when there is none
-     */
     public Optional<String> fetchMetadataUrl(String mcpServerSecretKey) {
         return fetchMetadata(mcpServerSecretKey)
             .map(metadata -> EmbeddedMcpServerUrls.getProtectedResourceMetadataUrl(publicUrl, mcpServerSecretKey));

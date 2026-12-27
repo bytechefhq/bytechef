@@ -23,9 +23,6 @@ import org.springframework.web.servlet.function.RouterFunctions;
 import org.springframework.web.servlet.function.ServerResponse;
 
 /**
- * Publishes where the users of an embedded MCP server sign in. The filter chain comes before the one shared by all MCP
- * servers, which would name the installation's own authorization server for every address.
- *
  * @version ee
  *
  * @author Ivica Cardic

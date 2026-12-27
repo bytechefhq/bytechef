@@ -27,8 +27,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * A small authorization server on localhost that publishes its metadata and its keys.
- *
  * @version ee
  *
  * @author Ivica Cardic

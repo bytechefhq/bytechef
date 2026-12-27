@@ -10,9 +10,6 @@ package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2;
 import org.apache.commons.lang3.StringUtils;
 
 /**
- * The public addresses of an embedded MCP server. They are always built from {@code bytechef.public-url} and never from
- * the request, because a {@code Host} header must not decide which audience a token needs.
- *
  * @version ee
  *
  * @author Ivica Cardic

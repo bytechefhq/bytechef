@@ -34,13 +34,6 @@ import org.springframework.security.oauth2.jwt.BadJwtException;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 /**
- * Accepts access tokens of the logins an account trusts on its embedded MCP servers.
- *
- * <p>
- * The MCP server in the address decides everything the token can't be trusted for: the tenant, the environment and with
- * it which logins count. The issuer of the token then decides who checks it. A token of a trusted login is accepted or
- * refused here and never tried against the signing keys; every other token is left to them.
- *
  * @version ee
  *
  * @author Ivica Cardic
@@ -65,10 +58,6 @@ public class TrustedLoginAuthenticator {
         this.trustedLoginService = trustedLoginService;
     }
 
-    /**
-     * @param requestedEnvironment the environment the request names, or {@code null} if it names none
-     * @return {@code null} if the token is not from a login trusted for this MCP server
-     */
     public @Nullable EmbeddedMcpServerApiKeyAuthenticationToken authenticate(
         String authToken, String mcpServerSecretKey, @Nullable Environment requestedEnvironment) {
 

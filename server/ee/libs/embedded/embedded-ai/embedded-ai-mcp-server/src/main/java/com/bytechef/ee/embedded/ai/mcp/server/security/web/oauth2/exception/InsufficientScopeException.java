@@ -10,8 +10,6 @@ package com.bytechef.ee.embedded.ai.mcp.server.security.web.oauth2.exception;
 import org.springframework.security.core.AuthenticationException;
 
 /**
- * A valid token of a trusted login that lacks the scope of embedded MCP servers.
- *
  * @version ee
  *
  * @author Ivica Cardic
