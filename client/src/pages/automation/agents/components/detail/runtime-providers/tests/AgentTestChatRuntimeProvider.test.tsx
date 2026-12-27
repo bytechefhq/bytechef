@@ -270,7 +270,7 @@ describe('AgentTestChatRuntimeProvider', () => {
         await act(async () => {
             server.send('start', {jobId: JOB_ID});
             server.send('stream', 'Let me check.');
-            server.send('job_status', {jobId: JOB_ID, status: 'STOPPED'});
+            server.send('job_status', {jobId: JOB_ID, status: 'WAITING'});
             server.send(event.type, event);
             server.send('suspended', {jobId: JOB_ID});
             server.end();
