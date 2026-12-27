@@ -1,0 +1,30 @@
+management:
+  endpoint:
+    health:
+      group:
+        readiness:
+          include: readinessState,db
+
+spring:
+  datasource:
+    type: com.zaxxer.hikari.HikariDataSource
+    url: ${bytechef.datasource.url}
+    username: ${bytechef.datasource.username}
+    password: ${bytechef.datasource.password}
+    hikari:
+      poolName: Hikari
+  liquibase:
+    contexts: scheduler
+  quartz:
+    job-store-type: jdbc
+    jdbc:
+      initialize-schema: never
+    properties:
+      org.quartz.jobStore.clusterCheckinInterval: ${bytechef.scheduler.quartz.cluster-checkin-interval}
+      org.quartz.jobStore.driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
+      org.quartz.jobStore.isClustered: ${bytechef.scheduler.quartz.clustered}
+      org.quartz.jobStore.lockHandler.class: org.quartz.impl.jdbcjobstore.StdRowLockSemaphore
+      org.quartz.scheduler.instanceId: AUTO
+  task:
+    execution:
+      thread-name-prefix: scheduler-app-task-

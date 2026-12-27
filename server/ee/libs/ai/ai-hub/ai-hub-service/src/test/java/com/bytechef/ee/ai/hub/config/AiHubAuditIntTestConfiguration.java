@@ -14,7 +14,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
 import com.bytechef.ee.platform.audit.aspect.AuditAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditCaptureAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
-import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Import;
  */
 @Configuration
 @Import({
-    AiHubIntTestConfiguration.class, AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class,
+    AiHubIntTestConfiguration.class, AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class,
     AuditMapperResolver.class
 })
 public class AiHubAuditIntTestConfiguration {

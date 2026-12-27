@@ -31,7 +31,7 @@ class JwtTokenServiceTest {
 
     @Test
     void testCachedPublicKeyVerifiesTheToken() {
-        String jwtToken = jwtTokenService.generateJwtToken("user-1", 7, 1, "public");
+        String jwtToken = jwtTokenService.generateJwtToken("user-1", 7, 1, 9, "public");
 
         AtomicReference<String> keyIdReference = new AtomicReference<>();
 
@@ -47,6 +47,7 @@ class JwtTokenServiceTest {
         Claims claims = jws.getPayload();
 
         assertThat(claims.getSubject()).isEqualTo("user-1");
+        assertThat(claims.get(JwtTokenService.MCP_SERVER_ID_CLAIM, Long.class)).isEqualTo(9L);
 
         Cache cache = Objects.requireNonNull(cacheManager.getCache(JwtTokenServiceImpl.PUBLIC_KEYS_CACHE));
 

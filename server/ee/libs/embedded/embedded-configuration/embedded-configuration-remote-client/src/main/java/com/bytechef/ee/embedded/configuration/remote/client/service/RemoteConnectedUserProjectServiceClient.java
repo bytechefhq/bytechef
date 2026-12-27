@@ -8,7 +8,12 @@
 package com.bytechef.ee.embedded.configuration.remote.client.service;
 
 import com.bytechef.ee.embedded.configuration.domain.ConnectedUserProject;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserProjectRemoteServiceGrpc;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.OptionalIdResponse;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
+import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
@@ -24,9 +29,22 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class RemoteConnectedUserProjectServiceClient implements ConnectedUserProjectService {
 
+    private static final String CONFIGURATION_APP = "configuration-app";
+
+    private final GrpcChannels grpcChannels;
+
+    public RemoteConnectedUserProjectServiceClient(GrpcChannels grpcChannels) {
+        this.grpcChannels = grpcChannels;
+    }
+
     @Override
     public boolean containsProjectDeployment(long projectDeploymentId) {
-        throw new UnsupportedOperationException();
+        BoolResponse boolResponse = getStub().containsProjectDeployment(
+            IdRequest.newBuilder()
+                .setId(projectDeploymentId)
+                .build());
+
+        return boolResponse.getValue();
     }
 
     @Override
@@ -46,7 +64,16 @@ public class RemoteConnectedUserProjectServiceClient implements ConnectedUserPro
 
     @Override
     public Optional<Long> fetchConnectedUserId(long projectDeploymentId) {
-        throw new UnsupportedOperationException();
+        OptionalIdResponse optionalIdResponse = getStub().fetchConnectedUserId(
+            IdRequest.newBuilder()
+                .setId(projectDeploymentId)
+                .build());
+
+        if (!optionalIdResponse.hasId()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(optionalIdResponse.getId());
     }
 
     @Override
@@ -97,5 +124,9 @@ public class RemoteConnectedUserProjectServiceClient implements ConnectedUserPro
     @Override
     public ConnectedUserProject lockConnectedUserProject(long connectedUserProjectId) {
         throw new UnsupportedOperationException();
+    }
+
+    private ConnectedUserProjectRemoteServiceGrpc.ConnectedUserProjectRemoteServiceBlockingStub getStub() {
+        return ConnectedUserProjectRemoteServiceGrpc.newBlockingStub(grpcChannels.getChannel(CONFIGURATION_APP));
     }
 }

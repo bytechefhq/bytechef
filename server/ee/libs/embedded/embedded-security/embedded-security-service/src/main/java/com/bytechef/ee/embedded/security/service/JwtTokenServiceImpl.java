@@ -55,7 +55,9 @@ public class JwtTokenServiceImpl implements JwtTokenService {
     }
 
     @Override
-    public String generateJwtToken(String externalUserId, long integrationId, int environmentId, String tenantId) {
+    public String generateJwtToken(
+        String externalUserId, long integrationId, int environmentId, long mcpServerId, String tenantId) {
+
         Validate.notBlank(externalUserId, "externalUserId");
         Validate.notBlank(tenantId, "tenantId");
 
@@ -78,6 +80,7 @@ public class JwtTokenServiceImpl implements JwtTokenService {
             .subject(externalUserId)
             .claim(ENVIRONMENT_ID_CLAIM, environmentId)
             .claim("integrationId", integrationId)
+            .claim(MCP_SERVER_ID_CLAIM, mcpServerId)
             .expiration(new Date(System.currentTimeMillis() + JWT_TTL_MILLIS))
             .signWith(keyPair.getPrivate())
             .compact();

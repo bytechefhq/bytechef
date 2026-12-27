@@ -1,10 +1,14 @@
 apis/SigningKeyApi.ts
+apis/TrustedLoginApi.ts
 apis/index.ts
 docs/CreateSigningKey200Response.md
 docs/SigningKey.md
 docs/SigningKeyApi.md
+docs/TrustedLogin.md
+docs/TrustedLoginApi.md
 index.ts
 models/CreateSigningKey200Response.ts
 models/SigningKey.ts
+models/TrustedLogin.ts
 models/index.ts
 runtime.ts

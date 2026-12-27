@@ -34,6 +34,7 @@ import com.bytechef.automation.assetfile.service.AssetFileVersionService;
 import com.bytechef.automation.assetfile.web.graphql.AssetFileGraphQlController;
 import com.bytechef.automation.assetfile.web.rest.AssetFilePublicDownloadController;
 import com.bytechef.automation.assetfile.web.rest.AssetFileRestController;
+import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
@@ -86,6 +87,10 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationFilter;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
 
@@ -156,6 +161,18 @@ class ServerApplicationIntTest {
     }
 
     @Test
+    void testLoginAndEmbeddedPagesAreEnabledByDefault() {
+        Map<String, SecurityFilterChain> securityFilterChains = applicationContext.getBeansOfType(
+            SecurityFilterChain.class);
+
+        assertThat(securityFilterChains.values())
+            .flatExtracting(SecurityFilterChain::getFilters)
+            .hasAtLeastOneElementOfType(UsernamePasswordAuthenticationFilter.class)
+            .hasAtLeastOneElementOfType(RememberMeAuthenticationFilter.class);
+        assertThat(applicationContext.containsBean("embeddedPageAuthorizeHttpRequestContributor")).isTrue();
+    }
+
+    @Test
     void testCopilotBeansNotPresentWhenFeatureDisabled() {
         // Verify that Copilot beans are not present when bytechef.ai.copilot.enabled is false
         assertThat(applicationContext.getBeanNamesForType(CopilotConfiguration.class)).isEmpty();
@@ -180,6 +197,12 @@ class ServerApplicationIntTest {
         assertThat(applicationContext.getBeanNamesForType(KnowledgeBaseDocumentChunkFacade.class)).isEmpty();
         assertThat(applicationContext.getBeanNamesForType(WorkspaceKnowledgeBaseFacade.class)).isEmpty();
         assertThat(applicationContext.getBeanNamesForType(KnowledgeBasePromotionContributor.class)).isEmpty();
+    }
+
+    @Test
+    void testAutomationMethodSecurityExpressionHandlerIsRegistered() {
+        assertThat(applicationContext.getBean(MethodSecurityExpressionHandler.class))
+            .isInstanceOf(AutomationMethodSecurityExpressionHandler.class);
     }
 
     @Test

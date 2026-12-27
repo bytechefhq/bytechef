@@ -99,6 +99,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -1038,7 +1039,7 @@ class JobSyncExecutorIntTest {
     void testCalledWorkflowDoesNotStartAfterItsCallerEnded() {
         long callerJobId = runJobToCompletion(OUTPUT_WORKFLOW_ID);
 
-        long jobId = startCalledJob(getTaskExecutionId(callerJobId, "greeting"));
+        long jobId = startCalledJob(OUTPUT_WORKFLOW_ID, getTaskExecutionId(callerJobId, "greeting"));
 
         observedMessageBroker.awaitQuiescence();
 
@@ -1055,17 +1056,39 @@ class JobSyncExecutorIntTest {
         doReturn(Optional.empty()).when(recordingTaskExecutionService)
             .fetchTaskExecution(taskExecutionId);
 
-        long jobId = startCalledJob(taskExecutionId);
+        long jobId = startCalledJob(OUTPUT_WORKFLOW_ID, taskExecutionId);
 
         observedMessageBroker.awaitQuiescence();
 
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
 
-    private long startCalledJob(long parentTaskExecutionId) {
+    @Test
+    void testDeleteJobStopsTheTaskOfACalledWorkflow() {
+        long callerJobId = jobSyncExecutor.startJob(
+            new JobParametersDTO(
+                GATE_WORKFLOW_ID, null, Map.of(), null, null, List.of(),
+                Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+
+        taskGates.awaitStarted(callerJobId);
+
+        long calledJobId = startCalledJob(GATE_WORKFLOW_ID, getTaskExecutionId(callerJobId, "gate"));
+
+        taskGates.awaitStarted(calledJobId);
+
+        jobSyncExecutor.deleteJob(callerJobId);
+
+        awaitCondition()
+            .until(() -> taskGates.isInterrupted(calledJobId));
+
+        assertThat(jobService.fetchJob(callerJobId)).isEmpty();
+        assertThat(jobService.fetchJob(calledJobId)).isEmpty();
+    }
+
+    private long startCalledJob(String workflowId, long parentTaskExecutionId) {
         return jobSyncExecutor.startJob(
             new JobParametersDTO(
-                OUTPUT_WORKFLOW_ID, parentTaskExecutionId, Map.of(), null, null, List.of(),
+                workflowId, parentTaskExecutionId, Map.of(), null, null, List.of(),
                 Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
     }
 
@@ -1978,6 +2001,7 @@ class JobSyncExecutorIntTest {
 
     private static final class TaskGates {
 
+        private final Set<Long> interruptedJobIds = ConcurrentHashMap.newKeySet();
         private final Map<Long, CountDownLatch> releasedLatches = new ConcurrentHashMap<>();
         private final Map<Long, CountDownLatch> startedLatches = new ConcurrentHashMap<>();
 
@@ -1986,6 +2010,10 @@ class JobSyncExecutorIntTest {
 
             awaitCondition()
                 .until(() -> startedLatch.getCount() == 0);
+        }
+
+        private boolean isInterrupted(long jobId) {
+            return interruptedJobIds.contains(jobId);
         }
 
         private void pass(long jobId) throws TaskExecutionException {
@@ -1998,6 +2026,8 @@ class JobSyncExecutorIntTest {
 
                 releasedLatch.await();
             } catch (InterruptedException interruptedException) {
+                interruptedJobIds.add(jobId);
+
                 Thread currentThread = Thread.currentThread();
 
                 currentThread.interrupt();

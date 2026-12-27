@@ -19,6 +19,7 @@ import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
 import com.bytechef.tenant.service.TenantDeletionService;
 import com.bytechef.tenant.service.TenantService;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -40,11 +41,13 @@ public class MultiTenantSecurityConfiguration {
     private static final int SPRING_SECURITY_FILTER_ORDER = -100;
 
     @Bean
+    @ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
     MultiTenantAuthenticationFailureHandler multiTenantAuthenticationFailureHandler() {
         return new MultiTenantAuthenticationFailureHandler();
     }
 
     @Bean
+    @ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
     MultiTenantAuthenticationSuccessHandler multiTenantAuthenticationSuccessHandler(
         RememberMeServices rememberMeServices, TenantService tenantService,
         ObjectProvider<TwoFactorAuthenticationCustomizer> twoFactorAuthenticationCustomizerProvider) {
@@ -71,6 +74,7 @@ public class MultiTenantSecurityConfiguration {
     }
 
     @Bean("userDetailsService")
+    @ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
     MultiTenantUserDetailsService multiTenantUserDetailsService(
         AuthorityService authorityService, TenantService tenantService) {
 
