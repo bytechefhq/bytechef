@@ -473,6 +473,34 @@ describe('diffAppNeeds', () => {
         expect(addedToByteChefApp.linkTexts?.[1].text).toMatch(/^Everyone who can use the app can search and see/);
     });
 
+    it('says who can open and add the files of a table, for each kind of app', () => {
+        const fileTableNeed = {
+            ...tableNeed,
+            columns: [{name: 'photo', type: ColumnType.File}],
+            ownerColumn: null,
+            serverSetValues: [],
+            writableColumns: ['photo'],
+        };
+
+        const addFilesText = {
+            text: "People can add a file to 'photo'. Files are not checked for viruses.",
+            warning: true,
+        };
+
+        const [addedToByteChefApp] = diffAppNeeds(null, needsWith({tables: [fileTableNeed]}));
+        const [addedToStandaloneApp] = diffAppNeeds(null, needsWith({tables: [fileTableNeed]}), {isStandalone: true});
+
+        expect(addedToByteChefApp.visitorTexts).toEqual([
+            {text: 'Everyone who can see a row can also open its file.', warning: true},
+            addFilesText,
+        ]);
+        expect(addedToStandaloneApp.visitorTexts).toEqual([
+            {text: 'Whoever the app lets in can see and add these rows.', warning: true},
+            {text: 'Whoever the app lets in can open these files.', warning: true},
+            addFilesText,
+        ]);
+    });
+
     it('treats every need as added when nothing was accepted', () => {
         expect(diffAppNeeds(null, needsWith({connections: [connectionNeed]}))).toEqual([
             expect.objectContaining({change: 'added', group: 'connections', key: 'slack'}),
