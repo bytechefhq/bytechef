@@ -191,7 +191,7 @@ describe('chooseDataTable', () => {
     const allTables = [requests, customers, suppliers];
 
     it('keeps the owner column, the writable columns and the links that did not move for the same table', () => {
-        const chosenNeed = chooseDataTable(need, requests, allTables, false);
+        const chosenNeed = chooseDataTable(need, requests, allTables);
 
         expect(chosenNeed.ownerColumn).toBe('requester');
         expect(chosenNeed.writableColumns).toEqual(['title', 'customer']);
@@ -208,7 +208,7 @@ describe('chooseDataTable', () => {
     });
 
     it('keeps an owner column the same table no longer has, so that saving is refused', () => {
-        const chosenNeed = chooseDataTable({...need, ownerColumn: 'gone'}, requests, allTables, false);
+        const chosenNeed = chooseDataTable({...need, ownerColumn: 'gone'}, requests, allTables);
 
         expect(chosenNeed.ownerColumn).toBe('gone');
         expect(validateAppNeeds(AppKind.Bytechef, {...EMPTY_APP_NEEDS, tables: [chosenNeed]})).toEqual([
@@ -217,7 +217,7 @@ describe('chooseDataTable', () => {
     });
 
     it('keeps a link column of the same table left out', () => {
-        const chosenNeed = chooseDataTable(removeLink(need, 'supplier'), requests, allTables, false);
+        const chosenNeed = chooseDataTable(removeLink(need, 'supplier'), requests, allTables);
 
         expect(chosenNeed.links).toEqual([wideLink]);
         expect(chosenNeed.columns.map(({name}) => name)).toEqual(['title', 'requester', 'customer']);
@@ -242,39 +242,35 @@ describe('chooseDataTable', () => {
             writableColumns: ['name', 'photo'],
         };
 
-        const getColumnNames = (chosenNeed: typeof need) => chosenNeed.columns.map(({name}) => name);
+        it('takes those of a newly chosen table, but not to write', () => {
+            const chosenNeed = chooseDataTable(need, people, [people]);
 
-        it.each([
-            [true, ['name', 'photo', 'contract']],
-            [false, ['name']],
-        ])('takes those of a newly chosen table only for a standalone app (standalone: %s)', (isStandalone, names) => {
-            const chosenNeed = chooseDataTable(need, people, [people], isStandalone);
-
-            expect(getColumnNames(chosenNeed)).toEqual(names);
+            expect(chosenNeed.columns).toEqual([
+                {name: 'name', type: 'STRING'},
+                {name: 'photo', type: 'FILE'},
+                {name: 'contract', type: 'FILE'},
+            ]);
             expect(chosenNeed.writableColumns).toEqual([]);
         });
 
-        it.each([
-            [true, ['name', 'photo', 'contract']],
-            [false, ['name', 'photo']],
-        ])('keeps those a need of the same table names (standalone: %s)', (isStandalone, names) => {
-            const chosenNeed = chooseDataTable(peopleNeed, people, [people], isStandalone);
+        it('adds a new one of the same table and keeps the writable columns', () => {
+            const chosenNeed = chooseDataTable(peopleNeed, people, [people]);
 
-            expect(getColumnNames(chosenNeed)).toEqual(names);
+            expect(chosenNeed.columns.map(({name}) => name)).toEqual(['name', 'photo', 'contract']);
             expect(chosenNeed.writableColumns).toEqual(['name', 'photo']);
         });
 
-        it('leaves out one that the need names with another type', () => {
+        it('takes the type of the table for one that the need names with another type', () => {
             const textNeed = {...peopleNeed, columns: [{name: 'photo', type: ColumnType.String}]};
 
-            expect(getColumnNames(chooseDataTable(textNeed, people, [people], false))).toEqual(['name']);
+            expect(chooseDataTable(textNeed, people, [people]).columns).toContainEqual({name: 'photo', type: 'FILE'});
         });
 
-        it('leaves out one that only a need of another table names', () => {
+        it('keeps none of them writable for another table', () => {
             const albums = toDataTable('46', 'albums', [{name: 'photo', type: 'FILE'}]);
 
-            expect(chooseDataTable(peopleNeed, albums, [albums], false)).toMatchObject({
-                columns: [],
+            expect(chooseDataTable(peopleNeed, albums, [albums])).toMatchObject({
+                columns: [{name: 'photo', type: 'FILE'}],
                 links: [],
                 tableName: 'albums',
                 writableColumns: [],
@@ -287,7 +283,7 @@ describe('chooseDataTable', () => {
     });
 
     it('starts again for another table', () => {
-        expect(chooseDataTable(need, customers, allTables, false)).toMatchObject({
+        expect(chooseDataTable(need, customers, allTables)).toMatchObject({
             links: [],
             ownerColumn: null,
             tableName: 'customers',

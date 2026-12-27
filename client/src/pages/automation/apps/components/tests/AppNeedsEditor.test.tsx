@@ -508,8 +508,6 @@ describe('AppNeedsEditor', () => {
 
         const fileColumns = [fileColumn, {name: 'contract', type: 'FILE'}];
 
-        const cannotUseText = /^File columns that an app run by ByteChef cannot use yet/;
-
         const addPeopleNeed = async () => {
             await userEvent.click(screen.getByRole('button', {name: 'Add data table'}));
             await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), 'people');
@@ -530,65 +528,61 @@ describe('AppNeedsEditor', () => {
             return updateNeedsMutation.mutate.mock.calls[0][0].needs.tables;
         };
 
-        it('leaves them out for an app run by ByteChef and names them', async () => {
-            render(<AppNeedsEditor app={byteChefApp} />);
+        it.each([
+            [true, 'Whoever the app lets in can open these files.'],
+            [false, 'Everyone who can see a row can also open its file.'],
+        ])(
+            'offers them, also to write, and says what that means (standalone: %s)',
+            async (isStandalone, openFilesText) => {
+                const addFilesText = "People can add a file to 'photo'. Files are not checked for viruses.";
 
-            await addPeopleNeed();
+                render(<AppNeedsEditor app={isStandalone ? standaloneApp : byteChefApp} />);
 
-            expect(screen.getByRole('checkbox', {name: 'Writable name'})).toBeInTheDocument();
-            expect(screen.queryByRole('checkbox', {name: 'Writable photo'})).not.toBeInTheDocument();
-            expect(
-                screen.getByText('File columns that an app run by ByteChef cannot use yet: photo, contract')
-            ).toBeInTheDocument();
-            expect(screen.queryByText(/^Link columns of the data table/)).not.toBeInTheDocument();
+                await addPeopleNeed();
 
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+                expect(screen.queryByText(/^(File|Link) columns/)).not.toBeInTheDocument();
+                expect(screen.getByRole('checkbox', {name: 'Writable photo'})).not.toBeChecked();
+                expect(screen.getByRole('checkbox', {name: 'Writable contract'})).not.toBeChecked();
 
-            expect(await saveAndGetTables()).toEqual([peopleNeed]);
-        });
+                await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
+                await userEvent.click(screen.getByRole('checkbox', {name: 'Create'}));
 
-        it('offers them to a standalone app, also to write, and says what that means', async () => {
-            render(<AppNeedsEditor app={standaloneApp} />);
+                const [visitorTexts] = screen.getAllByRole('list', {name: 'Who reaches the rows'});
 
-            await addPeopleNeed();
+                expect(within(visitorTexts).getByText(openFilesText)).toBeInTheDocument();
+                expect(within(visitorTexts).queryByText(addFilesText)).not.toBeInTheDocument();
 
-            expect(screen.queryByText(cannotUseText)).not.toBeInTheDocument();
+                await userEvent.click(screen.getByRole('checkbox', {name: 'Writable photo'}));
 
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Read'}));
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Create'}));
-            await userEvent.click(screen.getByRole('checkbox', {name: 'Writable photo'}));
+                const acceptedChanges = screen.getByRole('region', {name: 'What saving accepts'});
 
-            const [visitorTexts] = screen.getAllByRole('list', {name: 'Who reaches the rows'});
+                for (const text of [openFilesText, addFilesText]) {
+                    expect(within(visitorTexts).getByText(text)).toBeInTheDocument();
+                    expect(within(acceptedChanges).getByText(text)).toBeInTheDocument();
+                }
 
-            expect(within(visitorTexts).getByText('Whoever the app lets in can open these files.')).toBeInTheDocument();
-            expect(
-                within(visitorTexts).getByText("People can add a file to 'photo'. Files are not checked for viruses.")
-            ).toBeInTheDocument();
+                expect(await saveAndGetTables()).toEqual([
+                    {
+                        ...peopleNeed,
+                        columns: [...peopleNeed.columns, ...fileColumns],
+                        operations: ['READ', 'CREATE'],
+                        writableColumns: ['photo'],
+                    },
+                ]);
+            }
+        );
 
-            expect(await saveAndGetTables()).toEqual([
-                {
-                    ...peopleNeed,
-                    columns: [...peopleNeed.columns, ...fileColumns],
-                    operations: ['READ', 'CREATE'],
-                    writableColumns: ['photo'],
-                },
-            ]);
-        });
-
-        it('keeps one the need of an app run by ByteChef already has, also when the table is chosen again', async () => {
+        it('keeps one that is writable when an app run by ByteChef chooses the table again', async () => {
             usePeopleNeed({writableColumns: ['photo']});
 
             render(<AppNeedsEditor app={byteChefApp} />);
 
             expect(screen.getByRole('checkbox', {name: 'Writable photo'})).toBeChecked();
-            expect(
-                screen.getByText('File columns that an app run by ByteChef cannot use yet: contract')
-            ).toBeInTheDocument();
 
             await chooseOption('Data table', 'people');
 
             expect(await saveAndGetTables()).toEqual([
-                {...peopleNeed, columns: [...peopleNeed.columns, fileColumn], writableColumns: ['photo']},
+                {...peopleNeed, columns: [...peopleNeed.columns, ...fileColumns], writableColumns: ['photo']},
             ]);
         });
 
