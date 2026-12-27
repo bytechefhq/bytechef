@@ -54,7 +54,19 @@ describe('TrustedLogins', () => {
 
         render(<TrustedLogins />);
 
-        expect(screen.getByText('No trusted logins in this environment.')).toBeInTheDocument();
+        expect(screen.getByRole('heading', {name: 'No Trusted Logins'})).toBeInTheDocument();
+    });
+
+    it('should create the first trusted login from the empty page', async () => {
+        const user = userEvent.setup();
+
+        hoisted.queryState.data = [];
+
+        render(<TrustedLogins />);
+
+        await user.click(screen.getByRole('button', {name: 'New Trusted Login'}));
+
+        expect(screen.getByRole('button', {name: 'Create Trusted Login'})).toBeInTheDocument();
     });
 
     it('should not call a failed load an empty list', () => {
@@ -62,8 +74,8 @@ describe('TrustedLogins', () => {
 
         render(<TrustedLogins />);
 
-        expect(screen.getByRole('alert')).toHaveTextContent('Trusted logins could not be loaded.');
-        expect(screen.queryByText('No trusted logins in this environment.')).not.toBeInTheDocument();
+        expect(screen.getByText('Some error occurred.')).toBeInTheDocument();
+        expect(screen.queryByRole('heading', {name: 'No Trusted Logins'})).not.toBeInTheDocument();
     });
 
     it('should create a trusted login', async () => {

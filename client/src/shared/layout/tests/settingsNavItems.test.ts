@@ -92,8 +92,9 @@ describe('getSettingsNavItems', () => {
     it('lists the Embedded section pages first', () => {
         const hrefs = flattenHrefs(getSettingsNavItems(PlatformType.EMBEDDED));
 
-        expect(hrefs.slice(0, 4)).toEqual([
+        expect(hrefs.slice(0, 5)).toEqual([
             '/embedded/settings/signing-keys',
+            '/embedded/settings/trusted-logins',
             '/embedded/settings/api-keys',
             '/embedded/settings/trigger-events',
             '/embedded/settings/ai/memories',
