@@ -3,6 +3,7 @@ import {CHOICE_TYPES, FIELD_TAGS, FILE_FIELD_TAG} from './allowlist';
 import {captureDomFunctions} from './domFunctions';
 import {type ElementNodeI, findPart} from './nodes';
 import {isPersonEvent} from './personEvents';
+import {scrollInsideFrame} from './scrolling';
 
 import type {RendererType} from './renderer';
 
@@ -142,6 +143,12 @@ export function listenToEvents(
         });
     }
 
+    function findPendingFileField(form: ElementNodeI) {
+        return [...dom.querySelectorAll(form.node, 'input[type=file]')]
+            .map(renderer.findElement)
+            .find((elementNode) => elementNode?.fileField?.isPending());
+    }
+
     function sendEvent(type: EventTypeType, elementNode: ElementNodeI, extraFields: ExtraFieldsType = {}) {
         renderer.markEvent(elementNode, ++sequence);
 
@@ -167,7 +174,15 @@ export function listenToEvents(
             (candidate) => candidate?.tag === 'button' && isSubmitButton(candidate)
         );
 
-        if ((!button || !dom.matches(button.node, ':disabled')) && dom.reportValidity(form.node)) {
+        if ((button && dom.matches(button.node, ':disabled')) || !dom.reportValidity(form.node)) {
+            return;
+        }
+
+        const pendingFileField = findPendingFileField(form);
+
+        if (pendingFileField) {
+            scrollInsideFrame(dom, pendingFileField.node, 'nearest');
+        } else {
             sendEvent('submit', form);
         }
     }

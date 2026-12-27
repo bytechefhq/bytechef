@@ -57,6 +57,7 @@ const CHART_WORK = 500;
 const CREATE_WORK = 10;
 const DATE_FIELD_WORK = 200;
 const DISPLAY_ATTRIBUTES = ['class', 'hidden'];
+const FILE_FIELD_BARRIER_TAGS = ['select', 'option', 'textarea', 'label'];
 const FOCUS_GUARD_TIME = 500;
 const MARK_WORK = 10;
 const MARKS_PER_REDRAW = 50;
@@ -551,9 +552,10 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
         const option = findPart(parent, 'option');
 
         const listParts = [findPart(parent, 'select'), option].filter((part) => part !== undefined);
+        const fileFieldBarrier = FILE_FIELD_BARRIER_TAGS.find((tag) => findPart(parent, tag));
         const plainTextPart = PLAIN_TEXT_TAGS.find((tag) => findPart(parent, tag));
 
-        if (child.parent || plainTextPart) {
+        if (child.parent || fileFieldBarrier) {
             const childNodes = listNodes(child);
 
             if (!budgets.work(childNodes.length)) {
@@ -564,8 +566,8 @@ export function createRenderer(root: HTMLElement, post: (message: RendererMessag
                 throw new Error(`A chart cannot be inside the element '${plainTextPart}'.`);
             }
 
-            if (plainTextPart && childNodes.some((node) => isElementNode(node) && node.fileField)) {
-                throw new Error(`A file field cannot be inside the element '${plainTextPart}'.`);
+            if (fileFieldBarrier && childNodes.some((node) => isElementNode(node) && node.fileField)) {
+                throw new Error(`A file field cannot be inside the element '${fileFieldBarrier}'.`);
             }
 
             for (const {tag} of listParts) {

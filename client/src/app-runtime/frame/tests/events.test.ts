@@ -733,6 +733,52 @@ describe('events', () => {
             expect(getTypes().filter(([type]) => type === 'submit')).toEqual([['submit', 1]]);
         });
 
+        it.each(['its description', 'a block around it'])(
+            'keeps the form and shows the field while a file is pending and %s is disabled',
+            (place) => {
+                vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+                    const isInForm = this.closest('form') !== null;
+
+                    return new DOMRect(0, isInForm ? 5000 : 0, 10, 10);
+                });
+
+                const {button, choose, draw, fileRequests, getTypes, input, root} = drawFileField();
+
+                const countForms = () => getTypes().filter(([type]) => type === 'submit').length;
+
+                const describeField = (changes: Record<string, unknown> = {}) =>
+                    describeFileField({...changes, isDisabled: place === 'its description'});
+
+                choose(FILE);
+
+                draw([
+                    ['create', 6, 'fieldset'],
+                    ['attributes', 6, {disabled: place === 'a block around it'}],
+                    ['append', 1, 6],
+                    ['append', 6, 3],
+                    ['attributes', 3, {fileField: describeField()}],
+                ]);
+
+                fireEvent.click(button);
+
+                expect(input).toBeDisabled();
+                expect(countForms()).toBe(0);
+                expect(root.scrollTop).toBe(5000);
+
+                fileRequests.receive({canRetry: true, kind: 'fileFailed', message: 'x', requestId: 0, version: 1});
+
+                fireEvent.click(button);
+
+                expect(countForms()).toBe(0);
+
+                draw([['attributes', 3, {fileField: describeField({canceled: 1})}]]);
+
+                fireEvent.click(button);
+
+                expect(countForms()).toBe(1);
+            }
+        );
+
         const fireAt = (event: Event, element: Element, time: number) => {
             Object.defineProperty(event, 'timeStamp', {value: time});
 

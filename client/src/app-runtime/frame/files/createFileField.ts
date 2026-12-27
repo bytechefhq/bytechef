@@ -10,6 +10,7 @@ import type {FileRequestI, FileRequestsI} from './fileRequests';
 export interface FileFieldI {
     hide: () => void;
     input: HTMLElement;
+    isPending: () => boolean;
     remove: () => void;
     show: (description: FileFieldDescriptionI) => void;
 }
@@ -44,6 +45,7 @@ export function createFileField(
     let state: StateType = 'idle';
 
     dom.setAttribute(container, 'class', 'file-field');
+    dom.setAttribute(box, 'aria-hidden', 'true');
     dom.setAttribute(box, 'class', 'file-field-box');
     dom.setAttribute(box, 'id', boxId);
     dom.setAttribute(input, 'class', 'file-field-input');
@@ -65,6 +67,7 @@ export function createFileField(
             }
         },
         input,
+        isPending: () => state !== 'idle',
         remove: () => {
             endRequest();
 
@@ -202,19 +205,15 @@ export function createFileField(
     }
 
     function receiveChange(event: Event) {
-        if (!description || !isPersonEvent(event)) {
-            return;
-        }
-
         const files = dom.files.read(input);
 
         const file = files?.length === 1 ? files[0] : undefined;
 
-        if (!file) {
+        dom.fieldValues.get('input')!.write(input, '');
+
+        if (!description || !file || !isPersonEvent(event) || dom.matches(input, ':disabled')) {
             return;
         }
-
-        dom.fieldValues.get('input')!.write(input, '');
 
         const {column, isPictures, tableKey} = description;
 

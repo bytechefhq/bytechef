@@ -82,6 +82,7 @@ describe('the file field', () => {
             expect(input.getAttribute('aria-labelledby')).toBe(`app-id-r1legend ${box.id}`);
             expect(input.getAttribute('aria-describedby')).toBe('app-id-r1hint app-id-r1status');
             expect(box.id).not.toMatch(/^app-id-/);
+            expect(box.getAttribute('aria-hidden')).toBe('true');
             expect(input.getAttributeNames().sort()).toEqual(
                 ['aria-describedby', 'aria-labelledby', 'class', 'type'].sort()
             );
@@ -204,7 +205,7 @@ describe('the file field', () => {
             expect(frame.getErrors()).toHaveLength(2);
         });
 
-        it('refuses a child and a place inside a list or a text', () => {
+        it('refuses a child and a place inside a list, a text or a label', () => {
             const frame = drawField();
 
             const {innerHTML} = frame.container;
@@ -214,7 +215,7 @@ describe('the file field', () => {
                 ['append', 1, 2],
             ]);
 
-            for (const [index, tag] of ['select', 'option', 'textarea'].entries()) {
+            for (const [index, tag] of ['select', 'option', 'textarea', 'label'].entries()) {
                 frame.draw([
                     ['create', index + 10, tag],
                     ['append', index + 10, 1],
@@ -228,6 +229,27 @@ describe('the file field', () => {
                 "A file field cannot be inside the element 'select'.",
                 "A file field cannot be inside the element 'option'.",
                 "A file field cannot be inside the element 'textarea'.",
+                "A file field cannot be inside the element 'label'.",
+            ]);
+        });
+
+        it('refuses a label around a block that holds a file field', () => {
+            const {container, draw, getErrors} = drawField();
+
+            draw([
+                ['create', 2, 'div'],
+                ['append', 0, 2],
+                ['append', 2, 1],
+                ['create', 3, 'label'],
+                ['append', 0, 3],
+                ['create', 4, 'span'],
+                ['append', 3, 4],
+                ['append', 4, 2],
+            ]);
+
+            expect(container.closest('label')).toBeNull();
+            expect(getErrors().map(({message}) => message)).toEqual([
+                "A file field cannot be inside the element 'label'.",
             ]);
         });
 
@@ -330,6 +352,41 @@ describe('the file field', () => {
             expect(getText()).toBe('Choose a file');
         });
 
+        it.each(['its description', 'a block around it'])('drops a file when %s was disabled meanwhile', (place) => {
+            const {choose, container, describe, draw, fileEvents, fileMessages, getInput} = drawField();
+
+            if (place === 'its description') {
+                describe({isDisabled: true});
+            } else {
+                draw([
+                    ['create', 2, 'fieldset'],
+                    ['attributes', 2, {disabled: true}],
+                    ['append', 0, 2],
+                    ['append', 2, 1],
+                ]);
+            }
+
+            choose(createFile());
+
+            expect(container).toHaveTextContent('Choose a file');
+            expect(getInput().files).toHaveLength(0);
+            expect(fileEvents).toEqual([]);
+            expect(fileMessages).toEqual([]);
+        });
+
+        it('keeps no file in an input that has no description any more', () => {
+            const {describe, fileMessages, getInput} = drawField();
+
+            const input = getInput();
+
+            describe({multiple: true});
+
+            choice.choose(input, createFile());
+
+            expect(input.files).toHaveLength(0);
+            expect(fileMessages).toEqual([]);
+        });
+
         it('shows the percentage, tells the worker only of the change, and gives the upload back', () => {
             const {answer, choose, getDetails, getText} = drawField();
 
@@ -399,7 +456,7 @@ describe('the file field', () => {
         });
 
         it('keeps the upload when it is moved and ends it when it is removed', () => {
-            const {answer, choose, draw, fileMessages, getDetails, getInput} = drawField();
+            const {answer, choose, container, draw, fileMessages, getDetails, root} = drawField();
 
             choose(createFile());
 
@@ -411,7 +468,8 @@ describe('the file field', () => {
 
             answer({kind: 'fileProgress', percent: 5, state: 'sending'});
 
-            expect(getInput().closest('div:not([class])')).not.toBeNull();
+            expect(container.parentElement).toBe(root.lastElementChild);
+            expect(container.parentElement).not.toBe(root);
             expect(fileMessages).toHaveLength(1);
             expect(getDetails()).toHaveLength(2);
 
@@ -537,9 +595,11 @@ describe('the file field', () => {
         });
 
         it.each(['preparing', 'sending', 'failed'])('cancels while it is %s', (state) => {
-            const {answer, choose, describe, fail, fileMessages, getDetails, getText} = drawField({isDisabled: true});
+            const {answer, choose, describe, fail, fileMessages, getDetails, getText} = drawField();
 
             choose(createFile());
+
+            describe({isDisabled: true});
 
             if (state === 'sending') {
                 answer({kind: 'fileProgress', percent: 5, state: 'sending'});
@@ -547,7 +607,7 @@ describe('the file field', () => {
                 fail(true);
             }
 
-            describe({canceled: 1});
+            describe({canceled: 1, isDisabled: true});
 
             expect(getText()).toBe('Choose a file');
             expect(getDetails().at(-1)).toEqual({state: 'canceled'});
