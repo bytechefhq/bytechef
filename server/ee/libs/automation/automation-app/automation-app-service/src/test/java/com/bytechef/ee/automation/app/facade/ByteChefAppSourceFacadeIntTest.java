@@ -210,6 +210,8 @@ class ByteChefAppSourceFacadeIntTest {
         assetFile.setMaxVersionsPerFile(10);
         assetFile.setPerWorkspaceTotalBytes(-1);
 
+        setMaxFileSizeBytes(AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES);
+
         ApplicationProperties.AssetFile.Sharing sharing = assetFile.getSharing();
 
         sharing.setPublicLinkEnabled(true);
@@ -255,7 +257,19 @@ class ByteChefAppSourceFacadeIntTest {
         assertThat(runnableDraft).isEqualTo(
             new ByteChefAppSourceDTO(
                 SOURCE, sha256(SOURCE), "requests-app", Environment.DEVELOPMENT, null,
-                "https://bytechef.example.com"));
+                "https://bytechef.example.com", AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES));
+    }
+
+    @Test
+    void testRunnableDraftGivesZeroWhenFilesAreOff() {
+        byteChefAppSourceFacade.setDraft(appId, createFile(SOURCE));
+        accept(sha256(SOURCE));
+
+        setMaxFileSizeBytes(0);
+
+        ByteChefAppSourceDTO byteChefAppSourceDTO = byteChefAppSourceFacade.getRunnableDraft(appInstanceId);
+
+        assertThat(byteChefAppSourceDTO.maxFileSizeBytes()).isZero();
     }
 
     @Test
@@ -1718,6 +1732,14 @@ class ByteChefAppSourceFacadeIntTest {
         accept(sha256(source));
 
         return assetFileId;
+    }
+
+    private void setMaxFileSizeBytes(long maxFileSizeBytes) {
+        ApplicationProperties.DataTable dataTable = applicationProperties.getDataTable();
+
+        ApplicationProperties.DataTable.File file = dataTable.getFile();
+
+        file.setMaxSizeBytes(maxFileSizeBytes);
     }
 
     private static String sha256(String source) {

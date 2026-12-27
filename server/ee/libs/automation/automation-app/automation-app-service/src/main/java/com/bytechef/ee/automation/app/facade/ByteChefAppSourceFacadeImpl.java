@@ -28,6 +28,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.user.service.UserService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
@@ -67,6 +68,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     private final ByteChefAppSourceAcceptor byteChefAppSourceAcceptor;
     private final ByteChefAppSourceDraftReader byteChefAppSourceDraftReader;
     private final ByteChefAppSourceFiles byteChefAppSourceFiles;
+    private final ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider;
     private final @Nullable String publicUrl;
     private final UserService userService;
 
@@ -74,7 +76,8 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
     public ByteChefAppSourceFacadeImpl(
         AppAuditPublisher appAuditPublisher, AppFileStorage appFileStorage, AppInstanceService appInstanceService,
         AppService appService, ApplicationProperties applicationProperties,
-        ObjectProvider<AssetFileFacade> assetFileFacadeProvider, UserService userService) {
+        ObjectProvider<AssetFileFacade> assetFileFacadeProvider,
+        ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider, UserService userService) {
 
         this.appAuditPublisher = appAuditPublisher;
         this.appInstanceService = appInstanceService;
@@ -82,6 +85,7 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
         this.byteChefAppSourceDraftReader = new ByteChefAppSourceDraftReader(assetFileFacadeProvider);
         this.byteChefAppSourceFiles = new ByteChefAppSourceFiles(appFileStorage);
         this.byteChefAppSourceAcceptor = new ByteChefAppSourceAcceptor(appService, byteChefAppSourceFiles);
+        this.dataTableFileFacadeProvider = dataTableFileFacadeProvider;
         this.publicUrl = applicationProperties.getPublicUrl();
         this.userService = userService;
     }
@@ -138,7 +142,8 @@ public class ByteChefAppSourceFacadeImpl implements ByteChefAppSourceFacade {
 
         ByteChefAppSourceContent content = byteChefAppSourceDraftReader.readAcceptedContent(app);
 
-        return ByteChefAppSources.toByteChefAppSourceDTO(app, appInstance, content, publicUrl, userService);
+        return ByteChefAppSources.toByteChefAppSourceDTO(
+            app, appInstance, content, publicUrl, dataTableFileFacadeProvider, userService);
     }
 
     @Override

@@ -32,8 +32,10 @@ import com.bytechef.ee.automation.app.util.AppHashes;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +46,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -55,7 +58,9 @@ import org.springframework.beans.factory.ObjectProvider;
  *
  * @author Ivica Cardic
  */
-@ExtendWith(MockitoExtension.class)
+@ExtendWith({
+    MockitoExtension.class, ObjectMapperSetupExtension.class
+})
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ByteChefAppSourceFacadeTest {
 
@@ -92,6 +97,12 @@ class ByteChefAppSourceFacadeTest {
     private ByteChefAppSourceFacade byteChefAppSourceFacade;
 
     @Mock
+    private DataTableFileFacade dataTableFileFacade;
+
+    @Mock
+    private ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider;
+
+    @Mock
     private UserService userService;
 
     @BeforeEach
@@ -117,7 +128,7 @@ class ByteChefAppSourceFacadeTest {
 
         byteChefAppSourceFacade = new ByteChefAppSourceFacadeImpl(
             appAuditPublisher, appFileStorage, appInstanceService, appService, new ApplicationProperties(),
-            assetFileFacadeProvider, userService);
+            assetFileFacadeProvider, dataTableFileFacadeProvider, userService);
     }
 
     @Test
@@ -129,7 +140,7 @@ class ByteChefAppSourceFacadeTest {
 
         assertThat(runnableDraft).isEqualTo(
             new ByteChefAppSourceDTO(
-                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null, null));
+                "source", SOURCE_SHA256, "Purchase requests", Environment.DEVELOPMENT, null, null, 0));
 
         verify(assetFileFacade, times(1)).downloadContent(ASSET_FILE_ID);
     }
@@ -141,6 +152,30 @@ class ByteChefAppSourceFacadeTest {
         ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
 
         assertThat(runnableDraft.publicUrl()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {
+        0, 10485760
+    })
+    void testRunnableDraftGivesTheSizeLimitOfFiles(long maxFileSizeBytes) {
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
+        when(dataTableFileFacade.getMaxFileSizeBytes()).thenReturn(maxFileSizeBytes);
+        when(dataTableFileFacadeProvider.getIfAvailable()).thenReturn(dataTableFileFacade);
+
+        ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
+
+        assertThat(runnableDraft.maxFileSizeBytes()).isEqualTo(maxFileSizeBytes);
+    }
+
+    @Test
+    void testRunnableDraftGivesNoSizeLimitOfFilesWithoutDataTableFiles() {
+        when(assetFileFacade.downloadContent(ASSET_FILE_ID)).thenReturn(toInputStream("source"));
+        when(dataTableFileFacadeProvider.getIfAvailable()).thenReturn(null);
+
+        ByteChefAppSourceDTO runnableDraft = byteChefAppSourceFacade.getRunnableDraft(APP_INSTANCE_ID);
+
+        assertThat(runnableDraft.maxFileSizeBytes()).isZero();
     }
 
     @ParameterizedTest
