@@ -400,6 +400,12 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
 - `COMPONENT_ERROR` - the action or tool itself failed.
 - `PROVIDER_ERROR` - the external service behind the connection answered with an error.
 
+When your server sends a file of a data table on to a browser, copy the headers `Content-Type`, `Content-Disposition`,
+`X-Content-Type-Options` and `Content-Security-Policy` of ByteChef's answer unchanged, and never set `Content-Disposition`
+to `inline`: an uploaded file can be a web page with a script. Show a file inside a page only when its `isPicture` is
+`true`, never by its `type`, because the type can come from the file's name. A photo keeps the place where it was taken;
+remove it before the upload when others should not see it.
+
 An older ByteChef without `/actions` answers 404, which `actions.list` raises as `HTTP_ERROR` with `status` 404.
 
 A workflow run that failed is **data, not an error**: `workflows.execute` resolves with `status: 'FAILED'` and an

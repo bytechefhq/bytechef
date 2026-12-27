@@ -438,6 +438,20 @@ curl -X POST "https://<your ByteChef>/api/app/v1/tables/<table key>/files?rows=O
 
 With `--fail`, an error of ByteChef is not saved as if it were the file.
 
+**Give a file to the browser.** People choose what they upload, so a file can hold a web page or a script. When the app's
+server sends a file on to a browser:
+
+- Send these four headers of ByteChef's answer with it, unchanged: `Content-Type`, `Content-Disposition`,
+  `X-Content-Type-Options` and `Content-Security-Policy`. They make the browser save the file instead of opening it as a
+  page of the app. Never replace `Content-Disposition` with `inline`.
+- Show a file inside a page, for example in an `<img>`, only when its `isPicture` is `true`. The row and the answer to the
+  upload both hold `isPicture`. Offer every other file as a download.
+- Never decide by `type`. It can come from the name of the file, so a file named `cat.png` can have the type `image/png`
+  without being a picture.
+- ByteChef stores a photo as it was uploaded. A photo from a phone often holds the place where it was taken, and everyone
+  who can open the file can read that place. If people should not see it, the app has to remove it before it uploads the
+  photo.
+
 Good to know:
 
 - Only a person who is signed in can upload a file. Visitors who are not signed in can't, also when they may add rows. When
@@ -445,7 +459,8 @@ Good to know:
 - Visitors who are not signed in can open the files of a table without an owner column, if the app does not store who added
   a row.
 - A file can have up to 10 MB, unless the person who runs your ByteChef sets another limit. All files of a workspace share
-  the [space for files](/platform/automation/data/data-tables#storage-limits).
+  the [space for files](/platform/automation/data/data-tables#storage-limits). There is no limit per person, so one person
+  can fill that space for everyone.
 - A person can upload 2 files at the same time and 60 per minute in each app. Up to 10 uploads of a person can wait for a
   row; the next one removes the oldest. An upload that no row takes is removed by the next daily cleanup after 24 hours.
 - A person can open 4 files at the same time, in all apps together, and 600 per minute in each app. **All visitors of an

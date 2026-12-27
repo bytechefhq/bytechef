@@ -240,6 +240,14 @@ live on the app's draft and ship with the project's next version.
     removes it. It always needs a signed-in person, else 401 `APP_USER_REQUIRED`. By default a file has up to 10 MB.
   - `POST /api/app/v1/tables/{key}/files?rows=OWN` with `{"rowId": ..., "column": "photo"}` answers the file, as an
     attachment. Add `"purpose": "SHOW"` when the app only shows it; without it, the read is listed in the app's activity.
+  - When the app's server sends a file on to a browser, copy these four headers of ByteChef's answer unchanged:
+    `Content-Type`, `Content-Disposition`, `X-Content-Type-Options` and `Content-Security-Policy`. Never set
+    `Content-Disposition` to `inline`. An uploaded file can be a web page with a script, and without these headers it runs
+    as a page of the app.
+  - Show a file inside a page, for example in an `<img>`, only when `isPicture` in the row or in the upload's answer is
+    `true`. Never decide by `type`: it can come from the file's name. Offer every other file as a download.
+  - A photo keeps the place where it was taken, and whoever opens the file can read it. Tell the person, and remove the
+    place in the app before the upload when others should not see it.
   - Both answer 429 with `Retry-After` over their limits. All visitors without a sign-in share one limit for reads, 4 at
     once and 600 per minute. Keep copies of the pictures of a public page on the app's server.
   - Files are not checked for viruses, and whoever may see a row may open its file. Tell the person before you pass
