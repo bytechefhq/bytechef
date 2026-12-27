@@ -659,7 +659,7 @@ below are in `client/src/app-runtime`.
 - **Redrawing** is what removes the place, so the original of a JPEG, PNG or WebP is never sent. That holds for every
   field, not only with `pictures`. GIF, TIFF, HEIC, AVIF and CR3 are refused in every field, and so is a JPEG, PNG or WebP
   whose header can't be read, because its place would be sent. A field with `pictures` takes nothing but the three. All
-  other files are sent as they are.
+  other files are sent as they are, with their place, so also a BMP and a HEIC of a brand that `HEIC_BRANDS` doesn't list.
 - **The rules of `pictureHeader.ts` are those of `PictureHeaders`** (`platform-data-table-service`), which sets `isPicture`.
   Change both together.
 - **The size is checked before sending,** after the redrawing, because a refusal in the middle of an upload can look like a
@@ -681,6 +681,8 @@ answer, and none after `cancelFile`.
 
 - `fileFailed {message, canRetry}` holds the text for the person. `fileReady` only frees the button: it also comes when the
   person cancels, or when another file takes the bar.
+- The server answers `SHOW` with 200 also for a stored file that is no picture but has the name of one. The viewer reads the
+  first bytes (`hasPictureSignature` in `fileReader.ts`) and stops there, so the frame never gets such a file.
 - The viewer writes `purpose` itself, `SHOW` for a picture and `SAVE` for a file. The frame can't choose it.
 - The worker gets none of these. The frame tells it the state in an event `file` (`FileEventDetailType`), without bytes.
 
@@ -694,9 +696,13 @@ answer, and none after `cancelFile`.
 
 - An upload that gets 429 is sent again at most 3 times (`repeatWhileBusy` in `callSender.ts`). After a failure that can be
   repeated the person has **Try again**, at most 5 times for one file. A 408 and a broken connection count as
-  `APP_FILE_NOT_RECEIVED`.
+  `APP_FILE_NOT_RECEIVED`. A 413 without an `errorCode` comes from a proxy, and the text sends the person to whoever runs
+  the server.
+- When **Try again** arrives after the frame let the file go, the frame answers `canceled`, or the final failure once more.
+  Otherwise the worker would hold every save.
 - After 429, 408 or no answer all pictures pause, for 2 seconds and then twice as long up to 60. After a 5xx only that
-  picture does. Any other 4xx is final. When the browser is online again, all go on at once.
+  picture does. Any other 4xx is final until the picture leaves the view: it is asked for once more when it comes back.
+  When the browser is online again, all go on at once.
 - In the frame, a picture that failed and can be repeated is asked for again while it is near the view, one a minute.
 - Drawings share 64 MB. Those out of view go first. Without enough room a picture is drawn at half or a quarter of its size,
   and after that it waits with its `alt`.
@@ -721,6 +727,11 @@ upload is under way, later updates of the same row wait for its end, at most a m
 
 **Canceling.** The frame numbers the choices of a field and names the number in the event `file`. `canceled` in the
 description is the number of the choice that ended, so a late **Cancel** never ends a newer one.
+
+**Another row in the same field.** When `value` becomes another file from outside, an upload of the field ends as with
+**Cancel** (`isSameFile` in `worker/files.ts`). A value that the field gave through `onChange`, a new object for the same file
+and the stored file in place of its upload don't end it. From `null` to `null` nothing can be seen, so the guide keeps
+`key={row.id}`.
 
 **To add a file block:** write the component in `worker/`, export it from `worker/appModule.ts`, and let it send one JSON
 text in an attribute of its own. Add the element to `frame/allowlist.ts` and its description to `worker/protocol.ts` and
@@ -3107,12 +3118,13 @@ Everything below is still true. Add a limit here, not in the section it came fro
   until the daily job.
 - The eleventh waiting upload of a person removes the oldest, which can belong to another field of the same form. The save
   then fails, and the person has to choose that file again.
-- An upload has 2 minutes. On a slow connection a file below the limit can be impossible to send.
+- An upload has 60 seconds for the preparation and 130 seconds for the sending. On a slow connection a file below the limit
+  can be impossible to send.
 - An `insert` refuses the whole value of a file from another row, so an app can't copy a file to a new row.
 - The original of a photo is never stored, only the smaller one. A turned PNG can come out smaller than 2,048 px, and an
   animated WebP becomes a still picture.
 - Videos keep the place where they were taken: only JPEG, PNG and WebP are redrawn, every other accepted file is uploaded
-  as it is. So do JPEG XL and some raws of cameras, which aren't recognized as pictures.
+  as it is. So do BMP, JPEG XL, unlisted brands of HEIC and some raws of cameras, which aren't recognized as pictures.
 - A picture above 50 MB or 64 million pixels is refused before the redrawing (`preparePicture.ts`). A stored one above 5 MB
   or 16 million pixels isn't a picture for the server (`PictureHeaders`), so it can only be saved.
 - An owner column limits only what the app shows. Members with `DATA_TABLE_VIEW` open every file on the page of the data
