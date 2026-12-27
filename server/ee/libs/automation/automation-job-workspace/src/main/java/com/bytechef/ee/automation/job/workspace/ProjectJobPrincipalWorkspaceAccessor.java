@@ -5,11 +5,11 @@
  * you may not use this file except in compliance with the Enterprise License.
  */
 
-package com.bytechef.ee.automation.component.rule.workspace;
+package com.bytechef.ee.automation.job.workspace;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.service.ProjectService;
-import com.bytechef.ee.platform.component.rule.workspace.ComponentRuleWorkspaceResolver;
+import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
@@ -23,12 +23,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnEEVersion
-public class ProjectComponentRuleWorkspaceResolver implements ComponentRuleWorkspaceResolver {
+public class ProjectJobPrincipalWorkspaceAccessor implements JobPrincipalWorkspaceAccessor {
 
     private final ProjectService projectService;
 
     @SuppressFBWarnings("EI2")
-    public ProjectComponentRuleWorkspaceResolver(ProjectService projectService) {
+    public ProjectJobPrincipalWorkspaceAccessor(ProjectService projectService) {
         this.projectService = projectService;
     }
 

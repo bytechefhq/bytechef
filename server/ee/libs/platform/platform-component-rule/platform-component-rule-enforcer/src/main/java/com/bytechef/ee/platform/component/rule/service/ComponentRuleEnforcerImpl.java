@@ -14,7 +14,7 @@ import com.bytechef.ee.platform.component.rule.domain.ComponentRule;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RuleAction;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRule.RulePhase;
 import com.bytechef.ee.platform.component.rule.domain.ComponentRuleSettings;
-import com.bytechef.ee.platform.component.rule.workspace.JobPrincipalWorkspaceResolver;
+import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.Audited;
