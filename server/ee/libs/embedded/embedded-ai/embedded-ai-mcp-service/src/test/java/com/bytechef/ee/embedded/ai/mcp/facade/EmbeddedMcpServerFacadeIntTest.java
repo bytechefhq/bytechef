@@ -289,7 +289,7 @@ class EmbeddedMcpServerFacadeIntTest {
                 .thenReturn(Optional.of(new McpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID, INTEGRATION_ID)));
             when(mcpComponentService.update(updatedMcpComponent, null, mcpTools)).thenReturn(updatedMcpComponent);
 
-            embeddedMcpServerFacade.updateEmbeddedMcpComponent(updatedMcpComponent, null, null, mcpTools);
+            embeddedMcpServerFacade.updateEmbeddedMcpComponent(updatedMcpComponent, null, mcpTools);
 
             verify(mcpIntegrationInstanceRowFacade, times(2)).addMissingRowsForConnectedUsers(EMBEDDED_MCP_SERVER_ID);
         }
@@ -346,7 +346,7 @@ class EmbeddedMcpServerFacadeIntTest {
                 .thenReturn(clusterElementDefinitions);
 
             assertThatThrownBy(
-                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, mcpTools))
+                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, mcpTools))
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessageContaining("tool");
 
@@ -370,7 +370,7 @@ class EmbeddedMcpServerFacadeIntTest {
                 .thenReturn(List.of(createMcpTool(EMBEDDED_MCP_TOOL_ID, EMBEDDED_MCP_COMPONENT_ID)));
             when(mcpComponentService.update(mcpComponent, null, mcpTools)).thenReturn(mcpComponent);
 
-            assertThat(embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, mcpTools))
+            assertThat(embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, mcpTools))
                 .isSameAs(mcpComponent);
         }
 
@@ -527,7 +527,7 @@ class EmbeddedMcpServerFacadeIntTest {
                 .thenReturn(Optional.of(new McpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID, INTEGRATION_ID)));
             when(mcpComponentService.update(mcpComponent, null, mcpTools)).thenReturn(mcpComponent);
 
-            assertThat(embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, mcpTools))
+            assertThat(embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, mcpTools))
                 .isSameAs(mcpComponent);
 
             verify(mcpIntegrationComponentService, never()).create(anyLong(), anyLong());
@@ -540,7 +540,7 @@ class EmbeddedMcpServerFacadeIntTest {
             when(mcpIntegrationComponentService.fetchMcpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID))
                 .thenReturn(Optional.empty());
 
-            embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, INTEGRATION_ID, null, List.of());
+            embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, INTEGRATION_ID, List.of());
 
             verify(mcpIntegrationComponentService).create(EMBEDDED_MCP_COMPONENT_ID, INTEGRATION_ID);
             verify(mcpComponentService).update(mcpComponent, null, List.of());
@@ -562,7 +562,7 @@ class EmbeddedMcpServerFacadeIntTest {
 
             assertThatThrownBy(
                 () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(
-                    mcpComponent, SIBLING_INTEGRATION_ID, null, List.of()))
+                    mcpComponent, SIBLING_INTEGRATION_ID, List.of()))
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("is already bound to integration");
 
@@ -588,7 +588,7 @@ class EmbeddedMcpServerFacadeIntTest {
 
             assertThat(
                 embeddedMcpServerFacade.updateEmbeddedMcpComponent(
-                    mcpComponent, SIBLING_INTEGRATION_ID, null, mcpTools))
+                    mcpComponent, SIBLING_INTEGRATION_ID, mcpTools))
                         .isSameAs(mcpComponent);
 
             verify(mcpIntegrationComponentService).update(EMBEDDED_MCP_COMPONENT_ID, SIBLING_INTEGRATION_ID);
@@ -604,7 +604,7 @@ class EmbeddedMcpServerFacadeIntTest {
 
             assertThatThrownBy(
                 () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(
-                    mcpComponent, OTHER_COMPONENT_INTEGRATION_ID, null, List.of()))
+                    mcpComponent, OTHER_COMPONENT_INTEGRATION_ID, List.of()))
                         .isInstanceOf(IllegalArgumentException.class)
                         .hasMessageContaining("is not built on component");
 
@@ -622,7 +622,7 @@ class EmbeddedMcpServerFacadeIntTest {
                 .thenReturn(Optional.of(new McpIntegrationComponent(EMBEDDED_MCP_COMPONENT_ID, INTEGRATION_ID)));
 
             assertThatThrownBy(
-                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, List.of()))
+                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, List.of()))
                     .isInstanceOf(IllegalArgumentException.class);
 
             verify(mcpComponentService, never()).update(any(), any(), any());
@@ -635,23 +635,26 @@ class EmbeddedMcpServerFacadeIntTest {
             when(mcpServerService.update(EMBEDDED_MCP_SERVER_ID, "Renamed", false)).thenReturn(mcpServer);
 
             assertThat(
-                embeddedMcpServerFacade.updateEmbeddedMcpServer(EMBEDDED_MCP_SERVER_ID, "Renamed", false, null, null))
+                embeddedMcpServerFacade.updateEmbeddedMcpServer(EMBEDDED_MCP_SERVER_ID, "Renamed", false, null))
                     .isSameAs(mcpServer);
 
             verify(mcpServerService, never()).update(any(McpServer.class));
         }
 
         @Test
-        void testUpdateEmbeddedMcpServerAuthenticationSwitches() {
+        void testUpdateEmbeddedMcpServerTurnsAuthenticationOffAndClearsToolAuthorization() {
             McpServer mcpServer = createMcpServer(EMBEDDED_MCP_SERVER_ID, PlatformType.EMBEDDED);
+
+            mcpServer.setAuthenticationRequired(true);
+            mcpServer.setEnforceToolAuthorization(true);
 
             when(mcpServerService.update(EMBEDDED_MCP_SERVER_ID, null, null)).thenReturn(mcpServer);
             when(mcpServerService.update(mcpServer)).thenReturn(mcpServer);
 
-            embeddedMcpServerFacade.updateEmbeddedMcpServer(EMBEDDED_MCP_SERVER_ID, null, null, true, true);
+            embeddedMcpServerFacade.updateEmbeddedMcpServer(EMBEDDED_MCP_SERVER_ID, null, null, false);
 
-            assertThat(mcpServer.isAuthenticationRequired()).isTrue();
-            assertThat(mcpServer.isEnforceToolAuthorization()).isTrue();
+            assertThat(mcpServer.isAuthenticationRequired()).isFalse();
+            assertThat(mcpServer.isEnforceToolAuthorization()).isFalse();
 
             verify(mcpServerService).update(mcpServer);
         }
@@ -765,7 +768,7 @@ class EmbeddedMcpServerFacadeIntTest {
             McpComponent mcpComponent = createMcpComponent(EMBEDDED_MCP_COMPONENT_ID, AUTOMATION_MCP_SERVER_ID);
 
             assertThatThrownBy(
-                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, null, List.of()))
+                () -> embeddedMcpServerFacade.updateEmbeddedMcpComponent(mcpComponent, null, List.of()))
                     .isInstanceOf(IllegalArgumentException.class);
 
             verify(mcpComponentService, never()).update(any(), any(), any());
@@ -775,7 +778,7 @@ class EmbeddedMcpServerFacadeIntTest {
         void testUpdateEmbeddedMcpServerRejectsAutomationMcpServer() {
             assertThatThrownBy(
                 () -> embeddedMcpServerFacade.updateEmbeddedMcpServer(
-                    AUTOMATION_MCP_SERVER_ID, "Renamed", true, null, null))
+                    AUTOMATION_MCP_SERVER_ID, "Renamed", true, null))
                         .isInstanceOf(IllegalArgumentException.class);
 
             verify(mcpServerService, never()).update(anyLong(), any(), any());
@@ -848,10 +851,10 @@ class EmbeddedMcpServerFacadeIntTest {
             operation(
                 "updateEmbeddedMcpComponent",
                 facade -> facade.updateEmbeddedMcpComponent(
-                    createMcpComponent(EMBEDDED_MCP_COMPONENT_ID, EMBEDDED_MCP_SERVER_ID), null, null, List.of())),
+                    createMcpComponent(EMBEDDED_MCP_COMPONENT_ID, EMBEDDED_MCP_SERVER_ID), null, List.of())),
             operation(
                 "updateEmbeddedMcpServer",
-                facade -> facade.updateEmbeddedMcpServer(EMBEDDED_MCP_SERVER_ID, "Renamed", false, null, null)),
+                facade -> facade.updateEmbeddedMcpServer(EMBEDDED_MCP_SERVER_ID, "Renamed", false, null)),
             operation(
                 "updateEmbeddedMcpServerSecretKey",
                 facade -> facade.updateEmbeddedMcpServerSecretKey(EMBEDDED_MCP_SERVER_ID)),
