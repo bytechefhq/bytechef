@@ -110,6 +110,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
@@ -701,7 +702,34 @@ abstract class AbstractDataTableFileRowIntTest {
 
         assertThat(dataTableRows).singleElement()
             .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
-        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist");
+        assertThat(capturedOutput.getAll()).doesNotContain("that do not exist")
+            .containsPattern(
+                "WARN.*A column of data table " + productsId + " in environment " + ENVIRONMENT_ID +
+                    " was removed while its rows were read again: " + BadSqlGrammarException.class.getName() +
+                    " \\(SQL state [0-9A-Z]{5}\\)");
+    }
+
+    @Test
+    void testColumnOfAConditionRemovedDuringAReadIsReportedWithoutItsValue(CapturedOutput capturedOutput) {
+        long rowId = insertRow(productsId, "Plum", null);
+
+        attachPhoto(rowId);
+
+        List<DataTableRow> dataTableRows = findRowsWhile(
+            toConditions(new DataTableRowFilter("title", Operation.EQUALS, "Plum")),
+            () -> dataTableService.removeColumn(productsId, "title", ENVIRONMENT_ID), Set.of(), 1);
+
+        assertThat(dataTableRows).singleElement()
+            .satisfies(dataTableRow -> assertRow(dataTableRow, "Plum", null, null));
+
+        String output = capturedOutput.getAll();
+
+        assertThat(output.lines()
+            .filter(line -> line.contains("was removed while its rows were read again")))
+                .singleElement()
+                .asString()
+                .contains("WARN", BadSqlGrammarException.class.getName())
+                .doesNotContain("Plum", "SELECT");
     }
 
     @Test

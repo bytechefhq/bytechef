@@ -2283,9 +2283,12 @@ public class DataTableRowServiceImpl implements DataTableRowService {
             return currentDataTableRows.stream()
                 .collect(Collectors.toMap(DataTableRow::id, Function.identity()));
         } catch (BadSqlGrammarException badSqlGrammarException) {
-            log.debug(
-                "A file column of data table {} in environment {} was removed while its rows were read", dataTableId,
-                environmentId);
+            Class<?> exceptionClass = badSqlGrammarException.getClass();
+            SQLException sqlException = badSqlGrammarException.getSQLException();
+
+            log.warn(
+                "A column of data table {} in environment {} was removed while its rows were read again: {} (SQL state {})",
+                dataTableId, environmentId, exceptionClass.getName(), sqlException.getSQLState());
 
             return Map.of();
         }
