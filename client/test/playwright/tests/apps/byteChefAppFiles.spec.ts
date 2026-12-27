@@ -19,6 +19,7 @@ import {
     getDataTableRows,
     saveAppNeeds,
 } from '../../utils/appUtils';
+import {countFileReads} from '../../utils/countFileReads';
 import getRandomString from '../../utils/getRandomString';
 import {getXsrfToken, internalApi} from '../../utils/rbacUtils';
 
@@ -29,9 +30,9 @@ const APP_INSTANCES_PATH = '/api/automation/internal/bytechef-app-instances';
 const BUSY_TEXT = /^(Getting ready\u2026|Uploading \d+%)$/;
 const FILES_ADDRESS = /\/files$/;
 const GUARD_TIME = 500;
-const MAXIMUM_READS = 4;
 const MEGABYTE = 1024 * 1024;
 const MAXIMUM_DRAWING_BYTES = 64 * MEGABYTE;
+const MAXIMUM_PICTURE_READS = 3;
 const LONG_LABEL = 'x'.repeat(200);
 const NARROW_SIZE = {height: 640, width: 320};
 const PHONE_SIZE = {height: 700, width: 375};
@@ -605,20 +606,8 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
         }
 
         let busyAnswers = 0;
-        let highestReads = 0;
 
-        const runningReads = new Set<Request>();
-
-        page.on('request', (request) => {
-            if (FILES_ADDRESS.test(request.url())) {
-                runningReads.add(request);
-
-                highestReads = Math.max(highestReads, runningReads.size);
-            }
-        });
-
-        page.on('requestfailed', (request) => runningReads.delete(request));
-        page.on('requestfinished', (request) => runningReads.delete(request));
+        const getHighestReads = await countFileReads(page, FILES_ADDRESS);
 
         await page.route(FILES_ADDRESS, async (route) => {
             if (busyAnswers > 0) {
@@ -639,7 +628,6 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
         for (const busyCount of [0, 5]) {
             await test.step(`with ${busyCount} busy answers`, async () => {
                 busyAnswers = busyCount;
-                highestReads = 0;
 
                 await openViewer(page, instanceId, true);
 
@@ -660,8 +648,11 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
                 await expect(app.locator('.picture').first().locator('canvas')).toBeVisible();
 
                 expect(busyAnswers).toBe(0);
+
+                const highestReads = await getHighestReads();
+
                 expect(highestReads).toBeGreaterThan(1);
-                expect(highestReads).toBeLessThanOrEqual(MAXIMUM_READS);
+                expect(highestReads).toBeLessThanOrEqual(MAXIMUM_PICTURE_READS);
             });
         }
     });
