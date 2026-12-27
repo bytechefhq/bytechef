@@ -1,5 +1,6 @@
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
 import AgentRulesPanel from '@/ee/pages/settings/automation/ai/rules/AgentRulesPanel';
+import SystemPromptPanel from '@/ee/pages/settings/automation/ai/system-prompt/SystemPromptPanel';
 import {
     ComponentsTabCountSlot,
     ComponentsTabToolbarProvider,
@@ -12,26 +13,33 @@ import BetaBadge from '@/shared/components/BetaBadge';
 import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
-import {MEMORIES_SETTINGS_PATH, WORKSPACE_AGENT_RULES_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {
+    MEMORIES_SETTINGS_PATH,
+    SYSTEM_PROMPT_SETTINGS_PATH,
+    WORKSPACE_AGENT_RULES_SETTINGS_PATH,
+} from '@/shared/navigation/settingsPaths';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useNavigate} from 'react-router-dom';
 
-export type AgentsTabType = 'memories' | 'rules';
+export type AgentsTabType = 'memories' | 'rules' | 'system-prompt';
 
 const DESCRIPTIONS: Record<AgentsTabType, string> = {
     memories: 'Facts agents stored while working in this workspace.',
     rules: "Choose which tool calls AI agents in this workspace may make. The organization's rules apply here too.",
+    'system-prompt': 'Instructions every AI agent in this workspace follows in addition to its own.',
 };
 
 const TAB_PATHS: Record<AgentsTabType, string> = {
     memories: MEMORIES_SETTINGS_PATH,
     rules: WORKSPACE_AGENT_RULES_SETTINGS_PATH,
+    'system-prompt': SYSTEM_PROMPT_SETTINGS_PATH,
 };
 
 const TABS: {beta?: boolean; label: string; value: AgentsTabType}[] = [
     {label: 'Memories', value: 'memories'},
     {beta: true, label: 'Agent Rules', value: 'rules'},
+    {label: 'System Prompt', value: 'system-prompt'},
 ];
 
 interface AgentsProps {
@@ -49,9 +57,9 @@ const Agents = ({tab}: AgentsProps) => {
     const MemoriesComponent = isFeatureFlagEnabled('ff-7980') ? Memories2 : Memories;
 
     const memoryOwner: MemoryOwnerType = edition === EditionType.EE && aiHubEnabled ? 'deployments' : 'all';
-    const rulesVisible = edition === EditionType.EE && tenantAdmin;
+    const adminTabsVisible = edition === EditionType.EE && tenantAdmin;
 
-    if (!rulesVisible) {
+    if (!adminTabsVisible) {
         return <MemoriesComponent owner={memoryOwner} />;
     }
 
@@ -88,6 +96,10 @@ const Agents = ({tab}: AgentsProps) => {
 
                     <TabsContent className="flex flex-col" value="rules">
                         <AgentRulesPanel level="workspace" />
+                    </TabsContent>
+
+                    <TabsContent className="flex flex-col" value="system-prompt">
+                        <SystemPromptPanel />
                     </TabsContent>
                 </ComponentsTabToolbarProvider>
             </Tabs>

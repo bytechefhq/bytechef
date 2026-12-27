@@ -11,6 +11,10 @@ vi.mock('@/ee/pages/settings/automation/ai/rules/AgentRulesPanel', () => ({
     default: ({level}: {level: string}) => <div data-testid="rules">{level}</div>,
 }));
 
+vi.mock('@/ee/pages/settings/automation/ai/system-prompt/SystemPromptPanel', () => ({
+    default: () => <div data-testid="system-prompt" />,
+}));
+
 vi.mock('@/pages/automation/ai/memories/Memories', () => ({
     default: ({tabbed}: {tabbed?: boolean}) => <div data-testid="memories">{String(!!tabbed)}</div>,
 }));
@@ -38,6 +42,8 @@ const renderPage = () =>
                 <Route element={<Agents tab="memories" />} path="/automation/settings/ai/agents/memories" />
 
                 <Route element={<Agents tab="rules" />} path="/automation/settings/ai/agents/rules" />
+
+                <Route element={<Agents tab="system-prompt" />} path="/automation/settings/ai/agents/system-prompt" />
             </Routes>
         </MemoryRouter>
     );
@@ -60,6 +66,15 @@ describe('Agents', () => {
 
         expect(screen.getByRole('tab', {name: /Agent Rules/})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByTestId('rules')).toHaveTextContent('workspace');
+    });
+
+    it('opens the system prompt from its tab', async () => {
+        renderPage();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'System Prompt'}));
+
+        expect(screen.getByRole('tab', {name: 'System Prompt'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByTestId('system-prompt')).toBeInTheDocument();
     });
 
     it('shows the original Memories list while the redesign flag is off', () => {
