@@ -296,6 +296,33 @@ describe('AppDialog', () => {
         expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
 
+    it('announces in one lasting element that the icon is prepared and which one is selected', async () => {
+        const preparations = holdPreparations();
+
+        render(<AppDialog app={existingApp} onOpenChange={vi.fn()} open={true} />);
+
+        const status = screen.getByRole('status');
+
+        expect(status).toBeEmptyDOMElement();
+
+        chooseIcon();
+
+        expect(status).toHaveTextContent(/^Preparing the icon...$/);
+
+        await act(async () => preparations[0].resolve(iconFile('photo.jpg')));
+
+        expect(status).toHaveTextContent(/^Selected: photo.jpg$/);
+
+        chooseIcon();
+
+        expect(status).toHaveTextContent(/^Preparing the icon...$/);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Remove icon'}));
+
+        expect(status).toBeEmptyDOMElement();
+        expect(screen.getByRole('status')).toBe(status);
+    });
+
     it('leaves the icon as it was after an error', async () => {
         const preparations = holdPreparations();
 
@@ -464,6 +491,37 @@ describe('AppDialog', () => {
             'The app was saved, but its icon was not changed: Icon too large'
         );
         expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    });
+
+    it('takes another icon after an upload that failed', async () => {
+        const onOpenChange = vi.fn();
+
+        fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({title: 'Not stored'}), {status: 500}));
+
+        render(<AppDialog app={existingApp} onOpenChange={onOpenChange} open={true} />);
+
+        const saveIcon = async (name: string) => {
+            chooseIcon(iconFile(name));
+
+            await screen.findByText(`Selected: ${name}`);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            updateMutation.triggerOnSuccess(undefined, undefined);
+        };
+
+        await saveIcon('first.png');
+
+        await screen.findByRole('alert');
+
+        expect(screen.getByRole('button', {name: 'Replace icon'})).toBeEnabled();
+        expect(screen.getByRole('button', {name: 'Remove icon'})).toBeEnabled();
+
+        await saveIcon('second.png');
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+
+        expect(fetchMock.mock.calls[1][1].body.get('file').name).toBe('second.png');
     });
 
     it('labels the App Portal switch above it like the other fields', async () => {

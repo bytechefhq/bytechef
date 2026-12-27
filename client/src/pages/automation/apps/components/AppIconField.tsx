@@ -45,6 +45,10 @@ const AppIconField = ({
 
     const hasAnyIcon = !!pendingFile || (hasIcon && !remove);
 
+    const selectedText = pendingFile ? `Selected: ${pendingFile.name}` : '';
+
+    const statusText = isPreparing ? 'Preparing the icon...' : selectedText;
+
     const changePreparing = (preparing: boolean) => {
         setIsPreparing(preparing);
 
@@ -161,13 +165,9 @@ const AppIconField = ({
                 )}
             </div>
 
-            {pendingFile && <p className="text-xs text-content-neutral-secondary">{`Selected: ${pendingFile.name}`}</p>}
-
-            {isPreparing && (
-                <p className="text-xs text-content-neutral-secondary" role="status">
-                    Preparing the icon...
-                </p>
-            )}
+            <p aria-live="polite" className="text-xs text-content-neutral-secondary empty:!mt-0" role="status">
+                {statusText}
+            </p>
 
             {preparationError && (
                 <p className="text-xs text-content-destructive" role="alert">

@@ -1,6 +1,6 @@
 import {isName, isRowId} from '../shared/callChecks';
-import {readPictureHeader} from '../shared/pictureHeader';
-import {MAXIMUM_PICTURE_BYTES, PictureError, UNOPENED_MESSAGE, preparePicture} from '../shared/preparePicture';
+import {PictureError, UNOPENED_MESSAGE, preparePicture} from '../shared/preparePicture';
+import {UNREADABLE_MESSAGE, readPictureFile} from '../shared/readPictureFile';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {CallError, SessionEndedError} from './callSender';
 import {FileError} from './fileErrors';
@@ -39,7 +39,6 @@ interface ChosenFileI extends UploadI {
     pictures: boolean;
 }
 
-const FIRST_BYTES_LENGTH = 1024;
 const MAXIMUM_WAITING_UPLOADS = 10;
 const PREPARATION_TIME = 60_000;
 const PROBLEM_CODES = ['APP_DATA_TABLE_NOT_FOUND', 'APP_DATA_TABLE_REQUEST_INVALID', 'APP_OPERATION_NOT_ALLOWED'];
@@ -50,7 +49,6 @@ const HEIC_MESSAGE =
     "This photo format (HEIC) can't be used here. Choose the photo from your photo library, or a JPEG or PNG picture.";
 const REFUSED_MESSAGE = 'The viewer does not accept this file request.';
 const TOO_MANY_UPLOADS_MESSAGE = 'Too many files are waiting to be uploaded. Try again in a moment.';
-const UNREADABLE_MESSAGE = 'The file could not be read. Please choose it again.';
 
 export function createFileTransfers({
     instanceId,
@@ -268,7 +266,7 @@ function prepareFile(file: File, isPictures: boolean, maxFileSizeBytes: number, 
     let timeoutMessage = UNREADABLE_MESSAGE;
 
     const prepare = async (limitedSignal: AbortSignal) => {
-        const header = await readHeader(file, limitedSignal);
+        const header = await readPictureFile(file, limitedSignal);
 
         if (header === 'heic') {
             throw new PictureError(HEIC_MESSAGE);
@@ -292,34 +290,6 @@ function prepareFile(file: File, isPictures: boolean, maxFileSizeBytes: number, 
         signal,
         time: PREPARATION_TIME,
     });
-}
-
-async function readHeader(file: File, signal: AbortSignal) {
-    const firstBytes = await readBytes(file, FIRST_BYTES_LENGTH);
-
-    signal.throwIfAborted();
-
-    const firstHeader = readPictureHeader(firstBytes);
-
-    if (!firstHeader || firstHeader === 'heic') {
-        return firstHeader;
-    }
-
-    const bytes = await readBytes(file, MAXIMUM_PICTURE_BYTES);
-
-    signal.throwIfAborted();
-
-    return readPictureHeader(bytes);
-}
-
-async function readBytes(file: File, length: number) {
-    try {
-        const content = await file.slice(0, length).arrayBuffer();
-
-        return new Uint8Array(content);
-    } catch {
-        throw new PictureError(UNREADABLE_MESSAGE);
-    }
 }
 
 function toChosenFile({column, file, pictures, tableKey}: Record<string, unknown>): ChosenFileI | undefined {

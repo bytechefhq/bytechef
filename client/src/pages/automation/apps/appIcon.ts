@@ -1,5 +1,10 @@
-import {readPictureHeader} from '@/app-runtime/shared/pictureHeader';
-import {MAXIMUM_PICTURE_BYTES, PictureError, preparePicture} from '@/app-runtime/shared/preparePicture';
+import {
+    MAXIMUM_PICTURE_BYTES,
+    PictureError,
+    TOO_LARGE_MESSAGE,
+    preparePicture,
+} from '@/app-runtime/shared/preparePicture';
+import {readPictureFile} from '@/app-runtime/shared/readPictureFile';
 import {getCookie} from '@/shared/util/cookie-utils';
 
 export const APP_ICON_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -22,11 +27,11 @@ export const getAppIconPreviewUrl = (appId: string) => {
 };
 
 export const prepareAppIcon = async (file: File, signal: AbortSignal): Promise<File> => {
-    const bytes = await readPictureBytes(file);
+    if (file.size > MAXIMUM_PICTURE_BYTES) {
+        throw new PictureError(TOO_LARGE_MESSAGE);
+    }
 
-    signal.throwIfAborted();
-
-    const header = readPictureHeader(bytes);
+    const header = await readPictureFile(file, signal);
 
     if (!header || typeof header === 'string') {
         throw new PictureError('The icon must be a PNG, JPEG or WebP image.');
@@ -39,16 +44,6 @@ export const prepareAppIcon = async (file: File, signal: AbortSignal): Promise<F
     }
 
     return preparedFile;
-};
-
-const readPictureBytes = async (file: File) => {
-    try {
-        const content = await file.slice(0, MAXIMUM_PICTURE_BYTES).arrayBuffer();
-
-        return new Uint8Array(content);
-    } catch {
-        throw new PictureError('The file could not be read. Please choose it again.');
-    }
 };
 
 const readErrorMessage = async (response: Response) => {

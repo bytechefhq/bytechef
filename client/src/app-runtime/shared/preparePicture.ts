@@ -8,6 +8,7 @@ export interface PictureStepI {
 }
 
 export const MAXIMUM_PICTURE_BYTES = 50 * 1024 * 1024;
+export const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
 const DECODING_ERROR_NAMES = ['EncodingError', 'InvalidStateError'];
@@ -29,7 +30,6 @@ const PICTURE_EXTENSION = /\.(jpe?g|png|webp)$/i;
 const PRIVACY_MESSAGE =
     "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be " +
     'uploaded here. Allow this site to read canvas data, or use another browser.';
-const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 
 let isCanvasReadable = false;
 

@@ -79,6 +79,34 @@ describe('prepareAppIcon', () => {
         expect(preparePicture).not.toHaveBeenCalled();
     });
 
+    it.each([
+        ['a picture', createPng(3, 2)],
+        ['another file', toBytes('%PDF-1.7')],
+    ])('refuses %s above 50 MB without reading it', async (_, content) => {
+        const file = createFile(content as Uint8Array<ArrayBuffer>);
+
+        Object.defineProperty(file, 'size', {value: 50 * 1024 * 1024 + 1});
+
+        const slice = vi.spyOn(file, 'slice');
+
+        await expect(prepareAppIcon(file, abortController.signal)).rejects.toThrow(
+            'This picture is too large. Please choose a smaller one.'
+        );
+
+        expect(slice).not.toHaveBeenCalled();
+        expect(preparePicture).not.toHaveBeenCalled();
+    });
+
+    it('reads only the first bytes of a file that is no picture', async () => {
+        const file = createFile(toBytes('%PDF-1.7'));
+
+        const slice = vi.spyOn(file, 'slice');
+
+        await expect(prepareAppIcon(file, abortController.signal)).rejects.toThrow(FORMAT_MESSAGE);
+
+        expect(slice).toHaveBeenCalledExactlyOnceWith(0, 1024);
+    });
+
     it('takes a picture whatever its name and declared type are', async () => {
         vi.mocked(preparePicture).mockResolvedValueOnce(createLargeFile(10));
 
