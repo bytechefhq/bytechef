@@ -26,7 +26,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.util.Map;
 import java.util.OptionalLong;
 import org.slf4j.Logger;
@@ -85,7 +84,9 @@ public class ByteChefAppFileApiController extends AbstractByteChefAppApiControll
 
         ByteChefAppFileRequest byteChefAppFileRequest = byteChefAppCallRequestReader.readFileRequest(inputStream);
 
-        sendFile(appPrincipal, byteChefAppFileRequest, httpServletResponse);
+        AppFileReads.send(
+            appPrincipal, dataTableFileReadLimiter, dataTableFileContentWriter,
+            () -> runAs(appPrincipal, () -> getFile(byteChefAppFileRequest)), httpServletResponse);
     }
 
     @PostMapping("/{id}/uploads")
@@ -136,26 +137,5 @@ public class ByteChefAppFileApiController extends AbstractByteChefAppApiControll
         return appTableExecutionFacade.getFile(
             byteChefAppFileRequest.key(), null, byteChefAppFileRequest.rowId(), byteChefAppFileRequest.column(),
             byteChefAppFileRequest.purpose());
-    }
-
-    private void sendFile(
-        AppPrincipal appPrincipal, ByteChefAppFileRequest byteChefAppFileRequest,
-        HttpServletResponse httpServletResponse) throws IOException {
-
-        try {
-            runAs(appPrincipal, () -> {
-                try {
-                    AppFileReads.send(
-                        dataTableFileReadLimiter, dataTableFileContentWriter, () -> getFile(byteChefAppFileRequest),
-                        httpServletResponse);
-                } catch (IOException ioException) {
-                    throw new UncheckedIOException(ioException);
-                }
-
-                return null;
-            });
-        } catch (UncheckedIOException uncheckedIOException) {
-            throw uncheckedIOException.getCause();
-        }
     }
 }

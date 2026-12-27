@@ -25,13 +25,12 @@ import com.bytechef.platform.data.table.domain.DataTableFileReader;
 import com.bytechef.platform.data.table.exception.DataTableFileReadLimitExceededException;
 import com.bytechef.platform.data.table.file.limit.DataTableFileReadLimiter;
 import com.bytechef.platform.data.table.file.util.DataTableFileContentWriter;
-import com.bytechef.platform.data.table.file.util.DataTableFileHttpHeaders;
+import com.bytechef.platform.data.table.file.util.DataTableFileResponses;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -82,17 +81,11 @@ public class DataTableFileApiController {
             TenantContext.getCurrentTenantId(), fetchLogin(), null);
 
         try {
-            dataTableFileReadLimiter.read(
-                dataTableFileReader,
-                () -> {
-                    sendFile(getFileContent(id, rowId, columnName, environmentId), httpServletResponse);
-
-                    return null;
-                });
+            DataTableFileResponses.send(
+                dataTableFileReader, dataTableFileReadLimiter, dataTableFileContentWriter,
+                () -> getFileContent(id, rowId, columnName, environmentId), httpServletResponse);
         } catch (DataTableFileReadLimitExceededException exception) {
             throw toErrorResponseException(exception);
-        } catch (UncheckedIOException uncheckedIOException) {
-            throw uncheckedIOException.getCause();
         }
     }
 
@@ -129,20 +122,6 @@ public class DataTableFileApiController {
             throw new ErrorResponseException(
                 HttpStatus.INTERNAL_SERVER_ERROR,
                 toProblemDetail(HttpStatus.INTERNAL_SERVER_ERROR, dataTableException), null);
-        }
-    }
-
-    private void sendFile(DataTableFileContent dataTableFileContent, HttpServletResponse httpServletResponse) {
-        HttpHeaders httpHeaders = DataTableFileHttpHeaders.of(dataTableFileContent);
-
-        httpHeaders.forEach(
-            (name, values) -> values.forEach(value -> httpServletResponse.addHeader(name, value)));
-
-        try {
-            dataTableFileContentWriter.write(
-                dataTableFileContent.content(), httpServletResponse.getOutputStream());
-        } catch (IOException ioException) {
-            throw new UncheckedIOException(ioException);
         }
     }
 
