@@ -1,6 +1,6 @@
 import {ColumnType, DataTablesQuery} from '@/shared/middleware/graphql';
 
-import {AppTableNeedType, isReservedColumnName} from './appNeeds';
+import {AppTableNeedType, isReservedColumnName, toColumnKey} from './appNeeds';
 
 type DataTableType = DataTablesQuery['dataTables'][number];
 
@@ -90,10 +90,13 @@ export const addLink = (need: AppTableNeedType, link: AppLinkNeedType): AppTable
     links: [...need.links.filter(({column}) => column !== link.column), link],
 });
 
-export const getMissingColumns = (need: AppTableNeedType, dataTable: DataTableType): AppTableNeedType['columns'] =>
-    dataTable.columns
-        .filter(({name, type}) => type !== ColumnType.Link && !need.columns.some((column) => column.name === name))
+export const getMissingColumns = (need: AppTableNeedType, dataTable: DataTableType): AppTableNeedType['columns'] => {
+    const columnKeys = need.columns.map(({name}) => toColumnKey(name));
+
+    return dataTable.columns
+        .filter(({name, type}) => type !== ColumnType.Link && !columnKeys.includes(toColumnKey(name)))
         .map(({name, type}) => ({name, type}));
+};
 
 const refreshLinks = (links: AppLinkNeedType[], dataTable: DataTableType, linkNeeds: AppLinkNeedType[]) =>
     links.flatMap((link) => {

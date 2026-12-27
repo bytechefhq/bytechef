@@ -51,7 +51,7 @@ export const getAllowedNeedGroups = (kind: AppKind): AppNeedGroupType[] =>
 
 const toFlatKey = (key: string) => key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
 
-const toColumnKey = (columnName: string) => columnName.toLowerCase();
+export const toColumnKey = (columnName: string) => columnName.toLowerCase();
 
 export const isReservedColumnName = (columnName: string) => RESERVED_COLUMN_NAMES.includes(toColumnKey(columnName));
 

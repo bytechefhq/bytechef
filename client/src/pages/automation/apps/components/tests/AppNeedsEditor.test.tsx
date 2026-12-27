@@ -636,6 +636,15 @@ describe('AppNeedsEditor', () => {
             expect(screen.queryByRole('group', {name: 'Columns the app does not have'})).not.toBeInTheDocument();
         });
 
+        it('does not offer a column that the need writes with other capital letters', () => {
+            usePeopleNeed({columns: [{name: 'Photo', type: 'FILE'}]});
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('button', {name: 'Add contract'})).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Add photo'})).not.toBeInTheDocument();
+        });
+
         it('keeps a column that the table no longer has when another one is added', async () => {
             usePeopleNeed({columns: [{name: 'nickname', type: 'STRING'}], writableColumns: ['nickname']});
 
