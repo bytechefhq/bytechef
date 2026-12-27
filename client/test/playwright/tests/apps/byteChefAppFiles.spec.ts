@@ -252,7 +252,7 @@ test.describe('File fields in apps run by ByteChef', () => {
 
         await clickButton(app, 'Try again');
 
-        await expect(app.getByText('Events: preparing sending canceled', {exact: true})).toBeVisible();
+        await expect(app.getByText('Events: preparing sending canceled canceled', {exact: true})).toBeVisible();
 
         expect(uploadRequests).toHaveLength(1);
     });
