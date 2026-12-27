@@ -147,10 +147,12 @@ describe('getMissingNeedVisitorTexts', () => {
 
 describe('getConfirmedTableVisitors', () => {
     const toConfirmedNeed = (need: Record<string, unknown>) => ({
+        coveredByOtherRow: false,
         fillingId: '40',
         key: 'people',
         kind: AppNeedKind.Table,
         liveNeeds: [],
+        movedLinkColumns: [],
         need: {columns: {name: 'STRING', photo: 'FILE'}, operations: ['READ'], tableName: 'people', ...need},
         needHash: 'hash-people',
         usedByLiveVersion: true,
