@@ -1,9 +1,10 @@
-import {AppNeedKind} from '@/shared/middleware/graphql';
+import {AppNeedKind, AppUserAuthMode} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
 import {
     describeMissingAppNeed,
     fromConfirmedAppNeed,
+    getConfirmedTableVisitors,
     getMissingNeedLinkTexts,
     getMissingNeedVisitorTexts,
     toRecord,
@@ -141,5 +142,36 @@ describe('getMissingNeedVisitorTexts', () => {
         expect(
             getMissingNeedVisitorTexts({kind: AppNeedKind.Workflow, need: {}}, {isSignInOff: true, isStandalone: true})
         ).toEqual([]);
+    });
+});
+
+describe('getConfirmedTableVisitors', () => {
+    const toConfirmedNeed = (need: Record<string, unknown>) => ({
+        fillingId: '40',
+        key: 'people',
+        kind: AppNeedKind.Table,
+        liveNeeds: [],
+        need: {columns: {name: 'STRING', photo: 'FILE'}, operations: ['READ'], tableName: 'people', ...need},
+        needHash: 'hash-people',
+        usedByLiveVersion: true,
+    });
+
+    it.each([
+        [
+            'of an open table',
+            {},
+            ['Whoever the app lets in can see these rows.', 'Whoever the app lets in can open these files.'],
+        ],
+        ['of a table without files', {columns: {name: 'STRING'}}, ['Whoever the app lets in can see these rows.']],
+        [
+            'the app only adds rows to',
+            {operations: ['CREATE'], writableColumns: ['photo']},
+            ['Whoever the app lets in can add rows to this table.'],
+        ],
+        ['of a table with own rows', {ownerColumn: 'name'}, ['This table works only for people who are signed in.']],
+    ])('says who can open the files %s when the sign-in changes', (_case, need, sentences) => {
+        const [tableVisitors] = getConfirmedTableVisitors([toConfirmedNeed(need)], AppUserAuthMode.Optional);
+
+        expect(tableVisitors.texts.map(({text}) => text)).toEqual(sentences);
     });
 });

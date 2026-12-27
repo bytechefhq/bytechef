@@ -3,16 +3,28 @@ import {
     AppHostingTarget,
     AppServerSetValueType,
     AppUserAuthMode,
+    ColumnType,
 } from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
-import {describeMissingTableRight, describeTableVisitors, toTableVisitorContext} from '../appTableVisitorTexts';
+import {
+    describeMissingTableRight,
+    describeTableVisitors,
+    getTableVisitorTexts,
+    toTableVisitorContext,
+} from '../appTableVisitorTexts';
 
 const {Create, Delete, Read, Update} = AppDataTableOperation;
 
 const SIGN_IN_SENTENCE = 'This table needs sign-in, which is switched off for this app.';
 
-const tableNeed = {operations: [Read], ownerColumn: null, serverSetValues: []};
+const tableNeed = {
+    columns: [],
+    operations: [Read],
+    ownerColumn: null,
+    serverSetValues: [],
+    writableColumns: [],
+};
 
 const callerIdNeed = {
     ...tableNeed,
@@ -82,6 +94,91 @@ describe('describeTableVisitors', () => {
                 tableNeed: {...tableNeed, ownerColumn: 'owner_id'},
             })
         ).toEqual([]);
+    });
+});
+
+describe('getTableVisitorTexts', () => {
+    const NO_VIRUS_CHECK_SENTENCE = "People can add a file to 'photo'. Files are not checked for viruses.";
+
+    const OPEN_FILES_SENTENCE = 'Whoever the app lets in can open these files.';
+
+    const OWN_FILES_SENTENCE = 'In the app, only the person whose row it is can open the file.';
+
+    const ROW_FILES_SENTENCE = 'Everyone who can see a row can also open its file.';
+
+    const fileNeed = {
+        ...tableNeed,
+        columns: [
+            {name: 'title', type: ColumnType.String},
+            {name: 'photo', type: ColumnType.File},
+        ],
+        writableColumns: ['title'],
+    };
+
+    const getFileTexts = (
+        isStandalone: boolean,
+        overrides: Partial<Parameters<typeof getTableVisitorTexts>[0]['tableNeed']>
+    ) =>
+        getTableVisitorTexts({isStandalone, tableNeed: {...fileNeed, ...overrides}}).filter(({text}) =>
+            /file/.test(text)
+        );
+
+    it.each([
+        [true, null, {text: OPEN_FILES_SENTENCE, warning: true}],
+        [false, null, {text: ROW_FILES_SENTENCE, warning: true}],
+        [true, 'title', {text: OWN_FILES_SENTENCE, warning: false}],
+        [false, 'title', {text: OWN_FILES_SENTENCE, warning: false}],
+    ])('says who can open the files (standalone: %s, owner column: %s)', (isStandalone, ownerColumn, fileText) => {
+        expect(getFileTexts(isStandalone, {ownerColumn})).toEqual([fileText]);
+    });
+
+    it.each([true, false])('says it once for several file columns (standalone: %s)', (isStandalone) => {
+        expect(
+            getFileTexts(isStandalone, {
+                columns: [...fileNeed.columns, {name: 'contract', type: ColumnType.File}],
+            })
+        ).toHaveLength(1);
+    });
+
+    it.each([true, false])('says for every column people can add a file to (standalone: %s)', (isStandalone) => {
+        const addedFiles = getFileTexts(isStandalone, {
+            columns: [...fileNeed.columns, {name: 'contract', type: ColumnType.File}],
+            operations: [Create],
+            writableColumns: ['Photo', 'contract', 'title'],
+        });
+
+        expect(addedFiles).toEqual([
+            {text: NO_VIRUS_CHECK_SENTENCE, warning: true},
+            {text: "People can add a file to 'contract'. Files are not checked for viruses.", warning: true},
+        ]);
+    });
+
+    it.each([
+        [[Create], ['photo'], [NO_VIRUS_CHECK_SENTENCE]],
+        [[Update], ['photo'], [NO_VIRUS_CHECK_SENTENCE]],
+        [[Read, Update], ['photo'], [OPEN_FILES_SENTENCE, NO_VIRUS_CHECK_SENTENCE]],
+        [[Read, Update], ['title'], [OPEN_FILES_SENTENCE]],
+        [[Read, Delete], ['photo'], [OPEN_FILES_SENTENCE]],
+        [[Update], ['title'], []],
+        [[Delete], ['photo'], []],
+    ])('says what %s with the writable columns %s allows', (operations, writableColumns, sentences) => {
+        expect(getFileTexts(true, {operations, writableColumns}).map(({text}) => text)).toEqual(sentences);
+    });
+
+    it.each([true, false])('says nothing about files without a file column (standalone: %s)', (isStandalone) => {
+        expect(
+            getFileTexts(isStandalone, {
+                columns: [{name: 'title', type: ColumnType.String}],
+                operations: [Read, Create],
+            })
+        ).toEqual([]);
+    });
+
+    it('names the rows before the files', () => {
+        expect(getTableVisitorTexts({isStandalone: true, tableNeed: fileNeed}).map(({text}) => text)).toEqual([
+            'Whoever the app lets in can see these rows.',
+            OPEN_FILES_SENTENCE,
+        ]);
     });
 });
 

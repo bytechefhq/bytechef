@@ -5,11 +5,16 @@ import {
     AppServerSetValueType,
     AppUserAuthMode,
     AppVersionsQuery,
+    ColumnType,
 } from '@/shared/middleware/graphql';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 
-import {AppLinkTextI, OPEN_TABLE_SEARCHERS, TABLE_SEARCHERS, joinNames} from './appLinkTexts';
+import {AppLinkTextI, OPEN_TABLE_SEARCHERS, TABLE_SEARCHERS, isColumnWritable, joinNames} from './appLinkTexts';
 
-type TableNeedType = Pick<AppNeedsFieldsFragment['tables'][number], 'operations' | 'ownerColumn' | 'serverSetValues'>;
+type TableNeedType = Pick<
+    AppNeedsFieldsFragment['tables'][number],
+    'columns' | 'operations' | 'ownerColumn' | 'serverSetValues' | 'writableColumns'
+>;
 
 const VISITOR_VERBS: [AppDataTableOperation, string][] = [
     [AppDataTableOperation.Read, 'see'],
@@ -22,10 +27,18 @@ const SIGNED_IN_PEOPLE = 'Everyone who can sign in to the app';
 
 export const TABLE_ADD_ROWS_SENTENCE = 'Whoever the app lets in can add rows to this table.';
 
+export const TABLE_ADD_FILES_SENTENCE = "People can add a file to '{column}'. Files are not checked for viruses.";
+
+export const TABLE_OPEN_FILES_SENTENCE = 'Whoever the app lets in can open these files.';
+
 export const TABLE_OPEN_ROWS_SENTENCE = 'Whoever the app lets in can {verbs} these rows.';
+
+export const TABLE_OWN_FILES_SENTENCE = 'In the app, only the person whose row it is can open the file.';
 
 export const TABLE_OWN_ROWS_OPENED_SENTENCE =
     'Version V{version} no longer keeps these rows apart by person. {people} can{time} {verbs} all rows, also those people saved as their own.';
+
+export const TABLE_ROW_FILES_SENTENCE = 'Everyone who can see a row can also open its file.';
 
 export const TABLE_SIGNED_IN_ONLY_OTHER_VERSION_SENTENCE =
     'In another version of the app, this table works only for people who are signed in.';
@@ -93,8 +106,34 @@ export const describeTableVisitors = ({
           ]
         : [];
 
-export const getTableVisitorTexts = (options: DescribeTableVisitorsOptionsI): AppLinkTextI[] =>
-    describeTableVisitors(options).map((text) => ({text, warning: true}));
+export const getOpenFileTexts = (
+    {columns, operations, ownerColumn}: Pick<TableNeedType, 'columns' | 'operations' | 'ownerColumn'>,
+    isStandalone: boolean
+): AppLinkTextI[] => {
+    if (!operations.includes(AppDataTableOperation.Read) || !columns.some(({type}) => type === ColumnType.File)) {
+        return [];
+    }
+
+    if (ownerColumn) {
+        return [{text: TABLE_OWN_FILES_SENTENCE, warning: false}];
+    }
+
+    return [{text: isStandalone ? TABLE_OPEN_FILES_SENTENCE : TABLE_ROW_FILES_SENTENCE, warning: true}];
+};
+
+const getAddedFileTexts = (tableNeed: TableNeedType): AppLinkTextI[] =>
+    tableNeed.columns
+        .filter(({name, type}) => type === ColumnType.File && isColumnWritable(tableNeed, name))
+        .map(({name}) => ({
+            text: TABLE_ADD_FILES_SENTENCE.replace('{column}', () => toVisibleName(name)),
+            warning: true,
+        }));
+
+export const getTableVisitorTexts = (options: DescribeTableVisitorsOptionsI): AppLinkTextI[] => [
+    ...describeTableVisitors(options).map((text) => ({text, warning: true})),
+    ...getOpenFileTexts(options.tableNeed, options.isStandalone),
+    ...getAddedFileTexts(options.tableNeed),
+];
 
 type NeededTableType = AppVersionsQuery['appVersions'][number]['neededTables'][number];
 
@@ -105,6 +144,7 @@ export const getNeededTableSignInTexts = (
     getTableVisitorTexts({
         ...visitorContext,
         tableNeed: {
+            columns: [],
             operations: [],
             ownerColumn,
             serverSetValues: callerIdColumns.map((column) => ({
@@ -112,6 +152,7 @@ export const getNeededTableSignInTexts = (
                 type: AppServerSetValueType.CallerId,
                 value: null,
             })),
+            writableColumns: [],
         },
     });
 
