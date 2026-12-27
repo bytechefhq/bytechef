@@ -20,6 +20,10 @@ import { mapValues } from '../runtime.js';
  */
 export interface CreateFrontendIntegrationInstanceRequestConnection {
     /**
+     * The name that tells this account apart from others of the same integration. Derived from the instance configuration if omitted.
+     */
+    name?: string;
+    /**
      * 
      */
     parameters?: { [key: string]: any; };
@@ -42,6 +46,7 @@ export function CreateFrontendIntegrationInstanceRequestConnectionFromJSONTyped(
     }
     return {
         
+        'name': json['name'] == null ? undefined : json['name'],
         'parameters': json['parameters'] == null ? undefined : json['parameters'],
     };
 }
@@ -57,6 +62,7 @@ export function CreateFrontendIntegrationInstanceRequestConnectionToJSONTyped(va
 
     return {
         
+        'name': value['name'],
         'parameters': value['parameters'],
     };
 }

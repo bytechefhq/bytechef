@@ -66,7 +66,7 @@ public class IntegrationInstanceApiController implements IntegrationInstanceApi 
         Map<String, Object> parameters = connection.getParameters();
 
         IntegrationInstance integrationInstance = connectedUserIntegrationFacade.createIntegrationInstance(
-            externalUserId, id, parameters, getEnvironment(xEnvironment));
+            externalUserId, id, connection.getName(), parameters, getEnvironment(xEnvironment));
 
         return ResponseEntity.ok(integrationInstance.getId());
     }
@@ -85,7 +85,7 @@ public class IntegrationInstanceApiController implements IntegrationInstanceApi 
         Map<String, Object> parameters = connection.getParameters();
 
         IntegrationInstance integrationInstance = connectedUserIntegrationFacade.createIntegrationInstance(
-            externalUserId, id, parameters, getEnvironment(xEnvironment));
+            externalUserId, id, connection.getName(), parameters, getEnvironment(xEnvironment));
 
         return ResponseEntity.ok(integrationInstance.getId());
     }

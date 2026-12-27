@@ -103,7 +103,7 @@ class EmbeddedApiKeyAuthenticationConverter extends AbstractApiKeyAuthentication
 
             return new EmbeddedApiKeyAuthenticationToken(
                 environment.ordinal(), externalUserId, null, tenantKey.getTenantId(),
-                getConnectionDialogAllowedClaim(payload));
+                getConnectionDialogAllowedClaim(payload), fetchMcpServerIdClaim(payload, keyId));
         } else {
             String contextPath = request.getContextPath() == null ? "" : request.getContextPath();
             String requestURI = request.getRequestURI();
@@ -178,6 +178,20 @@ class EmbeddedApiKeyAuthenticationConverter extends AbstractApiKeyAuthentication
         }
 
         return connectionDialogAllowed;
+    }
+
+    private @Nullable Long fetchMcpServerIdClaim(Claims payload, String keyId) {
+        Object mcpServerIdClaim = payload.get(JwtTokenService.MCP_SERVER_ID_CLAIM);
+
+        if (mcpServerIdClaim == null || jwtTokenService.getPublicKey(keyId) == null) {
+            return null;
+        }
+
+        if (!(mcpServerIdClaim instanceof Number mcpServerId)) {
+            throw new BadCredentialsException("Token mcpServerId claim must be a number");
+        }
+
+        return mcpServerId.longValue();
     }
 
     private static void verifyEnvironmentClaim(Claims payload, Environment environment) {

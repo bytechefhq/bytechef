@@ -37,6 +37,11 @@ public class RemoteMcpIntegrationInstanceRowFacadeClient implements McpIntegrati
     }
 
     @Override
+    public void addMissingRowsForIntegrationInstance(long integrationInstanceId, long mcpServerId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void addMissingRowsForIntegrationInstanceConfiguration(long integrationInstanceConfigurationId) {
         throw new UnsupportedOperationException();
     }

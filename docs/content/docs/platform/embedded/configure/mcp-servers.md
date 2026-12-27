@@ -190,13 +190,29 @@ The message asks the agent to show the link to the user as a markdown link label
 
 `setupUrl` opens ByteChef's hosted connect page, which shows the same [Connect dialog](/platform/embedded/get-started/initial-setup/displaying-the-connect-dialog) your app uses. Its token identifies the user, the integration and the environment, and is valid for 10 minutes. An expired link shows **Link Expired**, and the next call to the tool returns a fresh one. When the user closes the dialog, the page tells them they can close the tab and return to the application that sent them there.
 
+### When a user has several accounts
+
+A user can connect more than one account of the same integration, for example a work and a private mailbox. With one account nothing changes. With two or more, each component tool and integration workflow tool of that integration has a required `account` input that lists the connected accounts by name, and the agent picks one for each call. If the tool already has an input called `account`, the new one is called `connectedAccount`. An account is listed only while the tool is switched on for it.
+
+A call without an account, or with one that is not connected, runs nothing. It returns `account_required` with the names to choose from, so the agent can ask the user:
+
+```json
+{
+  "error": "account_required",
+  "message": "...",
+  "accounts": ["Work", "Private"]
+}
+```
+
+If **Users can connect more than one account** is on in the integration's settings and the user has already connected one account, the server also lists a `CONNECT_ANOTHER_ACCOUNT` tool. Its `app` input names the integration, and it returns a `setupUrl` that opens the connect page on a new connection. There the user can give the account a name. Without one, the account is named after the instance configuration, with a number added when the name is taken.
+
 ### Which tools a user's agent sees
 
 Tools you switched off on the server are never listed. A workflow tool is listed only while its workflow is enabled in the instance configuration. An automation tool is listed only while its workflow is on in the automation configuration and the user has turned its MCP switch on (see [Exposing automations](#exposing-automations)).
 
 Before a user connects an integration, the server lists every remaining tool it exposes for that integration. Workflow tools, and component tools whose component needs a connection, return `connection_required` when called. A component tool that needs no connection runs directly.
 
-Once the user has connected, the server lists only the tools that user has enabled. For a workflow tool, the user's switch for that tool decides, independently of the workflow's other triggers: switching the tool off does not stop the workflow's webhook or schedule, and switching the workflow off on the user's integration does not hide the tool. Tools start disabled. When you later add a component tool or a workflow to the server, or switch one back on, users who already have the server get it straight away, switched on unless the server is switched off for them. The user enables them on the **Tools** tab of the Connect dialog, which lists the server's component tools and workflow tools for that integration. The list appears only when an MCP server exposes something for the integration; it is shown as a tab when the integration also has regular workflows, and on its own otherwise.
+Once the user has connected, the server lists only the tools that user has enabled. For a workflow tool, the user's switch for that tool decides, independently of the workflow's other triggers: switching the tool off does not stop the workflow's webhook or schedule, and switching the workflow off on the user's integration does not hide the tool. Tools start disabled, except when the user connects through the link of a `connection_required` result: the tools of that server for that integration are then switched on, so the agent can call the tool again right away. A server switched off for the user stays off. When you later add a component tool or a workflow to the server, or switch one back on, users who already have the server get it straight away, switched on unless the server is switched off for them. The user enables them on the **Tools** tab of the Connect dialog, which lists the server's component tools and workflow tools for that integration. The list appears only when an MCP server exposes something for the integration; it is shown as a tab when the integration also has regular workflows, and on its own otherwise.
 
 To switch a server's tools off for a single user, use the **MCP Servers** tab in [Connected Users](/platform/embedded/monitor/connected-users#user-details).
 

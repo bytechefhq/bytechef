@@ -1971,7 +1971,7 @@ class ConnectedUserConnectionFacadeIntTest {
         private EmbeddedApiKeyAuthenticationToken createConnectedUserAuthenticationWithoutConnectionDialog() {
             return new EmbeddedApiKeyAuthenticationToken(
                 Environment.PRODUCTION.ordinal(), connectedUserAId, new User(externalUserAId, "", List.of()), false,
-                null, false);
+                null, false, null);
         }
 
         private long createConnectedUser(String externalUserId, Environment environment) {
