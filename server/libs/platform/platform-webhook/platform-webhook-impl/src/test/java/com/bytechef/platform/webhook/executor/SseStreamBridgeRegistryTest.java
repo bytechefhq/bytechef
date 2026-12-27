@@ -242,22 +242,10 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterSignalsASuspendOnStoppedStatus() {
+    void testRegisterSignalsASuspendOnWaitingStatus() {
         Registration registration = sseStreamBridgeRegistry.register(JOB_ID, sseStreamBridge);
 
-        sendJobStatus("STOPPED");
-
-        verify(sseStreamBridge).onSuspend();
-        verify(sseStreamBridge, never()).onComplete();
-
-        assertThat(registration.completion()).isDone();
-    }
-
-    @Test
-    void testRegisterSignalsASuspendOnStoppedStatusOfASuspendedJob() {
-        Registration registration = sseStreamBridgeRegistry.register(JOB_ID, sseStreamBridge);
-
-        sendStoppedJobStatus(true);
+        sendJobStatus("WAITING");
 
         verify(sseStreamBridge).onSuspend();
         verify(sseStreamBridge, never()).onComplete();
@@ -269,7 +257,7 @@ class SseStreamBridgeRegistryTest {
     void testRegisterStaysOpenWhileTheJobWaitsOnASubflowAndCompletesAfterItResumes() {
         Registration registration = sseStreamBridgeRegistry.register(JOB_ID, sseStreamBridge);
 
-        SseStreamEvent sseStreamEvent = new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "STOPPED");
+        SseStreamEvent sseStreamEvent = new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING");
 
         sseStreamEvent.putMetadata(SseStreamEvent.METADATA_SUSPENDED, true);
         sseStreamEvent.putMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW, true);
@@ -315,10 +303,10 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterCompletesOnStoppedStatusOfAJobThatWasNotSuspended() {
+    void testRegisterCompletesOnStoppedStatus() {
         Registration registration = sseStreamBridgeRegistry.register(JOB_ID, sseStreamBridge);
 
-        sendStoppedJobStatus(false);
+        sendJobStatus("STOPPED");
 
         verify(sseStreamBridge).onComplete();
         verify(sseStreamBridge, never()).onSuspend();
@@ -327,10 +315,10 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterForResumeCompletesWhenTheResumedJobIsStoppedWithoutASuspend() {
+    void testRegisterForResumeCompletesWhenTheResumedJobIsStopped() {
         Registration registration = sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
 
-        sendStoppedJobStatus(false);
+        sendJobStatus("STOPPED");
 
         verify(sseStreamBridge).onComplete();
         verify(sseStreamBridge, never()).onSuspend();
@@ -339,13 +327,13 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterForResumeIgnoresEventsWhilePendingAndActivatesOnStoppedStatus() {
+    void testRegisterForResumeIgnoresEventsWhilePendingAndActivatesOnWaitingStatus() {
         Registration registration = sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
 
         sendData("stale delta");
         sendEvent(SseStreamEvent.EVENT_TYPE_COMPLETE, null);
         sendEvent(SseStreamEvent.EVENT_TYPE_ERROR, "stale error");
-        sendJobStatus("STOPPED");
+        sendJobStatus("WAITING");
 
         verifyNoInteractions(sseStreamBridge);
 
@@ -386,8 +374,8 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterForResumeActivatesImmediatelyWhenStoppedWasAlreadySeen() {
-        sendJobStatus("STOPPED");
+    void testRegisterForResumeActivatesImmediatelyWhenWaitingWasAlreadySeen() {
+        sendJobStatus("WAITING");
 
         sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
 
@@ -397,10 +385,10 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterForResumeConsumesTheSeenStoppedStatusOnce() {
+    void testRegisterForResumeConsumesTheSeenWaitingStatusOnce() {
         SseStreamBridge laterSseStreamBridge = mock(SseStreamBridge.class);
 
-        sendJobStatus("STOPPED");
+        sendJobStatus("WAITING");
 
         sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
         sseStreamBridgeRegistry.registerForResume(JOB_ID, laterSseStreamBridge);
@@ -412,14 +400,14 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterForResumeIgnoresAStoppedStatusSeenBeforeANonStreamingResume() {
-        sendJobStatus("STOPPED");
+    void testRegisterForResumeIgnoresAWaitingStatusSeenBeforeANonStreamingResume() {
+        sendJobStatus("WAITING");
         sendEvent(SseStreamEvent.EVENT_TYPE_TASK_STARTED, 7L);
 
         Registration registration = sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
 
         sendData("stale delta");
-        sendJobStatus("STOPPED");
+        sendJobStatus("WAITING");
 
         verifyNoInteractions(sseStreamBridge);
 
@@ -437,7 +425,7 @@ class SseStreamBridgeRegistryTest {
 
         registration.close();
 
-        sendJobStatus("STOPPED");
+        sendJobStatus("WAITING");
         sendEvent(SseStreamEvent.EVENT_TYPE_TASK_STARTED, 7L);
         sendData("Hello");
         sendJobStatus("COMPLETED");
@@ -479,7 +467,7 @@ class SseStreamBridgeRegistryTest {
     void testClosingActiveRegistrationStopsLaterEvents() throws Exception {
         Registration registration = sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
 
-        sendJobStatus("STOPPED");
+        sendJobStatus("WAITING");
         sendData("Hello");
 
         registration.close();
@@ -494,7 +482,7 @@ class SseStreamBridgeRegistryTest {
     void testRegisterForResumeCompletionCompletesOnLaterCompletedStatus() {
         Registration registration = sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge);
 
-        sendJobStatus("STOPPED");
+        sendJobStatus("WAITING");
         sendData("Hello");
 
         assertThat(registration.completion()).isNotDone();
@@ -626,7 +614,7 @@ class SseStreamBridgeRegistryTest {
 
         sseStreamBridgeRegistry.onSseStreamEvent(tenantEvent(TENANT_B, SseStreamEvent.EVENT_TYPE_DATA, "card"));
         sseStreamBridgeRegistry
-            .onSseStreamEvent(tenantEvent(TENANT_B, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "STOPPED"));
+            .onSseStreamEvent(tenantEvent(TENANT_B, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING"));
 
         verify(tenantBSseStreamBridge).onEvent("card");
         verify(tenantBSseStreamBridge).onSuspend();
@@ -640,9 +628,9 @@ class SseStreamBridgeRegistryTest {
     }
 
     @Test
-    void testRegisterForResumeIgnoresAStoppedStatusSeenInAnotherTenant() {
+    void testRegisterForResumeIgnoresAWaitingStatusSeenInAnotherTenant() {
         sseStreamBridgeRegistry
-            .onSseStreamEvent(tenantEvent(TENANT_B, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "STOPPED"));
+            .onSseStreamEvent(tenantEvent(TENANT_B, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "WAITING"));
 
         TenantContext.runWithTenantId(
             TENANT_A, () -> sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge));
@@ -684,14 +672,6 @@ class SseStreamBridgeRegistryTest {
 
     private void sendJobStatus(String status) {
         sendEvent(SseStreamEvent.EVENT_TYPE_JOB_STATUS, status);
-    }
-
-    private void sendStoppedJobStatus(boolean suspended) {
-        SseStreamEvent sseStreamEvent = new SseStreamEvent(JOB_ID, SseStreamEvent.EVENT_TYPE_JOB_STATUS, "STOPPED");
-
-        sseStreamEvent.putMetadata(SseStreamEvent.METADATA_SUSPENDED, suspended);
-
-        sseStreamBridgeRegistry.onSseStreamEvent(sseStreamEvent);
     }
 
     private Registration registerInTenant(String tenantId, SseStreamBridge tenantSseStreamBridge) {

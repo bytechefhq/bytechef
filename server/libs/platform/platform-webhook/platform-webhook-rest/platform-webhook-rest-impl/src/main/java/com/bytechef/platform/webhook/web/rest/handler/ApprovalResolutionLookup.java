@@ -107,7 +107,7 @@ public class ApprovalResolutionLookup {
 
         return switch (job.getStatus()) {
             case CREATED, STARTED, COMPLETED -> Resolution.RESOLVED;
-            case STOPPED -> jobResumeId.matches((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID))
+            case STOPPED, WAITING -> jobResumeId.matches((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID))
                 ? Resolution.UNAVAILABLE : Resolution.RESOLVED;
             case FAILED, CANCELLED, PAYMENT_REQUIRED -> Resolution.UNAVAILABLE;
         };

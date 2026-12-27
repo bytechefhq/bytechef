@@ -73,10 +73,6 @@ public class AgentSubflowResumeListener implements ApplicationEventListener {
             return;
         }
 
-        if (status == Job.Status.STOPPED && jobStatusApplicationEvent.isSuspended()) {
-            return;
-        }
-
         Job subflowJob = jobService.getJob(jobStatusApplicationEvent.getJobId());
 
         Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(subflowJob.getMetadata());

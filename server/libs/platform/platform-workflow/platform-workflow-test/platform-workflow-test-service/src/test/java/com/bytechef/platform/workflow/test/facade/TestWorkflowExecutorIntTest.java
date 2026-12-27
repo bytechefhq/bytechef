@@ -2392,7 +2392,7 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(() -> {
             Job job = jobService.getJob(jobId);
 
-            return job.getStatus() == Job.Status.CANCELLED;
+            return job.getStatus() == Job.Status.STOPPED;
         })).isTrue();
 
         assertThat(resumeRun(jobId, Map.of("approved", true), new RecordingSseStreamBridge()))
@@ -2751,7 +2751,7 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
         assertThat(getResult(sseStreamBridge).job()
             .status()).isEqualTo(Job.Status.STOPPED);
-        assertThat(getJobStatuses(sseStreamBridge)).doesNotContain(Job.Status.STOPPED.name());
+        assertThat(getJobStatuses(sseStreamBridge)).contains(Job.Status.STOPPED.name());
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
 
@@ -3219,11 +3219,7 @@ class TestWorkflowExecutorIntTest {
 
         JobService jobService = getJobService();
 
-        Job job = jobService.getJob(jobId);
-
-        SuspendedJobs.clearSuspends(job);
-
-        jobService.update(job);
+        jobService.setStatusToStopped(jobId);
 
         RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
 

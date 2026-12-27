@@ -135,7 +135,7 @@ class ApprovalFormFacadeIntTest {
             new Suspend(
                 Map.of(MetadataConstants.APPROVAL_FORM_PARAMETERS, Map.of("formTitle", "Refund order 42")), null));
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(jobResumeId)));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(waitingJob(jobResumeId)));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID)).thenReturn(taskExecution);
         doReturn(Map.of()).when(taskExecution)
             .getMetadata();
@@ -157,7 +157,7 @@ class ApprovalFormFacadeIntTest {
         JobResumeId activeJobResumeId = JobResumeId.of(JOB_ID);
         JobResumeId queuedJobResumeId = JobResumeId.of(JOB_ID);
 
-        Job job = stoppedJob(activeJobResumeId);
+        Job job = waitingJob(activeJobResumeId);
 
         job.setMetadata(
             Map.of(
@@ -190,7 +190,7 @@ class ApprovalFormFacadeIntTest {
     void testApprovalWhoseRunPausedSinceTheFormWasReadIsNotYetPaused() {
         JobResumeId jobResumeId = JobResumeId.of(JOB_ID);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(jobResumeId)));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(waitingJob(jobResumeId)));
 
         assertThat(approvalFormFacade.isNotYetPaused(jobResumeId.toString())).isTrue();
     }
@@ -233,7 +233,7 @@ class ApprovalFormFacadeIntTest {
     void testGetApprovalFormRejectsAResumeIdThatDoesNotMatch() {
         JobResumeId storedJobResumeId = JobResumeId.of(JOB_ID);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(storedJobResumeId)));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(waitingJob(storedJobResumeId)));
 
         JobResumeId otherJobResumeId = JobResumeId.of(JOB_ID);
 
@@ -246,7 +246,7 @@ class ApprovalFormFacadeIntTest {
     void testGetApprovalFormReturnsTheParametersStoredWithTheSuspend() {
         JobResumeId jobResumeId = JobResumeId.of(JOB_ID);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(jobResumeId)));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(waitingJob(jobResumeId)));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID)).thenReturn(taskExecution);
         doReturn(Map.of("model", "agent model")).when(taskExecution)
             .getParameters();
@@ -268,7 +268,7 @@ class ApprovalFormFacadeIntTest {
     void testGetApprovalFormFallsBackToTheTaskParameters() {
         JobResumeId jobResumeId = JobResumeId.of(JOB_ID);
 
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(jobResumeId)));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(waitingJob(jobResumeId)));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID)).thenReturn(taskExecution);
         doReturn(Map.of("formTitle", "Approve the invoice")).when(taskExecution)
             .getParameters();
@@ -343,7 +343,7 @@ class ApprovalFormFacadeIntTest {
     }
 
     private void stubStoppedJobWithTaskParameters(JobResumeId jobResumeId) {
-        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(stoppedJob(jobResumeId)));
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(waitingJob(jobResumeId)));
         when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID)).thenReturn(taskExecution);
         doReturn(Map.of("formTitle", "Approve order")).when(taskExecution)
             .getParameters();
@@ -361,9 +361,9 @@ class ApprovalFormFacadeIntTest {
         return job;
     }
 
-    private static Job stoppedJob(JobResumeId storedJobResumeId) {
+    private static Job waitingJob(JobResumeId storedJobResumeId) {
         return job(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, storedJobResumeId.toString(),
                 MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID));

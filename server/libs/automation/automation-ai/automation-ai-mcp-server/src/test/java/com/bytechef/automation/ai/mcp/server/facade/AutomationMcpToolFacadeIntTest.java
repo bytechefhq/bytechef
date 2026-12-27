@@ -602,7 +602,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(2L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-2");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(jobService.getJob(2L)).thenReturn(job);
@@ -633,7 +633,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(3L);
-        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STARTED, Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STARTED, Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-3");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(jobService.getJob(3L)).thenReturn(job);
@@ -1168,7 +1168,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
 
@@ -1205,7 +1205,7 @@ class AutomationMcpToolFacadeIntTest {
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider = mock(ObjectProvider.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -1246,7 +1246,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
 
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
@@ -1265,7 +1265,7 @@ class AutomationMcpToolFacadeIntTest {
         TaskExecution taskExecution = mock(TaskExecution.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -1293,7 +1293,7 @@ class AutomationMcpToolFacadeIntTest {
     void testResolvePendingApprovalResumeTokenIsEmptyWhenRunIsPausedOnWaitStep() {
         Job job = mock(Job.class);
 
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-6");
         when(jobService.fetchJob(6L)).thenReturn(Optional.of(job));
 
@@ -1306,7 +1306,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(9L);
-        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-9");
         when(jobService.getJob(9L)).thenReturn(job);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenReturn(CompletableFuture.completedFuture(job));

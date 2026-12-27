@@ -126,7 +126,7 @@ public class ApprovalFormFacadeImpl implements ApprovalFormFacade {
             return true;
         }
 
-        if (status != Job.Status.STOPPED) {
+        if (status != Job.Status.WAITING) {
             return false;
         }
 
@@ -146,7 +146,7 @@ public class ApprovalFormFacadeImpl implements ApprovalFormFacade {
 
         Map<String, ?> jobMetadata = job.getMetadata();
 
-        if (job.getStatus() != Job.Status.STOPPED ||
+        if (job.getStatus() != Job.Status.WAITING ||
             !jobResumeId.matches((String) jobMetadata.get(MetadataConstants.JOB_RESUME_ID))) {
 
             return Optional.empty();

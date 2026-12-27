@@ -227,7 +227,7 @@ class RemoteJobResumeFacadeClientIntTest {
 
     @Test
     void testResumeExpiredJobRestartsTheJob() {
-        JobResumeId jobResumeId = JobResumeId.of("public", saveJobId(Job.Status.STOPPED));
+        JobResumeId jobResumeId = JobResumeId.of("public", saveJobId(Job.Status.WAITING));
 
         long jobId = jobResumeId.getJobId();
 
@@ -387,7 +387,7 @@ class RemoteJobResumeFacadeClientIntTest {
     }
 
     private JobResumeId saveSuspendedJob(boolean streaming) {
-        return saveJob(Job.Status.STOPPED, streaming);
+        return saveJob(Job.Status.WAITING, streaming);
     }
 
     private JobResumeId saveJob(Job.Status status, boolean streaming) {

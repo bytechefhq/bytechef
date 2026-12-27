@@ -112,7 +112,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
     @Override
     public void onApplicationEvent(ApplicationEvent applicationEvent) {
         if (!(applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent) ||
-            jobStatusApplicationEvent.getStatus() != Job.Status.STOPPED || !jobStatusApplicationEvent.isSuspended()) {
+            !jobStatusApplicationEvent.isSuspended()) {
 
             return;
         }
@@ -135,14 +135,14 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
 
         Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
 
-        if (agentSubflowLinkOptional.isEmpty() || !isAgentCancelledOrFailed(agentSubflowLinkOptional.get())) {
+        if (agentSubflowLinkOptional.isEmpty() || !isAgentStoppedOrFailed(agentSubflowLinkOptional.get())) {
             return false;
         }
 
         AgentSubflowLink agentSubflowLink = agentSubflowLinkOptional.get();
 
         log.info(
-            "Sub-workflow job {} suspended after its agent job {} was cancelled or failed; cancelling it", jobId,
+            "Sub-workflow job {} suspended after its agent job {} was stopped or failed; stopping it", jobId,
             agentSubflowLink.agentJobId());
 
         subflowJobStopper.stop(agentSubflowLink.agentJobId(), jobId);
@@ -150,7 +150,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         return true;
     }
 
-    private boolean isAgentCancelledOrFailed(AgentSubflowLink agentSubflowLink) {
+    private boolean isAgentStoppedOrFailed(AgentSubflowLink agentSubflowLink) {
         Optional<Job> agentJobOptional = jobService.fetchJob(agentSubflowLink.agentJobId());
 
         if (agentJobOptional.isEmpty()) {
@@ -163,9 +163,9 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             return true;
         }
 
-        return agentJob.getStatus() == Job.Status.CANCELLED &&
-            Objects.equals(
-                agentSubflowLink.agentJobResumeId(), agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
+        // The agent may have been restarted since; the wait this child belongs to stays closed.
+        return Objects.equals(
+            agentSubflowLink.agentJobResumeId(), agentJob.getMetadata(MetadataConstants.CANCELLED_JOB_RESUME_ID));
     }
 
     private void launchSubflow(long agentJobId) {
@@ -467,8 +467,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         boolean consumed = Objects.equals(
             agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
 
-        if (consumed && (agentJob.getStatus() != Job.Status.STOPPED ||
-            Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID)))) {
+        if (consumed && agentJob.getStatus() != Job.Status.WAITING) {
 
             log.debug(
                 "The batch of agent job {} for suspend {} was closed by a completion", agentJobId, agentJobResumeId);
