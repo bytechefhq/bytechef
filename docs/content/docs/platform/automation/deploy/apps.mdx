@@ -433,19 +433,24 @@ curl -X POST "https://<your ByteChef>/api/app/v1/tables/<table key>/files?rows=O
   -H "X-ByteChef-User-Token: <token of the signed-in person>" \
   -H "Content-Type: application/json" \
   -d '{"rowId": "<id of the row>", "column": "photo"}' \
-  --output "my cat.png"
+  --fail --output "downloaded cat.png"
 ```
+
+With `--fail`, an error of ByteChef is not saved as if it were the file.
 
 Good to know:
 
-- Only a person who is signed in can upload a file. Visitors who are not signed in can't, also when they may add rows. They
-  can open the files of a table without an owner column, when the app shows them.
+- Only a person who is signed in can upload a file. Visitors who are not signed in can't, also when they may add rows. When
+  the app's sign-in is **None**, nobody can upload.
+- Visitors who are not signed in can open the files of a table without an owner column, if the app does not store who added
+  a row.
 - A file can have up to 10 MB, unless the person who runs your ByteChef sets another limit. All files of a workspace share
   the [space for files](/platform/automation/data/data-tables#storage-limits).
 - A person can upload 2 files at the same time and 60 per minute in each app. Up to 10 uploads of a person can wait for a
-  row; the next one removes the oldest. An upload that no row takes within 24 hours is removed.
+  row; the next one removes the oldest. An upload that no row takes is removed by the next daily cleanup after 24 hours.
 - A person can open 4 files at the same time, in all apps together, and 600 per minute in each app. **All visitors of an
-  app who are not signed in count as one person.** So a public page with many pictures should keep copies of them on the app's own server.
+  app who are not signed in count as one person.** So a public page with many pictures should keep copies of them on the
+  app's own server.
 - Each ByteChef server handles at most 10 uploads and 10 opened files at the same time, for all apps together.
 - When a limit is reached, ByteChef answers with the status 429, and the header `Retry-After` says after how many seconds
   to try again.
