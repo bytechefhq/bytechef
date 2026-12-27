@@ -21,12 +21,12 @@ import java.util.HashMap;
 import com.fasterxml.jackson.annotation.JsonAnyGetter;
 import com.fasterxml.jackson.annotation.JsonAnySetter;
 /**
- * A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values.
+ * A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, a link is null or an object with id, label and values, and a file is null or an object with id, name, size, type and isPicture.
  */
 
-@Schema(name = "AppTableRow", description = "A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, and a link is null or an object with id, label and values.")
+@Schema(name = "AppTableRow", description = "A row: its id and the columns the app may read. A date is text, a whole number beyond plus or minus 9007199254740991 and a fraction that JavaScript cannot hold exactly are text, a link is null or an object with id, label and values, and a file is null or an object with id, name, size, type and isPicture.")
 @JsonTypeName("AppTableRow")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:27:30.672479+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T01:56:15.258619+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppTableRowModel {
 
   private JsonNullable<Object> id = JsonNullable.<Object>undefined();

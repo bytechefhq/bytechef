@@ -5,6 +5,8 @@
  */
 package com.bytechef.ee.automation.app.public_.web.rest;
 
+import com.bytechef.ee.automation.app.public_.web.rest.model.AppFileQueryModel;
+import com.bytechef.ee.automation.app.public_.web.rest.model.AppFileUploadModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppTableModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppTableOptionsModel;
 import com.bytechef.ee.automation.app.public_.web.rest.model.AppTableOptionsQueryModel;
@@ -43,7 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-25T12:27:30.672479+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-27T01:56:15.258619+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app-table", description = "The App Data Table Public API")
 public interface AppTableApi {
@@ -670,6 +672,141 @@ public interface AppTableApi {
     }
 
 
+    String PATH_READ_TABLE_FILE = "/tables/{tableKey}/files";
+    /**
+     * POST /tables/{tableKey}/files : Reads a file of a data table
+     * Reads the file in a cell of a row. The answer is the file itself, always as an attachment. It does not count towards the limit of calls per minute, but reads have limits of their own (429).
+     *
+     * @param tableKey The key of a data table, as GET /tables lists it. (required)
+     * @param rows Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. (required)
+     * @param appFileQueryModel  (required)
+     * @return The file. The content type is the one stored with it. (status code 200)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Content too large (status code 413)
+     *         or Unsupported media type (status code 415)
+     *         or Too many requests (status code 429)
+     *         or Internal server error (status code 500)
+     */
+    @Operation(
+        operationId = "readTableFile",
+        summary = "Reads a file of a data table",
+        description = "Reads the file in a cell of a row. The answer is the file itself, always as an attachment. It does not count towards the limit of calls per minute, but reads have limits of their own (429).",
+        tags = { "app-table" },
+        responses = {
+            @ApiResponse(responseCode = "200", description = "The file. The content type is the one stored with it.", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = org.springframework.core.io.Resource.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = org.springframework.core.io.Resource.class))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "413", description = "Content too large", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "415", description = "Unsupported media type", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "429", description = "Too many requests", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "*/*", schema = @Schema(implementation = ErrorModel.class)),
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = AppTableApi.PATH_READ_TABLE_FILE,
+        produces = { "*/*", "application/json" },
+        consumes = { "application/json" }
+    )
+    default ResponseEntity<org.springframework.core.io.Resource> readTableFile(
+        @Parameter(name = "tableKey", description = "The key of a data table, as GET /tables lists it.", required = true, in = ParameterIn.PATH) @PathVariable("tableKey") String tableKey,
+        @NotNull @Parameter(name = "rows", description = "Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows.", required = true, in = ParameterIn.QUERY) @Valid @RequestParam(value = "rows", required = true) AppTableRowsModel rows,
+        @Parameter(name = "AppFileQueryModel", description = "", required = true) @Valid @RequestBody AppFileQueryModel appFileQueryModel
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
     String PATH_SUMMARIZE_TABLE_ROWS = "/tables/{tableKey}/summary";
     /**
      * POST /tables/{tableKey}/summary : Summarizes the rows of a data table
@@ -899,6 +1036,149 @@ public interface AppTableApi {
                 }
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
                     String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"code\" : \"code\", \"message\" : \"message\" }";
+                    ApiUtil.setExampleResponse(request, "application/json", exampleString);
+                    break;
+                }
+            }
+        });
+        return new ResponseEntity<>(HttpStatus.NOT_IMPLEMENTED);
+
+    }
+
+
+    String PATH_UPLOAD_TABLE_FILE = "/tables/{tableKey}/uploads";
+    /**
+     * POST /tables/{tableKey}/uploads : Uploads a file for a data table
+     * Stores a file for a file column. The body is the file itself. The answer names the upload, and a row takes the file when an insert or an update sets the column to {uploadId}. An upload that no row takes is removed later. Needs a signed-in person, also for a table that visitors may use. It does not count towards the limit of calls per minute, but uploads have limits of their own (429).
+     *
+     * @param tableKey The key of a data table, as GET /tables lists it. (required)
+     * @param rows Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows. (required)
+     * @param column The file column, given once. (required)
+     * @param xByteChefFileName The name of the file, percent-encoded as UTF-8. (required)
+     * @param body  (required)
+     * @return The upload. (status code 201)
+     *         or Bad request (status code 400)
+     *         or Unauthorized (status code 401)
+     *         or Forbidden (status code 403)
+     *         or Not found (status code 404)
+     *         or Conflict (status code 409)
+     *         or Content too large (status code 413)
+     *         or Unsupported media type (status code 415)
+     *         or Too many requests (status code 429)
+     *         or Internal server error (status code 500)
+     *         or Insufficient storage (status code 507)
+     */
+    @Operation(
+        operationId = "uploadTableFile",
+        summary = "Uploads a file for a data table",
+        description = "Stores a file for a file column. The body is the file itself. The answer names the upload, and a row takes the file when an insert or an update sets the column to {uploadId}. An upload that no row takes is removed later. Needs a signed-in person, also for a table that visitors may use. It does not count towards the limit of calls per minute, but uploads have limits of their own (429).",
+        tags = { "app-table" },
+        responses = {
+            @ApiResponse(responseCode = "201", description = "The upload.", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = AppFileUploadModel.class))
+            }),
+            @ApiResponse(responseCode = "400", description = "Bad request", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "401", description = "Unauthorized", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "403", description = "Forbidden", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "404", description = "Not found", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "409", description = "Conflict", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "413", description = "Content too large", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "415", description = "Unsupported media type", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "429", description = "Too many requests", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "500", description = "Internal server error", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            }),
+            @ApiResponse(responseCode = "507", description = "Insufficient storage", content = {
+                @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorModel.class))
+            })
+        },
+        security = {
+            @SecurityRequirement(name = "bearerAuth")
+        }
+    )
+    @RequestMapping(
+        method = RequestMethod.POST,
+        value = AppTableApi.PATH_UPLOAD_TABLE_FILE,
+        produces = { "application/json" },
+        consumes = { "application/octet-stream" }
+    )
+    default ResponseEntity<AppFileUploadModel> uploadTableFile(
+        @Parameter(name = "tableKey", description = "The key of a data table, as GET /tables lists it.", required = true, in = ParameterIn.PATH) @PathVariable("tableKey") String tableKey,
+        @NotNull @Parameter(name = "rows", description = "Whose rows the call is about. OWN: only the rows of the signed-in person. ALL: the rows of everybody. A call that does not fit the need of the app is refused, never answered with other rows.", required = true, in = ParameterIn.QUERY) @Valid @RequestParam(value = "rows", required = true) AppTableRowsModel rows,
+        @NotNull @Parameter(name = "column", description = "The file column, given once.", required = true, in = ParameterIn.QUERY) @Valid @RequestParam(value = "column", required = true) String column,
+        @NotNull @Parameter(name = "X-ByteChef-File-Name", description = "The name of the file, percent-encoded as UTF-8.", required = true, in = ParameterIn.HEADER) @RequestHeader(value = "X-ByteChef-File-Name", required = true) String xByteChefFileName,
+        @Parameter(name = "body", description = "", required = true) @Valid @RequestBody org.springframework.core.io.Resource body
+    ) {
+        getRequest().ifPresent(request -> {
+            for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
+                if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
+                    String exampleString = "{ \"uploadId\" : \"uploadId\", \"name\" : \"name\", \"size\" : 0, \"type\" : \"type\", \"isPicture\" : true }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
