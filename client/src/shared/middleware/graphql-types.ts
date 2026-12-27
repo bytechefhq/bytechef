@@ -1784,6 +1784,7 @@ export type ByteChefAppPlanReview = {
   __typename?: 'ByteChefAppPlanReview';
   builtWorkflowKeys: Array<Scalars['String']['output']>;
   changes: Array<Scalars['String']['output']>;
+  fileColumnNames: Scalars['Map']['output'];
   links: Array<ByteChefAppPlanLink>;
   planDeploymentOpen: Scalars['Boolean']['output'];
   planPublishOpen: Scalars['Boolean']['output'];

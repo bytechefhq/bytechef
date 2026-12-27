@@ -908,7 +908,7 @@ export type ByteChefAppPlanReviewQueryVariables = Exact<{
 }>;
 
 
-export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string>, builtWorkflowKeys: Array<string>, planPublishOpen: boolean, planDeploymentOpen: boolean, links: Array<{ key: string, column: string, tableName: string, columns: Array<string>, labelColumn: string, writable: boolean, blocksDeletes: boolean }> } };
+export type ByteChefAppPlanReviewQuery = { byteChefAppPlanReview: { problems: Array<string>, projectName: string | null, tableNames: any, fileColumnNames: any, workflowNames: any, triggeredWorkflowNames: any, changes: Array<string>, builtWorkflowKeys: Array<string>, planPublishOpen: boolean, planDeploymentOpen: boolean, links: Array<{ key: string, column: string, tableName: string, columns: Array<string>, labelColumn: string, writable: boolean, blocksDeletes: boolean }> } };
 
 export type ByteChefAppPublishSourceQueryVariables = Exact<{
   appId: string | number;
@@ -8313,6 +8313,7 @@ export const ByteChefAppPlanReviewDocument = new TypedDocumentString(`
     problems
     projectName
     tableNames
+    fileColumnNames
     workflowNames
     triggeredWorkflowNames
     changes
