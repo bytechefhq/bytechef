@@ -1,3 +1,7 @@
+plugins {
+    `java-test-fixtures`
+}
+
 dependencies {
     implementation("org.springframework:spring-aop")
     implementation("org.springframework.boot:spring-boot-autoconfigure")

@@ -62,6 +62,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-user:platform-user-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:test:test-support"))
+    testImplementation(testFixtures(project(":server:libs:automation:automation-configuration:automation-configuration-security")))
     testImplementation(testFixtures(project(":server:libs:platform:platform-security-web:platform-security-web-api")))
 
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))

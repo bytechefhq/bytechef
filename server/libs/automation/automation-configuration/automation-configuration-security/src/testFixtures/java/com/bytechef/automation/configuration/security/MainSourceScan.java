@@ -38,8 +38,8 @@ import java.util.regex.Pattern;
 
 /**
  * Reads every {@code @PreAuthorize} expression in the tree as plain text, for the tree-wide guard coverage assertions
- * that no single module's test classpath could make: {@link ResourceOwnershipResolverTest} asks whether each resource
- * token has a resolver, {@link PermissionScopeTypeTest} asks whether each catalogued scope has a gate. Both need the
+ * that no single module's test classpath could make: {@code ResourceOwnershipResolverTest} asks whether each resource
+ * token has a resolver, {@code PermissionScopeTypeTest} asks whether each catalogued scope has a gate. Both need the
  * same expressions, so both read them from here rather than each carrying its own scanner — two scanners would drift,
  * and a scanner that quietly stops seeing part of the tree makes every assertion built on it vacuously true.
  * <p>
