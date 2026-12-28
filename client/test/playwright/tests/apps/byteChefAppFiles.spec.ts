@@ -24,6 +24,7 @@ import {deleteAppIcon, getDataTableRows, uploadAppIcon} from '../../utils/appUti
 import {countFileReads} from '../../utils/countFileReads';
 import {
     PLACE_TEXTS,
+    createDetailedPng,
     createJpeg,
     createMovingWebp,
     createPlainPng,
@@ -618,6 +619,19 @@ test.describe('The icon of an app run by ByteChef', () => {
             return range.getBoundingClientRect().left - title.getBoundingClientRect().left;
         });
 
+    const measureIconPlaces = (app: FrameLocator) =>
+        app.getByRole('heading', {level: 1}).evaluate((title) => {
+            const range = document.createRange();
+
+            range.selectNode(title.lastChild!);
+
+            return [title.querySelector('.icon')!, range, title, title.nextElementSibling!].map((part) => {
+                const {height, width, x, y} = part.getBoundingClientRect();
+
+                return {height, width, x, y};
+            });
+        });
+
     const openIconApp = async (page: Page, props: FileAppProps, source = readByteChefAppSource('pictures')) => {
         const iconAnswers: number[] = [];
 
@@ -817,6 +831,73 @@ test.describe('The icon of an app run by ByteChef', () => {
         expect(iconAnswers).toEqual([200]);
     });
 
+    for (const {answer, drawingCount} of [
+        {answer: 200, drawingCount: 1},
+        {answer: 404, drawingCount: 0},
+    ]) {
+        test(`the icon keeps its place, and the title does not move after a ${answer}`, async ({
+            adminApi,
+            authenticatedPage: page,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        }) => {
+            const {app, appId, iconAnswers, open} = await openIconApp(page, {
+                adminApi,
+                cleanUpAfterwards,
+                createByteChefApp,
+                workspaceId,
+            });
+
+            await uploadAppIcon(adminApi, appId, await createJpeg(page, ICON_SIZE));
+
+            let release = () => {};
+
+            const releasePromise = new Promise<void>((resolve) => {
+                release = resolve;
+            });
+
+            const requestPromise = page.waitForRequest(ICON_ADDRESS);
+
+            await page.route(ICON_ADDRESS, async (route) => {
+                await releasePromise;
+
+                await route.continue();
+            });
+
+            await open();
+
+            await requestPromise;
+
+            await expectPageToWork(app);
+
+            const drawings = app.locator('.icon canvas');
+
+            await expect(drawings).toHaveCount(0);
+
+            const places = await measureIconPlaces(app);
+
+            expect(places[0]).toMatchObject({height: 32, width: 32});
+            expect(places[1].x).toBeGreaterThanOrEqual(places[0].x + 32);
+
+            if (answer === 404) {
+                await deleteAppIcon(adminApi, appId);
+            }
+
+            release();
+
+            await expect.poll(() => iconAnswers).toEqual([answer]);
+
+            await expect(drawings).toHaveCount(drawingCount);
+
+            await page.waitForTimeout(AFTER_EARLY_TIME);
+
+            await expect(drawings).toHaveCount(drawingCount);
+
+            expect(await measureIconPlaces(app)).toEqual(places);
+        });
+    }
+
     test('a photo chosen in the dialog of the app is stored upright and without its place', async ({
         adminApi,
         authenticatedPage: page,
@@ -920,6 +1001,17 @@ test.describe('The icon of an app run by ByteChef', () => {
 
             expect(leftColor).toEqual([255, 0, 0, 255]);
             expect(rightColor[3]).toBe(0);
+        });
+
+        await test.step('a picture with so much detail that 512 pixels are too large', async () => {
+            const icon = await saveIcon({
+                content: createDetailedPng({height: 600, width: 800}),
+                name: 'carpet.png',
+            });
+
+            expect(icon.length).toBeLessThanOrEqual(MAXIMUM_ICON_BYTES);
+
+            expect(await readPixels(page, icon, [])).toEqual({colors: [], height: 192, width: 256});
         });
     });
 });

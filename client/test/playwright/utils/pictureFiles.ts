@@ -1,4 +1,5 @@
 import {type Locator, type Page} from '@playwright/test';
+import {randomBytes} from 'node:crypto';
 import {crc32, deflateSync} from 'node:zlib';
 
 export interface JpegI {
@@ -37,6 +38,12 @@ const WEBP_LOSSLESS = Buffer.from(
 );
 const WEBP_SIZE = {height: 2, width: 3};
 
+export function createDetailedPng({height, width}: SizeI): Buffer {
+    const rows = Array.from({length: height}, () => Buffer.concat([Buffer.alloc(1), randomBytes(width * 3)]));
+
+    return createPng({height, width}, [8, 2, 0, 0, 0], Buffer.concat(rows));
+}
+
 export async function createJpeg(page: Page, {height, width}: SizeI): Promise<Buffer> {
     return drawPicture(page, 'image/jpeg', {height, width});
 }
@@ -60,16 +67,7 @@ export function createMovingWebp(): Buffer {
 }
 
 export function createPlainPng({height, width}: SizeI): Buffer {
-    const size = Buffer.concat([toBigEndian(width), toBigEndian(height)]);
-
-    const rows = Buffer.alloc((Math.ceil(width / 8) + 1) * height);
-
-    return Buffer.concat([
-        PNG_SIGNATURE,
-        createPngChunk('IHDR', Buffer.concat([size, Buffer.from([1, 0, 0, 0, 0])])),
-        createPngChunk('IDAT', deflateSync(rows)),
-        createPngChunk('IEND', Buffer.alloc(0)),
-    ]);
+    return createPng({height, width}, [1, 0, 0, 0, 0], Buffer.alloc((Math.ceil(width / 8) + 1) * height));
 }
 
 export async function createTransparentPng(page: Page, size: SizeI): Promise<Buffer> {
@@ -229,6 +227,15 @@ function createJpegSegment(marker: number, content: Buffer) {
     start.writeUInt16BE(content.length + 2, 2);
 
     return Buffer.concat([start, content]);
+}
+
+function createPng({height, width}: SizeI, format: number[], rows: Buffer) {
+    return Buffer.concat([
+        PNG_SIGNATURE,
+        createPngChunk('IHDR', Buffer.concat([toBigEndian(width), toBigEndian(height), Buffer.from(format)])),
+        createPngChunk('IDAT', deflateSync(rows)),
+        createPngChunk('IEND', Buffer.alloc(0)),
+    ]);
 }
 
 function createPngChunk(name: string, content: Buffer) {
