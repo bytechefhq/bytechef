@@ -1,4 +1,4 @@
-import {type FileError, type RowId, saveFile} from '@bytechef/app/files';
+import {FileError, type RowId, saveFile} from '@bytechef/app/files';
 import {type ComponentProps, type MouseEvent, type ReactNode, useRef, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
@@ -12,6 +12,7 @@ export interface FileButtonProps {
     variant?: ComponentProps<typeof Button>['variant'];
 }
 
+const SERVICE_FAILED_MESSAGE = "Files can't be reached right now. Please try again later.";
 const SIGN_IN_ADDRESS = '/auth/login?returnTo=/';
 
 export function FileButton(props: FileButtonProps) {
@@ -39,7 +40,7 @@ function SavedFileButton({children, column, disabled, rowId, tableKey, variant =
         try {
             await saveFile({column, rowId, tableKey});
         } catch (reason) {
-            setFailure(reason as FileError);
+            setFailure(reason instanceof FileError ? reason : new FileError(SERVICE_FAILED_MESSAGE, {canRetry: true}));
         } finally {
             isSavingRef.current = false;
 
@@ -62,7 +63,7 @@ function SavedFileButton({children, column, disabled, rowId, tableKey, variant =
             </Button>
 
             {failure && (
-                <small className="text-sm text-destructive" role="alert">
+                <small className="ms-2 text-sm text-destructive" role="alert">
                     {failure.message}
 
                     {failure.needsSignIn && (

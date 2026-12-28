@@ -3,6 +3,7 @@ import {act} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {saveFile as saveRealFile} from '../../library/src/files/savedFiles';
+import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
 import {FileButton, type FileButtonProps} from '../template/src/components/files/file-button';
 import {FileError, saveFile} from './fake-files';
 import {click, getButton, removeAll, render} from './render';
@@ -128,6 +129,7 @@ describe('FileButton', () => {
 
         expect(getAlert()!.textContent).toBe(NOT_FOUND_MESSAGE);
         expect(getOwnButton().nextElementSibling).toBe(getAlert());
+        expect(getAlert()!.className.split(' ')).toContain('ms-2');
         expect(getOwnButton().hasAttribute('aria-busy')).toBe(false);
         expect(getLink()).toBeNull();
 
@@ -135,6 +137,15 @@ describe('FileButton', () => {
 
         expect(saves).toHaveLength(2);
         expect(getAlert()).toBeNull();
+    });
+
+    it('shows the common text for an error that is no failure of a file', async () => {
+        const {getAlert, getButton: getOwnButton} = await startButton();
+
+        await click(getOwnButton());
+        await saves[0]!.fail(new TypeError('x is not a function'));
+
+        expect(getAlert()!.textContent).toBe(SERVICE_FAILED_MESSAGE);
     });
 
     it('offers to sign in within a new tab when the session ended', async () => {
