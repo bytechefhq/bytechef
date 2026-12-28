@@ -514,21 +514,36 @@ describe('the list of columns', () => {
         expect(app.fileCalls).toHaveLength(0);
     });
 
-    it.each([
-        [
-            'throws',
-            () => {
-                throw new TypeError('row 5 of ada');
-            },
-        ],
-        ['rejects', () => Promise.reject(new TypeError('row 5 of ada'))],
-    ])('gives no file when mayRead %s', async (_label, mayRead) => {
-        const app = new App();
+    describe('when mayRead fails', () => {
+        const LINE = 'mayRead of the File column "photo" of "requests" failed: TypeError';
+        const problem = new TypeError('row 5 of ada');
 
-        await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
+        it.each([
+            [
+                'throws',
+                () => {
+                    throw problem;
+                },
+            ],
+            ['rejects', () => Promise.reject(problem)],
+        ])('gives no file and shows the author the error when it %s', async (_label, mayRead) => {
+            const app = new App();
 
-        expect(app.fileCalls).toHaveLength(0);
-        expect(consoleError.mock.calls).toEqual([['mayRead of a File column failed: TypeError']]);
+            await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
+
+            expect(app.fileCalls).toHaveLength(0);
+            expect(consoleError.mock.calls).toEqual([[LINE, problem]]);
+        });
+
+        it('keeps the error itself out of the log in production', async () => {
+            vi.stubEnv('NODE_ENV', 'production');
+
+            const options = all({mayRead: () => Promise.reject(problem)});
+
+            await expectRefusal(await new App().read(options, {login: 'ada'}), 502, FAILED);
+
+            expect(consoleError.mock.calls).toEqual([[LINE]]);
+        });
     });
 
     it('takes the largest id of a row', async () => {
@@ -571,7 +586,7 @@ describe('the list of columns', () => {
 
         await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
 
-        expect(consoleError.mock.calls).toEqual([[`mayRead of a File column failed: ${code}`]]);
+        expect(consoleError.mock.calls).toEqual([[`mayRead of the File column "photo" of "requests" failed: ${code}`]]);
     });
 
     it('opens every row with everyRow', async () => {
@@ -1154,7 +1169,9 @@ describe('readFileHandler', () => {
         await vi.advanceTimersByTimeAsync(120_000);
         await expectRefusal(await read, 502, FAILED);
 
-        expect(consoleError.mock.calls).toEqual([['A file request failed: TIMEOUT']]);
+        expect(consoleError.mock.calls).toEqual([
+            ['A file request for the File column "photo" of "requests" failed: TIMEOUT'],
+        ]);
     });
 });
 
@@ -1229,8 +1246,18 @@ describe('errors of ByteChef', () => {
         }
 
         expect(consoleError.mock.calls).toEqual([
-            [`A file request failed: ${code}`],
-            [`A file request failed: ${code}`],
+            [`A file request for the File column "photo" of "requests" failed: ${code}`],
+            [`A file request for the File column "photo" of "requests" failed: ${code}`],
         ]);
+    });
+
+    it('names no column when a request fails before its column is known', async () => {
+        const request = new Request(`${APP}/api/files/uploads`);
+        const bytechef = {context: {get: () => Promise.reject(new TypeError('ada'))}};
+        const context = {bytechef} as unknown as BytechefAuthContextI;
+
+        await expectRefusal(await handlers.fileLimitHandler(own())({context, request}), 502, FAILED);
+
+        expect(consoleError.mock.calls).toEqual([['A file request failed: TypeError']]);
     });
 });

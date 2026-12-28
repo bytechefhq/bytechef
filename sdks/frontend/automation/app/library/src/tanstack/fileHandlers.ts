@@ -73,6 +73,8 @@ export interface FileRouteContextI {
 
 export type FileRouteHandler = (routeContext: FileRouteContextI) => Promise<Response>;
 
+type FindFileColumnType = (tableKey: unknown, column: unknown) => FileColumnI | undefined;
+
 interface FileQueryI {
     column: unknown;
     key: unknown;
@@ -263,13 +265,17 @@ function nameOf(error: unknown): string {
     return ERROR_NAME.test(name) ? name : 'UNKNOWN';
 }
 
-function serviceFailed(message: string): FileRefusal {
-    console.error(message);
+function toColumnText({column, tableKey}: FileColumnI): string {
+    return `the File column ${JSON.stringify(column)} of ${JSON.stringify(tableKey)}`;
+}
+
+function serviceFailed(...details: [message: string, error?: unknown]): FileRefusal {
+    console.error(...details);
 
     return new FileRefusal(502, 'FILE_SERVICE_FAILED', SERVICE_FAILED_MESSAGE);
 }
 
-function toRefusal(error: unknown, request: Request): FileRefusal {
+function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | undefined): FileRefusal {
     if (error instanceof FileRefusal) {
         return error;
     }
@@ -299,20 +305,32 @@ function toRefusal(error: unknown, request: Request): FileRefusal {
         return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
-    return serviceFailed(`A file request failed: ${nameOf(error)}`);
+    const columnText = fileColumn === undefined ? '' : ` for ${toColumnText(fileColumn)}`;
+
+    return serviceFailed(`A file request${columnText} failed: ${nameOf(error)}`);
 }
 
 function createFileHandler(
     options: FileRouteOptionsI,
-    handle: (routeContext: FileRouteContextI) => Promise<Response>
+    handle: (routeContext: FileRouteContextI, findFileColumn: FindFileColumnType) => Promise<Response>
 ): FileRouteHandler {
     requireValidOptions(options);
 
     return async (routeContext) => {
+        let fileColumn: FileColumnI | undefined;
+
+        const findFileColumn: FindFileColumnType = (tableKey, column) => {
+            fileColumn = options.columns.find(
+                (listedColumn) => listedColumn.tableKey === tableKey && listedColumn.column === column
+            );
+
+            return fileColumn;
+        };
+
         try {
-            return await handle(routeContext);
+            return await handle(routeContext, findFileColumn);
         } catch (error) {
-            const {code, message, retryAfterSeconds, status} = toRefusal(error, routeContext.request);
+            const {code, message, retryAfterSeconds, status} = toRefusal(error, routeContext.request, fileColumn);
 
             return jsonResponse({code, message}, status, retryAfterSeconds);
         }
@@ -339,10 +357,6 @@ function requireContentType(request: Request, expected: string): void {
     if (contentType.trim().toLowerCase() !== expected) {
         throw new FileRefusal(415, 'UNSUPPORTED_MEDIA_TYPE', `The Content-Type must be ${expected}`);
     }
-}
-
-function findColumn(columns: readonly FileColumnI[], tableKey: unknown, column: unknown): FileColumnI | undefined {
-    return columns.find((fileColumn) => fileColumn.tableKey === tableKey && fileColumn.column === column);
 }
 
 function toUploadStatus(user: BytechefAuthContextI['user'], userAuthMode: AppUserAuthMode): FileLimitI['uploadStatus'] {
@@ -432,7 +446,13 @@ function isPassedOnFromMayRead(error: unknown): boolean {
     return error instanceof BytechefAppError && CODES_PASSED_ON_FROM_MAY_READ.includes(error.code);
 }
 
-async function requireMayRead(mayRead: MayRead, read: FileReadI, signal: AbortSignal): Promise<void> {
+async function requireMayRead(fileColumn: FileColumnI, read: FileReadI, signal: AbortSignal): Promise<void> {
+    const {mayRead} = fileColumn;
+
+    if (mayRead === undefined) {
+        return;
+    }
+
     let isAllowed: boolean;
 
     try {
@@ -442,7 +462,11 @@ async function requireMayRead(mayRead: MayRead, read: FileReadI, signal: AbortSi
             throw error;
         }
 
-        throw serviceFailed(`mayRead of a File column failed: ${nameOf(error)}`);
+        const message = `mayRead of ${toColumnText(fileColumn)} failed: ${nameOf(error)}`;
+
+        throw isProduction() || error instanceof BytechefAppError
+            ? serviceFailed(message)
+            : serviceFailed(message, error);
     }
 
     if (isAllowed !== true) {
@@ -485,14 +509,14 @@ export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
  * a photo keeps the place where it was taken.
  */
 export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler {
-    return createFileHandler(options, async ({context, request}) => {
+    return createFileHandler(options, async ({context, request}, findFileColumn) => {
         requireOwnOrigin(request, options.appUrl);
 
         const {searchParams} = new URL(request.url);
         const columnName = searchParams.get('column');
         const key = searchParams.get('key');
 
-        const fileColumn = findColumn(options.columns, key, columnName);
+        const fileColumn = findFileColumn(key, columnName);
 
         if (fileColumn?.upload !== true) {
             giveHint(
@@ -560,7 +584,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
  * that is missing, that `mayRead` refuses or whose column is not listed answers the same 404.
  */
 export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
-    return createFileHandler(options, async ({context, request}) => {
+    return createFileHandler(options, async ({context, request}, findFileColumn) => {
         requireOwnOrigin(request, options.appUrl);
 
         if (options.columns.length === 0) {
@@ -570,7 +594,7 @@ export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
         requireContentType(request, 'application/json');
 
         const {column: columnName, key, purpose, rowId} = await readFileQuery(request);
-        const fileColumn = findColumn(options.columns, key, columnName);
+        const fileColumn = findFileColumn(key, columnName);
 
         if (fileColumn === undefined) {
             throw notFound();
@@ -596,13 +620,11 @@ export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
             throw busy();
         }
 
-        const {column, mayRead, rows, tableKey} = fileColumn;
+        const {column, rows, tableKey} = fileColumn;
         const place = holdReadPlace(free, request.signal);
 
         try {
-            if (mayRead !== undefined) {
-                await requireMayRead(mayRead, {context, rowId}, place.signal);
-            }
+            await requireMayRead(fileColumn, {context, rowId}, place.signal);
 
             const file = await bytechef.tables[rows].getFile(tableKey, rowId, column, {purpose, signal: place.signal});
             const bytes = new Uint8Array(await file.arrayBuffer());
