@@ -194,21 +194,24 @@ public class JobServiceImpl implements JobService {
     }
 
     @Override
-    public Job setStatusToStarted(long id) {
-        Job job = OptionalUtils.get(jobRepository.findById(id), String.format("Unknown job %s", id));
+    public Optional<Job> setStatusToStarted(long id) {
+        OptionalUtils.get(jobRepository.findById(id), String.format("Unknown job %s", id));
 
-        if (!isStartable(job)) {
-            return job;
+        if (jobRepository.updateStatusToStartedIfCreated(id, Instant.now()) == 0) {
+            return Optional.empty();
         }
 
-        job.setCurrentTask(0);
-        job.setStartDate(Instant.now());
+        Job job = getJob(id);
 
+        // The guards run only after this call has won the update: a guard can use up a prepaid unit, and a
+        // repeated start event must not use a second one.
         setStatusToStartedOrPaymentRequired(job);
 
-        jobRepository.save(job);
+        if (job.getStatus() == Job.Status.PAYMENT_REQUIRED) {
+            jobRepository.save(job);
+        }
 
-        return job;
+        return Optional.of(job);
     }
 
     @Override
@@ -255,12 +258,6 @@ public class JobServiceImpl implements JobService {
         Job.Status status = job.getStatus();
 
         return status == Job.Status.STOPPED || status == Job.Status.FAILED || status == Job.Status.PAYMENT_REQUIRED;
-    }
-
-    private static boolean isStartable(Job job) {
-        Job.Status status = job.getStatus();
-
-        return status == Job.Status.CREATED || status == Job.Status.STARTED;
     }
 
     private static Job getJob(JobParametersDTO jobParametersDTO, Workflow workflow) {

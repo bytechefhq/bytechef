@@ -179,6 +179,33 @@ public class InMemoryJobRepository implements JobRepository {
     }
 
     @Override
+    public int updateStatusToStartedIfCreated(long id, Instant startDate) {
+        int[] updatedCount = {
+            0
+        };
+
+        cache.computeIfPresent(TenantCacheKeyUtils.getKey(id), (key, job) -> {
+            if (job.getStatus() != Job.Status.CREATED) {
+                return job;
+            }
+
+            Job updatedJob = copy(job);
+
+            updatedJob.setCurrentTask(0);
+            updatedJob.setLastModifiedDate(startDate);
+            updatedJob.setStartDate(startDate);
+            updatedJob.setStatus(Job.Status.STARTED);
+            updatedJob.setVersion(job.getVersion() + 1);
+
+            updatedCount[0] = 1;
+
+            return updatedJob;
+        });
+
+        return updatedCount[0];
+    }
+
+    @Override
     public Optional<Job> findLastJob() {
         throw new UnsupportedOperationException();
     }

@@ -15,6 +15,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.SetStatusToStartedResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.StaleJobsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdsRequest;
@@ -159,8 +160,14 @@ public class RemoteJobServiceClient implements JobService {
     }
 
     @Override
-    public Job setStatusToStarted(long id) {
-        return atlasExecutionProtoMapper.toJob(getStub().setStatusToStarted(toIdRequest(id)));
+    public Optional<Job> setStatusToStarted(long id) {
+        SetStatusToStartedResponse setStatusToStartedResponse = getStub().setStatusToStarted(toIdRequest(id));
+
+        if (!setStatusToStartedResponse.hasJob()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(atlasExecutionProtoMapper.toJob(setStatusToStartedResponse.getJob()));
     }
 
     @Override
