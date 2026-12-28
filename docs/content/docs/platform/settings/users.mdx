@@ -59,6 +59,16 @@ Only the organization role is editable here. Email and name are not. Workspace r
 
 Click the **delete** (trash) icon on the row and confirm. The deletion cannot be undone. Removing a user revokes their access to the organization.
 
+## When access ends
+
+When an account is removed, or deactivated through [SCIM](/platform/settings/identity-providers#what-gets-federated), ByteChef checks it on the next request, whichever way the user signed in:
+
+- Every open browser session ends and the user is sent to the login page.
+- "Remember me" tokens are deleted, so a browser cannot sign the user back in.
+- The user's personal API keys and access tokens of MCP clients are refused.
+
+A response that is already streaming, such as a running chat answer, continues until it ends. Activating the account again does not restore old sessions; the user signs in again.
+
 ## What differs between editions
 
 Community Edition has one level of access. There is nothing to assign, so the controls that would assign it are absent rather than disabled:
