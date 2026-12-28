@@ -8,7 +8,6 @@
 package com.bytechef.ee.platform.user.scim.annotation;
 
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
 import java.lang.annotation.Documented;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
@@ -25,7 +24,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 @Retention(RetentionPolicy.RUNTIME)
 @Target(ElementType.TYPE)
 @ConditionalOnEEVersion
-@ConditionalOnMultiTenant
 @ConditionalOnProperty(prefix = "bytechef.security.sso", name = "enabled", havingValue = "true")
 public @interface ConditionalOnScim {
 }

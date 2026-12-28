@@ -61,7 +61,7 @@ class ScimKeyUtilsTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "", "scim_", "scim__", "scim_000001", "scim_000001_short", "scim__" + RANDOM, "scim_" + RANDOM,
-        "other_000001_" + RANDOM, "scim_000001x" + RANDOM + "x", RANDOM
+        "other_000001_" + RANDOM, "scim_000001-" + RANDOM, RANDOM
     })
     void testFetchTenantIdOfAnotherValueIsEmpty(String scimKey) {
         assertThat(ScimKeyUtils.fetchTenantId(scimKey)).isEmpty();

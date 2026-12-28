@@ -87,9 +87,6 @@ public class IdentityProvider {
     @Column("name_id_format")
     private String nameIdFormat;
 
-    @Column("scim_api_key")
-    private String scimApiKey;
-
     @Column("scim_key_hash")
     @ReadOnlyProperty
     private String scimKeyHash;
@@ -176,10 +173,6 @@ public class IdentityProvider {
         return nameIdFormat;
     }
 
-    public String getScimApiKey() {
-        return scimApiKey;
-    }
-
     public boolean isScimKeyConfigured() {
         return scimKeyHash != null;
     }
@@ -251,10 +244,6 @@ public class IdentityProvider {
 
     public void setNameIdFormat(String nameIdFormat) {
         this.nameIdFormat = nameIdFormat;
-    }
-
-    public void setScimApiKey(String scimApiKey) {
-        this.scimApiKey = scimApiKey;
     }
 
     public void setScopes(String scopes) {

@@ -77,12 +77,6 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<IdentityProvider> fetchByScimApiKey(String scimApiKey) {
-        return identityProviderRepository.findByScimApiKey(scimApiKey);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public Optional<IdentityProvider> fetchByScimKey(String scimKey) {
         return identityProviderRepository.findByScimKeyHash(ScimKeyUtils.hash(scimKey));
     }

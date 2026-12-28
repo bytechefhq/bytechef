@@ -26,8 +26,6 @@ public interface IdentityProviderService {
 
     Optional<IdentityProvider> fetchByName(String name);
 
-    Optional<IdentityProvider> fetchByScimApiKey(String scimApiKey);
-
     Optional<IdentityProvider> fetchByScimKey(String scimKey);
 
     Optional<IdentityProvider> fetchIdentityProvider(long id);

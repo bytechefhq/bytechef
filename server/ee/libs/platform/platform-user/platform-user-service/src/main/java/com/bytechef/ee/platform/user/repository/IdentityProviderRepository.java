@@ -34,10 +34,6 @@ public interface IdentityProviderRepository extends ListCrudRepository<IdentityP
     Optional<IdentityProvider> findByNameIgnoreCase(@Param("name") String name);
 
     @Query("SELECT ip.* FROM identity_provider ip " +
-        "WHERE ip.scim_api_key = :scimApiKey")
-    Optional<IdentityProvider> findByScimApiKey(@Param("scimApiKey") String scimApiKey);
-
-    @Query("SELECT ip.* FROM identity_provider ip " +
         "WHERE ip.scim_key_hash = :scimKeyHash")
     Optional<IdentityProvider> findByScimKeyHash(@Param("scimKeyHash") String scimKeyHash);
 

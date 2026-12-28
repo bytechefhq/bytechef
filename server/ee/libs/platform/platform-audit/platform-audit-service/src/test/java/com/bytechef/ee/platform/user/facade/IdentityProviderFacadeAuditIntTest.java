@@ -50,7 +50,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 class IdentityProviderFacadeAuditIntTest {
 
     private static final String CLIENT_SECRET = "cl1ent-s3cret";
-    private static final String SCIM_API_KEY = "sc1m-ap1-key";
 
     @Autowired
     private IdentityProviderFacade identityProviderFacade;
@@ -86,7 +85,6 @@ class IdentityProviderFacadeAuditIntTest {
         identityProvider.setEnforced(true);
         identityProvider.setId(4L);
         identityProvider.setName("okta");
-        identityProvider.setScimApiKey(SCIM_API_KEY);
 
         when(identityProviderService.update(identityProvider)).thenReturn(identityProvider);
 
@@ -104,7 +102,6 @@ class IdentityProviderFacadeAuditIntTest {
             .containsEntry("enabled", "true")
             .containsEntry("enforced", "true")
             .doesNotContainValue(CLIENT_SECRET)
-            .doesNotContainValue(SCIM_API_KEY)
             .doesNotContainKey("dataError");
     }
 
