@@ -600,9 +600,11 @@ without it, when `Origin` (then `Referer`) is the app's own (`appUrl`'s when set
 
 The auth middleware puts a per-request client on `context.bytechef`, carrying the signed-in user's token, and the user
 (from `GET /me`) on `context.user`; with the middleware in `createStart` both are typed in every server function and
-server route. With `REQUIRED` a page request without a session is redirected to `/auth/login?returnTo=<path>` and a
-server function call gets 401; with `OPTIONAL` it goes on with `context.user` undefined; with `NONE` the cookie is
-never read. An access token close to expiry is refreshed once per request. `bytechefAuthMiddleware()` is exported on
+server route. With `REQUIRED` a page request without a session is redirected to `/auth/login?returnTo=<path>`;
+a server function call, and any request to a route that is not a `GET` or `HEAD`, gets 401 with
+`{code: 'APP_USER_REQUIRED'}` as JSON; with `OPTIONAL` it goes on with `context.user` undefined; with `NONE` the cookie is
+never read. An access token close to expiry is refreshed once per request, and earlier (180 seconds before) by a
+`GET` of the app itself with the header `X-ByteChef-File-Upload: 1`, which belongs right before an upload. `bytechefAuthMiddleware()` is exported on
 its own for an app that composes its own chain; it must then run as request middleware (in `createStart` or a route's
 `server.middleware`), and that app keeps its own CSRF check.
 

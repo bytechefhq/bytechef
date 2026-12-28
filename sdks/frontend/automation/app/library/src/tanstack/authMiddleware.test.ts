@@ -5,6 +5,7 @@ import {
     cookiePair,
     fakeBytechef,
     findSetCookie,
+    rotatingTokens,
     SESSION_SECRET,
     sessionCookieHeader,
     testSessionStore,
@@ -434,6 +435,344 @@ describe('bytechefAuthMiddleware', () => {
             delete (globalThis as {window?: unknown}).window;
         }
     });
+});
+
+describe('bytechefAuthMiddleware and files', () => {
+    const ADA = user('ada');
+
+    const UPLOAD_HEADERS = {'sec-fetch-site': 'same-origin', 'x-bytechef-file-upload': '1'};
+
+    interface SendOptionsI {
+        handler?: (context: BytechefAuthContextI) => Promise<Response>;
+        handlerType?: 'router' | 'serverFn';
+        headers?: Record<string, string>;
+        method?: string;
+        path?: string;
+    }
+
+    interface AnswerI {
+        context?: BytechefAuthContextI;
+        response: Response;
+    }
+
+    class Browser {
+        cookie: string;
+
+        constructor(
+            private middleware: Middleware,
+            cookie: string
+        ) {
+            this.cookie = cookie;
+        }
+
+        async answerOf({
+            handler = async () => new Response('done'),
+            handlerType = 'router',
+            headers = {},
+            method = 'GET',
+            path = '/api/files/uploads',
+        }: SendOptionsI = {}): Promise<AnswerI> {
+            const request = new Request(`${APP}${path}`, {headers: {...headers, cookie: this.cookie}, method});
+            const pathname = new URL(request.url).pathname;
+            let context: BytechefAuthContextI | undefined;
+
+            const next = async (options?: {context?: BytechefAuthContextI}) => {
+                context = options?.context;
+
+                return {context, pathname, request, response: await handler(context!)};
+            };
+
+            const result = (await this.middleware.options.server!({
+                context: {},
+                handlerType,
+                next,
+                pathname,
+                request,
+            } as never)) as unknown as Response | {response: Response};
+
+            return {context, response: result instanceof Response ? result : result.response};
+        }
+
+        moveTo(middleware: Middleware): void {
+            this.middleware = middleware;
+        }
+
+        receive({response}: AnswerI): void {
+            const cookie = findSetCookie(response, SESSION_COOKIE);
+
+            if (cookie !== undefined) {
+                this.cookie = cookiePair(cookie);
+            }
+        }
+
+        async send(options?: SendOptionsI): Promise<AnswerI> {
+            const answer = await this.answerOf(options);
+
+            this.receive(answer);
+
+            return answer;
+        }
+    }
+
+    function signedInFake() {
+        return fakeBytechef({
+            mode: 'REQUIRED',
+            token: rotatingTokens(),
+            users: {'access-1': ADA, 'access-2': ADA, 'access-3': ADA},
+        });
+    }
+
+    async function browserWith(fake: ReturnType<typeof fakeBytechef>, secondsLeft: number): Promise<Browser> {
+        return new Browser(
+            middlewareFor(fake),
+            await sessionCookieHeader('access-1', 'refresh-1', NOW + secondsLeft * 1000)
+        );
+    }
+
+    function heldHandler() {
+        let release: () => void = () => undefined;
+        let reach: () => void = () => undefined;
+
+        const released = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        const reached = new Promise<void>((resolve) => {
+            reach = resolve;
+        });
+
+        return {
+            handler: async () => {
+                reach();
+
+                await released;
+
+                return new Response('stored', {status: 201});
+            },
+            reached,
+            release,
+        };
+    }
+
+    async function expectSignedIn(browser: Browser) {
+        const page = await browser.send({path: '/orders'});
+        const serverFn = await browser.send({handlerType: 'serverFn', method: 'POST', path: '/_serverFn/abc'});
+
+        for (const {context, response} of [page, serverFn]) {
+            expect(response.status).toBe(200);
+            expect(context!.user).toMatchObject({login: 'ada'});
+            expect(findSetCookie(response, SESSION_COOKIE) ?? '').not.toMatch(/Max-Age=0/);
+        }
+    }
+
+    beforeEach(() => {
+        vi.useFakeTimers({now: NOW, toFake: ['Date']});
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+        'answers a %s to a route without a session with 401',
+        async (method) => {
+            const browser = new Browser(middlewareFor(fakeBytechef({mode: 'REQUIRED'})), `${SESSION_COOKIE}=v1.a.b`);
+            const {context, response} = await browser.answerOf({method});
+
+            expect(context).toBeUndefined();
+            expect(response.status).toBe(401);
+            expect(response.headers.get('cache-control')).toBe('no-store');
+            expect(response.headers.get('content-type')).toBe('application/json');
+            expect(findSetCookie(response, SESSION_COOKIE)).toMatch(/Max-Age=0/);
+            expect(await response.json()).toMatchObject({code: 'APP_USER_REQUIRED'});
+        }
+    );
+
+    it.each(['GET', 'HEAD'])('still redirects a %s to a route without a session', async (method) => {
+        const browser = new Browser(middlewareFor(fakeBytechef({mode: 'REQUIRED'})), 'other=1');
+        const {response} = await browser.answerOf({method});
+
+        expect(response.status).toBe(302);
+        expect(response.headers.get('location')).toBe('/auth/login?returnTo=%2Fapi%2Ffiles%2Fuploads');
+    });
+
+    it.each([100, 180])('renews with %s seconds left when a file is about to be sent', async (secondsLeft) => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, secondsLeft);
+        const {context, response} = await browser.send({headers: UPLOAD_HEADERS});
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+        expect(context!.user).toMatchObject({login: 'ada'});
+
+        const read = await testSessionStore().readSession(
+            new Request(`${APP}/`, {headers: {cookie: cookiePair(findSetCookie(response, SESSION_COOKIE)!)}})
+        );
+
+        expect(read.session).toMatchObject({
+            accessToken: 'access-2',
+            accessTokenExpiresAt: NOW + 300_000,
+            refreshToken: 'refresh-2',
+        });
+    });
+
+    it.each<[string, number, SendOptionsI]>([
+        ['without the header', 100, {headers: {'sec-fetch-site': 'same-origin'}}],
+        ['with another value of the header', 100, {headers: {...UPLOAD_HEADERS, 'x-bytechef-file-upload': '0'}}],
+        ['from another site', 100, {headers: {...UPLOAD_HEADERS, 'sec-fetch-site': 'cross-site'}}],
+        ['from another origin of the same site', 100, {headers: {...UPLOAD_HEADERS, 'sec-fetch-site': 'same-site'}}],
+        [
+            'with the Origin of another site',
+            100,
+            {headers: {origin: 'https://evil.example', 'x-bytechef-file-upload': '1'}},
+        ],
+        ['without a word about the origin', 100, {headers: {'x-bytechef-file-upload': '1'}}],
+        ['with 200 seconds left', 200, {headers: UPLOAD_HEADERS}],
+        [
+            'for the upload itself',
+            100,
+            {headers: {...UPLOAD_HEADERS, 'content-type': 'application/octet-stream'}, method: 'POST'},
+        ],
+        [
+            'for an upload of another type',
+            100,
+            {headers: {...UPLOAD_HEADERS, 'content-type': 'image/png'}, method: 'POST'},
+        ],
+    ])('does not renew early %s', async (_label, secondsLeft, options) => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, secondsLeft);
+        const {context, response} = await browser.send(options);
+
+        expect(fake.tokenCalls()).toHaveLength(0);
+        expect(findSetCookie(response, SESSION_COOKIE)).toBeUndefined();
+        expect(context!.user).toMatchObject({login: 'ada'});
+    });
+
+    it('keeps a longer margin of its own for the request before an upload', async () => {
+        const fake = signedInFake();
+        const middleware = bytechefAuthMiddleware({
+            appKey: 'key-1',
+            fetch: fake.fetch,
+            refreshMarginMs: 240_000,
+            sessionSecret: SESSION_SECRET,
+            url: 'https://bc.example',
+        });
+        const browser = new Browser(middleware, await sessionCookieHeader('access-1', 'refresh-1', NOW + 200_000));
+
+        await browser.send({headers: UPLOAD_HEADERS});
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+    });
+
+    it.each([
+        ['the same process', false],
+        ['another process', true],
+    ])('keeps other requests to %s signed in while a file is on its way', async (_label, isMoved) => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, 100);
+        const held = heldHandler();
+
+        await browser.send({headers: UPLOAD_HEADERS});
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+
+        const upload = browser.answerOf({handler: held.handler, method: 'POST'});
+
+        await held.reached;
+
+        if (isMoved) {
+            browser.moveTo(middlewareFor(fake));
+        }
+
+        await expectSignedIn(browser);
+
+        vi.setSystemTime(NOW + 120_000);
+
+        await expectSignedIn(browser);
+
+        held.release();
+
+        const answer = await upload;
+
+        browser.receive(answer);
+
+        expect(answer.response.status).toBe(201);
+
+        await expectSignedIn(browser);
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+    });
+
+    it.each([
+        [0, 'the same process', false],
+        [0, 'another process', true],
+        [60, 'the same process', false],
+        [120, 'another process', true],
+    ])('stays signed in %s seconds after an upload without an answer, in %s', async (seconds, _label, isMoved) => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, 100);
+        const held = heldHandler();
+
+        await browser.send({headers: UPLOAD_HEADERS});
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+
+        const upload = browser.answerOf({handler: held.handler, method: 'POST'});
+
+        await held.reached;
+
+        held.release();
+
+        await upload;
+
+        vi.setSystemTime(NOW + seconds * 1000);
+
+        if (isMoved) {
+            browser.moveTo(middlewareFor(fake));
+        }
+
+        await expectSignedIn(browser);
+    });
+
+    it.each(['before', 'while'])(
+        'keeps a request with the old cookie signed in when the token is renewed %s it asks for the user',
+        async (moment) => {
+            let renewal: Promise<AnswerI> | undefined;
+
+            const fake = fakeBytechef({
+                answer: async ({url, userToken}) => {
+                    if (moment === 'while' && url.endsWith('/me') && userToken === 'access-1' && !renewal) {
+                        renewal = browser.answerOf({headers: UPLOAD_HEADERS});
+
+                        await renewal;
+
+                        return jsonResponse({body: {code: 'APP_USER_TOKEN_INVALID', message: 'invalid'}, status: 401});
+                    }
+
+                    return undefined;
+                },
+                mode: 'REQUIRED',
+                token: rotatingTokens(),
+                users: {'access-1': ADA, 'access-2': ADA},
+            });
+
+            const browser = await browserWith(fake, 100);
+
+            if (moment === 'before') {
+                await browser.answerOf({headers: UPLOAD_HEADERS});
+            }
+
+            const {context, response} = await browser.send({path: '/orders'});
+
+            expect(response.status).toBe(200);
+            expect(context!.user).toMatchObject({login: 'ada'});
+            expect(fake.tokenCalls()).toHaveLength(1);
+
+            const read = await testSessionStore().readSession(
+                new Request(`${APP}/`, {headers: {cookie: browser.cookie}})
+            );
+
+            expect(read.session).toMatchObject({accessToken: 'access-2', refreshToken: 'refresh-2'});
+        }
+    );
 });
 
 describe('bytechefRequestMiddleware', () => {

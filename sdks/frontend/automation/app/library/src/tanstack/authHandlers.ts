@@ -2,6 +2,7 @@ import {type BytechefClient, createBytechefClient} from '../core/client';
 import type {BytechefClientOptions} from '../core/config';
 import {BytechefAppError} from '../core/errors';
 import {isSameState} from '../core/pkce';
+import {isCrossSite} from './sameOrigin';
 import {createSessionStore, normalizeBasePath, safeReturnPath, type SessionStoreI} from './session';
 
 export interface BytechefAuthOptionsI extends BytechefClientOptions {
@@ -116,26 +117,6 @@ function exchangeFailure(error: unknown, cookies: string[]): Response {
     }
 
     return textResponse(502, 'The sign-in service could not be reached. Try again later.', cookies);
-}
-
-function isCrossSite(request: Request, appUrl: string | undefined): boolean {
-    const fetchSite = request.headers.get('sec-fetch-site');
-
-    if (fetchSite !== null && fetchSite !== 'same-origin' && fetchSite !== 'none') {
-        return true;
-    }
-
-    const origin = request.headers.get('origin');
-
-    if (origin === null) {
-        return false;
-    }
-
-    try {
-        return new URL(origin).host !== new URL(appUrl ?? request.url).host;
-    } catch {
-        return true;
-    }
 }
 
 /**

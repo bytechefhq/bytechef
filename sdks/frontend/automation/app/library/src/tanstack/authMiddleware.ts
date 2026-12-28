@@ -5,13 +5,18 @@ import {type BytechefClient, createBytechefClient} from '../core/client';
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import type {AppCurrentUser} from '../core/types';
 import {type BytechefAuthOptionsI, createAuthRuntime, redirectResponse} from './authHandlers';
+import {isOwnOrigin} from './sameOrigin';
 import type {SessionI} from './session';
 
 export const DEFAULT_REFRESH_MARGIN_MS = 30_000;
 
 export const MINIMUM_TANSTACK_START_VERSION = '1.168.10';
 
+const BEFORE_UPLOAD_MARGIN_MS = 180_000;
+
 const CSRF_MIDDLEWARE_HELP = `bytechefRequestMiddleware() needs @tanstack/react-start ${MINIMUM_TANSTACK_START_VERSION} or later, the first version that exports createCsrfMiddleware; without it server functions would run with no CSRF check. Upgrade @tanstack/react-start.`;
+
+const FILE_UPLOAD_HEADER = 'x-bytechef-file-upload';
 
 const REFRESH_REUSE_MS = 30_000;
 
@@ -46,6 +51,10 @@ function needsRefresh(session: SessionI, refreshMarginMs: number): boolean {
 
 function isExpired(session: SessionI): boolean {
     return session.accessTokenExpiresAt !== null && session.accessTokenExpiresAt <= Date.now();
+}
+
+function isBeforeUpload(request: Request, appUrl: string | undefined): boolean {
+    return request.method === 'GET' && request.headers.get(FILE_UPLOAD_HEADER) === '1' && isOwnOrigin(request, appUrl);
 }
 
 function withCookies<T extends {response: Response}>(result: T, cookies: string[]): T {
@@ -92,8 +101,8 @@ function unavailableResponse(cookies: string[]): Response {
     return new Response('ByteChef could not be reached. Try again in a moment.', {headers, status: 503});
 }
 
-function signInRequiredResponse(handlerType: string, loginPath: string, returnTo: string, cookies: string[]): Response {
-    if (handlerType === 'serverFn') {
+function signInRequiredResponse(isPage: boolean, loginPath: string, returnTo: string, cookies: string[]): Response {
+    if (!isPage) {
         const headers = new Headers({'cache-control': 'no-store'});
 
         for (const cookie of cookies) {
@@ -111,12 +120,14 @@ function signInRequiredResponse(handlerType: string, loginPath: string, returnTo
  * on `context.bytechef` (carrying the user's token when someone is signed in) and the user on `context.user`.
  *
  * The instance's mode, from `GET /context`, decides the rest: `REQUIRED` redirects a page request without a session
- * to `<basePath>/login` (a server function call gets 401 `APP_USER_REQUIRED`), `OPTIONAL` lets it through without a
- * user, and `NONE` never reads the cookie and adds no user token. An access token that expires within
- * `refreshMarginMs` is refreshed once per request, and concurrent requests of one session share that refresh. A
- * session the authorization server or ByteChef no longer accepts is cleared and treated as none. When reading the user
- * fails after a refresh, the request answers 503 with the rotated session cookie, so the browser never keeps a spent
- * refresh token. The sign-in routes under `basePath` pass through untouched.
+ * to `<basePath>/login` (a server function call, and any request but `GET` and `HEAD`, gets 401 `APP_USER_REQUIRED`),
+ * `OPTIONAL` lets it through without a user, and `NONE` never reads the cookie and adds no user token. An access token
+ * that expires within `refreshMarginMs` is refreshed once per request, and concurrent requests of one session share that
+ * refresh. A `GET` from the app itself with `X-ByteChef-File-Upload: 1` refreshes it already 180 seconds before, so that
+ * the upload that follows does not outlive its token. A session the authorization server or ByteChef no longer accepts is
+ * cleared and treated as none. When reading the user fails after a refresh, the request answers 503 with the rotated
+ * session cookie, so the browser never keeps a spent refresh token. The sign-in routes under `basePath` pass through
+ * untouched.
  *
  * Register it in `createStart({requestMiddleware})` (pages and server functions; keep a CSRF middleware there, since
  * Start drops its default one once `requestMiddleware` is set) or on a route's `server.middleware` (pages only). List
@@ -131,7 +142,7 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
         throw new Error('refreshMarginMs must be zero or a positive number of milliseconds');
     }
 
-    const refreshOnce = (client: BytechefClient, refreshToken: string): Promise<RefreshedTokenSetI> => {
+    const findRefresh = (refreshToken: string): Promise<RefreshedTokenSetI> | undefined => {
         const now = Date.now();
 
         for (const [key, entry] of refreshes) {
@@ -140,10 +151,14 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             }
         }
 
-        const existing = refreshes.get(refreshToken);
+        return refreshes.get(refreshToken)?.tokens;
+    };
+
+    const refreshOnce = (client: BytechefClient, refreshToken: string): Promise<RefreshedTokenSetI> => {
+        const existing = findRefresh(refreshToken);
 
         if (existing !== undefined) {
-            return existing.tokens;
+            return existing;
         }
 
         const entry: RefreshEntryI = {tokens: client.auth.refresh({refreshToken})};
@@ -169,7 +184,7 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             throw new Error(REQUEST_MIDDLEWARE_HELP);
         }
 
-        const {basePath, client, clientOptions, store} = getRuntime();
+        const {appUrl, basePath, client, clientOptions, store} = getRuntime();
         const sharedClient = client();
         const anonymous: BytechefAuthContextI = {bytechef: sharedClient, user: undefined};
 
@@ -195,7 +210,11 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             clearSession();
         }
 
-        if (session !== undefined && needsRefresh(session, refreshMarginMs)) {
+        const marginMs = isBeforeUpload(request, appUrl)
+            ? Math.max(refreshMarginMs, BEFORE_UPLOAD_MARGIN_MS)
+            : refreshMarginMs;
+
+        if (session !== undefined && needsRefresh(session, marginMs)) {
             if (session.refreshToken !== null) {
                 try {
                     const tokens = await refreshOnce(sharedClient, session.refreshToken);
@@ -220,13 +239,37 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             }
         }
 
+        const signIn = async (accessToken: string): Promise<SignedInI> => {
+            const userClient = createBytechefClient({...clientOptions, userToken: accessToken});
+
+            return {client: userClient, user: await userClient.auth.getCurrentUser()};
+        };
+
+        const signInOrFollowRenewal = async ({accessToken, refreshToken}: SessionI): Promise<SignedInI> => {
+            try {
+                return await signIn(accessToken);
+            } catch (error) {
+                const renewal = refreshed || refreshToken === null ? undefined : findRefresh(refreshToken);
+
+                if (renewal === undefined || !isSignInRequired(error)) {
+                    throw error;
+                }
+
+                const tokens = await renewal;
+
+                cookies.push(await store.sessionCookie(request, tokens));
+
+                refreshed = true;
+
+                return signIn(tokens.accessToken);
+            }
+        };
+
         let signedIn: SignedInI | undefined;
 
         if (session !== undefined) {
-            const userClient = createBytechefClient({...clientOptions, userToken: session.accessToken});
-
             try {
-                signedIn = {client: userClient, user: await userClient.auth.getCurrentUser()};
+                signedIn = await signInOrFollowRenewal(session);
             } catch (error) {
                 const forbidden = error instanceof BytechefAppError && error.code === 'APP_USER_FORBIDDEN';
 
@@ -245,7 +288,9 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
         if (signedIn === undefined && userAuthMode === 'REQUIRED') {
             const url = new URL(request.url);
 
-            return signInRequiredResponse(handlerType, `${basePath}/login`, `${url.pathname}${url.search}`, cookies);
+            const isPage = handlerType !== 'serverFn' && (request.method === 'GET' || request.method === 'HEAD');
+
+            return signInRequiredResponse(isPage, `${basePath}/login`, `${url.pathname}${url.search}`, cookies);
         }
 
         const context: BytechefAuthContextI = {bytechef: signedIn?.client ?? sharedClient, user: signedIn?.user};
