@@ -198,27 +198,15 @@ public class TriggerCoordinator {
         WorkflowExecutionId workflowExecutionId = triggerPollEvent.getWorkflowExecutionId();
 
         TenantContext.runWithTenantId(workflowExecutionId.getTenantId(), () -> {
+            WorkflowTrigger workflowTrigger;
+
             try {
-                WorkflowTrigger workflowTrigger = getWorkflowTrigger(workflowExecutionId);
+                workflowTrigger = getWorkflowTrigger(workflowExecutionId);
 
                 if (isWorkflowDisabled(workflowExecutionId)) {
                     log.warn("Skipping poll of disabled workflow for workflowExecutionId='{}'", workflowExecutionId);
 
                     return;
-                }
-
-                TriggerExecution triggerExecution = TriggerExecution.builder()
-                    .workflowExecutionId(workflowExecutionId)
-                    .workflowTrigger(workflowTrigger)
-                    .build();
-
-                dispatch(triggerExecution);
-
-                if (log.isDebugEnabled()) {
-                    log.debug(
-                        "Poll trigger id={}, type='{}', name='{}', workflowExecutionId='{}' dispatched",
-                        triggerExecution.getId(), triggerExecution.getType(), triggerExecution.getName(),
-                        triggerExecution.getWorkflowExecutionId());
                 }
             } catch (IllegalArgumentException | ConfigurationException exception) {
                 log.warn(
@@ -226,6 +214,28 @@ public class TriggerCoordinator {
                     workflowExecutionId, exception.getMessage());
 
                 triggerScheduler.cancelPollingTrigger(workflowExecutionId.toString());
+
+                return;
+            }
+
+            TriggerExecution triggerExecution = TriggerExecution.builder()
+                .workflowExecutionId(workflowExecutionId)
+                .workflowTrigger(workflowTrigger)
+                .build();
+
+            try {
+                dispatch(triggerExecution);
+            } catch (RuntimeException exception) {
+                failTriggerExecution(triggerExecution, exception);
+
+                return;
+            }
+
+            if (log.isDebugEnabled()) {
+                log.debug(
+                    "Poll trigger id={}, type='{}', name='{}', workflowExecutionId='{}' dispatched",
+                    triggerExecution.getId(), triggerExecution.getType(), triggerExecution.getName(),
+                    triggerExecution.getWorkflowExecutionId());
             }
         });
     }
@@ -266,7 +276,7 @@ public class TriggerCoordinator {
             try {
                 dispatch(triggerExecution);
             } catch (RuntimeException exception) {
-                failWebhookTriggerExecution(triggerExecution, exception);
+                failTriggerExecution(triggerExecution, exception);
 
                 return;
             }
@@ -303,9 +313,9 @@ public class TriggerCoordinator {
         }
     }
 
-    private void failWebhookTriggerExecution(TriggerExecution triggerExecution, RuntimeException exception) {
+    private void failTriggerExecution(TriggerExecution triggerExecution, RuntimeException exception) {
         log.error(
-            "Webhook trigger for workflowExecutionId='{}' failed to start", triggerExecution.getWorkflowExecutionId(),
+            "Trigger for workflowExecutionId='{}' failed to start", triggerExecution.getWorkflowExecutionId(),
             exception);
 
         try {
@@ -316,7 +326,7 @@ public class TriggerCoordinator {
             publishTriggerError(triggerExecution, exception);
         } catch (RuntimeException recordException) {
             log.error(
-                "Failed to record the failed webhook trigger for workflowExecutionId='{}'",
+                "Failed to record the failed trigger for workflowExecutionId='{}'",
                 triggerExecution.getWorkflowExecutionId(), recordException);
         }
     }

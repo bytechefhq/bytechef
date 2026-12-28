@@ -501,6 +501,16 @@ Rejections increment the `bytechef_plan_limit_rejection` counter (tag `limit` =
 with `Retry-After`; quota rejections (workspaces, members, storage) return HTTP 403 - a capacity
 ceiling is not retryable.
 
+## Project Import Configuration
+
+Limits for an imported project archive, a project template from the catalog, and a shared project or workflow template.
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_AUTOMATION_PROJECT_IMPORT_MAX_ENTRY_COUNT` | Maximum number of files in the archive. `0` means no limit | `1000` |
+| `BYTECHEF_AUTOMATION_PROJECT_IMPORT_MAX_ENTRY_SIZE` | Maximum uncompressed size of one file. `0` means no limit | `10MB` |
+| `BYTECHEF_AUTOMATION_PROJECT_IMPORT_MAX_TOTAL_SIZE` | Maximum uncompressed size of all files together. `0` means no limit | `50MB` |
+
 ## Public URL Configuration
 
 | Environment Variable | Description | Default Value |
@@ -556,6 +566,8 @@ Limits of the [script sandbox](/platform/use-bytechef/self-hosted/configuration/
 | `BYTECHEF_SECURITY_SOCIAL_LOGIN_GITHUB_CLIENT_SECRET` | GitHub OAuth2 client secret (sensitive) | - |
 | `BYTECHEF_SECURITY_SSO_ENABLED` | Enable Single Sign-On via an external identity provider (SAML 2.0 / OIDC). Enterprise Edition only; Community Edition supports local login and social login. Coming soon: the **Settings > Identity Providers** page that configures the identity providers is not generally available yet | `false` |
 | `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_ENABLED` | Enable two-factor authentication | `false` |
+| `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_LOCKOUT_DURATION` | How long two-factor verification stays locked after too many wrong codes in a row, for example `15m`. A number without a unit means minutes. The server does not start with an empty, zero or negative value while the lockout is on | `15m` |
+| `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_MAX_FAILED_ATTEMPTS` | Wrong two-factor codes in a row that lock verification. `0` disables the lockout | `5` |
 | `BYTECHEF_SECURITY_SYSTEM_USERNAME` | System administrator username | `system_admin` |
 | `BYTECHEF_SECURITY_SYSTEM_PASSWORD` | System administrator password (sensitive) | - |
 
@@ -640,11 +652,12 @@ When a runner is configured both in a YAML file and through environment variable
 
 ## Webhook Delivery Configuration
 
-Outbound webhook calls: job status and task started webhooks, notification webhooks and Slack notifications.
+Outbound webhook calls: job status and task started webhooks, notification webhooks, Slack notifications
+and trigger subscription events.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` | Comma-separated hosts that notification webhook and Slack URLs may use even when they resolve to a private or loopback address (matched exactly). When empty, every private address is blocked | - |
+| `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` | Comma-separated hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even when they resolve to a private or loopback address (matched exactly, ignoring case). When empty, every private address is blocked | - |
 | `BYTECHEF_WEBHOOK_DELIVERY_CONCURRENCY_LIMIT` | Outbound webhook POSTs in flight at once across all endpoints. Each endpoint receives one delivery at a time | `10` |
 | `BYTECHEF_WEBHOOK_DELIVERY_MAX_PENDING_DELIVERIES` | Deliveries to one endpoint that may wait or run at the same time. Further deliveries are dropped and logged | `1000` |
 
@@ -688,6 +701,12 @@ Outbound webhook calls: job status and task started webhooks, notification webho
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable uploading of Java (jar) code workflows. When disabled, Java code workflow uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java code workflows continue to work. | `true` |
+
+### Expression Functions
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_WORKFLOW_CONFIG_ALLOWED_PREFIXES` | Comma-separated property-name prefixes that the `config()` expression function may read, for example `app.`. When empty, `config()` cannot read any property | - |
 
 ### Output Storage
 

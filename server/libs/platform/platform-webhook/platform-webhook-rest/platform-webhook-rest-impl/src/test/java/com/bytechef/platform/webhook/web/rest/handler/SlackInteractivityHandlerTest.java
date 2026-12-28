@@ -274,7 +274,7 @@ class SlackInteractivityHandlerTest {
         String activeJobResumeId = EncodingUtils.base64EncodeToString(
             "public:42:223e4567-e89b-12d3-a456-426614174000".getBytes(StandardCharsets.UTF_8));
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
         job.setMetadata(
             queued
                 ? Map.of(

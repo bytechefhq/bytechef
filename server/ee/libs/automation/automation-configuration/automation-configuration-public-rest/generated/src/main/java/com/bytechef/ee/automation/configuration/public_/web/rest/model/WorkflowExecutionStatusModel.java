@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * The status of a workflow execution.
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T18:45:25.423899+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-24T07:40:45.843845490Z[Etc/UTC]", comments = "Generator version: 7.27.0")
 public enum WorkflowExecutionStatusModel {
   
   CREATED("CREATED"),
@@ -35,7 +35,9 @@ public enum WorkflowExecutionStatusModel {
   
   COMPLETED("COMPLETED"),
   
-  PAYMENT_REQUIRED("PAYMENT_REQUIRED");
+  PAYMENT_REQUIRED("PAYMENT_REQUIRED"),
+  
+  WAITING("WAITING");
 
   private final String value;
 

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <!-- Moves the stopped jobs that wait for an approval, a timer or a called workflow (4) to the status WAITING (7). -->
+    <changeSet id="20261224000001-1" author="Ivica Cardic" dbms="postgresql">
+        <!-- The json operators reject an escaped null character, which the output of a called workflow can contain. -->
+        <sql>
+            UPDATE job
+            SET status = 7, end_date = NULL
+            FROM (
+                SELECT id, replace(metadata, '\u0000', '\ufffd')::json AS metadata
+                FROM job
+                WHERE status = 4
+            ) stopped_job
+            WHERE job.id = stopped_job.id
+              AND (
+                  stopped_job.metadata ->> 'waitForApproval' = 'true'
+                  OR (
+                      stopped_job.metadata ->> 'jobResumeId' IS NOT NULL
+                      AND stopped_job.metadata ->> 'jobResumeId'
+                          IS DISTINCT FROM stopped_job.metadata ->> 'consumedJobResumeId'
+                  )
+              )
+        </sql>
+    </changeSet>
+
+    <changeSet id="20261224000001-2" author="Ivica Cardic" dbms="h2">
+        <sql>
+            UPDATE job
+            SET status = 7, end_date = NULL
+            WHERE status = 4
+              AND (
+                  (metadata FORMAT JSON)."waitForApproval" = JSON 'true'
+                  OR (
+                      (metadata FORMAT JSON)."jobResumeId" IS NOT NULL
+                      AND (metadata FORMAT JSON)."jobResumeId"
+                          IS DISTINCT FROM (metadata FORMAT JSON)."consumedJobResumeId"
+                  )
+              )
+        </sql>
+    </changeSet>
+</databaseChangeLog>

@@ -23,7 +23,9 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -47,9 +49,41 @@ public class UnfinishedTaskExecutionCanceller {
         this.taskExecutionService = taskExecutionService;
     }
 
+    /**
+     * Cancels the unfinished task executions of the job and tells the workers to stop them.
+     */
     public void cancel(long jobId) {
+        cancelIf(jobId, () -> true);
+    }
+
+    /**
+     * Cancels the unfinished task executions of the job when the condition holds. The condition is read after the task
+     * executions, so that when it tells that the job is still stopped, none of them belongs to a later restart.
+     */
+    public void cancelIf(long jobId, BooleanSupplier condition) {
         List<TaskExecution> taskExecutions = taskExecutionService.getJobUnfinishedTaskExecutions(jobId);
 
+        if (!condition.getAsBoolean()) {
+            return;
+        }
+
+        Long cancelledTaskExecutionId = markCancelled(jobId, taskExecutions);
+
+        if (cancelledTaskExecutionId != null) {
+            taskDispatcher.dispatch(new CancelControlTask(jobId, cancelledTaskExecutionId));
+        }
+    }
+
+    /**
+     * Cancels the unfinished task executions of the job, so their completions are dropped, without telling the workers.
+     *
+     * @return the id of the first cancelled task execution, or null when all had ended
+     */
+    public @Nullable Long markCancelled(long jobId) {
+        return markCancelled(jobId, taskExecutionService.getJobUnfinishedTaskExecutions(jobId));
+    }
+
+    private @Nullable Long markCancelled(long jobId, List<TaskExecution> taskExecutions) {
         Long cancelledTaskExecutionId = null;
 
         for (TaskExecution taskExecution : taskExecutions) {
@@ -71,8 +105,6 @@ public class UnfinishedTaskExecutionCanceller {
             }
         }
 
-        if (cancelledTaskExecutionId != null) {
-            taskDispatcher.dispatch(new CancelControlTask(jobId, cancelledTaskExecutionId));
-        }
+        return cancelledTaskExecutionId;
     }
 }

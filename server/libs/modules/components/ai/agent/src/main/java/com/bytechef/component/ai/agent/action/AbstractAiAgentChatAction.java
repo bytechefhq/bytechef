@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.agent.action;
 
 import static com.bytechef.component.ai.agent.constant.AiAgentConstants.AI_AGENT;
+import static com.bytechef.component.ai.agent.constant.AiAgentConstants.MAX_TOOL_CALLS;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_FORMAT;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.RESPONSE_SCHEMA;
@@ -36,6 +37,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspension;
 import com.bytechef.component.ai.agent.tool.AgentToolSuspensionStorage;
 import com.bytechef.component.ai.agent.tool.ConversationState;
@@ -151,16 +153,17 @@ public abstract class AbstractAiAgentChatAction {
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ClusterElementToolCallbacks clusterElementToolCallbacks;
-    private final ToolCallingManager toolCallingManager;
+    private final AgentToolCallingManagerFactory agentToolCallingManagerFactory;
 
     protected AbstractAiAgentChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.clusterElementToolCallbacks = new ClusterElementToolCallbacks(
             aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
-        this.toolCallingManager = toolCallingManager;
+        this.agentToolCallingManagerFactory = agentToolCallingManagerFactory;
     }
 
     protected TypingIndicatorRefresher startTypingIndicators(
@@ -266,7 +269,7 @@ public abstract class AbstractAiAgentChatAction {
                 .advisors(
                     getAdvisors(
                         clusterElementMap, connectionParameters, chatModel, context, chatMemoryResult, conversationId,
-                        resumedTurn))
+                        resumedTurn, inputParameters.getInteger(MAX_TOOL_CALLS)))
                 .advisors(getConversationAdvisor(conversationId))
                 .advisors(new TextGenerationFirstAdvisor())
                 .messages(messages)
@@ -1109,13 +1112,14 @@ public abstract class AbstractAiAgentChatAction {
         @Nullable String conversationId) {
 
         return getAdvisors(
-            clusterElementMap, connectionParameters, chatModel, context, chatMemoryResult, conversationId, false);
+            clusterElementMap, connectionParameters, chatModel, context, chatMemoryResult, conversationId, false,
+            null);
     }
 
     List<Advisor> getAdvisors(
         ClusterElementMap clusterElementMap, Map<String, ComponentConnection> connectionParameters,
         ChatModel chatModel, ActionContext context, Optional<ChatMemoryFunction.Result> chatMemoryResult,
-        @Nullable String conversationId, boolean resumedTurn) {
+        @Nullable String conversationId, boolean resumedTurn, @Nullable Integer maxToolCalls) {
 
         List<Advisor> advisors = new ArrayList<>();
 
@@ -1171,10 +1175,10 @@ public abstract class AbstractAiAgentChatAction {
             .map(ChatMemoryFunction.Result::supportsToolMessagePersistence)
             .orElse(false);
 
-        ToolCallingManager agentToolCallingManager = toolCallingManager;
+        ToolCallingManager agentToolCallingManager = agentToolCallingManagerFactory.create(maxToolCalls);
 
         if (context instanceof ActionContextAware actionContextAware) {
-            agentToolCallingManager = new SuspendableToolCallingManager(toolCallingManager, actionContextAware);
+            agentToolCallingManager = new SuspendableToolCallingManager(agentToolCallingManager, actionContextAware);
         }
 
         ToolCallingAdvisor toolCallingAdvisor = persistToolMessagesInLoop

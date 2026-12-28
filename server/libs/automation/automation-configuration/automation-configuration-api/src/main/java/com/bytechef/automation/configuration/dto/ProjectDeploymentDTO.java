@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.dto;
 
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.commons.util.CollectionUtils;
@@ -52,7 +53,7 @@ public record ProjectDeploymentDTO(
         this(
             projectDeployment.getCreatedBy(), projectDeployment.getCreatedDate(), projectDeployment.getDescription(),
             projectDeployment.isEnabled(), projectDeployment.getEnvironment(), projectDeployment.getId(),
-            projectDeployment.getName(), lastJob == null ? null : lastJob.getEndDate(),
+            projectDeployment.getName(), lastJob == null ? null : SuspendedJobs.getLastExecutionDate(lastJob),
             lastJob == null ? null : lastJob.getStartDate(), projectDeployment.getLastModifiedBy(),
             projectDeployment.getLastModifiedDate(), project, projectDeployment.getProjectId(),
             projectDeployment.getProjectVersion(), CollectionUtils.sort(projectDeploymentWorkflows), tags,

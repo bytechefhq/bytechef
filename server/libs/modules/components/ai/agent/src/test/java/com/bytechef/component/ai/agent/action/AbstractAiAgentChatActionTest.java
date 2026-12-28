@@ -2881,7 +2881,7 @@ class AbstractAiAgentChatActionTest {
         @BeforeEach
         void setUp() {
             action = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class), List.of()) {};
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class), List.of()) {};
 
             lenient().when(context.isEditorEnvironment())
                 .thenReturn(false);
@@ -2951,7 +2951,7 @@ class AbstractAiAgentChatActionTest {
             when(toolCallback.call(eq(GATED_TOOL_INPUT), any(ToolContext.class))).thenReturn("page created");
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             List<ClusterElementCallRecord> records = resolveMcpApproval(governedAction, ruleContinueParameters());
@@ -3446,7 +3446,7 @@ class AbstractAiAgentChatActionTest {
                 .thenReturn(approvalGateDefinition.getElement());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3498,7 +3498,7 @@ class AbstractAiAgentChatActionTest {
                 .thenReturn(approvalGateDefinition.getElement());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3529,7 +3529,7 @@ class AbstractAiAgentChatActionTest {
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3569,7 +3569,7 @@ class AbstractAiAgentChatActionTest {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3591,7 +3591,7 @@ class AbstractAiAgentChatActionTest {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3617,7 +3617,7 @@ class AbstractAiAgentChatActionTest {
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3635,7 +3635,7 @@ class AbstractAiAgentChatActionTest {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             governedAction.resolveGatedToolResumeData(
@@ -3663,7 +3663,7 @@ class AbstractAiAgentChatActionTest {
             ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             String resumeData = governedAction.resolveGatedToolResumeData(
@@ -3687,7 +3687,7 @@ class AbstractAiAgentChatActionTest {
             when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new ComponentRuleEnforcer.Decision.Allow());
 
             AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
-                aiAgentToolFacade, clusterElementDefinitionService, mock(ToolCallingManager.class),
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
                 List.of(componentRuleEnforcer)) {};
 
             governedAction.resolveGatedToolResumeData(
@@ -4220,7 +4220,7 @@ class AbstractAiAgentChatActionTest {
             AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
             ToolCallingManager toolCallingManager) {
 
-            super(aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
+            super(aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of());
         }
     }
 }

@@ -154,7 +154,7 @@ class ApprovalTaskFacadeIntTest {
 
     @Test
     void testSignedResumeTokenResolvesTheDeploymentEnvironment() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         deploy(jobId, 7L, Environment.PRODUCTION);
 
@@ -169,7 +169,7 @@ class ApprovalTaskFacadeIntTest {
 
     @Test
     void testRunWithoutDeploymentIsDevelopment() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         ApprovalTask approvalTask = approvalTaskFacade.createApprovalTask(approvalTask(jobResumeId(jobId)));
 
@@ -376,7 +376,7 @@ class ApprovalTaskFacadeIntTest {
 
     @Test
     void testALongDescriptionIsStoredWhole() {
-        ApprovalTask approvalTask = approvalTask(jobResumeId(saveJob(Job.Status.STOPPED, null)));
+        ApprovalTask approvalTask = approvalTask(jobResumeId(saveJob(Job.Status.WAITING, null)));
 
         String description = "a".repeat(20_000);
 
@@ -391,7 +391,7 @@ class ApprovalTaskFacadeIntTest {
 
     @Test
     void testAnEmbeddedRunResolvesTheEnvironmentOfItsIntegrationInstance() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         principalJobService.create(jobId, 9L, PlatformType.EMBEDDED);
 
@@ -483,7 +483,7 @@ class ApprovalTaskFacadeIntTest {
     }
 
     private ApprovalTask saveRuleApprovalTask(String triggeredBy, Long ruleWorkspaceId) {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         String jobResumeId = jobResumeId(jobId);
 
@@ -549,7 +549,7 @@ class ApprovalTaskFacadeIntTest {
     }
 
     private long saveSuspendedJob(boolean approvalResume, Instant expiresAt) {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         Map<String, Object> metadata = new HashMap<>();
 
@@ -867,7 +867,7 @@ class ApprovalTaskFacadeIntTest {
         void testRunCreatesItsApprovalTaskWithoutAnAdmin() {
             SecurityContextHolder.clearContext();
 
-            long jobId = saveJob(Job.Status.STOPPED, null);
+            long jobId = saveJob(Job.Status.WAITING, null);
 
             ApprovalTask approvalTask = securedApprovalTaskFacade.createApprovalTask(approvalTask(jobResumeId(jobId)));
 

@@ -327,6 +327,29 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testAResumeEventDoesNotResumeAStoppedJob() {
+        long jobId = saveJob(Job.Status.STOPPED, "aGVsbG8x", 0);
+
+        Job job = getJob(jobId);
+
+        job.setMetadata(Map.of(SuspendedJobs.JOB_RESUME_ID, "open-suspend"));
+
+        jobService.update(job);
+
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), mock(ApplicationEventPublisher.class), jobExecutor,
+            mock(TaskCompletionHandler.class), newTaskDispatcher());
+
+        taskCoordinator.onResumeJobEvent(new ResumeJobEvent(jobId));
+
+        verify(jobExecutor, never()).execute(any());
+
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
     public void testStartOfJobCompletedDuringExecutionDoesNotPublishStartedStatus() {
         long jobId = saveJob(Job.Status.CREATED, "aGVsbG8x", 0);
 
@@ -509,7 +532,9 @@ public class TaskCoordinatorIntTest {
             List.of(), List.of(), mock(ApplicationEventPublisher.class), newJobExecutor(taskDispatcher),
             mock(TaskCompletionHandler.class), taskDispatcher);
 
-        taskCoordinator.onResumeJobEvent(new ResumeJobEvent(jobId));
+        jobService.restartToStatusStarted(jobId);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
 
         ArgumentCaptor<TaskExecution> taskExecutionArgumentCaptor = ArgumentCaptor.forClass(TaskExecution.class);
 
@@ -568,7 +593,7 @@ public class TaskCoordinatorIntTest {
 
     @Test
     public void testUntargetedResumeOfASuspendedJobDispatchesTheTaskThatSuspendedIt() {
-        long jobId = saveJob(Job.Status.STOPPED, EncodingUtils.base64EncodeToString("resume-suspended"), 0);
+        long jobId = saveJob(Job.Status.WAITING, EncodingUtils.base64EncodeToString("resume-suspended"), 0);
 
         TaskExecution suspendedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.COMPLETED);
 
@@ -719,7 +744,9 @@ public class TaskCoordinatorIntTest {
             List.of(), List.of(), mock(ApplicationEventPublisher.class), jobExecutor,
             mock(TaskCompletionHandler.class), taskDispatcher);
 
-        taskCoordinator.onResumeJobEvent(new ResumeJobEvent(jobId));
+        jobService.restartToStatusStarted(jobId);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
 
         verify(jobExecutor).execute(any());
         verify(taskDispatcher, never()).dispatch(any());
@@ -775,6 +802,160 @@ public class TaskCoordinatorIntTest {
         verify(taskDispatcher).dispatch(taskArgumentCaptor.capture());
 
         assertThat(taskArgumentCaptor.getValue()).isInstanceOf(CancelControlTask.class);
+    }
+
+    @Test
+    public void testStopOfAWaitingJobClosesItsWaitAndCancelsItsSteps() {
+        TaskExecution suspendedTaskExecution = saveClaimedSuspendedJob("stop-waiting");
+
+        long jobId = Objects.requireNonNull(suspendedTaskExecution.getJobId());
+
+        TaskExecution siblingTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.STARTED);
+
+        Job waitingJob = getJob(jobId);
+
+        waitingJob.setStatus(Job.Status.WAITING);
+
+        jobRepository.save(waitingJob);
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), eventPublisher, mock(JobExecutor.class), mock(TaskCompletionHandler.class),
+            newTaskDispatcher());
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(job.getEndDate()).isNotNull();
+        assertThat(job.getMetadata(SuspendedJobs.CANCELLED_JOB_RESUME_ID)).isEqualTo("resume-id");
+        assertThat(getTaskExecutionStatus(siblingTaskExecution)).isEqualTo(TaskExecution.Status.CANCELLED);
+
+        ArgumentCaptor<JobStatusApplicationEvent> jobStatusApplicationEventArgumentCaptor = ArgumentCaptor.forClass(
+            JobStatusApplicationEvent.class);
+
+        verify(eventPublisher).publishEvent(jobStatusApplicationEventArgumentCaptor.capture());
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = jobStatusApplicationEventArgumentCaptor.getValue();
+
+        assertThat(jobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.STOPPED);
+    }
+
+    @Test
+    public void testASecondStopOfAStoppedJobIsIgnored() {
+        long jobId = saveJob(Job.Status.STARTED, "aGVsbG8x", 0);
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), eventPublisher, mock(JobExecutor.class), mock(TaskCompletionHandler.class),
+            newTaskDispatcher());
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        Instant endDate = getJob(jobId).getEndDate();
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        verify(eventPublisher).publishEvent(isA(JobStatusApplicationEvent.class));
+
+        assertThat(getJob(jobId).getEndDate()).isEqualTo(endDate);
+    }
+
+    @Test
+    public void testAResumeHandledAfterTheJobWasStoppedAndRestartedDoesNotRunTheStepAgain() {
+        TaskExecution suspendedTaskExecution = saveClaimedSuspendedJob("stop-restart");
+
+        long jobId = Objects.requireNonNull(suspendedTaskExecution.getJobId());
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), mock(ApplicationEventPublisher.class), jobExecutor,
+            mock(TaskCompletionHandler.class), taskDispatcher);
+
+        taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+        jobService.restartToStatusStarted(jobId);
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+        taskCoordinator.onResumeJobEvent(
+            ResumeJobEvent.ofStartedJob(jobId, suspendedTaskExecution.getId(), Map.of("approved", true)));
+
+        verify(jobExecutor).execute(any());
+        verify(taskDispatcher, never()).dispatch(isA(TaskExecution.class));
+
+        assertThat(getJob(jobId).getMetadata()).doesNotContainKey(MetadataConstants.RESUME_DATA);
+    }
+
+    @Test
+    public void testAResumeOfAnEarlierWaitDoesNotAnswerTheNextWaitOfARestartedJob() {
+        TaskExecution earlierTaskExecution = saveClaimedSuspendedJob("stop-restart-wait");
+
+        long jobId = Objects.requireNonNull(earlierTaskExecution.getJobId());
+
+        TaskExecution currentTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.COMPLETED);
+
+        putJobMetadata(jobId, SuspendedJobs.JOB_RESUME_ID, "next-resume-id");
+        putJobMetadata(jobId, SuspendedJobs.TASK_EXECUTION_RESUME_ID, currentTaskExecution.getId());
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(jobService, taskDispatcher);
+
+        taskCoordinator.onResumeJobEvent(
+            ResumeJobEvent.ofStartedJob(jobId, earlierTaskExecution.getId(), Map.of("approved", true)));
+
+        verify(taskDispatcher, never()).dispatch(any());
+
+        assertThat(getJob(jobId).getMetadata()).doesNotContainKey(MetadataConstants.RESUME_DATA);
+    }
+
+    @Test
+    public void testRestartCancelsAStepThatTheStopLeftUnfinished() {
+        long jobId = saveJob(Job.Status.STARTED, "aGVsbG8x", 0);
+
+        TaskExecution unfinishedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.STARTED);
+
+        jobService.setStatusToStopped(jobId);
+        jobService.restartToStatusStarted(jobId);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(jobService, newTaskDispatcher());
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        assertThat(getTaskExecutionStatus(unfinishedTaskExecution)).isEqualTo(TaskExecution.Status.CANCELLED);
+    }
+
+    @Test
+    public void testARestartThatRequiresPaymentPublishesItAndRunsNothing() {
+        long jobId = saveJob(Job.Status.FAILED, "aGVsbG8x", 0);
+
+        JobService refusingJobService = new JobServiceImpl(jobRepository, List.of(job -> false));
+
+        refusingJobService.restartToStatusStarted(jobId);
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), eventPublisher, jobExecutor, mock(TaskCompletionHandler.class),
+            newTaskDispatcher());
+
+        taskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        ArgumentCaptor<JobStatusApplicationEvent> jobStatusApplicationEventArgumentCaptor = ArgumentCaptor.forClass(
+            JobStatusApplicationEvent.class);
+
+        verify(eventPublisher).publishEvent(jobStatusApplicationEventArgumentCaptor.capture());
+        verify(jobExecutor, never()).execute(any());
+
+        JobStatusApplicationEvent jobStatusApplicationEvent = jobStatusApplicationEventArgumentCaptor.getValue();
+
+        assertThat(jobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.PAYMENT_REQUIRED);
     }
 
     private TaskCoordinator createTaskCoordinator(
@@ -870,7 +1051,8 @@ public class TaskCoordinatorIntTest {
     private TaskExecution saveClaimedSuspendedJob(String workflowName) {
         long jobId = saveJob(Job.Status.STARTED, EncodingUtils.base64EncodeToString(workflowName), 0);
 
-        TaskExecution suspendedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.STARTED);
+        // SuspendTaskCompletionHandler stores a suspended step as completed.
+        TaskExecution suspendedTaskExecution = saveTaskExecution(jobId, null, TaskExecution.Status.COMPLETED);
 
         putJobMetadata(jobId, SuspendedJobs.JOB_RESUME_ID, "resume-id");
         putJobMetadata(jobId, SuspendedJobs.TASK_EXECUTION_RESUME_ID, suspendedTaskExecution.getId());

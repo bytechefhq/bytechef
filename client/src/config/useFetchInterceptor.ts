@@ -54,6 +54,14 @@ function handlesErrorInline(url: string): boolean {
     );
 }
 
+function isLoginPage(): boolean {
+    return window.location.pathname === '/login';
+}
+
+function isMfaVerificationRefusal(url: string, status: number): boolean {
+    return url.endsWith('/api/mfa/verify') && (status === 400 || status === 429);
+}
+
 async function isAiHubAuthorizationRefusal(url: string, response: Response): Promise<boolean> {
     if (!AI_HUB_CHAT_URL_PATTERN.test(url)) {
         return false;
@@ -191,11 +199,15 @@ export default function useFetchInterceptor() {
             response: function (response: any) {
                 const {clearAuthentication, clearCurrentWorkspaceId, navigate} = callbacksRef.current;
 
+                if (isMfaVerificationRefusal(response.url, response.status)) {
+                    return response;
+                }
+
                 if (response.status === 401) {
                     clearAuthentication();
                     clearCurrentWorkspaceId();
 
-                    if (!response.url.endsWith('/api/account')) {
+                    if (!response.url.endsWith('/api/account') && !isLoginPage()) {
                         void navigate(buildLoginPath(window.location));
                     }
 
@@ -344,7 +356,7 @@ export default function useFetchInterceptor() {
                 clearAuthentication();
                 clearCurrentWorkspaceId();
 
-                if (!url.endsWith('/api/account')) {
+                if (!url.endsWith('/api/account') && !isLoginPage()) {
                     void navigate(buildLoginPath(window.location));
                 }
             }

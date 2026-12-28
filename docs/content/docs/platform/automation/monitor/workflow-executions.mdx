@@ -28,14 +28,14 @@ Each run is one row:
 
 | Column | What it shows |
 |---|---|
-| **Status** | The run's job status: `CREATED`, `STARTED`, `COMPLETED`, `FAILED`, or `STOPPED`. `STOPPED` covers a run interrupted at any point, whether or not it had started. All five are offered by the filter below. |
+| **Status** | The run's job status: `CREATED`, `STARTED`, `COMPLETED`, `FAILED`, `WAITING`, or `STOPPED`. See [Waiting and stopped runs](#waiting-and-stopped-runs). |
 | **Workflow** | The workflow that ran. Nested rows for a subflow show **Subflow** instead. |
 | **Source** | Shown for **Any**, right after **Workflow**: an icon for where the run came from (project deployment, MCP server, A2A server or API collection), followed by its name, for example *Sales MCP*. The icon's tooltip names the kind of source. |
 | **Project** | The project the workflow belongs to. |
 | **Deployment** | Shown for a single source: the project deployment, server or collection the run came through. The column is named after the source: **Deployment**, **MCP server**, **A2A server** or **API collection**. |
 | **Version** | The published project version the deployment is on. |
 | **Duration** | How long the run took. |
-| **Start date** / **End date** | When the run started and finished. |
+| **Start date** / **End date** | When the run started and finished. A waiting run has no end date. |
 | **Actions** | The per-row **⋮** menu. |
 
 ## Filter Executions
@@ -53,7 +53,7 @@ Executions can be narrowed by any combination of these filters:
 | **Deployment** | Runs from one project deployment. Shown for the **Any** and **Project Deployments** sources only |
 | **Workflow** | Runs of one workflow |
 
-The **Status** filter offers `STARTED`, `COMPLETED`, `CREATED`, `STOPPED`, and `FAILED`. The
+The **Status** filter offers `STARTED`, `COMPLETED`, `CREATED`, `WAITING`, `STOPPED`, `FAILED`, and `PAYMENT_REQUIRED`. The
 [environment](/platform/automation/deploy/environments) selector in the left sidebar header scopes the whole list. It
 is available in Enterprise Edition only; a Community Edition instance works in a single environment.
 
@@ -65,9 +65,21 @@ From a row's **⋮** menu:
 
 - **View** - open the execution detail described below.
 - **Restart** - run a failed or stopped run again. The item is disabled unless the run's status is
-  `FAILED` or `STOPPED`. It is also disabled for a run started by a subflow.
-- **Stop** - cancel a run that is still going. The item is disabled unless the run's status is
-  `STARTED`.
+  `FAILED`, `STOPPED` or `PAYMENT_REQUIRED`. It is also disabled for a run started by a subflow.
+- **Stop** - end a run that is still going or waiting. The item is disabled unless the run's status is
+  `STARTED` or `WAITING`.
+
+## Waiting and stopped runs
+
+A run is `WAITING` when it is paused until something happens: a person decides an approval or answers a question, a
+delay ends, or a workflow it called finishes. It continues by itself when that happens, so it cannot be restarted. If
+the workflow has parallel branches, the other branches keep running while one of them waits.
+
+A run is `STOPPED` when it was stopped, by a person or by a **Stop Job** step. Nothing resumes a stopped run by itself,
+but you can restart it. Stopping a waiting run also closes its approval, so the approval links no longer work, and
+stops the workflows it called.
+
+A run that is stopped before it starts ends as `CANCELLED`.
 
 ## What the detail view shows
 

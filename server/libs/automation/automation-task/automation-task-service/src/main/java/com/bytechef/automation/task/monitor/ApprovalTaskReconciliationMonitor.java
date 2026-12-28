@@ -155,11 +155,41 @@ public class ApprovalTaskReconciliationMonitor {
             case COMPLETED -> ApprovalTask.Status.COMPLETED;
             case FAILED, CANCELLED -> ApprovalTask.Status.EXPIRED;
             case STOPPED -> resolveStoppedStatus(job, jobResumeId);
+            case WAITING -> resolveWaitingStatus(job, jobResumeId);
             default -> null;
         };
     }
 
-    private static ApprovalTask.@Nullable Status resolveStoppedStatus(Job job, JobResumeId jobResumeId) {
+    /**
+     * Nothing resumes a stopped run, so its approval is closed: COMPLETED when it was decided before the stop.
+     */
+    private static ApprovalTask.Status resolveStoppedStatus(Job job, JobResumeId jobResumeId) {
+        if (matches(job, MetadataConstants.CANCELLED_JOB_RESUME_ID, jobResumeId) ||
+            matches(job, MetadataConstants.EXPIRED_JOB_RESUME_ID, jobResumeId)) {
+
+            return ApprovalTask.Status.EXPIRED;
+        }
+
+        if (matches(job, MetadataConstants.CONSUMED_JOB_RESUME_ID, jobResumeId)) {
+            return ApprovalTask.Status.COMPLETED;
+        }
+
+        Optional<Map<?, ?>> queuedSuspendOptional = JobSuspends.fetchQueuedSuspend(job, jobResumeId);
+
+        if (queuedSuspendOptional.isPresent() || job.getMetadata(MetadataConstants.JOB_RESUME_ID) == null ||
+            matches(job, MetadataConstants.JOB_RESUME_ID, jobResumeId)) {
+
+            return ApprovalTask.Status.EXPIRED;
+        }
+
+        return ApprovalTask.Status.COMPLETED;
+    }
+
+    private static boolean matches(Job job, String metadataKey, JobResumeId jobResumeId) {
+        return jobResumeId.matches((String) job.getMetadata(metadataKey));
+    }
+
+    private static ApprovalTask.@Nullable Status resolveWaitingStatus(Job job, JobResumeId jobResumeId) {
         Object currentJobResumeId = job.getMetadata(MetadataConstants.JOB_RESUME_ID);
 
         if (currentJobResumeId == null) {
