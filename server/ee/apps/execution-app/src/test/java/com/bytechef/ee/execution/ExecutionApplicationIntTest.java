@@ -17,10 +17,12 @@ import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.ee.platform.audit.job.AuditEventRetentionJob;
+import com.bytechef.ee.platform.connection.remote.client.service.RemoteConnectionServiceClient;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.job.ExternalInvocationLogRetentionJob;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
 import com.bytechef.message.broker.memory.MemoryMessageBroker;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
@@ -238,6 +240,14 @@ public class ExecutionApplicationIntTest {
             "bytechef.platform.component.remote.v1.ComponentDefinitionRemoteService",
             "bytechef.platform.workflow.task.dispatcher.remote.v1.TaskDispatcherDefinitionRemoteService",
             "bytechef.platform.scheduler.remote.v1.TriggerSchedulerRemoteService");
+    }
+
+    @Test
+    void testConnectionServiceIsCalledRemotely() {
+        assertThat(applicationContext.getBeansOfType(ConnectionService.class)
+            .values())
+                .singleElement()
+                .isInstanceOf(RemoteConnectionServiceClient.class);
     }
 
     @Test
