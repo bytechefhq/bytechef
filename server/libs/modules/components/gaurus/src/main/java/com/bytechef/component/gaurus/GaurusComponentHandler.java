@@ -55,6 +55,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 /**
  * This class will not be overwritten on the repeated calls of the generator.
@@ -109,14 +110,19 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
             String timestamp = DateTimeFormatter.ISO_INSTANT.format(Instant.now()
                 .truncatedTo(ChronoUnit.MILLIS));
 
-            String body = EMPTY_BODY;
+            Http.Body body = getSignableBody(
+                getBody(
+                    (BodyContentType) metadataMap.get("bodyContentType"), (String) metadataMap.get("mimeType"),
+                    inputParameters, properties),
+                context);
             String signature = getSignature(
-                clientId, clientSecret, requestId, timestamp, getRelativeUrl(normalizedPath), body, context);
+                clientId, clientSecret, requestId, timestamp, getRelativeUrl(normalizedPath),
+                body == null ? EMPTY_BODY : String.valueOf(body.getContent()), context);
 
             String finalNormalizedPath = normalizedPath;
             context.log(log -> log.debug(
-                "Executing endpoint: {} with clientId: {}, requestId: {}, timestamp: {}, uri: {}, body: {}, signature {}",
-                finalNormalizedPath, clientId, requestId, timestamp, path, body, signature));
+                "Executing endpoint: {} with clientId: {}, requestId: {}, timestamp: {}, uri: {}, signature {}",
+                finalNormalizedPath, clientId, requestId, timestamp, path, signature));
 
             Response response = context
                 .http(
@@ -127,10 +133,7 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
                         .responseType(responseType))
                 .headers(getHeaders(inputParameters, properties, clientId, requestId, timestamp, signature))
                 .queryParameters(getValuesMap(inputParameters, properties, PropertyType.QUERY))
-                .body(
-                    getBody(
-                        (BodyContentType) metadataMap.get("bodyContentType"),
-                        (String) metadataMap.get("mimeType"), inputParameters, properties))
+                .body(body)
                 .execute();
 
             return response.getBody();
@@ -168,8 +171,6 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
         ActionContext context) {
 
         String forSigning = String.format("%s;%s;%s;%s;%s", clientId, requestId, timestamp, uri, body);
-
-        context.log(log -> log.debug("Signing {} with {}", forSigning, clientSecret));
 
         try {
             Mac mac = Mac.getInstance("HmacSHA256");
@@ -214,7 +215,21 @@ public class GaurusComponentHandler extends AbstractGaurusComponentHandler {
         return headers;
     }
 
-    private static Http.Body getBody(
+    /**
+     * Writes a JSON body here instead of leaving it to the HTTP client, so that the signed text is the text that is
+     * sent.
+     */
+    private static Http.@Nullable Body getSignableBody(Http.@Nullable Body body, ActionContext context) {
+        if (body == null || body.getContentType() != BodyContentType.JSON) {
+            return body;
+        }
+
+        String content = context.json(json -> json.write(body.getContent()));
+
+        return Http.Body.of(content, "application/json");
+    }
+
+    private static Http.@Nullable Body getBody(
         BodyContentType bodyContentType, String mimeType, Parameters inputParameters,
         List<? extends Property> properties) {
 
