@@ -7,21 +7,30 @@
 
 package com.bytechef.ee.embedded.workflow.execution.facade;
 
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.Job.Status;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
+import com.bytechef.commons.util.StringUtils;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.workflow.execution.ConnectedUserJobResolver;
 import com.bytechef.ee.embedded.workflow.execution.ConnectedUserJobResolver.ConnectedUserJob;
+import com.bytechef.ee.embedded.workflow.execution.WorkflowExecutionRestartValidator;
+import com.bytechef.ee.embedded.workflow.execution.audit.WorkflowExecutionAuditEvents;
 import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO.Source;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
+import com.bytechef.ee.embedded.workflow.execution.exception.WorkflowExecutionRestartException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.domain.PrincipalJob;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionRowDTO;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionRowDTO.Kind;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionScopeDTO;
+import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.WorkflowExecutionRowService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -36,6 +45,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.Validate;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -51,25 +62,32 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnEEVersion
 public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExecutionFacade {
 
+    private static final Logger log = LoggerFactory.getLogger(EmbeddedWorkflowExecutionFacadeImpl.class);
+
     private final ConnectedUserJobResolver connectedUserJobResolver;
     private final ConnectedUserService connectedUserService;
     private final IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade;
+    private final JobResumeFacade jobResumeFacade;
     private final PrincipalJobService principalJobService;
     private final ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade;
+    private final WorkflowExecutionRestartValidator workflowExecutionRestartValidator;
     private final WorkflowExecutionRowService workflowExecutionRowService;
 
     @SuppressFBWarnings("EI")
     public EmbeddedWorkflowExecutionFacadeImpl(
         ConnectedUserJobResolver connectedUserJobResolver, ConnectedUserService connectedUserService,
-        IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade, PrincipalJobService principalJobService,
-        ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade,
+        IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade, JobResumeFacade jobResumeFacade,
+        PrincipalJobService principalJobService, ProjectWorkflowExecutionFacade projectWorkflowExecutionFacade,
+        WorkflowExecutionRestartValidator workflowExecutionRestartValidator,
         WorkflowExecutionRowService workflowExecutionRowService) {
 
         this.connectedUserJobResolver = connectedUserJobResolver;
         this.connectedUserService = connectedUserService;
         this.integrationWorkflowExecutionFacade = integrationWorkflowExecutionFacade;
+        this.jobResumeFacade = jobResumeFacade;
         this.principalJobService = principalJobService;
         this.projectWorkflowExecutionFacade = projectWorkflowExecutionFacade;
+        this.workflowExecutionRestartValidator = workflowExecutionRestartValidator;
         this.workflowExecutionRowService = workflowExecutionRowService;
     }
 
@@ -174,6 +192,34 @@ public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExec
         return new PageImpl<>(embeddedWorkflowExecutionDTOs, rowsPage.getPageable(), rowsPage.getTotalElements());
     }
 
+    // Not transactional: restartFailedJob refuses a surrounding transaction, since each of its attempts needs its own.
+    @Override
+    @Audited(event = WorkflowExecutionAuditEvents.WORKFLOW_EXECUTION_RESTARTED, data = {
+        @AuditData(key = "workflowExecutionId", value = "#id"),
+        @AuditData(key = "externalUserId", value = "#externalUserId"),
+        @AuditData(key = "environmentId", value = "#environmentId"),
+        @AuditData(key = "apiKeyId", value = "#apiKeyId")
+    }, platform = PlatformType.EMBEDDED, strict = false)
+    @SuppressFBWarnings(
+        value = "CRLF_INJECTION_LOGS",
+        justification = "externalUserId is sanitized with StringUtils.sanitize, the other values are numbers and an enum")
+    public void restartConnectedUserWorkflowExecution(
+        String externalUserId, long environmentId, long id, long apiKeyId) {
+
+        ConnectedUserJob connectedUserJob = connectedUserJobResolver.resolve(externalUserId, environmentId, id);
+
+        try {
+            restartFailedJob(connectedUserJob, id);
+        } catch (WorkflowExecutionRestartException exception) {
+            log.info(
+                "Refused to restart workflow execution id={} of connected user id={}, externalUserId={}, environmentId={}: {}",
+                id, connectedUserJob.connectedUserId(), StringUtils.sanitize(externalUserId), environmentId,
+                exception.getReason());
+
+            throw exception;
+        }
+    }
+
     private Page<EmbeddedWorkflowExecutionDTO> getConnectedUserAutomationWorkflowExecutions(
         String externalUserId, long environmentId, @Nullable Status jobStatus, @Nullable Instant jobStartDate,
         @Nullable Instant jobEndDate, int pageNumber) {
@@ -231,7 +277,29 @@ public class EmbeddedWorkflowExecutionFacadeImpl implements EmbeddedWorkflowExec
             .collect(Collectors.toSet());
     }
 
+    private static WorkflowExecutionRestartException.Reason getRestartReason(
+        JobRestartRejectedException.Reason reason) {
+
+        return switch (reason) {
+            case NOT_FAILED -> WorkflowExecutionRestartException.Reason.NOT_FAILED;
+            case PAYMENT_REQUIRED -> WorkflowExecutionRestartException.Reason.PAYMENT_REQUIRED;
+            case SUBFLOW -> WorkflowExecutionRestartException.Reason.SUBFLOW_EXECUTION;
+        };
+    }
+
     private static boolean isIntegrationRow(WorkflowExecutionRowDTO row, Set<Long> integrationJobIds) {
         return row.kind() == Kind.JOB && integrationJobIds.contains(row.id());
+    }
+
+    private void restartFailedJob(ConnectedUserJob connectedUserJob, long id) {
+        workflowExecutionRestartValidator.validate(connectedUserJob);
+
+        Job job = connectedUserJob.job();
+
+        try {
+            jobResumeFacade.restartFailedJob(id, job.getStartDate());
+        } catch (JobRestartRejectedException exception) {
+            throw new WorkflowExecutionRestartException(id, getRestartReason(exception.getReason()), exception);
+        }
     }
 }

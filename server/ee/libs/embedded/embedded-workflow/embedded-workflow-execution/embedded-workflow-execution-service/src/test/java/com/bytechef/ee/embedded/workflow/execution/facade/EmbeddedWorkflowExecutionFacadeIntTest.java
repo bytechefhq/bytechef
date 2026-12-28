@@ -17,13 +17,19 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
@@ -35,6 +41,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
@@ -42,35 +49,51 @@ import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploym
 import com.bytechef.automation.configuration.service.ConnectedUserWorkflowCopyResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
+import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacade;
 import com.bytechef.automation.workflow.execution.facade.ProjectWorkflowExecutionFacadeImpl;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
+import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflow;
+import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceWorkflow;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.ee.embedded.configuration.repository.IntegrationWorkflowRepository;
+import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.workflow.execution.ConnectedUserJobResolver;
+import com.bytechef.ee.embedded.workflow.execution.ConnectedUserJobResolver.ConnectedUserJob;
+import com.bytechef.ee.embedded.workflow.execution.WorkflowExecutionRestartValidator;
+import com.bytechef.ee.embedded.workflow.execution.audit.WorkflowExecutionAuditEvents;
 import com.bytechef.ee.embedded.workflow.execution.config.EmbeddedWorkflowExecutionIntTestConfiguration;
 import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO.Source;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
+import com.bytechef.ee.embedded.workflow.execution.exception.WorkflowExecutionRestartException;
+import com.bytechef.ee.platform.audit.aspect.AuditAspect;
+import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
+import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
+import com.bytechef.ee.platform.audit.service.AuditEventService;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -79,6 +102,8 @@ import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionRowDTO;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionRowDTO.Kind;
 import com.bytechef.platform.workflow.execution.dto.WorkflowExecutionScopeDTO;
+import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.repository.WorkflowExecutionRowRepositoryImpl;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
@@ -94,16 +119,23 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.EnableAspectJAutoProxy;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -117,6 +149,7 @@ import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * @version ee
@@ -124,6 +157,30 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
  * @author Ivica Cardic
  */
 class EmbeddedWorkflowExecutionFacadeIntTest {
+
+    private static List<String> captureLogMessages(Runnable runnable) {
+        Logger logger = (Logger) LoggerFactory.getLogger(EmbeddedWorkflowExecutionFacadeImpl.class);
+
+        Level level = logger.getLevel();
+
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+        logger.setLevel(Level.INFO);
+
+        try {
+            runnable.run();
+        } finally {
+            logger.detachAppender(listAppender);
+            logger.setLevel(level);
+        }
+
+        return listAppender.list.stream()
+            .map(ILoggingEvent::getFormattedMessage)
+            .toList();
+    }
 
     private static Long getId(EmbeddedWorkflowExecutionDTO embeddedWorkflowExecutionDTO) {
         if (embeddedWorkflowExecutionDTO.source() == Source.AUTOMATION) {
@@ -136,25 +193,35 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
     }
 
     /**
-     * Runs both execution facades with method security on, for a caller who is not a tenant admin. Every collaborator
-     * of the two facades is mocked.
+     * Runs both execution facades with method security and audit on, for a caller who is not a tenant admin. Every
+     * collaborator of the two facades is mocked, except the ownership and the restart checks.
      */
     @Nested
-    @SpringBootTest(classes = MethodSecurityIntTest.Config.class, properties = "bytechef.edition=ee")
+    @SpringBootTest(
+        classes = MethodSecurityIntTest.Config.class,
+        properties = {
+            "bytechef.audit.enabled=true", "bytechef.edition=ee"
+        })
     @MockitoBean(types = {
-        ComponentDefinitionService.class, ConnectedUserWorkflowCopyResolver.class, ContextService.class,
-        Evaluator.class, IntegrationWorkflowFacade.class, ProjectFacade.class, ProjectOwnershipService.class,
+        ComponentDefinitionService.class, ConnectedUserProjectService.class, ConnectedUserWorkflowCopyResolver.class,
+        ConnectionService.class, ContextService.class, Evaluator.class, IntegrationWorkflowFacade.class,
+        ProjectFacade.class, ProjectOwnershipService.class,
         TaskDispatcherDefinitionService.class, TaskExecutionService.class, TaskFileStorage.class,
         TriggerExecutionService.class, TriggerFileStorage.class
     })
     class MethodSecurityIntTest {
 
+        private static final long API_KEY_ID = 11L;
         private static final long CONNECTED_USER_ID = 7L;
         private static final long ENVIRONMENT_ID = Environment.DEVELOPMENT.ordinal();
         private static final String EXTERNAL_USER_ID = "user-1";
         private static final long JOB_ID = 1L;
         private static final long PRINCIPAL_ID = 500L;
+        private static final Instant START_DATE = Instant.parse("2026-03-10T12:00:00Z");
         private static final String WORKFLOW_ID = "workflow-1";
+
+        @MockitoBean
+        private AuditEventService auditEventService;
 
         @MockitoBean
         private ConnectedUserProjectDeploymentResolver connectedUserProjectDeploymentResolver;
@@ -172,7 +239,13 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
         private IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
 
         @MockitoBean
+        private IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
+
+        @MockitoBean
         private IntegrationInstanceService integrationInstanceService;
+
+        @MockitoBean
+        private IntegrationInstanceWorkflowService integrationInstanceWorkflowService;
 
         @MockitoBean
         private IntegrationService integrationService;
@@ -182,6 +255,9 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
 
         @MockitoBean
         private IntegrationWorkflowService integrationWorkflowService;
+
+        @MockitoBean
+        private JobResumeFacade jobResumeFacade;
 
         @MockitoBean
         private JobService jobService;
@@ -194,6 +270,9 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
 
         @MockitoBean
         private ProjectDeploymentService projectDeploymentService;
+
+        @MockitoBean
+        private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
 
         @MockitoBean
         private ProjectService projectService;
@@ -293,6 +372,177 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
                 .containsExactly(tuple(Source.AUTOMATION, JOB_ID));
         }
 
+        @Test
+        void testConnectedUserRestartsAnIntegrationRun() {
+            stubIntegrationRun();
+            stubFailedJob();
+            stubDeployedIntegrationWorkflow();
+
+            restartWorkflowExecution();
+
+            verify(jobResumeFacade).restartFailedJob(JOB_ID, START_DATE);
+
+            assertAuditEvent("SUCCESS");
+        }
+
+        @Test
+        void testConnectedUserRestartsAnAutomationRun() {
+            stubAutomationRun();
+            stubFailedJob();
+            stubDeployedAutomationWorkflow();
+
+            restartWorkflowExecution();
+
+            verify(jobResumeFacade).restartFailedJob(JOB_ID, START_DATE);
+
+            assertAuditEvent("SUCCESS");
+        }
+
+        @Test
+        void testRestartOfAnotherUsersRunIsAuditedAsDenied() {
+            assertThatThrownBy(this::restartWorkflowExecution).isInstanceOf(AccessDeniedException.class);
+
+            verifyNoInteractions(jobResumeFacade);
+
+            assertAuditEvent("DENIED");
+        }
+
+        @Test
+        void testRefusedRestartIsAuditedAsAnError() {
+            stubAutomationRun();
+
+            assertThatThrownBy(this::restartWorkflowExecution)
+                .isInstanceOfSatisfying(
+                    WorkflowExecutionRestartException.class,
+                    exception -> assertThat(exception.getReason())
+                        .isEqualTo(WorkflowExecutionRestartException.Reason.NOT_FAILED));
+
+            verifyNoInteractions(jobResumeFacade);
+
+            PersistentAuditEvent persistentAuditEvent = assertAuditEvent("ERROR");
+
+            assertThat(persistentAuditEvent.getData())
+                .containsEntry("errorClass", WorkflowExecutionRestartException.class.getName());
+        }
+
+        @Test
+        void testRefusedRestartIsLoggedWithoutLineBreaksOfTheExternalUserId() {
+            String externalUserId = EXTERNAL_USER_ID + "\r\nforged";
+
+            Optional<ConnectedUser> connectedUserOptional = connectedUserService.fetchConnectedUser(
+                EXTERNAL_USER_ID, ENVIRONMENT_ID);
+
+            when(connectedUserService.fetchConnectedUser(externalUserId, ENVIRONMENT_ID))
+                .thenReturn(connectedUserOptional);
+
+            stubAutomationRun();
+
+            List<String> logMessages = captureLogMessages(
+                () -> assertThatThrownBy(
+                    () -> embeddedWorkflowExecutionFacade.restartConnectedUserWorkflowExecution(
+                        externalUserId, ENVIRONMENT_ID, JOB_ID, API_KEY_ID))
+                            .isInstanceOf(WorkflowExecutionRestartException.class));
+
+            assertThat(logMessages).containsExactly(
+                "Refused to restart workflow execution id=%s of connected user id=%s, externalUserId=%s, environmentId=%s: %s"
+                    .formatted(
+                        JOB_ID, CONNECTED_USER_ID, EXTERNAL_USER_ID + "_forged", ENVIRONMENT_ID,
+                        WorkflowExecutionRestartException.Reason.NOT_FAILED));
+        }
+
+        @Test
+        void testListOfAutomationRunsIsRefusedForAConnectedUserWithoutAnId() {
+            when(connectedUserService.fetchConnectedUser(EXTERNAL_USER_ID, ENVIRONMENT_ID))
+                .thenReturn(Optional.of(new ConnectedUser()));
+
+            assertThatThrownBy(() -> getWorkflowExecutions(Source.AUTOMATION))
+                .isInstanceOf(NullPointerException.class);
+
+            verifyNoInteractions(workflowExecutionRowService);
+        }
+
+        private PersistentAuditEvent assertAuditEvent(String result) {
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<List<PersistentAuditEvent>> persistentAuditEventsArgumentCaptor =
+                ArgumentCaptor.forClass(List.class);
+
+            verify(auditEventService).saveAll(persistentAuditEventsArgumentCaptor.capture());
+
+            List<PersistentAuditEvent> persistentAuditEvents = persistentAuditEventsArgumentCaptor.getValue();
+
+            assertThat(persistentAuditEvents).hasSize(1);
+
+            PersistentAuditEvent persistentAuditEvent = persistentAuditEvents.getFirst();
+
+            assertThat(persistentAuditEvent.getEventType())
+                .isEqualTo(WorkflowExecutionAuditEvents.WORKFLOW_EXECUTION_RESTARTED);
+            assertThat(persistentAuditEvent.getPlatform()).isEqualTo(PlatformType.EMBEDDED);
+            assertThat(persistentAuditEvent.getPrincipal()).isEqualTo(EXTERNAL_USER_ID);
+            assertThat(persistentAuditEvent.getData())
+                .containsEntry("apiKeyId", String.valueOf(API_KEY_ID))
+                .containsEntry("environmentId", String.valueOf(ENVIRONMENT_ID))
+                .containsEntry("externalUserId", EXTERNAL_USER_ID)
+                .containsEntry("result", result)
+                .containsEntry("workflowExecutionId", String.valueOf(JOB_ID))
+                .doesNotContainKey("dataError");
+
+            return persistentAuditEvent;
+        }
+
+        private void restartWorkflowExecution() {
+            embeddedWorkflowExecutionFacade.restartConnectedUserWorkflowExecution(
+                EXTERNAL_USER_ID, ENVIRONMENT_ID, JOB_ID, API_KEY_ID);
+        }
+
+        private void stubDeployedAutomationWorkflow() {
+            ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(PRINCIPAL_ID);
+
+            projectDeployment.setEnabled(true);
+
+            ProjectDeploymentWorkflow projectDeploymentWorkflow = new ProjectDeploymentWorkflow();
+
+            projectDeploymentWorkflow.setEnabled(true);
+
+            when(projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(PRINCIPAL_ID, WORKFLOW_ID))
+                .thenReturn(Optional.of(projectDeploymentWorkflow));
+        }
+
+        private void stubDeployedIntegrationWorkflow() {
+            IntegrationInstance integrationInstance = integrationInstanceService.getIntegrationInstance(PRINCIPAL_ID);
+
+            integrationInstance.setConnectionId(1L);
+            integrationInstance.setEnabled(true);
+
+            IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
+                new IntegrationInstanceConfigurationWorkflow();
+
+            integrationInstanceConfigurationWorkflow.setEnabled(true);
+            integrationInstanceConfigurationWorkflow.setWorkflowId(WORKFLOW_ID);
+
+            IntegrationInstanceWorkflow integrationInstanceWorkflow = new IntegrationInstanceWorkflow();
+
+            integrationInstanceWorkflow.setEnabled(true);
+
+            when(integrationInstanceConfigurationService.isIntegrationInstanceConfigurationEnabled(2L))
+                .thenReturn(true);
+            when(integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflows(2L))
+                .thenReturn(List.of(integrationInstanceConfigurationWorkflow));
+            when(integrationInstanceWorkflowService.fetchIntegrationInstanceWorkflow(PRINCIPAL_ID, WORKFLOW_ID))
+                .thenReturn(Optional.of(integrationInstanceWorkflow));
+            when(integrationService.getIntegrationInstanceIntegration(PRINCIPAL_ID)).thenReturn(new Integration());
+        }
+
+        private void stubFailedJob() {
+            Job job = jobService.getJob(JOB_ID);
+
+            job.setStartDate(START_DATE);
+            job.setStatus(Job.Status.FAILED);
+
+            Workflow workflow = workflowService.getWorkflow(WORKFLOW_ID);
+
+            when(workflowService.fetchWorkflow(WORKFLOW_ID)).thenReturn(Optional.of(workflow));
+        }
+
         private List<EmbeddedWorkflowExecutionDTO> getWorkflowExecutions(Source source) {
             Page<EmbeddedWorkflowExecutionDTO> page = embeddedWorkflowExecutionFacade
                 .getConnectedUserWorkflowExecutions(
@@ -375,13 +625,20 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
         }
 
         @SpringBootConfiguration
+        @EnableAspectJAutoProxy
         @EnableMethodSecurity
         @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
         @Import({
-            ConnectedUserJobResolver.class, EmbeddedWorkflowExecutionFacadeImpl.class,
-            IntegrationWorkflowExecutionFacadeImpl.class, ProjectWorkflowExecutionFacadeImpl.class
+            AuditAspect.class, AuditMapperResolver.class, ConnectedUserJobResolver.class,
+            EmbeddedWorkflowExecutionFacadeImpl.class, IntegrationWorkflowExecutionFacadeImpl.class,
+            ProjectWorkflowExecutionFacadeImpl.class, WorkflowExecutionRestartValidator.class
         })
         static class Config {
+
+            @Bean
+            ApplicationProperties applicationProperties() {
+                return new ApplicationProperties();
+            }
 
             @Bean("permissionService")
             PermissionService permissionService() {
@@ -445,6 +702,9 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
         @Autowired
         private JdbcTemplate jdbcTemplate;
 
+        @MockitoBean
+        private JobResumeFacade jobResumeFacade;
+
         @Autowired
         private JobService jobService;
 
@@ -465,6 +725,9 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
 
         @Autowired
         private TriggerExecutionService triggerExecutionService;
+
+        @MockitoBean
+        private WorkflowExecutionRestartValidator workflowExecutionRestartValidator;
 
         @Autowired
         private WorkflowService workflowService;
@@ -859,6 +1122,102 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
             }
         }
 
+        @ParameterizedTest
+        @EnumSource(value = PlatformType.class, names = {
+            "AUTOMATION", "EMBEDDED"
+        })
+        void testRestartConnectedUserWorkflowExecution(PlatformType type) {
+            Job job = createFailedJob(type);
+
+            AtomicReference<Boolean> transactionActiveReference = new AtomicReference<>();
+
+            doAnswer(invocation -> {
+                transactionActiveReference.set(TransactionSynchronizationManager.isActualTransactionActive());
+
+                return null;
+            }).when(jobResumeFacade)
+                .restartFailedJob(getJobId(job), NOW);
+
+            restartWorkflowExecution("user-1", job);
+
+            // The engine refuses a surrounding transaction, which the mocked facade cannot do.
+            assertThat(transactionActiveReference).hasValue(false);
+
+            ArgumentCaptor<ConnectedUserJob> connectedUserJobArgumentCaptor = ArgumentCaptor.forClass(
+                ConnectedUserJob.class);
+
+            verify(workflowExecutionRestartValidator).validate(connectedUserJobArgumentCaptor.capture());
+
+            ConnectedUserJob connectedUserJob = connectedUserJobArgumentCaptor.getValue();
+
+            Job validatedJob = connectedUserJob.job();
+
+            assertThat(connectedUserJob.type()).isEqualTo(type);
+            assertThat(validatedJob.getId()).isEqualTo(job.getId());
+            assertThat(validatedJob.getStartDate()).isEqualTo(NOW);
+
+            verify(jobResumeFacade).restartFailedJob(getJobId(job), validatedJob.getStartDate());
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = PlatformType.class, names = {
+            "AUTOMATION", "EMBEDDED"
+        })
+        void testRestartConnectedUserWorkflowExecutionDeniesAnotherUsersRun(PlatformType type) {
+            createConnectedUser("user-2", Environment.DEVELOPMENT);
+
+            Job job = createFailedJob(type);
+
+            assertThatThrownBy(() -> restartWorkflowExecution("user-2", job))
+                .isExactlyInstanceOf(AccessDeniedException.class);
+
+            verifyNoInteractions(jobResumeFacade, workflowExecutionRestartValidator);
+        }
+
+        @Test
+        void testRestartConnectedUserWorkflowExecutionStopsAtAFailedCheck() {
+            Job job = createFailedJob(PlatformType.EMBEDDED);
+
+            WorkflowExecutionRestartException workflowExecutionRestartException = new WorkflowExecutionRestartException(
+                getJobId(job), WorkflowExecutionRestartException.Reason.CONNECTION_INVALID);
+
+            doThrow(workflowExecutionRestartException).when(workflowExecutionRestartValidator)
+                .validate(any());
+
+            assertThatThrownBy(() -> restartWorkflowExecution("user-1", job))
+                .isSameAs(workflowExecutionRestartException);
+
+            verifyNoInteractions(jobResumeFacade);
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "NOT_FAILED, NOT_FAILED", "PAYMENT_REQUIRED, PAYMENT_REQUIRED", "SUBFLOW, SUBFLOW_EXECUTION"
+        })
+        void testRestartConnectedUserWorkflowExecutionTranslatesTheEngineRejection(
+            JobRestartRejectedException.Reason engineReason, WorkflowExecutionRestartException.Reason reason) {
+
+            long connectedUserId = createConnectedUser("user-1", Environment.DEVELOPMENT);
+            Job job = createFailedJob(PlatformType.EMBEDDED);
+
+            JobRestartRejectedException jobRestartRejectedException = new JobRestartRejectedException(
+                getJobId(job), engineReason);
+
+            doThrow(jobRestartRejectedException).when(jobResumeFacade)
+                .restartFailedJob(getJobId(job), NOW);
+
+            List<String> logMessages = captureLogMessages(
+                () -> assertThatThrownBy(() -> restartWorkflowExecution("user-1", job))
+                    .hasCause(jobRestartRejectedException)
+                    .isInstanceOfSatisfying(
+                        WorkflowExecutionRestartException.class,
+                        exception -> assertThat(exception.getReason()).isEqualTo(reason)));
+
+            assertThat(logMessages).containsExactly(
+                "Refused to restart workflow execution id=%s of connected user id=%s, externalUserId=user-1, environmentId=%s: %s"
+                    .formatted(getJobId(job), connectedUserId, Environment.DEVELOPMENT.ordinal(), reason));
+        }
+
         private void assertDenied(String externalUserId, Environment environment, long id, String cause) {
             assertThatThrownBy(
                 () -> embeddedWorkflowExecutionFacade.getConnectedUserWorkflowExecution(
@@ -925,6 +1284,20 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
                 .orElseGet(() -> connectedUserService.createConnectedUser(externalUserId, environment));
 
             return Objects.requireNonNull(connectedUser.getId());
+        }
+
+        private Job createFailedJob(PlatformType type) {
+            if (type == PlatformType.EMBEDDED) {
+                IntegrationInstance integrationInstance = createIntegrationInstance("user-1");
+
+                return createJob(
+                    getIntegrationWorkflowId(integrationInstance), NOW,
+                    Objects.requireNonNull(integrationInstance.getId()), type, Job.Status.FAILED);
+            }
+
+            stubProjectDeployment(createConnectedUser("user-1", Environment.DEVELOPMENT), Environment.DEVELOPMENT);
+
+            return createJob(createWorkflowId(), NOW, AUTOMATION_PROJECT_DEPLOYMENT_ID, type, Job.Status.FAILED);
         }
 
         private String createFailedTriggerExecution() {
@@ -1050,6 +1423,11 @@ class EmbeddedWorkflowExecutionFacadeIntTest {
                 .findAllByIntegrationId(integrationInstanceConfiguration.getIntegrationId())
                 .getFirst()
                 .getWorkflowId();
+        }
+
+        private void restartWorkflowExecution(String externalUserId, Job job) {
+            embeddedWorkflowExecutionFacade.restartConnectedUserWorkflowExecution(
+                externalUserId, Environment.DEVELOPMENT.ordinal(), getJobId(job), 11L);
         }
 
         private void stubAutomationExecution(Job job) {

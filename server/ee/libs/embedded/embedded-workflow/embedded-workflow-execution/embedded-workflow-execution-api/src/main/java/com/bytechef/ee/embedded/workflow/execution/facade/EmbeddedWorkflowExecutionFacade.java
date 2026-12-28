@@ -40,4 +40,12 @@ public interface EmbeddedWorkflowExecutionFacade {
     Page<EmbeddedWorkflowExecutionDTO> getWorkflowExecutions(
         @Nullable Long environmentId, @Nullable Status jobStatus, @Nullable Instant jobStartDate,
         @Nullable Instant jobEndDate, @Nullable Long connectedUserId, long workspaceId, int pageNumber);
+
+    /**
+     * Runs a failed run of the connected user again from its failed step. It must not be called in a transaction. A run
+     * of another connected user is refused as in {@link #getConnectedUserWorkflowExecution}, and one that cannot run
+     * again with a {@code WorkflowExecutionRestartException}.
+     */
+    void restartConnectedUserWorkflowExecution(
+        String externalUserId, long environmentId, long id, long apiKeyId);
 }
