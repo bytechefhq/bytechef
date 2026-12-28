@@ -65,7 +65,8 @@ From a row's **⋮** menu:
 
 - **View** - open the execution detail described below.
 - **Restart** - run a failed or stopped run again. The item is disabled unless the run's status is
-  `FAILED`, `STOPPED` or `PAYMENT_REQUIRED`. It is also disabled for a run started by a subflow.
+  `FAILED`, `STOPPED` or `PAYMENT_REQUIRED`. It is also disabled for a run started by a subflow. A restart can repeat a
+  write; see [Protect a write against duplicates](/platform/embedded/monitor/failures-and-retries#protect-a-write-against-duplicates).
 - **Stop** - end a run that is still going or waiting. The item is disabled unless the run's status is
   `STARTED` or `WAITING`.
 

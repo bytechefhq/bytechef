@@ -30,10 +30,63 @@ Retries are off by default. A step retries only when `maxRetries` is set on its 
 The delay before each attempt is 2 seconds multiplied by the attempt number: 2 seconds, then 4, then 6. The backoff is fixed. `maxRetries` is the only retry setting a workflow definition can express, so the delay cannot be tuned per step.
 
 <Callout type="warn" title="Retry re-runs the step, not the workflow">
-    A retry dispatches that one step again with the same input. Steps that already succeeded do not run again. Retrying a failed write is safe only if the step is idempotent: a retried "create" against a provider that does not deduplicate can produce two records.
+    A retry dispatches that one step again with the same input. Steps that already succeeded do not run again. Retrying a failed write is safe only if the step is idempotent: a retried "create" against a provider that does not deduplicate can produce two records. See [Protect a write against duplicates](#protect-a-write-against-duplicates).
 </Callout>
 
 Retries suit transient faults: a provider timeout, a 5xx response, or a rate-limit rejection. They do not help with bad input or a revoked credential, which fail the same way on every attempt and only delay the final failure.
+
+## Protect a write against duplicates
+
+A step can fail after its write reached the provider, for example when the connection drops before the answer arrives. The retry then writes again. Many APIs prevent the second write when both requests carry the same **idempotency key**.
+
+**HTTP Client version 2 is the only component that sends the key, and only when you turn it on.** No other component sends it, and version 1 of HTTP Client does not have the option.
+
+To turn it on:
+
+1. Check in the provider's API documentation that the endpoint supports idempotency keys, and which header it reads.
+2. In the **POST**, **PUT**, **PATCH** or **DELETE** action of HTTP Client version 2, expand **Show Advanced Properties** and turn on **Send Idempotency Key**.
+3. If the API reads another header than `Idempotency-Key`, change **Idempotency Key Header**.
+
+Do not add the same header under **Headers** as well. The step then fails before it sends the request.
+
+### When the key stays the same
+
+| Event | Key |
+|---|---|
+| An automatic retry of the step | The same |
+| The step continues after a pause | The same |
+| A restart of the run | The same, except in the cases below |
+| A new run, also with the same input | New |
+
+You can restart an automation run from its [Workflow Executions](/platform/automation/monitor/workflow-executions#actions-on-a-run) page. The Embedded **Workflow Executions** page has no restart, but your backend can [restart a failed run](#restart-a-failed-run) of a connected user.
+
+A restart begins with the top-level step that failed or was stopped. If that step is a flow control, such as a Loop or a Subflow, everything inside it runs again, including the steps that had succeeded. Inside a flow control, a restart can change the key:
+
+- **Loop, Map and Each** - the key depends on the item and its position in the list. If any field of the item changed, or the item moved to another position, the key is new and the record can be written twice.
+- **Graph** - the key depends on how many transitions ran before the step. If the graph takes another route and reaches the step after another number of transitions, the key is new.
+
+The steps of a workflow called by a [Subflow](/platform/automation/build/workflows/subflows) step follow the same rules.
+
+<Callout type="warn" title="The same key can go out with other data">
+    The key does not depend on the request. If the request changes between the failure and the restart, for example because it contains the current time, some APIs reject it. Others return their first answer and ignore the new data, so **the new data is not written** and the step still succeeds.
+
+    Take care when a flow control, such as a **Condition**, a **Fork/Join**, a **Graph** or a **Subflow**, contains a step that reads data and a later step that writes it. A restart runs both again. If the read returns another record, the write still sends the old key, and the new record is not written. Only **Loop**, **Map** and **Each** put data in the key, and only the item of the list. A **Loop** with **Loop Forever** and no list has no item.
+</Callout>
+
+### What is not protected
+
+- **APIs without support for the key.** They ignore the header, and duplicates remain possible. Add a step before the write that checks whether the record already exists.
+- **Late restarts.** APIs forget a key after some time. A restart after that writes again.
+- **Scripts and code workflows.** A component called from code gets a new key on every call.
+- **AI Agent tools.** HTTP Client shows the option as a tool too, but the key is new on every call.
+- **Workflows that an AI Agent calls as tools.** Their steps get new keys each time the agent calls the workflow. An automatic retry of a step inside such a workflow is still protected.
+- **`pre`, `post` and `finalize` tasks.** Their key is new each time they run.
+- **Single actions.** A test of one action in the editor and an action called directly through the embedded API get a new key each time.
+- **Runs created before the upgrade to a version with idempotency keys.** Automatic retries keep the key, but a restart gets a new one.
+
+Some APIs store the first answer for a key even when it is an error. Every retry and restart then fails the same way until the API forgets the key. A new run gets a new key.
+
+The execution detail shows the **Idempotency key** of each step, also when the step did not send it. For an HTTP Client step that sends it, use it to find the request at the provider. Calls made inside a script, a code workflow or an AI Agent use other keys, which are not shown.
 
 ## Error branches
 
@@ -78,7 +131,7 @@ Without `source` the endpoint returns integration runs only. Use the `id` of an 
 ### Before you offer a restart
 
 <Callout type="warn" title="The failed step can repeat a write">
-    A step can fail after the provider has already saved the data, for example when the response times out. Restarting the run sends that write again, which can create a duplicate.
+    A step can fail after the provider has already saved the data, for example when the response times out. Restarting the run sends that write again, which can create a duplicate. An [idempotency key](#protect-a-write-against-duplicates) can prevent this.
 </Callout>
 
 - **A failure inside a flow control reruns all of it.** When a step inside a loop, a branch or another flow control fails, the whole top-level flow control runs again, including the steps inside it that had succeeded.
