@@ -1,0 +1,260 @@
+---
+title: Promote Between Environments
+description: Copy a deployment, server, API collection, data table, or knowledge base from one environment to another, and review every change first.
+ee: true
+---
+
+Promotion takes something that works in one [environment](/platform/automation/deploy/environments) and
+creates it in another, or brings the copy that is already there up to date. A wizard shows what will be
+created, updated, and deleted before anything is written, and lets you choose which connections the
+target environment uses.
+
+Promotion is in **Beta**. The menu item and the dialog carry a **Beta** badge.
+
+## What you can promote
+
+| Resource | What is promoted |
+|---|---|
+| [Project deployments](/platform/automation/deploy/workflows) | The project version and which workflows are deployed |
+| [API collections](/platform/automation/deploy/api-platform) | The collection, its endpoints, and the project version behind them |
+| [MCP servers](/platform/automation/deploy/mcp-servers) | The server, its component tools, and its exposed workflows |
+| [A2A servers](/platform/automation/deploy/a2a-servers) | The server and the workflows it exposes as skills |
+| [Data tables](/platform/automation/data/data-tables) | The columns, never the rows |
+| [Knowledge bases](/platform/automation/data/knowledge-base) | The settings, never the documents |
+
+In Embedded, you can promote [integration configurations](/platform/embedded/configure/instance-configurations)
+and [automation configurations](/platform/embedded/build/automations). See [Embedded configurations](#embedded-configurations).
+
+These are never copied:
+
+- **Connections and their credentials.** You pick connections that already exist in the target environment.
+- **Data table rows** and **knowledge base documents.**
+- **Workflow input values.** Inputs already set in the target stay as they are.
+
+A project deployment that belongs to an API collection, an MCP server, or an A2A server cannot be promoted
+on its own. Promote the collection or the server instead.
+
+## Promote a resource
+
+Before you start, create the connections the resource needs in the target environment. The wizard cannot
+create them.
+
+Open the **⋮** menu of the resource and select **Promote to environment…**.
+
+<Steps>
+<Step>
+
+### Target
+
+Choose the **Target environment**. The next environment is preselected, for example Staging when you start
+in Development. You can choose any other environment, including an earlier one.
+
+A badge shows whether the promotion **will create** the resource there or **will update** the existing one.
+
+</Step>
+<Step>
+
+### Review changes
+
+The changes are grouped into **Will create**, **Will update**, and **Will delete**. Changes that delete or
+overwrite something in the target are shown in red. Warnings are listed on the same step, for example about a
+required input that has no value in the target.
+
+If the target already matches the source, the step says that it is up to date.
+
+</Step>
+<Step>
+
+### Connections
+
+This step appears only when the source uses connections. Choose a connection in the target environment for each
+connection the source uses. See [How connections are chosen](#how-connections-are-chosen).
+
+</Step>
+<Step>
+
+### Confirm
+
+Check the number of resources to create, update, and delete, then click **Promote**. When the promotion
+deletes or overwrites something, you must first select the checkbox that says you understand it.
+
+</Step>
+</Steps>
+
+A message then confirms the promotion, lists any remaining warnings, and links to the result in the target
+environment.
+
+Except for data tables and knowledge bases, which cannot be switched off, a resource that the promotion
+**creates** is disabled. Check its connections and inputs, then enable it. A resource that the promotion
+**updates** keeps its enabled state.
+
+## How the target is found
+
+Promotion updates the target environment's copy of the resource when there is one, and creates it otherwise.
+How the copy is recognized depends on the resource:
+
+| Resource | Recognized by |
+|---|---|
+| Project deployments, API collections, MCP servers, A2A servers, Embedded configurations | A link between the two that promotion sets when it creates the copy. Names are not compared, so you can rename either one. |
+| Data tables | The table itself. A data table is one workspace-wide table with its own columns and rows in each environment. |
+| Knowledge bases | The name, within the workspace. If you rename one of the two, the next promotion creates a new knowledge base. |
+
+An API collection, an MCP server, or an Embedded automation configuration is not promoted when the target
+environment has an unrelated one with the same name. Rename one of them and try again.
+
+### Link an existing deployment
+
+<Callout type="warn" title="Coming soon">
+    Linking an existing deployment is not yet available in the latest released version of ByteChef. In that
+    version, a project deployment is not promoted when the target environment has an unrelated deployment of
+    the project with the same name.
+</Callout>
+
+A deployment that you created by hand in the target environment is not linked to the one you promote. When it
+belongs to the same project and has the same name, the **Target** step tells you that it already exists and
+offers **Update it instead**.
+
+The link is saved as soon as you click the button, before you promote. This and later promotions then update
+that deployment. Without the link, the promotion creates a second deployment.
+
+Only project deployments can be linked this way.
+
+## What is copied and what stays
+
+### Project deployments
+
+The source must run a published project version. The target gets the same version.
+
+| | New deployment | Existing deployment |
+|---|---|---|
+| Name and description | Copied | Kept |
+| Tags | Not copied | Kept |
+| Enabled state | Disabled | Kept |
+| Workflows already in the target | - | Keep their enabled state and inputs |
+| Workflows new to the target | Take the enabled state from the source, with empty inputs | The same |
+| Workflows missing from the source deployment | - | Deleted |
+
+A workflow that is new to the target is disabled when it has a required input, because the input has no value
+there yet. Any workflow with a missing required connection is disabled too, including one that was already
+running in the target.
+
+<Callout type="warn" title="New workflows can start right away">
+    When the target deployment is enabled, a workflow that is new to it and enabled in the source starts running
+    as soon as you promote.
+</Callout>
+
+### API collections
+
+A new collection copies the name, description, context path, collection version, tags, and endpoints. Updating an
+existing collection changes its context path, collection version, project version, and endpoints.
+
+Endpoints are matched by HTTP method and path. Existing endpoints keep their enabled state. Endpoints that the
+source does not have are deleted.
+
+### MCP servers and A2A servers
+
+A new server gets **its own URL and secret key**, so give clients the new address. An MCP server copies the name,
+tags, and authentication settings. An A2A server copies the name, description, and authentication setting.
+
+On an existing server, the projects, workflows, and component tools are brought in line with the source, and those
+the source does not have are deleted. Tools already in the target keep their enabled state, and its URL and secret
+key do not change.
+
+### Data tables
+
+Only the columns are promoted. Tables that the table links to are promoted with it, and are created empty when the
+target does not have them.
+
+These changes count as destructive, because they remove or overwrite data in the target:
+
+- A column that the source does not have is dropped.
+- A column changes to a type that cannot hold all of its values.
+- A **Link** column points to a different table, or a column changes to or from the **Link** type.
+
+Columns are matched by name. A renamed column is therefore dropped and added again, and its values in the target are
+lost.
+
+A promotion fails, and changes nothing, when a column cannot be converted to the new type or a stored value does
+not fit it.
+
+### Knowledge bases
+
+The description, chunk settings, and tags are promoted. Documents already in the target keep the chunks they have.
+A new knowledge base is empty, so upload documents to it in the target environment.
+
+### Embedded configurations
+
+You promote these from their own lists in Embedded.
+
+- **Integration configurations** copy the name, description, permission expression, tags, and integration version,
+  also when the target exists. A new configuration has no connection settings, so enter them before you enable it. An
+  existing one keeps its connection settings and inputs. Workflows that the source does not have are deleted, and a
+  warning shows how many connected users lose them.
+- **Automation configurations** copy the name, permission expression, project version, and Automation Hub visibility,
+  also when the target exists. The target keeps its values for internal-only inputs, except when an input changed its
+  type. The promotion is refused when an enabled workflow in the target lacks a value for a required internal-only
+  input, or when an older version would remove workflows that connected users still use.
+
+## How connections are chosen
+
+The **Connections** step has a row for each connection the source uses and shows where it is used. You can choose from
+the connections in the target environment that you can see in the workspace and that belong to the same component and
+connection version.
+
+A connection is preselected in this order:
+
+1. The connection the target already uses in the same place. If it uses several, **Keep current connections** is
+   preselected and each place keeps its own.
+2. The only connection in the target environment with the same name as the source connection.
+3. **Unresolved**, when neither exists.
+
+You can promote with unresolved connections. A workflow that needs one is then disabled until you select a connection
+in the target.
+
+## Data tables and knowledge bases used by a deployment
+
+<Callout type="warn" title="Coming soon">
+    Promoting the data tables and knowledge bases that a deployment uses is not yet available in the latest released
+    version of ByteChef. In that version, promote them yourself before the deployment.
+</Callout>
+
+When you promote a project deployment, the data tables and knowledge bases its workflows use are promoted first. They
+are found in triggers, actions, and the tools and other elements of AI agents. Those that already match in the target
+are skipped. Their changes appear on the **Review changes** step, and destructive ones need the same confirmation.
+
+- One that is chosen by an expression, for example `${trigger_1.table}`, is not detected. Promote it yourself.
+- If you may not edit one that already exists in the target, it stays as it is and a warning tells you. If it does not
+  exist there, the promotion fails.
+- If one exists in neither environment, you get a warning and the deployment is promoted without it.
+
+This applies to project deployments only. API collections, MCP servers, and A2A servers do not take data tables or
+knowledge bases with them.
+
+## If the target changes while you review
+
+When you click **Promote**, ByteChef checks whether the list of destructive changes is still the one you reviewed. If
+someone has changed the target so that the promotion would delete or overwrite something else, nothing is promoted. The
+wizard returns to **Review changes** with the new list, and you confirm again.
+
+Only destructive changes are compared. Other changes made to the target in the meantime do not stop the promotion.
+
+A promotion succeeds as a whole or not at all. If any part fails, the target environment stays as it was.
+
+## Who can promote
+
+You need the same permission as for changing the resource by hand: the workspace **Editor** role or higher for
+Automation resources, and the organization administrator role for Embedded configurations. In Community Edition the menu
+item is disabled.
+
+## Audit events
+
+Each promotion is recorded as `ENVIRONMENT_PROMOTED`, with the resource type, the source, and both environments. A
+successful one also records the target and whether it was created. Linking an existing deployment is recorded as
+`ENVIRONMENT_PROMOTION_TARGET_LINKED`. See [Audit events](/platform/settings/audit-events).
+
+## Related
+
+- [Environments](/platform/automation/deploy/environments)
+- [Deploy workflows](/platform/automation/deploy/workflows)
+- [Connections](/platform/automation/build/connections)
+- [Audit events](/platform/settings/audit-events)

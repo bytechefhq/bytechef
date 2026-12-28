@@ -23,7 +23,7 @@ Two ways something here is hidden, and the tables below mark both:
 
 Both are reversible and neither deletes anything.
 
-**20 whole-page** (9 hidden) · **31 partial** pages (7 with a commented-out section)
+**20 whole-page** (9 hidden) · **32 partial** pages (7 with a commented-out section)
 
 ---
 
@@ -91,6 +91,7 @@ arriving soon was not helping a reader.
 | [`/platform/automation/build/workflows/workflows`](/platform/automation/build/workflows/workflows) | Multiple triggers; Stream data in bulk; Add Sticky Notes; Canvas Controls; Run, Test, and the Output panel; Test with Chat (**voice half commented out**) | **1 of 6 partly commented out** |
 | [`/platform/automation/data/data-tables`](/platform/automation/data/data-tables) | Storage limits | rendered |
 | [`/platform/automation/data/knowledge-base/add-documents`](/platform/automation/data/knowledge-base/add-documents) | Storage limits | rendered |
+| [`/platform/automation/deploy/promotion`](/platform/automation/deploy/promotion) | Link an existing deployment; Data tables and knowledge bases used by a deployment | rendered |
 | [`/platform/automation/monitor/workflow-executions`](/platform/automation/monitor/workflow-executions) | What the detail view shows; Reading executions programmatically | rendered |
 | [`/platform/embedded/build/app-events`](/platform/embedded/build/app-events) | Firing an App Event from your application | rendered |
 | [`/platform/embedded/build/integrations`](/platform/embedded/build/integrations) | AI Copilot | rendered |
