@@ -1,6 +1,7 @@
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import {untilAborted} from '../core/request';
 import type {AppUserAuthMode} from '../core/types';
+import {BUSY_MESSAGE, NO_SIGN_IN_MESSAGE, SERVICE_FAILED_MESSAGE, SIGN_IN_MESSAGE} from '../files/fileTexts';
 import {
     EMPTY_MESSAGE,
     NOT_RECEIVED_MESSAGE,
@@ -139,8 +140,6 @@ const WEBP_OFFSET = 8;
 
 const ROW_ID = /^[1-9]\d{0,18}$/;
 
-const SIGN_IN_MESSAGE = 'You are not signed in. Sign in, then try again.';
-
 const VERCEL_MAX_FILE_SIZE_BYTES = 4 * BYTES_PER_MEGABYTE;
 
 const readPlaces = createFilePlaces({all: 20, person: 4, visitors: 12});
@@ -209,12 +208,7 @@ function notFound(): FileRefusal {
 }
 
 function busy(): FileRefusal {
-    return new FileRefusal(
-        429,
-        'APP_CALL_LIMIT_EXCEEDED',
-        'Too many files at once. Try again in a moment.',
-        BUSY_RETRY_SECONDS
-    );
+    return new FileRefusal(429, 'APP_CALL_LIMIT_EXCEEDED', BUSY_MESSAGE, BUSY_RETRY_SECONDS);
 }
 
 function signInNeeded(): FileRefusal {
@@ -244,7 +238,7 @@ function nameOf(error: unknown): string {
 function serviceFailed(message: string): FileRefusal {
     console.error(message);
 
-    return new FileRefusal(502, 'FILE_SERVICE_FAILED', "Files can't be reached right now. Please try again later.");
+    return new FileRefusal(502, 'FILE_SERVICE_FAILED', SERVICE_FAILED_MESSAGE);
 }
 
 function toRefusal(error: unknown, request: Request): FileRefusal {
@@ -475,7 +469,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         const {bytechef, user} = context;
 
         if (uploadStatus === 'NO_SIGN_IN') {
-            throw noSignIn("Files can't be added here, because this app has no sign-in.");
+            throw noSignIn(NO_SIGN_IN_MESSAGE);
         }
 
         if (user === undefined) {

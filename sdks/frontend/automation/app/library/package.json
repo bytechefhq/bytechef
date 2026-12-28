@@ -41,6 +41,10 @@
             "types": "./dist/ai-sdk.d.ts",
             "import": "./dist/ai-sdk.js"
         },
+        "./files": {
+            "types": "./dist/files.d.ts",
+            "import": "./dist/files.js"
+        },
         "./package.json": "./package.json"
     },
     "types": "./dist/index.d.ts",
