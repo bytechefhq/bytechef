@@ -24,8 +24,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.bytechef.cache.config.CacheConfiguration;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
@@ -105,7 +107,7 @@ class SsoSecurityConfigurationIntTest {
     })
     @SpringBootTest(
         classes = {
-            ApplicationProperties.class, RememberMeKey.class, SecurityConfiguration.class,
+            ApplicationProperties.class, CacheConfiguration.class, RememberMeKey.class, SecurityConfiguration.class,
             UserAuthorizeHttpRequestContributor.class, SsoSignIn.SsoSignInTestConfiguration.class
         },
         properties = {
@@ -192,7 +194,8 @@ class SsoSecurityConfigurationIntTest {
             assertSignedIn(session, multiTenant, admin);
 
             verify(userService).findOrCreateSocialUser(
-                eq(EMAIL), any(), any(), any(), eq("SSO"), eq("subject"), eq(false), eq(AuthorityConstants.USER));
+                eq(EMAIL), any(), any(), any(), eq("SSO-" + OIDC_PROVIDER_ID), eq("subject"), eq(false),
+                eq(AuthorityConstants.USER));
         }
 
         @ParameterizedTest
@@ -211,7 +214,7 @@ class SsoSecurityConfigurationIntTest {
             assertSignedIn(session, multiTenant, admin);
 
             verify(userService).findOrCreateSocialUser(
-                eq(EMAIL), any(), any(), any(), eq(UserConstants.AUTH_PROVIDER_SAML), eq("name-id"), eq(false),
+                eq(EMAIL), any(), any(), any(), eq("SAML-" + SAML_PROVIDER_ID), eq("name-id"), eq(false),
                 eq(AuthorityConstants.USER));
         }
 
@@ -296,6 +299,7 @@ class SsoSecurityConfigurationIntTest {
             IdentityProvider identityProvider = new IdentityProvider();
 
             identityProvider.setAutoProvision(false);
+            identityProvider.setDomains(Set.of(new IdentityProviderDomain("example.com")));
             identityProvider.setEnabled(true);
             identityProvider.setId(id);
             identityProvider.setName("Test");
@@ -355,6 +359,7 @@ class SsoSecurityConfigurationIntTest {
 
             return mockMvc.perform(
                 post("/login/saml2/sso/saml-" + SAML_PROVIDER_ID).session(session)
+                    .param("RelayState", decode(queryParams.getFirst("RelayState")))
                     .param("SAMLResponse", samlResponse));
         }
 
@@ -366,6 +371,7 @@ class SsoSecurityConfigurationIntTest {
             when(tenantService.isMultiTenantEnabled()).thenReturn(multiTenant);
             when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
             when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(user));
+            when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(user));
             when(
                 userService.findOrCreateSocialUser(
                     anyString(), any(), any(), any(), anyString(), anyString(), eq(false), anyString()))

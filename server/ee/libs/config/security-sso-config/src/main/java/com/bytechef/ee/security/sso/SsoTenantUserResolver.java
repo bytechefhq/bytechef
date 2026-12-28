@@ -15,15 +15,10 @@ import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
-import java.util.function.Function;
-import org.apache.commons.validator.routines.EmailValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 
 /**
@@ -48,22 +43,40 @@ public final class SsoTenantUserResolver {
         this.userService = userService;
     }
 
-    public Optional<TenantUser> resolveActivatedTenantUser(String identifier) {
-        return resolveTenantUser(
-            identifier,
-            optionalUser -> optionalUser.filter(User::isActivated)
-                .map(user -> createTenantUser(user, getAuthorities(user))));
+    public Optional<TenantUser> resolveTenantUser(User signedInUser) {
+        if (!tenantService.isMultiTenantEnabled()) {
+            return createTenantUser(signedInUser);
+        }
+
+        String email = signedInUser.getEmail();
+        String login = signedInUser.getLogin();
+
+        if (email == null) {
+            return Optional.empty();
+        }
+
+        List<String> tenantIds = tenantService.getTenantIdsByUserEmail(email);
+
+        if (tenantIds.size() != 1) {
+            log.warn("Refusing the SSO sign-in of {}: it matches users in {} tenants", login, tenantIds.size());
+
+            return Optional.empty();
+        }
+
+        return TenantContext.callWithTenantId(
+            tenantIds.getFirst(),
+            () -> userService.fetchUserByEmail(email)
+                .filter(user -> login.equals(user.getLogin()))
+                .flatMap(this::createTenantUser));
     }
 
-    public Optional<TenantUser> resolveTenantUser(
-        String identifier, Collection<? extends GrantedAuthority> authorities) {
+    private Optional<TenantUser> createTenantUser(User user) {
+        if (!user.isActivated()) {
+            return Optional.empty();
+        }
 
-        return resolveTenantUser(
-            identifier, optionalUser -> optionalUser.map(user -> createTenantUser(user, authorities)));
-    }
-
-    private static TenantUser createTenantUser(User user, Collection<? extends GrantedAuthority> authorities) {
-        return new TenantUser(user.getLogin(), "", authorities, TenantContext.getCurrentTenantId());
+        return Optional.of(
+            new TenantUser(user.getLogin(), "", getAuthorities(user), TenantContext.getCurrentTenantId()));
     }
 
     private List<SimpleGrantedAuthority> getAuthorities(User user) {
@@ -74,37 +87,5 @@ public final class SsoTenantUserResolver {
             .map(Authority::getName)
             .map(SimpleGrantedAuthority::new)
             .toList();
-    }
-
-    private Optional<TenantUser> resolveTenantUser(
-        String identifier, Function<Optional<User>, Optional<TenantUser>> tenantUserFunction) {
-
-        EmailValidator emailValidator = EmailValidator.getInstance();
-
-        boolean email = emailValidator.isValid(identifier);
-
-        if (!tenantService.isMultiTenantEnabled()) {
-            return tenantUserFunction.apply(fetchUser(identifier, email));
-        }
-
-        List<String> tenantIds = email
-            ? tenantService.getTenantIdsByUserEmail(identifier) : tenantService.getTenantIdsByUserLogin(identifier);
-
-        if (tenantIds.size() != 1) {
-            log.warn("Refusing the SSO sign-in of {}: it matches users in {} tenants", identifier, tenantIds.size());
-
-            return Optional.empty();
-        }
-
-        return TenantContext.callWithTenantId(
-            tenantIds.getFirst(), () -> tenantUserFunction.apply(fetchUser(identifier, email)));
-    }
-
-    private Optional<User> fetchUser(String identifier, boolean email) {
-        if (email) {
-            return userService.fetchUserByEmail(identifier);
-        }
-
-        return userService.fetchUserByLogin(identifier.toLowerCase(Locale.ENGLISH));
     }
 }

@@ -9,8 +9,10 @@ package com.bytechef.ee.security.sso.saml2;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.security.sso.SsoEmailPolicy;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
 import com.bytechef.platform.user.constant.UserConstants;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
@@ -24,6 +26,8 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
@@ -41,6 +45,8 @@ import org.springframework.security.web.context.SecurityContextRepository;
  * @author Ivica Cardic
  */
 public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSuccessHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(SsoSaml2AuthenticationSuccessHandler.class);
 
     private final IdentityProviderService identityProviderService;
     private final RememberMeServices rememberMeServices;
@@ -66,41 +72,59 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
         HttpServletRequest request, HttpServletResponse response, Authentication authentication)
         throws IOException {
 
+        boolean signedIn;
+
+        try {
+            signedIn = signIn(request, response, authentication);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Refusing a SAML sign-in because of {}", runtimeException.getClass());
+
+            log.debug("SAML sign-in failed", runtimeException);
+
+            signedIn = false;
+        }
+
+        if (signedIn) {
+            response.sendRedirect("/oauth2/redirect");
+        } else {
+            rejectSignIn(request, response);
+        }
+    }
+
+    private boolean signIn(HttpServletRequest request, HttpServletResponse response, Authentication authentication) {
+        Optional<IdentityProvider> optionalIdentityProvider = fetchIdentityProvider(authentication);
+
+        if (optionalIdentityProvider.isEmpty()) {
+            return false;
+        }
+
+        IdentityProvider identityProvider = optionalIdentityProvider.get();
         Saml2AuthenticatedPrincipal principal = (Saml2AuthenticatedPrincipal) Objects.requireNonNull(
             authentication.getPrincipal(), "principal");
 
         String email = extractEmail(principal);
-        String firstName = extractFirstAttribute(principal,
-            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname");
-        String lastName = extractFirstAttribute(principal,
-            "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname");
 
-        Optional<IdentityProvider> optionalIdentityProvider = fetchIdentityProvider(authentication);
+        if (!SsoEmailPolicy.isAccepted(identityProvider, email)) {
+            log.warn(
+                "Refusing a SAML sign-in: the email is missing or outside the domains of identity provider {}",
+                identityProvider.getId());
 
-        if (optionalIdentityProvider.isEmpty()) {
-            rejectSignIn(request, response);
-
-            return;
+            return false;
         }
 
-        IdentityProvider identityProvider = optionalIdentityProvider.get();
+        String firstName = extractFirstAttribute(
+            principal, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname");
+        String lastName = extractFirstAttribute(
+            principal, "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname");
 
-        try {
-            userService.findOrCreateSocialUser(
-                email, firstName, lastName, null, UserConstants.AUTH_PROVIDER_SAML, principal.getName(),
-                identityProvider.isAutoProvision(), identityProvider.getDefaultAuthority());
-        } catch (IllegalStateException illegalStateException) {
-            rejectSignIn(request, response);
+        User user = userService.findOrCreateSocialUser(
+            email, firstName, lastName, null, UserConstants.AUTH_PROVIDER_SAML + "-" + identityProvider.getId(),
+            principal.getName(), identityProvider.isAutoProvision(), identityProvider.getDefaultAuthority());
 
-            return;
-        }
-
-        Optional<TenantUser> optionalTenantUser = ssoTenantUserResolver.resolveActivatedTenantUser(email);
+        Optional<TenantUser> optionalTenantUser = ssoTenantUserResolver.resolveTenantUser(user);
 
         if (optionalTenantUser.isEmpty()) {
-            rejectSignIn(request, response);
-
-            return;
+            return false;
         }
 
         TenantUser tenantUser = optionalTenantUser.get();
@@ -124,7 +148,7 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
 
         rememberMeServices.loginSuccess(request, response, tenantUserAuthentication);
 
-        response.sendRedirect("/oauth2/redirect");
+        return true;
     }
 
     private Optional<IdentityProvider> fetchIdentityProvider(Authentication authentication) {
