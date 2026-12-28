@@ -16,6 +16,7 @@ import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.LastModifiedBy;
 import org.springframework.data.annotation.LastModifiedDate;
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.relational.core.mapping.Column;
 import org.springframework.data.relational.core.mapping.MappedCollection;
 import org.springframework.data.relational.core.mapping.Table;
@@ -88,6 +89,10 @@ public class IdentityProvider {
 
     @Column("scim_api_key")
     private String scimApiKey;
+
+    @Column("scim_key_hash")
+    @ReadOnlyProperty
+    private String scimKeyHash;
 
     @Column
     private String scopes = "openid,profile,email";
@@ -173,6 +178,10 @@ public class IdentityProvider {
 
     public String getScimApiKey() {
         return scimApiKey;
+    }
+
+    public boolean isScimKeyConfigured() {
+        return scimKeyHash != null;
     }
 
     public String getScopes() {

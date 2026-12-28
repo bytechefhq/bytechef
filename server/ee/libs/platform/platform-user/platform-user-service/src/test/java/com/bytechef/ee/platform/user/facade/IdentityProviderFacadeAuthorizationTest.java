@@ -44,6 +44,11 @@ class IdentityProviderFacadeAuthorizationTest {
     }
 
     @Test
+    void testGenerateScimKeyRequiresAdmin() {
+        assertAdminOnly("generateScimKey");
+    }
+
+    @Test
     void testGetIdentityProviderRequiresAdmin() {
         assertAdminOnly("getIdentityProvider");
     }
@@ -51,6 +56,11 @@ class IdentityProviderFacadeAuthorizationTest {
     @Test
     void testGetIdentityProvidersRequiresAdmin() {
         assertAdminOnly("getIdentityProviders");
+    }
+
+    @Test
+    void testRevokeScimKeyRequiresAdmin() {
+        assertAdminOnly("revokeScimKey");
     }
 
     @Test
