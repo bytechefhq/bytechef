@@ -262,10 +262,14 @@ An app that runs in ByteChef can let people add a file to a row, such as a photo
 the pictures of rows and offer their files to save. The files are in a
 [File column](/platform/automation/data/data-tables#file-columns) of a data table.
 
-**Add files to an app.** Ask the assistant in the chat, for example *Let people add a photo to a request, and show it in
-the list*. If the data table already exists and has no File column, the assistant adds one to it first. That changes the
-table at once, without a card. Then a card shows the plan, and the app can use the column only after you click **Allow**.
-The card marks each File column, such as `photo (File)`, and says what it means:
+**Add files to an app.** Select Development in the [environment selector](/platform/automation/deploy/environments) and
+ask the assistant in the chat, for example *Let people add a photo to a request, and show it in the list*. If the data
+table already exists and has no File column, the assistant adds one to it first. That changes the table at once, without a
+card, in the environment that is selected.
+
+Then a card shows the plan, and the app can use the column only after you click **Allow**. If you click **Deny**, the new
+column stays in the data table. Delete it there if you don't want it. The card marks each File column, such as
+`photo (File)`, and says what it means:
 
 - *Everyone who can see a row can also open its file.* If the table has an owner column, it says instead: *Through this use
   of the table, only the person whose row it is can open the file.*
@@ -359,7 +363,8 @@ open.
 
 #### The icon of an app
 
-The App Portal shows the icon beside the app's name. To set it, open the **⋮** menu on the app's page, click **Edit** and
+The App Portal shows the icon beside the app's name. For an app on its own host, that is the only place where people see
+it. To set it, open the **⋮** menu on the app's page, click **Edit** and
 then **Upload icon**. Choose a PNG, JPEG or WebP picture and click **Save**. **Replace icon** and **Remove icon** change it
 later. This needs `APP_MANAGE` in Development. The assistant can't choose or draw an icon.
 
@@ -368,14 +373,18 @@ later. This needs `APP_MANAGE` in Development. The assistant can't choose or dra
 - A photo loses the place where it was taken. An icon that was uploaded with an older version of ByteChef stays as it was.
   Upload it again to remove the place.
 - An animated WebP becomes a still picture.
+- HEIC pictures are refused. When an iPhone photo is refused, choose it from the photo library instead of from Files.
 
 **Show the icon in the app.** An app that runs in ByteChef can show its icon as a logo in the title of its page. Ask the
 assistant in the chat, for example *Show the app's logo in the title*. If the app has no icon, the title stands alone. When
 you upload one later, it appears without another change of the page.
 
-**A new icon doesn't wait for publishing.** It belongs to the app and not to a version, so it changes in every environment
-as soon as you save it. People see it in the app when they open the app again. In the App Portal, a browser can show the old
-icon for up to five minutes.
+Showing the logo is a change of the page. If the app is already deployed, publish the project and move the deployment to
+the new version once.
+
+**A new icon doesn't wait for publishing.** It belongs to the app and not to a version. The App Portal shows it in every
+environment as soon as you save it, but a browser can show the old icon for up to five minutes. If the app's page already
+shows the icon, people see the new one there when they open the app again.
 
 ### Draft
 

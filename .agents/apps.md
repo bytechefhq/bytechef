@@ -1523,29 +1523,28 @@ review and the publish `PROJECT_PUBLISH`.
   and `updatePlan` refuses after it holds the lock (`APP_PLAN_CHANGED`, 409). The review of an existing app lists in
   `changes` what a plan takes away or opens up: a table or workflow no longer used, another deployment for a workflow, a
   restriction removed or loosened, a newly read column, files that the app can now open or people can now add, a changed
-  column type, a cleared description. For an entry that
-  keeps its key and table it also lists what the app loses: an operation, a column it read, a column it could write.
-  Rights count per key, so an entry that keeps its key and table is compared with itself, and any other entry with the
-  closest current one of its table; an owner limit that is added is not listed, nor a lost column of a linked table.
-  An unchanged workflow keeps its need even when its deployment, project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan
-  keeps such a workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs
-  in Studio still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to
-  rows as plain text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and
-  `updatePlan` refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the
-  preview's deployment is on and runs every needed workflow of the project, each switched on and with the definition of
-  the draft. After a change of a needed workflow it is false until the project is deployed again;
-  `AppBuilderPlan.planDeploymentDone` is another thing, the one deployment that the plan allows without approval.
-  `planPublishOpen` and `planDeploymentOpen` in the state and in the review of a changed plan say which of the two steps
-  can still go without another card, and the card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps`
-  decides both with the reasons that `deploy` uses, so add a new reason there and nowhere else. The open choices of a
-  workflow (a connection, a required input, a trigger of its own) are the exception: `deploy` asks because of them, but
-  they close neither flag, because the assistant can edit them away and then deploy without a card. The card says that
-  the deployment asks again if a workflow still needs a connection or a value. Neither read looks at connections, so an
-  unknown component cannot fail them. The card of `updateByteChefAppPlan` reads the review, which looks at the
-  changed plan; the card of `requestByteChefAppChange` reads the state.
-  `deployWorkflows` publishes and deploys only when that needs no approval; otherwise its outcome is
-  `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to call first. The outcome is
-  `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
+  column type, a cleared description. For an entry that keeps its key and table it also lists what the app loses: an
+  operation, a column it read, a column it could write. Rights count per key, so an entry that keeps its key and table
+  is compared with itself, and any other entry with the closest current one of its table; an owner limit that is added
+  is not listed, nor a lost column of a linked table. An unchanged workflow keeps its need even when its deployment,
+  project or workflow is gone; `missingNeeds` then names it, and it blocks no other change. Only a plan keeps such a
+  workflow of the app's own project (`NeedsAcceptance.ACCEPT_KEEPING_REMOVED_WORKFLOWS`); saving the needs in Studio
+  still refuses it. The plan holds the server-set values, so the model sees a `CONSTANT`; it is written to rows as plain
+  text and must not hold a secret. The plan is stored per app (`AppBuilderPlan`), and `createApp` and `updatePlan`
+  refuse one with problems (`APP_PLAN_INVALID`). `workflowsDeployed` in the state says whether the preview's deployment
+  is on and runs every needed workflow of the project, each switched on and with the definition of the draft. After a
+  change of a needed workflow it is false until the project is deployed again; `AppBuilderPlan.planDeploymentDone` is
+  another thing, the one deployment that the plan allows without approval. `planPublishOpen` and `planDeploymentOpen` in
+  the state and in the review of a changed plan say which of the two steps can still go without another card, and the
+  card names only that one. `ByteChefAppWorkflowDeployer.getOpenPlanSteps` decides both with the reasons that `deploy`
+  uses, so add a new reason there and nowhere else. The open choices of a workflow (a connection, a required input, a
+  trigger of its own) are the exception: `deploy` asks because of them, but they close neither flag, because the
+  assistant can edit them away and then deploy without a card. The card says that the deployment asks again if a
+  workflow still needs a connection or a value. Neither read looks at connections, so an unknown component cannot fail
+  them. The card of `updateByteChefAppPlan` reads the review, which looks at the changed plan; the card of
+  `requestByteChefAppChange` reads the state. `deployWorkflows` publishes and deploys only when that needs no approval;
+  otherwise its outcome is `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to
+  call first. The outcome is `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
   `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
   The tools return columns and schemas, never table rows or the source.
@@ -2101,20 +2100,21 @@ Reassigning an owner is not built. There is no test of the listener's Spring wir
 
 ## The icon
 
-An app's icon is an image in ByteChef file storage, never a URL, so nothing loads an image from a host ByteChef does
-not control. `AppFileStorage` (`automation-app-file-storage-api`; `AppFileStorageImpl`, built by
-`AppFileStorageConfiguration` from `FileStorageServiceRegistry` and `bytechef.file-storage.provider`) wraps the core `FileStorageService` in the directory
-`app_icons`; like `KnowledgeBaseFileStorage` it is called from facades, not services. `app.icon` is a `FileEntry`.
+An app's icon is an image in ByteChef file storage, never a URL, so nothing loads an image from a host ByteChef does not
+control. `AppFileStorage` (`automation-app-file-storage-api`; `AppFileStorageImpl`, built by
+`AppFileStorageConfiguration` from `FileStorageServiceRegistry` and `bytechef.file-storage.provider`) wraps the core
+`FileStorageService` in the directory `app_icons`; like `KnowledgeBaseFileStorage` it is called from facades, not
+services. `app.icon` is a `FileEntry`.
 
-- `AppFacade.updateAppIcon` (`APP_MANAGE`) reads at most 256 KB plus one byte and doesn't redraw anything. It decides the type from
-  the content's magic bytes: PNG, JPEG or WebP. The user's file name and declared content type are never used; SVG, GIF
-  and empty input fail with `APP_ICON_INVALID` (400), as does anything over 256 KB, before storage is touched. The file
-  is stored under a name the storage provider makes unique (`storeFileContent(dir, name, content, true)`, so two apps
-  never share a key on the AWS provider), then the previous file is deleted. `deleteAppIcon` and `deleteApp` delete
-  the file too; a failed file delete is logged at WARN and does not fail the operation.
-- Three facade methods read it: `getAppIcon` (`APP_VIEW`), `getAppInstanceIcon` for a running app and `getPortalAppIcon` for the
-  portal. Each goes through `AppIcons.read`, which detects the type again from the stored bytes and refuses non-image
-  bytes.
+- `AppFacade.updateAppIcon` (`APP_MANAGE`) reads at most 256 KB plus one byte and doesn't redraw anything. It decides
+  the type from the content's magic bytes: PNG, JPEG or WebP. The user's file name and declared content type are never
+  used; SVG, GIF and empty input fail with `APP_ICON_INVALID` (400), as does anything over 256 KB, before storage is
+  touched. The file is stored under a name the storage provider makes unique
+  (`storeFileContent(dir, name, content, true)`, so two apps never share a key on the AWS provider), then the previous file is deleted. `deleteAppIcon` and
+  `deleteApp` delete the file too; a failed file delete is logged at WARN and does not fail the operation.
+- Three facade methods read it: `getAppIcon` (`APP_VIEW`), `getAppInstanceIcon` for a running app and `getPortalAppIcon`
+  for the portal. Each goes through `AppIcons.read`, which detects the type again from the stored bytes and refuses
+  non-image bytes.
 - Endpoint (`automation-app-rest`, `AppIconApiController`, session security, CSRF cookie token, not the API-key
   surface): `POST|GET|DELETE /api/automation/internal/apps/{id}/icon`; the POST takes a multipart field `file` and
   answers 204; the GET answers the image with the detected `Content-Type` and `X-Content-Type-Options: nosniff`, or
@@ -2123,48 +2123,53 @@ not control. `AppFileStorage` (`automation-app-file-storage-api`; `AppFileStorag
   REST `App.hasIcon` and `AppInstance.appHasIcon`), never the `FileEntry`; a client builds the endpoint path from the
   app id. Changing the icon publishes `APP_UPDATED` with `changedFields: ["icon"]`.
 
-**The browser redraws an icon before it uploads it** (`prepareAppIcon` in `client/src/pages/automation/apps/appIcon.ts`), so
-the place in a photo is never sent.
+**The browser redraws an icon before it uploads it** (`prepareAppIcon` in
+`client/src/pages/automation/apps/appIcon.ts`), so the place in a photo is never sent.
 
 - The dialog for editing an app is the only place that uploads one (`AppIconField`). "New App" has no icon field.
-- A person can choose a PNG, JPEG or WebP of up to 50 MB and 64 million pixels. The first bytes decide the type, not the name.
-- It uses `readPictureFile` and `preparePicture` of the viewer (`client/src/app-runtime/shared`) with steps of its own: at most
-  512 pixels on the longer side, then 256 when the result is above 256 KB. Only a picture that is still larger is refused.
-  With `steps` a PNG is made smaller too; without them, as for files of rows, it is drawn only once.
-- **Save** is blocked while a picture is prepared. A second choice, **Remove icon** and closing the dialog end the preparation.
-- The limit of 256 KB is the server's. The server doesn't redraw, so a call of the endpoint without the dialog stores the
-  original.
+- A person can choose a PNG, JPEG or WebP of up to 50 MB and 64 million pixels. The first bytes decide the type, not the
+  name.
+- It uses `readPictureFile` and `preparePicture` of the viewer (`client/src/app-runtime/shared`) with steps of its own:
+  at most 512 pixels on the longer side, then 256 when the result is above 256 KB. Only a picture that is still larger
+  is refused. With `steps` a PNG is made smaller too; without them, as for files of rows, it is drawn only once.
+- **Save** is blocked while a picture is prepared. A second choice, **Remove icon** and closing the dialog end the
+  preparation.
+- The limit of 256 KB is the server's. The server doesn't redraw, so a call of the endpoint without the dialog stores
+  the original.
 
 **A running app gets its icon** from `GET /api/automation/internal/bytechef-app-instances/{id}/icon`
-(`ByteChefAppCallApiController`, `AppFacade.getAppInstanceIcon`). The two older routes don't fit: one needs `APP_VIEW`, the
-other leaves out previews and apps that the portal doesn't show.
+(`ByteChefAppCallApiController`, `AppFacade.getAppInstanceIcon`). The two older routes don't fit: one needs `APP_VIEW`,
+the other leaves out previews and apps that the portal doesn't show.
 
-- The facade checks everything itself: `APP_USE` on the instance, then `authorizeWithoutCounting` (hosting target, `APP_MANAGE`
-  in Development, the checks of a preview). Each refusal is the same 403. A switched-off app that isn't a preview gets 409
-  `APP_DISABLED`, a preview of an app that was removed from the draft 404 `APP_NOT_FOUND`.
+- The facade checks everything itself: `APP_USE` on the instance, then `authorizeWithoutCounting` (hosting target,
+  `APP_MANAGE` in Development, the checks of a preview). Each refusal is the same 403. A switched-off app that isn't a
+  preview gets 409 `APP_DISABLED`, a preview of an app that was removed from the draft 404 `APP_NOT_FOUND`.
 - Unlike `getPublishedSource` it doesn't ask for a published version.
-- 404 without an icon. The answer has the detected type, `nosniff`, `no-store` and `Cross-Origin-Resource-Policy: same-origin`.
-- **It takes no place of the read limiter.** `AppFileReads` guards files of up to 10 MB with 4 places per person, and a logo
-  would take one from the pictures of the same page. An icon has at most 256 KB, and the viewer asks once per run.
+- 404 without an icon. The answer has the detected type, `nosniff`, `no-store` and `Cross-Origin-Resource-Policy:
+  same-origin`.
+- **It takes no place of the read limiter.** `AppFileReads` guards files of up to 10 MB with 4 places per person, and a
+  logo would take one from the pictures of the same page. An icon has at most 256 KB, and the viewer asks once per run.
 - A read is not in Activity, because it holds no data of a row.
 
 **`AppIcon {size?}`** shows it on the page: 32, 64 or 128 pixels, `small` when nothing is said.
 
-- `hasIcon` in the answer with the source goes into the worker as the last argument of `createWorkerSource` and `startApp`,
-  after the code of the app, so the line numbers of errors don't move. Without an icon `AppIcon` returns `null`: no element,
-  no request, no gap. So the assistant can place it without knowing whether an icon exists.
+- `hasIcon` in the answer with the source goes into the worker as the last argument of `createWorkerSource` and
+  `startApp`, after the code of the app, so the line numbers of errors don't move. Without an icon `AppIcon` returns
+  `null`: no element, no request, no gap. So the assistant can place it without knowing whether an icon exists.
 - The guide puts it into the title, not beside it. In a `Row` the icon and a title don't stand on one line.
-- It is decorative: `aria-hidden`, no `alt`, and an empty place when it can't be loaded. The title names the app already.
-- It takes the way of pictures (**Files of apps run by ByteChef**) as an element `appicon` with one attribute `icon`, the size.
-  `loadIcon` names no app, so there is nothing to forge: the address has the viewer's own instance id. The code of the app
-  gets neither the bytes nor the name of the app.
+- It is decorative: `aria-hidden`, no `alt`, and an empty place when it can't be loaded. The title names the app
+  already.
+- It takes the way of pictures (**Files of apps run by ByteChef**) as an element `appicon` with one attribute `icon`,
+  the size. `loadIcon` names no app, so there is nothing to forge: the address has the viewer's own instance id. The
+  code of the app gets neither the bytes nor the name of the app.
 - The viewer asks the server once per run and answers each further `loadIcon` with a copy. The frame asks once for all
   `AppIcon`s and decodes once, at 256 pixels. That bitmap isn't counted in the 64 MB of drawings.
-- With forced colors and a dark scheme the drawing gets a white ground, because a dark see-through logo can't be read there.
+- With forced colors and a dark scheme the drawing gets a white ground, because a dark see-through logo can't be read
+  there.
 
-**A new icon is seen when the app is opened again,** in every environment and without publishing, because the icon belongs to
-the app and not to a version. The portal can show the old one for five minutes (`max-age=300`). Promotion moves nothing, and
-export, import and Git leave the icon out (**Carrying apps with their project**).
+**A new icon is seen when the app is opened again,** in every environment and without publishing, because the icon
+belongs to the app and not to a version. The portal can show the old one for five minutes (`max-age=300`). Promotion
+moves nothing, and export, import and Git leave the icon out (**Carrying apps with their project**).
 
 ## App Portal
 
