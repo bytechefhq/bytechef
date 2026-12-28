@@ -59,6 +59,7 @@ import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -1071,8 +1072,8 @@ class MultiTenantAccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isOk());
 
-        SecurityContext securityContext = (SecurityContext) session.getAttribute(
-            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        SecurityContext securityContext = (SecurityContext) Objects.requireNonNull(
+            session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY));
 
         Authentication authentication = securityContext.getAuthentication();
 
