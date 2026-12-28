@@ -381,6 +381,28 @@ describe('loadPicture', () => {
             expect(reads).toEqual([]);
         });
 
+        it('sends nothing again when it came while a refusal was read', async () => {
+            let body: ReadableStreamDefaultController<Uint8Array>;
+
+            const outcome = load(0, abortController.signal);
+
+            reads[0]!.answer(
+                new Response(new ReadableStream({start: (controller) => void (body = controller)}), {status: 401})
+            );
+
+            await settle();
+
+            abortController.abort(reason);
+
+            body!.enqueue(new TextEncoder().encode(JSON.stringify({code: 'APP_USER_TOKEN_INVALID', message: 'x'})));
+            body!.close();
+
+            await settle();
+
+            expect(outcome.error).toBe(reason);
+            expect(reads).toHaveLength(1);
+        });
+
         it('does not hold up a new picture while two places are free', async () => {
             load(0, abortController.signal);
 
