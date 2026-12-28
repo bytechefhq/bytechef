@@ -20,7 +20,10 @@ public interface AppEventRequestService {
 
     AppEventRequest create(AppEventRequest appEventRequest);
 
-    int deleteAppEventRequestsCreatedBefore(Instant createdBefore);
+    /**
+     * Deletes the requests whose key was last used before the given time. Requests with a CREATED job are kept.
+     */
+    int deleteAppEventRequestsLastUsedBefore(Instant lastUsedBefore);
 
     Optional<AppEventRequest> fetchAppEventRequest(long connectedUserId, long appEventId, String idempotencyKey);
 
