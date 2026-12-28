@@ -470,7 +470,14 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         AtomicReference<List<String>> approvalInputErrorsReference = new AtomicReference<>();
 
         JobResumeOutcome outcome = callInTenantTransaction(jobResumeId, transactionStatus -> {
-            Job job = jobService.getJob(jobResumeId.getJobId());
+            Job job = jobService.fetchJob(jobResumeId.getJobId())
+                .orElse(null);
+
+            if (job == null) {
+                log.warn("Rejected a resume of job {}: the job does not exist any more", jobResumeId.getJobId());
+
+                return JobResumeOutcome.GONE;
+            }
 
             JobResumeOutcome rejectedOutcome = getRejectedOutcome(job, jobResumeId);
 

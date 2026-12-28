@@ -2767,6 +2767,17 @@ class JobResumeFacadeIntTest {
         }
 
         @Test
+        void testReplyToAQuestionOfADeletedJobIsGone() {
+            long jobId = saveQuestionJob();
+
+            String signedToken = signedToken(jobId);
+
+            jobFacade.deleteJob(jobId);
+
+            assertThat(jobResumeFacade.resumeJobWithReply(signedToken, "Both", ANA)).isEqualTo(JobResumeOutcome.GONE);
+        }
+
+        @Test
         void testReplyWithAnUnsignedTokenIsRefused() {
             long jobId = saveQuestionJob();
 
