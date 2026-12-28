@@ -15,11 +15,25 @@ vi.mock('@/pages/automation/mcp-servers/components/mcp-component-list/hooks/useM
     default: hoisted.useMcpComponentListItem,
 }));
 
+vi.mock('@/ee/pages/automation/mcp-servers/components/McpComponentRolesBadge', () => ({
+    default: ({mcpComponentId}: {mcpComponentId: string}) => <span>{`roles of ${mcpComponentId}`}</span>,
+}));
+
+vi.mock('@/ee/pages/automation/mcp-servers/components/McpComponentRolesDialog', () => ({
+    default: () => <div data-testid="mcp-component-roles-dialog" />,
+}));
+
 vi.mock('@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemDropdownMenu', () => ({
-    default: ({onEditClick}: {onEditClick: () => void}) => (
-        <button onClick={onEditClick} type="button">
-            Edit
-        </button>
+    default: ({onEditClick, onRolesClick}: {onEditClick: () => void; onRolesClick: () => void}) => (
+        <>
+            <button onClick={onEditClick} type="button">
+                Edit
+            </button>
+
+            <button onClick={onRolesClick} type="button">
+                Roles
+            </button>
+        </>
     ),
 }));
 
@@ -93,5 +107,16 @@ describe('McpComponentListItem', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Edit'}));
 
         expect(hoisted.setShowEditDialog).toHaveBeenCalledWith(true);
+    });
+
+    it('shows the roles of the component and opens their dialog', async () => {
+        renderItem();
+
+        expect(screen.getByText('roles of 7')).toBeInTheDocument();
+        expect(screen.queryByTestId('mcp-component-roles-dialog')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Roles'}));
+
+        expect(screen.getByTestId('mcp-component-roles-dialog')).toBeInTheDocument();
     });
 });

@@ -8,6 +8,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import useCeEdition from '@/shared/edition/useCeEdition';
 import {useHasEmbeddedScope} from '@/shared/hooks/useHasEmbeddedScope';
 import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {
@@ -16,26 +17,38 @@ import {
     useDeleteMcpComponentMutation,
 } from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
-import {EditIcon, EllipsisVerticalIcon, Trash2Icon} from 'lucide-react';
+import {EditIcon, EllipsisVerticalIcon, ShieldUserIcon, Trash2Icon} from 'lucide-react';
 import {useState} from 'react';
 
 interface McpComponentListItemDropDownProps {
     embedded?: boolean;
+    environmentId?: number;
     mcpComponent: Pick<McpComponent, 'id'>;
     onEditClick: () => void;
+    onRolesClick?: () => void;
 }
 
-const McpComponentListItemDropdownMenu = ({embedded, mcpComponent, onEditClick}: McpComponentListItemDropDownProps) => {
+const McpComponentListItemDropdownMenu = ({
+    embedded,
+    environmentId,
+    mcpComponent,
+    onEditClick,
+    onRolesClick,
+}: McpComponentListItemDropDownProps) => {
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
     const canEditWorkspaceMcpServer = useHasWorkspaceScope(currentWorkspaceId, 'MCP_EDIT');
+    const canManageMembers = useHasWorkspaceScope(currentWorkspaceId, 'WORKSPACE_MEMBER_MANAGE', environmentId);
     const canEditEmbeddedMcpServer = useHasEmbeddedScope('MCP_EDIT');
+
+    const ceEdition = useCeEdition();
 
     const queryClient = useQueryClient();
 
     const canEditMcpServer = embedded ? canEditEmbeddedMcpServer : canEditWorkspaceMcpServer;
+    const showRolesItem = !!onRolesClick && !embedded && !ceEdition && (canEditMcpServer || canManageMembers);
 
     const handleDeleteSuccess = () => {
         void queryClient.invalidateQueries({
@@ -71,7 +84,7 @@ const McpComponentListItemDropdownMenu = ({embedded, mcpComponent, onEditClick}:
         }
     };
 
-    if (!canEditMcpServer) {
+    if (!canEditMcpServer && !showRolesItem) {
         return null;
     }
 
@@ -89,16 +102,28 @@ const McpComponentListItemDropdownMenu = ({embedded, mcpComponent, onEditClick}:
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />
+                    {canEditMcpServer && <DropdownMenuItem icon={<EditIcon />} label="Edit" onClick={onEditClick} />}
 
-                    <DropdownMenuSeparator />
+                    {showRolesItem && (
+                        <DropdownMenuItem
+                            icon={<ShieldUserIcon />}
+                            label="Who can use these tools"
+                            onClick={onRolesClick}
+                        />
+                    )}
 
-                    <DropdownMenuItem
-                        icon={<Trash2Icon />}
-                        label="Delete"
-                        onClick={() => setShowDeleteDialog(true)}
-                        variant="destructive"
-                    />
+                    {canEditMcpServer && (
+                        <>
+                            <DropdownMenuSeparator />
+
+                            <DropdownMenuItem
+                                icon={<Trash2Icon />}
+                                label="Delete"
+                                onClick={() => setShowDeleteDialog(true)}
+                                variant="destructive"
+                            />
+                        </>
+                    )}
                 </DropdownMenuContent>
             </DropdownMenu>
 

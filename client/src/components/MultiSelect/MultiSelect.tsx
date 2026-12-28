@@ -19,6 +19,7 @@ export type MultiSelectOptionType = {
     label: string;
     value: string;
     description?: string;
+    disabled?: boolean;
     icon?: ComponentType<{className?: string}>;
 };
 
@@ -95,11 +96,13 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
             updateValues(newSelectedValues);
         };
 
+        const selectableOptions = options.filter((option) => !option.disabled || selectedValues.includes(option.value));
+
         const toggleAll = () => {
-            if (selectedValues.length === options.length) {
+            if (selectedValues.length === selectableOptions.length) {
                 handleClear();
             } else {
-                const allValues = options.map((option) => option.value);
+                const allValues = selectableOptions.map((option) => option.value);
 
                 updateValues(allValues);
             }
@@ -261,7 +264,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                                     <div
                                         className={twMerge(
                                             'flex size-4 items-center justify-center rounded-xs border border-stroke-neutral-tertiary',
-                                            selectedValues?.length === options.length
+                                            selectedValues?.length === selectableOptions.length
                                                 ? 'border-surface-brand-primary bg-surface-brand-primary'
                                                 : '[&_svg]:invisible'
                                         )}
@@ -281,6 +284,7 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                                         return (
                                             <CommandItem
                                                 className="cursor-pointer"
+                                                disabled={option.disabled && !isSelected}
                                                 key={option.value}
                                                 onSelect={() => toggleOption(option.value)}
                                             >
@@ -302,6 +306,12 @@ export const MultiSelect = forwardRef<HTMLButtonElement, MultiSelectProps>(
                                                 <span aria-label={option.label ?? option.value}>
                                                     {option.label ?? option.value}
                                                 </span>
+
+                                                {option.disabled && option.description && (
+                                                    <span className="ml-auto text-xs text-content-neutral-secondary">
+                                                        {option.description}
+                                                    </span>
+                                                )}
                                             </CommandItem>
                                         );
                                     })}

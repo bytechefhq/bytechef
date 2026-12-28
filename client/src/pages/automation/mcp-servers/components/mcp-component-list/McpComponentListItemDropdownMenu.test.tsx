@@ -7,12 +7,18 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import McpComponentListItemDropdownMenu from './McpComponentListItemDropdownMenu';
 
 const hoisted = vi.hoisted(() => ({
+    ceEdition: false,
     deleteEmbeddedMutate: vi.fn(),
     deleteEmbeddedMutationOptions: undefined as {onSuccess: () => void} | undefined,
     deleteEmbeddedPending: false,
     deleteMutate: vi.fn(),
     deleteMutationOptions: undefined as {onSuccess: () => void} | undefined,
     deletePending: false,
+    workspaceScopes: ['MCP_EDIT', 'WORKSPACE_MEMBER_MANAGE'],
+}));
+
+vi.mock('@/shared/edition/useCeEdition', () => ({
+    default: () => hoisted.ceEdition,
 }));
 
 vi.mock('@/shared/hooks/useHasEmbeddedScope', () => ({
@@ -20,7 +26,7 @@ vi.mock('@/shared/hooks/useHasEmbeddedScope', () => ({
 }));
 
 vi.mock('@/shared/hooks/useHasWorkspaceScope', () => ({
-    useHasWorkspaceScope: () => true,
+    useHasWorkspaceScope: (_workspaceId: number, scope: string) => hoisted.workspaceScopes.includes(scope),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
@@ -62,8 +68,10 @@ const renderWithQueryClient = (ui: ReactNode) => {
 beforeEach(() => {
     windowResizeObserver();
 
+    hoisted.ceEdition = false;
     hoisted.deleteEmbeddedPending = false;
     hoisted.deletePending = false;
+    hoisted.workspaceScopes = ['MCP_EDIT', 'WORKSPACE_MEMBER_MANAGE'];
 });
 
 afterEach(() => {
@@ -91,6 +99,75 @@ describe('McpComponentListItemDropdownMenu', () => {
         await userEvent.click(screen.getByRole('menuitem', {name: 'Edit'}));
 
         expect(onEditClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the roles of an automation component', async () => {
+        const onRolesClick = vi.fn();
+
+        render(
+            <McpComponentListItemDropdownMenu
+                mcpComponent={mcpComponent}
+                onEditClick={vi.fn()}
+                onRolesClick={onRolesClick}
+            />
+        );
+
+        await userEvent.click(screen.getByRole('button'));
+        await userEvent.click(screen.getByRole('menuitem', {name: 'Who can use these tools'}));
+
+        expect(onRolesClick).toHaveBeenCalledTimes(1);
+    });
+
+    it('offers only the roles to a member manager who cannot edit MCP servers', async () => {
+        hoisted.workspaceScopes = ['WORKSPACE_MEMBER_MANAGE'];
+
+        render(
+            <McpComponentListItemDropdownMenu
+                mcpComponent={mcpComponent}
+                onEditClick={vi.fn()}
+                onRolesClick={vi.fn()}
+            />
+        );
+
+        await userEvent.click(screen.getByRole('button'));
+
+        expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+        expect(screen.getByRole('menuitem', {name: 'Who can use these tools'})).toBeInTheDocument();
+    });
+
+    it('hides the menu from a user with neither scope', () => {
+        hoisted.workspaceScopes = [];
+
+        render(
+            <McpComponentListItemDropdownMenu
+                mcpComponent={mcpComponent}
+                onEditClick={vi.fn()}
+                onRolesClick={vi.fn()}
+            />
+        );
+
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['the community edition', true, false],
+        ['an embedded component', false, true],
+    ])('does not offer the roles for %s', async (_name, ceEdition, embedded) => {
+        hoisted.ceEdition = ceEdition;
+
+        render(
+            <McpComponentListItemDropdownMenu
+                embedded={embedded}
+                mcpComponent={mcpComponent}
+                onEditClick={vi.fn()}
+                onRolesClick={vi.fn()}
+            />
+        );
+
+        await userEvent.click(screen.getByRole('button'));
+
+        expect(screen.getByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Who can use these tools'})).not.toBeInTheDocument();
     });
 
     it('deletes an automation component through the shared mutation', async () => {
