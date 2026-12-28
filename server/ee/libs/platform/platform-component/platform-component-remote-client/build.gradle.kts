@@ -40,6 +40,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-component:platform-component-service"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-service"))
+    testImplementation(project(":server:libs:platform:platform-credential-store:platform-credential-store-service"))
     testImplementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-api"))
     testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-api"))
     testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-impl"))

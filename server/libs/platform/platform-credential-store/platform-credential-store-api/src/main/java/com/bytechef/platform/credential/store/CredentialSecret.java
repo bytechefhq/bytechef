@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.credential.store;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
@@ -29,6 +30,7 @@ public interface CredentialSecret {
 
     void setCredentialRef(@Nullable String credentialRef);
 
+    @JsonIgnore
     Map<String, ?> getPayload();
 
     void setPayload(Map<String, ?> payload);
@@ -37,6 +39,7 @@ public interface CredentialSecret {
 
     void setCredentialStoreType(CredentialStoreType credentialStoreType);
 
+    @JsonIgnore
     @Nullable
     Integer getSecretEnvironmentId();
 }

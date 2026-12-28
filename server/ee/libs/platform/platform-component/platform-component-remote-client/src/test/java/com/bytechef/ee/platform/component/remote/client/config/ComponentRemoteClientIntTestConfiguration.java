@@ -38,6 +38,7 @@ import com.bytechef.platform.component.service.ConnectionDefinitionServiceImpl;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
+import com.bytechef.platform.credential.store.service.DatabaseCredentialStore;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.file.storage.EditorTempFileStorageImpl;
@@ -135,7 +136,7 @@ public class ComponentRemoteClientIntTestConfiguration {
 
     @Bean
     ConnectionService connectionService(ConnectionRepository connectionRepository) {
-        return new ConnectionServiceImpl(connectionRepository);
+        return new ConnectionServiceImpl(List.of(new DatabaseCredentialStore()), connectionRepository);
     }
 
     @Bean
@@ -186,7 +187,8 @@ public class ComponentRemoteClientIntTestConfiguration {
         CacheManager cacheManager, @Lazy ConnectionDefinitionService connectionDefinitionService,
         ConnectionService connectionService) {
 
-        return new TokenRefreshHandler(cacheManager, connectionDefinitionService, connectionService);
+        return new TokenRefreshHandler(
+            cacheManager, connectionDefinitionService, List.of(new DatabaseCredentialStore()), connectionService);
     }
 
     @Bean

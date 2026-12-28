@@ -65,6 +65,9 @@ message RemoteConnection {
   repeated int64 tag_ids = 15;
   optional string type = 16;
   optional int32 version = 17;
+  optional bool credential_owned = 18;
+  optional string credential_ref = 19;
+  optional string credential_store_type = 20;
 }
 
 message RemoteConnections {
@@ -106,6 +109,7 @@ message RemoteConnectionDTO {
   optional string status = 17;
   repeated RemoteTag tags = 18;
   optional int32 version = 19;
+  optional string credential_store_type = 20;
 }
 
 message RemoteConnectionDTOs {
