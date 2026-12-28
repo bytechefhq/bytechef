@@ -143,7 +143,13 @@ describe('saveFile', () => {
         ['attachment', 'download'],
         ['attachment; filename=""', 'download'],
         [`attachment; filename*=UTF-8''ann%E2%80%AEfdp.exe`, 'annfdp.exe'],
-        [`attachment; filename*=UTF-8''..%2F..%5Ca%0A.pdf`, '.._.._a.pdf'],
+        [`attachment; filename*=UTF-8''..%2F..%5Ca%0A.pdf`, '_.._a.pdf'],
+        ['attachment; filename="CON.pdf"', '_CON.pdf'],
+        ['attachment; filename=".htaccess"', 'htaccess'],
+        ['attachment; filename="report.pdf. . "', 'report.pdf'],
+        [`attachment; filename*=UTF-8''%E3%85%A4%C2%AD`, 'download'],
+        [`attachment; filename*=UTF-8''photo.jpg%C2%A0%E2%80%83%20.exe`, 'photo.jpg .exe'],
+        [`attachment; filename="${'a'.repeat(200)}.pdf"`, `${'a'.repeat(96)}.pdf`],
     ])('reads the name from %s', async (contentDisposition, name) => {
         answer = () => file(PDF, undefined, contentDisposition);
 

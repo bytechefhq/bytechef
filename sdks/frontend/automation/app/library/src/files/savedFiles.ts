@@ -1,3 +1,4 @@
+import {toStoredFileName} from '../generated/pictures/fileNames';
 import {FileError, notReceivedError, readFileError, serviceFailedError} from './fileErrors';
 import {type FilePlaceI, type FileRequestI, repeatRequest, requestContent} from './requests';
 import {createTurns, untilAborted} from './turns';
@@ -9,17 +10,11 @@ interface SavedFileI {
 
 const ADDRESS_LIFETIME = 60_000;
 
-const DEFAULT_NAME = 'download';
-
 const EXTENDED_NAME = /^UTF-8'[^']*'(.+)$/i;
 
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
 
-const INVISIBLE_CHARACTERS = /[\p{Cc}\p{Cs}\u061c\u200b\u200e\u200f\u2028-\u202e\u2066-\u2069\ufeff]/gu;
-
 const MAX_WAITING_FILES = 10;
-
-const RESERVED_CHARACTERS = /[/\\:*?"<>|]/g;
 
 const SAVED_FILE_TIME = 150_000;
 
@@ -88,16 +83,10 @@ async function loadFile(place: FilePlaceI, signal: AbortSignal): Promise<SavedFi
     try {
         const blob = new Blob([await response.arrayBuffer()], {type: 'application/octet-stream'});
 
-        return {blob, name: cleanName(readName(contentDisposition)) || DEFAULT_NAME};
+        return {blob, name: toStoredFileName(readName(contentDisposition))};
     } catch {
         throw notReceivedError();
     }
-}
-
-function cleanName(name: string): string {
-    const visibleName = name.replace(INVISIBLE_CHARACTERS, '');
-
-    return visibleName.replace(RESERVED_CHARACTERS, '_').trim();
 }
 
 function offerFile({blob, name}: SavedFileI): void {
