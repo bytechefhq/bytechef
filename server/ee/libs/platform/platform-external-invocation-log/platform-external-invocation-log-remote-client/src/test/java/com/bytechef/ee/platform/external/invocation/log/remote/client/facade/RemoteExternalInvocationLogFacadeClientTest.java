@@ -73,11 +73,11 @@ class RemoteExternalInvocationLogFacadeClientTest {
     void testGetExternalInvocationLogsWithoutFilters() {
         when(
             externalInvocationLogFacade.getExternalInvocationLogs(
-                PlatformType.EMBEDDED, null, null, null, null, null, null, null, null, null, 0))
+                PlatformType.EMBEDDED, null, null, null, null, null, null, null, null, null, null, 0))
                     .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 50), 0));
 
         Page<ExternalInvocationLogDTO> page = remoteExternalInvocationLogFacadeClient.getExternalInvocationLogs(
-            PlatformType.EMBEDDED, null, null, null, null, null, null, null, null, null, 0);
+            PlatformType.EMBEDDED, null, null, null, null, null, null, null, null, null, null, 0);
 
         assertThat(page.getContent()).isEmpty();
         assertThat(page.getTotalPages()).isZero();
@@ -87,28 +87,31 @@ class RemoteExternalInvocationLogFacadeClientTest {
     void testGetWorkspaceExternalInvocationLogsWithEveryFilter() {
         ExternalInvocationLog externalInvocationLog = new ExternalInvocationLog();
 
+        externalInvocationLog.setAppId(7L);
+        externalInvocationLog.setAppInstanceId(8L);
         externalInvocationLog.setInvocationName("echo");
         externalInvocationLog.setSource(ExternalInvocationSource.A2A_SERVER);
         externalInvocationLog.setStatus(ExternalInvocationStatus.SUCCESS);
         externalInvocationLog.setType(PlatformType.AUTOMATION);
+        externalInvocationLog.setUserId(9L);
 
         when(
             externalInvocationLogFacade.getWorkspaceExternalInvocationLogs(
                 PlatformType.AUTOMATION, 1L, 2L, ExternalInvocationSource.A2A_SERVER, ExternalInvocationStatus.SUCCESS,
                 3L,
-                4L, 5L, 6L, START_DATE, END_DATE, 1))
+                4L, 5L, 6L, 7L, 8L, START_DATE, END_DATE, 1))
                     .thenReturn(
                         new PageImpl<>(
                             List.of(
-                                new ExternalInvocationLogDTO(externalInvocationLog, "Echo"),
-                                new ExternalInvocationLogDTO(externalInvocationLog, null)),
+                                new ExternalInvocationLogDTO(externalInvocationLog, "Echo", "Ada Lovelace"),
+                                new ExternalInvocationLogDTO(externalInvocationLog, null, null)),
                             PageRequest.of(1, 50), 52));
 
         Page<ExternalInvocationLogDTO> page =
             remoteExternalInvocationLogFacadeClient.getWorkspaceExternalInvocationLogs(
                 PlatformType.AUTOMATION, 1L, 2L, ExternalInvocationSource.A2A_SERVER, ExternalInvocationStatus.SUCCESS,
                 3L,
-                4L, 5L, 6L, START_DATE, END_DATE, 1);
+                4L, 5L, 6L, 7L, 8L, START_DATE, END_DATE, 1);
 
         assertThat(page.getNumber()).isEqualTo(1);
         assertThat(page.getSize()).isEqualTo(50);
@@ -116,6 +119,9 @@ class RemoteExternalInvocationLogFacadeClientTest {
         assertThat(page.getContent())
             .extracting(ExternalInvocationLogDTO::workflowName)
             .containsExactly("Echo", null);
+        assertThat(page.getContent())
+            .extracting(ExternalInvocationLogDTO::userName)
+            .containsExactly("Ada Lovelace", null);
         assertThat(page.getContent()
             .getFirst()
             .externalInvocationLog())

@@ -401,7 +401,7 @@ public class ExecutionApplicationIntTest {
             .untilAsserted(() -> assertThat(
                 externalInvocationLogService.getExternalInvocationLogs(
                     PlatformType.EMBEDDED, null, ExternalInvocationSource.MCP_SERVER, null, null, null, null, null,
-                    null, null, 0))
+                    null, null, null, 0))
                         .extracting(ExternalInvocationLog::getInvocationName, ExternalInvocationLog::getStatus)
                         .contains(tuple(toolName, ExternalInvocationStatus.SUCCESS)));
     }

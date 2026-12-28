@@ -100,6 +100,7 @@ public class ExternalInvocationLogRemoteServiceGrpcServer
             request.hasA2AServerId() ? request.getA2AServerId() : null,
             request.hasConnectedUserId() ? request.getConnectedUserId() : null,
             request.hasIntegrationInstanceId() ? request.getIntegrationInstanceId() : null,
+            request.hasAppId() ? request.getAppId() : null,
             request.hasStartDate() ? Instant.parse(request.getStartDate()) : null,
             request.hasEndDate() ? Instant.parse(request.getEndDate()) : null, request.getPageNumber());
 
@@ -119,6 +120,8 @@ public class ExternalInvocationLogRemoteServiceGrpcServer
             request.hasA2AServerId() ? request.getA2AServerId() : null,
             request.hasConnectedUserId() ? request.getConnectedUserId() : null,
             request.hasIntegrationInstanceId() ? request.getIntegrationInstanceId() : null,
+            request.hasAppId() ? request.getAppId() : null,
+            request.hasAppInstanceId() ? request.getAppInstanceId() : null,
             request.hasStartDate() ? Instant.parse(request.getStartDate()) : null,
             request.hasEndDate() ? Instant.parse(request.getEndDate()) : null, request.getPageNumber());
 

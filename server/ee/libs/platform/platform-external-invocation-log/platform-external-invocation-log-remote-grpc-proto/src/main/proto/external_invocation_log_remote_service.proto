@@ -46,6 +46,8 @@ message ExternalInvocationLogsRequest {
   optional string start_date = 10;
   optional string end_date = 11;
   int32 page_number = 12;
+  optional int64 app_id = 13;
+  optional int64 app_instance_id = 14;
 }
 
 message ExternalInvocationLogPage {
@@ -58,4 +60,5 @@ message ExternalInvocationLogPage {
 message ExternalInvocationLogEntry {
   bytes external_invocation_log = 1;
   optional string workflow_name = 2;
+  optional string user_name = 3;
 }
