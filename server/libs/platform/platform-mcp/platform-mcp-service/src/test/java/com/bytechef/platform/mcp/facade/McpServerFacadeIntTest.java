@@ -560,6 +560,61 @@ class McpServerFacadeIntTest {
     }
 
     @Test
+    void testUpdateMcpServerRefusesToChangeToolAuthorization() {
+        long mcpServerId = mcpServer.getId();
+
+        assertThatThrownBy(() -> mcpServerFacade.updateMcpServer(mcpServerId, "Renamed", null, true, true))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Use updateMcpServerToolAuthorization to change enforceToolAuthorization");
+
+        McpServer currentMcpServer = mcpServerService.getMcpServer(mcpServerId);
+
+        assertThat(currentMcpServer.getName()).isEqualTo("test-server");
+        assertThat(currentMcpServer.isEnforceToolAuthorization()).isFalse();
+    }
+
+    @Test
+    void testUpdateMcpServerAcceptsTheStoredToolAuthorization() {
+        long mcpServerId = mcpServer.getId();
+
+        McpServer updatedMcpServer = mcpServerFacade.updateMcpServer(mcpServerId, "Renamed", null, false, null);
+
+        assertThat(updatedMcpServer.getName()).isEqualTo("Renamed");
+        assertThat(updatedMcpServer.isEnforceToolAuthorization()).isFalse();
+    }
+
+    @Test
+    void testUpdateMcpServerToolAuthorization() {
+        long mcpServerId = mcpServer.getId();
+
+        mcpServerFacade.updateMcpServer(mcpServerId, null, null, null, true);
+
+        McpServer enforcingMcpServer = mcpServerFacade.updateMcpServerToolAuthorization(mcpServerId, true);
+
+        assertThat(enforcingMcpServer.isEnforceToolAuthorization()).isTrue();
+        assertThat(enforcingMcpServer.isAuthenticationRequired()).isTrue();
+        assertThat(enforcingMcpServer.getName()).isEqualTo("test-server");
+
+        assertThatThrownBy(() -> mcpServerFacade.updateMcpServer(mcpServerId, null, null, null, false))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        McpServer openMcpServer = mcpServerFacade.updateMcpServerToolAuthorization(mcpServerId, false);
+
+        assertThat(openMcpServer.isEnforceToolAuthorization()).isFalse();
+    }
+
+    @Test
+    void testUpdateMcpServerToolAuthorizationNeedsRequiredAuthentication() {
+        long mcpServerId = mcpServer.getId();
+
+        mcpServerFacade.updateMcpServer(mcpServerId, null, null, null, false);
+
+        assertThatThrownBy(() -> mcpServerFacade.updateMcpServerToolAuthorization(mcpServerId, true))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("authenticationRequired");
+    }
+
+    @Test
     void testEmbeddedMcpServerIsRejected() {
         McpServer embeddedMcpServer = saveEmbeddedMcpServer();
 
@@ -567,6 +622,7 @@ class McpServerFacadeIntTest {
 
         assertRejected(() -> mcpServerFacade.getMcpServer(embeddedMcpServerId));
         assertRejected(() -> mcpServerFacade.updateMcpServer(embeddedMcpServerId, "Renamed", false, null, null));
+        assertRejected(() -> mcpServerFacade.updateMcpServerToolAuthorization(embeddedMcpServerId, true));
         assertRejected(() -> mcpServerFacade.rotateMcpServerSecretKey(embeddedMcpServerId));
         assertRejected(() -> mcpServerFacade.updateMcpServerTags(embeddedMcpServerId, List.of()));
         assertRejected(() -> mcpServerFacade.getMcpServerMcpComponents(embeddedMcpServerId));
@@ -755,6 +811,15 @@ class McpServerFacadeIntTest {
                 .isInstanceOf(AccessDeniedException.class);
 
             verify(permissionEvaluator).hasPermission(any(), eq(3L), eq("McpServer"), eq("MCP_DELETE"));
+        }
+
+        @Test
+        void testUpdateMcpServerToolAuthorizationRequiresMemberManager() {
+            assertThatThrownBy(() -> securedMcpServerFacade.updateMcpServerToolAuthorization(3L, true))
+                .isInstanceOf(AccessDeniedException.class);
+
+            verify(permissionEvaluator).hasPermission(
+                any(), eq(3L), eq("McpServer"), eq("WORKSPACE_MEMBER_MANAGE"));
         }
 
         @Test

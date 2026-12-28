@@ -20,7 +20,7 @@ type McpComponent {
     connectionId: ID
     mcpServerCatalogEntry: McpServerCatalogEntry
     mcpTools: [McpTool]
-    requiredAuthorities: [String!]!
+    requiredAuthorities: [String!]! @deprecated(reason: "Required roles replace this in the enterprise edition.")
     createdBy: String
     createdDate: Long
     lastModifiedBy: String
@@ -40,7 +40,7 @@ input McpComponentWithToolsInput {
     componentVersion: Int!
     mcpServerId: ID!
     connectionId: ID
-    requiredAuthorities: [String!]
+    requiredAuthorities: [String!] @deprecated(reason: "Required roles replace this in the enterprise edition.")
     tools: [McpToolInputForComponent!]!
     version: Int
 }

@@ -233,6 +233,29 @@ public class McpServerGraphQlControllerIntTest {
     }
 
     @Test
+    void testUpdateMcpServerToolAuthorization() {
+        McpServer mockServer = createMockMcpServer(
+            1L, "Test Server", PlatformType.AUTOMATION, Environment.DEVELOPMENT, true);
+
+        mockServer.setEnforceToolAuthorization(true);
+
+        when(mcpServerFacade.updateMcpServerToolAuthorization(1L, true)).thenReturn(mockServer);
+
+        this.graphQlTester
+            .document("""
+                mutation {
+                    updateMcpServerToolAuthorization(id: "1", enforceToolAuthorization: true) {
+                        enforceToolAuthorization
+                    }
+                }
+                """)
+            .execute()
+            .path("updateMcpServerToolAuthorization.enforceToolAuthorization")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+    }
+
+    @Test
     void testUpdateMcpServerAuthenticationRequired() {
         McpServer mockServer = createMockMcpServer(
             1L, "Test Server", PlatformType.AUTOMATION, Environment.DEVELOPMENT, true);

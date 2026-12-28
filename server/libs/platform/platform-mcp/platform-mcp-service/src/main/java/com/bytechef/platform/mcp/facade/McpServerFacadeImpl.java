@@ -340,7 +340,22 @@ public class McpServerFacadeImpl implements McpServerFacade {
 
         checkMcpServerSharedAdministration(id);
 
-        return mcpServerService.update(id, name, enabled, enforceToolAuthorization, authenticationRequired);
+        McpServer mcpServer = mcpServerService.getMcpServer(id);
+
+        if (enforceToolAuthorization != null && enforceToolAuthorization != mcpServer.isEnforceToolAuthorization()) {
+            throw new IllegalArgumentException(
+                "Use updateMcpServerToolAuthorization to change enforceToolAuthorization");
+        }
+
+        return mcpServerService.update(id, name, enabled, null, authenticationRequired);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'McpServer', 'WORKSPACE_MEMBER_MANAGE')")
+    public McpServer updateMcpServerToolAuthorization(long id, boolean enforceToolAuthorization) {
+        checkMcpServerSharedAdministration(id);
+
+        return mcpServerService.update(id, null, null, enforceToolAuthorization, null);
     }
 
     @Override

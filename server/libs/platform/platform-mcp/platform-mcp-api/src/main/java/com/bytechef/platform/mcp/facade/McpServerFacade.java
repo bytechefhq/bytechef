@@ -133,6 +133,8 @@ public interface McpServerFacade {
         long id, @Nullable String name, @Nullable Boolean enabled, @Nullable Boolean enforceToolAuthorization,
         @Nullable Boolean authenticationRequired);
 
+    McpServer updateMcpServerToolAuthorization(long id, boolean enforceToolAuthorization);
+
     List<Tag> updateMcpServerTags(long id, List<Tag> tags);
 
     McpTool updateMcpTool(McpTool mcpTool);
