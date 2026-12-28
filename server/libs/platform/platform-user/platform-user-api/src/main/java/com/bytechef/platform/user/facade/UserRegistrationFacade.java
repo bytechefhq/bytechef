@@ -16,13 +16,18 @@
 
 package com.bytechef.platform.user.facade;
 
-import com.bytechef.platform.user.domain.User;
-import java.util.Optional;
+import com.bytechef.platform.user.dto.AdminUserDTO;
 
 /**
  * @author Ivica Cardic
  */
 public interface UserRegistrationFacade {
 
-    Optional<User> activateRegistration(String key);
+    void acceptInvitation(String key, String newPassword);
+
+    void activateRegistration(String key);
+
+    void registerUser(AdminUserDTO userDTO, String password);
+
+    void sendActivationEmail(String email);
 }
