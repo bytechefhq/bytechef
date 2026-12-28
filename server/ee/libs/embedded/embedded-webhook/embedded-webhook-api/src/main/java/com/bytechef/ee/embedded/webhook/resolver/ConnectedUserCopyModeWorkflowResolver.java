@@ -33,15 +33,19 @@ public class ConnectedUserCopyModeWorkflowResolver {
         this.projectWorkflowService = projectWorkflowService;
     }
 
+    /**
+     * Returns an empty result for a workflow that is not deployed in the environment, for example because it was never
+     * published.
+     */
     public Optional<Resolved> resolve(ConnectedUserProjectWorkflow copyModeWorkflow, Environment environment) {
         ProjectWorkflow projectWorkflow = projectWorkflowService.getProjectWorkflow(
             copyModeWorkflow.getProjectWorkflowId());
 
-        long projectDeploymentId = projectDeploymentService.getProjectDeploymentId(
-            projectWorkflow.getProjectId(), environment);
+        return projectDeploymentService.fetchProjectDeployment(projectWorkflow.getProjectId(), environment)
+            .flatMap(projectDeployment -> resolve(projectDeployment.getId(), projectWorkflow.getUuidAsString()));
+    }
 
-        String workflowUuid = projectWorkflow.getUuidAsString();
-
+    private Optional<Resolved> resolve(long projectDeploymentId, String workflowUuid) {
         return projectWorkflowService.fetchProjectWorkflowWorkflowId(projectDeploymentId, workflowUuid)
             .map(workflowId -> new Resolved(projectDeploymentId, workflowUuid, workflowId));
     }

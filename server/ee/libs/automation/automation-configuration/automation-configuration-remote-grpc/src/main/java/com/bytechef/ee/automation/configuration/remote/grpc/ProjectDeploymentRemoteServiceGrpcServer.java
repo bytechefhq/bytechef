@@ -97,6 +97,21 @@ public class ProjectDeploymentRemoteServiceGrpcServer
     }
 
     @Override
+    public void fetchProjectDeploymentByProjectAndEnvironment(
+        ProjectEnvironmentRequest request, StreamObserver<ProjectDeploymentResult> responseObserver) {
+
+        ProjectDeploymentResult.Builder builder = ProjectDeploymentResult.newBuilder();
+
+        projectDeploymentService
+            .fetchProjectDeployment(request.getProjectId(), Environment.valueOf(request.getEnvironment()))
+            .map(automationConfigurationProtoMapper::toProto)
+            .ifPresent(builder::setProjectDeployment);
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
     public void getOwnedProjectDeploymentIds(
         OwnedProjectDeploymentIdsRequest request, StreamObserver<IdsResponse> responseObserver) {
 

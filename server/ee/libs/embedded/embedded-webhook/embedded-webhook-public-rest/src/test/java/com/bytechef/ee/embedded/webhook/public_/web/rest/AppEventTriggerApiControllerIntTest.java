@@ -14,6 +14,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.ee.embedded.configuration.exception.AppEventErrorType;
 import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
 import com.bytechef.ee.embedded.webhook.public_.web.rest.config.EmbeddedWebhookPublicRestSharedMocks;
@@ -34,6 +39,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -220,20 +226,13 @@ class AppEventTriggerApiControllerIntTest {
         "", "   "
     })
     void testBlankKeyIsRefused(String idempotencyKey) {
-        fire(FRONTEND_PATH, idempotencyKey, BODY).expectStatus()
-            .isBadRequest();
-        fire(EXTERNAL_USER_PATH, idempotencyKey, BODY).expectStatus()
-            .isBadRequest();
-
-        verifyNoInteractions(appEventTriggerFacade);
+        assertKeyIsRefused(FRONTEND_PATH, idempotencyKey);
+        assertKeyIsRefused(EXTERNAL_USER_PATH, idempotencyKey);
     }
 
     @Test
     void testKeyIsLimitedTo255Characters() {
-        fire(FRONTEND_PATH, "k".repeat(256), BODY).expectStatus()
-            .isBadRequest();
-
-        verifyNoInteractions(appEventTriggerFacade);
+        assertKeyIsRefused(FRONTEND_PATH, "k".repeat(256));
 
         fire(FRONTEND_PATH, "k".repeat(255), BODY).expectStatus()
             .isNoContent();
@@ -326,6 +325,38 @@ class AppEventTriggerApiControllerIntTest {
     }
 
     @Test
+    void testFailedDispatchIsLoggedOnceWithItsCause() {
+        Logger log = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        log.addAppender(listAppender);
+
+        when(appEventTriggerFacade.fireAppEvent(any(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("details", new IllegalArgumentException("cause")));
+
+        try {
+            fire(FRONTEND_PATH, KEY, BODY);
+        } finally {
+            log.detachAppender(listAppender);
+        }
+
+        List<ILoggingEvent> errors = listAppender.list.stream()
+            .filter(loggingEvent -> loggingEvent.getLevel() == Level.ERROR)
+            .toList();
+
+        assertThat(errors).hasSize(1);
+
+        IThrowableProxy throwableProxy = errors.getFirst()
+            .getThrowableProxy();
+
+        assertThat(throwableProxy.getMessage()).isEqualTo("details");
+        assertThat(throwableProxy.getCause()
+            .getMessage()).isEqualTo("cause");
+    }
+
+    @Test
     void testPreflightRequestIsAllowedOnlyOnTheFrontendRoute() {
         preflight(FRONTEND_PATH).expectStatus()
             .isOk()
@@ -341,6 +372,16 @@ class AppEventTriggerApiControllerIntTest {
             .doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)
             .expectHeader()
             .doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS);
+    }
+
+    private void assertKeyIsRefused(String path, String idempotencyKey) {
+        fire(path, idempotencyKey, BODY).expectStatus()
+            .isBadRequest()
+            .expectBody()
+            .jsonPath("$.detail")
+            .isEqualTo("The Idempotency-Key header must not be blank and must have at most 255 characters");
+
+        verifyNoInteractions(appEventTriggerFacade);
     }
 
     private WebTestClient.ResponseSpec fire(String path, String idempotencyKey, String body) {
