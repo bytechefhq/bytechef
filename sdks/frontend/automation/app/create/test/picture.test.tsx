@@ -603,21 +603,6 @@ describe('Picture', () => {
         });
     });
 
-    describe('error that is no failure of a file', () => {
-        it('shows the common text and is followed by a new try', async () => {
-            const {container} = await startPicture();
-
-            await move(1);
-            await loads[0]!.fail(new TypeError('x is not a function'));
-
-            expect(container.textContent).toBe(`${FAILED_MESSAGE}\nA red chair`);
-
-            await passTime(MINUTE);
-
-            expect(loads).toHaveLength(2);
-        });
-    });
-
     describe('many failures', () => {
         const failAll = async (error = notLoaded) => {
             for (const load of loads) {

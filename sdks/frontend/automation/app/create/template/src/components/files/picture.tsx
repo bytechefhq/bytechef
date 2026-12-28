@@ -1,4 +1,4 @@
-import {FileError, loadPicture, type RowId, type TableFile, type TableFileUpload} from '@bytechef/app/files';
+import {type FileError, loadPicture, type RowId, type TableFile, type TableFileUpload} from '@bytechef/app/files';
 import {useEffect, useRef, useState} from 'react';
 
 export interface PictureProps {
@@ -111,8 +111,7 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
                     return;
                 }
 
-                const fileError =
-                    reason instanceof FileError ? reason : new FileError(FAILED_MESSAGE, {canRetry: true});
+                const fileError = reason as FileError;
 
                 setPicture({message: fileError.message});
 

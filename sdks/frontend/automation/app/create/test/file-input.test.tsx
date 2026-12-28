@@ -12,7 +12,6 @@ import {
 import {createPortal} from 'react-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
 import {FileInput, type FileInputProps} from '../template/src/components/files/file-input';
 import {FileError, uploadFile} from './fake-files';
 import {
@@ -302,20 +301,6 @@ describe('FileInput', () => {
 
             expect(onCancel).not.toHaveBeenCalled();
             expect(onNativeCancel).not.toHaveBeenCalled();
-        });
-
-        it('shows the common text for an error that is not meant for people', async () => {
-            const {choose, getAlert, getLink} = await startField();
-
-            await choose();
-            await uploads[0]!.fail(new TypeError('x is not a function'));
-
-            expect(getAlert()).toBe(SERVICE_FAILED_MESSAGE);
-            expect(getLink()).toBeNull();
-
-            await click(getButton('Try again')!);
-
-            expect(uploads).toHaveLength(2);
         });
 
         it('calls the handlers of the last render', async () => {

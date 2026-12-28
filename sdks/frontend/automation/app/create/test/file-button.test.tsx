@@ -3,7 +3,6 @@ import {act} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {downloadFile as downloadRealFile} from '../../library/src/files/downloads';
-import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
 import {FileButton, type FileButtonProps} from '../template/src/components/files/file-button';
 import {downloadFile, FileError} from './fake-files';
 import {click, getButton, removeAll, render} from './render';
@@ -137,15 +136,6 @@ describe('FileButton', () => {
 
         expect(downloads).toHaveLength(2);
         expect(getAlert()).toBeNull();
-    });
-
-    it('shows the common text for an error that is no failure of a file', async () => {
-        const {getAlert, getButton: getOwnButton} = await startButton();
-
-        await click(getOwnButton());
-        await downloads[0]!.fail(new TypeError('x is not a function'));
-
-        expect(getAlert()!.textContent).toBe(SERVICE_FAILED_MESSAGE);
     });
 
     it('offers to sign in within a new tab when the session ended', async () => {

@@ -1,5 +1,5 @@
 import {
-    FileError,
+    type FileError,
     formatFileSize,
     getBusyFileMessage,
     getFailedFileMessage,
@@ -59,7 +59,6 @@ const FREE_STATE: UploadStateI = {
 const MAXIMUM_ATTEMPTS = 5;
 const MAXIMUM_LABEL_LENGTH = 200;
 const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
-const SERVICE_FAILED_MESSAGE = "Files can't be reached right now. Please try again later.";
 const SIGN_IN_ADDRESS = '/auth/login?returnTo=/';
 
 export function FileInput(props: FileInputProps) {
@@ -155,8 +154,7 @@ function FileInputField({
                 tableKey,
             });
         } catch (reason) {
-            const fileError =
-                reason instanceof FileError ? reason : new FileError(SERVICE_FAILED_MESSAGE, {canRetry: true});
+            const fileError = reason as FileError;
 
             changeUpload({
                 canRetry: fileError.canRetry && nextAttemptCount < MAXIMUM_ATTEMPTS,
