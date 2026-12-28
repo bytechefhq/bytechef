@@ -139,6 +139,9 @@ const renderAt = (pathname: string) =>
     );
 
 beforeEach(() => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.scrollIntoView = vi.fn();
+
     mockUseMemoriesQuery.mockReturnValue(makeQueryResult({data: []}));
     mockUseMemoryDetailQuery.mockImplementation(((memory: AiAutoMemoryDetailI | null) =>
         makeQueryResult({
@@ -495,7 +498,41 @@ describe('Memories page', () => {
         expect(screen.getByRole('menuitem', {name: 'Feedback'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'Reference'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'User'})).toBeNull();
-        expect(screen.queryByRole('menuitem', {name: 'Project'})).toBeNull();
+        expect(screen.queryByRole('menuitem', {name: 'Decision'})).toBeNull();
+    });
+
+    it('treats an AI Hub memory stored as User or Project as Feedback', async () => {
+        mockUseMemoriesQuery.mockReturnValue(
+            makeQueryResult({
+                data: [
+                    makeMemory({id: 1, memoryType: 'PROJECT', title: 'Old decision'}),
+                    makeMemory({id: 2, memoryType: 'REFERENCE', title: 'Dashboard'}),
+                ],
+            })
+        );
+
+        wrap(<Memories owner="user" />);
+
+        expect(screen.queryByText('Decision')).toBeNull();
+        expect(screen.getByText('Feedback')).toBeInTheDocument();
+
+        await pickFilterOption('Feedback');
+
+        expect(screen.getByText('Old decision')).toBeInTheDocument();
+        expect(screen.queryByText('Dashboard')).toBeNull();
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
+
+        await openRowMenu('Old decision');
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Edit'}));
+
+        expect(await screen.findByRole('combobox', {name: 'Type'})).toHaveTextContent('Feedback');
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'Type'}));
+
+        expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+            'Feedback',
+            'Reference',
+        ]);
     });
 
     it('says no memory matches the filters, rather than showing the onboarding empty state, when a filter empties the list', async () => {

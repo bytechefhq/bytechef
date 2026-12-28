@@ -4,6 +4,7 @@ import {
     type MemoryOwnerType,
     type MemoryTypeFilterValueType,
     getMemoryTypeFilterOptions,
+    getMemoryTypes,
     useOwnedAiAutoMemories,
 } from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -54,7 +55,7 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
         refetch: refetchPrincipals,
     } = useAiAutoMemoryPrincipalsQuery(currentWorkspaceId, currentEnvironmentId);
 
-    const memoryType = activeFilter === 'ALL' ? undefined : activeFilter;
+    const memoryType = owner === 'user' || activeFilter === 'ALL' ? undefined : activeFilter;
 
     const selectedPrincipal = allPrincipals?.find((principal) => principalKey(principal) === selectedPrincipalKey);
 
@@ -72,7 +73,7 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
         selectedPrincipal?.principalId
     );
 
-    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals);
+    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals, activeFilter);
 
     const dialogTargets = useMemoryDialogTargets(memories);
 
@@ -159,6 +160,7 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
                     <MemoryDialogs
                         dialogTargets={dialogTargets}
                         environmentId={currentEnvironmentId}
+                        memoryTypes={getMemoryTypes(owner)}
                         workspaceId={currentWorkspaceId}
                     />
                 </>

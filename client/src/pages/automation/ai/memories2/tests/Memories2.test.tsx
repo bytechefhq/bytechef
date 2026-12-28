@@ -146,6 +146,9 @@ const openRowMenu = async (title: string) => {
 };
 
 beforeEach(() => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.scrollIntoView = vi.fn();
+
     mockMemories([]);
     mockUseMemoryDetailQuery.mockImplementation(((memory: AiAutoMemoryDetailI | null) =>
         makeQueryResult({
@@ -177,7 +180,7 @@ describe('Memories2', () => {
         await openFilterMenu();
 
         expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual(
-            expect.arrayContaining(['All', 'User', 'Feedback', 'Project', 'Reference'])
+            expect.arrayContaining(['All', 'User', 'Feedback', 'Decision', 'Reference'])
         );
     });
 
@@ -191,7 +194,7 @@ describe('Memories2', () => {
         expect(screen.getByRole('menuitem', {name: 'Feedback'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'Reference'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'User'})).toBeNull();
-        expect(screen.queryByRole('menuitem', {name: 'Project'})).toBeNull();
+        expect(screen.queryByRole('menuitem', {name: 'Decision'})).toBeNull();
     });
 
     it('shows a skeleton while the memories load', () => {
@@ -356,6 +359,40 @@ describe('Memories2', () => {
         renderPage();
 
         expect(screen.getByRole('button', {name: /more actions for deployment memory/i})).toBeInTheDocument();
+    });
+
+    it('treats an AI Hub memory stored as User or Project as Feedback', async () => {
+        mockUseMemoriesQuery.mockReturnValue(
+            makeQueryResult({
+                data: [
+                    makeMemory({id: 1, memoryType: 'PROJECT', title: 'Old decision'}),
+                    makeMemory({id: 2, memoryType: 'REFERENCE', title: 'Dashboard'}),
+                ],
+            })
+        );
+
+        renderPage('user');
+
+        expect(screen.queryByText('Decision')).toBeNull();
+        expect(screen.getByText('Feedback')).toBeInTheDocument();
+
+        await pickFilterOption('Feedback');
+
+        expect(screen.getByText('Old decision')).toBeInTheDocument();
+        expect(screen.queryByText('Dashboard')).toBeNull();
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
+
+        await openRowMenu('Old decision');
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Edit'}));
+
+        expect(await screen.findByRole('combobox', {name: 'Type'})).toHaveTextContent('Feedback');
+
+        await userEvent.click(screen.getByRole('combobox', {name: 'Type'}));
+
+        expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
+            'Feedback',
+            'Reference',
+        ]);
     });
 
     it('says no memory matches the filters and clears them on request', async () => {

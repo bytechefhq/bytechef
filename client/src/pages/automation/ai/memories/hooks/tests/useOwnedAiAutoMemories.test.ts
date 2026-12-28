@@ -5,8 +5,8 @@ import {describe, expect, it} from 'vitest';
 import {type MemoryOwnerType, useOwnedAiAutoMemories} from '../useOwnedAiAutoMemories';
 
 const memories = [
-    {id: 'user-memory', principalType: 'USER'},
-    {id: 'deployment-memory', principalType: 'PROJECT_DEPLOYMENT'},
+    {id: 'user-memory', memoryType: 'FEEDBACK', principalType: 'USER'},
+    {id: 'deployment-memory', memoryType: 'PROJECT', principalType: 'PROJECT_DEPLOYMENT'},
 ] as unknown as AiAutoMemoryI[];
 
 const principals = [
@@ -28,4 +28,20 @@ describe('useOwnedAiAutoMemories', () => {
             expect(result.current.principals).toEqual(principalIndexes.map((index) => principals[index]));
         }
     );
+
+    it('lists user memories stored as User or Project as Feedback, and filters by the listed type', () => {
+        const userMemories = (['USER', 'PROJECT', 'FEEDBACK', 'REFERENCE'] as const).map((memoryType) => ({
+            id: memoryType,
+            memoryType,
+            principalType: 'USER',
+        })) as unknown as AiAutoMemoryI[];
+
+        const {result} = renderHook(() => useOwnedAiAutoMemories('user', userMemories, [], 'FEEDBACK'));
+
+        expect(result.current.memories?.map(({id, memoryType}) => [id, memoryType])).toEqual([
+            ['USER', 'FEEDBACK'],
+            ['PROJECT', 'FEEDBACK'],
+            ['FEEDBACK', 'FEEDBACK'],
+        ]);
+    });
 });

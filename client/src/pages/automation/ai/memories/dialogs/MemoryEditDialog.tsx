@@ -16,6 +16,7 @@ import {
     AiAutoMemoryPatchI,
     AiAutoMemoryTypeType,
 } from '../hooks/useAiAutoMemories';
+import {toOfferedMemoryType} from '../hooks/useOwnedAiAutoMemories';
 import {useMemoryDialogData} from './memoryDialogData';
 
 function toSingleLine(value: string): string {
@@ -25,12 +26,20 @@ function toSingleLine(value: string): string {
 interface MemoryEditDialogProps {
     environmentId: number;
     memory: AiAutoMemoryI | null;
+    memoryTypes?: AiAutoMemoryTypeType[];
     onClose: () => void;
     open: boolean;
     workspaceId: number;
 }
 
-const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: MemoryEditDialogProps) => {
+const MemoryEditDialog = ({
+    environmentId,
+    memory,
+    memoryTypes = AI_AUTO_MEMORY_TYPES,
+    onClose,
+    open,
+    workspaceId,
+}: MemoryEditDialogProps) => {
     const [baseMemory, setBaseMemory] = useState<AiAutoMemoryDetailI | null>(null);
     const [content, setContent] = useState('');
     const [description, setDescription] = useState('');
@@ -48,13 +57,16 @@ const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: M
 
     const deletedSinceLoaded = memory === null && baseMemory !== null;
 
-    const loadForm = useCallback((source: AiAutoMemoryDetailI) => {
-        setBaseMemory(source);
-        setContent(source.content);
-        setDescription(toSingleLine(source.description ?? ''));
-        setMemoryType(source.memoryType);
-        setTitle(toSingleLine(source.title));
-    }, []);
+    const loadForm = useCallback(
+        (source: AiAutoMemoryDetailI) => {
+            setBaseMemory(source);
+            setContent(source.content);
+            setDescription(toSingleLine(source.description ?? ''));
+            setMemoryType(toOfferedMemoryType(source.memoryType, memoryTypes));
+            setTitle(toSingleLine(source.title));
+        },
+        [memoryTypes]
+    );
 
     const handleSave = () => {
         if (!baseMemory) {
@@ -219,7 +231,7 @@ const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: M
                                         </SelectTrigger>
 
                                         <SelectContent>
-                                            {AI_AUTO_MEMORY_TYPES.map((type) => (
+                                            {memoryTypes.map((type) => (
                                                 <SelectItem key={type} value={type}>
                                                     {AI_AUTO_MEMORY_TYPE_META[type].label}
                                                 </SelectItem>
