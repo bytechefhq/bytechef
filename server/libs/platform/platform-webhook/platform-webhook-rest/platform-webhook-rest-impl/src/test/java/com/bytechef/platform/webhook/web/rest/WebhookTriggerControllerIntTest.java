@@ -50,6 +50,7 @@ import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
@@ -706,7 +707,7 @@ class WebhookTriggerControllerIntTest {
     void testTypedSlackAnswerStartsNoRun() throws Exception {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_VALIDATION_FLAGS);
         when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
-            .thenReturn(SlackTypedAnswerHandler.Result.ANSWERED);
+            .thenReturn(TypedAnswerResolver.Result.ANSWERED);
 
         mockMvc.perform(slackPost())
             .andExpect(status().isOk());
@@ -720,7 +721,7 @@ class WebhookTriggerControllerIntTest {
     void testTypedSlackAnswerThatCameTooEarlyIsSentAgain() throws Exception {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
         when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 2))
-            .thenReturn(SlackTypedAnswerHandler.Result.RETRY);
+            .thenReturn(TypedAnswerResolver.Result.RETRY);
 
         mockMvc.perform(slackPost().header("X-Slack-Retry-Num", "2"))
             .andExpect(status().isServiceUnavailable());
@@ -739,7 +740,7 @@ class WebhookTriggerControllerIntTest {
             .thenAnswer(invocation -> {
                 tenantIdReference.set(TenantContext.getCurrentTenantId());
 
-                return SlackTypedAnswerHandler.Result.ANSWERED;
+                return TypedAnswerResolver.Result.ANSWERED;
             });
 
         mockMvc.perform(slackPost(tenantWorkflowExecutionId))
@@ -752,7 +753,7 @@ class WebhookTriggerControllerIntTest {
     void testSlackMessageThatIsNoAnswerRunsWithItsBody() throws Exception {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
         when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
-            .thenReturn(SlackTypedAnswerHandler.Result.PASSED_ON);
+            .thenReturn(TypedAnswerResolver.Result.PASSED_ON);
 
         mockMvc.perform(slackPost().header("X-Slack-Retry-Num", "many"))
             .andExpect(status().isOk());
@@ -772,7 +773,7 @@ class WebhookTriggerControllerIntTest {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
         when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
         when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
-            .thenReturn(SlackTypedAnswerHandler.Result.ANSWERED);
+            .thenReturn(TypedAnswerResolver.Result.ANSWERED);
 
         mockMvc.perform(slackPost())
             .andExpect(status().isOk());
