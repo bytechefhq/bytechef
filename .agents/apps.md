@@ -99,9 +99,9 @@ Touched outside the module:
   the Activity tab**).
   Enum ordinals are persisted: append only.
 - `platform-user-api`/`-service` (CE): `UserService.getUsers(Collection<Long> ids)`, the batch lookup behind the Activity
-  tab's User column; the EE `platform-user-remote-client` stub implements it and throws `UnsupportedOperationException`.
+  tab's User column; the EE `RemoteUserServiceClient` asks api-gateway-app for it over gRPC.
 - `platform-file-storage-*`: `TempFileStorage.deleteFile(FileEntry)`.
-- `app-config`: `ApplicationProperties.App` (below). `server-app` and `config-server-app` yml: the
+- `app-config`: `ApplicationProperties.App` (below). `server-app` and `microservice-config` yml: the
   `openapi.openAPIDefinition.base-path.app` entry and `bytechef.app.*` defaults.
 - Client: `client/src/pages/automation/apps`, the Apps row in the automation Deploy group, an App filter on the External
   Invocations page (`?appId=`).
