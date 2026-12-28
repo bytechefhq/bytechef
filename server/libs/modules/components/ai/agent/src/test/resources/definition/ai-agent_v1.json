@@ -514,6 +514,25 @@
       } ],
       "required": true,
       "type": "OBJECT"
+    }, {
+      "advancedOption": true,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Maximum number of tool calls the agent may make in one run, across all tools. Leave empty for the default of 150. One tool can be called at most 40 times in a run, whatever this limit is.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Max Tool Calls",
+      "maxValue": 1000,
+      "metadata": { },
+      "minValue": 1,
+      "name": "maxToolCalls",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
+      "type": "INTEGER"
     } ],
     "resumePerform": { },
     "title": "Chat",
@@ -1032,17 +1051,36 @@
       } ],
       "required": true,
       "type": "OBJECT"
+    }, {
+      "advancedOption": true,
+      "controlType": "INTEGER",
+      "defaultValue": null,
+      "description": "Maximum number of tool calls the agent may make in one run, across all tools. Leave empty for the default of 150. One tool can be called at most 40 times in a run, whatever this limit is.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Max Tool Calls",
+      "maxValue": 1000,
+      "metadata": { },
+      "minValue": 1,
+      "name": "maxToolCalls",
+      "options": [ ],
+      "optionsDataSource": null,
+      "placeholder": null,
+      "required": false,
+      "type": "INTEGER"
     } ],
     "resumePerform": { },
     "title": "Chat (stream)",
     "workflowNodeDescription": null
   } ],
   "clusterElementClusterElementTypes": {
-    "nsfw": [ "model" ],
     "custom": [ "model" ],
     "topicalAlignment": [ "model" ],
     "checkForViolations": [ "checkForViolations" ],
     "sanitizeText": [ "sanitizeText" ],
+    "nsfw": [ "model" ],
     "jailbreak": [ "model" ]
   },
   "clusterElementTypes": [ {

@@ -38,6 +38,8 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AiAgentSettingsUtils {
 
+    private static final int TOOL_CALLS_UPPER_LIMIT = 1000;
+
     public enum ReasoningEffort {
 
         LOW, MEDIUM, HIGH;
@@ -82,7 +84,9 @@ public final class AiAgentSettingsUtils {
     }
 
     public static @Nullable Integer getMaxToolCalls(Map<String, ?> settings) {
-        return MapUtils.getInteger(settings, MAX_TOOL_CALLS);
+        Integer maxToolCalls = MapUtils.getInteger(settings, MAX_TOOL_CALLS);
+
+        return maxToolCalls == null ? null : Math.clamp(maxToolCalls, 1, TOOL_CALLS_UPPER_LIMIT);
     }
 
     public static boolean isAskUserQuestionEnabled(Map<String, ?> settings) {

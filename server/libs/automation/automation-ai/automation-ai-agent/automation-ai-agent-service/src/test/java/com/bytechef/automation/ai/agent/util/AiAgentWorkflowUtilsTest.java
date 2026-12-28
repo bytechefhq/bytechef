@@ -2043,6 +2043,19 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
+    void testMaxToolCallsIsClampedToTheValidRange() {
+        AiAgent agent = createAgent();
+
+        agent.setSettings(Map.of("maxToolCalls", 5000));
+
+        assertThat(parameters(generateAiAgentNode(agent))).containsEntry("maxToolCalls", 1000);
+
+        agent.setSettings(Map.of("maxToolCalls", 0));
+
+        assertThat(parameters(generateAiAgentNode(agent))).containsEntry("maxToolCalls", 1);
+    }
+
+    @Test
     void testMaxToolCallsIsAbsentWhenUnset() {
         assertThat(parameters(generateAiAgentNode(createAgent()))).doesNotContainKey("maxToolCalls");
     }
