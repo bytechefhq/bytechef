@@ -25,6 +25,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -44,6 +45,7 @@ import com.bytechef.platform.user.web.rest.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.web.rest.config.UserIntTestConfigurationSharedMocks;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
+import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
@@ -77,8 +79,14 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -721,7 +729,6 @@ class MultiTenantAccountControllerIntTest {
     }
 
     @Test
-    @WithMockUser("save-account")
     void testSaveAccount() throws Exception {
         User user = new User();
 
@@ -762,6 +769,7 @@ class MultiTenantAccountControllerIntTest {
                 post("/api/account").contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(userDTO))
                     .with(csrf())
+                    .with(user("save-account"))
                     .sessionAttr(TenantConstants.CURRENT_TENANT_ID, "000001"))
             .andExpect(status().isOk());
 
@@ -781,7 +789,6 @@ class MultiTenantAccountControllerIntTest {
     }
 
     @Test
-    @WithMockUser("save-existing-email")
     void testSaveExistingEmail() throws Exception {
         User user = new User();
 
@@ -845,6 +852,7 @@ class MultiTenantAccountControllerIntTest {
                 post("/api/account").contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(userDTO))
                     .with(csrf())
+                    .with(user("save-existing-email"))
                     .sessionAttr(TenantConstants.CURRENT_TENANT_ID, "000001"))
             .andExpect(status().isBadRequest());
 
@@ -857,7 +865,6 @@ class MultiTenantAccountControllerIntTest {
     }
 
     @Test
-    @WithMockUser("save-existing-email-and-login")
     void testSaveExistingEmailAndLogin() throws Exception {
         User user = new User();
 
@@ -898,6 +905,7 @@ class MultiTenantAccountControllerIntTest {
                 post("/api/account").contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(userDTO))
                     .with(csrf())
+                    .with(user("save-existing-email-and-login"))
                     .sessionAttr(TenantConstants.CURRENT_TENANT_ID, "000001"))
             .andExpect(status().isOk());
 
@@ -908,7 +916,6 @@ class MultiTenantAccountControllerIntTest {
     }
 
     @Test
-    @WithMockUser("save-existing-email")
     void testSaveExistingEmailAnotherTenant() throws Exception {
         User user = new User();
 
@@ -972,6 +979,7 @@ class MultiTenantAccountControllerIntTest {
                 post("/api/account").contentType(MediaType.APPLICATION_JSON)
                     .content(objectMapper.writeValueAsBytes(userDTO))
                     .with(csrf())
+                    .with(user("save-existing-email-2"))
                     .sessionAttr(TenantConstants.CURRENT_TENANT_ID, "000002"))
             .andExpect(status().isBadRequest());
 
@@ -1036,6 +1044,85 @@ class MultiTenantAccountControllerIntTest {
             () -> assertThat(persistentTokenRepository.findAllByUserId(user.getId()))
                 .extracting(PersistentToken::getSeries)
                 .containsExactly("fresh-series"));
+    }
+
+    @Test
+    void testSessionOfATenantUserFollowsAnEmailChangeAndEndsWithADeactivation() throws Exception {
+        String firstTenantId = tenantService.createTenant();
+        String secondTenantId = tenantService.createTenant();
+
+        saveTenantUser(firstTenantId, "tenant-session");
+        saveTenantUser(secondTenantId, "other-tenant-session");
+
+        MockHttpSession session = createTenantSession(firstTenantId, "tenant-session");
+        MockHttpSession otherSession = createTenantSession(secondTenantId, "other-tenant-session");
+
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("tenant-session-changed@example.com");
+        userDTO.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+        userDTO.setLogin("not-used");
+
+        restAccountMockMvc
+            .perform(
+                post("/api/account").contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsBytes(userDTO))
+                    .session(session)
+                    .with(csrf()))
+            .andExpect(status().isOk());
+
+        SecurityContext securityContext = (SecurityContext) session.getAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        assertThat(authentication.getPrincipal()).isInstanceOfSatisfying(
+            TenantUser.class, tenantUser -> {
+                assertThat(tenantUser.getTenantId()).isEqualTo(firstTenantId);
+                assertThat(tenantUser.getUsername()).isEqualTo("tenant-session-changed@example.com");
+            });
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk());
+
+        TenantContext.runWithTenantId(firstTenantId, () -> {
+            User user = userRepository.findStoredByLogin("tenant-session-changed@example.com")
+                .orElseThrow();
+
+            userService.deactivate(user.getId());
+        });
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isUnauthorized());
+        restAccountMockMvc.perform(get("/api/account").session(otherSession))
+            .andExpect(status().isOk());
+
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    private static MockHttpSession createTenantSession(String tenantId, String login) {
+        MockHttpSession session = new MockHttpSession();
+        List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(AuthorityConstants.USER));
+
+        session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantId);
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            new SecurityContextImpl(
+                UsernamePasswordAuthenticationToken.authenticated(
+                    new TenantUser(login, "", authorities, tenantId), null, authorities)));
+
+        return session;
+    }
+
+    private void saveTenantUser(String tenantId, String login) {
+        User user = new User();
+
+        user.setActivated(true);
+        user.setEmail(login + "@example.com");
+        user.setLogin(login);
+        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
+
+        TenantContext.runWithTenantId(tenantId, () -> userRepository.save(user));
     }
 
     private void savePersistentToken(User user, String series, LocalDate tokenDate) {

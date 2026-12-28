@@ -18,6 +18,7 @@ package com.bytechef.platform.user.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.platform.user.domain.PersistentToken;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.LinkedAccountDTO;
 import com.bytechef.platform.user.dto.MfaSetupDTO;
@@ -30,8 +31,10 @@ import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
 import com.bytechef.platform.user.web.rest.webhook.SignUpWebhook;
+import com.bytechef.security.web.authentication.SessionLoginUpdater;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
@@ -201,8 +204,12 @@ public class AccountController {
      * @throws AccountResourceException  {@code 500 (Internal Server Error)} if the user login wasn't found.
      */
     @PostMapping("/account")
-    public void saveAccount(@Valid @RequestBody AdminUserDTO userDTO) {
-        userAccountFacade.updateAccount(userDTO);
+    public void saveAccount(
+        @Valid @RequestBody AdminUserDTO userDTO, HttpServletRequest request, HttpServletResponse response) {
+
+        User user = userAccountFacade.updateAccount(userDTO);
+
+        SessionLoginUpdater.updateLogin(request, response, user.getLogin());
     }
 
     /**
