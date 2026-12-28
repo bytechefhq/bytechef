@@ -331,7 +331,8 @@ class TenantAwareJwtAuthenticationFilterTest {
     void testRejectsSelfIssuerTokenWhenByteChefUserIsNotActive() throws Exception {
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(false);
+        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(false);
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
         assertThat(rejectSelfIssuerTokenForUserStatus()).containsExactly(
@@ -371,7 +372,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(user.getAuthorityIds()).thenReturn(List.of(5L));
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
@@ -431,7 +432,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
         String path = automationPath("acme");
@@ -711,7 +712,7 @@ class TenantAwareJwtAuthenticationFilterTest {
     void testCanonicalManagementPathRejectsTenantWithoutManagementServer() throws Exception {
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
         TenantAwareJwtAuthenticationFilter filter = new TenantAwareJwtAuthenticationFilter(
@@ -957,7 +958,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(user.getAuthorityIds()).thenReturn(List.of(5L));
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
         when(authorityService.fetchAuthority(5L)).thenThrow(new IllegalStateException("database unavailable"));
@@ -1025,7 +1026,7 @@ class TenantAwareJwtAuthenticationFilterTest {
 
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
 
         return new TenantAwareJwtAuthenticationFilter(

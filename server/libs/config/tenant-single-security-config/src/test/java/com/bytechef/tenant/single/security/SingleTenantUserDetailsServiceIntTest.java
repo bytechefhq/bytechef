@@ -34,6 +34,8 @@ import java.util.Locale;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -44,6 +46,7 @@ import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -95,6 +98,9 @@ class SingleTenantUserDetailsServiceIntTest {
 
     @MockitoBean
     private JavaMailSender javaMailSender;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private MailService mailService;
@@ -197,5 +203,20 @@ class SingleTenantUserDetailsServiceIntTest {
     void assertThatUserNotActivatedExceptionIsThrownForNotActivatedUsers() {
         assertThatExceptionOfType(UserNotActivatedException.class).isThrownBy(
             () -> singleTenantUserDetailsService.loadUserByUsername(USER_THREE_LOGIN));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        USER_ONE_EMAIL, USER_ONE_LOGIN
+    })
+    void testDeactivationWrittenToTheDatabaseIsSeenAtOnce(String name) {
+        UserDetails userDetails = singleTenantUserDetailsService.loadUserByUsername(name);
+
+        assertThat(userDetails.getUsername()).isEqualTo(USER_ONE_LOGIN);
+
+        jdbcTemplate.update("UPDATE \"user\" SET activated = false WHERE login = ?", USER_ONE_LOGIN);
+
+        assertThatExceptionOfType(UserNotActivatedException.class).isThrownBy(
+            () -> singleTenantUserDetailsService.loadUserByUsername(name));
     }
 }
