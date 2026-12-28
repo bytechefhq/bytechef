@@ -57,8 +57,9 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
   called. Each agent has its own memory, separate per environment, and test runs never share it with deployed runs,
   even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations.
 - **Ask user question** lets the agent stop and ask you something mid-conversation. In a chat, the question appears
-  in the chat. An agent that a Slack message starts asks in the same Slack conversation: see
-  [Answer a question in Slack](#answer-a-question-in-slack).
+  in the chat. An agent that a Slack or Telegram message starts asks in the same conversation: see
+  [Answer a question in Slack](#answer-a-question-in-slack) and
+  [Answer a question in Telegram](#answer-a-question-in-telegram).
   For a scheduled run, choose a channel such as Slack under **Ask questions in** on the schedule, and the
   question goes there. When this setting is on, publishing checks that the channel has its connection and required
   fields. Fields that depend on another choice are not checked. Anyone who gets the message or the link can answer. If nobody answers in time, the agent
@@ -99,7 +100,7 @@ Good to know:
   to use the button under the question.
 - A message with a file is not an answer. It starts the agent again.
 - A typed reply never approves anything. An approval still needs its button.
-- Agents in other messengers, such as Telegram, do not ask this way.
+- Agents in other messengers do not ask this way, except in [Telegram](#answer-a-question-in-telegram).
 
 ### Set it up
 
@@ -113,6 +114,44 @@ Good to know:
    the connection that you chose on the agent is available in that environment. Otherwise, choose it yourself. Use a
    connection of the same Slack app as the agent's Slack channel, because ByteChef accepts a typed answer only from
    that app.
+
+## Answer a question in Telegram
+
+When **Ask user question** is on and a Telegram message starts the agent, the agent asks in the same chat. It waits up to
+24 hours for the answer.
+
+You can answer in three ways:
+
+- **Type the answer.** In a private chat with the bot, just type. In a group, reply to the message with the question. If
+  the text is the same as one of the options, the agent takes that option. If the agent asked several questions at once,
+  answer them all in one message.
+- **Use the buttons.** Press an option. When there are several questions, or a question takes more than one option, tick
+  the options and press **Send**.
+- **Use the page.** Every question has a link to a page with the same questions.
+
+Only the person whose message started the agent can type the answer. What another person types starts the agent again,
+as any message does. The buttons and the page work for everyone who can see the question.
+
+Good to know:
+
+- When more than one question is open for you in a private chat, reply to the question that you want to answer. Without a
+  reply, the agent cannot tell which one you mean and asks you to reply.
+- A reply to another message of the bot, such as a question that is already answered, is not an answer. It starts the
+  agent again.
+- A photo or a file is not an answer, also when it has a caption. A command such as `/start` is not an answer either. Both
+  start the agent again.
+- A typed message never approves anything. An approval still needs its button.
+- In a group with topics, the question appears in **General**.
+- A bot in a group with privacy mode on still gets the replies to its own messages, so you can answer there.
+
+### Set it up
+
+1. Turn on **Ask user question** and publish the project. An agent that you published before this was available starts
+   to ask in Telegram after its next publish.
+2. Deploy the new version. The agent has one more Telegram connection there, for its questions. ByteChef fills it in
+   when the connection that you chose on the agent is available in that environment. Otherwise, choose it yourself. Use
+   the same bot as the agent's Telegram channel, also for its approvals. The buttons and typed answers of another bot do
+   not reach the agent.
 
 ## Test it
 
