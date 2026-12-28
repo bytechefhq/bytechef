@@ -1,0 +1,250 @@
+// @vitest-environment jsdom
+import {act} from 'react';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
+
+import {saveFile as saveRealFile} from '../../library/src/files/savedFiles';
+import {FileButton, type FileButtonProps} from '../template/src/components/files/file-button';
+import {FileError, saveFile} from './fake-files';
+import {click, getButton, removeAll, render} from './render';
+
+type SaveOptionsType = Parameters<typeof saveFile>[0];
+
+interface StartedSaveI extends SaveOptionsType {
+    fail: (error: Error) => Promise<void>;
+    finish: () => Promise<void>;
+}
+
+const NOT_FOUND_MESSAGE = 'The file does not exist';
+const SIGN_IN_MESSAGE = 'You are not signed in. Sign in, then try again.';
+
+describe('FileButton', () => {
+    const createObjectURL = vi.fn((_: Blob) => 'blob:saved');
+
+    let saves: StartedSaveI[] = [];
+
+    beforeEach(() => {
+        saves = [];
+
+        createObjectURL.mockClear();
+
+        Object.assign(URL, {createObjectURL, revokeObjectURL: vi.fn()});
+
+        saveFile.mockReset();
+
+        saveFile.mockImplementation(
+            (options) =>
+                new Promise((resolve, reject) => {
+                    saves.push({
+                        ...options,
+                        fail: (error) => act(async () => reject(error)),
+                        finish: () => act(async () => resolve()),
+                    });
+                })
+        );
+    });
+
+    afterEach(async () => {
+        await removeAll();
+
+        vi.unstubAllGlobals();
+    });
+
+    const startButton = async (initialProps: Partial<FileButtonProps> = {}) => {
+        const onRowClick = vi.fn();
+        const onSubmit = vi.fn();
+
+        let props: FileButtonProps = {
+            children: 'Save the photo',
+            column: 'photo',
+            rowId: 1,
+            tableKey: 'requests',
+            ...initialProps,
+        };
+
+        const createRow = () => (
+            <form onClick={onRowClick} onSubmit={onSubmit}>
+                <FileButton {...props} />
+            </form>
+        );
+
+        const {container, show} = await render(createRow());
+
+        return {
+            change: (changes: Partial<FileButtonProps>) => {
+                props = {...props, ...changes};
+
+                return show(createRow());
+            },
+            getAlert: () => container.querySelector('[role=alert]'),
+            getButton: () => container.querySelector('button')!,
+            getLink: () => container.querySelector('a'),
+            onRowClick,
+            onSubmit,
+        };
+    };
+
+    it('saves once for a double click and is busy meanwhile, without losing the focus', async () => {
+        const {getAlert, getButton: getOwnButton, onRowClick, onSubmit} = await startButton();
+
+        const button = getOwnButton();
+
+        expect(button).toBe(getButton('Save the photo'));
+        expect(button.type).toBe('button');
+        expect(button.hasAttribute('aria-busy')).toBe(false);
+
+        button.focus();
+
+        await act(async () => {
+            button.click();
+            button.click();
+        });
+
+        await click(button);
+
+        expect(saves).toEqual([expect.objectContaining({column: 'photo', rowId: 1, tableKey: 'requests'})]);
+        expect(button.getAttribute('aria-busy')).toBe('true');
+        expect(button.getAttribute('aria-disabled')).toBe('true');
+        expect(button.disabled).toBe(false);
+        expect(document.activeElement).toBe(button);
+
+        await saves[0]!.finish();
+
+        expect(button.hasAttribute('aria-busy')).toBe(false);
+        expect(button.hasAttribute('aria-disabled')).toBe(false);
+        expect(getAlert()).toBeNull();
+        expect(onRowClick).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+
+        await click(button);
+
+        expect(saves).toHaveLength(2);
+    });
+
+    it('shows a failure beside the button until the next click', async () => {
+        const {getAlert, getButton: getOwnButton, getLink} = await startButton();
+
+        await click(getOwnButton());
+        await saves[0]!.fail(new FileError(NOT_FOUND_MESSAGE));
+
+        expect(getAlert()!.textContent).toBe(NOT_FOUND_MESSAGE);
+        expect(getOwnButton().nextElementSibling).toBe(getAlert());
+        expect(getOwnButton().hasAttribute('aria-busy')).toBe(false);
+        expect(getLink()).toBeNull();
+
+        await click(getOwnButton());
+
+        expect(saves).toHaveLength(2);
+        expect(getAlert()).toBeNull();
+    });
+
+    it('offers to sign in within a new tab when the session ended', async () => {
+        const {getAlert, getButton: getOwnButton, getLink, onRowClick} = await startButton();
+
+        await click(getOwnButton());
+        await saves[0]!.fail(new FileError(SIGN_IN_MESSAGE, {canRetry: true, needsSignIn: true}));
+
+        const link = getLink()!;
+
+        expect(getAlert()!.textContent).toBe(`${SIGN_IN_MESSAGE} Sign in`);
+        expect(getAlert()!.contains(link)).toBe(true);
+        expect(link.textContent).toBe('Sign in');
+        expect(link.getAttribute('href')).toBe('/auth/login?returnTo=/');
+        expect(link.target).toBe('_blank');
+        expect(link.rel).toBe('noopener');
+
+        link.addEventListener('click', (event) => event.preventDefault());
+
+        await click(link);
+
+        expect(onRowClick).not.toHaveBeenCalled();
+    });
+
+    it.each([{rowId: 2}, {column: 'scan'}, {tableKey: 'other'}])(
+        'starts anew for %j and lets the save of the old one finish',
+        async (changes) => {
+            const {change, getAlert, getButton: getOwnButton} = await startButton();
+
+            await click(getOwnButton());
+            await change(changes);
+
+            expect(getOwnButton().hasAttribute('aria-busy')).toBe(false);
+            expect(saves[0]!.signal?.aborted).not.toBe(true);
+
+            await click(getOwnButton());
+
+            expect(saves[1]).toMatchObject(changes);
+
+            await saves[0]!.fail(new FileError(NOT_FOUND_MESSAGE));
+
+            expect(getAlert()).toBeNull();
+            expect(getOwnButton().getAttribute('aria-busy')).toBe('true');
+        }
+    );
+
+    it('stays disabled', async () => {
+        const {getButton: getOwnButton} = await startButton({disabled: true});
+
+        await click(getOwnButton());
+
+        expect(getOwnButton().disabled).toBe(true);
+        expect(saves).toHaveLength(0);
+    });
+
+    describe.each(['page.html', 'drawing.svg'])('for %s', (name) => {
+        it('leaves the file to saveFile and makes no address and no link', async () => {
+            const {getButton: getOwnButton, getLink} = await startButton({children: `Save ${name}`});
+
+            await click(getOwnButton());
+            await saves[0]!.finish();
+
+            expect(createObjectURL).not.toHaveBeenCalled();
+            expect(getLink()).toBeNull();
+        });
+
+        it('has it saved and never opened', async () => {
+            const offeredLinks: HTMLAnchorElement[] = [];
+
+            const openWindow = vi.fn();
+
+            vi.stubGlobal('open', openWindow);
+
+            vi.stubGlobal(
+                'fetch',
+                vi.fn(
+                    async () =>
+                        new Response('<script>', {
+                            headers: {
+                                'Content-Disposition': `attachment; filename="${name}"`,
+                                'Content-Type': 'application/octet-stream',
+                            },
+                        })
+                )
+            );
+
+            const clickLink = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+                this: HTMLAnchorElement
+            ) {
+                offeredLinks.push(this);
+            });
+
+            saveFile.mockImplementation(saveRealFile);
+
+            const {getButton: getOwnButton} = await startButton();
+
+            await click(getOwnButton());
+
+            await act(() => vi.waitFor(() => expect(offeredLinks).toHaveLength(1)));
+
+            clickLink.mockRestore();
+
+            const [link] = offeredLinks;
+
+            expect(link!.download).toBe(name);
+            expect(link!.hasAttribute('target')).toBe(false);
+            expect(createObjectURL.mock.calls[0]![0].type).toBe('application/octet-stream');
+            expect(openWindow).not.toHaveBeenCalled();
+            expect(document.querySelector('iframe, object, embed')).toBeNull();
+            expect(getOwnButton().hasAttribute('aria-busy')).toBe(false);
+        });
+    });
+});
