@@ -12,6 +12,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ee.platform.user.remote.client.config.PlatformUserRemoteClientIntTestConfiguration;
 import com.bytechef.ee.platform.user.remote.grpc.UserRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.user.remote.grpc.proto.IsUserActivatedRequest;
+import com.bytechef.ee.platform.user.remote.grpc.proto.IsUserActivatedResponse;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
@@ -22,8 +24,11 @@ import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.service.UserService;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
+import io.grpc.stub.StreamObserver;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
@@ -31,8 +36,11 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -52,6 +60,9 @@ class RemoteUserServiceClientIntTest {
     private AuthorityRepository authorityRepository;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -63,11 +74,17 @@ class RemoteUserServiceClientIntTest {
 
     @BeforeEach
     void beforeEach() throws IOException {
+        startServer(new UserRemoteServiceGrpcServer(userService));
+    }
+
+    private void startServer(UserRemoteServiceGrpcServer userRemoteServiceGrpcServer) throws IOException {
+        stopServer();
+
         String name = InProcessServerBuilder.generateName();
 
         server = InProcessServerBuilder.forName(name)
             .directExecutor()
-            .addService(new UserRemoteServiceGrpcServer(userService))
+            .addService(userRemoteServiceGrpcServer)
             .build()
             .start();
 
@@ -82,10 +99,16 @@ class RemoteUserServiceClientIntTest {
     void afterEach() {
         SecurityContextHolder.clearContext();
 
-        managedChannel.shutdownNow();
-        server.shutdownNow();
+        stopServer();
 
         userRepository.deleteAll();
+    }
+
+    private void stopServer() {
+        if (server != null) {
+            managedChannel.shutdownNow();
+            server.shutdownNow();
+        }
     }
 
     @Test
@@ -159,6 +182,54 @@ class RemoteUserServiceClientIntTest {
 
         assertThatThrownBy(() -> remoteUserServiceClient.getCurrentUser())
             .isInstanceOf(UserNotFoundException.class);
+    }
+
+    @Test
+    void testIsUserActivatedReadsTheStoredStatus() {
+        User storedUser = createUser();
+
+        assertThat(remoteUserServiceClient.fetchUserByLogin(LOGIN)).isPresent();
+        assertThat(remoteUserServiceClient.isUserActivated(LOGIN)).isTrue();
+
+        jdbcTemplate.update("UPDATE \"user\" SET activated = false WHERE id = ?", storedUser.getId());
+
+        assertThat(remoteUserServiceClient.isUserActivated(LOGIN)).isFalse();
+        assertThat(remoteUserServiceClient.isUserActivated("missing")).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testIsUserActivatedFallsBackToTheUserOfAServerWithoutTheCall(boolean activated) throws IOException {
+        createUser();
+
+        if (!activated) {
+            userService.deactivate(
+                userService.getUser(LOGIN)
+                    .getId());
+        }
+
+        startServer(new UserRemoteServiceGrpcServer(userService) {
+
+            @Override
+            public void isUserActivated(
+                IsUserActivatedRequest request, StreamObserver<IsUserActivatedResponse> responseObserver) {
+
+                responseObserver.onError(Status.UNIMPLEMENTED.asRuntimeException());
+            }
+        });
+
+        assertThat(remoteUserServiceClient.isUserActivated(LOGIN)).isEqualTo(activated);
+        assertThat(remoteUserServiceClient.isUserActivated("missing")).isFalse();
+    }
+
+    @Test
+    void testIsUserActivatedFailsWhenTheServerCannotBeReached() {
+        server.shutdownNow();
+
+        assertThatThrownBy(() -> remoteUserServiceClient.isUserActivated(LOGIN))
+            .isInstanceOf(StatusRuntimeException.class);
     }
 
     @Test

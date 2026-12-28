@@ -31,6 +31,10 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface PersistentTokenRepository extends ListCrudRepository<PersistentToken, String> {
 
+    @Modifying
+    @Query("DELETE FROM persistent_token WHERE user_id = :userId")
+    void deleteAllByUserId(@Param("userId") long userId);
+
     List<PersistentToken> findAllByUserId(long userId);
 
     List<PersistentToken> findAllByTokenDateBefore(LocalDate localDate);
