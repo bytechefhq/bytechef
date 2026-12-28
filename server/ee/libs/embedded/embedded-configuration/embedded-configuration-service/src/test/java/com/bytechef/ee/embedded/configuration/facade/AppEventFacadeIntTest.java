@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,21 +18,36 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.embedded.configuration.config.IntegrationIntTestConfiguration;
 import com.bytechef.ee.embedded.configuration.config.IntegrationIntTestConfigurationSharedMocks;
 import com.bytechef.ee.embedded.configuration.domain.AppEvent;
+import com.bytechef.ee.embedded.configuration.exception.AppEventErrorType;
 import com.bytechef.ee.embedded.configuration.repository.AppEventRepository;
+import com.bytechef.ee.embedded.configuration.service.AppEventService;
 import com.bytechef.ee.embedded.security.web.authentication.EmbeddedApiKeyAuthenticationToken;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -40,6 +56,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.User;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -55,11 +72,22 @@ import org.springframework.security.core.userdetails.User;
 @IntegrationIntTestConfigurationSharedMocks
 class AppEventFacadeIntTest {
 
+    private static final String SCHEMA = "{\"type\":\"object\"}";
+
     @Autowired
     private AppEventFacade appEventFacade;
 
     @Autowired
     private AppEventRepository appEventRepository;
+
+    @Autowired
+    private AppEventService appEventService;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @AfterEach
     void afterEach() {
@@ -148,6 +176,150 @@ class AppEventFacadeIntTest {
         assertThat(appEvents)
             .extracting(AppEvent::getName)
             .containsExactly("orderCreated");
+    }
+
+    @Test
+    void testANameCanBeUsedOnlyOnce() {
+        authenticate(tenantAdmin());
+
+        appEventFacade.create(newAppEvent("order.placed", SCHEMA));
+
+        AppEvent otherAppEvent = appEventFacade.create(newAppEvent("order.shipped", SCHEMA));
+        AppEvent duplicateAppEvent = newAppEvent("order.placed", SCHEMA);
+
+        assertThatErrorType(
+            () -> appEventFacade.create(duplicateAppEvent), AppEventErrorType.NAME_ALREADY_USED);
+
+        otherAppEvent.setName("order.placed");
+
+        assertThatErrorType(
+            () -> appEventFacade.update(otherAppEvent), AppEventErrorType.NAME_ALREADY_USED);
+
+        assertThat(appEventRepository.findAll())
+            .extracting(AppEvent::getName)
+            .containsExactlyInAnyOrder("order.placed", "order.shipped");
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidNames")
+    void testANameThatIsNotAddressableIsRefused(String name) {
+        authenticate(tenantAdmin());
+
+        AppEvent appEvent = appEventFacade.create(newAppEvent("order.placed", SCHEMA));
+        AppEvent invalidAppEvent = newAppEvent(name, SCHEMA);
+
+        assertThatErrorType(() -> appEventFacade.create(invalidAppEvent), AppEventErrorType.INVALID_NAME);
+
+        appEvent.setName(name);
+
+        assertThatErrorType(() -> appEventFacade.update(appEvent), AppEventErrorType.INVALID_NAME);
+
+        assertThat(appEventRepository.findAll())
+            .extracting(AppEvent::getName)
+            .containsExactly("order.placed");
+    }
+
+    @ParameterizedTest
+    @MethodSource("validNames")
+    void testAnAddressableNameIsAccepted(String name) {
+        authenticate(tenantAdmin());
+
+        AppEvent appEvent = appEventFacade.create(newAppEvent(name, SCHEMA));
+
+        assertThat(appEvent.getName()).isEqualTo(name);
+    }
+
+    @Test
+    void testTheSchemaOfAnEventWithAnOlderNameCanBeChanged() {
+        AppEvent appEvent = appEventRepository.save(newAppEvent("Order placed", SCHEMA));
+
+        authenticate(tenantAdmin());
+
+        appEvent.setSchema("{\"type\":\"string\"}");
+
+        AppEvent updatedAppEvent = appEventFacade.update(appEvent);
+
+        assertThat(updatedAppEvent.getName()).isEqualTo("Order placed");
+        assertThat(updatedAppEvent.getSchema()).isEqualTo("{\"type\":\"string\"}");
+    }
+
+    @Test
+    void testFetchAppEventIsCaseSensitive() {
+        AppEvent appEvent = appEventRepository.save(newAppEvent("order.placed", SCHEMA));
+
+        assertThat(appEventService.fetchAppEvent("order.placed")).contains(appEvent);
+        assertThat(appEventService.fetchAppEvent("Order.placed")).isEmpty();
+    }
+
+    @Test
+    void testTwoRequestsForTheSameNameGiveOneEventAndOneRefusal() throws Exception {
+        CountDownLatch firstAppEventInserted = new CountDownLatch(1);
+        ExecutorService executorService = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<?> firstRequest = executorService.submit(() -> {
+                authenticate(tenantAdmin());
+
+                transactionTemplate.executeWithoutResult(transactionStatus -> {
+                    appEventFacade.create(newAppEvent("order.placed", SCHEMA));
+
+                    firstAppEventInserted.countDown();
+
+                    awaitBlockedInsert();
+                });
+            });
+
+            assertThat(firstAppEventInserted.await(30, TimeUnit.SECONDS)).isTrue();
+
+            Future<?> secondRequest = executorService.submit(() -> {
+                authenticate(tenantAdmin());
+
+                appEventFacade.create(newAppEvent("order.placed", SCHEMA));
+            });
+
+            firstRequest.get(60, TimeUnit.SECONDS);
+
+            assertThatThrownBy(() -> secondRequest.get(60, TimeUnit.SECONDS))
+                .cause()
+                .isInstanceOfSatisfying(
+                    ConfigurationException.class,
+                    configurationException -> assertThat(configurationException.getErrorKey())
+                        .isEqualTo(AppEventErrorType.NAME_ALREADY_USED.getErrorKey()));
+        } finally {
+            executorService.shutdownNow();
+        }
+
+        assertThat(appEventRepository.findAll())
+            .extracting(AppEvent::getName)
+            .containsExactly("order.placed");
+    }
+
+    private void awaitBlockedInsert() {
+        await()
+            .atMost(Duration.ofSeconds(30))
+            .until(() -> {
+                Integer blockedCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Integer.class);
+
+                return Objects.requireNonNull(blockedCount) > 0;
+            });
+    }
+
+    private static void assertThatErrorType(ThrowingCallable throwingCallable, AppEventErrorType appEventErrorType) {
+        assertThatThrownBy(throwingCallable).isInstanceOfSatisfying(
+            ConfigurationException.class,
+            configurationException -> {
+                assertThat(configurationException.getErrorKey()).isEqualTo(appEventErrorType.getErrorKey());
+                assertThat(configurationException.getEntityClass()).isEqualTo(AppEvent.class);
+            });
+    }
+
+    private static Stream<String> invalidNames() {
+        return Stream.of("a/b", ".hidden", "-order", "order placed", "order?", "", "a".repeat(257));
+    }
+
+    private static Stream<String> validNames() {
+        return Stream.of("a", "Order_placed-2.v1", "1st", "a".repeat(256));
     }
 
     private static void authenticate(Authentication authentication) {
