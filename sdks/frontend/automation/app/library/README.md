@@ -351,7 +351,9 @@ const response = await signedIn.tables.own.getFile('requests', request.id, 'phot
 - `getFile` lists each read in the activity of the app. Pass `{purpose: 'SHOW'}` when the app only shows a picture.
 - Both calls hold the file in the memory of your server and wait 130 seconds, or `timeoutMs` when that is longer. The
   largest file is `maxFileSizeBytes` of `context.get()`: `0` means that uploads are off, and an older ByteChef leaves it
-  out. ByteChef limits how many files are sent and read at the same time; a call that finds no free place throws
+  out. Compare `file.size` with it before you upload: ByteChef can refuse a large file before it has read all of it, and
+  the call then sometimes throws `NETWORK_ERROR` instead of `APP_FILE_TOO_LARGE` or `APP_CALL_LIMIT_EXCEEDED`.
+- ByteChef limits how many files are sent and read at the same time and in a minute. A call above that throws
   `APP_CALL_LIMIT_EXCEEDED` (429) with `error.retryAfterSeconds`.
 
 ### Sign-in: `context` and `auth`
@@ -613,7 +615,8 @@ its own for an app that composes its own chain; it must then run as request midd
 proxy, set `appUrl` to the public URL (for example `https://crm.example.com`): a proxy that forwards
 `Host: 127.0.0.1:3000` would otherwise give a wrong redirect URI and cookies without `Secure`. With `appUrl` set, both
 come from it. `logoutHandler` only clears the cookie: the tokens stay valid until they
-expire, since ByteChef offers apps no revocation endpoint.
+expire, since ByteChef offers apps no revocation endpoint. An answer of the same process that was still on its way does
+not bring the session back, but one of another process that renewed the token at that moment can.
 
 #### Session cookies and options
 
@@ -634,7 +637,8 @@ longer than the refresh token's 60 minutes), `sessionSecret`, and every `createB
 also takes `refreshMarginMs` (default 30 000, `DEFAULT_REFRESH_MARGIN_MS`). Concurrent requests in one process share
 one refresh. Across processes (serverless functions, replicas), ByteChef answers a refresh token presented again
 within 10 seconds of its rotation with the same new tokens, so parallel requests of one session near the access
-token's 5-minute expiry keep the session. A spent refresh token presented later than that is refused
+token's 5-minute expiry keep the session. That is also why the middleware refreshes once when ByteChef refuses an access
+token: another process may have renewed it a moment before. A spent refresh token presented later than that is refused
 (`invalid_grant`, `SESSION_ENDED`) and that request's session is cleared.
 
 ### File routes
@@ -644,7 +648,7 @@ work:
 
 | Route                                  | Handler             | Answer                                               |
 | -------------------------------------- | ------------------- | ---------------------------------------------------- |
-| `GET /api/files/uploads`               | `fileLimitHandler`  | `{maxFileSizeBytes, upload}`                         |
+| `GET /api/files/uploads`               | `fileLimitHandler`  | `{maxFileSizeBytes, uploadStatus}`                   |
 | `POST /api/files/uploads?key=&column=` | `uploadFileHandler` | 201 and `{uploadId, name, size, type, isPicture}`    |
 | `POST /api/files/content`              | `readFileHandler`   | the file of `{key, rowId, column, purpose}` in a row |
 
@@ -687,8 +691,10 @@ They need `bytechefRequestMiddleware()` in `src/start.ts`.
   are easy to guess. So `mayRead({context, rowId})` must return `true` only for a row that this person sees in the app;
   otherwise the answer is the 404 of a missing file. `everyRow` as `mayRead` opens the files of all rows. With
   `rows: 'own'` ByteChef checks the person, and `mayRead` is optional. When `mayRead` throws, no file is given out.
+- **`rowId` is always text,** so compare it with `String(row.id)`. `mayRead` runs for every file, so for each picture of a
+  list: keep it quick.
 - **`visitors: true` lets people read who are not signed in,** in an app with the sign-in `OPTIONAL` or `NONE`. Nobody can
-  upload without a sign-in; `upload` in the answer of the limit says `ALLOWED`, `SIGN_IN_NEEDED` or `NO_SIGN_IN`.
+  upload without a sign-in; `uploadStatus` in the answer of the limit says `ALLOWED`, `SIGN_IN_NEEDED` or `NO_SIGN_IN`.
 - A list with a mistake (`rows: 'all'` without `mayRead`, `visitors` with `own`, a column listed twice) throws when the
   handler is made.
 - **An upload** is the file itself as `application/octet-stream`, with its name percent-encoded in
@@ -699,17 +705,32 @@ They need `bytechefRequestMiddleware()` in `src/start.ts`.
 - **A file always comes as an attachment of the type `application/octet-stream`,** so an uploaded web page never runs as a
   page of your app. With the purpose `SHOW` only JPEG, PNG and WebP pictures are given out, because ByteChef does not list
   these reads in the activity of the app.
-- **Behind a proxy that changes the host, set `appUrl`** (`APP_URL` in the example) to the public URL. The handlers accept a
-  `POST` only from the app's own origin, so every file call is 403 without it, and the log of the app says so once. With
+- **Behind a proxy that changes the host, set `appUrl`** (`APP_URL` in the example) to the public URL, here and in
+  `bytechefRequestMiddleware({appUrl})`, with the same value. The handlers accept a `POST` only from the app's own origin,
+  so every file call is 403 without it, and the log of the app says so once. With
   `appUrl` set, a preview deployment under another address refuses file calls.
 - **The largest file** is ByteChef's limit, and 4 MB when the variable `VERCEL` is set, since a Vercel function takes
   4.5 MB. `maxFileSizeBytes` in the options replaces the 4 MB, but never goes above ByteChef's limit. If your Vercel
   project hides its system variables, set it yourself.
-- **Each file is in the memory of your server while it passes.** One process takes 10 uploads at once (2 per person) and 20
-  reads (4 per person, and 12 for all visitors together), up to about 300 MB with files of 10 MB. More answer 429 with
-  `Retry-After`.
-- Errors are `{code, message}`. Those a person can act on keep ByteChef's code and text. Every other one is 502
-  `FILE_SERVICE_FAILED`, and its code is in the log of the app.
+- **Each file is in the memory of your server while it passes,** for a moment twice. One process takes 10 uploads at once
+  (2 per person) and 20 reads (4 per person, and 12 for all visitors together): up to about 600 MB with files of 10 MB. That
+  grows with the limit of your ByteChef, and `maxFileSizeBytes` in the options lowers it for uploads only: a file that is
+  already in a row is read whole, whatever its size. More files answer 429 with `Retry-After`.
+- Errors are `{code, message}`. Those a person can act on keep ByteChef's code, which begins with `APP_`, and its text.
+  The handlers add these of their own:
+
+| Code                     | Status | Meaning                                                                                          |
+| ------------------------ | ------ | ------------------------------------------------------------------------------------------------ |
+| `NO_SIGN_IN`             | 401    | The app has no sign-in, and this needs one                                                       |
+| `ORIGIN_NOT_ALLOWED`     | 403    | The request does not come from the app itself                                                    |
+| `REQUEST_INVALID`        | 400    | The JSON of a read is not valid                                                                  |
+| `REQUEST_NOT_RECEIVED`   | 408    | The JSON of a read did not arrive completely                                                     |
+| `REQUEST_TOO_LARGE`      | 413    | The JSON of a read has more than 1 KB                                                            |
+| `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` is another than `application/octet-stream` or, for a read, `application/json` |
+| `FILE_SERVICE_FAILED`    | 502    | Everything else that ByteChef or `mayRead` refuses; the code is in the log of the app            |
+
+An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`. When a browser goes away
+during a call, TanStack Start writes `Error: aborted` to the log of the app; nothing is wrong then.
 
 ## Vercel AI SDK
 
