@@ -400,14 +400,16 @@ export type AiAutoMemory = {
   updatedAt?: Maybe<Scalars['Long']['output']>;
   /** Changes on every write. Send it back as UpdateAiAutoMemoryInput.expectedVersion. */
   version: Scalars['Long']['output'];
+  /** The UUID of the workflow whose agent created the memory. Null for AI Hub memories and when it is unknown. */
+  workflowUuid?: Maybe<Scalars['String']['output']>;
   workspaceId: Scalars['Long']['output'];
 };
 
 export type AiAutoMemoryPrincipal = {
   __typename?: 'AiAutoMemoryPrincipal';
   /**
-   * Display name: "My memories" for the caller's own memories, otherwise the deployment's name, or "Deployment <id>"
-   * for a deployment deleted while its memories remain.
+   * Display name: "My memories" for the caller's own memories, the name (if set) and login of another user, or the deployment's
+   * name. "User <id>" or "Deployment <id>" when the owner was deleted while its memories remain.
    */
   label: Scalars['String']['output'];
   memoryCount: Scalars['Int']['output'];
@@ -3033,7 +3035,7 @@ export type Mutation = {
   /**
    * Deletes a memory by primary key, resolved within the supplied environment. Returns true on success; throws
    * NotFound when the row does not exist, lives in another environment, or is not addressable by the caller.
-   * Deleting a PROJECT_DEPLOYMENT-owned memory requires ROLE_ADMIN; a non-admin gets NotFound, not a forbidden error.
+   * Deleting a PROJECT_DEPLOYMENT-owned memory or another user's memory requires ROLE_ADMIN; a non-admin gets NotFound, not a forbidden error.
    * Fails with CONFLICT when another write changes the memory while it is being deleted; reload it and retry.
    */
   deleteAiAutoMemory: Scalars['Boolean']['output'];
@@ -3213,8 +3215,9 @@ export type Mutation = {
    * Partial update of a memory by primary key, resolved within the supplied environment and scoped to the
    * resolved principal. The environment identifies which row the key addresses, not a value to write — a memory's
    * environment is immutable post-create, and a row in another environment throws NotFound. Updating a
-   * PROJECT_DEPLOYMENT-owned memory requires ROLE_ADMIN: it changes how a live agent behaves on its next run. A
-   * non-admin gets NotFound, not a forbidden error, like any other memory it may not address. Fails with CONFLICT
+   * PROJECT_DEPLOYMENT-owned memory requires ROLE_ADMIN: it changes how a live agent behaves on its next run. Nobody,
+   * admins included, can update another user's memory. A caller who may not update the memory gets NotFound, not a
+   * forbidden error, like any other memory it may not address. Fails with CONFLICT
    * when the memory has changed since expectedVersion, or when another write races this one; reload it and retry.
    */
   updateAiAutoMemory: AiAutoMemory;
@@ -5310,11 +5313,11 @@ export type Query = {
    * Lists memories in the workspace, scoped to the supplied environment so DEVELOPMENT preferences do not bleed
    * into PRODUCTION sessions and vice versa. Ordered by updatedAt DESC.
    *
-   * Omitting principal is the All scope: every owner the caller may address — their own USER memories and every
-   * PROJECT_DEPLOYMENT memory in the workspace, except deployments of embedded connected-user projects. Note this is
+   * Omitting principal is the All scope: every owner the caller may address — their own USER memories (every
+   * user's for ROLE_ADMIN) and every PROJECT_DEPLOYMENT memory in the workspace, except deployments of embedded connected-user projects. Note this is
    * the OPPOSITE default to aiAutoMemory and the mutations, where omitting it means the signed-in user — there the
    * principal decides authorization for one row rather than the breadth of a listing.
-   * A USER principal other than the caller returns an empty list rather than an error, so ids stay unenumerable.
+   * For a non-admin, a USER principal other than the caller returns an empty list rather than an error, so ids stay unenumerable.
    * Requesting INTEGRATION_INSTANCE is rejected with BAD_REQUEST — those rows are not workspace-isolated.
    */
   aiAutoMemories: Array<AiAutoMemory>;
@@ -5327,7 +5330,8 @@ export type Query = {
   aiAutoMemory?: Maybe<AiAutoMemory>;
   /**
    * The owners that actually hold memory in this workspace and environment, for the Memories page's owner picker.
-   * Applies the same per-principal rules as the read operations: only the caller's own USER entry, every
+   * Applies the same per-principal rules as the read operations: the caller's own USER entry (every USER entry
+   * for ROLE_ADMIN), every
    * PROJECT_DEPLOYMENT entry except deployments of embedded connected-user projects, and never INTEGRATION_INSTANCE.
    *
    * environment, here and in every operation, is the Environment ordinal (0 DEVELOPMENT, 1 STAGING, 2 PRODUCTION).
