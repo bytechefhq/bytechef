@@ -9,6 +9,7 @@ const COPIES_FOLDER = path.join(
 const FILE_NAMES = [
     'fileChecks.ts',
     'fileMessages.ts',
+    'fileNames.ts',
     'pictureHeader.ts',
     'pictureSize.ts',
     'prepareFile.ts',

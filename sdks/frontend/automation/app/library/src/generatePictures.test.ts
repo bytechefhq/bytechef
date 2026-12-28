@@ -10,6 +10,7 @@ const COMMAND = 'npm run generate:pictures';
 const FILE_NAMES = [
     'fileChecks.ts',
     'fileMessages.ts',
+    'fileNames.ts',
     'pictureHeader.ts',
     'pictureSize.ts',
     'prepareFile.ts',

@@ -1,11 +1,13 @@
 import {NOT_RECEIVED_MESSAGE} from '../shared/fileChecks';
+import {DEFAULT_NAME} from '../shared/fileNames';
 import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from '../shared/pictureHeader';
 import {runWithTimeLimit} from '../shared/timeLimit';
 import {getInstanceUrl, getRetryTime, postJson, repeatWhileBusy} from './callSender';
-import {DEFAULT_NAME, type DownloadFileI} from './downloadFile';
 import {FileError, readFileError} from './fileErrors';
 import {createStartWindow} from './startWindow';
 import {createTurns} from './turns';
+
+import type {DownloadFileI} from './downloadFile';
 
 export interface FilePlaceI {
     column: string;

@@ -10,6 +10,7 @@ const REPAIR = 'run "npm run generate:pictures" in sdks/frontend/automation/app/
 const FILES = [
     'fileChecks',
     'fileMessages',
+    'fileNames',
     'pictureHeader',
     'pictureSize',
     'prepareFile',

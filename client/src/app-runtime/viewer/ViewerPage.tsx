@@ -1,6 +1,7 @@
 import Button from '@/components/Button/Button';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 
+import {toStoredFileName} from '../shared/fileNames';
 import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
 import {LinkDialog} from './LinkDialog';
@@ -16,7 +17,7 @@ import {ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {compileInWorker} from './compile';
-import {type DownloadFileI, saveFile, toDownloadFile, toStoredFileName} from './downloadFile';
+import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
 import {createFileTransfers} from './fileTransfers';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
