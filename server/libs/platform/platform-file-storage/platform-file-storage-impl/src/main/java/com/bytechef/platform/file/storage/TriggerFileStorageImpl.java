@@ -38,6 +38,11 @@ public class TriggerFileStorageImpl implements TriggerFileStorage {
     }
 
     @Override
+    public void deleteTriggerExecutionOutput(FileEntry fileEntry) {
+        fileStorageService.deleteFile(TRIGGER_EXECUTION_FILES_DIR, fileEntry);
+    }
+
+    @Override
     public Object readTriggerExecutionOutput(FileEntry fileEntry) {
         Object value = JsonUtils.read(
             CompressionUtils.decompressToString(

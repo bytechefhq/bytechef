@@ -21,6 +21,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -69,6 +70,13 @@ public class RemotePrincipalJobFacadeClient implements PrincipalJobFacade {
             toCreatePrincipalJobRequest(jobParametersDTO, jobPrincipalId, type));
 
         return idResponse.getId();
+    }
+
+    @Override
+    public long createJobWithoutStarting(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, LongConsumer jobCreatedCallback) {
+
+        throw new UnsupportedOperationException();
     }
 
     @Override
