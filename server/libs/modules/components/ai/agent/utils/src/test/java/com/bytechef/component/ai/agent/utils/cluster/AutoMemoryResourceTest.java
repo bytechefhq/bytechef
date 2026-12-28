@@ -155,7 +155,7 @@ class AutoMemoryResourceTest {
 
     @Test
     void testAnEditOfAnEntryChangedSinceItWasReadIsRejected() throws IOException {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
         String rendered = read(resource);
 
@@ -171,7 +171,7 @@ class AutoMemoryResourceTest {
 
     @Test
     void testAnEditOfAnEntryDeletedSinceItWasReadIsRejected() throws IOException {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
         String rendered = read(resource);
 
@@ -185,7 +185,7 @@ class AutoMemoryResourceTest {
 
     @Test
     void testACreateDoesNotOverwriteAnEntryCreatedMeanwhile() {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
         assertThatThrownBy(() -> write(resource, PROFILE_ENTRY.replace("concise", "verbose")))
             .isInstanceOf(IOException.class)
@@ -196,7 +196,7 @@ class AutoMemoryResourceTest {
 
     @Test
     void testAValueTheServiceRejectsIsReportedAsAnIoException() throws IOException {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
         String rendered = read(resource);
 
@@ -209,12 +209,12 @@ class AutoMemoryResourceTest {
 
     @Test
     void testAnEditOfAnEntryReplacedByANewOneWithTheSameNameIsRejected() throws IOException {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
         String rendered = read(resource);
 
         aiAutoMemoryService.delete(OWNER, "profile");
-        aiAutoMemoryService.create(OWNER, "profile", "Profile", null, "A new memory.");
+        aiAutoMemoryService.create(OWNER, "profile", "Profile", null, "A new memory.", null);
 
         assertThatThrownBy(() -> write(resource, rendered.replace("concise", "short")))
             .isInstanceOf(IOException.class)
@@ -225,7 +225,7 @@ class AutoMemoryResourceTest {
 
     @Test
     void testClosingTheOutputStreamTwiceWritesOnce() throws IOException {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
         String rendered = read(resource);
 
@@ -245,7 +245,7 @@ class AutoMemoryResourceTest {
 
     @Test
     void testASecondWriteOnTheSameResourceBuildsOnTheFirst() throws IOException {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "notes");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "notes", null);
 
         write(resource, PROFILE_ENTRY);
         write(resource, PROFILE_ENTRY.replace("concise", "short"));
@@ -296,7 +296,8 @@ class AutoMemoryResourceTest {
         repository.save(
             AiAutoMemory.restore(
                 OWNER, profile.getId(), "profile", "Profile", "first\n---\nsecond",
-                "Prefers concise replies.", profile.getCreatedAt(), profile.getUpdatedAt(), profile.getVersion()));
+                "Prefers concise replies.", profile.getCreatedAt(), profile.getUpdatedAt(), profile.getVersion(),
+                null));
 
         assertThat(autoMemoryTools.memoryStrReplace("profile.md", "concise", "short"))
             .startsWith("Successfully edited");
@@ -309,10 +310,10 @@ class AutoMemoryResourceTest {
 
     @Test
     void testResourcesForTheSameNameUnderDifferentOwnersAreNotEqual() {
-        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile");
+        AutoMemoryResource resource = new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null);
 
-        assertThat(resource).isEqualTo(new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile"));
-        assertThat(resource).isNotEqualTo(new AutoMemoryResource(aiAutoMemoryService, OTHER_OWNER, "profile"));
+        assertThat(resource).isEqualTo(new AutoMemoryResource(aiAutoMemoryService, OWNER, "profile", null));
+        assertThat(resource).isNotEqualTo(new AutoMemoryResource(aiAutoMemoryService, OTHER_OWNER, "profile", null));
     }
 
     @Test

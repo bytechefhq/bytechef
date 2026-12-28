@@ -412,6 +412,6 @@ class EmbeddedAiAutoMemoryFacadeTest {
             Workspace.DEFAULT_WORKSPACE_ID, principalType, principalId, environment);
 
         return AiAutoMemory.restore(
-            aiAutoMemoryOwner, id, "note_" + id, "Note " + id, null, "content", null, null, 7L);
+            aiAutoMemoryOwner, id, "note_" + id, "Note " + id, null, "content", null, null, 7L, null);
     }
 }

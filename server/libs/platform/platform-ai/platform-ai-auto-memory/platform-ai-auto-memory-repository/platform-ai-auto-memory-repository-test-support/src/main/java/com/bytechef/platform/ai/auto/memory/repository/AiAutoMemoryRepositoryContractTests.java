@@ -60,6 +60,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         placedMemory.setContent(aiAutoMemory.getContent());
         placedMemory.setCreatedAt(aiAutoMemory.getCreatedAt());
         placedMemory.setUpdatedAt(aiAutoMemory.getUpdatedAt());
+        placedMemory.setWorkflowUuid(aiAutoMemory.getWorkflowUuid());
 
         return getAiAutoMemoryRepository().save(placedMemory);
     }
@@ -133,6 +134,25 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         assertThat(getAiAutoMemoryRepository().findAllByOwnerAndName(deploymentOwner, "feedback_note"))
             .extracting(AiAutoMemory::getId)
             .containsExactly(feedback.getId());
+    }
+
+    @Test
+    void testFindOwnedByIdReturnsTheWorkflowThatCreatedTheMemory() {
+        AiAutoMemory memory = buildMemory("from_agent");
+
+        memory.setWorkflowUuid("87721b29-514c-494b-b2fa-6454e18d0e28");
+
+        AiAutoMemory fromAgent = saveInWorkspace(memory, WORKSPACE_ID);
+        AiAutoMemory withoutAgent = saveInWorkspace(buildMemory("without_agent"), WORKSPACE_ID);
+
+        assertThat(getAiAutoMemoryRepository().findOwnedById(OWNER, fromAgent.getId()))
+            .get()
+            .extracting(AiAutoMemory::getWorkflowUuid)
+            .isEqualTo("87721b29-514c-494b-b2fa-6454e18d0e28");
+        assertThat(getAiAutoMemoryRepository().findOwnedById(OWNER, withoutAgent.getId()))
+            .get()
+            .extracting(AiAutoMemory::getWorkflowUuid)
+            .isNull();
     }
 
     @Test
@@ -433,7 +453,8 @@ public abstract class AiAutoMemoryRepositoryContractTests {
     private static AiAutoMemory restoreForOwner(AiAutoMemoryOwner owner, AiAutoMemory memory, String content) {
         return AiAutoMemory.restore(
             owner, memory.getId(), memory.getName(), memory.getTitle(), memory.getDescription(),
-            content, memory.getCreatedAt(), memory.getUpdatedAt(), memory.getVersion());
+            content, memory.getCreatedAt(), memory.getUpdatedAt(), memory.getVersion(),
+            memory.getWorkflowUuid());
     }
 
     protected AiAutoMemory buildMemory(String name) {

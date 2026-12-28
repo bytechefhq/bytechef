@@ -135,7 +135,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
         AiAutoMemory aiAutoMemory = AiAutoMemory.restore(
             new AiAutoMemoryOwner(1049L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 41L, Environment.PRODUCTION),
             5L, "contact_preference", "Contact preference", null, "Prefers email.", null, null,
-            1L);
+            1L, null);
 
         when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null))
             .thenReturn(List.of(
@@ -167,7 +167,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
     void testListReturnsNoAutomationForTheConnectedUsersOwnWorkflows() {
         AiAutoMemory aiAutoMemory = AiAutoMemory.restore(
             new AiAutoMemoryOwner(1049L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 42L, Environment.PRODUCTION),
-            6L, "language", "Language", null, "Speaks German.", null, null, 1L);
+            6L, "language", "Language", null, "Speaks German.", null, null, 1L, null);
 
         when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null))
             .thenReturn(List.of(
@@ -324,7 +324,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
             new AiAutoMemoryOwner(1049L, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, 11L, Environment.PRODUCTION),
             3L, "customer_plan", "Plan", "Which plan the customer is on",
             "Customer is on the Pro plan.", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 5),
-            4L);
+            4L, null);
     }
 
     private static EmbeddedAiAutoMemory newEmbeddedAiAutoMemory() {

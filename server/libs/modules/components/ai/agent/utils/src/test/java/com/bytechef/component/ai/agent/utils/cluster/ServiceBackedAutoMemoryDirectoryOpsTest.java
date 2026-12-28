@@ -63,9 +63,9 @@ class ServiceBackedAutoMemoryDirectoryOpsTest {
     void testListRendersOneLinePerMemoryInTheServiceOrder() {
         AiAutoMemory newer = AiAutoMemory.restore(
             OWNER, 2L, "user_profile", "Profile", "What the user prefers", "body", null, null,
-            0L);
+            0L, null);
         AiAutoMemory older = AiAutoMemory.restore(
-            OWNER, 1L, "deadline", "Release date", null, "body", null, null, 0L);
+            OWNER, 1L, "deadline", "Release date", null, "body", null, null, 0L, null);
 
         when(aiAutoMemoryService.list(OWNER)).thenReturn(List.of(newer, older));
 
@@ -81,7 +81,7 @@ class ServiceBackedAutoMemoryDirectoryOpsTest {
     void testListKeepsALegacyMultiLineTitleAndDescriptionOnOneLine() {
         AiAutoMemory legacy = AiAutoMemory.restore(
             OWNER, 3L, "legacy", "Profile\nsecond line", "What the user\r\nprefers", "body",
-            null, null, 0L);
+            null, null, 0L, null);
 
         when(aiAutoMemoryService.list(OWNER)).thenReturn(List.of(legacy));
 

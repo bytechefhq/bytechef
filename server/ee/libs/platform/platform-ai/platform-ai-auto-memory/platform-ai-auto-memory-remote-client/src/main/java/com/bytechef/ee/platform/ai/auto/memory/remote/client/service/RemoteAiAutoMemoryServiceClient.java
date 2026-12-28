@@ -57,8 +57,8 @@ public class RemoteAiAutoMemoryServiceClient implements AiAutoMemoryService {
 
     @Override
     public AiAutoMemory create(
-        AiAutoMemoryOwner owner, String name, String title, @Nullable String description,
-        String content) {
+        AiAutoMemoryOwner owner, String name, String title, @Nullable String description, String content,
+        @Nullable String workflowUuid) {
 
         CreateAiAutoMemoryRequest.Builder builder = CreateAiAutoMemoryRequest.newBuilder()
             .setContent(content)
@@ -68,6 +68,10 @@ public class RemoteAiAutoMemoryServiceClient implements AiAutoMemoryService {
 
         if (description != null) {
             builder.setDescription(description);
+        }
+
+        if (workflowUuid != null) {
+            builder.setWorkflowUuid(workflowUuid);
         }
 
         return call(() -> AiAutoMemoryProtoMapper.toAiAutoMemory(getStub().create(builder.build())));

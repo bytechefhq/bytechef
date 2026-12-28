@@ -28,9 +28,11 @@ import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.Parameters;
@@ -63,9 +65,11 @@ class AiAgentUtilsAutoMemoryToolTest {
     private final Parameters inputParameters = mock(Parameters.class);
     private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
     private final ProjectService projectService = mock(ProjectService.class);
+    private final ProjectWorkflowService projectWorkflowService = mock(ProjectWorkflowService.class);
 
     private final ToolCallbackProviderFunction toolCallbackProviderFunction = new AiAgentUtilsAutoMemoryTool(
-        aiAutoMemoryService, projectDeploymentService, projectService).clusterElementDefinition.getElement();
+        aiAutoMemoryService, projectDeploymentService, projectService,
+        projectWorkflowService).clusterElementDefinition.getElement();
 
     @BeforeEach
     void beforeEach() {
@@ -327,6 +331,53 @@ class AiAgentUtilsAutoMemoryToolTest {
                 .hasMessage("Connection pool exhausted");
 
         verify(aiAutoMemoryService, never()).list(any());
+    }
+
+    @Test
+    void testCreatedMemoryRecordsTheWorkflowOfTheAgent() throws Exception {
+        ActionContextAware actionContext = givenProjectDeploymentRun();
+        ProjectWorkflow projectWorkflow = mock(ProjectWorkflow.class);
+
+        when(actionContext.getWorkflowId()).thenReturn("workflow-1");
+        when(projectWorkflow.getUuidAsString()).thenReturn("0b5a5f0e-0000-0000-0000-000000000001");
+        when(projectWorkflowService.getWorkflowProjectWorkflow("workflow-1")).thenReturn(projectWorkflow);
+
+        callMemoryCreate(actionContext);
+
+        verify(aiAutoMemoryService).create(
+            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 11L, Environment.STAGING), "tone",
+            "Tone", null, "Be brief", "0b5a5f0e-0000-0000-0000-000000000001");
+    }
+
+    @Test
+    void testAMemoryIsStillCreatedWhenTheWorkflowLookupFails() throws Exception {
+        ActionContextAware actionContext = givenProjectDeploymentRun();
+
+        when(actionContext.getWorkflowId()).thenReturn("workflow-1");
+        when(projectWorkflowService.getWorkflowProjectWorkflow("workflow-1"))
+            .thenThrow(new IllegalArgumentException("missing"));
+
+        callMemoryCreate(actionContext);
+
+        verify(aiAutoMemoryService).create(
+            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 11L, Environment.STAGING), "tone",
+            "Tone", null, "Be brief", null);
+    }
+
+    private void callMemoryCreate(ActionContextAware actionContext) throws Exception {
+        ToolCallback[] toolCallbacks = toolCallbackProviderFunction
+            .apply(inputParameters, connectionParameters, actionContext)
+            .getToolCallbacks();
+
+        ToolCallback memoryCreate = Arrays.stream(toolCallbacks)
+            .filter(toolCallback -> "MemoryCreate".equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
+
+        memoryCreate.call(
+            "{\"path\": \"tone.md\", \"fileText\": \"---\\ntitle: Tone\\n---\\nBe brief\"}",
+            new ToolContext(Map.of()));
     }
 
     private ToolCallback[] applyForProjectDeployment() throws Exception {

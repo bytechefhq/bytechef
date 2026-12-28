@@ -58,8 +58,8 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
 
     @Override
     public AiAutoMemory create(
-        AiAutoMemoryOwner owner, String name, String title, @Nullable String description,
-        String content) {
+        AiAutoMemoryOwner owner, String name, String title, @Nullable String description, String content,
+        @Nullable String workflowUuid) {
 
         validateName(name);
         validateRequired(title, "title");
@@ -77,6 +77,7 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
         memory.setTitle(title);
         memory.setDescription(blankToNull(description));
         memory.setContent(content);
+        memory.setWorkflowUuid(workflowUuid);
         memory.setCreatedAt(now);
         memory.setUpdatedAt(now);
 

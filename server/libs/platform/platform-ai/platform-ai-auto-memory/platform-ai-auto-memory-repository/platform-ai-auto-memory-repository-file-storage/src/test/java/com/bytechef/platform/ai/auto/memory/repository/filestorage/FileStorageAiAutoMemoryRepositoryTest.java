@@ -97,6 +97,16 @@ class FileStorageAiAutoMemoryRepositoryTest {
     }
 
     @Test
+    void testSaveWritesATypeThatOlderServersCanRead() {
+        AiAutoMemory saved = save(buildMemory("typed", "Typed", null, "1"), WORKSPACE_ID);
+
+        String document = fileStorageService.readFileToString(
+            DIRECTORY, fileStorageService.getFileEntry(DIRECTORY, saved.getId() + ".json"));
+
+        assertThat(document).contains("\"memoryType\":2");
+    }
+
+    @Test
     void testSaveReturnsTheStoredCopyAndLeavesTheArgumentUntouched() {
         AiAutoMemory unsaved = buildMemory("fresh", "Fresh", null, "1");
 
@@ -129,7 +139,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
             DIRECTORY, "9.json", JsonUtils.write(
                 new AiAutoMemoryDocument(
                     9, OTHER_WORKSPACE_ID, PRINCIPAL_ID, PRINCIPAL_TYPE, "stray", "Stray", null, 0, ENVIRONMENT,
-                    "body", null, null, 0L)),
+                    "body", null, null, 0L, null)),
             false);
 
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 9)).isEmpty();
@@ -145,7 +155,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
             DIRECTORY, "9.json", JsonUtils.write(
                 new AiAutoMemoryDocument(
                     10, WORKSPACE_ID, PRINCIPAL_ID, PRINCIPAL_TYPE, "copied", "Copied", null, 0, ENVIRONMENT, "body",
-                    null, null, 0L)),
+                    null, null, 0L, null)),
             false);
 
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 9)).isEmpty();
@@ -374,7 +384,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
             DIRECTORY, "2.json", JsonUtils.write(
                 new AiAutoMemoryDocument(
                     2, WORKSPACE_ID, PRINCIPAL_ID, 99, "bad_ordinal", "Bad", null, 0, ENVIRONMENT, "x",
-                    null, null, 0L)),
+                    null, null, 0L, null)),
             false);
 
         assertThat(
@@ -393,7 +403,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
             DIRECTORY, "3.json", JsonUtils.write(
                 new AiAutoMemoryDocument(
                     3, WORKSPACE_ID, PRINCIPAL_ID, PRINCIPAL_TYPE, "Legacy Name", "Two\nlines", null, 99, ENVIRONMENT,
-                    "body", null, null, 2L)),
+                    "body", null, null, 2L, null)),
             false);
 
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 3))

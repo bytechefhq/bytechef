@@ -47,6 +47,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -92,7 +94,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
 
         verifyUserCanAccessWorkspace(userId, workspaceId);
 
-        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, true);
+        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, Access.DELETE);
 
         if (resolvedPrincipal == null) {
             throw new AiAutoMemoryNotFoundException("Memory not found");
@@ -110,7 +112,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
 
         verifyUserCanAccessWorkspace(userId, workspaceId);
 
-        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, false);
+        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, Access.READ);
 
         if (resolvedPrincipal == null) {
             return Optional.empty();
@@ -132,7 +134,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
             return listAllAddressableOwners(workspaceId, environment, userId);
         }
 
-        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, false);
+        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, Access.READ);
 
         if (resolvedPrincipal == null) {
             return List.of();
@@ -176,7 +178,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
             aiAutoMemoryPrincipals.add(
                 new AiAutoMemoryPrincipal(
                     resolvedPrincipal.principalType(), resolvedPrincipal.principalId(),
-                    resolveLabel(resolvedPrincipal, deploymentLookup.namesById()),
+                    resolveLabel(resolvedPrincipal, deploymentLookup.namesById(), userId),
                     resolvedPrincipalCount.memoryCount()));
         }
 
@@ -200,7 +202,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
 
         verifyUserCanAccessWorkspace(userId, workspaceId);
 
-        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, true);
+        ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, Access.UPDATE);
 
         if (resolvedPrincipal == null) {
             throw new AiAutoMemoryNotFoundException("Memory not found");
@@ -272,9 +274,9 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
     }
 
     private @Nullable ResolvedPrincipal resolveAddressablePrincipal(
-        @Nullable AiAutoMemoryPrincipalKey principalKey, long currentUserId, boolean mutating) {
+        @Nullable AiAutoMemoryPrincipalKey principalKey, long currentUserId, Access access) {
 
-        ResolvedPrincipal resolvedPrincipal = resolvePrincipal(principalKey, currentUserId, mutating);
+        ResolvedPrincipal resolvedPrincipal = resolvePrincipal(principalKey, currentUserId, access);
 
         if (resolvedPrincipal == null || lookUpDeployments(List.of(resolvedPrincipal)).isEmbedded(resolvedPrincipal)) {
             return null;
@@ -283,17 +285,43 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
         return resolvedPrincipal;
     }
 
-    private static String resolveLabel(ResolvedPrincipal resolvedPrincipal, Map<Long, String> deploymentNames) {
-        if (resolvedPrincipal.principalType() == AiAutoMemoryPrincipalType.USER) {
+    private static boolean isCurrentUserAdmin() {
+        return SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN);
+    }
+
+    private String resolveLabel(
+        ResolvedPrincipal resolvedPrincipal, Map<Long, String> deploymentNames, long currentUserId) {
+
+        if (resolvedPrincipal.isUser(currentUserId)) {
             return "My memories";
+        }
+
+        if (resolvedPrincipal.principalType() == AiAutoMemoryPrincipalType.USER) {
+            return resolveUserLabel(resolvedPrincipal.principalId());
         }
 
         return deploymentNames.getOrDefault(
             resolvedPrincipal.principalId(), "Deployment " + resolvedPrincipal.principalId());
     }
 
+    private String resolveUserLabel(long userId) {
+        Optional<User> userOptional = userService.fetchUser(userId);
+
+        if (userOptional.isEmpty()) {
+            return "User " + userId;
+        }
+
+        User user = userOptional.get();
+
+        String fullName = Stream.of(user.getFirstName(), user.getLastName())
+            .filter(name -> name != null && !name.isBlank())
+            .collect(Collectors.joining(" "));
+
+        return fullName.isEmpty() ? user.getLogin() : fullName + " (" + user.getLogin() + ")";
+    }
+
     private static @Nullable ResolvedPrincipal resolvePrincipal(
-        @Nullable AiAutoMemoryPrincipalKey principalKey, long currentUserId, boolean mutating) {
+        @Nullable AiAutoMemoryPrincipalKey principalKey, long currentUserId, Access access) {
 
         if (principalKey == null) {
             return new ResolvedPrincipal(AiAutoMemoryPrincipalType.USER, currentUserId);
@@ -309,14 +337,18 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
         }
 
         if (principalType == AiAutoMemoryPrincipalType.USER) {
-            return principalId == currentUserId ? new ResolvedPrincipal(principalType, principalId) : null;
+            if (principalId == currentUserId || (access != Access.UPDATE && isCurrentUserAdmin())) {
+                return new ResolvedPrincipal(principalType, principalId);
+            }
+
+            return null;
         }
 
         if (principalType != AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT) {
             return null;
         }
 
-        if (mutating && !SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN)) {
+        if (access != Access.READ && !isCurrentUserAdmin()) {
             return null;
         }
 
@@ -334,7 +366,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
 
         return resolvePrincipal(
             new AiAutoMemoryPrincipalKey(aiAutoMemoryPrincipalType, aiAutoMemoryPrincipalCount.principalId()),
-            currentUserId, false);
+            currentUserId, Access.READ);
     }
 
     private void verifyUserCanAccessWorkspace(long userId, long workspaceId) {
@@ -349,6 +381,10 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
         }
     }
 
+    private enum Access {
+        DELETE, READ, UPDATE
+    }
+
     private record DeploymentLookup(Map<Long, String> namesById, Set<Long> embeddedDeploymentIds) {
 
         boolean isEmbedded(ResolvedPrincipal principal) {
@@ -358,6 +394,10 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
     }
 
     private record ResolvedPrincipal(AiAutoMemoryPrincipalType principalType, long principalId) {
+
+        boolean isUser(long userId) {
+            return principalType == AiAutoMemoryPrincipalType.USER && principalId == userId;
+        }
 
         AiAutoMemoryOwner toOwner(long workspaceId, Environment environment) {
             return new AiAutoMemoryOwner(workspaceId, principalType, principalId, environment);

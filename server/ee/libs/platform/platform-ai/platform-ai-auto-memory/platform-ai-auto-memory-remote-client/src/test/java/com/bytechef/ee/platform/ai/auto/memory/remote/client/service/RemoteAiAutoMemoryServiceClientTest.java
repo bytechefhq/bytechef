@@ -44,7 +44,7 @@ class RemoteAiAutoMemoryServiceClientTest {
         1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 2L, Environment.PRODUCTION);
     private static final AiAutoMemory AI_AUTO_MEMORY = AiAutoMemory.restore(
         OWNER, 3L, "tone", "Tone", null, "Be brief", LocalDateTime.of(2026, 1, 2, 3, 4),
-        null, 4L);
+        null, 4L, "0b5a5f0e-0000-0000-0000-000000000001");
 
     private final AiAutoMemoryService aiAutoMemoryService = mock(AiAutoMemoryService.class);
 
@@ -68,14 +68,30 @@ class RemoteAiAutoMemoryServiceClientTest {
     @Test
     void testCreate() {
         when(aiAutoMemoryService.create(
-            OWNER, "tone", "Tone", null, "Be brief"))
+            OWNER, "tone", "Tone", null, "Be brief", "0b5a5f0e-0000-0000-0000-000000000001"))
                 .thenReturn(AI_AUTO_MEMORY);
 
         assertThat(
             remoteAiAutoMemoryServiceClient.create(
-                OWNER, "tone", "Tone", null, "Be brief"))
+                OWNER, "tone", "Tone", null, "Be brief", "0b5a5f0e-0000-0000-0000-000000000001"))
                     .usingRecursiveComparison()
                     .isEqualTo(AI_AUTO_MEMORY);
+    }
+
+    @Test
+    void testCreateWithoutAWorkflowUuid() {
+        AiAutoMemory aiAutoMemory = AiAutoMemory.restore(
+            OWNER, 5L, "voice", "Voice", null, "Be kind", LocalDateTime.of(2026, 1, 2, 3, 4), null, 0L, null);
+
+        when(aiAutoMemoryService.create(OWNER, "voice", "Voice", null, "Be kind", null)).thenReturn(aiAutoMemory);
+
+        AiAutoMemory createdAiAutoMemory = remoteAiAutoMemoryServiceClient.create(
+            OWNER, "voice", "Voice", null, "Be kind", null);
+
+        assertThat(createdAiAutoMemory)
+            .usingRecursiveComparison()
+            .isEqualTo(aiAutoMemory);
+        assertThat(createdAiAutoMemory.getWorkflowUuid()).isNull();
     }
 
     @Test

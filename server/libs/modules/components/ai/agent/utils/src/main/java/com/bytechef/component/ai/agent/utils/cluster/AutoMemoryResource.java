@@ -43,13 +43,16 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
     private final AiAutoMemoryService aiAutoMemoryService;
     private final AiAutoMemoryOwner owner;
     private final String name;
+    private final @Nullable String workflowUuid;
     private @Nullable Long baseId;
     private @Nullable Long baseVersion;
 
-    AutoMemoryResource(AiAutoMemoryService aiAutoMemoryService, AiAutoMemoryOwner owner, String name) {
+    AutoMemoryResource(AiAutoMemoryService aiAutoMemoryService, AiAutoMemoryOwner owner, String name,
+        @Nullable String workflowUuid) {
         this.aiAutoMemoryService = aiAutoMemoryService;
         this.owner = owner;
         this.name = name;
+        this.workflowUuid = workflowUuid;
     }
 
     @Override
@@ -137,7 +140,7 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
 
             return aiAutoMemoryService.create(
                 owner, name, parsedTitle == null ? name : parsedTitle, parsed.description(),
-                parsed.content());
+                parsed.content(), workflowUuid);
         } catch (AiAutoMemoryConcurrentModificationException | DuplicateAiAutoMemoryNameException
             | IllegalArgumentException exception) {
 

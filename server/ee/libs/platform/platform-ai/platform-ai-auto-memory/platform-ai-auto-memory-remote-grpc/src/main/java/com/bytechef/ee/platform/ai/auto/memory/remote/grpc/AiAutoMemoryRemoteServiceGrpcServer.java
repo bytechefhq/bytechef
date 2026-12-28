@@ -52,7 +52,8 @@ public class AiAutoMemoryRemoteServiceGrpcServer
         respond(responseObserver, () -> AiAutoMemoryProtoMapper.toProto(
             aiAutoMemoryService.create(AiAutoMemoryProtoMapper.toOwner(request.getOwner()), request.getName(),
                 request.getTitle(), request.hasDescription() ? request.getDescription() : null,
-                request.getContent())));
+                request.getContent(),
+                request.hasWorkflowUuid() ? request.getWorkflowUuid() : null)));
     }
 
     @Override

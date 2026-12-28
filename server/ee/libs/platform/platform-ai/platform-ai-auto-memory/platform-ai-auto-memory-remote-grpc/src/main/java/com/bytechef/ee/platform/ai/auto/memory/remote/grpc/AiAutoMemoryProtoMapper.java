@@ -40,7 +40,8 @@ public final class AiAutoMemoryProtoMapper {
             remoteAiAutoMemory.getContent(),
             remoteAiAutoMemory.hasCreatedAt() ? LocalDateTime.parse(remoteAiAutoMemory.getCreatedAt()) : null,
             remoteAiAutoMemory.hasUpdatedAt() ? LocalDateTime.parse(remoteAiAutoMemory.getUpdatedAt()) : null,
-            remoteAiAutoMemory.getVersion());
+            remoteAiAutoMemory.getVersion(),
+            remoteAiAutoMemory.hasWorkflowUuid() ? remoteAiAutoMemory.getWorkflowUuid() : null);
     }
 
     public static List<AiAutoMemory> toAiAutoMemories(RemoteAiAutoMemories remoteAiAutoMemories) {
@@ -102,6 +103,12 @@ public final class AiAutoMemoryProtoMapper {
 
         if (updatedAt != null) {
             builder.setUpdatedAt(updatedAt.toString());
+        }
+
+        String workflowUuid = aiAutoMemory.getWorkflowUuid();
+
+        if (workflowUuid != null) {
+            builder.setWorkflowUuid(workflowUuid);
         }
 
         return builder.build();

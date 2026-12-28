@@ -68,6 +68,9 @@ public final class AiAutoMemory {
     @Column("content")
     private String content;
 
+    @Column("workflow_uuid")
+    private @Nullable String workflowUuid;
+
     @Column("created_at")
     private LocalDateTime createdAt;
 
@@ -96,7 +99,8 @@ public final class AiAutoMemory {
 
     public static AiAutoMemory restore(
         AiAutoMemoryOwner owner, long id, String name, String title, @Nullable String description,
-        String content, @Nullable LocalDateTime createdAt, @Nullable LocalDateTime updatedAt, long version) {
+        String content, @Nullable LocalDateTime createdAt, @Nullable LocalDateTime updatedAt, long version,
+        @Nullable String workflowUuid) {
 
         AiAutoMemory aiAutoMemory = new AiAutoMemory(owner);
 
@@ -108,6 +112,7 @@ public final class AiAutoMemory {
         aiAutoMemory.createdAt = createdAt;
         aiAutoMemory.updatedAt = updatedAt;
         aiAutoMemory.version = version;
+        aiAutoMemory.workflowUuid = workflowUuid;
 
         return aiAutoMemory;
     }
@@ -253,6 +258,14 @@ public final class AiAutoMemory {
 
     public Long getVersion() {
         return version;
+    }
+
+    public @Nullable String getWorkflowUuid() {
+        return workflowUuid;
+    }
+
+    public void setWorkflowUuid(@Nullable String workflowUuid) {
+        this.workflowUuid = workflowUuid;
     }
 
     private static boolean isKnownOrdinal(int ordinal, int constantCount) {
