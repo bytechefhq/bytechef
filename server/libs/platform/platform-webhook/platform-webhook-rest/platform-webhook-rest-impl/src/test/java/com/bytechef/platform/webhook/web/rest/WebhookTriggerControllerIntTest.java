@@ -49,6 +49,7 @@ import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TelegramInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -60,6 +61,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -100,6 +103,9 @@ class WebhookTriggerControllerIntTest {
 
     private static final WorkflowNodeType TEAMS_TRIGGER =
         new WorkflowNodeType("microsoftTeamsBot", 1, "newMessage");
+    private static final String TELEGRAM_MESSAGE = "{\"message\":{\"text\":\"Graz\"}}";
+    private static final String TELEGRAM_PRESS = "{\"callback_query\":{\"data\":\"short-id:a\"}}";
+    private static final WorkflowNodeType TELEGRAM_TRIGGER = new WorkflowNodeType("telegram", 1, "newMessage");
 
     private final WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
         PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger_1");
@@ -115,6 +121,9 @@ class WebhookTriggerControllerIntTest {
 
     @MockitoBean
     private SlackTypedAnswerHandler slackTypedAnswerHandler;
+
+    @MockitoBean
+    private TelegramInteractivityHandler telegramInteractivityHandler;
 
     @MockitoBean
     private TempFileStorage tempFileStorage;
@@ -755,10 +764,18 @@ class WebhookTriggerControllerIntTest {
                     applicationProperties, tempFileStorage, webhookWorkflowExecutor,
                     beanFactory.getBeanProvider(MicrosoftTeamsBotInteractivityHandler.class),
                     beanFactory.getBeanProvider(SlackTypedAnswerHandler.class),
+                    beanFactory.getBeanProvider(TelegramInteractivityHandler.class),
                     beanFactory.getBeanProvider(WhatsAppInteractivityHandler.class)))
             .build();
 
         mockMvcWithoutHandlers.perform(slackPost())
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), any());
+
+        when(webhookWorkflowExecutor.getTriggerType(any())).thenReturn(TELEGRAM_TRIGGER);
+
+        mockMvcWithoutHandlers.perform(telegramPost(TELEGRAM_PRESS))
             .andExpect(status().isOk());
 
         verify(webhookWorkflowExecutor).executeAsync(any(), any());
@@ -802,6 +819,89 @@ class WebhookTriggerControllerIntTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content(SIGNED_BODY)
             .header("Authorization", BEARER);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "HANDLED, 200", "IGNORED, 200", "UNAUTHORIZED, 200", "UNAVAILABLE, 503"
+    })
+    void testTelegramPressOnTheTriggerAddressStartsNoRun(TelegramInteractivityHandler.Result result, int status)
+        throws Exception {
+
+        givenTelegramTrigger();
+
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+        when(telegramInteractivityHandler.handleFromTrigger(TELEGRAM_PRESS, "secret")).thenReturn(result);
+
+        mockMvc.perform(telegramPost(TELEGRAM_PRESS))
+            .andExpect(status().is(status));
+
+        verify(telegramInteractivityHandler).handleFromTrigger(TELEGRAM_PRESS, "secret");
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
+
+    @Test
+    void testTelegramMessageRunsWithItsBody() throws Exception {
+        givenTelegramTrigger();
+
+        mockMvc.perform(telegramPost(TELEGRAM_MESSAGE))
+            .andExpect(status().isOk());
+
+        assertThat(getRunBody()).isEqualTo(TELEGRAM_MESSAGE);
+
+        verifyNoInteractions(telegramInteractivityHandler);
+    }
+
+    @Test
+    void testTelegramPressOnAnotherTriggerRunsWithItsBody() throws Exception {
+        givenTelegramTrigger();
+
+        when(webhookWorkflowExecutor.getTriggerType(any())).thenReturn(TEAMS_TRIGGER);
+
+        mockMvc.perform(telegramPost(TELEGRAM_PRESS))
+            .andExpect(status().isOk());
+
+        assertThat(getRunBody()).isEqualTo(TELEGRAM_PRESS);
+
+        verifyNoInteractions(telegramInteractivityHandler);
+    }
+
+    @Test
+    void testOnlyATelegramPostLooksUpTheTriggerType() throws Exception {
+        givenTelegramTrigger();
+
+        mockMvc.perform(
+            get("/webhooks/{id}", workflowExecutionId.toString())
+                .header("X-Telegram-Bot-Api-Secret-Token", "secret"));
+        mockMvc.perform(
+            post("/webhooks/{id}", workflowExecutionId.toString()).contentType(MediaType.APPLICATION_JSON)
+                .content(TELEGRAM_PRESS));
+
+        verify(webhookWorkflowExecutor, never()).getTriggerType(any());
+        verifyNoInteractions(telegramInteractivityHandler);
+    }
+
+    private String getRunBody() {
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), webhookRequestCaptor.capture());
+
+        WebhookRequest webhookRequest = webhookRequestCaptor.getValue();
+
+        return webhookRequest.body()
+            .getRawContent();
+    }
+
+    private void givenTelegramTrigger() {
+        when(webhookWorkflowExecutor.getTriggerType(any())).thenReturn(TELEGRAM_TRIGGER);
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+    }
+
+    private MockHttpServletRequestBuilder telegramPost(String body) {
+        return post("/webhooks/{id}", workflowExecutionId.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(body)
+            .header("X-Telegram-Bot-Api-Secret-Token", "secret");
     }
 
     private MockHttpServletRequestBuilder slackPost() {

@@ -74,6 +74,7 @@ public class TelegramNewMessageTrigger {
 
     private static final Logger log = LoggerFactory.getLogger(TelegramNewMessageTrigger.class);
 
+    private static final String CALLBACK_QUERY = "callback_query";
     private static final String HMAC_SHA256 = "HmacSHA256";
     private static final String SECRET_TOKEN_HEADER = "X-Telegram-Bot-Api-Secret-Token";
     private static final String SECRET_TOKEN_LABEL = "bytechef-telegram-webhook";
@@ -130,7 +131,7 @@ public class TelegramNewMessageTrigger {
         context.http(http -> http.post("/setWebhook"))
             .body(
                 Http.Body.of(
-                    "url", webhookUrl, "allowed_updates", List.of("message"), "secret_token",
+                    "url", webhookUrl, "allowed_updates", List.of(MESSAGE, CALLBACK_QUERY), "secret_token",
                     getSecretToken(connectionParameters.getRequiredString(BOT_TOKEN))))
             .configuration(Http.responseType(Http.ResponseType.JSON))
             .execute();
@@ -149,6 +150,10 @@ public class TelegramNewMessageTrigger {
     protected static Object webhookRequest(
         Parameters inputParameters, Parameters connectionParameters, HttpHeaders headers, HttpParameters parameters,
         WebhookBody body, WebhookMethod method, Parameters output, TriggerContext context) {
+
+        if (body.getContent() instanceof Map<?, ?> update && update.containsKey(CALLBACK_QUERY)) {
+            return List.of();
+        }
 
         boolean downloadAttachments = inputParameters.getBoolean(DOWNLOAD_ATTACHMENTS, false);
         boolean textMessagesOnly = inputParameters.getBoolean(TEXT_MESSAGES_ONLY, false);
