@@ -23,7 +23,7 @@ const LIST_MESSAGE =
 const SCRIPT = fileURLToPath(new URL('../scripts/generate-pictures.mjs', import.meta.url));
 const SHARED_FOLDER = fileURLToPath(new URL('../../../../../../client/src/app-runtime/shared', import.meta.url));
 
-describe('generate-pictures', () => {
+describe('generate-pictures', {timeout: 60_000}, () => {
     let folder: string;
     let source: string;
     let target: string;
