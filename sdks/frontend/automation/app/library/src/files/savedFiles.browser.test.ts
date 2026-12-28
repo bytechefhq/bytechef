@@ -235,8 +235,59 @@ describe('saveFile', () => {
         await pass(150_000);
 
         expect(outcomes[0]!.error).toMatchObject({canRetry: true, message: NOT_RECEIVED});
+        expect(requests[0]!.signal!.aborted).toBe(false);
+
+        await pass(29_999);
+
+        expect(requests).toHaveLength(1);
+
+        await pass(1);
+
         expect(requests[0]!.signal!.aborted).toBe(true);
         expect(requests).toHaveLength(2);
+        expect(outcomes[1]).toEqual({});
+    });
+
+    it.each([
+        ['when the headers arrive', true],
+        ['after 30 seconds without them', false],
+    ])('answers a cancel at once and starts the next file %s', async (_, answersHeaders) => {
+        let answerHeld: (response: Response) => void = () => undefined;
+
+        answer = () => new Promise((resolve) => (answerHeld = resolve));
+
+        const abortController = new AbortController();
+        const reason = new Error('Canceled');
+        const outcome = save(abortController.signal);
+
+        const nextOutcome = save();
+
+        await settle();
+
+        abortController.abort(reason);
+
+        await settle();
+
+        expect(outcome.error).toBe(reason);
+        expect(requests).toHaveLength(1);
+        expect(requests[0]!.signal!.aborted).toBe(false);
+
+        answer = () => file(PDF);
+
+        if (answersHeaders) {
+            answerHeld(file(PDF));
+        } else {
+            await pass(29_999);
+
+            expect(requests).toHaveLength(1);
+        }
+
+        await pass(1);
+
+        expect(requests).toHaveLength(2);
+        expect(requests[0]!.signal!.aborted).toBe(true);
+        expect(nextOutcome).toEqual({isSaved: true});
+        expect(clicks).toHaveLength(1);
     });
 
     it('saves nothing after a cancel', async () => {

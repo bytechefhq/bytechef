@@ -59,7 +59,6 @@ export function loadPicture({column, rowId, signal, tableKey}: FileRequestI): Pr
             signal?.removeEventListener('abort', cancel);
 
             pictureRequests.delete(request);
-            runningRequests.delete(request);
         };
 
         const request: PictureRequestI = {
@@ -107,14 +106,13 @@ export function loadPicture({column, rowId, signal, tableKey}: FileRequestI): Pr
     });
 }
 
-function findNextRequest(now: number): {nextRequest?: PictureRequestI; waitTime: number} {
+function findNextRequest(
+    waitingRequests: PictureRequestI[],
+    now: number
+): {nextRequest?: PictureRequestI; waitTime: number} {
     let waitTime = MAX_PAUSE_TIME;
 
-    for (const request of pictureRequests) {
-        if (runningRequests.has(request)) {
-            continue;
-        }
-
+    for (const request of waitingRequests) {
         if (request.pauseEndTime <= now) {
             return {nextRequest: request, waitTime: 0};
         }
@@ -223,13 +221,21 @@ async function run(request: PictureRequestI): Promise<void> {
 function startNext(): void {
     clearTimeout(timeoutId);
 
-    while (runningRequests.size < MAX_RUNNING_PICTURES && runningRequests.size < pictureRequests.size) {
+    while (runningRequests.size < MAX_RUNNING_PICTURES) {
+        const waitingRequests = [...pictureRequests].filter((request) => !runningRequests.has(request));
+
+        if (waitingRequests.length === 0) {
+            return;
+        }
+
         const now = performance.now();
 
         const sharedWaitTime = Math.max(startWindow.getWaitTime(), pauseEndTime - now);
 
         const {nextRequest, waitTime} =
-            sharedWaitTime > 0 ? {nextRequest: undefined, waitTime: sharedWaitTime} : findNextRequest(now);
+            sharedWaitTime > 0
+                ? {nextRequest: undefined, waitTime: sharedWaitTime}
+                : findNextRequest(waitingRequests, now);
 
         if (!nextRequest) {
             timeoutId = setTimeout(startNext, Math.min(Math.ceil(waitTime), MAX_PAUSE_TIME));

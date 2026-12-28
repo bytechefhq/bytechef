@@ -100,7 +100,11 @@ describe('the browser part with the handlers of the app', () => {
 
                 return answerToken(form);
             },
-            users: {'access-1': user('ada'), 'access-2': user('ada'), 'access-3': user('ada')},
+            users: {
+                'access-1': user('ada'),
+                'access-2': user('ada'),
+                'access-3': user('ada'),
+            },
         });
 
         const middleware = bytechefAuthMiddleware({
@@ -234,6 +238,23 @@ describe('the browser part with the handlers of the app', () => {
 
         expect(requests.filter(({method}) => method === 'POST')).toEqual([]);
         expect(await files.uploadFile({...COLUMN, file: pdf()})).toEqual(UPLOAD);
+    });
+
+    it('keeps the renewed cookie when a picture leaves the page or a save is canceled meanwhile', async () => {
+        for (const read of ['loadPicture', 'saveFile'] as const) {
+            await startApp({expiresIn: 10_000});
+
+            const abortController = new AbortController();
+            const oldCookie = cookie;
+
+            answerTables = () => storedFile(pngBytes(), 'image/png', 'photo.png');
+            onRenewal = () => abortController.abort(new Error('Canceled'));
+
+            await expect(files[read]({...COLUMN, rowId: 5, signal: abortController.signal})).rejects.toThrow(
+                'Canceled'
+            );
+            await vi.waitFor(() => expect(cookie).not.toBe(oldCookie));
+        }
     });
 
     it.each<[AppUserAuthMode, string, boolean]>([

@@ -496,6 +496,30 @@ describe('uploadFile', () => {
     });
 
     describe('repeats', () => {
+        it('leaves the turn to the next file when a cancel came before the 429', async () => {
+            const abortController = new AbortController();
+
+            let answerHeld: (response: Response) => void = () => undefined;
+
+            answerLimit = () => new Promise((resolve) => (answerHeld = resolve));
+
+            upload({signal: abortController.signal});
+
+            await settle();
+
+            abortController.abort();
+
+            answerLimit = () => limit();
+
+            const nextOutcome = upload();
+
+            answerHeld(refusal(429, 'APP_CALL_LIMIT_EXCEEDED', BUSY, {'Retry-After': '60'}));
+
+            await settle();
+
+            expect(nextOutcome.value).toEqual(UPLOAD);
+        });
+
         it('sends again three times after 429, after the named time, each with a short request', async () => {
             answerUpload = () => refusal(429, 'APP_CALL_LIMIT_EXCEEDED', BUSY, {'Retry-After': '7'});
 

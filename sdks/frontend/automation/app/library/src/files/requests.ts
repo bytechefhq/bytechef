@@ -19,6 +19,8 @@ const CONTENT_ADDRESS = '/api/files/content';
 
 const DEFAULT_RETRY_TIME = 1000;
 
+const HEADERS_TIME = 30_000;
+
 const MAX_BUSY_REPEATS = 3;
 
 const MAX_RETRY_TIME = 60_000;
@@ -62,17 +64,50 @@ export async function repeatRequest(send: () => Promise<Response>, signal: Abort
     }
 }
 
-export function requestContent(
+export async function requestContent(
     {column, rowId, tableKey}: FilePlaceI,
     purpose: 'SAVE' | 'SHOW',
     signal: AbortSignal
 ): Promise<Response> {
-    return fetch(CONTENT_ADDRESS, {
-        body: JSON.stringify({column, key: tableKey, purpose, rowId}),
-        credentials: 'same-origin',
-        headers: {'Content-Type': 'application/json'},
-        method: 'POST',
-        redirect: 'manual',
-        signal,
-    });
+    signal.throwIfAborted();
+
+    const abortController = new AbortController();
+
+    let isWaitingForHeaders = true;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const end = () => abortController.abort(signal.reason);
+
+    const cancel = () => {
+        if (isWaitingForHeaders) {
+            timeoutId = setTimeout(end, HEADERS_TIME);
+        } else {
+            end();
+        }
+    };
+
+    signal.addEventListener('abort', cancel, {once: true});
+
+    try {
+        const response = await fetch(CONTENT_ADDRESS, {
+            body: JSON.stringify({column, key: tableKey, purpose, rowId}),
+            credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json'},
+            method: 'POST',
+            redirect: 'manual',
+            signal: abortController.signal,
+        });
+
+        if (signal.aborted) {
+            end();
+        }
+
+        signal.throwIfAborted();
+
+        return response;
+    } finally {
+        isWaitingForHeaders = false;
+
+        clearTimeout(timeoutId);
+    }
 }

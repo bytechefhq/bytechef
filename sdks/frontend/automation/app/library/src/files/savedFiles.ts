@@ -1,4 +1,3 @@
-import {runWithTimeLimit} from '../generated/pictures/timeLimit';
 import {FileError, notReceivedError, readFileError, serviceFailedError} from './fileErrors';
 import {type FilePlaceI, type FileRequestI, repeatRequest, requestContent} from './requests';
 import {createTurns, untilAborted} from './turns';
@@ -44,14 +43,27 @@ export async function saveFile({
         throw new FileError(TOO_MANY_FILES_MESSAGE, {canRetry: true});
     }
 
-    const load = () =>
-        runWithTimeLimit((limitedSignal) => loadFile({column, rowId, tableKey}, limitedSignal), {
-            createError: () => notReceivedError(),
-            signal,
-            time: SAVED_FILE_TIME,
-        });
+    const abortController = new AbortController();
 
-    offerFile(await untilAborted(savedFileTurns.run(load, signal), signal));
+    const cancel = () => abortController.abort(signal.reason);
+
+    const load = async () => {
+        const timeoutId = setTimeout(() => abortController.abort(notReceivedError()), SAVED_FILE_TIME);
+
+        try {
+            return await loadFile({column, rowId, tableKey}, abortController.signal);
+        } finally {
+            clearTimeout(timeoutId);
+        }
+    };
+
+    signal.addEventListener('abort', cancel, {once: true});
+
+    try {
+        offerFile(await untilAborted(savedFileTurns.run(load, abortController.signal), abortController.signal));
+    } finally {
+        signal.removeEventListener('abort', cancel);
+    }
 }
 
 async function loadFile(place: FilePlaceI, signal: AbortSignal): Promise<SavedFileI> {

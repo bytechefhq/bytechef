@@ -304,26 +304,121 @@ describe('loadPicture', () => {
             expect(error).toMatchObject({canRetry: true, message: NOT_LOADED});
         }
 
-        expect(reads.every(({request}) => request.signal!.aborted)).toBe(true);
-        expect(vi.getTimerCount()).toBe(0);
-    });
+        expect(reads.some(({request}) => request.signal!.aborted)).toBe(false);
 
-    it('ends with the reason of a cancel and gives the place to the next picture', async () => {
-        const abortController = new AbortController();
-        const reason = new Error('Canceled');
+        const nextOutcome = load(9);
 
-        const outcome = load(0, abortController.signal);
-        const waitingOutcome = load(9, AbortSignal.abort(reason));
+        await pass(29_999);
 
-        loadMany(3);
+        expect(reads).toHaveLength(3);
 
-        abortController.abort(reason);
+        await pass(1);
+
+        expect(reads.map(({request}) => request.signal!.aborted)).toEqual([true, true, true, false]);
+
+        reads[3]!.answer(file(pngBytes()));
 
         await settle();
 
-        expect([outcome.error, waitingOutcome.error]).toEqual([reason, reason]);
-        expect(reads[0]!.request.signal!.aborted).toBe(true);
-        expect(getRows()).toEqual([0, 0, 1, 2]);
+        expect(nextOutcome.value!.type).toBe('image/png');
+        expect(vi.getTimerCount()).toBe(0);
+    });
+
+    describe('a cancel', () => {
+        const reason = new Error('Canceled');
+
+        let abortController: AbortController;
+
+        beforeEach(() => {
+            abortController = new AbortController();
+        });
+
+        it('answers at once and lets the headers of the answer arrive, but not its bytes', async () => {
+            const outcome = load(0, abortController.signal);
+
+            abortController.abort(reason);
+
+            await settle();
+
+            expect(outcome.error).toBe(reason);
+            expect(reads[0]!.request.signal!.aborted).toBe(false);
+
+            reads[0]!.answer(file(pngBytes()));
+
+            await settle();
+
+            expect(reads[0]!.request.signal!.aborted).toBe(true);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it('ends the bytes at once when the headers are there', async () => {
+            const outcome = load(0, abortController.signal);
+
+            reads[0]!.answer(new Response(new ReadableStream()));
+
+            await settle();
+
+            abortController.abort(reason);
+
+            await settle();
+
+            expect(outcome.error).toBe(reason);
+            expect(reads[0]!.request.signal!.aborted).toBe(true);
+        });
+
+        it('sends nothing when it came first', async () => {
+            const outcome = load(0, AbortSignal.abort(reason));
+
+            await settle();
+
+            expect(outcome.error).toBe(reason);
+            expect(reads).toEqual([]);
+        });
+
+        it('does not hold up a new picture while two places are free', async () => {
+            load(0, abortController.signal);
+
+            abortController.abort(reason);
+
+            load(1);
+
+            expect(getRows()).toEqual([0, 1]);
+        });
+
+        it('gives the places of three reads that never answer to other pictures after 30 seconds', async () => {
+            [0, 1, 2].forEach((rowId) => load(rowId, abortController.signal));
+
+            await pass(1000);
+
+            abortController.abort(reason);
+
+            [3, 4, 5].forEach((rowId) => load(rowId));
+
+            await pass(29_999);
+
+            expect(getRows()).toEqual([0, 1, 2]);
+
+            await pass(1);
+
+            expect(getRows()).toEqual([0, 1, 2, 3, 4, 5]);
+            expect(reads.map(({request}) => request.signal!.aborted)).toEqual([true, true, true, false, false, false]);
+        });
+
+        it('pauses no other picture, however the read ends', async () => {
+            [0, 1, 2].forEach((rowId) => load(rowId, abortController.signal));
+
+            abortController.abort(reason);
+
+            [3, 4, 5].forEach((rowId) => load(rowId));
+
+            reads[0]!.answer(refusal(429, 'APP_CALL_LIMIT_EXCEEDED'));
+            reads[1]!.breakOff();
+            reads[2]!.answer(refusal(502, 'FILE_SERVICE_FAILED'));
+
+            await settle();
+
+            expect(getRows()).toEqual([0, 1, 2, 3, 4, 5]);
+        });
     });
 
     it('takes 500 pictures', async () => {
