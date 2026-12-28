@@ -31,6 +31,7 @@ import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TelegramInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TelegramTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -88,6 +89,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     private final ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider;
     private final ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider;
     private final ObjectProvider<TelegramInteractivityHandler> telegramInteractivityHandlerObjectProvider;
+    private final ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider;
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
     private final ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider;
 
@@ -98,6 +100,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider,
         ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider,
         ObjectProvider<TelegramInteractivityHandler> telegramInteractivityHandlerObjectProvider,
+        ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider,
         ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider) {
 
         super(applicationProperties.getPublicUrl(), tempFileStorage, webhookWorkflowExecutor);
@@ -105,6 +108,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         this.microsoftTeamsBotHandlerObjectProvider = microsoftTeamsBotHandlerObjectProvider;
         this.slackTypedAnswerHandlerObjectProvider = slackTypedAnswerHandlerObjectProvider;
         this.telegramInteractivityHandlerObjectProvider = telegramInteractivityHandlerObjectProvider;
+        this.telegramTypedAnswerHandlerObjectProvider = telegramTypedAnswerHandlerObjectProvider;
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
         this.whatsAppInteractivityHandlerObjectProvider = whatsAppInteractivityHandlerObjectProvider;
     }
@@ -188,6 +192,14 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
                 if (httpStatus != null) {
                     return ResponseEntity.status(httpStatus)
+                        .build();
+                }
+
+                TypedAnswerResolver.Result result = resolveTelegramTypedAnswer(
+                    signedWebhookRequest, telegramSecretToken);
+
+                if (result.isFinal()) {
+                    return ResponseEntity.status(result.getStatus())
                         .build();
                 }
             }
@@ -427,6 +439,20 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
         return result == TelegramInteractivityHandler.Result.UNAVAILABLE
             ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK;
+    }
+
+    private TypedAnswerResolver.Result resolveTelegramTypedAnswer(WebhookRequest webhookRequest, String secretToken) {
+        TelegramTypedAnswerHandler telegramTypedAnswerHandler =
+            telegramTypedAnswerHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (telegramTypedAnswerHandler == null || rawContent == null) {
+            return TypedAnswerResolver.Result.PASSED_ON;
+        }
+
+        return telegramTypedAnswerHandler.handle(rawContent, secretToken);
     }
 
     private static void writeResult(

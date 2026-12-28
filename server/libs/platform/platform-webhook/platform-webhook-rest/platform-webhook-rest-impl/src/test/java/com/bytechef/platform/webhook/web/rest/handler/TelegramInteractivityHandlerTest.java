@@ -202,7 +202,7 @@ class TelegramInteractivityHandlerTest {
             callbackBody(SHORT_ID + ":a"), SECRET_TOKEN);
 
         assertThat(result).isEqualTo(TelegramInteractivityHandler.Result.HANDLED);
-        assertThat(capturedOutput.getAll()).contains("Telegram answerCallbackQuery call failed")
+        assertThat(capturedOutput.getAll()).contains("Telegram answerCallbackQuery call with connection 10 failed")
             .doesNotContain(BOT_TOKEN);
     }
 

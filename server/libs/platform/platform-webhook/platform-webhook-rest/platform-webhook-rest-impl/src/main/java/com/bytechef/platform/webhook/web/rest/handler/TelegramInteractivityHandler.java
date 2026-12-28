@@ -41,7 +41,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * @author Ivica Cardic
@@ -78,7 +77,7 @@ public class TelegramInteractivityHandler {
     private final ConnectionService connectionService;
     private final JobResumeFacade jobResumeFacade;
     private final @Nullable ApprovalTokens approvalTokens;
-    private final RestClient restClient;
+    private final TelegramBotClient telegramBotClient;
 
     @SuppressFBWarnings("EI")
     public TelegramInteractivityHandler(
@@ -89,7 +88,7 @@ public class TelegramInteractivityHandler {
         this.connectionService = connectionService;
         this.jobResumeFacade = jobResumeFacade;
         this.approvalTokens = approvalTokens;
-        this.restClient = restClient;
+        this.telegramBotClient = new TelegramBotClient(restClient);
     }
 
     public enum Result {
@@ -327,7 +326,7 @@ public class TelegramInteractivityHandler {
         Map<Integer, List<Integer>> choices) {
 
         Connection connection = verifiedConnection.connection();
-        String responderName = extractResponderName(callbackQuery);
+        String responderName = TelegramBotClient.getResponderName(asMap(callbackQuery.get("from")));
 
         Responder responder = toResponder(verifiedConnection, callbackQuery);
 
@@ -380,7 +379,7 @@ public class TelegramInteractivityHandler {
         body.put("link_preview_options", Map.of("is_disabled", true));
 
         answerCallback(connection, callbackQuery, null);
-        callTelegram(connection, "editMessageText", body);
+        telegramBotClient.call(connection, "editMessageText", body);
     }
 
     private static JobResumeOutcome resumeInTenant(String tenantId, Callable<JobResumeOutcome> resume) {
@@ -444,7 +443,7 @@ public class TelegramInteractivityHandler {
 
         body.put("reply_markup", Map.of("inline_keyboard", redrawnKeyboard));
 
-        callTelegram(connection, "editMessageReplyMarkup", body);
+        telegramBotClient.call(connection, "editMessageReplyMarkup", body);
         answerCallback(connection, callbackQuery, null);
     }
 
@@ -527,7 +526,7 @@ public class TelegramInteractivityHandler {
             ? Map.of("callback_query_id", callbackQueryId)
             : Map.of("callback_query_id", callbackQueryId, "text", text);
 
-        callTelegram(connection, "answerCallbackQuery", body);
+        telegramBotClient.call(connection, "answerCallbackQuery", body);
     }
 
     private void editMessage(
@@ -555,32 +554,7 @@ public class TelegramInteractivityHandler {
 
         body.put("text", text);
 
-        callTelegram(connection, "editMessageText", body);
-    }
-
-    private void callTelegram(Connection connection, String method, Map<String, Object> body) {
-        Map<String, ?> parameters = connection.getParameters();
-
-        Object botToken = parameters.get("botToken");
-
-        if (!(botToken instanceof String botTokenString) || botTokenString.isBlank()) {
-            return;
-        }
-
-        try {
-            restClient.post()
-                .uri("https://api.telegram.org/bot" + botTokenString + "/" + method)
-                .body(body)
-                .retrieve()
-                .toBodilessEntity();
-        } catch (RestClientResponseException restClientResponseException) {
-            log.warn(
-                "Telegram {} call failed with status {}", method, restClientResponseException.getStatusCode());
-        } catch (Exception exception) {
-            Class<? extends Exception> exceptionClass = exception.getClass();
-
-            log.warn("Telegram {} call failed: {}", method, exceptionClass.getName());
-        }
+        telegramBotClient.call(connection, "editMessageText", body);
     }
 
     private static @Nullable String asApprovedBy(@Nullable String userName) {
@@ -694,29 +668,8 @@ public class TelegramInteractivityHandler {
 
     private static Responder toResponder(VerifiedConnection verifiedConnection, Map<String, ?> callbackQuery) {
         return Responder.telegram(
-            extractUserId(callbackQuery), extractResponderName(callbackQuery), verifiedConnection.connectionIds());
-    }
-
-    private static @Nullable String extractResponderName(Map<String, ?> callbackQuery) {
-        Map<String, ?> from = asMap(callbackQuery.get("from"));
-
-        if (from == null) {
-            return null;
-        }
-
-        if (from.get("username") instanceof String userName && !userName.isBlank()) {
-            return "@" + userName;
-        }
-
-        if (!(from.get("first_name") instanceof String firstName)) {
-            return null;
-        }
-
-        String name = firstName.replaceAll("[\\p{Cntrl}\\s]+", " ")
-            .replaceAll("^[@ ]+", "")
-            .strip();
-
-        return name.isEmpty() ? null : name;
+            extractUserId(callbackQuery), TelegramBotClient.getResponderName(asMap(callbackQuery.get("from"))),
+            verifiedConnection.connectionIds());
     }
 
     private static String extractUserId(Map<String, ?> callbackQuery) {

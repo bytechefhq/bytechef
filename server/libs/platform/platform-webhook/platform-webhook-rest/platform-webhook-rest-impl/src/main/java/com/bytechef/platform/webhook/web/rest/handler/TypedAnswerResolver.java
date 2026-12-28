@@ -99,6 +99,10 @@ public class TypedAnswerResolver {
             claimResult = openQuestionService.claim(openQuestion.getId(), typedAnswer.messageId());
 
             if (claimResult == ClaimResult.REFUSED) {
+                log.info(
+                    "Another message already answers the open question {} of job {}, so a message typed in {} passes on",
+                    openQuestion.getId(), openQuestion.getJobId(), typedAnswer.componentName());
+
                 return Result.PASSED_ON;
             }
 
@@ -118,6 +122,8 @@ public class TypedAnswerResolver {
 
                 release(openQuestion, typedAnswer);
             }
+
+            messenger.onResumeFailed(openQuestion);
 
             return Result.RETRY;
         }
@@ -175,9 +181,11 @@ public class TypedAnswerResolver {
     }
 
     private static String getClassName(Exception exception) {
-        Class<? extends Exception> exceptionClass = exception.getClass();
+        Throwable cause = exception.getCause();
 
-        return exceptionClass.getName();
+        Class<? extends Throwable> failureClass = cause == null ? exception.getClass() : cause.getClass();
+
+        return failureClass.getName();
     }
 
     private static boolean isAnsweredBy(List<OpenQuestion> openQuestions, TypedAnswer typedAnswer) {
@@ -257,6 +265,9 @@ public class TypedAnswerResolver {
         boolean isBeingSentInPlace(OpenQuestion openQuestion);
 
         void markAnswered(OpenQuestion openQuestion);
+
+        default void onResumeFailed(OpenQuestion openQuestion) {
+        }
 
         void postNote(OpenQuestion openQuestion, Note note);
 
