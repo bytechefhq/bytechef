@@ -44,16 +44,22 @@ import {
     promote,
     publishAppProject,
     saveAppNeeds,
+    showAppInPortal,
+    uploadAppIcon,
     uploadAssetFile,
 } from '../../utils/appUtils';
 import getRandomString from '../../utils/getRandomString';
 import {login} from '../../utils/login';
+import {createJpeg} from '../../utils/pictureFiles';
 import {
     ENVIRONMENT_IDS,
     type RbacWorkspaceI,
+    createCustomRole,
+    createCustomRoleUser,
     createRoleUser,
     createRoleUserApiContext,
     createUserApiContext,
+    deleteCustomRole,
     deleteRoleUser,
     sendInternalApi,
 } from '../../utils/rbacUtils';
@@ -494,6 +500,145 @@ test.describe('An app run by ByteChef used by a second person', () => {
                 await viewerApi.dispose();
 
                 await viewerSession.context.close();
+            }
+        });
+    });
+});
+
+test.describe('The icon of an app run by ByteChef used by people who may not manage apps', () => {
+    const expectTitle = async (viewerPage: Page, hasIcon: boolean) => {
+        const app = viewerPage.frameLocator('iframe');
+
+        const title = app.getByRole('heading', {name: 'Requests: 0'});
+
+        await expect(title).toBeVisible();
+
+        await expect(app.locator('.icon')).toHaveCount(hasIcon ? 1 : 0);
+
+        await expect(app.locator('.icon canvas')).toHaveCount(hasIcon ? 1 : 0);
+
+        const textStart = await title.evaluate((element) => {
+            const range = document.createRange();
+
+            range.selectNode(element.lastChild!);
+
+            return range.getBoundingClientRect().left - element.getBoundingClientRect().left;
+        });
+
+        expect(textStart, 'where the text of the title starts').toBeCloseTo(hasIcon ? 32 : 0, 0);
+    };
+
+    test('stands in the title of a published app, and an app without one has no gap', async ({
+        adminApi,
+        authenticatedPage: page,
+        baseURL,
+        browser,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        test.setTimeout(240_000);
+
+        const workspace = {id: Number(workspaceId)} as RbacWorkspaceI;
+
+        const createReleasedApp = async (hasIcon: boolean) => {
+            const fileApp = await createFileApp(
+                {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+                readByteChefAppSource('pictures')
+            );
+
+            const instanceIds = await releaseToProduction(adminApi, workspaceId, fileApp);
+
+            await showAppInPortal(adminApi, fileApp.appId);
+
+            const [{name}] = await getProjectApps(adminApi, fileApp.projectId);
+
+            return {...fileApp, ...instanceIds, hasIcon, name};
+        };
+
+        const appWithIcon = await createReleasedApp(true);
+        const apps = [appWithIcon, await createReleasedApp(false)];
+
+        await uploadAppIcon(adminApi, appWithIcon.appId, await createJpeg(page, {height: 60, width: 120}));
+
+        await test.step('a workspace viewer opens the apps from the portal', async () => {
+            const viewer = await createRoleUser(adminApi, baseURL!, workspace, 'VIEWER');
+
+            cleanUpAfterwards(`delete the user ${viewer.login}`, () => deleteRoleUser(adminApi, viewer));
+
+            const viewerSession = await openInProduction(browser, baseURL!, workspaceId);
+
+            try {
+                await login(viewerSession.page, viewer.email, viewer.password);
+
+                for (const {hasIcon, name, productionInstanceId} of apps) {
+                    await viewerSession.page.goto('/automation/portal');
+
+                    const viewerPagePromise = viewerSession.context.waitForEvent('page');
+
+                    await viewerSession.page.getByRole('button', {name: `Open ${name}`}).click();
+
+                    const viewerPage = await viewerPagePromise;
+
+                    await expect(viewerPage).toHaveURL(new RegExp(`instance=${productionInstanceId}$`));
+
+                    await expectTitle(viewerPage, hasIcon);
+                }
+            } finally {
+                await viewerSession.context.close();
+            }
+        });
+
+        const customRole = await createCustomRole(adminApi, ['APP_USE']);
+
+        cleanUpAfterwards(`delete the role ${customRole.name}`, () => deleteCustomRole(adminApi, customRole));
+
+        const appUser = await createCustomRoleUser(adminApi, baseURL!, workspace, customRole);
+
+        cleanUpAfterwards(`delete the user ${appUser.login}`, () => deleteRoleUser(adminApi, appUser));
+
+        await test.step('a person with APP_USE alone opens the apps by their address', async () => {
+            const appUserSession = await openInProduction(browser, baseURL!, workspaceId);
+
+            try {
+                await login(appUserSession.page, appUser.email, appUser.password);
+
+                for (const {hasIcon, productionInstanceId} of apps) {
+                    await openViewer(appUserSession.page, productionInstanceId);
+
+                    await expectTitle(appUserSession.page, hasIcon);
+                }
+            } finally {
+                await appUserSession.context.close();
+            }
+        });
+
+        await test.step('the icon is refused in Development like the one of an unknown app, and when the app is off', async () => {
+            const appUserApi = await createRoleUserApiContext(baseURL!, appUser);
+
+            const sendIconRead = (instanceId: string) =>
+                sendInternalApi(appUserApi, 'GET', `${INSTANCES_PATH}/${instanceId}/icon`);
+
+            try {
+                const {developmentInstanceId, instanceId: previewInstanceId, productionInstanceId} = appWithIcon;
+
+                const unknownRefusal = await readRefusal(await sendIconRead('999999999'));
+
+                for (const instanceId of [previewInstanceId, developmentInstanceId]) {
+                    expect(await readRefusal(await sendIconRead(instanceId))).toEqual(unknownRefusal);
+                }
+
+                expect((await sendIconRead(productionInstanceId)).status()).toBe(200);
+
+                await enableAppInstance(adminApi, productionInstanceId, false);
+
+                const disabledAnswer = await sendIconRead(productionInstanceId);
+
+                expect(disabledAnswer.status()).toBe(409);
+
+                expect(await disabledAnswer.json()).toMatchObject({errorCode: 'APP_DISABLED'});
+            } finally {
+                await appUserApi.dispose();
             }
         });
     });

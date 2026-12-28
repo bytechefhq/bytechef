@@ -556,6 +556,19 @@ export async function showAppInPortal(apiContext: APIRequestContext, appId: stri
     );
 }
 
+export async function uploadAppIcon(apiContext: APIRequestContext, appId: string, content: Buffer): Promise<void> {
+    const response = await apiContext.post(`${AUTOMATION_API_PATH}/apps/${appId}/icon`, {
+        headers: {'X-XSRF-TOKEN': await getXsrfToken(apiContext)},
+        multipart: {file: {buffer: content, mimeType: 'image/png', name: 'icon.png'}},
+    });
+
+    expect(response.ok(), `upload of the icon failed: ${response.status()} ${await response.text()}`).toBe(true);
+}
+
+export async function deleteAppIcon(apiContext: APIRequestContext, appId: string): Promise<void> {
+    await internalApi(apiContext, 'DELETE', `/apps/${appId}/icon`);
+}
+
 export async function deleteAppProject(
     apiContext: APIRequestContext,
     workspaceId: string,

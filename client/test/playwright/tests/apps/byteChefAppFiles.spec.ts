@@ -20,14 +20,16 @@ import {
     getField,
     readFile,
 } from '../../utils/appFileUtils';
-import {getDataTableRows} from '../../utils/appUtils';
+import {deleteAppIcon, getDataTableRows, uploadAppIcon} from '../../utils/appUtils';
 import {countFileReads} from '../../utils/countFileReads';
 import {
     PLACE_TEXTS,
     createJpeg,
     createMovingWebp,
+    createPlainPng,
     createTransparentPng,
     hasPlace,
+    readDrawing,
     readJpeg,
     readPixels,
     withPlace,
@@ -53,7 +55,11 @@ const test = mergeTests(loginTest(), byteChefAppTest).extend<{fileTraces: FileTr
 const AFTER_EARLY_TIME = 800;
 const BUSY_TEXT = /^(Getting ready\u2026|Uploading \d+%)$/;
 const GUARD_TIME = 500;
+const ICON_ADDRESS = /\/bytechef-app-instances\/\d+\/icon$/;
+const ICON_PIXELS_ABOVE_LIMIT = {height: 4000, width: 4001};
+const ICON_SIZE = {height: 60, width: 120};
 const MEGABYTE = 1024 * 1024;
+const MAXIMUM_ICON_BYTES = 256 * 1024;
 const MAXIMUM_DRAWING_BYTES = 64 * MEGABYTE;
 const MAXIMUM_PICTURE_READS = 3;
 const LONG_LABEL = 'x'.repeat(200);
@@ -588,6 +594,332 @@ test.describe('Pictures and saved files in apps run by ByteChef', () => {
                 });
 
             expect(overflow).toBe(0);
+        });
+    });
+});
+
+test.describe('The icon of an app run by ByteChef', () => {
+    const expectPageToWork = async (app: FrameLocator) => {
+        await expect(app.getByRole('img', {name: 'Photo of chair'})).toBeVisible();
+
+        await clickButton(app, 'Save the photo of chair');
+
+        await expect(app.getByText('Events: busy ready')).toBeVisible();
+
+        await expect(app.getByRole('alert')).toHaveCount(0);
+    };
+
+    const measureTitleStart = (app: FrameLocator) =>
+        app.getByRole('heading', {level: 1}).evaluate((title) => {
+            const range = document.createRange();
+
+            range.selectNode(title.lastChild!);
+
+            return range.getBoundingClientRect().left - title.getBoundingClientRect().left;
+        });
+
+    const openIconApp = async (page: Page, props: FileAppProps, source = readByteChefAppSource('pictures')) => {
+        const iconAnswers: number[] = [];
+
+        page.on('response', (response) => {
+            if (ICON_ADDRESS.test(response.url())) {
+                iconAnswers.push(response.status());
+            }
+        });
+
+        const {appId, instanceId, projectId} = await createFileApp(props, source);
+
+        await addFileRow(props.adminApi, instanceId, 'chair', {
+            content: await createJpeg(page, ICON_SIZE),
+            name: 'chair.jpg',
+        });
+
+        const app = page.frameLocator('iframe');
+
+        const open = async () => {
+            iconAnswers.length = 0;
+
+            await openViewer(page, instanceId, true);
+
+            await expect(app.getByRole('heading', {name: 'Requests: 1'})).toBeVisible();
+        };
+
+        return {app, appId, iconAnswers, open, projectId};
+    };
+
+    test('stands in the title only when the app has one, and a new one is seen when the app is opened again', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app, appId, iconAnswers, open} = await openIconApp(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const drawings = app.locator('.icon canvas');
+
+        const readIconColors = async () => {
+            const {colors} = await readDrawing(drawings.first(), [
+                [0.2, 0.5],
+                [0.8, 0.5],
+            ]);
+
+            return colors;
+        };
+
+        await test.step('without an icon nothing is asked for and no gap is left', async () => {
+            await open();
+
+            await clickButton(app, 'Show the large icon');
+
+            await expectPageToWork(app);
+
+            await expect(app.locator('.icon')).toHaveCount(0);
+
+            expect(await measureTitleStart(app)).toBeCloseTo(0, 0);
+
+            expect(iconAnswers).toEqual([]);
+        });
+
+        await test.step('an uploaded icon is drawn, and a second one needs no other request', async () => {
+            await uploadAppIcon(adminApi, appId, await createJpeg(page, ICON_SIZE));
+
+            await open();
+
+            await expect(drawings).toHaveCount(1);
+
+            await clickButton(app, 'Show the large icon');
+
+            await expect(drawings).toHaveCount(2);
+
+            const [leftColor, rightColor] = await readIconColors();
+
+            expect(leftColor[0]).toBeGreaterThan(200);
+            expect(rightColor[2]).toBeGreaterThan(200);
+
+            const boxes = await app
+                .locator('.icon')
+                .evaluateAll((icons) => icons.map((icon) => (icon as HTMLElement).offsetWidth));
+
+            expect(boxes).toEqual([32, 128]);
+
+            expect(await measureTitleStart(app)).toBeGreaterThanOrEqual(32);
+
+            await expect(app.getByRole('img')).toHaveCount(1);
+
+            await expectPageToWork(app);
+
+            expect(iconAnswers).toEqual([200]);
+        });
+
+        await test.step('the new icon replaces the old one', async () => {
+            await uploadAppIcon(adminApi, appId, await createTransparentPng(page, ICON_SIZE));
+
+            await open();
+
+            await expect(drawings).toHaveCount(1);
+
+            const [leftColor, rightColor] = await readIconColors();
+
+            expect(leftColor).toEqual([255, 0, 0, 255]);
+            expect(rightColor[3]).toBe(0);
+
+            expect(iconAnswers).toEqual([200]);
+        });
+    });
+
+    for (const {answer, drawingCount, name, showsIcon} of [
+        {answer: 200, drawingCount: 2, name: 'an icon that the page showed already stays', showsIcon: true},
+        {answer: 404, drawingCount: 0, name: 'an icon that the page shows later stays empty', showsIcon: false},
+    ]) {
+        test(`${name} after the icon was removed`, async ({
+            adminApi,
+            authenticatedPage: page,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        }) => {
+            const {app, appId, iconAnswers, open} = await openIconApp(
+                page,
+                {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
+                readByteChefAppSource('pictures').replace('SHOWS_ICON = true', `SHOWS_ICON = ${showsIcon}`)
+            );
+
+            const drawings = app.locator('.icon canvas');
+
+            await uploadAppIcon(adminApi, appId, await createJpeg(page, ICON_SIZE));
+
+            await open();
+
+            await expect(drawings).toHaveCount(showsIcon ? 1 : 0);
+
+            await deleteAppIcon(adminApi, appId);
+
+            await clickButton(app, 'Show the large icon');
+
+            await expect.poll(() => iconAnswers).toEqual([answer]);
+
+            await expect(app.locator('.icon-large')).toHaveCount(1);
+
+            await expectPageToWork(app);
+
+            await expect(drawings).toHaveCount(drawingCount);
+
+            await open();
+
+            await clickButton(app, 'Show the large icon');
+
+            await expectPageToWork(app);
+
+            await expect(app.locator('.icon')).toHaveCount(0);
+
+            expect(iconAnswers).toEqual([]);
+        });
+    }
+
+    test('an icon with too many pixels is not drawn, and the page works', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app, appId, iconAnswers, open} = await openIconApp(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const icon = createPlainPng(ICON_PIXELS_ABOVE_LIMIT);
+
+        expect(icon.length).toBeLessThan(MAXIMUM_ICON_BYTES);
+
+        await uploadAppIcon(adminApi, appId, icon);
+
+        await open();
+
+        await expect.poll(() => iconAnswers).toEqual([200]);
+
+        await clickButton(app, 'Show the large icon');
+
+        await expectPageToWork(app);
+
+        await expect(app.locator('.icon')).toHaveText(['', '']);
+
+        await expect(app.locator('.icon canvas')).toHaveCount(0);
+
+        expect(iconAnswers).toEqual([200]);
+    });
+
+    test('a photo chosen in the dialog of the app is stored upright and without its place', async ({
+        adminApi,
+        authenticatedPage: page,
+        cleanUpAfterwards,
+        createByteChefApp,
+        workspaceId,
+    }) => {
+        const {app, appId, open, projectId} = await openIconApp(page, {
+            adminApi,
+            cleanUpAfterwards,
+            createByteChefApp,
+            workspaceId,
+        });
+
+        const saveIcon = async ({content, name}: TestFileI) => {
+            await page.goto(`/automation/projects/${projectId}/apps/${appId}`);
+
+            await page.getByRole('button', {name: 'App actions'}).click();
+
+            await page.getByRole('menuitem', {name: 'Edit'}).click();
+
+            const dialog = page.getByRole('dialog', {name: 'Edit App'});
+
+            const filePath = test.info().outputPath(name);
+
+            writeFileSync(filePath, content);
+
+            await dialog.getByLabel('Icon file').setInputFiles(filePath);
+
+            await expect(dialog.getByRole('img', {name: 'Selected icon'})).toBeVisible();
+
+            await dialog.getByRole('button', {name: 'Save'}).click();
+
+            await expect(dialog).toBeHidden();
+
+            const response = await adminApi.get(`/api/automation/internal/apps/${appId}/icon`);
+
+            expect(response.status()).toBe(200);
+
+            return response.body();
+        };
+
+        await test.step('a turned photo with a place', async () => {
+            const photo = withPlace(await createJpeg(page, {height: 800, width: 1200}));
+
+            expect(hasPlace(readJpeg(photo)), 'the chosen photo has a place').toBe(true);
+
+            const icon = await saveIcon({content: photo, name: 'garden.jpg'});
+
+            const storedIcon = readJpeg(icon);
+
+            expect(hasPlace(storedIcon)).toBe(false);
+
+            for (const text of PLACE_TEXTS) {
+                expect(photo.includes(text), `the chosen photo has the text ${text}`).toBe(true);
+                expect(icon.includes(text), `the stored icon has the text ${text}`).toBe(false);
+            }
+
+            expect(storedIcon).toMatchObject({height: 512, width: 341});
+
+            await open();
+
+            const drawing = app.locator('.icon canvas');
+
+            await expect(drawing).toBeVisible();
+
+            const points: [number, number][] = [
+                [0.5, 0.1],
+                [0.5, 0.9],
+            ];
+
+            for (const {colors} of [await readPixels(page, icon, points), await readDrawing(drawing, points)]) {
+                const [topColor, bottomColor] = colors;
+
+                expect(topColor[0]).toBeGreaterThan(200);
+                expect(topColor[2]).toBeLessThan(50);
+
+                expect(bottomColor[0]).toBeLessThan(50);
+                expect(bottomColor[2]).toBeGreaterThan(200);
+            }
+        });
+
+        await test.step('a see-through logo', async () => {
+            const icon = await saveIcon({
+                content: await createTransparentPng(page, {height: 800, width: 1200}),
+                name: 'logo.png',
+            });
+
+            const {
+                colors: [leftColor, rightColor],
+                height,
+                width,
+            } = await readPixels(page, icon, [
+                [0.1, 0.5],
+                [0.9, 0.5],
+            ]);
+
+            expect(width).toBe(512);
+
+            expect(Math.abs(height - 341)).toBeLessThanOrEqual(1);
+
+            expect(leftColor).toEqual([255, 0, 0, 255]);
+            expect(rightColor[3]).toBe(0);
         });
     });
 });
