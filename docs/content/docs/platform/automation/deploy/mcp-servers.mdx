@@ -37,7 +37,8 @@ A server exposes nothing until you add components, workflows or MCP server tools
 2. **Select a component** from the available components.
 3. **Select the actions** (tools) from that component you want to expose. Only the actions you pick become callable; everything else stays hidden. Ticking an action opens its settings form under its row: **Tool Name**, **Tool Description**, **Let AI fill required** and the action's own parameters. Filling it in is optional, and saving never waits on it.
 4. If the actions need authentication, select one of your **connections** for the component, or create one with the **+** button. The assistant runs those actions with that connection's credentials.
-5. Optionally pick the component's **Required Authorities**: a caller must hold at least one of them to see this component's tools when the server has [Enforce tool authorization](#enforce-tool-authorization) on. The list of authorities is available in Enterprise Edition, and the picker is shown only when the `ff-6383` feature flag is on.
+
+In Enterprise Edition, you can also choose which workspace roles may use the component's tools. See [Limit tools by role](#limit-tools-by-role).
 
 You can add multiple components to one server. You can also add the same component more than once, once per connection, for example two Gmail accounts. A component that has no connection can be added only once. Adding the same component with the same connection again is refused: pick another connection or edit the existing entry. Enable or disable individual tools at any time. Each tool row has a **Configure** button, an **Enabled** toggle, and an actions menu (**⋮**). A disabled tool is removed from the server's tool list: connected assistants can no longer see or call it. New tools are enabled by default. Switching a tool requires permission to edit the workspace's MCP servers. The server-level toggle turns the whole server on or off. **Configure** opens the properties panel below, and the actions menu holds **Delete**. The component's own **⋮** menu has **Edit** (change the selected tools and connection) and **Delete**.
 
@@ -98,8 +99,8 @@ The mapping is stored on the MCP server's attachment to the workflow, not in the
       name otherwise falls back to the workflow's label in upper case, with every run of characters
       other than letters, digits, `_` and `-` replaced by `_` (`Send Email` becomes `SEND_EMAIL`),
       matching the `COMPONENT_ACTION` style of component tools.
-    - The server has [Enforce tool authorization](#enforce-tool-authorization) on, which hides every
-      workflow tool.
+    - The server has [Limit tools by role](#limit-tools-by-role) on, and you are not an organization
+      admin.
     - Its **Enabled** toggle is off.
 </Callout>
 
@@ -167,19 +168,51 @@ The URL secret identifies the server. When the server has **Require authenticati
 Each MCP server has a **Require authentication** checkbox, in both the create and the edit dialog:
 
 - **On** - every request must carry a valid API key or a JWT from a trusted issuer; token-less requests get `401`. This is the default for **newly created** servers.
-- **Off** - the URL secret alone is enough; requests are served without a credential, and an API key that *is* sent is ignored. Servers created before this setting existed default to **off**, except servers that already had **Enforce tool authorization** on, which default to **on**.
+- **Off** - the URL secret alone is enough; requests are served without a credential, and an API key that *is* sent is ignored. Servers created before this setting existed default to **off**, except servers that already had **Enforce tool authorization** (now **Limit tools by role**) on, which default to **on**.
 
 Keep the URL secret private in both modes. It is the server's only protection when authentication is off.
 
-### Enforce tool authorization
+### Limit tools by role
 
 <Callout title="Availability">
-    Tool authorization is behind the `ff-6383` feature flag. When the flag is off, the **Enforce tool authorization** toggle and the components' **Required Authorities** picker are hidden.
+    Limiting tools by role is available in Enterprise Edition.
 </Callout>
 
-Editing an existing server also offers **Enforce tool authorization**. With it on, a component's tools are listed and callable only for callers holding at least one of the component's [Required Authorities](#expose-component-actions); a component without any is hidden, and so is every workflow tool. The caller's authorities are those of the API key's owner, or those mapped from the JWT.
+By default, everybody who can connect to a server can use all of its tools. To limit them by workspace role:
 
-It depends on authentication: an anonymous caller has no identity to authorize, so turning **Require authentication** off clears and disables it, and the server rejects the combination.
+1. Edit the server and turn on **Limit tools by role**.
+2. On each component, open the **⋮** menu and choose **Who can use these tools**.
+3. Select one or more roles and save.
+
+A member needs one of the selected roles in the server's environment:
+
+| Role | Who can use the tools |
+|---|---|
+| **Viewer and above** | Viewers, Editors and Admins of the workspace |
+| **Editor and above** | Editors and Admins of the workspace |
+| **Admin** | Admins of the workspace |
+| A custom role | Only members with that custom role |
+
+- A custom role is separate from the built-in roles: **Viewer and above** does not include members with a custom role.
+- A custom role without permission to view MCP servers cannot be selected, because its members cannot connect to the server.
+- Organization admins can always use every tool.
+- A component without roles, and every workflow tool, is limited to organization admins.
+- A caller with a JWT from a trusted issuer needs an active ByteChef account with the same login. The roles of that account apply, not the ones in the token.
+
+The component list shows the roles of each component while the limit is on. A change applies to the next request.
+
+Turning the limit on or off, and choosing roles, requires permission to manage workspace members in the server's environment. Turning it on or off also requires permission to edit MCP servers.
+
+The limit depends on authentication, because an anonymous caller has no role. Turning **Require authentication** off also turns the limit off, so while the limit is on, only somebody who can change the limit can turn authentication off.
+
+When you promote a server to another environment, a new component gets the same roles if you can manage workspace members there. Otherwise it has no roles, and a warning says that an admin must choose them. An existing component keeps its own roles as long as its connection stays the same.
+
+<Callout type="warn" title="What the limit does not cover">
+    The limit controls who uses a server's tools. It does not stop an Editor from using the same
+    connection elsewhere, for example in a workflow or on another MCP server without the limit. An
+    Editor can also add tools to a component, or change its connection, while the component's roles
+    stay the same. Somebody who can delete a server can create it again without the limit.
+</Callout>
 
 ### API key (default)
 
