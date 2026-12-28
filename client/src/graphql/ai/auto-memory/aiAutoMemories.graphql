@@ -1,13 +1,11 @@
 query aiAutoMemories(
     $workspaceId: ID!
     $environment: Int!
-    $memoryType: AiAutoMemoryType
     $principal: AiAutoMemoryPrincipalInput
 ) {
     aiAutoMemories(
         workspaceId: $workspaceId
         environment: $environment
-        memoryType: $memoryType
         principal: $principal
     ) {
         id
@@ -17,7 +15,6 @@ query aiAutoMemories(
         name
         title
         description
-        memoryType
         environmentId
         createdAt
         updatedAt

@@ -7,9 +7,6 @@ import {
 import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 import {
     type MemoryOwnerType,
-    type MemoryTypeFilterValueType,
-    getMemoryTypeFilterOptions,
-    getMemoryTypes,
     useOwnedAiAutoMemories,
 } from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -43,7 +40,6 @@ interface Memories2Props {
 
 const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
-    const [typeFilter, setTypeFilter] = useState<MemoryTypeFilterValueType>('ALL');
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -67,12 +63,11 @@ const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
     } = useAiAutoMemoriesQuery(
         currentWorkspaceId,
         currentEnvironmentId,
-        owner === 'user' || typeFilter === 'ALL' ? undefined : typeFilter,
         selectedPrincipal?.principalType,
         selectedPrincipal?.principalId
     );
 
-    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals, typeFilter);
+    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals);
 
     const dialogTargets = useMemoryDialogTargets(memories);
 
@@ -96,17 +91,8 @@ const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
             });
         }
 
-        groups.push({
-            allValue: 'ALL',
-            key: 'type',
-            label: 'Type',
-            onChange: (value) => setTypeFilter(value as MemoryTypeFilterValueType),
-            options: getMemoryTypeFilterOptions(owner),
-            value: typeFilter,
-        });
-
         return groups;
-    }, [owner, principals, selectedPrincipal, typeFilter]);
+    }, [principals, selectedPrincipal]);
 
     return (
         <MemoriesPageLayout2
@@ -160,7 +146,6 @@ const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
                     <MemoryDialogs
                         dialogTargets={dialogTargets}
                         environmentId={currentEnvironmentId}
-                        memoryTypes={getMemoryTypes(owner)}
                         workspaceId={currentWorkspaceId}
                     />
                 </>

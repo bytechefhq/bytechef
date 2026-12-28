@@ -1,4 +1,3 @@
-import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {
     DropdownMenu,
@@ -10,11 +9,10 @@ import {
 import {EllipsisVerticalIcon, PencilIcon, Trash2Icon} from 'lucide-react';
 import {ReactNode, useMemo} from 'react';
 
-import {AiAutoMemoryI, getAiAutoMemoryTypeLabel} from '../hooks/useAiAutoMemories';
+import {AiAutoMemoryI} from '../hooks/useAiAutoMemories';
 import {formatRelative} from './memoriesTableUtils';
 
 interface MemoriesTableRowPropsI<MemoryType extends AiAutoMemoryI> {
-    /** The page's own cells, rendered between the Type and Updated columns. */
     children: ReactNode;
     memory: MemoryType;
     mutable: boolean;
@@ -52,10 +50,6 @@ const MemoriesTableRow = <MemoryType extends AiAutoMemoryI>({
 
                     <span className="text-xs text-muted-foreground">{memory.name}</span>
                 </div>
-            </td>
-
-            <td className="px-4 py-2">
-                <Badge label={getAiAutoMemoryTypeLabel(memory.memoryType)} styleType="secondary-outline" />
             </td>
 
             {children}

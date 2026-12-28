@@ -18,7 +18,6 @@ const COLUMN_HEADER_CLASS_NAME = 'px-4 py-2 text-xs font-semibold tracking-wide 
 interface MemoriesPageLayoutPropsI {
     /** The memory dialogs. */
     children: ReactNode;
-    /** The page's own column titles, rendered between Type and Updated, matching the cells its rows render. */
     columnTitles: string[];
     description: string;
     emptyStateDescription: string;
@@ -67,7 +66,7 @@ const MemoriesPageLayout = ({
                 />
             </div>
 
-            <FilterMenu groups={filterGroups} title="Filter Memories" />
+            {filterGroups.length > 0 && <FilterMenu groups={filterGroups} title="Filter Memories" />}
         </div>
     );
 
@@ -134,7 +133,7 @@ const MemoriesPageLayout = ({
                                     <table className="w-full">
                                         <thead>
                                             <tr className="border-b bg-muted/50 text-left">
-                                                {['Title', 'Type', ...columnTitles, 'Updated'].map((columnTitle) => (
+                                                {['Title', ...columnTitles, 'Updated'].map((columnTitle) => (
                                                     <th className={COLUMN_HEADER_CLASS_NAME} key={columnTitle}>
                                                         {columnTitle}
                                                     </th>

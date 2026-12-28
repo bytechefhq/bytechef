@@ -79,7 +79,6 @@ const makeMemory = (overrides: Partial<AiAutoMemoryDetailI> = {}): AiAutoMemoryD
     description: 'Default description',
     environmentId: 0,
     id: 1,
-    memoryType: 'USER',
     name: 'default_name',
     principalId: 42,
     principalType: 'USER',
@@ -234,10 +233,10 @@ describe('Memories page', () => {
         expect(refetch).toHaveBeenCalledTimes(1);
     });
 
-    it('lists memories in a table alongside the filter row', () => {
+    it('lists memories in a table without a type, and without a filter menu when there is nothing to filter by', () => {
         const memories = [
-            makeMemory({id: 1, memoryType: 'USER', name: 'alice_profile', title: 'Alice profile'}),
-            makeMemory({id: 2, memoryType: 'FEEDBACK', name: 'concise_replies', title: 'Concise replies'}),
+            makeMemory({id: 1, name: 'alice_profile', title: 'Alice profile'}),
+            makeMemory({id: 2, name: 'concise_replies', title: 'Concise replies'}),
         ];
 
         mockUseMemoriesQuery.mockReturnValue(makeQueryResult({data: memories}));
@@ -248,12 +247,9 @@ describe('Memories page', () => {
         expect(screen.getByText('alice_profile')).toBeInTheDocument();
         expect(screen.getByText('Concise replies')).toBeInTheDocument();
         expect(screen.queryByText('2 memories')).toBeNull();
-        expect(screen.getByRole('button', {name: 'Filter Memories'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Filter Memories'})).toBeNull();
         expect(screen.getByPlaceholderText('Search by title or description...')).toBeInTheDocument();
-        expect(screen.getByText('User')).toBeInTheDocument();
-        expect(screen.getByText('Feedback')).toBeInTheDocument();
-        expect(screen.queryByText('USER')).toBeNull();
-        expect(screen.queryByText('FEEDBACK')).toBeNull();
+        expect(screen.queryByRole('columnheader', {name: 'Type'})).toBeNull();
     });
 
     it('filters visible rows by title or description on search', async () => {
@@ -481,83 +477,49 @@ describe('Memories page', () => {
     };
 
     it('renders the filter menu with the design-system DropdownMenu', async () => {
+        mockUsePrincipalsQuery.mockReturnValue(
+            makeQueryResult({
+                data: [
+                    makePrincipal({
+                        label: 'Support triage deployment',
+                        principalId: 9,
+                        principalType: 'PROJECT_DEPLOYMENT',
+                    }),
+                ],
+            })
+        );
+
         wrap(<Memories />);
 
         await openFilterMenu();
 
         expect(await screen.findByRole('menu')).toHaveClass('bg-surface-neutral-primary');
-        expect(screen.getByRole('menuitem', {name: 'Feedback'})).toHaveClass('text-content-neutral-primary');
+        expect(screen.getByRole('menuitem', {name: 'Support triage deployment'})).toHaveClass(
+            'text-content-neutral-primary'
+        );
         expect(screen.getByRole('menuitem', {name: 'Clear all filters'})).toHaveAttribute('data-disabled');
     });
 
-    it('leaves User out of the Type filter of AI Hub memories', async () => {
-        wrap(<Memories owner="user" />);
-
-        await openFilterMenu();
-
-        expect(screen.getByRole('menuitem', {name: 'Feedback'})).toBeInTheDocument();
-        expect(screen.getByRole('menuitem', {name: 'Reference'})).toBeInTheDocument();
-        expect(screen.queryByRole('menuitem', {name: 'User'})).toBeNull();
-        expect(screen.getByRole('menuitem', {name: 'Decision'})).toBeInTheDocument();
-    });
-
-    it('treats an AI Hub memory stored as User as Feedback', async () => {
-        mockUseMemoriesQuery.mockReturnValue(
+    it('says no memory matches the filters, rather than showing the onboarding empty state, when a filter empties the list', async () => {
+        mockUsePrincipalsQuery.mockReturnValue(
             makeQueryResult({
                 data: [
-                    makeMemory({id: 1, memoryType: 'USER', title: 'Old preference'}),
-                    makeMemory({id: 2, memoryType: 'REFERENCE', title: 'Dashboard'}),
+                    makePrincipal({
+                        label: 'Support triage deployment',
+                        principalId: 9,
+                        principalType: 'PROJECT_DEPLOYMENT',
+                    }),
                 ],
             })
         );
 
-        wrap(<Memories owner="user" />);
-
-        expect(screen.queryByText('User')).toBeNull();
-        expect(screen.getByText('Feedback')).toBeInTheDocument();
-
-        await pickFilterOption('Feedback');
-
-        expect(screen.getByText('Old preference')).toBeInTheDocument();
-        expect(screen.queryByText('Dashboard')).toBeNull();
-        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
-
-        await openRowMenu('Old preference');
-        await userEvent.click(await screen.findByRole('menuitem', {name: 'Edit'}));
-
-        expect(await screen.findByRole('combobox', {name: 'Type'})).toHaveTextContent('Feedback');
-
-        await userEvent.click(screen.getByRole('combobox', {name: 'Type'}));
-
-        expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
-            'Feedback',
-            'Decision',
-            'Reference',
-        ]);
-    });
-
-    it('says no memory matches the filters, rather than showing the onboarding empty state, when a filter empties the list', async () => {
         wrap(<Memories />);
 
-        await pickFilterOption('Feedback');
+        await pickFilterOption('Support triage deployment');
 
         expect(screen.getByText('No memories match the selected filters.')).toBeInTheDocument();
         expect(screen.queryByRole('heading', {name: /no memories yet/i})).toBeNull();
-        expect(screen.getByText('Type: Feedback')).toBeInTheDocument();
-    });
-
-    it('invokes the memories query with the memoryType picked in the Type filter', async () => {
-        mockUseMemoriesQuery.mockReturnValue(makeQueryResult({data: []}));
-
-        wrap(<Memories />);
-
-        await pickFilterOption('Feedback');
-
-        const lastCall = mockUseMemoriesQuery.mock.lastCall;
-
-        expect(lastCall?.[0]).toBe(7);
-        expect(lastCall?.[1]).toBe(0);
-        expect(lastCall?.[2]).toBe('FEEDBACK');
+        expect(screen.getByText('Project Deployment: Support triage deployment')).toBeInTheDocument();
     });
 
     it('omits the Owner filter and both principal arguments while no owner has been picked', () => {
@@ -569,8 +531,8 @@ describe('Memories page', () => {
 
         const lastCall = mockUseMemoriesQuery.mock.lastCall;
 
+        expect(lastCall?.[2]).toBeUndefined();
         expect(lastCall?.[3]).toBeUndefined();
-        expect(lastCall?.[4]).toBeUndefined();
     });
 
     it('renders the server-resolved owner labels verbatim in the Owner filter', async () => {
@@ -616,30 +578,8 @@ describe('Memories page', () => {
 
         const lastCall = mockUseMemoriesQuery.mock.lastCall;
 
+        expect(lastCall?.[2]).toBeUndefined();
         expect(lastCall?.[3]).toBeUndefined();
-        expect(lastCall?.[4]).toBeUndefined();
-    });
-
-    it('keeps Owner and Type independent, so one item in each can be active', async () => {
-        mockUsePrincipalsQuery.mockReturnValue(
-            makeQueryResult({
-                data: [makePrincipal({label: 'My memories', principalId: 42, principalType: 'USER'})],
-            })
-        );
-
-        wrap(<Memories />);
-
-        await pickFilterOption('My memories');
-        await pickFilterOption('Feedback');
-
-        expect(screen.getByText('Project Deployment: My memories')).toBeInTheDocument();
-        expect(screen.getByText('Type: Feedback')).toBeInTheDocument();
-
-        const lastCall = mockUseMemoriesQuery.mock.lastCall;
-
-        expect(lastCall?.[2]).toBe('FEEDBACK');
-        expect(lastCall?.[3]).toBe('USER');
-        expect(lastCall?.[4]).toBe(42);
     });
 
     it('invokes the memories query with the picked owner principal pair', async () => {
@@ -662,8 +602,8 @@ describe('Memories page', () => {
 
         const lastCall = mockUseMemoriesQuery.mock.lastCall;
 
-        expect(lastCall?.[3]).toBe('PROJECT_DEPLOYMENT');
-        expect(lastCall?.[4]).toBe(9);
+        expect(lastCall?.[2]).toBe('PROJECT_DEPLOYMENT');
+        expect(lastCall?.[3]).toBe(9);
     });
 
     it('reports the All owner scope, not an empty Owner chip, once the picked owner drops out of a non-empty owner list', async () => {
@@ -688,8 +628,8 @@ describe('Memories page', () => {
 
         expect(screen.queryByText(/^Project Deployment:/)).toBeNull();
         expect(screen.queryByRole('button', {name: 'Clear all'})).toBeNull();
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
         expect(mockUseMemoriesQuery.mock.lastCall?.[3]).toBeUndefined();
-        expect(mockUseMemoriesQuery.mock.lastCall?.[4]).toBeUndefined();
     });
 
     it('falls back to the All owner scope when the picked owner is absent from the current environment', async () => {
@@ -709,7 +649,7 @@ describe('Memories page', () => {
 
         await pickFilterOption('Support triage deployment');
 
-        expect(mockUseMemoriesQuery.mock.lastCall?.[3]).toBe('PROJECT_DEPLOYMENT');
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBe('PROJECT_DEPLOYMENT');
 
         mockUsePrincipalsQuery.mockReturnValue(makeQueryResult({data: []}));
 
@@ -717,8 +657,8 @@ describe('Memories page', () => {
 
         const lastCall = mockUseMemoriesQuery.mock.lastCall;
 
+        expect(lastCall?.[2]).toBeUndefined();
         expect(lastCall?.[3]).toBeUndefined();
-        expect(lastCall?.[4]).toBeUndefined();
     });
 
     it('lists the memories of the selected workspace under Automation', () => {

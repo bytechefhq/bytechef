@@ -1,4 +1,3 @@
-import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {
     DropdownMenu,
@@ -8,7 +7,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {AiAutoMemoryI, getAiAutoMemoryTypeLabel} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
+import {AiAutoMemoryI} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
@@ -70,10 +69,6 @@ const MemoryRow2 = <MemoryType extends AiAutoMemoryI>({
                     </button>
 
                     <span className="max-w-full truncate text-xs text-content-neutral-secondary">{memory.name}</span>
-                </div>
-
-                <div className={MEMORY_ROW_AREA_CLASS_NAMES.type}>
-                    <Badge label={getAiAutoMemoryTypeLabel(memory.memoryType)} styleType="secondary-outline" />
                 </div>
 
                 {children}
