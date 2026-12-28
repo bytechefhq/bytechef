@@ -2,6 +2,7 @@ import {NOT_RECEIVED_MESSAGE} from '../generated/pictures/fileChecks';
 import {
     BUSY_MESSAGE,
     HOST_SIZE_MESSAGE,
+    NO_ACCESS_MESSAGE,
     NO_SIGN_IN_MESSAGE,
     SERVICE_FAILED_MESSAGE,
     SIGN_IN_MESSAGE,
@@ -91,6 +92,10 @@ export async function readFileError(response: Response): Promise<FileError> {
 
     if (status === 429) {
         return new FileError(message ?? BUSY_MESSAGE, {canRetry: true, code});
+    }
+
+    if (status === 403 && code === undefined) {
+        return new FileError(NO_ACCESS_MESSAGE);
     }
 
     if (status === 413 && code === undefined) {

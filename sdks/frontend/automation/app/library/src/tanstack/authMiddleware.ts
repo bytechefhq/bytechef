@@ -4,6 +4,7 @@ import type {RefreshedTokenSetI} from '../core/auth';
 import {type BytechefClient, createBytechefClient} from '../core/client';
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import type {AppCurrentUser} from '../core/types';
+import {NO_ACCESS_MESSAGE} from '../files/fileTexts';
 import {type BytechefAuthOptionsI, createAuthRuntime, isSignInNotSetUp, redirectResponse} from './authHandlers';
 import {isCrossSite} from './sameOrigin';
 import type {SessionI} from './session';
@@ -89,7 +90,7 @@ function forbiddenResponse(cookies: string[]): Response {
         headers.append('set-cookie', cookie);
     }
 
-    return new Response('You do not have access to this app.', {headers, status: 403});
+    return new Response(NO_ACCESS_MESSAGE, {headers, status: 403});
 }
 
 function unavailableResponse(cookies: string[]): Response {

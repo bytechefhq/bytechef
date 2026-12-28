@@ -101,7 +101,7 @@ export function fakeBytechef(options: FakeBytechefOptionsI = {}): FakeBytechefI 
             const found = userToken === null ? undefined : options.users?.[userToken];
 
             if (found instanceof Response) {
-                return found;
+                return found.clone();
             }
 
             return found

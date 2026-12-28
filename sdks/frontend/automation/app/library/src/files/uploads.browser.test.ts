@@ -700,6 +700,13 @@ describe('uploadFile', () => {
             ['401 without a sign-in', () => refusal(401, 'NO_SIGN_IN', 'No sign-in.'), 'No sign-in.', false, false],
             ['403', () => refusal(403, 'ORIGIN_NOT_ALLOWED', 'From the app only.'), 'From the app only.', false, false],
             ['404', () => refusal(404, 'APP_FILE_NOT_FOUND', 'Does not exist'), 'Does not exist', false, false],
+            [
+                '403 of the middleware',
+                () => new Response('Text', {status: 403}),
+                'You do not have access to this app.',
+                false,
+                false,
+            ],
             ['415', () => refusal(415, 'UNSUPPORTED_MEDIA_TYPE', 'The type'), 'The type', false, false],
             ['502', () => refusal(502, 'FILE_SERVICE_FAILED', 'Other'), SERVICE_FAILED, true, false],
             ['507', () => refusal(507, 'APP_FILE_SPACE_EXCEEDED', 'No space'), 'No space', false, false],

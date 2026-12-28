@@ -50,6 +50,7 @@ const UPLOAD = {isPicture: false, name: 'plan.pdf', size: 16, type: 'application
 interface AppOptionsI {
     columns?: FileColumnI[];
     expiresIn?: number;
+    hasAccess?: boolean;
     isSignedIn?: boolean;
     maxFileSizeBytes?: number;
     mode?: AppUserAuthMode;
@@ -67,6 +68,7 @@ describe('the browser part with the handlers of the app', () => {
     const startApp = async ({
         columns = [{column: 'photo', rows: 'own', tableKey: 'requests', upload: true}],
         expiresIn = 300_000,
+        hasAccess = true,
         isSignedIn = true,
         maxFileSizeBytes,
         mode = 'OPTIONAL',
@@ -101,7 +103,9 @@ describe('the browser part with the handlers of the app', () => {
                 return answerToken(form);
             },
             users: {
-                'access-1': user('ada'),
+                'access-1': hasAccess
+                    ? user('ada')
+                    : jsonResponse({body: {code: 'APP_USER_FORBIDDEN', message: 'no'}, status: 403}),
                 'access-2': user('ada'),
                 'access-3': user('ada'),
             },
@@ -255,6 +259,15 @@ describe('the browser part with the handlers of the app', () => {
             );
             await vi.waitFor(() => expect(cookie).not.toBe(oldCookie));
         }
+    });
+
+    it('says that a person has no access to the app', async () => {
+        await startApp({hasAccess: false, mode: 'REQUIRED'});
+
+        const error = {canRetry: false, message: 'You do not have access to this app.', needsSignIn: false};
+
+        await expect(files.uploadFile({...COLUMN, file: pdf()})).rejects.toMatchObject(error);
+        await expect(files.loadPicture({...COLUMN, rowId: 5})).rejects.toMatchObject(error);
     });
 
     it.each<[AppUserAuthMode, string, boolean]>([

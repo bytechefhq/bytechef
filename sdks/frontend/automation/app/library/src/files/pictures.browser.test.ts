@@ -261,6 +261,12 @@ describe('loadPicture', () => {
 
     it.each([
         ['404', () => refusal(404, 'APP_FILE_NOT_FOUND', 'The file does not exist'), 'The file does not exist', false],
+        [
+            '403 of the middleware',
+            () => new Response('Text', {status: 403}),
+            'You do not have access to this app.',
+            false,
+        ],
         ['403', () => refusal(403, 'ORIGIN_NOT_ALLOWED', 'From the app only.'), 'From the app only.', false],
         ['401', () => refusal(401, 'APP_USER_REQUIRED', 'Sign in'), SIGN_IN, true],
         ['401 without a sign-in', () => refusal(401, 'NO_SIGN_IN', 'No sign-in.'), 'No sign-in.', false],
