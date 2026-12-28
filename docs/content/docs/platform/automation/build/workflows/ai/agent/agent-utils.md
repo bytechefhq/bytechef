@@ -29,6 +29,8 @@ Where the questions appear depends on how the run started:
 - **In a streamed chat**, the questions appear as an interactive prompt in the chat. This needs the **Chat (stream)** action.
 - **In any other run that can pause**, such as a scheduled run or a run started by a webhook, the questions go to the channels you attach under the tool. Without channels, the agent is told that nobody can answer and carries on by itself.
 
+An agent on the Agents page that a Slack message starts needs no channel under the tool. It asks in the same Slack conversation, and the person who started it can type the answer there. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack). In a workflow, a Slack channel under the tool takes answers only from the message itself or the page, not from a typed reply.
+
 For a scheduled run on the Agents page, use **Ask questions in** on the schedule to choose the channel. When **Ask user question** is on, publishing the agent checks that the channel has its connection and its required fields. Fields that depend on another choice are not checked.
 
 The channels are the same ones used for approvals. In Slack, Telegram, Discord and with a Microsoft Teams Bot, a person can answer in the message itself when the channel is set up for it. In every other channel, the message holds a link to a page with the questions. See [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place) for the setup and the limits.
@@ -47,11 +49,11 @@ What happens next:
 
 Anyone who gets the message or the link can answer, unless the tool has a [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list. When nobody on the list can be reached, the question is not delivered and the agent continues on its own. An answer is text that reaches the model, so an action that follows it still needs its own [Approval Tool Gate](#approval-tool-gate).
 
-A question is never an approval. It has no **Approve** or **Discard** button and no `approved` value, and it is answered only by submitting the answers. Restarting a run that waits on a question is refused. Answer the question or stop the run. The tool cannot be placed inside an approval gate.
+A question is never an approval. It has no **Approve** or **Discard** button and no `approved` value, and it is answered only by submitting the answers, or by a typed reply in the Slack conversation of an agent. Restarting a run that waits on a question is refused. Answer the question or stop the run. The tool cannot be placed inside an approval gate.
 
 In the test chats of the workflow editor and of an agent, the questions appear in the chat and nothing is sent to channels. The agent does not ask in a synchronous run, in a subagent or in any other test run in the workflow editor. There it is told that nobody can answer and continues on its own.
 
-An agent that another agent calls is a case of its own. In the test chats, its questions appear in the same chat. When the caller runs synchronously or in any other test run in the editor, the called agent does not ask. When the caller is a streamed chat, the called agent does not ask over channels, and its question does not appear in the caller's chat. Either the question is dropped and the called agent continues without an answer, or the called agent is told that it cannot ask. In any other run, the called agent asks only over the channels attached to its own Ask User Question tool. **Ask questions in** on the caller's schedule does not apply to it.
+An agent that another agent calls is a case of its own. In the test chats, its questions appear in the same chat. When the caller runs synchronously or in any other test run in the editor, the called agent does not ask. When the caller is a streamed chat, the called agent does not ask over channels, and its question does not appear in the caller's chat. Either the question is dropped and the called agent continues without an answer, or the called agent is told that it cannot ask. In any other run, the called agent asks only over the channels attached to its own Ask User Question tool. **Ask questions in** on the caller's schedule does not apply to it, and neither does the caller's Slack conversation.
 
 ### Todo Write
 
