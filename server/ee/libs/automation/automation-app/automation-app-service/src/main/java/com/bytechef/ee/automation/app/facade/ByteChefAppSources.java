@@ -56,7 +56,7 @@ final class ByteChefAppSources {
     static long getMaxFileSizeBytes(ObjectProvider<DataTableFileFacade> dataTableFileFacadeProvider) {
         DataTableFileFacade dataTableFileFacade = dataTableFileFacadeProvider.getIfAvailable();
 
-        return dataTableFileFacade == null ? 0 : dataTableFileFacade.getMaxFileSizeBytes();
+        return dataTableFileFacade == null ? 0 : Math.max(0, dataTableFileFacade.getMaxFileSizeBytes());
     }
 
     private static String getName(User user) {

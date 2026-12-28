@@ -40,7 +40,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.security.authentication.TestingAuthenticationToken;
@@ -88,9 +88,11 @@ class AppExecutionFacadeTest {
 
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        applicationProperties.getApp()
-            .getExecution()
-            .setConcurrencyLimit(1);
+        ApplicationProperties.App appProperties = applicationProperties.getApp();
+
+        ApplicationProperties.App.Execution execution = appProperties.getExecution();
+
+        execution.setConcurrencyLimit(1);
 
         appExecutionFacade = new AppExecutionFacadeImpl(
             mock(ActionDefinitionFacade.class), appInstanceService, mock(AppInstanceUsageService.class),
@@ -115,10 +117,10 @@ class AppExecutionFacadeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {
-        0, 10485760
+    @CsvSource({
+        "-1, 0", "0, 0", "10485760, 10485760"
     })
-    void testContextGivesTheSizeLimitOfFiles(long maxFileSizeBytes) {
+    void testContextGivesTheSizeLimitOfFiles(long maxFileSizeBytes, long expectedMaxFileSizeBytes) {
         DataTableFileFacade dataTableFileFacade = mock(DataTableFileFacade.class);
 
         when(dataTableFileFacade.getMaxFileSizeBytes()).thenReturn(maxFileSizeBytes);
@@ -127,7 +129,7 @@ class AppExecutionFacadeTest {
 
         AppContextDTO appContext = appExecutionFacade.getContext();
 
-        assertThat(appContext.maxFileSizeBytes()).isEqualTo(maxFileSizeBytes);
+        assertThat(appContext.maxFileSizeBytes()).isEqualTo(expectedMaxFileSizeBytes);
     }
 
     @Test
