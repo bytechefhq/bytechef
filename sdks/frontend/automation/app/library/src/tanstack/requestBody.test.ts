@@ -1,3 +1,6 @@
+import {setFlagsFromString} from 'node:v8';
+import {runInNewContext} from 'node:vm';
+
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {BODY_TIME_MS, readRequestBody} from './requestBody';
@@ -37,6 +40,20 @@ function streamOf(pieces: string[], onCancel: () => void = () => undefined, isEn
     });
 }
 
+const MEGABYTE = 1024 * 1024;
+
+setFlagsFromString('--expose-gc');
+
+const collectGarbage = runInNewContext('gc') as () => void;
+
+function usedMemory(): number {
+    collectGarbage();
+
+    const {arrayBuffers, heapUsed} = process.memoryUsage();
+
+    return arrayBuffers + heapUsed;
+}
+
 describe('readRequestBody', () => {
     beforeEach(() => {
         vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
@@ -51,6 +68,76 @@ describe('readRequestBody', () => {
 
         expect(await body.text()).toBe('abcde');
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps the order of the bytes when the buffer grows', async () => {
+        const piece = Uint8Array.from({length: 50_000}, (_value, index) => index % 251);
+        let sent = 0;
+
+        const body = new ReadableStream<Uint8Array>({
+            pull(controller) {
+                sent += 1;
+
+                controller.enqueue(piece);
+
+                if (sent === 5) {
+                    controller.close();
+                }
+            },
+        });
+
+        const received = new Uint8Array(await (await readRequestBody(requestWith(body), 250_000)).arrayBuffer());
+
+        expect(received).toHaveLength(250_000);
+        expect(received.every((byte, index) => byte === (index % 50_000) % 251)).toBe(true);
+    });
+
+    it('needs no more memory for a body in 300 000 pieces of one byte than for its bytes', async () => {
+        const pieces = 300_000;
+        let sent = 0;
+        let memoryAtEnd = 0;
+
+        const body = new ReadableStream<Uint8Array>(
+            {
+                pull(controller) {
+                    if (sent === pieces) {
+                        memoryAtEnd = usedMemory();
+
+                        controller.close();
+                    } else {
+                        sent += 1;
+
+                        controller.enqueue(new Uint8Array([sent % 256]));
+                    }
+                },
+            },
+            {highWaterMark: 0}
+        );
+        const memoryAtStart = usedMemory();
+        const received = await readRequestBody(requestWith(body), 10 * MEGABYTE);
+
+        expect(received.size).toBe(pieces);
+        expect(memoryAtEnd - memoryAtStart).toBeLessThan(5 * MEGABYTE);
+    });
+
+    it('takes no memory for bytes that were only announced', async () => {
+        const controller = new AbortController();
+        const memoryAtStart = usedMemory();
+        const reading = readRequestBody(
+            requestWith(streamOf(['abc'], undefined, false), {
+                headers: {'content-length': String(100 * MEGABYTE)},
+                signal: controller.signal,
+            }),
+            100 * MEGABYTE
+        );
+
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(usedMemory() - memoryAtStart).toBeLessThan(5 * MEGABYTE);
+
+        controller.abort();
+
+        await expect(reading).rejects.toMatchObject({failure: 'NOT_RECEIVED'});
     });
 
     it('resolves with nothing for a request without a body', async () => {

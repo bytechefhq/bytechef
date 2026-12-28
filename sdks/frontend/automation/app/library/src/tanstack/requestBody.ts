@@ -1,5 +1,7 @@
 export const BODY_TIME_MS = 120_000;
 
+const FIRST_BUFFER_BYTES = 65_536;
+
 export type RequestBodyFailureType = 'NOT_RECEIVED' | 'TOO_LARGE';
 
 export class RequestBodyError extends Error {
@@ -25,13 +27,42 @@ export function requireAnnouncedSize(request: Request, maxBytes: number): void {
     }
 }
 
+async function readPieces(reader: ReadableStreamDefaultReader<Uint8Array>, maxBytes: number): Promise<Uint8Array> {
+    let buffer = new Uint8Array(Math.min(maxBytes, FIRST_BUFFER_BYTES));
+    let receivedBytes = 0;
+    let result = await reader.read();
+
+    while (!result.done) {
+        const piece = result.value;
+        const neededBytes = receivedBytes + piece.byteLength;
+
+        if (neededBytes > maxBytes) {
+            throw new RequestBodyError('TOO_LARGE');
+        }
+
+        if (neededBytes > buffer.byteLength) {
+            const largerBuffer = new Uint8Array(Math.min(maxBytes, Math.max(neededBytes, buffer.byteLength * 2)));
+
+            largerBuffer.set(buffer.subarray(0, receivedBytes));
+
+            buffer = largerBuffer;
+        }
+
+        buffer.set(piece, receivedBytes);
+
+        receivedBytes = neededBytes;
+        result = await reader.read();
+    }
+
+    return buffer.subarray(0, receivedBytes);
+}
+
 /** Resolves with the whole body, which has at most `maxBytes` and arrives within two minutes. */
 export async function readRequestBody(request: Request, maxBytes: number): Promise<Blob> {
     requireAnnouncedSize(request, maxBytes);
 
     const announcedBytes = getAnnouncedBytes(request);
-    const pieces: Uint8Array[] = [];
-    let receivedBytes = 0;
+    let bytes = new Uint8Array();
 
     if (request.body !== null) {
         const reader = request.body.getReader();
@@ -40,8 +71,6 @@ export async function readRequestBody(request: Request, maxBytes: number): Promi
         const stopped = new Promise<never>((_resolve, reject) => {
             stop = () => reject(new RequestBodyError('NOT_RECEIVED'));
         });
-
-        stopped.catch(() => undefined);
 
         const timeout = setTimeout(stop, BODY_TIME_MS);
 
@@ -52,19 +81,7 @@ export async function readRequestBody(request: Request, maxBytes: number): Promi
         }
 
         try {
-            let result = await Promise.race([reader.read(), stopped]);
-
-            while (!result.done) {
-                receivedBytes += result.value.byteLength;
-
-                if (receivedBytes > maxBytes) {
-                    throw new RequestBodyError('TOO_LARGE');
-                }
-
-                pieces.push(result.value);
-
-                result = await Promise.race([reader.read(), stopped]);
-            }
+            bytes = await Promise.race([readPieces(reader, maxBytes), stopped]);
         } catch (error) {
             reader.cancel().catch(() => undefined);
 
@@ -75,9 +92,9 @@ export async function readRequestBody(request: Request, maxBytes: number): Promi
         }
     }
 
-    if (announcedBytes !== undefined && announcedBytes !== receivedBytes) {
+    if (announcedBytes !== undefined && announcedBytes !== bytes.byteLength) {
         throw new RequestBodyError('NOT_RECEIVED');
     }
 
-    return new Blob(pieces);
+    return new Blob([bytes]);
 }
