@@ -32,6 +32,8 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * @version ee
@@ -41,6 +43,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ByteChefAppPlanChangesTest {
 
+    private static final Map<ColumnType, String> COLUMN_TYPE_LABELS = Map.of(
+        ColumnType.BOOLEAN, "Boolean", ColumnType.DATE, "Date", ColumnType.DATE_TIME, "Date and time", ColumnType.FILE,
+        "File", ColumnType.INTEGER, "Integer", ColumnType.LINK, "Link", ColumnType.NUMBER, "Number", ColumnType.STRING,
+        "Text");
     private static final Set<AppDataTableOperation> CREATE = Set.of(AppDataTableOperation.CREATE);
     private static final Set<AppDataTableOperation> READ = Set.of(AppDataTableOperation.READ);
     private static final Set<AppDataTableOperation> READ_AND_DELETE = Set.of(
@@ -213,6 +219,22 @@ class ByteChefAppPlanChangesTest {
             .containsExactly(
                 "Data table 'requests': the column 'price' is now of type Number instead of Text",
                 "Data table 'requests': the app can now also read 'salary' of all people");
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void testChangedTypeIsNamedAsPeopleKnowIt(ColumnType columnType) {
+        ColumnType otherColumnType = columnType == ColumnType.STRING ? ColumnType.NUMBER : ColumnType.STRING;
+
+        TableNeed currentTableNeed = new TableNeed(
+            "requests", Map.of("value", columnType), CREATE, null, List.of(), Map.of());
+        TableNeed tableNeed = new TableNeed(
+            "requests", Map.of("value", otherColumnType), CREATE, null, List.of(), Map.of());
+
+        assertThat(getChanges(new Entry("requests", 5L, currentTableNeed), new Entry("requests", 5L, tableNeed)))
+            .containsExactly(
+                "Data table 'requests': the column 'value' is now of type %s instead of %s".formatted(
+                    COLUMN_TYPE_LABELS.get(otherColumnType), COLUMN_TYPE_LABELS.get(columnType)));
     }
 
     @Test

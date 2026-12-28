@@ -553,8 +553,8 @@ class ByteChefAppPlanReviewerTest {
             ByteChefAppCurrentPlan.empty(), newLoansTable(List.of("item", "phone")));
 
         assertThat(reviewOfAnUnknownColumn.problems()).containsExactly(
-            "Data table 'loans': the column 'device' links to the table 'equipment', which has no column 'phone'. It " +
-                "has the columns item, note");
+            "Data table 'loans': the column 'device' links to the table 'equipment', which has no column 'phone' in " +
+                "Development. It has the columns item, note");
     }
 
     private static PlannedTable newCreatedTable(List<PlannedColumn> newColumns, List<String> writableColumns) {

@@ -3109,7 +3109,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
   that an app can't ask again and again. After one, the icon shows only when the app is opened again.
 - A person with `APP_MANAGE` changes the logo of a running app in every environment, and nobody else looks at it before.
 - The route of a running app's icon has no counter and no read limit. The viewer asks once per run, but a person with `APP_USE`
-  and a client of their own can fetch the 256 KB as often as they like. The portal's route is the same.
+  and a client of their own can fetch the 256 KB as often as they like. The portal's route is the same. Each
+  request for an icon that can't be read writes one warning into the log of the server.
 
 ### Portal
 
