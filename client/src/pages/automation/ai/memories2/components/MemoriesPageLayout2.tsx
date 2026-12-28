@@ -217,7 +217,7 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
 
     const body = (
         <>
-            <div className="flex w-full flex-col">
+            <div className="flex w-full flex-1 flex-col">
                 {!showList && !isLoading && notices && (
                     <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME, 'pb-0')}>{notices}</div>
                 )}
