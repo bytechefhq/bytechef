@@ -623,13 +623,18 @@ describe('files', () => {
 
     it.each(fileCalls)('%s is ABORTED by the signal while the answer arrives', async (_name, call) => {
         const controller = new AbortController();
-        const {tables} = tablesWith(() => {
+        const signals: Array<AbortSignal | null | undefined> = [];
+        const {tables} = tablesWith((_input, init) => {
+            signals.push(init?.signal);
+
             setTimeout(() => controller.abort(), 5);
 
             return new Response(new ReadableStream({start() {}}), {headers: FILE_HEADERS});
         });
 
         await expect(call(tables.own, controller.signal)).rejects.toMatchObject({code: 'ABORTED'});
+        expect(signals).toHaveLength(1);
+        expect(signals[0]!.aborted).toBe(true);
     });
 
     it.each<[string, (tables: TableCalls) => Promise<unknown>, number]>([
