@@ -1,0 +1,11 @@
+query mcpComponentRequiredRoles($mcpServerId: ID!) {
+    mcpComponentRequiredRoles(mcpServerId: $mcpServerId) {
+        mcpComponentId
+        roles {
+            builtInRole
+            connectable
+            customRoleId
+            name
+        }
+    }
+}
