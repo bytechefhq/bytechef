@@ -39,6 +39,7 @@ import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
+import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException;
 import com.bytechef.platform.workflow.execution.facade.ResponderAccessResolver.ResponderAccess;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
@@ -66,6 +67,8 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -292,6 +295,62 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             jobResumeId, transactionStatus -> jobService.fetchJob(jobResumeId.getJobId())
                 .map(job -> JobSuspends.isSuspendedForApproval(job) || JobSuspends.isSuspendedForQuestion(job))
                 .orElse(false));
+    }
+
+    // Propagation.NEVER is set because every attempt needs a transaction of its own: a lost versioned save marks its
+    // transaction for rollback, and the next attempt must read the job again.
+    @Override
+    @Transactional(propagation = Propagation.NEVER)
+    public void restartFailedJob(long jobId, @Nullable Instant failedStartDate) {
+        AtomicReference<OptimisticLockingFailureException> lastExceptionReference = new AtomicReference<>();
+
+        boolean restarted = VersionedWriteRetries.retry(() -> "restarting failed job " + jobId, attempt -> {
+            try {
+                transactionOperations.executeWithoutResult(
+                    transactionStatus -> restartFailedJobInTransaction(jobId, failedStartDate));
+
+                return true;
+            } catch (OptimisticLockingFailureException exception) {
+                lastExceptionReference.set(exception);
+
+                return false;
+            }
+        });
+
+        if (!restarted) {
+            throw lastExceptionReference.get();
+        }
+    }
+
+    private void restartFailedJobInTransaction(long jobId, @Nullable Instant failedStartDate) {
+        Job job = jobService.getJob(jobId);
+
+        if (job.getStatus() != Job.Status.FAILED || !Objects.equals(job.getStartDate(), failedStartDate)) {
+            throw new JobRestartRejectedException(jobId, JobRestartRejectedException.Reason.NOT_FAILED);
+        }
+
+        if (job.getParentTaskExecutionId() != null) {
+            throw new JobRestartRejectedException(jobId, JobRestartRejectedException.Reason.SUBFLOW);
+        }
+
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.remove(MetadataConstants.RESTARTED_BY);
+
+        job.setMetadata(jobMetadata);
+
+        // Always saved, even when the metadata did not change: restartJob reads the job again and also accepts a
+        // stopped
+        // one, so only this versioned save fails when the job changed after the checks above.
+        jobService.update(job);
+
+        jobFacade.restartJob(jobId);
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        if (restartedJob.getStatus() == Job.Status.PAYMENT_REQUIRED) {
+            throw new JobRestartRejectedException(jobId, JobRestartRejectedException.Reason.PAYMENT_REQUIRED);
+        }
     }
 
     @Override

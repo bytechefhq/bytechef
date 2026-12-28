@@ -29,6 +29,7 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.BlockingClientCall;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -108,6 +109,11 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
                 .build());
 
         return boolResponse.getValue();
+    }
+
+    @Override
+    public void restartFailedJob(long jobId, @Nullable Instant failedStartDate) {
+        throw new UnsupportedOperationException();
     }
 
     @Override

@@ -69,6 +69,8 @@ import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
+import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException;
+import com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException.Reason;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextField;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
@@ -91,9 +93,20 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -119,9 +132,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -144,6 +163,8 @@ class JobResumeFacadeIntTest {
 
     static final String SIGNING_SECRET = createSigningSecret();
 
+    private static final int FAILED_JOB_CURRENT_TASK = 2;
+    private static final String FAILED_JOB_ERROR_MESSAGE = "The step failed";
     private static final long MISSING_JOB_ID = 999_999L;
     private static final long MISSING_TASK_EXECUTION_ID = 999_999L;
     private static final String TENANT_ID = "000001";
@@ -166,6 +187,9 @@ class JobResumeFacadeIntTest {
 
     @MockitoBean
     private ContextService contextService;
+
+    @Autowired
+    private DeliveredResumeJobEventRecorder deliveredResumeJobEventRecorder;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -206,6 +230,8 @@ class JobResumeFacadeIntTest {
 
     @BeforeEach
     void beforeEach() {
+        deliveredResumeJobEventRecorder.clear();
+
         meterRegistry = new SimpleMeterRegistry();
 
         meteredJobResumeFacade = createJobResumeFacade(
@@ -215,6 +241,7 @@ class JobResumeFacadeIntTest {
     @AfterEach
     void afterEach() {
         jdbcTemplate.update("DELETE FROM task_state");
+        jdbcTemplate.update("UPDATE job SET parent_task_execution_id = NULL");
         jdbcTemplate.update("DELETE FROM task_execution");
         jdbcTemplate.update("DELETE FROM job");
     }
@@ -308,6 +335,279 @@ class JobResumeFacadeIntTest {
         assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
 
         assertNothingResumed();
+    }
+
+    @Test
+    void testRestartFailedJobStartsItAgain() {
+        long jobId = saveFailedJob();
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.RESTARTED_BY, "jane@example.com", "foo", "bar"));
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        jobResumeFacade.restartFailedJob(jobId, failedStartDate);
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getCurrentTask()).isEqualTo(FAILED_JOB_CURRENT_TASK);
+        assertThat(restartedJob.getError()).isNull();
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isNull();
+        assertThat(restartedJob.getMetadata("foo")).isEqualTo("bar");
+        assertThat(restartedJob.getStartDate()).isAfter(failedStartDate);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).containsExactly(jobId);
+    }
+
+    @Test
+    void testRestartFailedJobStartsAJobThatFailedBeforeItGotAStartDate() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        jobResumeFacade.restartFailedJob(jobId, null);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STARTED);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, mode = EnumSource.Mode.EXCLUDE, names = "FAILED")
+    void testRestartFailedJobRejectsEveryOtherStatus(Job.Status status) {
+        long jobId = saveJob(status, false, null);
+
+        int version = getJobVersion(jobId);
+
+        assertRestartRejected(jobId, getStoredStartDate(jobId), Reason.NOT_FAILED);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(status);
+        assertThat(getJobVersion(jobId)).isEqualTo(version);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
+    }
+
+    @Test
+    void testRestartFailedJobRejectsASubflowJob() {
+        long jobId = saveFailedJob();
+
+        long parentJobId = saveJob(Job.Status.WAITING, false, null);
+
+        long parentTaskExecutionId = saveTaskExecution(parentJobId, Map.of(), Map.of(), Map.of());
+
+        updateStoredJob(jobId, job -> job.setParentTaskExecutionId(parentTaskExecutionId));
+
+        assertRestartRejected(jobId, getStoredStartDate(jobId), Reason.SUBFLOW);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
+    }
+
+    @Test
+    void testRestartFailedJobRejectsAnOutdatedStartDate() {
+        long jobId = saveFailedJob();
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        assertRestartRejected(jobId, failedStartDate.minusSeconds(1), Reason.NOT_FAILED);
+        assertRestartRejected(jobId, null, Reason.NOT_FAILED);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
+    }
+
+    /**
+     * The barrier holds each request at its first save until both have read the job as failed, so neither can be
+     * rejected by its first status check.
+     */
+    @Test
+    void testRestartFailedJobStartsOnlyOnceForTwoSimultaneousRequests() throws Exception {
+        long jobId = saveFailedJob();
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        CyclicBarrier bothReadBarrier = new CyclicBarrier(2);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        AtomicInteger updateCount = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (updateCount.incrementAndGet() <= 2) {
+                bothReadBarrier.await(30, TimeUnit.SECONDS);
+            }
+
+            return invocation.callRealMethod();
+        }).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), jobId)));
+
+        Callable<Optional<Reason>> restartCallable = () -> {
+            assertThat(startLatch.await(30, TimeUnit.SECONDS)).isTrue();
+
+            try {
+                jobResumeFacade.restartFailedJob(jobId, failedStartDate);
+
+                return Optional.empty();
+            } catch (JobRestartRejectedException exception) {
+                return Optional.of(exception.getReason());
+            }
+        };
+
+        List<Optional<Reason>> rejectedReasons = new ArrayList<>();
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+            Future<Optional<Reason>> firstFuture = executorService.submit(restartCallable);
+            Future<Optional<Reason>> secondFuture = executorService.submit(restartCallable);
+
+            startLatch.countDown();
+
+            rejectedReasons.add(firstFuture.get(60, TimeUnit.SECONDS));
+            rejectedReasons.add(secondFuture.get(60, TimeUnit.SECONDS));
+        }
+
+        assertThat(rejectedReasons).containsExactlyInAnyOrder(Optional.empty(), Optional.of(Reason.NOT_FAILED));
+        assertThat(updateCount).hasValue(2);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).containsExactly(jobId);
+    }
+
+    @Test
+    void testRestartFailedJobDoesNotResumeAJobAnotherRequestRestartedAndSuspended() {
+        long jobId = saveFailedJob();
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        AtomicInteger updateCount = changeJobBeforeItsFirstUpdate(jobId, job -> job.setStatus(Job.Status.STOPPED));
+
+        assertRestartRejected(jobId, failedStartDate, Reason.NOT_FAILED);
+
+        assertThat(updateCount).hasValue(1);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STOPPED);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
+    }
+
+    @Test
+    void testRestartFailedJobDoesNotRestartALaterAttemptThatFailedAgain() {
+        long jobId = saveFailedJob();
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        AtomicInteger updateCount = runBeforeTheFirstJobUpdate(jobId, () -> restartAndFailAgain(jobId));
+
+        assertRestartRejected(jobId, failedStartDate, Reason.NOT_FAILED);
+
+        assertThat(updateCount).hasValue(1);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+        assertThat(getStoredStartDate(jobId)).isAfter(failedStartDate);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
+    }
+
+    @Test
+    void testRestartFailedJobRetriesAfterAnUnrelatedConcurrentWrite() {
+        long jobId = saveFailedJob();
+
+        AtomicInteger updateCount = changeJobBeforeItsFirstUpdate(
+            jobId, job -> job.setMetadata(Map.of("foo", "bar")));
+
+        jobResumeFacade.restartFailedJob(jobId, getStoredStartDate(jobId));
+
+        assertThat(updateCount).hasValue(2);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STARTED);
+        assertThat(getJobMetadata(jobId).get("foo")).isEqualTo("bar");
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).containsExactly(jobId);
+    }
+
+    @Test
+    void testRestartFailedJobRetriesWhenTheCommitFails() {
+        long jobId = saveFailedJob();
+
+        AtomicInteger updateCount = runBeforeTheFirstJobUpdate(
+            jobId, () -> TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+                @Override
+                public void beforeCommit(boolean readOnly) {
+                    throw new OptimisticLockingFailureException("The job changed");
+                }
+            }));
+
+        jobResumeFacade.restartFailedJob(jobId, getStoredStartDate(jobId));
+
+        assertThat(updateCount).hasValue(2);
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.STARTED);
+
+        // Both attempts published the event, but the first one was rolled back.
+        assertThat(getResumeJobEvents()).hasSize(2);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).containsExactly(jobId);
+    }
+
+    @Test
+    void testRestartFailedJobThrowsTheLastFailureWhenTheJobKeepsChanging() {
+        long jobId = saveFailedJob();
+
+        OptimisticLockingFailureException optimisticLockingFailureException =
+            new OptimisticLockingFailureException("The job changed");
+
+        doThrow(optimisticLockingFailureException).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), jobId)));
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        assertThatThrownBy(() -> jobResumeFacade.restartFailedJob(jobId, failedStartDate))
+            .isSameAs(optimisticLockingFailureException);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
+    }
+
+    @Test
+    void testRestartFailedJobRefusesToRunInsideATransaction() {
+        long jobId = saveFailedJob();
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        assertThatThrownBy(
+            () -> transactionTemplate.executeWithoutResult(
+                transactionStatus -> jobResumeFacade.restartFailedJob(jobId, failedStartDate)))
+                    .isInstanceOf(IllegalTransactionStateException.class);
+
+        assertThat(getJobStatus(jobId)).isEqualTo(Job.Status.FAILED);
+    }
+
+    @Test
+    void testRestartFailedJobLeavesTheJobFailedWhenPaymentIsRequired() {
+        long jobId = saveFailedJob();
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.RESTARTED_BY, "jane@example.com"));
+
+        int version = getJobVersion(jobId);
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        List<Long> refusedJobIds = new ArrayList<>();
+
+        JobService refusingJobService = new JobServiceImpl(jobRepository, List.of(job -> {
+            refusedJobIds.add(job.getId());
+
+            return false;
+        }));
+
+        JobFacade refusingJobFacade = new JobFacadeImpl(
+            applicationEventPublisher, contextService, refusingJobService, taskExecutionService, taskFileStorage,
+            workflowService);
+
+        JobResumeFacade refusingJobResumeFacade = createJobResumeFacade(
+            approvalTokensProvider(approvalTokens), refusingJobFacade, refusingJobService,
+            new TransactionTemplate(platformTransactionManager));
+
+        assertRestartRejected(refusingJobResumeFacade, jobId, failedStartDate, Reason.PAYMENT_REQUIRED);
+
+        assertThat(refusedJobIds).containsExactly(jobId);
+
+        Job failedJob = jobService.getJob(jobId);
+
+        assertThat(failedJob.getStatus()).isEqualTo(Job.Status.FAILED);
+        assertThat(failedJob.getError()
+            .getMessage()).isEqualTo(FAILED_JOB_ERROR_MESSAGE);
+        assertThat(failedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isEqualTo("jane@example.com");
+        assertThat(failedJob.getStartDate()).isEqualTo(failedStartDate);
+        assertThat(getJobVersion(jobId)).isEqualTo(version);
+
+        // The event was published, so only the rollback kept it from being delivered.
+        assertThat(getResumeJobEvents()).hasSize(1);
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).isEmpty();
     }
 
     @Test
@@ -4488,6 +4788,19 @@ class JobResumeFacadeIntTest {
         assertThat(getJobResumedEvents()).isEmpty();
     }
 
+    private void assertRestartRejected(long jobId, @Nullable Instant failedStartDate, Reason reason) {
+        assertRestartRejected(jobResumeFacade, jobId, failedStartDate, reason);
+    }
+
+    private static void assertRestartRejected(
+        JobResumeFacade restartingJobResumeFacade, long jobId, @Nullable Instant failedStartDate, Reason reason) {
+
+        assertThatThrownBy(() -> restartingJobResumeFacade.restartFailedJob(jobId, failedStartDate))
+            .isInstanceOfSatisfying(
+                JobRestartRejectedException.class,
+                exception -> assertThat(exception.getReason()).isEqualTo(reason));
+    }
+
     private void assertResumedWithTaskExecution(long jobId, Map<String, ?> data) {
         List<ResumeJobEvent> resumeJobEvents = getResumeJobEvents();
 
@@ -4512,6 +4825,15 @@ class JobResumeFacadeIntTest {
         return beanFactory.getBeanProvider(ApprovalTokens.class);
     }
 
+    /**
+     * Commits {@code jobConsumer}'s change in a second transaction, between the read and the first save of the job.
+     *
+     * @return the number of times the job was saved through the job service from now on
+     */
+    private AtomicInteger changeJobBeforeItsFirstUpdate(long jobId, Consumer<Job> jobConsumer) {
+        return runBeforeTheFirstJobUpdate(jobId, () -> updateStoredJob(jobId, jobConsumer));
+    }
+
     private static ApprovalTokens createApprovalTokens(boolean required) {
         return new ApprovalTokensImpl(
             Clock.systemUTC(), SIGNING_SECRET, List.of(), Duration.ofHours(1), Duration.ofSeconds(30), required);
@@ -4520,11 +4842,29 @@ class JobResumeFacadeIntTest {
     private JobResumeFacade createJobResumeFacade(
         ObjectProvider<ApprovalTokens> approvalTokensProvider, TransactionOperations transactionOperations) {
 
-        return createJobResumeFacade(approvalTokensProvider, transactionOperations, taskStateFacade);
+        return createJobResumeFacade(
+            approvalTokensProvider, jobFacade, jobService, transactionOperations, taskStateFacade);
     }
 
     private JobResumeFacade createJobResumeFacade(
         ObjectProvider<ApprovalTokens> approvalTokensProvider, TransactionOperations transactionOperations,
+        TaskStateFacade usedTaskStateFacade) {
+
+        return createJobResumeFacade(
+            approvalTokensProvider, jobFacade, jobService, transactionOperations, usedTaskStateFacade);
+    }
+
+    private JobResumeFacade createJobResumeFacade(
+        ObjectProvider<ApprovalTokens> approvalTokensProvider, JobFacade resumingJobFacade,
+        JobService resumingJobService, TransactionOperations transactionOperations) {
+
+        return createJobResumeFacade(
+            approvalTokensProvider, resumingJobFacade, resumingJobService, transactionOperations, taskStateFacade);
+    }
+
+    private JobResumeFacade createJobResumeFacade(
+        ObjectProvider<ApprovalTokens> approvalTokensProvider, JobFacade resumingJobFacade,
+        JobService resumingJobService, TransactionOperations transactionOperations,
         TaskStateFacade usedTaskStateFacade) {
 
         StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
@@ -4534,8 +4874,8 @@ class JobResumeFacadeIntTest {
         ObjectProvider<MeterRegistry> meterRegistryProvider = beanFactory.getBeanProvider(MeterRegistry.class);
 
         return new JobResumeFacadeImpl(
-            applicationEventPublisher, approvalTokensProvider, jobFacade, jobService, meterRegistryProvider,
-            transactionOperations, taskExecutionService, usedTaskStateFacade, tempFileStorage);
+            applicationEventPublisher, approvalTokensProvider, resumingJobFacade, resumingJobService,
+            meterRegistryProvider, transactionOperations, taskExecutionService, usedTaskStateFacade, tempFileStorage);
     }
 
     private static String encodeToken(String tenantId, long jobId, UUID uuid) {
@@ -4628,6 +4968,12 @@ class JobResumeFacadeIntTest {
         return (String) getJobMetadata(jobId).get(MetadataConstants.JOB_RESUME_ID);
     }
 
+    private Instant getStoredStartDate(long jobId) {
+        Job job = jobService.getJob(jobId);
+
+        return job.getStartDate();
+    }
+
     private Long getStoredTaskExecutionId(long jobId) {
         Number taskExecutionId = (Number) getJobMetadata(jobId).get(MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
@@ -4654,6 +5000,51 @@ class JobResumeFacadeIntTest {
         long jobId = saveJob(Job.Status.WAITING, true, null, taskParameters, taskMetadata);
 
         putJobMetadata(jobId, Map.of(MetadataConstants.APPROVAL_RESUME, true));
+
+        return jobId;
+    }
+
+    /**
+     * Commits a complete later attempt of the job, as another request would.
+     */
+    private void restartAndFailAgain(long jobId) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> jobService.restartToStatusStarted(jobId));
+
+        updateStoredJob(jobId, job -> job.setStatus(Job.Status.FAILED));
+    }
+
+    /**
+     * Runs {@code runnable} in the transaction of the first save of the job, before the save.
+     *
+     * @return the number of times the job was saved through the job service from now on
+     */
+    private AtomicInteger runBeforeTheFirstJobUpdate(long jobId, Runnable runnable) {
+        AtomicInteger updateCount = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (updateCount.incrementAndGet() == 1) {
+                runnable.run();
+            }
+
+            return invocation.callRealMethod();
+        }).when(jobService)
+            .update(argThat(job -> job != null && Objects.equals(job.getId(), jobId)));
+
+        return updateCount;
+    }
+
+    private long saveFailedJob() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        updateStoredJob(jobId, job -> {
+            job.setCurrentTask(FAILED_JOB_CURRENT_TASK);
+            job.setError(new ExecutionError(FAILED_JOB_ERROR_MESSAGE, List.of()));
+            job.setStartDate(Instant.parse("2026-01-01T10:00:00.123456Z"));
+        });
 
         return jobId;
     }
@@ -4815,6 +5206,21 @@ class JobResumeFacadeIntTest {
         jobService.update(job);
     }
 
+    private void updateStoredJob(long jobId, Consumer<Job> jobConsumer) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            Job job = jobRepository.findById(jobId)
+                .orElseThrow();
+
+            jobConsumer.accept(job);
+
+            jobRepository.save(job);
+        });
+    }
+
     private static String createSigningSecret() {
         byte[] secretBytes = new byte[32];
 
@@ -4829,6 +5235,32 @@ class JobResumeFacadeIntTest {
         @Bean
         JobService jobService(JobRepository jobRepository) {
             return new JobServiceImpl(jobRepository);
+        }
+
+        @Bean
+        DeliveredResumeJobEventRecorder deliveredResumeJobEventRecorder() {
+            return new DeliveredResumeJobEventRecorder();
+        }
+    }
+
+    /**
+     * Records only events of committed transactions, while {@link ApplicationEvents} also records rolled back ones.
+     */
+    static class DeliveredResumeJobEventRecorder {
+
+        private final List<Long> jobIds = new CopyOnWriteArrayList<>();
+
+        @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+        public void onResumeJobEvent(ResumeJobEvent resumeJobEvent) {
+            jobIds.add(resumeJobEvent.getJobId());
+        }
+
+        void clear() {
+            jobIds.clear();
+        }
+
+        List<Long> getJobIds() {
+            return List.copyOf(jobIds);
         }
     }
 }
