@@ -19,6 +19,7 @@ package com.bytechef.component.definition;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -217,7 +218,7 @@ public interface Authorization {
          * @return the lowercased name of enum
          */
         public String getName() {
-            return name().toLowerCase();
+            return name().toLowerCase(Locale.ROOT);
         }
 
         AuthorizationType(boolean requiresTokenRefresh) {

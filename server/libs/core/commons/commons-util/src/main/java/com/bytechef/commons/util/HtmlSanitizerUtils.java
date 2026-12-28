@@ -16,6 +16,7 @@
 
 package com.bytechef.commons.util;
 
+import java.util.Locale;
 import java.util.Set;
 import org.owasp.html.HtmlPolicyBuilder;
 import org.owasp.html.PolicyFactory;
@@ -134,7 +135,7 @@ public class HtmlSanitizerUtils {
                 continue;
             }
 
-            String lowercase = trimmed.toLowerCase();
+            String lowercase = trimmed.toLowerCase(Locale.ROOT);
             if (lowercase.contains("url") ||
                 lowercase.contains("expression") ||
                 lowercase.contains("javascript:") ||
@@ -193,7 +194,7 @@ public class HtmlSanitizerUtils {
 
             String[] parts = trimmed.split(":", 2);
             String property = parts[0].trim()
-                .toLowerCase();
+                .toLowerCase(Locale.ROOT);
 
             if (SAFE_CSS_PROPERTIES.contains(property)) {
                 if (!result.isEmpty()) {

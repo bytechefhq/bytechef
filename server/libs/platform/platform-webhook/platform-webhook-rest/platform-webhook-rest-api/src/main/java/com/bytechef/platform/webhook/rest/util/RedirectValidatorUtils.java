@@ -19,6 +19,7 @@ package com.bytechef.platform.webhook.rest.util;
 import com.bytechef.commons.util.UrlValidatorUtils;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
@@ -76,7 +77,7 @@ public final class RedirectValidatorUtils {
         }
 
         // Block javascript: and data: URLs which could execute code
-        String lowerCase = redirectUrl.toLowerCase();
+        String lowerCase = redirectUrl.toLowerCase(Locale.ROOT);
 
         String lowerUrl = lowerCase.trim();
 
@@ -152,7 +153,7 @@ public final class RedirectValidatorUtils {
                 return false;
             }
 
-            String lowerCaseScheme = scheme.toLowerCase();
+            String lowerCaseScheme = scheme.toLowerCase(Locale.ROOT);
 
             return lowerCaseScheme.equals("http") || lowerCaseScheme.equals("https");
         } catch (URISyntaxException exception) {
@@ -232,8 +233,8 @@ public final class RedirectValidatorUtils {
      * </ul>
      */
     private static boolean hostMatchesDomain(String host, String allowedDomain) {
-        String lowerHost = host.toLowerCase();
-        String lowerDomain = allowedDomain.toLowerCase();
+        String lowerHost = host.toLowerCase(Locale.ROOT);
+        String lowerDomain = allowedDomain.toLowerCase(Locale.ROOT);
 
         // Exact match
         if (lowerHost.equals(lowerDomain)) {

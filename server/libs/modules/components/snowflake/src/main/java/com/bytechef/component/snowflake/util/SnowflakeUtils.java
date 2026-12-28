@@ -16,6 +16,7 @@
 
 package com.bytechef.component.snowflake.util;
 
+import java.util.Locale;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.Context.Http.responseType;
 import static com.bytechef.component.snowflake.constant.SnowflakeConstants.DATABASE;
@@ -72,9 +73,9 @@ public class SnowflakeUtils {
 
         if (matcher.find()) {
             return matcher.group(1)
-                .toUpperCase();
+                .toUpperCase(Locale.ROOT);
         }
-        return sqlType.toUpperCase();
+        return sqlType.toUpperCase(Locale.ROOT);
     }
 
     public static List<Option<String>> getDatabaseNameOptions(

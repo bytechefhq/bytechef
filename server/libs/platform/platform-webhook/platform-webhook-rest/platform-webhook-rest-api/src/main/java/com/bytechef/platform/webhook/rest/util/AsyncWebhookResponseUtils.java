@@ -17,6 +17,7 @@
 package com.bytechef.platform.webhook.rest.util;
 
 import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.springframework.http.HttpHeaders;
@@ -65,7 +66,7 @@ public final class AsyncWebhookResponseUtils {
         for (Map.Entry<String, String> header : headers.entrySet()) {
             String headerName = header.getKey();
 
-            if (FORBIDDEN_HEADER_NAMES.contains(headerName.toLowerCase())) {
+            if (FORBIDDEN_HEADER_NAMES.contains(headerName.toLowerCase(Locale.ROOT))) {
                 return false;
             }
 

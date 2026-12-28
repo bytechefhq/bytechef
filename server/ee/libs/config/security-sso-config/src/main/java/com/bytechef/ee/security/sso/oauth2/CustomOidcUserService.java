@@ -18,6 +18,7 @@ import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.oauth2.CustomOidcUser;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -73,7 +74,7 @@ public class CustomOidcUserService extends OidcUserService {
         String registrationId = userRequest.getClientRegistration()
             .getRegistrationId();
 
-        String authProvider = registrationId.startsWith(SSO_PREFIX) ? "SSO" : registrationId.toUpperCase();
+        String authProvider = registrationId.startsWith(SSO_PREFIX) ? "SSO" : registrationId.toUpperCase(Locale.ROOT);
 
         boolean autoProvision = true;
         // Non-SSO OIDC registrations join an existing instance as the non-privileged ROLE_USER. SSO-configured identity

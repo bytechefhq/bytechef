@@ -16,6 +16,7 @@
 
 package com.bytechef.component.http.client.util;
 
+import java.util.Locale;
 import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.bool;
 import static com.bytechef.component.definition.ComponentDsl.date;
@@ -303,7 +304,7 @@ public class HttpClientActionUtils {
 
         return bodyContentTypeParameter == null
             ? null
-            : Http.BodyContentType.valueOf(bodyContentTypeParameter.toUpperCase());
+            : Http.BodyContentType.valueOf(bodyContentTypeParameter.toUpperCase(Locale.ROOT));
     }
 
     private static Body getBody(Parameters inputParameters, BodyContentType bodyContentType) {

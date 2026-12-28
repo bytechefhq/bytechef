@@ -20,6 +20,7 @@ import com.bytechef.commons.util.StringUtils;
 import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -94,7 +95,7 @@ class TypeValidator {
             validateDateTimeType(valueJsonNode.asString(), expectedType, propertyPath, errors);
         } else if (!isTypeValid(valueJsonNode, expectedType)) {
             String actualType = JsonNodeUtils.getJsonNodeType(valueJsonNode);
-            String normalizedExpectedType = expectedType.toLowerCase();
+            String normalizedExpectedType = expectedType.toLowerCase(Locale.ROOT);
             StringUtils.appendWithNewline(
                 ValidationErrorUtils.typeError(propertyPath, normalizedExpectedType, actualType), errors);
         }
@@ -108,7 +109,7 @@ class TypeValidator {
             return true;
         }
 
-        return switch (expectedType.toLowerCase()) {
+        return switch (expectedType.toLowerCase(Locale.ROOT)) {
             case "string" -> jsonNode.isString();
             case "float" -> jsonNode.isFloatingPointNumber();
             case "integer" -> jsonNode.isIntegralNumber();
@@ -147,7 +148,7 @@ class TypeValidator {
     }
 
     private static boolean isDateTimeType(String expectedType) {
-        String lowerType = expectedType.toLowerCase();
+        String lowerType = expectedType.toLowerCase(Locale.ROOT);
         return "date".equals(lowerType) || "time".equals(lowerType) || "date_time".equals(lowerType);
     }
 
@@ -210,7 +211,7 @@ class TypeValidator {
 
         @Nullable
         static String validateError(String value, String expectedType, String propertyPath) {
-            String lowerType = expectedType.toLowerCase();
+            String lowerType = expectedType.toLowerCase(Locale.ROOT);
 
             switch (lowerType) {
                 case "date":
