@@ -3849,17 +3849,24 @@ export type DeleteUserMutationVariables = Exact<{
 
 export type DeleteUserMutation = { deleteUser: boolean };
 
+export type GenerateIdentityProviderScimKeyMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type GenerateIdentityProviderScimKeyMutation = { generateIdentityProviderScimKey: string };
+
 export type IdentityProviderQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type IdentityProviderQuery = { identityProvider: { autoProvision: boolean, clientId: string | null, createdBy: string | null, createdDate: any, defaultAuthority: string, domains: Array<string>, enabled: boolean, enforced: boolean, id: string, issuerUri: string | null, lastModifiedBy: string | null, lastModifiedDate: any, metadataUri: string | null, mfaMethod: string | null, mfaRequired: boolean, name: string, nameIdFormat: string | null, scopes: string | null, signingCertificate: string | null, type: string } | null };
+export type IdentityProviderQuery = { identityProvider: { autoProvision: boolean, clientId: string | null, createdBy: string | null, createdDate: any, defaultAuthority: string, domains: Array<string>, enabled: boolean, enforced: boolean, id: string, issuerUri: string | null, lastModifiedBy: string | null, lastModifiedDate: any, metadataUri: string | null, mfaMethod: string | null, mfaRequired: boolean, name: string, nameIdFormat: string | null, scimKeyConfigured: boolean, scopes: string | null, signingCertificate: string | null, type: string } | null };
 
 export type IdentityProvidersQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type IdentityProvidersQuery = { identityProviders: Array<{ autoProvision: boolean, clientId: string | null, createdBy: string | null, createdDate: any, defaultAuthority: string, domains: Array<string>, enabled: boolean, enforced: boolean, id: string, issuerUri: string | null, lastModifiedBy: string | null, lastModifiedDate: any, metadataUri: string | null, mfaMethod: string | null, mfaRequired: boolean, name: string, nameIdFormat: string | null, scopes: string | null, signingCertificate: string | null, type: string } | null> };
+export type IdentityProvidersQuery = { identityProviders: Array<{ autoProvision: boolean, clientId: string | null, createdBy: string | null, createdDate: any, defaultAuthority: string, domains: Array<string>, enabled: boolean, enforced: boolean, id: string, issuerUri: string | null, lastModifiedBy: string | null, lastModifiedDate: any, metadataUri: string | null, mfaMethod: string | null, mfaRequired: boolean, name: string, nameIdFormat: string | null, scimKeyConfigured: boolean, scopes: string | null, signingCertificate: string | null, type: string } | null> };
 
 export type InviteUserMutationVariables = Exact<{
   email: string;
@@ -3868,6 +3875,13 @@ export type InviteUserMutationVariables = Exact<{
 
 
 export type InviteUserMutation = { inviteUser: boolean };
+
+export type RevokeIdentityProviderScimKeyMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type RevokeIdentityProviderScimKeyMutation = { revokeIdentityProviderScimKey: boolean };
 
 export type UpdateIdentityProviderMutationVariables = Exact<{
   id: string | number;
@@ -17929,6 +17943,25 @@ export const useDeleteUserMutation = <
   }
     )};
 
+export const GenerateIdentityProviderScimKeyDocument = new TypedDocumentString(`
+    mutation generateIdentityProviderScimKey($id: ID!) {
+  generateIdentityProviderScimKey(id: $id)
+}
+    `);
+
+export const useGenerateIdentityProviderScimKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<GenerateIdentityProviderScimKeyMutation, TError, GenerateIdentityProviderScimKeyMutationVariables, TContext>) => {
+    
+    return useMutation<GenerateIdentityProviderScimKeyMutation, TError, GenerateIdentityProviderScimKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['generateIdentityProviderScimKey'],
+    mutationFn: (variables?: GenerateIdentityProviderScimKeyMutationVariables) => fetcher<GenerateIdentityProviderScimKeyMutation, GenerateIdentityProviderScimKeyMutationVariables>(GenerateIdentityProviderScimKeyDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const IdentityProviderDocument = new TypedDocumentString(`
     query identityProvider($id: ID!) {
   identityProvider(id: $id) {
@@ -17949,6 +17982,7 @@ export const IdentityProviderDocument = new TypedDocumentString(`
     mfaRequired
     name
     nameIdFormat
+    scimKeyConfigured
     scopes
     signingCertificate
     type
@@ -17992,6 +18026,7 @@ export const IdentityProvidersDocument = new TypedDocumentString(`
     mfaRequired
     name
     nameIdFormat
+    scimKeyConfigured
     scopes
     signingCertificate
     type
@@ -18030,6 +18065,25 @@ export const useInviteUserMutation = <
       {
     mutationKey: ['inviteUser'],
     mutationFn: (variables?: InviteUserMutationVariables) => fetcher<InviteUserMutation, InviteUserMutationVariables>(InviteUserDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RevokeIdentityProviderScimKeyDocument = new TypedDocumentString(`
+    mutation revokeIdentityProviderScimKey($id: ID!) {
+  revokeIdentityProviderScimKey(id: $id)
+}
+    `);
+
+export const useRevokeIdentityProviderScimKeyMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RevokeIdentityProviderScimKeyMutation, TError, RevokeIdentityProviderScimKeyMutationVariables, TContext>) => {
+    
+    return useMutation<RevokeIdentityProviderScimKeyMutation, TError, RevokeIdentityProviderScimKeyMutationVariables, TContext>(
+      {
+    mutationKey: ['revokeIdentityProviderScimKey'],
+    mutationFn: (variables?: RevokeIdentityProviderScimKeyMutationVariables) => fetcher<RevokeIdentityProviderScimKeyMutation, RevokeIdentityProviderScimKeyMutationVariables>(RevokeIdentityProviderScimKeyDocument, variables)(),
     ...options
   }
     )};
