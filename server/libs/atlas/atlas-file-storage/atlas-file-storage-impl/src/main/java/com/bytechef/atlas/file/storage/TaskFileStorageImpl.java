@@ -89,7 +89,7 @@ public class TaskFileStorageImpl implements TaskFileStorage {
     public FileEntry storeContextValue(long stackId, Context.Classname classname, Map<String, ?> value) {
         return fileStorageService.storeFileContent(
             CONTEXT_FILES_DIR, classname + "_" + stackId + ".json",
-            CompressionUtils.compress(JsonUtils.write(ValueTagUtils.tag(value))));
+            CompressionUtils.compress(JsonUtils.write(ValueTagUtils.tag(value))), true);
     }
 
     @Override
@@ -98,7 +98,7 @@ public class TaskFileStorageImpl implements TaskFileStorage {
 
         return fileStorageService.storeFileContent(
             CONTEXT_FILES_DIR, classname + "_" + stackId + "_" + subStackId + ".json",
-            CompressionUtils.compress(JsonUtils.write(ValueTagUtils.tag(value))));
+            CompressionUtils.compress(JsonUtils.write(ValueTagUtils.tag(value))), true);
     }
 
     @Override

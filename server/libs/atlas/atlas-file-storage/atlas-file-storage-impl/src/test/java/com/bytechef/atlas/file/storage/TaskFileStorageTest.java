@@ -25,8 +25,10 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZonedDateTime;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
@@ -70,6 +72,32 @@ public class TaskFileStorageTest {
     }
 
     @Test
+    public void testEveryContextValueOfAStackStaysReadable() {
+        TaskFileStorage overwritingTaskFileStorage = new TaskFileStorageImpl(new OverwritingFileStorageService());
+
+        FileEntry firstFileEntry = overwritingTaskFileStorage.storeContextValue(
+            1L, Context.Classname.TASK_EXECUTION, Map.of("item", "first"));
+        FileEntry newestFileEntry = overwritingTaskFileStorage.storeContextValue(
+            1L, Context.Classname.TASK_EXECUTION, Map.of("item", "newest"));
+
+        assertEquals(Map.of("item", "first"), overwritingTaskFileStorage.readContextValue(firstFileEntry));
+        assertEquals(Map.of("item", "newest"), overwritingTaskFileStorage.readContextValue(newestFileEntry));
+    }
+
+    @Test
+    public void testEveryContextValueOfASubStackStaysReadable() {
+        TaskFileStorage overwritingTaskFileStorage = new TaskFileStorageImpl(new OverwritingFileStorageService());
+
+        FileEntry firstFileEntry = overwritingTaskFileStorage.storeContextValue(
+            1L, 0, Context.Classname.TASK_EXECUTION, Map.of("item", "first"));
+        FileEntry newestFileEntry = overwritingTaskFileStorage.storeContextValue(
+            1L, 0, Context.Classname.TASK_EXECUTION, Map.of("item", "newest"));
+
+        assertEquals(Map.of("item", "first"), overwritingTaskFileStorage.readContextValue(firstFileEntry));
+        assertEquals(Map.of("item", "newest"), overwritingTaskFileStorage.readContextValue(newestFileEntry));
+    }
+
+    @Test
     public void testJobOutputsPreserveTemporalValues() {
         Map<String, ?> outputs = Map.of("result", Timestamp.from(Instant.parse("2026-08-26T00:00:00Z")));
 
@@ -105,5 +133,32 @@ public class TaskFileStorageTest {
         FileEntry fileEntry = taskFileStorage.storeTaskExecutionOutput(1L, 1L, output);
 
         assertEquals(output, taskFileStorage.readTaskExecutionOutput(fileEntry));
+    }
+
+    /**
+     * Keeps one content per name, as S3 does, unless the caller asks for a generated name.
+     */
+    private static class OverwritingFileStorageService extends Base64FileStorageService {
+
+        private final Map<String, byte[]> contents = new HashMap<>();
+
+        @Override
+        public byte[] readFileToBytes(String directory, FileEntry fileEntry) {
+            return contents.get(fileEntry.getUrl());
+        }
+
+        @Override
+        public FileEntry storeFileContent(String directory, String filename, byte[] data) {
+            return storeFileContent(directory, filename, data, false);
+        }
+
+        @Override
+        public FileEntry storeFileContent(String directory, String filename, byte[] data, boolean generateFilename) {
+            String url = "memory://" + directory + "/" + (generateFilename ? UUID.randomUUID() : filename);
+
+            contents.put(url, data);
+
+            return new FileEntry(filename, url);
+        }
     }
 }
