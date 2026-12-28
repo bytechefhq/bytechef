@@ -68,10 +68,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -758,6 +760,49 @@ class AppEventDispatchFacadeIntTest {
         assertThat(appEventDispatchService.getDispatchesToStart(startRequestedBefore, 1))
             .extracting(AppEventDispatch::getJobId)
             .containsExactly(fixture.getOnlyJobId(oldestWorkflowExecutionId));
+    }
+
+    @Test
+    void testGetDispatchesToStartReachesAllStuckJobsInTwoPasses() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+
+        recordingMessageBroker.setStartJobEventsLost(true);
+
+        for (int index = 0; index < 150; index++) {
+            dispatch("key-" + index, PAYLOAD, workflowExecutionId);
+        }
+
+        jdbcTemplate.update(
+            "UPDATE app_event_dispatch SET start_requested_date = ?",
+            Timestamp.from(Instant.now()
+                .minus(Duration.ofHours(1))));
+
+        List<AppEventDispatch> firstPass = appEventDispatchService.getDispatchesToStart(Instant.now(), 100);
+
+        for (AppEventDispatch appEventDispatch : firstPass) {
+            appEventDispatchService.updateStartRequestedDate(
+                Objects.requireNonNull(appEventDispatch.getId()), Instant.now());
+        }
+
+        List<AppEventDispatch> secondPass = appEventDispatchService.getDispatchesToStart(
+            Instant.now()
+                .plusSeconds(1),
+            100);
+
+        assertThat(firstPass).hasSize(100);
+        assertThat(secondPass).hasSize(100);
+
+        Set<Long> jobIds = new HashSet<>();
+
+        for (AppEventDispatch appEventDispatch : firstPass) {
+            jobIds.add(appEventDispatch.getJobId());
+        }
+
+        for (AppEventDispatch appEventDispatch : secondPass) {
+            jobIds.add(appEventDispatch.getJobId());
+        }
+
+        assertThat(jobIds).containsExactlyInAnyOrderElementsOf(fixture.getJobIds(workflowExecutionId));
     }
 
     @Test

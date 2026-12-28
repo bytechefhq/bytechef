@@ -4877,6 +4877,11 @@ public class ApplicationProperties implements InitializingBean {
     public static class Embedded {
 
         private List<String> allowedParentOrigins = List.of();
+
+        /**
+         * Firing of App Events
+         */
+        private AppEvent appEvent = new AppEvent();
         private Pages pages = new Pages();
 
         /**
@@ -4896,6 +4901,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public List<String> getAllowedParentOrigins() {
             return allowedParentOrigins;
+        }
+
+        public AppEvent getAppEvent() {
+            return appEvent;
         }
 
         public ConnectedUserWorkflow getConnectedUserWorkflow() {
@@ -4918,6 +4927,10 @@ public class ApplicationProperties implements InitializingBean {
             this.allowedParentOrigins = allowedParentOrigins;
         }
 
+        public void setAppEvent(AppEvent appEvent) {
+            this.appEvent = appEvent;
+        }
+
         public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
             this.connectedUserWorkflow = connectedUserWorkflow;
         }
@@ -4932,6 +4945,23 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
             this.triggerSubscription = triggerSubscription;
+        }
+
+        public static class AppEvent {
+
+            /**
+             * How long a fired App Event's Idempotency-Key is remembered after its last use
+             */
+            @DurationUnit(ChronoUnit.HOURS)
+            private Duration idempotencyKeyRetention;
+
+            public Duration getIdempotencyKeyRetention() {
+                return idempotencyKeyRetention;
+            }
+
+            public void setIdempotencyKeyRetention(Duration idempotencyKeyRetention) {
+                this.idempotencyKeyRetention = idempotencyKeyRetention;
+            }
         }
 
         public static class ConnectedUserWorkflow {
