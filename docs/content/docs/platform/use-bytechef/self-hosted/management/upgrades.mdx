@@ -32,6 +32,10 @@ Because migrations run at startup, always take a database backup before deployin
 | **Broker swap** | Drain in-flight tasks on the old broker, change `BYTECHEF_MESSAGE_BROKER_PROVIDER` and its connection settings, restart the coordinator and workers. Suspended executions resume against the new substrate. See [Message brokers](/platform/use-bytechef/self-hosted/configuration/message-brokers). | Minutes, after the drain. |
 | **Region or host migration** | Bring up the new cluster, replicate the database, move the encryption key and any filesystem-provider storage directory with it, then cut over DNS. | Depends on database size. |
 
+### Deactivated users during a rolling upgrade
+
+The version that ends the sessions of deactivated users adds a `version` column to the `user` table. Nodes of the previous version keep working with it, so a rolling restart is enough. Until the last node is upgraded, a request that reaches a node of the previous version is still served for a deactivated user, and that node can save an outdated copy of a user over a deactivation. If you have to lock someone out during the upgrade, check the account again when all nodes run the new version.
+
 ## Before every upgrade
 
 - Take a database backup - and confirm you have a *tested* restore procedure, not just a dump file.
