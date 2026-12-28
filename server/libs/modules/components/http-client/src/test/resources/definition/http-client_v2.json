@@ -1317,6 +1317,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "resumePerform": null,
     "title": "POST",
@@ -2309,6 +2355,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "resumePerform": null,
     "title": "PUT",
@@ -3301,6 +3393,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "resumePerform": null,
     "title": "PATCH",
@@ -3631,6 +3769,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "resumePerform": null,
     "title": "DELETE",
@@ -4283,6 +4467,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "DELETE",
     "type": {
@@ -5926,6 +6156,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "PATCH",
     "type": {
@@ -6915,6 +7191,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "POST",
     "type": {
@@ -7904,6 +8226,52 @@
       "placeholder": null,
       "required": false,
       "type": "INTEGER"
+    }, {
+      "advancedOption": true,
+      "controlType": "SELECT",
+      "defaultValue": false,
+      "description": "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Send Idempotency Key",
+      "metadata": { },
+      "name": "sendIdempotencyKey",
+      "options": [ {
+        "description": null,
+        "label": "True",
+        "value": true
+      }, {
+        "description": null,
+        "label": "False",
+        "value": false
+      } ],
+      "placeholder": null,
+      "required": false,
+      "type": "BOOLEAN"
+    }, {
+      "advancedOption": true,
+      "controlType": "TEXT",
+      "defaultValue": "Idempotency-Key",
+      "description": "The name of the header that carries the key. If empty, Idempotency-Key is used.",
+      "displayCondition": "sendIdempotencyKey == true",
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Idempotency Key Header",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "idempotencyKeyHeader",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
     } ],
     "title": "PUT",
     "type": {

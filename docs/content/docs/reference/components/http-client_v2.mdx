@@ -194,6 +194,8 @@ Name: post
 | ignoreResponseCode | Ignore Response Code | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Succeeds also when the status code is not 2xx. | false |
 | proxy | Proxy | STRING | HTTP proxy to use. | false |
 | timeout | Timeout | INTEGER | Time in ms to wait for the connection to be established before aborting the request. | false |
+| sendIdempotencyKey | Send Idempotency Key | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time. | false |
+| idempotencyKeyHeader | Idempotency Key Header | STRING | The name of the header that carries the key. If empty, Idempotency-Key is used. | false |
 
 #### Example JSON Structure
 ```json
@@ -223,7 +225,9 @@ Name: post
     "followRedirect" : false,
     "ignoreResponseCode" : false,
     "proxy" : "",
-    "timeout" : 1
+    "timeout" : 1,
+    "sendIdempotencyKey" : false,
+    "idempotencyKeyHeader" : ""
   },
   "type" : "httpClient/v2/post"
 }
@@ -261,6 +265,8 @@ Name: put
 | ignoreResponseCode | Ignore Response Code | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Succeeds also when the status code is not 2xx. | false |
 | proxy | Proxy | STRING | HTTP proxy to use. | false |
 | timeout | Timeout | INTEGER | Time in ms to wait for the connection to be established before aborting the request. | false |
+| sendIdempotencyKey | Send Idempotency Key | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time. | false |
+| idempotencyKeyHeader | Idempotency Key Header | STRING | The name of the header that carries the key. If empty, Idempotency-Key is used. | false |
 
 #### Example JSON Structure
 ```json
@@ -290,7 +296,9 @@ Name: put
     "followRedirect" : false,
     "ignoreResponseCode" : false,
     "proxy" : "",
-    "timeout" : 1
+    "timeout" : 1,
+    "sendIdempotencyKey" : false,
+    "idempotencyKeyHeader" : ""
   },
   "type" : "httpClient/v2/put"
 }
@@ -328,6 +336,8 @@ Name: patch
 | ignoreResponseCode | Ignore Response Code | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Succeeds also when the status code is not 2xx. | false |
 | proxy | Proxy | STRING | HTTP proxy to use. | false |
 | timeout | Timeout | INTEGER | Time in ms to wait for the connection to be established before aborting the request. | false |
+| sendIdempotencyKey | Send Idempotency Key | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time. | false |
+| idempotencyKeyHeader | Idempotency Key Header | STRING | The name of the header that carries the key. If empty, Idempotency-Key is used. | false |
 
 #### Example JSON Structure
 ```json
@@ -357,7 +367,9 @@ Name: patch
     "followRedirect" : false,
     "ignoreResponseCode" : false,
     "proxy" : "",
-    "timeout" : 1
+    "timeout" : 1,
+    "sendIdempotencyKey" : false,
+    "idempotencyKeyHeader" : ""
   },
   "type" : "httpClient/v2/patch"
 }
@@ -394,6 +406,8 @@ Name: delete
 | ignoreResponseCode | Ignore Response Code | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Succeeds also when the status code is not 2xx. | false |
 | proxy | Proxy | STRING | HTTP proxy to use. | false |
 | timeout | Timeout | INTEGER | Time in ms to wait for the connection to be established before aborting the request. | false |
+| sendIdempotencyKey | Send Idempotency Key | BOOLEAN <details> <summary> Options </summary> <span>true</span>, <span>false</span> </details> | Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time. | false |
+| idempotencyKeyHeader | Idempotency Key Header | STRING | The name of the header that carries the key. If empty, Idempotency-Key is used. | false |
 
 #### Example JSON Structure
 ```json
@@ -413,7 +427,9 @@ Name: delete
     "followRedirect" : false,
     "ignoreResponseCode" : false,
     "proxy" : "",
-    "timeout" : 1
+    "timeout" : 1,
+    "sendIdempotencyKey" : false,
+    "idempotencyKeyHeader" : ""
   },
   "type" : "httpClient/v2/delete"
 }
