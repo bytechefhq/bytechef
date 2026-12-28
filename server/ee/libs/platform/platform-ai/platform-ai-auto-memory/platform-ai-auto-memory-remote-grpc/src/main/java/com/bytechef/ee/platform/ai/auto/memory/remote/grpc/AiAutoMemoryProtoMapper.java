@@ -18,11 +18,9 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.LocalDateTime;
 import java.util.List;
-import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -39,7 +37,7 @@ public final class AiAutoMemoryProtoMapper {
             toOwner(remoteAiAutoMemory.getOwner()), remoteAiAutoMemory.getId(), remoteAiAutoMemory.getName(),
             remoteAiAutoMemory.getTitle(),
             remoteAiAutoMemory.hasDescription() ? remoteAiAutoMemory.getDescription() : null,
-            AiAutoMemoryType.valueOf(remoteAiAutoMemory.getMemoryType()), remoteAiAutoMemory.getContent(),
+            remoteAiAutoMemory.getContent(),
             remoteAiAutoMemory.hasCreatedAt() ? LocalDateTime.parse(remoteAiAutoMemory.getCreatedAt()) : null,
             remoteAiAutoMemory.hasUpdatedAt() ? LocalDateTime.parse(remoteAiAutoMemory.getUpdatedAt()) : null,
             remoteAiAutoMemory.getVersion());
@@ -67,7 +65,6 @@ public final class AiAutoMemoryProtoMapper {
         return new AiAutoMemoryPatch(
             remoteAiAutoMemoryPatch.hasTitle() ? remoteAiAutoMemoryPatch.getTitle() : null,
             remoteAiAutoMemoryPatch.hasDescription() ? remoteAiAutoMemoryPatch.getDescription() : null,
-            toType(remoteAiAutoMemoryPatch.hasMemoryType(), remoteAiAutoMemoryPatch.getMemoryType()),
             remoteAiAutoMemoryPatch.hasContent() ? remoteAiAutoMemoryPatch.getContent() : null);
     }
 
@@ -83,12 +80,9 @@ public final class AiAutoMemoryProtoMapper {
     }
 
     public static RemoteAiAutoMemory toProto(AiAutoMemory aiAutoMemory) {
-        AiAutoMemoryType memoryType = aiAutoMemory.getMemoryType();
-
         RemoteAiAutoMemory.Builder builder = RemoteAiAutoMemory.newBuilder()
             .setContent(aiAutoMemory.getContent())
             .setId(aiAutoMemory.getId())
-            .setMemoryType(memoryType.name())
             .setName(aiAutoMemory.getName())
             .setOwner(toProto(aiAutoMemory.getOwner()))
             .setTitle(aiAutoMemory.getTitle())
@@ -136,12 +130,6 @@ public final class AiAutoMemoryProtoMapper {
             builder.setDescription(patch.description());
         }
 
-        AiAutoMemoryType memoryType = patch.memoryType();
-
-        if (memoryType != null) {
-            builder.setMemoryType(memoryType.name());
-        }
-
         if (patch.content() != null) {
             builder.setContent(patch.content());
         }
@@ -174,9 +162,5 @@ public final class AiAutoMemoryProtoMapper {
         }
 
         return builder.build();
-    }
-
-    public static @Nullable AiAutoMemoryType toType(boolean present, String memoryType) {
-        return present ? AiAutoMemoryType.valueOf(memoryType) : null;
     }
 }

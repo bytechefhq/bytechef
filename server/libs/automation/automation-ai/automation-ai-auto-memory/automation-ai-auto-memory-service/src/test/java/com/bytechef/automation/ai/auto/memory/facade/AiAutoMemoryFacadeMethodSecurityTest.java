@@ -75,10 +75,10 @@ class AiAutoMemoryFacadeMethodSecurityTest {
 
     @Test
     void testUnauthenticatedCallerIsRejected() {
-        AiAutoMemoryPatch patch = new AiAutoMemoryPatch("Title", null, null, null);
+        AiAutoMemoryPatch patch = new AiAutoMemoryPatch("Title", null, null);
 
         assertThatExceptionOfType(AuthenticationCredentialsNotFoundException.class)
-            .isThrownBy(() -> aiAutoMemoryFacade.getAiAutoMemories(1L, Environment.DEVELOPMENT, null, null));
+            .isThrownBy(() -> aiAutoMemoryFacade.getAiAutoMemories(1L, Environment.DEVELOPMENT, null));
         assertThatExceptionOfType(AuthenticationCredentialsNotFoundException.class)
             .isThrownBy(() -> aiAutoMemoryFacade.fetchAiAutoMemory(1L, Environment.DEVELOPMENT, 3L, null));
         assertThatExceptionOfType(AuthenticationCredentialsNotFoundException.class)
@@ -97,7 +97,7 @@ class AiAutoMemoryFacadeMethodSecurityTest {
         authenticate();
 
         assertThatExceptionOfType(AccessDeniedException.class)
-            .isThrownBy(() -> aiAutoMemoryFacade.getAiAutoMemories(2L, Environment.DEVELOPMENT, null, null));
+            .isThrownBy(() -> aiAutoMemoryFacade.getAiAutoMemories(2L, Environment.DEVELOPMENT, null));
 
         verifyNoInteractions(aiAutoMemoryService);
     }

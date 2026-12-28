@@ -59,15 +59,11 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
     @Override
     public AiAutoMemory create(
         AiAutoMemoryOwner owner, String name, String title, @Nullable String description,
-        AiAutoMemoryType memoryType, String content) {
+        String content) {
 
         validateName(name);
         validateRequired(title, "title");
         validateRequired(content, "content");
-
-        if (memoryType == null) {
-            throw new IllegalArgumentException("memoryType is required");
-        }
 
         if (!findAllByName(owner, name).isEmpty()) {
             throw new DuplicateAiAutoMemoryNameException(name);
@@ -80,7 +76,6 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
         memory.setName(name);
         memory.setTitle(title);
         memory.setDescription(blankToNull(description));
-        memory.setMemoryType(memoryType);
         memory.setContent(content);
         memory.setCreatedAt(now);
         memory.setUpdatedAt(now);
@@ -166,16 +161,14 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<AiAutoMemory> list(AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType) {
-        return aiMemoryRepository.findByOwner(owner, memoryType);
+    public List<AiAutoMemory> list(AiAutoMemoryOwner owner) {
+        return aiMemoryRepository.findByOwner(owner);
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<AiAutoMemory> listAllOwners(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType) {
-
-        return aiMemoryRepository.findByWorkspace(workspaceId, environment, memoryType);
+    public List<AiAutoMemory> listAllOwners(long workspaceId, Environment environment) {
+        return aiMemoryRepository.findByWorkspace(workspaceId, environment);
     }
 
     @Override
@@ -242,7 +235,6 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
     private void applyPatch(AiAutoMemory memory, AiAutoMemoryPatch patch) {
         String title = patch.title();
         String description = patch.description();
-        AiAutoMemoryType memoryType = patch.memoryType();
         String content = patch.content();
 
         if (title != null) {
@@ -253,10 +245,6 @@ public class AiAutoMemoryServiceImpl implements AiAutoMemoryService {
 
         if (description != null) {
             memory.setDescription(blankToNull(description));
-        }
-
-        if (memoryType != null) {
-            memory.setMemoryType(memoryType);
         }
 
         if (content != null) {

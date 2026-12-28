@@ -21,9 +21,7 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryConcurrentModificationEx
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.AutoMemoryFrontmatter;
 import com.bytechef.platform.ai.auto.memory.DuplicateAiAutoMemoryNameException;
 import java.io.ByteArrayInputStream;
@@ -73,7 +71,7 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
         setBase(memory);
 
         String rendered = AutoMemoryFrontmatter.render(
-            memory.getName(), memory.getTitle(), memory.getDescription(), memory.getMemoryType(), memory.getContent());
+            memory.getName(), memory.getTitle(), memory.getDescription(), memory.getContent());
 
         return new ByteArrayInputStream(rendered.getBytes(StandardCharsets.UTF_8));
     }
@@ -139,7 +137,6 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
 
             return aiAutoMemoryService.create(
                 owner, name, parsedTitle == null ? name : parsedTitle, parsed.description(),
-                toOwnerMemoryType(Objects.requireNonNullElse(parsed.memoryType(), getDefaultMemoryType())),
                 parsed.content());
         } catch (AiAutoMemoryConcurrentModificationException | DuplicateAiAutoMemoryNameException
             | IllegalArgumentException exception) {
@@ -151,11 +148,9 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
     private AiAutoMemory update(long memoryId, long expectedVersion, AutoMemoryFrontmatter.Parsed parsed)
         throws IOException {
 
-        AiAutoMemoryType parsedMemoryType = parsed.memoryType();
-
         AiAutoMemoryPatch patch = new AiAutoMemoryPatch(
             parsed.title(), Objects.requireNonNullElse(parsed.description(), ""),
-            parsedMemoryType == null ? null : toOwnerMemoryType(parsedMemoryType), parsed.content());
+            parsed.content());
 
         try {
             return aiAutoMemoryService.updateById(owner, memoryId, expectedVersion, patch);
@@ -163,24 +158,5 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
             throw new IOException(
                 "Memory entry '" + name + "' was deleted by someone else since it was read.", exception);
         }
-    }
-
-    private AiAutoMemoryType getDefaultMemoryType() {
-        return isUserOwned() ? AiAutoMemoryType.FEEDBACK : AiAutoMemoryType.PROJECT;
-    }
-
-    private boolean isUserOwned() {
-        return owner.principalType() == AiAutoMemoryPrincipalType.USER;
-    }
-
-    /**
-     * A user's own memories all describe that user, so the USER type says nothing about them.
-     */
-    private AiAutoMemoryType toOwnerMemoryType(AiAutoMemoryType memoryType) {
-        if (isUserOwned() && memoryType == AiAutoMemoryType.USER) {
-            return AiAutoMemoryType.FEEDBACK;
-        }
-
-        return memoryType;
     }
 }

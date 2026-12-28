@@ -19,10 +19,8 @@ package com.bytechef.platform.ai.auto.memory;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -32,22 +30,24 @@ public final class AutoMemoryFrontmatter {
 
     private static final String DELIMITER = "---";
 
+    private static final String IGNORED_TYPE_KEY = "type";
+
     private static final Pattern LINE_BREAK = Pattern.compile("\\R");
 
     private static final String EXPECTED_FORMAT =
         "Expected the entry to start with:\n---\ntitle: <one line>\ndescription: <one line, optional>\n"
-            + "type: <" + typeNames() + ">\n---\nfollowed by the body.";
+            + "---\nfollowed by the body.";
 
     private AutoMemoryFrontmatter() {
     }
 
     public record Parsed(
         @Nullable String name, @Nullable String title, @Nullable String description,
-        @Nullable AiAutoMemoryType memoryType, String content) {
+        String content) {
     }
 
     public static String render(
-        String name, String title, @Nullable String description, AiAutoMemoryType memoryType, String content) {
+        String name, String title, @Nullable String description, String content) {
 
         StringBuilder stringBuilder = new StringBuilder();
 
@@ -66,10 +66,7 @@ public final class AutoMemoryFrontmatter {
                 .append("\n");
         }
 
-        stringBuilder.append("type: ")
-            .append(memoryType.name())
-            .append("\n")
-            .append(DELIMITER)
+        stringBuilder.append(DELIMITER)
             .append("\n")
             .append(content);
 
@@ -104,7 +101,6 @@ public final class AutoMemoryFrontmatter {
         String name = null;
         String title = null;
         String description = null;
-        AiAutoMemoryType memoryType = null;
         Set<String> seenKeys = new HashSet<>();
 
         for (String line : lines.subList(1, closingIndex)) {
@@ -132,15 +128,17 @@ public final class AutoMemoryFrontmatter {
                 case "name" -> name = value;
                 case "title" -> title = value;
                 case "description" -> description = value;
-                case "type" -> memoryType = value == null ? null : parseType(value);
+                case IGNORED_TYPE_KEY -> {
+                    continue;
+                }
                 default -> throw new IllegalArgumentException(
-                    "Unknown frontmatter key '" + key + "'; allowed keys are name, title, description and type.");
+                    "Unknown frontmatter key '" + key + "'; allowed keys are name, title and description.");
             }
         }
 
         String content = String.join("\n", lines.subList(closingIndex + 1, lines.size()));
 
-        return new Parsed(name, title, description, memoryType, content);
+        return new Parsed(name, title, description, content);
     }
 
     public static String toSingleLine(String value) {
@@ -157,20 +155,5 @@ public final class AutoMemoryFrontmatter {
         String trimmed = value.trim();
 
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private static AiAutoMemoryType parseType(String value) {
-        try {
-            return AiAutoMemoryType.valueOf(value.toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException exception) {
-            throw new IllegalArgumentException(
-                "Unknown memory type '" + value + "'; expected one of " + typeNames() + ".", exception);
-        }
-    }
-
-    private static String typeNames() {
-        return Arrays.stream(AiAutoMemoryType.values())
-            .map(Enum::name)
-            .collect(Collectors.joining("|"));
     }
 }

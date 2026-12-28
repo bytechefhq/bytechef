@@ -32,7 +32,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -123,15 +122,14 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
     @Override
     @PreAuthorize("isAuthenticated()")
     public List<AiAutoMemory> getAiAutoMemories(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType,
-        @Nullable AiAutoMemoryPrincipalKey principalKey) {
+        long workspaceId, Environment environment, @Nullable AiAutoMemoryPrincipalKey principalKey) {
 
         long userId = getCurrentUserId();
 
         verifyUserCanAccessWorkspace(userId, workspaceId);
 
         if (principalKey == null) {
-            return listAllAddressableOwners(workspaceId, environment, memoryType, userId);
+            return listAllAddressableOwners(workspaceId, environment, userId);
         }
 
         ResolvedPrincipal resolvedPrincipal = resolveAddressablePrincipal(principalKey, userId, false);
@@ -140,7 +138,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
             return List.of();
         }
 
-        return aiAutoMemoryService.list(resolvedPrincipal.toOwner(workspaceId, environment), memoryType);
+        return aiAutoMemoryService.list(resolvedPrincipal.toOwner(workspaceId, environment));
     }
 
     @Override
@@ -218,9 +216,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
         return user.getId();
     }
 
-    private List<AiAutoMemory> listAllAddressableOwners(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType, long userId) {
-
+    private List<AiAutoMemory> listAllAddressableOwners(long workspaceId, Environment environment, long userId) {
         List<ResolvedPrincipal> resolvedPrincipals = new ArrayList<>();
 
         for (AiAutoMemoryPrincipalCount principalCount : aiAutoMemoryService.listPrincipals(workspaceId, environment)) {
@@ -242,7 +238,7 @@ public class AiAutoMemoryFacadeImpl implements AiAutoMemoryFacade {
             }
         }
 
-        return aiAutoMemoryService.listAllOwners(workspaceId, environment, memoryType)
+        return aiAutoMemoryService.listAllOwners(workspaceId, environment)
             .stream()
             .filter(
                 memory -> addressablePrincipalKeys.contains(

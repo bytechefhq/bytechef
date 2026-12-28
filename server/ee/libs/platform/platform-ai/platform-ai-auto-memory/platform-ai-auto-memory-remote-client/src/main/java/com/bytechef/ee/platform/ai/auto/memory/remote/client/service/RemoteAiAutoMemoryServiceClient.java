@@ -27,7 +27,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.DuplicateAiAutoMemoryNameException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -59,11 +58,10 @@ public class RemoteAiAutoMemoryServiceClient implements AiAutoMemoryService {
     @Override
     public AiAutoMemory create(
         AiAutoMemoryOwner owner, String name, String title, @Nullable String description,
-        AiAutoMemoryType memoryType, String content) {
+        String content) {
 
         CreateAiAutoMemoryRequest.Builder builder = CreateAiAutoMemoryRequest.newBuilder()
             .setContent(content)
-            .setMemoryType(memoryType.name())
             .setName(name)
             .setOwner(AiAutoMemoryProtoMapper.toProto(owner))
             .setTitle(title);
@@ -106,30 +104,22 @@ public class RemoteAiAutoMemoryServiceClient implements AiAutoMemoryService {
     }
 
     @Override
-    public List<AiAutoMemory> list(AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType) {
-        ListAiAutoMemoriesRequest.Builder builder = ListAiAutoMemoriesRequest.newBuilder()
-            .setOwner(AiAutoMemoryProtoMapper.toProto(owner));
-
-        if (memoryType != null) {
-            builder.setMemoryType(memoryType.name());
-        }
-
-        return call(() -> AiAutoMemoryProtoMapper.toAiAutoMemories(getStub().list(builder.build())));
+    public List<AiAutoMemory> list(AiAutoMemoryOwner owner) {
+        return call(
+            () -> AiAutoMemoryProtoMapper.toAiAutoMemories(getStub().list(
+                ListAiAutoMemoriesRequest.newBuilder()
+                    .setOwner(AiAutoMemoryProtoMapper.toProto(owner))
+                    .build())));
     }
 
     @Override
-    public List<AiAutoMemory> listAllOwners(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType) {
-
-        ListAllOwnersRequest.Builder builder = ListAllOwnersRequest.newBuilder()
-            .setEnvironment(environment.ordinal())
-            .setWorkspaceId(workspaceId);
-
-        if (memoryType != null) {
-            builder.setMemoryType(memoryType.name());
-        }
-
-        return call(() -> AiAutoMemoryProtoMapper.toAiAutoMemories(getStub().listAllOwners(builder.build())));
+    public List<AiAutoMemory> listAllOwners(long workspaceId, Environment environment) {
+        return call(
+            () -> AiAutoMemoryProtoMapper.toAiAutoMemories(getStub().listAllOwners(
+                ListAllOwnersRequest.newBuilder()
+                    .setEnvironment(environment.ordinal())
+                    .setWorkspaceId(workspaceId)
+                    .build())));
     }
 
     @Override

@@ -68,7 +68,7 @@ public class AutoMemoryTools {
         Usage:
         - Use an empty path, "/" or "MEMORY.md" to list the index of all memory entries: a header line with the
           entry count, then one line per entry, most recently updated first, formatted
-          "- <name>.md — [TYPE] title — description" (without the description part when there is none). Check it
+          "- <name>.md — title — description" (without the description part when there is none). Check it
           before reading or writing any memory.
         - Otherwise path names a single memory entry; its contents, frontmatter included, are returned with line
           numbers.
@@ -113,13 +113,13 @@ public class AutoMemoryTools {
             ---
             title: <one line>
             description: <one line, optional>
-            type: USER | FEEDBACK | PROJECT | REFERENCE
             ---
             <body>
-          USER: facts about the user (role, preferences). FEEDBACK: corrections or approaches the user confirmed.
-          PROJECT: decisions and constraints of the ongoing work. REFERENCE: pointers to external systems.
-          A missing title defaults to the entry name and a missing type to PROJECT. A 'name:' line, as MemoryView
-          shows, is optional; when present it must equal the entry name.
+          A missing title defaults to the entry name. A 'name:' line, as MemoryView shows, is optional; when present
+          it must equal the entry name.
+        - Save what will matter later: facts about the user (role, preferences), corrections and approaches the user
+          confirmed, decisions and constraints of the ongoing work with their reason, and where to find something in
+          an external system.
         - Limits: title at most 255 characters, description at most 1024, body at most 65,536.
         - Keep entries short and factual; the body must not be empty.
         - The index (MEMORY.md) updates automatically — you do not edit it by hand.
@@ -161,7 +161,7 @@ public class AutoMemoryTools {
         - If oldStr appears more than once the edit is rejected — include more surrounding context.
         - newStr can be empty to delete the matched text.
         - The entry must keep a valid frontmatter block (see MemoryCreate). Removing the description line clears the
-          description; removing the title or type line keeps the stored value. Use MemoryRename to change the name.
+          description; removing the title line keeps the stored value. Use MemoryRename to change the name.
         - The edit applies to the entry's current content, which may have changed since you last viewed it. If
           another writer changes the entry while this edit is being applied, the edit is rejected: view it again and
           redo the edit.

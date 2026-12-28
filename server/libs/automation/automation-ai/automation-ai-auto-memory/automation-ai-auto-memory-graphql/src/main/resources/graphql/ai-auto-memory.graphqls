@@ -6,7 +6,6 @@ type AiAutoMemory {
     name: String!
     title: String!
     description: String
-    memoryType: AiAutoMemoryType!
     content: String!
     "The Environment ordinal the memory belongs to — the value sent back as the operations' environment argument."
     environmentId: Long!
@@ -14,13 +13,6 @@ type AiAutoMemory {
     version: Long!
     createdAt: Long
     updatedAt: Long
-}
-
-enum AiAutoMemoryType {
-    USER
-    FEEDBACK
-    PROJECT
-    REFERENCE
 }
 
 """
@@ -53,8 +45,7 @@ type AiAutoMemoryPrincipal {
 extend type Query {
     """
     Lists memories in the workspace, scoped to the supplied environment so DEVELOPMENT preferences do not bleed
-    into PRODUCTION sessions and vice versa. The optional memoryType filter narrows results to a single category.
-    Ordered by updatedAt DESC.
+    into PRODUCTION sessions and vice versa. Ordered by updatedAt DESC.
 
     Omitting principal is the All scope: every owner the caller may address — their own USER memories and every
     PROJECT_DEPLOYMENT memory in the workspace, except deployments of embedded connected-user projects. Note this is
@@ -66,7 +57,6 @@ extend type Query {
     aiAutoMemories(
         workspaceId: ID!,
         environment: Int!,
-        memoryType: AiAutoMemoryType,
         principal: AiAutoMemoryPrincipalInput
     ): [AiAutoMemory!]!
 
@@ -120,8 +110,8 @@ extend type Mutation {
 
 """
 A partial update. An omitted field keeps the stored value; a blank description clears it, while a blank title or
-content is rejected. Title and description must be a single line. At least one of title, description, memoryType and
-content is required.
+content is rejected. Title and description must be a single line. At least one of title, description and content is
+required.
 """
 input UpdateAiAutoMemoryInput {
     id: ID!
@@ -131,7 +121,6 @@ input UpdateAiAutoMemoryInput {
     expectedVersion: Long!
     title: String
     description: String
-    memoryType: AiAutoMemoryType
     content: String
     principal: AiAutoMemoryPrincipalInput
 }

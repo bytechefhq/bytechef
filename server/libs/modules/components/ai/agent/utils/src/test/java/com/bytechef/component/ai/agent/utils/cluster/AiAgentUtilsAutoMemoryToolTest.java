@@ -85,7 +85,7 @@ class AiAgentUtilsAutoMemoryToolTest {
             .doesNotContain("Deploy the workflow");
 
         verifyNoInteractions(projectDeploymentService, projectService);
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -102,7 +102,7 @@ class AiAgentUtilsAutoMemoryToolTest {
                 .getToolCallbacks());
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 11L, Environment.STAGING), null);
+            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 11L, Environment.STAGING));
     }
 
     @Test
@@ -121,7 +121,7 @@ class AiAgentUtilsAutoMemoryToolTest {
         assertThat(callMemoryView(toolCallbacks)).contains("Memory is unavailable")
             .contains("requires the ByteChef server application");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
         verifyNoInteractions(projectDeploymentService, projectService);
     }
 
@@ -169,7 +169,7 @@ class AiAgentUtilsAutoMemoryToolTest {
         callMemoryView(applyForProjectDeployment());
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 11L, Environment.STAGING), null);
+            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 11L, Environment.STAGING));
     }
 
     @Test
@@ -187,8 +187,7 @@ class AiAgentUtilsAutoMemoryToolTest {
         verify(aiAutoMemoryService).list(
             new AiAutoMemoryOwner(
                 Workspace.DEFAULT_WORKSPACE_ID, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, 21L,
-                Environment.PRODUCTION),
-            null);
+                Environment.PRODUCTION));
         verifyNoInteractions(projectDeploymentService, projectService);
     }
 
@@ -266,7 +265,7 @@ class AiAgentUtilsAutoMemoryToolTest {
         assertThat(callMemoryView(toolCallbacks)).contains("Memory is unavailable")
             .contains("does not support memory");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
         verifyNoInteractions(projectDeploymentService, projectService);
     }
 
@@ -290,7 +289,7 @@ class AiAgentUtilsAutoMemoryToolTest {
         assertThat(callMemoryView(toolCallbacks)).contains("Memory is unavailable")
             .contains("deployment could not be found");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -309,7 +308,7 @@ class AiAgentUtilsAutoMemoryToolTest {
         assertThat(callMemoryView(toolCallbacks)).contains("Memory is unavailable")
             .contains("deployment could not be found");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -327,7 +326,7 @@ class AiAgentUtilsAutoMemoryToolTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Connection pool exhausted");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     private ToolCallback[] applyForProjectDeployment() throws Exception {

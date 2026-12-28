@@ -24,7 +24,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -59,7 +58,6 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         placedMemory.setTitle(aiAutoMemory.getTitle());
         placedMemory.setDescription(aiAutoMemory.getDescription());
         placedMemory.setContent(aiAutoMemory.getContent());
-        placedMemory.setMemoryType(aiAutoMemory.getMemoryType());
         placedMemory.setCreatedAt(aiAutoMemory.getCreatedAt());
         placedMemory.setUpdatedAt(aiAutoMemory.getUpdatedAt());
 
@@ -68,8 +66,8 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testFindByOwnerExcludesTheSamePrincipalInOtherWorkspaces() {
-        saveInWorkspace(buildMemory("mine", AiAutoMemoryType.USER), WORKSPACE_ID);
-        saveInWorkspace(buildMemory("theirs", AiAutoMemoryType.USER), OTHER_WORKSPACE_ID);
+        saveInWorkspace(buildMemory("mine"), WORKSPACE_ID);
+        saveInWorkspace(buildMemory("theirs"), OTHER_WORKSPACE_ID);
 
         assertThat(findOwnMemoriesInWorkspace(WORKSPACE_ID))
             .extracting(AiAutoMemory::getName)
@@ -78,8 +76,8 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testFindByOwnerOrdersByUpdatedAtDescending() {
-        AiAutoMemory older = buildMemory("older", AiAutoMemoryType.USER);
-        AiAutoMemory newer = buildMemory("newer", AiAutoMemoryType.USER);
+        AiAutoMemory older = buildMemory("older");
+        AiAutoMemory newer = buildMemory("newer");
 
         newer.setUpdatedAt(BASE_TIME.plusMinutes(10));
         older.setUpdatedAt(BASE_TIME);
@@ -93,26 +91,16 @@ public abstract class AiAutoMemoryRepositoryContractTests {
     }
 
     @Test
-    void testFindByOwnerNarrowsByMemoryType() {
-        saveInWorkspace(buildMemory("user_scoped", AiAutoMemoryType.USER), WORKSPACE_ID);
-        saveInWorkspace(buildMemory("feedback_scoped", AiAutoMemoryType.FEEDBACK), WORKSPACE_ID);
-
-        assertThat(getAiAutoMemoryRepository().findByOwner(OWNER, AiAutoMemoryType.FEEDBACK))
-            .extracting(AiAutoMemory::getName)
-            .containsExactly("feedback_scoped");
-    }
-
-    @Test
     void testFindAllByNameIsScopedToOwnerWorkspaceAndEnvironment() {
-        AiAutoMemory mine = saveInWorkspace(buildMemory("shared_name", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory mine = saveInWorkspace(buildMemory("shared_name"), WORKSPACE_ID);
 
-        saveInWorkspace(buildMemory("shared_name", AiAutoMemoryType.USER), OTHER_WORKSPACE_ID);
+        saveInWorkspace(buildMemory("shared_name"), OTHER_WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("shared_name", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID + 1,
+            buildMemory("shared_name", AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID + 1,
                 ENVIRONMENT),
             WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("shared_name", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID,
+            buildMemory("shared_name", AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID,
                 ENVIRONMENT + 1),
             WORKSPACE_ID);
 
@@ -128,23 +116,20 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
         AiAutoMemory feedback = saveInWorkspace(
             buildMemory(
-                "feedback_note", AiAutoMemoryType.FEEDBACK, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT,
+                "feedback_note", AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT,
                 PRINCIPAL_ID, Environment.PRODUCTION.ordinal()),
             WORKSPACE_ID);
         AiAutoMemory user = saveInWorkspace(
             buildMemory(
-                "user_note", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, PRINCIPAL_ID,
+                "user_note", AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, PRINCIPAL_ID,
                 Environment.PRODUCTION.ordinal()),
             WORKSPACE_ID);
 
-        saveInWorkspace(buildMemory("feedback_note", AiAutoMemoryType.FEEDBACK), WORKSPACE_ID);
+        saveInWorkspace(buildMemory("feedback_note"), WORKSPACE_ID);
 
-        assertThat(getAiAutoMemoryRepository().findByOwner(deploymentOwner, null))
+        assertThat(getAiAutoMemoryRepository().findByOwner(deploymentOwner))
             .extracting(AiAutoMemory::getId)
             .containsExactlyInAnyOrder(feedback.getId(), user.getId());
-        assertThat(getAiAutoMemoryRepository().findByOwner(deploymentOwner, AiAutoMemoryType.FEEDBACK))
-            .extracting(AiAutoMemory::getId)
-            .containsExactly(feedback.getId());
         assertThat(getAiAutoMemoryRepository().findAllByOwnerAndName(deploymentOwner, "feedback_note"))
             .extracting(AiAutoMemory::getId)
             .containsExactly(feedback.getId());
@@ -152,7 +137,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testFindOwnedByIdRoundTripsTheStoredMemory() {
-        AiAutoMemory memory = buildMemory("round_trip", AiAutoMemoryType.FEEDBACK);
+        AiAutoMemory memory = buildMemory("round_trip");
 
         memory.setDescription("Why it was stored");
 
@@ -170,7 +155,6 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         assertThat(found.getTitle()).isEqualTo("Title");
         assertThat(found.getDescription()).isEqualTo("Why it was stored");
         assertThat(found.getContent()).isEqualTo("content");
-        assertThat(found.getMemoryType()).isEqualTo(AiAutoMemoryType.FEEDBACK);
         assertThat(found.getCreatedAt()).isEqualTo(BASE_TIME);
         assertThat(found.getUpdatedAt()).isEqualTo(BASE_TIME.plusMinutes(5));
         assertThat(found.getVersion()).isEqualTo(saved.getVersion());
@@ -178,7 +162,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testFindOwnedByIdHidesAnotherOwnersMemory() {
-        AiAutoMemory saved = saveInWorkspace(buildMemory("mine", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory saved = saveInWorkspace(buildMemory("mine"), WORKSPACE_ID);
 
         AiAutoMemoryOwner otherPrincipal = new AiAutoMemoryOwner(
             WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID + 1, Environment.values()[ENVIRONMENT]);
@@ -199,7 +183,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testSaveOfALoadedMemoryUpdatesItInPlace() {
-        AiAutoMemory saved = saveInWorkspace(buildMemory("before", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory saved = saveInWorkspace(buildMemory("before"), WORKSPACE_ID);
 
         AiAutoMemory loaded = findOwned(saved);
         Long loadedVersion = loaded.getVersion();
@@ -226,7 +210,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testSaveOfAStaleCopyIsRejected() {
-        AiAutoMemory saved = saveInWorkspace(buildMemory("contended", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory saved = saveInWorkspace(buildMemory("contended"), WORKSPACE_ID);
 
         AiAutoMemory firstCopy = findOwned(saved);
         AiAutoMemory secondCopy = findOwned(saved);
@@ -244,7 +228,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testSaveOfACopyWhoseMemoryWasDeletedIsRejected() {
-        AiAutoMemory saved = saveInWorkspace(buildMemory("deleted", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory saved = saveInWorkspace(buildMemory("deleted"), WORKSPACE_ID);
 
         AiAutoMemory deletedCopy = findOwned(saved);
         AiAutoMemory editedCopy = findOwned(saved);
@@ -256,12 +240,12 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         assertThatThrownBy(() -> getAiAutoMemoryRepository().save(editedCopy))
             .isInstanceOf(OptimisticLockingFailureException.class);
         assertThat(getAiAutoMemoryRepository().findOwnedById(saved.getOwner(), saved.getId())).isEmpty();
-        assertThat(getAiAutoMemoryRepository().findByOwner(OWNER, null)).isEmpty();
+        assertThat(getAiAutoMemoryRepository().findByOwner(OWNER)).isEmpty();
     }
 
     @Test
     void testSaveUnderAnotherOwnerIsRejected() {
-        AiAutoMemory victim = saveInWorkspace(buildMemory("victim", AiAutoMemoryType.USER), OTHER_WORKSPACE_ID);
+        AiAutoMemory victim = saveInWorkspace(buildMemory("victim"), OTHER_WORKSPACE_ID);
 
         AiAutoMemory forged = restoreForOwner(OWNER, findOwned(victim), "forged");
 
@@ -272,12 +256,12 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
         assertThat(stored.getOwner()).isEqualTo(victim.getOwner());
         assertThat(stored.getContent()).isEqualTo("content");
-        assertThat(getAiAutoMemoryRepository().findByOwner(OWNER, null)).isEmpty();
+        assertThat(getAiAutoMemoryRepository().findByOwner(OWNER)).isEmpty();
     }
 
     @Test
     void testDeleteUnderAnotherOwnerIsRejected() {
-        AiAutoMemory victim = saveInWorkspace(buildMemory("victim", AiAutoMemoryType.USER), OTHER_WORKSPACE_ID);
+        AiAutoMemory victim = saveInWorkspace(buildMemory("victim"), OTHER_WORKSPACE_ID);
 
         AiAutoMemory forged = restoreForOwner(OWNER, findOwned(victim), "content");
 
@@ -288,8 +272,8 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testDeleteRemovesOnlyTheTargetedMemory() {
-        AiAutoMemory kept = saveInWorkspace(buildMemory("kept", AiAutoMemoryType.USER), WORKSPACE_ID);
-        AiAutoMemory removed = saveInWorkspace(buildMemory("removed", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory kept = saveInWorkspace(buildMemory("kept"), WORKSPACE_ID);
+        AiAutoMemory removed = saveInWorkspace(buildMemory("removed"), WORKSPACE_ID);
 
         getAiAutoMemoryRepository().delete(findOwned(removed));
 
@@ -299,7 +283,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testDeleteOfAMemoryThatIsAlreadyGoneIsRejected() {
-        AiAutoMemory saved = saveInWorkspace(buildMemory("gone", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory saved = saveInWorkspace(buildMemory("gone"), WORKSPACE_ID);
 
         AiAutoMemory firstCopy = findOwned(saved);
         AiAutoMemory secondCopy = findOwned(saved);
@@ -312,7 +296,7 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testDeleteOfAStaleCopyIsRejected() {
-        AiAutoMemory saved = saveInWorkspace(buildMemory("edited", AiAutoMemoryType.USER), WORKSPACE_ID);
+        AiAutoMemory saved = saveInWorkspace(buildMemory("edited"), WORKSPACE_ID);
 
         AiAutoMemory staleCopy = findOwned(saved);
         AiAutoMemory editedCopy = findOwned(saved);
@@ -328,22 +312,22 @@ public abstract class AiAutoMemoryRepositoryContractTests {
 
     @Test
     void testUnknownPrincipalYieldsNoMemories() {
-        saveInWorkspace(buildMemory("present", AiAutoMemoryType.USER), WORKSPACE_ID);
+        saveInWorkspace(buildMemory("present"), WORKSPACE_ID);
 
         AiAutoMemoryOwner unknownOwner = new AiAutoMemoryOwner(
             WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, 9999, Environment.values()[ENVIRONMENT]);
 
-        assertThat(getAiAutoMemoryRepository().findByOwner(unknownOwner, null)).isEmpty();
+        assertThat(getAiAutoMemoryRepository().findByOwner(unknownOwner)).isEmpty();
     }
 
     @Test
     void testListPrincipalsReturnsDistinctOwnersWithCounts() {
         saveInWorkspace(
-            buildMemory("a", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
+            buildMemory("a", AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("b", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
+            buildMemory("b", AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("c", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT),
+            buildMemory("c", AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT),
             WORKSPACE_ID);
 
         List<AiAutoMemoryPrincipalCount> principals = getAiAutoMemoryRepository()
@@ -361,12 +345,12 @@ public abstract class AiAutoMemoryRepositoryContractTests {
     @Test
     void testListPrincipalsExcludesOtherWorkspacesAndEnvironments() {
         saveInWorkspace(
-            buildMemory("a", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
+            buildMemory("a", AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("b", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 2, ENVIRONMENT),
+            buildMemory("b", AiAutoMemoryPrincipalType.USER, 2, ENVIRONMENT),
             OTHER_WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("c", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 3, ENVIRONMENT + 1), WORKSPACE_ID);
+            buildMemory("c", AiAutoMemoryPrincipalType.USER, 3, ENVIRONMENT + 1), WORKSPACE_ID);
 
         List<AiAutoMemoryPrincipalCount> principals = getAiAutoMemoryRepository()
             .listPrincipals(WORKSPACE_ID, Environment.values()[ENVIRONMENT]);
@@ -379,12 +363,12 @@ public abstract class AiAutoMemoryRepositoryContractTests {
     @Test
     void testFindByWorkspaceAndEnvironmentSpansEveryOwner() {
         saveInWorkspace(
-            buildMemory("a", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
+            buildMemory("a", AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("b", AiAutoMemoryType.PROJECT, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT),
+            buildMemory("b", AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT),
             WORKSPACE_ID);
 
-        assertThat(findAllOwners(null))
+        assertThat(findAllOwners())
             .extracting(AiAutoMemory::getName)
             .containsExactlyInAnyOrder("a", "b");
     }
@@ -392,11 +376,11 @@ public abstract class AiAutoMemoryRepositoryContractTests {
     @Test
     void testFindByWorkspaceAndEnvironmentOrdersByUpdatedAtDescendingAcrossOwners() {
         AiAutoMemory newest = buildMemory(
-            "newest", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT);
+            "newest", AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT);
         AiAutoMemory middle = buildMemory(
-            "middle", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT);
+            "middle", AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT);
         AiAutoMemory oldest = buildMemory(
-            "oldest", AiAutoMemoryType.PROJECT, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT);
+            "oldest", AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT);
 
         newest.setUpdatedAt(BASE_TIME.plusMinutes(20));
         middle.setUpdatedAt(BASE_TIME.plusMinutes(10));
@@ -406,40 +390,24 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         saveInWorkspace(newest, WORKSPACE_ID);
         saveInWorkspace(oldest, WORKSPACE_ID);
 
-        assertThat(findAllOwners(null))
+        assertThat(findAllOwners())
             .extracting(AiAutoMemory::getName)
             .containsExactly("newest", "middle", "oldest");
-        assertThat(findAllOwners(AiAutoMemoryType.USER))
-            .extracting(AiAutoMemory::getName)
-            .containsExactly("newest", "middle");
     }
 
     @Test
     void testFindByWorkspaceAndEnvironmentExcludesOtherWorkspacesAndEnvironments() {
         saveInWorkspace(
-            buildMemory("a", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
+            buildMemory("a", AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("b", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 2, ENVIRONMENT),
+            buildMemory("b", AiAutoMemoryPrincipalType.USER, 2, ENVIRONMENT),
             OTHER_WORKSPACE_ID);
         saveInWorkspace(
-            buildMemory("c", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 3, ENVIRONMENT + 1), WORKSPACE_ID);
+            buildMemory("c", AiAutoMemoryPrincipalType.USER, 3, ENVIRONMENT + 1), WORKSPACE_ID);
 
-        assertThat(findAllOwners(null))
+        assertThat(findAllOwners())
             .extracting(AiAutoMemory::getName)
             .containsExactly("a");
-    }
-
-    @Test
-    void testFindByWorkspaceAndEnvironmentNarrowsByMemoryType() {
-        saveInWorkspace(
-            buildMemory("a", AiAutoMemoryType.USER, AiAutoMemoryPrincipalType.USER, 1, ENVIRONMENT), WORKSPACE_ID);
-        saveInWorkspace(
-            buildMemory("b", AiAutoMemoryType.PROJECT, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5, ENVIRONMENT),
-            WORKSPACE_ID);
-
-        assertThat(findAllOwners(AiAutoMemoryType.PROJECT))
-            .extracting(AiAutoMemory::getName)
-            .containsExactly("b");
     }
 
     private AiAutoMemory findOwned(AiAutoMemory memory) {
@@ -451,30 +419,29 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         return getAiAutoMemoryRepository().findAllByOwnerAndName(OWNER, name);
     }
 
-    private List<AiAutoMemory> findAllOwners(AiAutoMemoryType memoryType) {
+    private List<AiAutoMemory> findAllOwners() {
         return getAiAutoMemoryRepository().findByWorkspace(
-            WORKSPACE_ID, Environment.values()[ENVIRONMENT], memoryType);
+            WORKSPACE_ID, Environment.values()[ENVIRONMENT]);
     }
 
     private List<AiAutoMemory> findOwnMemoriesInWorkspace(long workspaceId) {
         return getAiAutoMemoryRepository().findByOwner(
             new AiAutoMemoryOwner(
-                workspaceId, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID, Environment.values()[ENVIRONMENT]),
-            null);
+                workspaceId, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID, Environment.values()[ENVIRONMENT]));
     }
 
     private static AiAutoMemory restoreForOwner(AiAutoMemoryOwner owner, AiAutoMemory memory, String content) {
         return AiAutoMemory.restore(
             owner, memory.getId(), memory.getName(), memory.getTitle(), memory.getDescription(),
-            memory.getMemoryType(), content, memory.getCreatedAt(), memory.getUpdatedAt(), memory.getVersion());
+            content, memory.getCreatedAt(), memory.getUpdatedAt(), memory.getVersion());
     }
 
-    protected AiAutoMemory buildMemory(String name, AiAutoMemoryType memoryType) {
-        return buildMemory(name, memoryType, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID, ENVIRONMENT);
+    protected AiAutoMemory buildMemory(String name) {
+        return buildMemory(name, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID, ENVIRONMENT);
     }
 
     protected AiAutoMemory buildMemory(
-        String name, AiAutoMemoryType memoryType, AiAutoMemoryPrincipalType principalType, long principalId,
+        String name, AiAutoMemoryPrincipalType principalType, long principalId,
         int environment) {
 
         AiAutoMemory aiAutoMemory = new AiAutoMemory(
@@ -483,7 +450,6 @@ public abstract class AiAutoMemoryRepositoryContractTests {
         aiAutoMemory.setName(name);
         aiAutoMemory.setTitle("Title");
         aiAutoMemory.setContent("content");
-        aiAutoMemory.setMemoryType(memoryType);
 
         aiAutoMemory.setCreatedAt(BASE_TIME);
         aiAutoMemory.setUpdatedAt(BASE_TIME);

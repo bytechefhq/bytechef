@@ -21,7 +21,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.graphql.GraphQLScalarTypes;
 import java.time.LocalDateTime;
@@ -64,7 +63,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
 
     @Test
     void testListSerializesTheMemoryWithItsConnectedUserAndIntegration() {
-        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null, null))
+        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null))
             .thenReturn(List.of(newEmbeddedAiAutoMemory()));
 
         GraphQlTester.Response response = graphQlTester
@@ -76,7 +75,6 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
                             name
                             title
                             description
-                            memoryType
                             content
                             environmentId
                             version
@@ -101,7 +99,6 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
             .containsEntry("name", "customer_plan")
             .containsEntry("title", "Plan")
             .containsEntry("description", "Which plan the customer is on")
-            .containsEntry("memoryType", "USER")
             .containsEntry("content", "Customer is on the Pro plan.")
             .containsEntry("environmentId", 2)
             .containsEntry("version", 4)
@@ -119,7 +116,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
     void testListReturnsNullConnectedUserAndIntegrationWhenTheyAreGone() {
         AiAutoMemory aiAutoMemory = newAiAutoMemory();
 
-        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null, null))
+        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null))
             .thenReturn(List.of(
                 new EmbeddedAiAutoMemory(aiAutoMemory, null, null, null, null, null, null, null, null, null)));
 
@@ -137,10 +134,10 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
     void testListSerializesAnEmbeddedAutomationMemory() {
         AiAutoMemory aiAutoMemory = AiAutoMemory.restore(
             new AiAutoMemoryOwner(1049L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 41L, Environment.PRODUCTION),
-            5L, "contact_preference", "Contact preference", null, AiAutoMemoryType.USER, "Prefers email.", null, null,
+            5L, "contact_preference", "Contact preference", null, "Prefers email.", null, null,
             1L);
 
-        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null, null))
+        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null))
             .thenReturn(List.of(
                 new EmbeddedAiAutoMemory(
                     aiAutoMemory, 21L, "Ada", "ada@example.com", "ext-ada", null, null, null, 51L, "Lead Notes")));
@@ -170,9 +167,9 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
     void testListReturnsNoAutomationForTheConnectedUsersOwnWorkflows() {
         AiAutoMemory aiAutoMemory = AiAutoMemory.restore(
             new AiAutoMemoryOwner(1049L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 42L, Environment.PRODUCTION),
-            6L, "language", "Language", null, AiAutoMemoryType.USER, "Speaks German.", null, null, 1L);
+            6L, "language", "Language", null, "Speaks German.", null, null, 1L);
 
-        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null, null))
+        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.PRODUCTION, null))
             .thenReturn(List.of(
                 new EmbeddedAiAutoMemory(
                     aiAutoMemory, 21L, "Ada", "ada@example.com", "ext-ada", null, null, null, null, null)));
@@ -186,14 +183,14 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
 
     @Test
     void testListPassesTheFiltersThrough() {
-        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, 21L, AiAutoMemoryType.USER))
+        when(embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, 21L))
             .thenReturn(List.of());
 
         graphQlTester
             .document(
                 """
                     query {
-                        embeddedAiAutoMemories(environment: 0, connectedUserId: "21", memoryType: USER) { id }
+                        embeddedAiAutoMemories(environment: 0, connectedUserId: "21") { id }
                     }
                     """)
             .execute()
@@ -202,7 +199,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
             .hasSize(0);
 
         verify(embeddedAiAutoMemoryFacade).getEmbeddedAiAutoMemories(
-            Environment.DEVELOPMENT, 21L, AiAutoMemoryType.USER);
+            Environment.DEVELOPMENT, 21L);
     }
 
     @Test
@@ -234,7 +231,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
     void testUpdateMapsTheInputToAPatch() {
         when(embeddedAiAutoMemoryFacade.updateEmbeddedAiAutoMemory(
             eq(Environment.PRODUCTION), eq(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT), eq(11L), eq(3L), eq(4L), eq(
-                new AiAutoMemoryPatch("New title", "New description", AiAutoMemoryType.FEEDBACK, "New content"))))
+                new AiAutoMemoryPatch("New title", "New description", "New content"))))
                     .thenReturn(newEmbeddedAiAutoMemory());
 
         graphQlTester
@@ -243,7 +240,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
                     mutation {
                         updateEmbeddedAiAutoMemory(input: {
                             id: "3", principalType: PROJECT_DEPLOYMENT, principalId: "11", environment: 2,
-                            expectedVersion: 4, title: "New title", description: "New description", memoryType: FEEDBACK,
+                            expectedVersion: 4, title: "New title", description: "New description",
                             content: "New content"
                         }) { id }
                     }
@@ -295,7 +292,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
         when(embeddedAiAutoMemoryFacade.updateEmbeddedAiAutoMemory(
             eq(Environment.PRODUCTION), eq(AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE), anyLong(), anyLong(),
             anyLong(),
-            eq(new AiAutoMemoryPatch("x", null, null, null))))
+            eq(new AiAutoMemoryPatch("x", null, null))))
                 .thenThrow(new AiAutoMemoryNotFoundException("Memory not found"));
 
         graphQlTester
@@ -325,7 +322,7 @@ class EmbeddedAiAutoMemoryGraphQlControllerIntTest {
     private static AiAutoMemory newAiAutoMemory() {
         return AiAutoMemory.restore(
             new AiAutoMemoryOwner(1049L, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, 11L, Environment.PRODUCTION),
-            3L, "customer_plan", "Plan", "Which plan the customer is on", AiAutoMemoryType.USER,
+            3L, "customer_plan", "Plan", "Which plan the customer is on",
             "Customer is on the Pro plan.", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 5),
             4L);
     }
