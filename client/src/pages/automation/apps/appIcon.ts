@@ -1,6 +1,7 @@
 import {
     MAXIMUM_PICTURE_BYTES,
     PictureError,
+    type PictureStepsType,
     TOO_LARGE_MESSAGE,
     preparePicture,
 } from '@/app-runtime/shared/preparePicture';
@@ -14,7 +15,7 @@ const APP_ICON_MAX_BYTES = 256 * 1024;
 
 const APP_ICON_PREPARATION_TIME = 60_000;
 
-const APP_ICON_STEPS = [
+const APP_ICON_STEPS: PictureStepsType = [
     {maximumSide: 512, quality: 0.9},
     {maximumSide: 256, quality: 0.9},
 ];

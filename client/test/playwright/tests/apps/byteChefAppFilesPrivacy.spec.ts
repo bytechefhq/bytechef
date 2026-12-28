@@ -11,7 +11,7 @@ import {recordFileTraces} from '../../utils/recordFileTraces';
 const test = mergeTests(loginTest(), byteChefAppTest);
 
 const PRIVACY_TEXT =
-    "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be uploaded here. Allow this site to read canvas data, or use another browser.";
+    "Your browser's privacy settings keep the place from being removed from photos, so pictures can't be uploaded here. Allow this site to read canvas data, or use another browser.";
 
 test.use({launchOptions: {firefoxUserPrefs: {'privacy.resistFingerprinting': true}}});
 

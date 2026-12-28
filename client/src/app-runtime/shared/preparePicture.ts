@@ -7,6 +7,8 @@ export interface PictureStepI {
     quality: number;
 }
 
+export type PictureStepsType = [PictureStepI, ...PictureStepI[]];
+
 export const MAXIMUM_PICTURE_BYTES = 50 * 1024 * 1024;
 export const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
@@ -14,7 +16,7 @@ export const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose
 const DECODING_ERROR_NAMES = ['EncodingError', 'InvalidStateError'];
 const MAXIMUM_PICTURE_PIXELS = 64_000_000;
 
-const DEFAULT_STEPS: PictureStepI[] = [
+const DEFAULT_STEPS: PictureStepsType = [
     {maximumSide: 2048, quality: 0.9},
     {maximumSide: 2048, quality: 0.8},
     {maximumSide: 1024, quality: 0.8},
@@ -28,8 +30,8 @@ const READ_TOLERANCE = 16;
 const PICTURE_EXTENSION = /\.(jpe?g|png|webp)$/i;
 
 const PRIVACY_MESSAGE =
-    "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be " +
-    'uploaded here. Allow this site to read canvas data, or use another browser.';
+    "Your browser's privacy settings keep the place from being removed from photos, so pictures can't be uploaded " +
+    'here. Allow this site to read canvas data, or use another browser.';
 
 let isCanvasReadable = false;
 
@@ -47,7 +49,7 @@ export async function preparePicture(
     header: PictureHeaderI,
     maxFileSizeBytes: number,
     signal: AbortSignal,
-    steps?: PictureStepI[]
+    steps?: PictureStepsType
 ): Promise<File> {
     signal.throwIfAborted();
 
@@ -95,7 +97,7 @@ function hasTransparency(canvas: HTMLCanvasElement) {
     const {data} = getContext(canvas).getImageData(0, 0, canvas.width, canvas.height);
 
     for (let index = 3; index < data.length; index += 4) {
-        if (data[index] < 255 - READ_TOLERANCE) {
+        if (data[index]! < 255 - READ_TOLERANCE) {
             return true;
         }
     }
@@ -127,7 +129,7 @@ function readTestPattern() {
             const x = Math.floor(index / 4) % PATTERN_SIDE;
             const y = Math.floor(index / 4 / PATTERN_SIDE);
 
-            const color = PATTERN_COLORS[Math.floor(y / half) * 2 + Math.floor(x / half)];
+            const color = PATTERN_COLORS[Math.floor(y / half) * 2 + Math.floor(x / half)]!;
 
             const expectedValue = channel === 3 ? 255 : parseInt(color.slice(1 + channel * 2, 3 + channel * 2), 16);
 
@@ -143,7 +145,7 @@ async function redrawPicture(
     header: PictureHeaderI,
     maxFileSizeBytes: number,
     signal: AbortSignal,
-    steps?: PictureStepI[]
+    steps?: PictureStepsType
 ) {
     const [firstStep, ...smallerSteps] = steps ?? DEFAULT_STEPS;
 

@@ -1,8 +1,9 @@
+import {NOT_RECEIVED_MESSAGE} from '../shared/fileChecks';
 import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from '../shared/pictureHeader';
 import {runWithTimeLimit} from '../shared/timeLimit';
 import {getInstanceUrl, getRetryTime, postJson, repeatWhileBusy} from './callSender';
 import {DEFAULT_NAME, type DownloadFileI} from './downloadFile';
-import {FileError, NOT_RECEIVED_MESSAGE, readFileError} from './fileErrors';
+import {FileError, readFileError} from './fileErrors';
 import {createStartWindow} from './startWindow';
 import {createTurns} from './turns';
 

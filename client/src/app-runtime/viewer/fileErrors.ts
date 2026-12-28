@@ -1,6 +1,5 @@
+import {NOT_RECEIVED_MESSAGE} from '../shared/fileChecks';
 import {CallError, type SessionEndedError, readError} from './callSender';
-
-export const NOT_RECEIVED_MESSAGE = 'The file was not received completely. Please try again.';
 
 const FULL_STORAGE_STATUS = 507;
 const NOT_RECEIVED_CODE = 'APP_FILE_NOT_RECEIVED';

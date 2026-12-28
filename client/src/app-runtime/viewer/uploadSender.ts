@@ -1,5 +1,6 @@
+import {NOT_RECEIVED_MESSAGE, TOO_SLOW_MESSAGE, getFileProblem} from '../shared/fileChecks';
 import {UnreachableError, getCsrfHeader, getInstanceUrl, repeatWhileBusy} from './callSender';
-import {FileError, NOT_RECEIVED_MESSAGE, isNotReceived, readFileError} from './fileErrors';
+import {FileError, isNotReceived, readFileError} from './fileErrors';
 import {isRecord} from './frameCalls';
 
 import type {UploadedFileI} from '../worker/protocol';
@@ -16,33 +17,19 @@ export type SendUploadType = (
     signal: AbortSignal
 ) => Promise<UploadedFileI>;
 
-const BYTES_PER_MEGABYTE = 1024 * 1024;
 const CONTENT_TYPE = 'application/octet-stream';
 const RECENT_PROGRESS_TIME = 30_000;
 const SENDING_TIME = 130_000;
 const SLOW_SENDING_TIME = 110_000;
 
-const TOO_SLOW_MESSAGE =
-    'The connection is too slow to send this file in two minutes. Try again on a faster connection.';
-
-export function checkFile({size}: File, maxFileSizeBytes: number): void {
-    if (maxFileSizeBytes === 0) {
-        throw new FileError('Files cannot be uploaded on this server', false);
-    }
-
-    if (size === 0) {
-        throw new FileError('The file is empty', false);
-    }
-}
-
 export function createUploadSender(instanceId: string, maxFileSizeBytes: number): SendUploadType {
     const uploadsUrl = `${getInstanceUrl(instanceId)}/uploads`;
 
     return async ({column, file, tableKey}, onProgress, signal) => {
-        checkFile(file, maxFileSizeBytes);
+        const problem = getFileProblem(file.size, maxFileSizeBytes);
 
-        if (file.size > maxFileSizeBytes) {
-            throw new FileError(`The file is larger than ${formatSize(maxFileSizeBytes)}`, false);
+        if (problem) {
+            throw new FileError(problem, false);
         }
 
         const parameters = new URLSearchParams([
@@ -112,10 +99,6 @@ export function createUploadSender(instanceId: string, maxFileSizeBytes: number)
 
 function encodeName(name: string) {
     return encodeURIComponent(name.replace(/\p{Cs}/gu, '\ufffd'));
-}
-
-function formatSize(sizeBytes: number) {
-    return sizeBytes % BYTES_PER_MEGABYTE === 0 ? `${sizeBytes / BYTES_PER_MEGABYTE} MB` : `${sizeBytes} bytes`;
 }
 
 function postFile(url: string, file: File, onProgress: (event: ProgressEvent) => void, signal: AbortSignal) {

@@ -3,14 +3,14 @@ import {type Mock, afterEach, beforeEach, describe, expect, it, vi} from 'vitest
 import {type PictureHeaderI, readPictureHeader} from '../pictureHeader';
 import {createWebpExtended, toBytes} from './pictureTestFiles';
 
-import type {PictureStepI} from '../preparePicture';
+import type {PictureStepsType} from '../preparePicture';
 
 const MAXIMUM_FILE_BYTES = 10 * 1024 * 1024;
 const MEGABYTE = 1024 * 1024;
 
 const PRIVACY_MESSAGE =
-    "Your browser's privacy settings keep ByteChef from removing the place from photos, so pictures can't be " +
-    'uploaded here. Allow this site to read canvas data, or use another browser.';
+    "Your browser's privacy settings keep the place from being removed from photos, so pictures can't be uploaded " +
+    'here. Allow this site to read canvas data, or use another browser.';
 const TOO_LARGE_MESSAGE = 'This picture is too large. Please choose a smaller one.';
 const UNOPENED_MESSAGE = 'This picture could not be opened. Please choose another one.';
 
@@ -48,7 +48,7 @@ describe('preparePicture', () => {
         header: PictureHeaderI,
         limit: number,
         signal?: AbortSignal,
-        steps?: PictureStepI[]
+        steps?: PictureStepsType
     ) => Promise<File>;
 
     const createBitmapOf = (width: number, height: number): BitmapI => {
@@ -353,7 +353,7 @@ describe('preparePicture', () => {
     });
 
     describe('with steps', () => {
-        const steps = [
+        const steps: PictureStepsType = [
             {maximumSide: 512, quality: 0.9},
             {maximumSide: 256, quality: 0.6},
         ];
