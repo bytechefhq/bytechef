@@ -923,7 +923,7 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
 | A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
-| A standalone app | Upload, save in a row, read and clear files, over the API with its key | Use the SDK for it |
+| A standalone app | Upload, save in a row, read and clear files, with `uploadFile` and `getFile` of the SDK (`tables.own`, `tables.all`) or over the API with its key | Let a browser upload or read without code of its own |
 | An app run by ByteChef | Upload, save in a row, show, offer and clear files with `FileInput`, `Picture` and `FileButton`, when its need lists the column (**Files of apps run by ByteChef**). It gets the column from a plan of the assistant or from a person in the needs | |
 
 - **Creating and clearing need `DATA_TABLE_EDIT`** (a new table `DATA_TABLE_CREATE`), reading and saving `DATA_TABLE_VIEW`.
@@ -2772,9 +2772,14 @@ handlers, validators, types), `./tanstack-start/server-fns` (the eleven ready-ma
   generated schema with `inputSchema` narrowed to the SDK's `JsonSchema`, exported from `@bytechef/app`. A server that
   predates `/actions` answers 404 without a `{code, message}` body, which surfaces as `BytechefAppError` code
   `HTTP_ERROR` with status 404; callers treat that as "no action schemas on this server".
-- **Data tables.** `tables.own` and `tables.all` have `list`, `insert`, `update`, `delete`, `summarize` and `options`, and send
-  `rows=OWN` or `rows=ALL`; there is no `tables.list`, so the choice can't be forgotten. `tables.describe()` is `GET /tables`.
+- **Data tables.** `tables.own` and `tables.all` have `list`, `insert`, `update`, `delete`, `summarize`, `options`,
+  `uploadFile` and `getFile`, and send `rows=OWN` or `rows=ALL`; there is no `tables.list`, so the choice can't be
+  forgotten. `tables.describe()` is `GET /tables`.
   `tables.own` without a `userToken` is sent, and the server answers `APP_USER_REQUIRED`.
+- **Files.** `uploadFile` sends the bytes of a `Blob` unchanged. `getFile` reads the whole file, so that ByteChef's place is
+  free at once, and gives a `Response` with six headers; one without `attachment`, `nosniff` or a policy is
+  `INVALID_RESPONSE`. Both wait 130 seconds, or `timeoutMs` when that is longer. `insert` and `update` shorten a whole
+  upload answer to `{uploadId}`.
 - **Environment variables.** `BYTECHEF_URL` and `BYTECHEF_APP_KEY`, read lazily on the first request, never under a
   `VITE_` prefix (Vite inlines those into the client bundle); client construction throws in a browser. Explicit
   `createBytechefClient` options win. `test-app/scripts/check-bundle.mjs` (`npm run check:test-app`) fails the build if

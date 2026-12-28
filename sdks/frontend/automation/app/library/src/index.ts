@@ -15,7 +15,7 @@ export type {ApiApi, ApiCallOptionsI, ApiResponseI} from './core/api';
 export type {ContextApiI} from './core/context';
 export {BytechefAppError, isSignInRequired, type BytechefAppErrorOptions} from './core/errors';
 export {isSameState} from './core/pkce';
-export type {TableCalls, TablesApi} from './core/tables';
+export type {GetFileOptions, TableCalls, TablesApi, UploadFileOptions} from './core/tables';
 export {TOOL_LISTING_TTL_MS} from './core/tools';
 export {
     DEFAULT_POLL_DELAYS_MS,
@@ -40,6 +40,8 @@ export type {
     ProxyRequest,
     ProxyResult,
     RowId,
+    TableFile,
+    TableFileUpload,
     TableOption,
     TableOptions,
     TableOptionsQuery,

@@ -1,3 +1,6 @@
+import {createServer} from 'node:http';
+import type {AddressInfo} from 'node:net';
+
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {jsonResponse, lastRequest, mockFetch} from '../test/mockFetch';
@@ -460,6 +463,115 @@ describe('request', () => {
 
             expect(lastRequest(calls).headers.get('authorization')).toBe('Bearer key-1');
             expect(lastRequest(calls).url).toBe('https://bc.example/api/app/v1/x?a=1');
+        });
+    });
+
+    describe('bytes', () => {
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        it('sends bytes over a real connection as application/octet-stream, whatever the type of the Blob', async () => {
+            const received: Array<{body: Buffer; contentLength?: string; contentType?: string}> = [];
+            const server = createServer((incoming, answer) => {
+                const chunks: Buffer[] = [];
+
+                incoming.on('data', (chunk: Buffer) => chunks.push(chunk));
+                incoming.on('end', () => {
+                    received.push({
+                        body: Buffer.concat(chunks),
+                        contentLength: incoming.headers['content-length'],
+                        contentType: incoming.headers['content-type'],
+                    });
+                    answer.end('{}');
+                });
+            });
+
+            await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+
+            try {
+                const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+                const request = createRequester(() => ({...configWith(globalThis.fetch)(), baseUrl}));
+
+                await request({
+                    bytes: new Blob([Uint8Array.of(0, 255, 10, 128)], {type: 'text/html'}),
+                    method: 'POST',
+                    path: '/x',
+                });
+            } finally {
+                server.closeAllConnections();
+                await new Promise((resolve) => server.close(resolve));
+            }
+
+            expect(received).toEqual([
+                {body: Buffer.of(0, 255, 10, 128), contentLength: '4', contentType: 'application/octet-stream'},
+            ]);
+        });
+
+        it('returns the bytes and headers of a 2xx answer unread', async () => {
+            const {fetch} = mockFetch(new Response(Uint8Array.of(0, 255, 123), {headers: {'x-a': '1'}}));
+            const request = createRequester(configWith(fetch));
+
+            const {data, headers, status} = await request<ArrayBuffer>({
+                method: 'POST',
+                path: '/x',
+                response: 'bytes',
+            });
+
+            expect([...new Uint8Array(data)]).toEqual([0, 255, 123]);
+            expect(headers).toEqual({'x-a': '1'});
+            expect(status).toBe(200);
+        });
+
+        it('reads the error of an answer that should have been bytes', async () => {
+            const {fetch} = mockFetch(jsonResponse({body: {code: 'APP_FILE_NOT_FOUND', message: 'no'}, status: 404}));
+            const request = createRequester(configWith(fetch));
+
+            await expect(request({method: 'POST', path: '/x', response: 'bytes'})).rejects.toMatchObject({
+                code: 'APP_FILE_NOT_FOUND',
+                message: 'no',
+                status: 404,
+            });
+        });
+
+        it('maps a failing read of bytes to NETWORK_ERROR with the status', async () => {
+            const response = Object.assign(new Response('x', {status: 200}), {
+                arrayBuffer: () => Promise.reject(new TypeError('terminated')),
+            });
+            const {fetch} = mockFetch(() => response);
+            const request = createRequester(configWith(fetch));
+
+            await expect(request({method: 'POST', path: '/x', response: 'bytes'})).rejects.toMatchObject({
+                code: 'NETWORK_ERROR',
+                status: 200,
+            });
+        });
+
+        it.each([
+            ['the longer time of a call', 70_000, 130_000, 130_000],
+            ['a longer time of the client', 200_000, 130_000, 200_000],
+            ['the time of the client without another', 70_000, undefined, 70_000],
+        ])('waits %s', async (_name, timeoutMs, minTimeoutMs, expected) => {
+            vi.useFakeTimers();
+
+            const {fetch} = mockFetch(() => new Response(new ReadableStream({start() {}})));
+            const request = createRequester(configWith(fetch, timeoutMs));
+            const settled = vi.fn();
+            const pending = request({method: 'GET', minTimeoutMs, path: '/x'}).catch(settled);
+
+            await vi.advanceTimersByTimeAsync(expected - 1);
+
+            expect(settled).not.toHaveBeenCalled();
+
+            await vi.advanceTimersByTimeAsync(1);
+            await pending;
+
+            expect(settled).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    code: 'TIMEOUT',
+                    message: `ByteChef did not answer within ${expected} ms`,
+                })
+            );
         });
     });
 });

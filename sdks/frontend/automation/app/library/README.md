@@ -118,8 +118,9 @@ fetched once more on a miss. Concurrent calls share one listing request: a call'
 wait, the shared request is bounded by `timeoutMs`, and a failed listing request is not cached.
 
 Every request carries the key as a bearer token. The client times out a request after 70 seconds by default
-(`timeoutMs`, which must be positive); the timeout covers reading the response body as well as the headers. Nothing is
-retried. A workflow's `waitSeconds` must be shorter than `timeoutMs` - raise `timeoutMs` to hold longer.
+(`timeoutMs`, which must be positive), and the two calls for [files](#files) after at least 130; the timeout covers
+reading the response body as well as the headers. Nothing is retried. A workflow's `waitSeconds` must be shorter than
+`timeoutMs` - raise `timeoutMs` to hold longer.
 
 ### Proxy results
 
@@ -312,6 +313,47 @@ value of a link or in a condition; text is accepted for number columns too. A nu
 Nothing is retried. After a `TIMEOUT`, `NETWORK_ERROR`, `INVALID_RESPONSE` or `HTTP_ERROR` a row may have been written all
 the same, so look before you insert it again.
 
+#### Files
+
+A File column holds one file per row. `own` and `all` have two calls for it:
+
+| Call                                           | Resolves to                                                                       |
+| ---------------------------------------------- | --------------------------------------------------------------------------------- |
+| `uploadFile(tableKey, column, file, options?)` | `{uploadId, name, size, type, isPicture}`: a file that no row has yet             |
+| `getFile(tableKey, rowId, column, options?)`   | a `Response` with the whole file, as an attachment, that a route can return as is |
+
+```ts
+const signedIn = createBytechefClient({userToken});
+
+// `photo` is a File, for example from `await request.formData()`; a Blob needs the option `name`
+const upload = await signedIn.tables.own.uploadFile('requests', 'photo', photo);
+const request = await signedIn.tables.own.insert('requests', {photo: upload, title: 'Broken screen'});
+
+const response = await signedIn.tables.own.getFile('requests', request.id, 'photo');
+```
+
+- **`uploadFile` sends the bytes as they are, so a photo keeps the place where it was taken.** Remove it before the call
+  when others should not see it.
+- **Only a signed-in person can upload,** with `own` and with `all`, also in an app that is open to visitors. Without a
+  `userToken` the call throws `APP_USER_REQUIRED` (401). `getFile` needs one only where `list` does.
+- **An upload belongs to a row only after an `insert` or an `update` took it,** by the same person. Pass the answer of
+  `uploadFile` as the value of the column; the SDK sends only its `uploadId`. An upload that no row takes is removed after
+  a day. `null` in an `update` removes the file of the cell.
+- In a row the column comes as `null` or `{id, name, size, type, isPicture}` (`TableFile`).
+- **Your server decides who may read a file.** `tables.all.getFile` opens the file of every row the app may read, so check
+  a row id that comes from a browser.
+- **Return the `Response` of `getFile` with its headers.** They are `Content-Type`, `Content-Disposition`,
+  `Content-Security-Policy`, `X-Content-Type-Options`, `Cache-Control` and `Cross-Origin-Resource-Policy`, and they keep
+  an uploaded web page with a script from running as a page of your app. Never set `Content-Disposition` to `inline`. An
+  answer that comes without this protection is refused as `INVALID_RESPONSE`.
+- **Show a file inside a page only when its `isPicture` is `true`,** never by its `type`, because the type can come from
+  the file's name. Never open a file from a `blob:` or `data:` URL in a tab or a frame; save it with a download link.
+- `getFile` lists each read in the activity of the app. Pass `{purpose: 'SHOW'}` when the app only shows a picture.
+- Both calls hold the file in the memory of your server and wait 130 seconds, or `timeoutMs` when that is longer. The
+  largest file is `maxFileSizeBytes` of `context.get()`: `0` means that uploads are off, and an older ByteChef leaves it
+  out. ByteChef limits how many files are sent and read at the same time; a call that finds no free place throws
+  `APP_CALL_LIMIT_EXCEEDED` (429) with `error.retryAfterSeconds`.
+
 ### Sign-in: `context` and `auth`
 
 Both are on the client and run on the server only.
@@ -319,7 +361,7 @@ Both are on the client and run on the server only.
 ```ts
 const context = await bytechef.context.get();
 // context.userAuthMode: 'NONE' | 'OPTIONAL' | 'REQUIRED'; also appId, appName, appInstanceId, appInstanceName,
-// environment, configuration, issuer, clientId, authorizationEndpoint, tokenEndpoint
+// environment, configuration, issuer, clientId, authorizationEndpoint, tokenEndpoint, maxFileSizeBytes
 
 const {codeVerifier, state, url} = await bytechef.auth.createAuthorizationRequest({redirectUri});
 // redirect the browser to `url`; keep `state` and `codeVerifier` on the server until the callback
@@ -385,27 +427,16 @@ Refusals and failures from ByteChef arrive with the server's own `code`, `messag
   not fit), `APP_CALL_INVALID` and `APP_CALL_TOO_LARGE` (the request itself), `APP_DATA_TABLE_UNAVAILABLE` (the table is gone
   or changed), `APP_DATA_TABLE_LINKED_ROW_NOT_FOUND`, `APP_DATA_TABLE_ROW_IN_USE`, `APP_DATA_TABLE_DELETE_NOT_ALLOWED`,
   `APP_DATA_TABLE_STORAGE_LIMIT_EXCEEDED`, `APP_DATA_TABLE_TIMEOUT` and `APP_CALL_LIMIT_EXCEEDED`.
-- For files in a data table. The SDK has no methods for files yet; these are answers of the REST routes
-  `POST /api/app/v1/tables/{tableKey}/uploads` and `.../files`, and of an insert or an update that takes an upload:
-  `APP_FILE_NOT_FOUND` (404, no such row, no file in it, or with `own` a row of someone else), `APP_FILE_UPLOAD_NOT_FOUND`
-  (409, the upload is gone, used or of someone else), `APP_FILE_TOO_LARGE` (413), `APP_FILE_EMPTY` (400),
-  `APP_FILE_NAME_INVALID` (400, the header `X-ByteChef-File-Name` is missing or not valid), `APP_FILE_NOT_RECEIVED` (400,
-  the file did not arrive completely) and `APP_FILE_SPACE_EXCEEDED` (507). When ByteChef can't store or read a file, the
-  routes answer 500 `APP_EXECUTION_FAILED`; the activity of the app then says "The file could not be stored" or "The file
-  could not be read". An upload always needs a signed-in person, also in an app that is open to visitors, else it is
-  `APP_USER_REQUIRED` (401). Both routes answer `APP_CALL_LIMIT_EXCEEDED` (429, with `Retry-After`) from limits of their
-  own, apart from the limit of the other calls. A sender that falls silent during an upload gets a 408 from the server
-  itself, without a `code`.
+- For [files](#files) in a data table, also from an insert or an update that takes an upload: `APP_FILE_NOT_FOUND` (404, no
+  such row, no file in it, or with `own` a row of someone else), `APP_FILE_UPLOAD_NOT_FOUND` (409, the upload is gone, used
+  or of someone else), `APP_FILE_TOO_LARGE` (413), `APP_FILE_EMPTY` (400), `APP_FILE_NAME_INVALID` (400),
+  `APP_FILE_NOT_RECEIVED` (400, the file did not arrive completely) and `APP_FILE_SPACE_EXCEEDED` (507). When ByteChef can't
+  store or read a file, it answers 500 `APP_EXECUTION_FAILED`; the activity of the app then says "The file could not be
+  stored" or "The file could not be read". When the sending stops in the middle, the server itself can answer 408, which
+  is an `HTTP_ERROR`.
 - `UNAUTHORIZED` - ByteChef rejected the app key (`APP_DISABLED` when the app is disabled).
 - `COMPONENT_ERROR` - the action or tool itself failed.
 - `PROVIDER_ERROR` - the external service behind the connection answered with an error.
-
-When your server sends a file of a data table on to a browser, copy the headers `Content-Type`, `Content-Disposition`,
-`X-Content-Type-Options` and `Content-Security-Policy` of ByteChef's answer unchanged, and never set `Content-Disposition`
-to `inline`: an uploaded file can be a web page with a script. Show a file inside a page only when its `isPicture` is
-`true`, never by its `type`, because the type can come from the file's name. Never open a file from a `blob:` or `data:`
-URL in a tab or a frame; save it with a download link. A photo keeps the place where it was taken; remove it before the
-upload when others should not see it.
 
 An older ByteChef without `/actions` answers 404, which `actions.list` raises as `HTTP_ERROR` with `status` 404.
 

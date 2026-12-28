@@ -5,10 +5,11 @@ export const API_PREFIX = '/api/app/v1';
 
 export const USER_TOKEN_HEADER = 'x-bytechef-user-token';
 
-export interface RequestOptions {
-    body?: unknown;
+interface RequestBaseOptions {
     headers?: Record<string, string>;
     method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
+    /** Waits at least this long, also when the client's `timeoutMs` is shorter. */
+    minTimeoutMs?: number;
     path: string;
     query?: Record<string, string | string[]>;
     /**
@@ -16,12 +17,17 @@ export interface RequestOptions {
      * A body that is not JSON is returned as text. Timeouts and transport failures still throw.
      */
     rawResponse?: boolean;
+    /** Resolves with the body of a 2xx answer as an `ArrayBuffer`, and with its `headers`. An error throws as usual. */
+    response?: 'bytes';
     signal?: AbortSignal;
 }
 
+/** `body` is sent as JSON, `bytes` as they are. */
+export type RequestOptions = RequestBaseOptions & ({body?: unknown; bytes?: never} | {body?: never; bytes: Blob});
+
 export interface RequestResult<T> {
     data: T;
-    /** Set only when `rawResponse` was requested. */
+    /** Set only when `rawResponse` or `response` was requested. */
     headers?: Record<string, string>;
     status: number;
 }
@@ -233,14 +239,27 @@ function parseRawBody(text: string): unknown {
     }
 }
 
+function toHeaderRecord(headers: Headers): Record<string, string> {
+    const record: Record<string, string> = {};
+
+    headers.forEach((value, name) => {
+        record[name] = value;
+    });
+
+    return record;
+}
+
 export function createRequester(getConfig: () => ResolvedConfig): Requester {
     return async <T>({
         body,
+        bytes,
         headers: extraHeaders,
         method,
+        minTimeoutMs = 0,
         path,
         query,
         rawResponse,
+        response: responseType,
         signal,
     }: RequestOptions): Promise<RequestResult<T>> => {
         if (signal?.aborted) {
@@ -248,11 +267,12 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
         }
 
         const config = getConfig();
-        const payload = body === undefined ? undefined : JSON.stringify(body);
+        const timeoutMs = Math.max(config.timeoutMs, minTimeoutMs);
+        const payload = bytes ?? (body === undefined ? undefined : JSON.stringify(body));
         const headers: Record<string, string> = {accept: 'application/json'};
 
         if (payload !== undefined) {
-            headers['content-type'] = 'application/json';
+            headers['content-type'] = bytes ? 'application/octet-stream' : 'application/json';
         }
 
         for (const [name, value] of Object.entries(extraHeaders ?? {})) {
@@ -271,11 +291,8 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
         const onAbort = () =>
             controller.abort(new BytechefAppError('ABORTED', 'The ByteChef call was aborted', {cause: signal?.reason}));
         const timeout = setTimeout(
-            () =>
-                controller.abort(
-                    new BytechefAppError('TIMEOUT', `ByteChef did not answer within ${config.timeoutMs} ms`)
-                ),
-            config.timeoutMs
+            () => controller.abort(new BytechefAppError('TIMEOUT', `ByteChef did not answer within ${timeoutMs} ms`)),
+            timeoutMs
         );
 
         signal?.addEventListener('abort', onAbort, {once: true});
@@ -305,10 +322,13 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 throw redirectError(response, config.baseUrl, rawResponse ? API_CALL_REDIRECT_HELP : REDIRECT_HELP);
             }
 
-            let text: string;
+            let content: ArrayBuffer | string;
 
             try {
-                text = await untilAborted(response.text(), controller.signal);
+                content = await untilAborted<ArrayBuffer | string>(
+                    responseType === 'bytes' && response.ok ? response.arrayBuffer() : response.text(),
+                    controller.signal
+                );
             } catch (error) {
                 if (error instanceof BytechefAppError) {
                     throw error;
@@ -318,21 +338,23 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                     throw networkError('Reading the ByteChef answer failed', error, config, response.status);
                 }
 
-                text = '';
+                content = '';
+            }
+
+            if (typeof content !== 'string') {
+                return {data: content as T, headers: toHeaderRecord(response.headers), status: response.status};
             }
 
             if (rawResponse) {
-                const responseHeaders: Record<string, string> = {};
-
-                response.headers.forEach((value, name) => {
-                    responseHeaders[name] = value;
-                });
-
-                return {data: parseRawBody(text) as T, headers: responseHeaders, status: response.status};
+                return {
+                    data: parseRawBody(content) as T,
+                    headers: toHeaderRecord(response.headers),
+                    status: response.status,
+                };
             }
 
             if (!response.ok) {
-                const errorBody = parseErrorBody(text);
+                const errorBody = parseErrorBody(content);
                 const code = typeof errorBody?.code === 'string' ? errorBody.code : 'HTTP_ERROR';
                 const message =
                     typeof errorBody?.message === 'string' ? errorBody.message : `ByteChef answered ${response.status}`;
@@ -343,12 +365,12 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
                 });
             }
 
-            if (text === '') {
+            if (content === '') {
                 return {data: undefined as T, status: response.status};
             }
 
             try {
-                return {data: JSON.parse(text) as T, status: response.status};
+                return {data: JSON.parse(content) as T, status: response.status};
             } catch (error) {
                 throw new BytechefAppError(
                     'INVALID_RESPONSE',
