@@ -36,6 +36,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Service;
 
 /**
@@ -121,6 +122,14 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
     public User updateAccount(AdminUserDTO userDTO) {
         String userLogin = getCurrentUserLogin();
 
+        User user = userService.fetchUserByLogin(userLogin)
+            .orElseThrow(UserAccountFacadeImpl::createUserNotFoundException);
+
+        if (user.getIdentityProviderId() != null && !Strings.CI.equals(userDTO.getEmail(), user.getEmail())) {
+            throw new AccountResourceException(
+                "The email is managed by the identity provider", AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
+        }
+
         Optional<User> existingUser = userService.fetchUserByEmail(userDTO.getEmail());
 
         if (existingUser.isPresent() && !isLoginEqual(existingUser, userLogin)) {
@@ -134,9 +143,6 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
                 throw new EmailAlreadyUsedException();
             }
         }
-
-        User user = userService.fetchUserByLogin(userLogin)
-            .orElseThrow(UserAccountFacadeImpl::createUserNotFoundException);
 
         userService.update(
             userDTO.getFirstName(), userDTO.getLastName(), userDTO.getEmail(), userDTO.getLangKey(),
