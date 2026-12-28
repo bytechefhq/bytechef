@@ -76,7 +76,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 @SpringBootTest(
     properties = {
         "bytechef.oauth2.authorization-server.enabled=true", "bytechef.edition=ee",
-        "bytechef.public-url=http://localhost"
+        "bytechef.public-url=http://localhost", "bytechef.security.two-factor-authentication.enabled=true"
     },
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Import({
@@ -232,6 +232,27 @@ class AppSignInIntTest {
         }
     }
 
+    @Test
+    void testMemberWaitingForTheTwoFactorCodeIsRefused() throws Exception {
+        User owner = createUser("owner", AuthorityConstants.ADMIN, WorkspaceRole.ADMIN);
+        User member = createUser("member", AuthorityConstants.USER, WorkspaceRole.VIEWER);
+
+        userService.generateTotpSecret(member.getLogin());
+        userService.enableTotp(member.getLogin());
+
+        AppInstance appInstance = createAppInstanceWithUrl(owner, ResourceVisibility.WORKSPACE)
+            .appInstance();
+
+        try (HttpClient httpClient = createHttpClient()) {
+            HttpResponse<String> authorizeResponse = sendAuthorizeRequest(
+                httpClient, login(httpClient, member, 202), appInstance);
+
+            assertThat(authorizeResponse.statusCode()).isEqualTo(403);
+            assertThat(authorizeResponse.headers()
+                .firstValue("Location")).isEmpty();
+        }
+    }
+
     private void assertAccessDenied(String location, AppInstance appInstance) {
         assertThat(location).startsWith(appInstance.getUrl() + "/auth/callback?");
         assertThat(extractQueryParameter(location, "error")).isEqualTo("access_denied");
@@ -322,6 +343,20 @@ class AppSignInIntTest {
     }
 
     private String authorize(HttpClient httpClient, String cookies, AppInstance appInstance) throws Exception {
+        HttpResponse<String> authorizeResponse = sendAuthorizeRequest(httpClient, cookies, appInstance);
+
+        assertThat(authorizeResponse.statusCode())
+            .as(authorizeResponse.body())
+            .isEqualTo(302);
+
+        return authorizeResponse.headers()
+            .firstValue("Location")
+            .orElseThrow();
+    }
+
+    private HttpResponse<String> sendAuthorizeRequest(HttpClient httpClient, String cookies, AppInstance appInstance)
+        throws Exception {
+
         String redirectUri = appInstance.getUrl() + "/auth/callback";
 
         String authorizeQuery = "response_type=code" +
@@ -339,16 +374,7 @@ class AppSignInIntTest {
             .GET()
             .build();
 
-        HttpResponse<String> authorizeResponse = httpClient.send(
-            authorizeRequest, HttpResponse.BodyHandlers.ofString());
-
-        assertThat(authorizeResponse.statusCode())
-            .as(authorizeResponse.body())
-            .isEqualTo(302);
-
-        return authorizeResponse.headers()
-            .firstValue("Location")
-            .orElseThrow();
+        return httpClient.send(authorizeRequest, HttpResponse.BodyHandlers.ofString());
     }
 
     private String exchangeCode(HttpClient httpClient, AppInstance appInstance, String code) throws Exception {
@@ -395,6 +421,10 @@ class AppSignInIntTest {
     }
 
     private String login(HttpClient httpClient, User user) throws Exception {
+        return login(httpClient, user, 200);
+    }
+
+    private String login(HttpClient httpClient, User user, int expectedStatusCode) throws Exception {
         HttpRequest csrfRequest = HttpRequest.newBuilder()
             .uri(URI.create(baseUrl() + "/api/account"))
             .GET()
@@ -420,7 +450,7 @@ class AppSignInIntTest {
 
         assertThat(loginResponse.statusCode())
             .as(loginResponse.body())
-            .isEqualTo(200);
+            .isEqualTo(expectedStatusCode);
 
         String sessionId = findCookie(loginResponse, "JSESSIONID").orElseThrow(
             () -> new IllegalStateException("No JSESSIONID cookie in login response"));
