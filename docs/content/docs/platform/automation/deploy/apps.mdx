@@ -519,9 +519,21 @@ ByteChef tells you before you confirm what that means, for example: *Whoever the
     shows each person only their own files. Members who can open the data table in ByteChef still see all of them.
 </Callout>
 
-The app's server calls the API of ByteChef. The key of the app stays on the app's server and never goes to the browser.
-In these examples, replace the values in `<...>`. `rows=OWN` is for a table need with an owner column, `rows=ALL` for one
-without.
+**An app made from the app template** has ready parts: a field to add a file, a picture, and a button that saves a file.
+Its author decides which columns they may use.
+
+- In a new app every File column is closed. The author lists each column and says who may open its files: each person only
+  those of their own rows, only the rows that a check in the app allows, or everyone the app lets in.
+- The field makes JPEG, PNG and WebP pictures smaller before the upload and removes the place where they were taken. Other
+  files, videos too, are sent as they are.
+- On Vercel a file can have up to 4 MB, because a function there takes no more than 4.5 MB. The author can choose another
+  limit with `maxFileSizeBytes`, but never a higher one than that of your ByteChef.
+- Behind a proxy that changes the host, the app needs its public address in the variable `APP_URL`. Without it, the app
+  refuses to upload and open files. While it is set, a preview deployment under another address refuses them too.
+
+**An app in another language, or without these parts,** calls the API of ByteChef from its server. The key of the app stays
+on the app's server and never goes to the browser. In these examples, replace the values in `<...>`. `rows=OWN` is for a
+table need with an owner column, `rows=ALL` for one without.
 
 **Upload a file.** The body is the file itself. The name is percent-encoded, so `my cat.png` becomes `my%20cat.png`:
 
@@ -563,8 +575,8 @@ server sends a file on to a browser:
 - Never open a file from a `blob:` or `data:` URL in a tab or a frame. Such a page runs as part of the app, without the
   headers above. Save the file with a download link instead.
 - ByteChef stores a photo as it was uploaded. A photo from a phone often holds the place where it was taken, and everyone
-  who can open the file can read that place. If people should not see it, the app has to remove it before it uploads the
-  photo.
+  who can open the file can read that place. The field of the app template removes it. An app that calls the API itself has
+  to remove it before it uploads the photo, if people should not see it.
 
 Good to know:
 
