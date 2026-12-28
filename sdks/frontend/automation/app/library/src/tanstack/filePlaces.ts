@@ -1,3 +1,5 @@
+import {BytechefAppError} from '../core/errors';
+
 export const IDLE_READ_TIME_MS = 20_000;
 
 export const READ_TIME_MS = 120_000;
@@ -63,7 +65,10 @@ export function createFilePlaces({all, person, visitors}: FilePlaceLimitsI): Fil
 export function holdReadPlace(free: () => void, requestSignal: AbortSignal): ReadPlaceI {
     const controller = new AbortController();
     const end = () => controller.abort();
-    const timeout = setTimeout(end, READ_TIME_MS);
+    const timeout = setTimeout(
+        () => controller.abort(new BytechefAppError('TIMEOUT', `The file was not read within ${READ_TIME_MS} ms`)),
+        READ_TIME_MS
+    );
 
     const release = () => {
         clearTimeout(timeout);

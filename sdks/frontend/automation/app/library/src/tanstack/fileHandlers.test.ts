@@ -1138,6 +1138,24 @@ describe('readFileHandler', () => {
             expect((await app.read(own(), {login: 'ada'})).status).toBe(200);
         }
     });
+
+    it('names the timeout in the log when ByteChef does not answer a read within two minutes', async () => {
+        const app = new App('OPTIONAL', (_url, init) => {
+            return new Promise((_resolve, reject) => {
+                init!.signal!.addEventListener('abort', () => reject(init!.signal!.reason));
+            });
+        });
+
+        vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
+
+        const read = app.read(own(), {login: 'ada'});
+
+        await vi.waitFor(() => expect(app.fileCalls).toHaveLength(1), WAIT);
+        await vi.advanceTimersByTimeAsync(120_000);
+        await expectRefusal(await read, 502, FAILED);
+
+        expect(consoleError.mock.calls).toEqual([['A file request failed: TIMEOUT']]);
+    });
 });
 
 describe('errors of ByteChef', () => {

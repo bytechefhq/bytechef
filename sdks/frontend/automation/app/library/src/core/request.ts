@@ -263,7 +263,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
         signal,
     }: RequestOptions): Promise<RequestResult<T>> => {
         if (signal?.aborted) {
-            throw new BytechefAppError('ABORTED', 'The ByteChef call was aborted', {cause: signal.reason});
+            throw abortError(signal);
         }
 
         const config = getConfig();
@@ -288,8 +288,7 @@ export function createRequester(getConfig: () => ResolvedConfig): Requester {
         }
 
         const controller = new AbortController();
-        const onAbort = () =>
-            controller.abort(new BytechefAppError('ABORTED', 'The ByteChef call was aborted', {cause: signal?.reason}));
+        const onAbort = () => controller.abort(signal && abortError(signal));
         const timeout = setTimeout(
             () => controller.abort(new BytechefAppError('TIMEOUT', `ByteChef did not answer within ${timeoutMs} ms`)),
             timeoutMs
