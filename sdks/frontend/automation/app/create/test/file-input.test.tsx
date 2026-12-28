@@ -2,6 +2,7 @@
 import {act, type FormEvent, type MouseEvent, StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
+import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
 import {FileInput, type FileInputProps} from '../template/src/components/files/file-input';
 import {FileError, uploadFile} from './fake-files';
 import {chooseFile, click, getButton, getDescription, getName, removeAll, render} from './render';
@@ -187,6 +188,20 @@ describe('FileInput', () => {
             expect(getInput().validationMessage).toBe('Wait until the file for "photo" is uploaded.');
         });
 
+        it.each([
+            ['a number', 2027, '2027'],
+            ['spaces', ' Photo \n of  the   desk ', 'Photo of the desk'],
+            ['only spaces', '  ', 'photo'],
+            ['a long text', 'x'.repeat(300), 'x'.repeat(200)],
+            ['a long text with a broken end', `${'x'.repeat(199)}\u{1f4f7}`, 'x'.repeat(199)],
+        ])('names itself in its texts after a label with %s', async (_, label, name) => {
+            const {choose, getInput} = await startField({label});
+
+            await choose();
+
+            expect(getInput().validationMessage).toBe(`Wait until the file for "${name}" is uploaded.`);
+        });
+
         it('keeps the direction of a name from changing the text around it', async () => {
             await startField({value: {...ROW_FILE, name: 'photo\u202egnp.exe'}});
 
@@ -237,6 +252,20 @@ describe('FileInput', () => {
 
             expect(uploads).toHaveLength(0);
             expect(getStatus()).toBe('');
+        });
+
+        it('shows the common text for an error that is not meant for people', async () => {
+            const {choose, getAlert, getLink} = await startField();
+
+            await choose();
+            await uploads[0]!.fail(new TypeError('x is not a function'));
+
+            expect(getAlert()).toBe(SERVICE_FAILED_MESSAGE);
+            expect(getLink()).toBeNull();
+
+            await click(getButton('Try again')!);
+
+            expect(uploads).toHaveLength(2);
         });
 
         it('calls the handlers of the last render', async () => {

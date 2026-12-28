@@ -1,5 +1,5 @@
 import {
-    type FileError,
+    FileError,
     formatFileSize,
     getBusyFileMessage,
     getFailedFileMessage,
@@ -57,7 +57,9 @@ const FREE_STATE: UploadStateI = {
 };
 
 const MAXIMUM_ATTEMPTS = 5;
+const MAXIMUM_LABEL_LENGTH = 200;
 const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const SERVICE_FAILED_MESSAGE = "Files can't be reached right now. Please try again later.";
 const SIGN_IN_ADDRESS = '/auth/login?returnTo=/';
 
 export function FileInput(props: FileInputProps) {
@@ -95,7 +97,7 @@ function FileInputField({
     const isBusy = state === 'preparing' || state === 'sending';
     const isPending = state !== 'free';
     const isTooLargeToShow = pictures && value && !value.isPicture && PICTURE_TYPES.includes(value.type);
-    const labelText = (typeof label === 'string' && label.trim()) || column;
+    const labelText = toLabelText(label) || column;
 
     const holdMessage = isBusy ? getBusyFileMessage(labelText) : getFailedFileMessage(labelText, canRetry);
 
@@ -152,7 +154,8 @@ function FileInputField({
                 tableKey,
             });
         } catch (reason) {
-            const fileError = reason as FileError;
+            const fileError =
+                reason instanceof FileError ? reason : new FileError(SERVICE_FAILED_MESSAGE, {canRetry: true});
 
             changeUpload({
                 canRetry: fileError.canRetry && nextAttemptCount < MAXIMUM_ATTEMPTS,
@@ -427,4 +430,16 @@ function isSameFile(first: FileInputProps['value'], second: FileInputProps['valu
     }
 
     return 'id' in first && 'id' in second && String(first.id) === String(second.id);
+}
+
+function toLabelText(label: ReactNode) {
+    if (typeof label !== 'number' && typeof label !== 'string') {
+        return '';
+    }
+
+    const words = String(label).split(/\s+/).filter(Boolean);
+
+    const text = words.join(' ').slice(0, MAXIMUM_LABEL_LENGTH);
+
+    return text.replace(/[\ud800-\udbff]$/, '');
 }
