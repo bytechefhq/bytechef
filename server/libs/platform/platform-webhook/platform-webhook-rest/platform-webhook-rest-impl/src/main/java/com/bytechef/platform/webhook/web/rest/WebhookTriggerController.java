@@ -30,6 +30,7 @@ import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
@@ -160,7 +161,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                         httpServletRequest, webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId));
                 }
 
-                SlackTypedAnswerHandler.Result result = resolveSlackTypedAnswer(
+                TypedAnswerResolver.Result result = resolveSlackTypedAnswer(
                     signedWebhookRequest, httpServletRequest);
 
                 if (result.isFinal()) {
@@ -352,7 +353,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         return microsoftTeamsBotInteractivityHandler.handle(rawContent, authorization);
     }
 
-    private SlackTypedAnswerHandler.Result resolveSlackTypedAnswer(
+    private TypedAnswerResolver.Result resolveSlackTypedAnswer(
         WebhookRequest webhookRequest, HttpServletRequest httpServletRequest) {
 
         SlackTypedAnswerHandler slackTypedAnswerHandler = slackTypedAnswerHandlerObjectProvider.getIfAvailable();
@@ -361,7 +362,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         String rawContent = body == null ? null : body.getRawContent();
 
         if (slackTypedAnswerHandler == null || rawContent == null) {
-            return SlackTypedAnswerHandler.Result.PASSED_ON;
+            return TypedAnswerResolver.Result.PASSED_ON;
         }
 
         return slackTypedAnswerHandler.handle(
