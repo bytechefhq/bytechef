@@ -237,6 +237,11 @@ public class ConfigurationApplicationIntTest {
     }
 
     @Test
+    void testDataTableFileDownloadIsServed() {
+        assertThat(applicationContext.containsBean("dataTableFileApiController")).isTrue();
+    }
+
+    @Test
     void testDataSyncsQueryIsServed() {
         assertThat(applicationContext.containsBean("dataSyncGraphQlController")).isTrue();
     }
