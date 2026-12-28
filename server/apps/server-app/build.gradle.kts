@@ -290,6 +290,7 @@ dependencies {
             .forEach { implementation(project(it.path)) }
     }
 
+    implementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     implementation(project(":server:libs:modules:task-dispatchers:approval"))
     implementation(project(":server:libs:modules:task-dispatchers:branch"))
     implementation(project(":server:libs:modules:task-dispatchers:call-ai-agent"))
