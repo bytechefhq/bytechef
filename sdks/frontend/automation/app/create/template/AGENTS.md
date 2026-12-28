@@ -554,7 +554,7 @@ export const fileOptions: FileRouteOptionsI = {
 ```
 
 Keep only the lines for columns this app has. Each line opens files. This one lets signed-in people open the pictures of
-published articles:
+published articles. Put it into `columns` of `fileOptions`; on its own it opens nothing:
 
 ```ts
 import type {FileColumnI, FileReadI} from '@bytechef/app/tanstack-start';
@@ -581,7 +581,7 @@ export const articlePicture: FileColumnI = {
 };
 ```
 
-This one opens the manual of every product to everybody, signed in or not:
+This one, also for `columns`, opens the manual of every product to everybody, signed in or not:
 
 ```ts
 import {everyRow, type FileColumnI} from '@bytechef/app/tanstack-start';
@@ -600,12 +600,13 @@ export const productManual: FileColumnI = {
 - `mayRead` runs once for each picture of a list, so keep it to one quick call. Its `rowId` is always text. Keep answers in
   this server only when they are the same for everybody, and for a short time.
 - All visitors without a sign-in share one limit of calls, and each picture counts. A public page with many pictures needs a
-  route of its own that keeps copies of those that everybody may see.
+  route of its own that keeps copies of those that everybody may see. That route makes the same check as `mayRead`, keeps
+  only pictures (`isPicture`) and sends the headers of `getFile` along unchanged.
 
 **3. Save the row.** The file is uploaded as soon as a person chooses it, and belongs to no row yet. The field then holds an
 upload with an `uploadId`, and an insert or an update puts it into the row. The server function takes the whole value of the
 field and checks it. A stored file, which has an `id`, did not change, so its column is left out. The page gets `undefined`
-when the sign-in has ended: with `REQUIRED` by itself, with `OPTIONAL` from this function.
+when the sign-in has ended: with `REQUIRED` by itself, with `OPTIONAL` from these functions.
 
 ```ts
 import type {TableFile, TableRow} from '@bytechef/app';
@@ -646,12 +647,15 @@ function toRequestRow(row: TableRow): RequestRow {
 
 export const listRequestsWithPhotos = createServerFn({method: 'GET'})
     .middleware([bytechef])
-    .handler(async ({context}): Promise<RequestRow[]> => {
+    .handler(async ({context}): Promise<RequestRow[] | undefined> => {
         if (!context.user) {
-            throw new Error('Sign in to see your requests');
+            return undefined;
         }
 
-        const {rows} = await context.bytechef.tables.own.list('requests', {limit: 50});
+        const {rows} = await context.bytechef.tables.own.list('requests', {
+            limit: 50,
+            sorts: [{column: 'id', direction: 'DESC'}],
+        });
 
         return rows.map(toRequestRow);
     });
@@ -671,6 +675,8 @@ export const saveRequest = createServerFn({method: 'POST'})
         );
     });
 ```
+
+The list is the newest 50 rows. `offset: 50` gives the next 50, and the answer also has the `total`.
 
 With `tables.all`, ByteChef does not check whose row it is. Before an update, read the row in the server function and refuse
 unless `context.user` may change it. Never take the owner from the browser.
@@ -778,7 +784,7 @@ export function RequestForm({autoFocus, onSaved, onStatusChange, request}: Reque
                     <a className="underline" href="/requests" rel="noopener" target="_blank">
                         Look at the list
                     </a>{' '}
-                    before you try again.
+                    before you try again. If the request is not there, choose the photo again.
                 </p>
             )}
         </form>
@@ -810,7 +816,7 @@ export function RequestsPage({requests}: {requests: RequestRow[]}) {
 
             <ul className="flex flex-col gap-4">
                 {requests.map(({id, photo, title}) => (
-                    <li className="flex items-center gap-4" key={id}>
+                    <li className="flex flex-wrap items-center gap-4" key={id}>
                         <Picture
                             alt={`Photo of ${title}`}
                             column="photo"
@@ -820,7 +826,7 @@ export function RequestsPage({requests}: {requests: RequestRow[]}) {
                             tableKey="requests"
                         />
 
-                        <span>{title}</span>
+                        <span className="min-w-0 wrap-anywhere">{title}</span>
 
                         {photo && (
                             <FileButton column="photo" rowId={id} tableKey="requests">
@@ -835,9 +841,11 @@ export function RequestsPage({requests}: {requests: RequestRow[]}) {
 }
 ```
 
-The route of the page, here `/requests`, calls `listRequestsWithPhotos()` in its loader and passes the rows on. `tableKey`
-and `column` are those of `src/server/files.ts`. "Saved" is outside the form, because the new form replaces the old one. The
-button has `aria-disabled` instead of `disabled`, so that it keeps the focus.
+The route of the page, here `/requests`, calls `listRequestsWithPhotos()` in its loader and passes the rows on. When it gets
+`undefined`, the sign-in has ended, and the loader sends the person to sign in:
+`throw redirect({href: '/auth/login?returnTo=/requests', reloadDocument: true})`, from `@tanstack/react-router`.
+`tableKey` and `column` are those of `src/server/files.ts`. "Saved" is outside the form, because the new form replaces the
+old one. The button has `aria-disabled` instead of `disabled`, so that it keeps the focus.
 
 To know when you build with these parts:
 
