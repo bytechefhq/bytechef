@@ -749,8 +749,9 @@ The log of the app names the table, the column and the code of a call that faile
 throws during development, it never names the person, the row or the file.
 
 An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`, and one that the server of
-your host stops with its own 413 answers 413 `APP_FILE_TOO_LARGE`. When a browser goes away during a call, TanStack Start
-writes `Error: aborted` to the log of the app; nothing is wrong then.
+your host stops with its own 413 answers 413 with a `message` but no `code`, so that the browser part can tell it from the
+limit of the app. When a browser goes away during a call, TanStack Start writes `Error: aborted` to the log of the app;
+nothing is wrong then.
 
 ### Files in the browser
 
@@ -795,7 +796,7 @@ export async function sendPhoto(file: File, showMessage: (message: string) => vo
   sent as it is, so a video keeps its place. With `pictures: true` only the three formats are taken.
 - **A `FileError` has a text for the person** in `message`. `canRetry` says whether the same can work again, `needsSignIn`
   that the person has to sign in first; open the sign-in in a new tab when a filled form should stay. `code` is that of the
-  route, when it gave one. A call that you end with `signal` fails with the reason of the signal instead.
+  route, when it gave one. After you abort the `signal`, the call fails with the reason of the signal instead.
 - **The calls wait for each other,** because ByteChef limits them: one upload, one download and three pictures at a time.
   After a 429 they wait and ask again by themselves.
 - **Show the `Blob` of `loadPicture` only in the `src` of an `<img>`,** and release its address when the picture goes away.

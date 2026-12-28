@@ -2805,10 +2805,12 @@ else), `./ai-sdk` and `./files` (the browser's part of the file routes, no React
     refusal without `appUrl` is logged once, and so is one of the app's own page whose address is not `appUrl`.
   - **Places** (`filePlaces.ts`), per process: 10 uploads (2 per person), 20 reads (4 per person, 12 for all visitors
     together), else 429. A read holds its place for at most 2 minutes, and 20 seconds without progress. The 2 minutes end
-    the call to ByteChef with `TIMEOUT`: a signal whose reason is a `BytechefAppError` keeps it, any other is `ABORTED`.
+    the call to ByteChef with `TIMEOUT`: in `request.ts`, a `BytechefAppError` as the reason of the signal is kept,
+    and any other reason becomes `ABORTED`.
   - **The limit** is `maxFileSizeBytes` of `/context`, 10 MB when an older server leaves it out, and at most 4 MB when
     `VERCEL` is set. The option replaces the 4 MB, never ByteChef's limit. A body that the server of the host stops with an
-    error of the status 413 (`maxRequestBodySize` of srvx) is 413 `APP_FILE_TOO_LARGE` with a text about the host.
+    error of the status 413 (`maxRequestBodySize` of srvx) is 413 with a text about the host and no code, so
+    `uploadFile` prepares a picture above 4 MB once more, as for any 413 of a host.
   - A file is given out as `application/octet-stream` and `attachment`. `SHOW` gives only JPEG, PNG and WebP, by the first
     bytes, because ByteChef does not list these reads.
 - **`./files`** (`src/files/`): `uploadFile`, `loadPicture` and `downloadFile` call these two addresses, which are fixed, and
