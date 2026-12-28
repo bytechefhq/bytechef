@@ -74,6 +74,7 @@ public class GrpcTestComponentHandler implements ComponentHandler {
     public static final String AGENT_CHANNEL = "grpcTestChannel";
     public static final String COMPONENT_NAME = "grpcTest";
     public static final String ECHO_ACTION = "echo";
+    public static final String IDEMPOTENCY_KEY_ACTION = "idempotencyKey";
     public static final String ITEM_HOOK_TRIGGER = "itemHook";
     public static final String LOOKUP_TOOL = "lookup";
     public static final String MCP_TOOLS = "mcpTools";
@@ -148,6 +149,11 @@ public class GrpcTestComponentHandler implements ComponentHandler {
                                 inputParameters,
                                 context) -> "Echo " + inputParameters.getString("name"))
                         .perform((ActionDefinition.PerformFunction) GrpcTestComponentHandler::echo),
+                    action(IDEMPOTENCY_KEY_ACTION)
+                        .title("Idempotency key")
+                        .perform(
+                            (ActionDefinition.PerformFunction) (
+                                inputParameters, connectionParameters, context) -> context.getIdempotencyKey()),
                     action(SLOW_ECHO_ACTION)
                         .title("Slow echo")
                         .properties(integer("millis"))

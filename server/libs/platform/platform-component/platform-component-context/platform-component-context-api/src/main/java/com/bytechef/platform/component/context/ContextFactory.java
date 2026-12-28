@@ -30,11 +30,16 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ContextFactory {
 
-    ActionContext createActionContext(
+    default ActionContext createActionContext(
         String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
         @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
         @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
-        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment);
+        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment) {
+
+        return createActionContext(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, componentConnection, environmentId, type, editorEnvironment, false, null);
+    }
 
     default ActionContext createActionContext(
         String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
@@ -45,8 +50,21 @@ public interface ContextFactory {
 
         return createActionContext(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
-            taskExecutionId, workflowId, componentConnection, environmentId, type, editorEnvironment);
+            taskExecutionId, workflowId, componentConnection, environmentId, type, editorEnvironment, pausableTestRun,
+            null);
     }
+
+    /**
+     * Creates the context an action runs with.
+     *
+     * @param idempotencyKey the idempotency key of the step, or {@code null} to give the context a random one
+     */
+    ActionContext createActionContext(
+        String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
+        @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
+        @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
+        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
+        boolean pausableTestRun, @Nullable String idempotencyKey);
 
     Context createContext(String componentName, @Nullable ComponentConnection componentConnection);
 

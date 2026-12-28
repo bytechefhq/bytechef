@@ -76,13 +76,19 @@ public interface ActionDefinitionFacade {
         String componentName, int componentVersion, String actionName, Map<String, ?> inputParameters,
         Map<String, Long> connectionIds, @Nullable String workflowId);
 
-    Object executePerform(
+    default Object executePerform(
         String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
         @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
         @Nullable String workflowId, Map<String, ?> inputParameters, Map<String, Long> connectionIds,
         Map<String, ?> extensions, @Nullable Long environmentId, @Nullable PlatformType type,
         boolean editorEnvironment, @Nullable Map<String, ?> continueParameters,
-        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt);
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt) {
+
+        return executePerform(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, inputParameters, connectionIds, extensions, environmentId, type,
+            editorEnvironment, continueParameters, resumeData, suspendExpiresAt, false, null);
+    }
 
     default Object executePerform(
         String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
@@ -95,6 +101,20 @@ public interface ActionDefinitionFacade {
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
             taskExecutionId, workflowId, inputParameters, connectionIds, extensions, environmentId, type,
-            editorEnvironment, continueParameters, resumeData, suspendExpiresAt);
+            editorEnvironment, continueParameters, resumeData, suspendExpiresAt, pausableTestRun, null);
     }
+
+    /**
+     * Executes the perform function of an action.
+     *
+     * @param idempotencyKey the idempotency key of the step, or {@code null} to give the action a random one
+     */
+    Object executePerform(
+        String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
+        @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
+        @Nullable String workflowId, Map<String, ?> inputParameters, Map<String, Long> connectionIds,
+        Map<String, ?> extensions, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment, @Nullable Map<String, ?> continueParameters,
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt,
+        boolean pausableTestRun, @Nullable String idempotencyKey);
 }

@@ -277,7 +277,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
             taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
-            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, false);
+            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, false, null);
     }
 
     @Override
@@ -291,6 +291,24 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
         @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
         @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+
+        return executePerform(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
+            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, pausableTestRun, null);
+    }
+
+    @Override
+    @WithTokenRefresh(
+        errorTypeClass = ActionDefinitionErrorType.class,
+        errorTypeField = "EXECUTE_PERFORM")
+    public Object executePerform(
+        @ComponentNameParam String componentName, int componentVersion, String actionName, Long jobPrincipalId,
+        Long jobPrincipalWorkflowId, Long jobId, @Nullable Long taskExecutionId, String workflowId,
+        Map<String, ?> inputParameters, @ConnectionParam Map<String, ComponentConnection> componentConnections,
+        Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
+        @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
+        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable String idempotencyKey) {
 
         Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
@@ -307,7 +325,8 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                 () -> doExecutePerform(
                     componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                     taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
-                    editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, pausableTestRun));
+                    editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, pausableTestRun,
+                    idempotencyKey));
         } finally {
             if (environmentId != null) {
                 if (previousEnvironment == null) {
@@ -349,7 +368,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         Map<String, ?> inputParameters, Map<String, ComponentConnection> componentConnections,
         Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
         @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
-        @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable String idempotencyKey) {
 
         checkComponentVisible(componentName);
         checkActionVisible(componentName, actionName);
@@ -377,7 +396,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, firstComponentConnection, environmentId, type,
-                        editorEnvironment, pausableTestRun);
+                        editorEnvironment, pausableTestRun, idempotencyKey);
 
                     result = executeSingleConnectionPerform(
                         performFunction, inputParameters, firstComponentConnection, actionContext);
@@ -385,7 +404,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, null, environmentId, type, editorEnvironment,
-                        pausableTestRun);
+                        pausableTestRun, idempotencyKey);
 
                     if (basePerformFunction instanceof MultipleConnectionsPerformFunction performFunction) {
                         result = executeMultipleConnectionsPerform(
@@ -412,7 +431,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, firstComponentConnection, environmentId, type,
-                        editorEnvironment, pausableTestRun);
+                        editorEnvironment, pausableTestRun, idempotencyKey);
 
                     result = executeSingleConnectionResumePerform(
                         actionDefinition, resumePerformFunction, inputParameters, continueParameters, resumeData,
@@ -421,7 +440,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, null, environmentId, type, editorEnvironment,
-                        pausableTestRun);
+                        pausableTestRun, idempotencyKey);
 
                     result = executeMultipleConnectionsResumePerform(
                         actionDefinition, resumePerformFunction, inputParameters, componentConnections, extensions,

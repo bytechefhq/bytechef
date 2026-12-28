@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.component.definition;
 
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ClusterElementContext;
 import java.util.function.Consumer;
@@ -26,6 +27,7 @@ import java.util.function.Consumer;
 public class ActionContextAdapater implements ActionContext {
 
     private final ClusterElementContext context;
+    private final String idempotencyKey = IdempotencyKeys.random();
 
     public ActionContextAdapater(ClusterElementContext context) {
         this.context = context;
@@ -99,6 +101,16 @@ public class ActionContextAdapater implements ActionContext {
     @Override
     public void suspend(Suspend suspend) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    @Override
+    public String getIdempotencyKey(String operation) {
+        return IdempotencyKeys.operation(idempotencyKey, operation);
     }
 
     @Override

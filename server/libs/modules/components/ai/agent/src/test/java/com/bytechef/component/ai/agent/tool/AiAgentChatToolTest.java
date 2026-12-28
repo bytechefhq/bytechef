@@ -1413,6 +1413,32 @@ class AiAgentChatToolTest {
             List.of(), List.of(), null, null);
     }
 
+    @Test
+    void testEveryAgentCallHasItsOwnIdempotencyKey() throws Exception {
+        for (ClusterElementContext clusterElementContext : List.of(
+            mock(ClusterElementContext.class), mock(ClusterElementContextAware.class))) {
+
+            performWith(clusterElementContext);
+
+            ActionContext firstActionContext = performedContext.get();
+
+            performWith(clusterElementContext);
+
+            ActionContext secondActionContext = performedContext.get();
+
+            String idempotencyKey = firstActionContext.getIdempotencyKey();
+            String operationIdempotencyKey = firstActionContext.getIdempotencyKey("a");
+
+            assertThat(idempotencyKey).isNotBlank()
+                .isEqualTo(firstActionContext.getIdempotencyKey())
+                .isNotEqualTo(secondActionContext.getIdempotencyKey());
+            assertThat(operationIdempotencyKey).isEqualTo(firstActionContext.getIdempotencyKey("a"))
+                .isNotEqualTo(idempotencyKey)
+                .isNotEqualTo(firstActionContext.getIdempotencyKey("b"))
+                .isNotEqualTo(secondActionContext.getIdempotencyKey("a"));
+        }
+    }
+
     private void performWith(ClusterElementContext context) throws Exception {
         ActionDefinition actionDefinition = mock(ActionDefinition.class);
         MultipleConnectionsPerformFunction performFunction = (

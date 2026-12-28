@@ -167,6 +167,32 @@ public interface ActionDefinitionService extends OperationDefinitionService {
         String componentName, int componentVersion, String actionName, Map<String, ?> inputParameters,
         Map<String, ComponentConnection> componentConnections, @Nullable String workflowId);
 
+    default Object executePerform(
+        String componentName, int componentVersion, String actionName, Long jobPrincipalId, Long jobPrincipalWorkflowId,
+        Long jobId, @Nullable Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
+        Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
+        boolean editorEnvironment, PlatformType type, @Nullable Map<String, ?> continueParameters,
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt) {
+
+        return executePerform(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
+            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, false, null);
+    }
+
+    default Object executePerform(
+        String componentName, int componentVersion, String actionName, Long jobPrincipalId, Long jobPrincipalWorkflowId,
+        Long jobId, @Nullable Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
+        Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
+        boolean editorEnvironment, PlatformType type, @Nullable Map<String, ?> continueParameters,
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+
+        return executePerform(
+            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
+            taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
+            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, pausableTestRun, null);
+    }
+
     /**
      * Executes the perform logic for a specific component and its version, based on the given action name, mode type,
      * job details, workflow ID, input parameters, component connections, and optional extensions. This method processes
@@ -185,6 +211,11 @@ public interface ActionDefinitionService extends OperationDefinitionService {
      * @param environmentId          the environment ID
      * @param editorEnvironment      a flag indicating whether the execution is performed in an editor environment
      * @param type                   the mode type (e.g., AUTOMATION or EMBEDDED)
+     * @param continueParameters     the parameters the action suspended with, or {@code null} if it is not resumed
+     * @param resumeData             the data the action is resumed with
+     * @param suspendExpiresAt       the time at which the suspend of the action expires
+     * @param pausableTestRun        a flag indicating whether the action runs in a test run that can pause
+     * @param idempotencyKey         the idempotency key of the step, or {@code null} to give the action a random one
      * @return an object representing the result of the performed action
      */
     Object executePerform(
@@ -192,20 +223,8 @@ public interface ActionDefinitionService extends OperationDefinitionService {
         Long jobId, @Nullable Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
         Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
         boolean editorEnvironment, PlatformType type, @Nullable Map<String, ?> continueParameters,
-        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt);
-
-    default Object executePerform(
-        String componentName, int componentVersion, String actionName, Long jobPrincipalId, Long jobPrincipalWorkflowId,
-        Long jobId, @Nullable Long taskExecutionId, String workflowId, Map<String, ?> inputParameters,
-        Map<String, ComponentConnection> componentConnections, Map<String, ?> extensions, Long environmentId,
-        boolean editorEnvironment, PlatformType type, @Nullable Map<String, ?> continueParameters,
-        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
-
-        return executePerform(
-            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
-            taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
-            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt);
-    }
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun,
+        @Nullable String idempotencyKey);
 
     /**
      * Executes the perform logic for a specific component and its version in the context of polyglot execution. This

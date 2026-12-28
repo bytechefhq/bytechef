@@ -51,6 +51,7 @@ class RemoteActionDefinitionFacadeClientTest {
 
     private final ActionDefinitionFacade actionDefinitionFacade = mock(ActionDefinitionFacade.class);
     private final List<Optional<AiUsageContext>> aiUsageContexts = new CopyOnWriteArrayList<>();
+    private final List<Optional<String>> idempotencyKeys = new CopyOnWriteArrayList<>();
 
     private InProcessGrpc inProcessGrpc;
     private RemoteActionDefinitionFacadeClient remoteActionDefinitionFacadeClient;
@@ -71,9 +72,10 @@ class RemoteActionDefinitionFacadeClientTest {
         when(
             actionDefinitionFacade.executePerform(
                 eq("openAi"), eq(1), eq("ask"), isNull(), isNull(), isNull(), isNull(), isNull(), any(), any(), any(),
-                eq(2L), isNull(), anyBoolean(), any(), any(), any()))
+                eq(2L), isNull(), anyBoolean(), any(), any(), any(), eq(false), any()))
                     .thenAnswer(invocation -> {
                         aiUsageContexts.add(Optional.ofNullable(AiUsageContextHolder.fetchCurrent()));
+                        idempotencyKeys.add(Optional.ofNullable(invocation.getArgument(18)));
 
                         return "ok";
                     });
@@ -107,6 +109,22 @@ class RemoteActionDefinitionFacadeClientTest {
         executePerform();
 
         assertThat(aiUsageContexts).containsExactly(Optional.empty());
+    }
+
+    @Test
+    void testExecutePerformCarriesTheIdempotencyKey() {
+        remoteActionDefinitionFacadeClient.executePerform(
+            "openAi", 1, "ask", null, null, null, null, null, Map.of(), Map.of(), Map.of(), 2L, null, false, null, null,
+            null, false, "step-key");
+
+        assertThat(idempotencyKeys).containsExactly(Optional.of("step-key"));
+    }
+
+    @Test
+    void testExecutePerformWithoutAnIdempotencyKey() {
+        executePerform();
+
+        assertThat(idempotencyKeys).containsExactly(Optional.empty());
     }
 
     private static SimpleDiscoveryClient createDiscoveryClient() {

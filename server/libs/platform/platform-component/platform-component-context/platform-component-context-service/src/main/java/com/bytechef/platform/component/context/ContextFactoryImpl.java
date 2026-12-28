@@ -90,20 +90,8 @@ public class ContextFactoryImpl implements ContextFactory {
         String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
         @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
         @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
-        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment) {
-
-        return createActionContext(
-            componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
-            taskExecutionId, workflowId, componentConnection, environmentId, type, editorEnvironment, false);
-    }
-
-    @Override
-    public ActionContext createActionContext(
-        String componentName, int componentVersion, String actionName, @Nullable Long jobPrincipalId,
-        @Nullable Long jobPrincipalWorkflowId, @Nullable Long jobId, @Nullable Long taskExecutionId,
-        @Nullable String workflowId, @Nullable ComponentConnection componentConnection,
         @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
-        boolean pausableTestRun) {
+        boolean pausableTestRun, @Nullable String idempotencyKey) {
 
         return ActionContextImpl
             .builder(
@@ -112,6 +100,7 @@ public class ContextFactoryImpl implements ContextFactory {
                 approvalTokensProvider.getIfAvailable())
             .componentConnection(componentConnection)
             .environmentId(environmentId)
+            .idempotencyKey(idempotencyKey)
             .jobId(jobId)
             .jobPrincipalId(jobPrincipalId)
             .jobPrincipalWorkflowId(jobPrincipalWorkflowId)

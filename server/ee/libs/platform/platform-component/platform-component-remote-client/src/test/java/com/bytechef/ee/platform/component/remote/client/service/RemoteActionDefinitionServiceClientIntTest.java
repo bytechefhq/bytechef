@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.component.remote.client.service;
 
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.COMPONENT_NAME;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.ECHO_ACTION;
+import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.IDEMPOTENCY_KEY_ACTION;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.SLOW_ECHO_ACTION;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -81,7 +82,7 @@ class RemoteActionDefinitionServiceClientIntTest {
             .isEqualTo(actionDefinitionService.getActionDefinitions(COMPONENT_NAME, 1));
         assertThat(remoteActionDefinitionServiceClient.getActionDefinitions(COMPONENT_NAME, 1))
             .extracting(ActionDefinition::getName)
-            .containsExactly(ECHO_ACTION, SLOW_ECHO_ACTION);
+            .containsExactly(ECHO_ACTION, IDEMPOTENCY_KEY_ACTION, SLOW_ECHO_ACTION);
     }
 
     @Test

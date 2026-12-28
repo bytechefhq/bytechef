@@ -9,6 +9,7 @@ package com.bytechef.ee.component.codeworkflow.task;
 
 import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.MODEL;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -18,6 +19,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -25,21 +27,36 @@ import static org.mockito.Mockito.withSettings;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Context.ContextConsumer;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.context.ContextFactory;
+import com.bytechef.platform.component.context.ContextFactoryImpl;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
+import com.bytechef.platform.component.log.EditorLogFileStorage;
+import com.bytechef.platform.component.log.LogFileStorage;
+import com.bytechef.platform.component.log.TriggerLogFileStorage;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.file.storage.EditorTempFileStorage;
+import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import com.bytechef.workflow.definition.TaskContext;
+import io.micrometer.tracing.Tracer;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * @version ee
@@ -125,6 +142,33 @@ class CodeWorkflowTaskContextTest {
         verify(actionDefinitionService).executePerformForPolyglot(
             eq("component1"), eq(0), eq("action1"), eq(Map.of()), eq(componentConnection), any(), any(), eq(7L),
             eq(invokedActionContext));
+    }
+
+    @Test
+    void testTwoActionsCalledByOneScriptHaveDifferentIdempotencyKeys() throws Exception {
+        ActionContext taskActionContext = createTaskActionContext("step-key");
+
+        when(componentDefinitionService.getComponentDefinition("component1", null)).thenReturn(componentDefinition);
+
+        CodeWorkflowTaskContext taskContext = new CodeWorkflowTaskContext(
+            taskActionContext, actionDefinitionService, Map.of(), componentDefinitionService);
+
+        taskContext.component("component1", "action1", Map.of(), null);
+        taskContext.component("component1", "action1", Map.of(), null);
+
+        ArgumentCaptor<ActionContext> actionContextCaptor = ArgumentCaptor.forClass(ActionContext.class);
+
+        verify(actionDefinitionService, times(2)).executePerformForPolyglot(
+            any(), anyInt(), any(), any(), any(), any(), any(), any(), actionContextCaptor.capture());
+
+        List<ActionContext> invokedActionContexts = actionContextCaptor.getAllValues();
+
+        ActionContext firstActionContext = invokedActionContexts.getFirst();
+        ActionContext secondActionContext = invokedActionContexts.getLast();
+
+        assertNotEquals(firstActionContext.getIdempotencyKey(), secondActionContext.getIdempotencyKey());
+        assertNotEquals("step-key", firstActionContext.getIdempotencyKey());
+        assertNotEquals("step-key", secondActionContext.getIdempotencyKey());
     }
 
     @Test
@@ -414,5 +458,20 @@ class CodeWorkflowTaskContextTest {
 
         verify(log).warn("a warning");
         verify(log, never()).info(anyString());
+    }
+
+    private static ActionContext createTaskActionContext(String idempotencyKey) {
+        @SuppressWarnings("unchecked")
+        ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
+
+        ContextFactory contextFactory = new ContextFactoryImpl(
+            mock(ApplicationContext.class), new ApplicationProperties(), mock(CacheManager.class),
+            mock(DataStorage.class), mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class),
+            mock(ApplicationEventPublisher.class), approvalTokensProvider, mock(LogFileStorage.class),
+            mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));
+
+        return contextFactory.createActionContext(
+            "codeWorkflow", 1, "perform", null, null, 1L, 10L, "workflow1", null, null, null, false, false,
+            idempotencyKey);
     }
 }

@@ -157,6 +157,31 @@ class ContextFactoryTest {
     }
 
     @Test
+    void testAnActionContextCarriesTheIdempotencyKeyAndThePausableTestRunFlag() {
+        ActionContext actionContext = contextFactory.createActionContext(
+            "httpClient", 1, "post", null, null, 1L, 10L, "workflowId", null, null, PlatformType.AUTOMATION, true, true,
+            "step-key");
+
+        assertThat(actionContext.getIdempotencyKey()).isEqualTo("step-key");
+        assertThat(((ActionContextAware) actionContext).isPausableTestRun()).isTrue();
+    }
+
+    @Test
+    void testNarrowerCreateActionContextOverloadsGiveARandomIdempotencyKey() {
+        ActionContext actionContext = contextFactory.createActionContext(
+            "httpClient", 1, "post", null, null, 1L, 10L, "workflowId", null, null, PlatformType.AUTOMATION, true);
+        ActionContext pausableActionContext = contextFactory.createActionContext(
+            "httpClient", 1, "post", null, null, 1L, 10L, "workflowId", null, null, PlatformType.AUTOMATION, true,
+            true);
+
+        assertThat(actionContext.getIdempotencyKey()).matches("[0-9a-f]{32}");
+        assertThat(pausableActionContext.getIdempotencyKey()).matches("[0-9a-f]{32}")
+            .isNotEqualTo(actionContext.getIdempotencyKey());
+        assertThat(((ActionContextAware) actionContext).isPausableTestRun()).isFalse();
+        assertThat(((ActionContextAware) pausableActionContext).isPausableTestRun()).isTrue();
+    }
+
+    @Test
     void testAToolCallContextReadsComponentDataInItsEnvironment() {
         DataStorage dataStorage = mock(DataStorage.class);
 

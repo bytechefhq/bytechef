@@ -19,6 +19,7 @@ package com.bytechef.platform.component.context;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -49,9 +50,11 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import io.micrometer.tracing.Tracer;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -443,6 +446,97 @@ class ActionContextTest {
 
         return (ActionContextAware) contextFactory.createActionContext(
             "aiAgent", 1, "chat", 5L, 6L, 200L, 10L, "workflow1", null, 2L, PlatformType.AUTOMATION, true, true);
+    }
+
+    @Test
+    void testGetIdempotencyKeyReturnsTheKeyOfTheStep() {
+        ActionContext actionContext = createActionContextWithIdempotencyKey("step-key");
+
+        assertEquals("step-key", actionContext.getIdempotencyKey());
+        assertEquals("step-key", actionContext.getIdempotencyKey());
+    }
+
+    @Test
+    void testGetIdempotencyKeyWithoutAKeyOfTheStepIsRandomAndStable() {
+        ActionContext actionContext = createActionContextWithIdempotencyKey(null);
+        ActionContext otherActionContext = createActionContextWithIdempotencyKey(null);
+
+        String idempotencyKey = actionContext.getIdempotencyKey();
+
+        assertNotNull(idempotencyKey);
+        assertEquals(idempotencyKey, actionContext.getIdempotencyKey());
+        assertNotEquals(idempotencyKey, otherActionContext.getIdempotencyKey());
+    }
+
+    @Test
+    void testGetIdempotencyKeyOfAnOperationIsStableAndDiffersPerOperation() {
+        ActionContext actionContext = createActionContextWithIdempotencyKey("step-key");
+        ActionContext retriedActionContext = createActionContextWithIdempotencyKey("step-key");
+
+        String operationIdempotencyKey = actionContext.getIdempotencyKey("a");
+
+        assertEquals(operationIdempotencyKey, actionContext.getIdempotencyKey("a"));
+        assertEquals(operationIdempotencyKey, retriedActionContext.getIdempotencyKey("a"));
+        assertNotEquals(actionContext.getIdempotencyKey(), operationIdempotencyKey);
+        assertNotEquals(actionContext.getIdempotencyKey("b"), operationIdempotencyKey);
+    }
+
+    @Test
+    void testGetIdempotencyKeyRefusesABlankOperation() {
+        ActionContext actionContext = createActionContextWithIdempotencyKey("step-key");
+
+        assertThrows(IllegalArgumentException.class, () -> actionContext.getIdempotencyKey(" "));
+    }
+
+    @Test
+    void testActionContextsMadeFromOneContextHaveTheirOwnIdempotencyKeys() {
+        ActionContextAware actionContext =
+            (ActionContextAware) createActionContextWithIdempotencyKey("step-key");
+
+        ClusterElementContextAware clusterElementContext =
+            (ClusterElementContextAware) actionContext.toClusterElementContext("slack", 1, "sendMessage", null);
+
+        Set<String> idempotencyKeys = new HashSet<>(List.of(
+            actionContext.getIdempotencyKey(),
+            actionContext.toActionContext("slack", 1, "sendMessage", null)
+                .getIdempotencyKey(),
+            actionContext.toActionContext("slack", 1, "sendMessage", null)
+                .getIdempotencyKey(),
+            clusterElementContext.toActionContext("slack", 1, "sendMessage", null)
+                .getIdempotencyKey(),
+            clusterElementContext.toActionContext("slack", 1, "sendMessage", null)
+                .getIdempotencyKey()));
+
+        assertEquals(5, idempotencyKeys.size());
+    }
+
+    @Test
+    void testContextWithoutTestRunPauseKeepsTheIdempotencyKeyOfTheStep() {
+        ActionContextAware actionContext =
+            (ActionContextAware) createActionContextWithIdempotencyKey("step-key");
+
+        ActionContextAware nonPausingActionContext = actionContext.withoutTestRunPause();
+
+        assertNotSame(actionContext, nonPausingActionContext);
+        assertEquals("step-key", nonPausingActionContext.getIdempotencyKey());
+    }
+
+    @Test
+    void testContextWithoutRunControlKeepsTheIdempotencyKeyOfTheStep() {
+        ActionContextAware actionContext =
+            (ActionContextAware) createActionContextWithIdempotencyKey("step-key");
+
+        ActionContextAware contextWithoutRunControl = actionContext.withoutRunControl();
+
+        assertNotSame(actionContext, contextWithoutRunControl);
+        assertEquals("step-key", contextWithoutRunControl.getIdempotencyKey());
+    }
+
+    private static ActionContext createActionContextWithIdempotencyKey(@Nullable String idempotencyKey) {
+        ContextFactory contextFactory = createContextFactory();
+
+        return contextFactory.createActionContext(
+            "aiAgent", 1, "chat", null, null, 200L, 10L, "workflow1", null, null, null, true, true, idempotencyKey);
     }
 
     private static ContextFactory createContextFactory() {

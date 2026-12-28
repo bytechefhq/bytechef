@@ -659,6 +659,16 @@ public class BaseFtpActionIntTest {
         }
 
         @Override
+        public String getIdempotencyKey() {
+            throw new UnsupportedOperationException("Disabled in test mode");
+        }
+
+        @Override
+        public String getIdempotencyKey(String operation) {
+            throw new UnsupportedOperationException("Disabled in test mode");
+        }
+
+        @Override
         public String getTraceId() {
             throw new UnsupportedOperationException("Disabled in test mode");
         }
