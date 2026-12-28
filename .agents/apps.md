@@ -982,6 +982,8 @@ the assistant calls `addDataTableColumn` first. Confirming the plan confirms the
   (`byteChefAppPlanDescription.ts`).
 - **The card** writes `photo (File)` and shows the texts of the needs dialog (`getTableVisitorTexts`). In "Readable columns"
   and "Writable columns" only the text has "(File)"; the `id` stays the name, because `comparePlans` goes by it.
+- **Types have names for people**, such as Text and "Date and time": `APP_COLUMN_TYPE_LABELS` in the client and `toText` in
+  `ByteChefAppPlanChanges`. Keep the two the same. The `id` of a new column keeps the type of the plan.
 - **`changes` has two sentences of its own** (`ByteChefAppPlanChanges`): "the app can now also open the files in 'photo'" and
   "people can now also add files to 'photo'". The first also comes when the app gets `READ` for a file column it had
   listed before, and the second when it gets `CREATE` or `UPDATE` for one that was listed as writable.
@@ -2115,7 +2117,7 @@ services. `app.icon` is a `FileEntry`.
   is logged at WARN and does not fail the operation.
 - Three facade methods read it: `getAppIcon` (`APP_VIEW`), `getAppInstanceIcon` for a running app and `getPortalAppIcon`
   for the portal. Each goes through `AppIcons.read`, which detects the type again from the stored bytes and refuses
-  non-image bytes.
+  non-image bytes. A failure is logged at WARN with the id of the app and thrown again.
 - Endpoint (`automation-app-rest`, `AppIconApiController`, session security, CSRF cookie token, not the API-key
   surface): `POST|GET|DELETE /api/automation/internal/apps/{id}/icon`; the POST takes a multipart field `file` and
   answers 204; the GET answers the image with the detected `Content-Type` and `X-Content-Type-Options: nosniff`, or
@@ -2134,7 +2136,10 @@ services. `app.icon` is a `FileEntry`.
   at most 512 pixels on the longer side, then 256 when the result is above 256 KB. Only a picture that is still larger
   is refused. With `steps` a PNG is made smaller too; without them, as for files of rows, it is drawn only once.
 - **Save** is blocked while a picture is prepared. A second choice, **Remove icon** and closing the dialog end the
-  preparation.
+  preparation. After 60 seconds (`shared/timeLimit.ts`) it fails, and the current icon stays.
+- The dialog says when the current icon can't be loaded. For an app that ByteChef runs it also says when the icon has more
+  than 16 million pixels (`MAXIMUM_SHOWN_PIXELS`), because the app doesn't show such an icon. The person has to upload it
+  again. A running app says nothing on the page; the viewer writes one warning into the console of the browser.
 - The limit of 256 KB is the server's. The server doesn't redraw, so a call of the endpoint without the dialog stores
   the original.
 
@@ -3089,7 +3094,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
   planned in Development. So in a chat with another environment the review still says that the table has no such column.
 - A column can be replaced by a `FILE` column of the same name between the review of a plan and **Allow**. When the same chat
   does it, the card checks again. When another person or chat does it, nothing notices: **Allow** computes the need again, and
-  the app can open files that the card didn't name. This reaches only the preview in Development, which needs `APP_MANAGE`;
+  the app can open files that the card didn't name. When the column is writable, people can also add files there, and the card
+  didn't say that nobody checks them for viruses. This reaches only the preview in Development, which needs `APP_MANAGE`;
   other environments confirm their needs. It holds for every type of column.
 - An answered card has only the plan. It names the file columns of new tables, but not those of existing ones, and calls an
   existing table by its number.
@@ -3102,6 +3108,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
 - The viewer keeps a final failure of the icon (400, 403, 404, 409, no picture, too many pixels) for the rest of the run, so
   that an app can't ask again and again. After one, the icon shows only when the app is opened again.
 - A person with `APP_MANAGE` changes the logo of a running app in every environment, and nobody else looks at it before.
+- The route of a running app's icon has no counter and no read limit. The viewer asks once per run, but a person with `APP_USE`
+  and a client of their own can fetch the 256 KB as often as they like. The portal's route is the same.
 
 ### Portal
 
