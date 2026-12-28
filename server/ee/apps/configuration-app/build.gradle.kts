@@ -191,6 +191,7 @@ dependencies {
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-agent-eval-service"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-gateway:automation-ai-gateway-graphql"))
     implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-promotion"))
+    implementation(project(":server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-role:automation-ai-mcp-role-service"))
     implementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-promotion"))
     implementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-promotion"))
     implementation(project(":server:ee:libs:automation:automation-data-table:automation-data-table-promotion"))
