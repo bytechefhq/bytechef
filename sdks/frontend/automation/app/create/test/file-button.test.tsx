@@ -107,6 +107,27 @@ describe('FileButton', () => {
         expect(button.hasAttribute('title')).toBe(false);
     });
 
+    it('has a title only when all its parts are texts and icons', async () => {
+        const Icon = () => <svg />;
+
+        const {change, getButton: getOwnButton} = await startButton({
+            children: [
+                <svg key="svg">
+                    <path />
+                </svg>,
+                <Icon key="icon" />,
+                'Save b.jpg',
+            ],
+        });
+
+        expect(getOwnButton().title).toBe('Save b.jpg');
+
+        await change({children: ['Save ', <b key="name">b.jpg</b>]});
+
+        expect(getOwnButton().textContent).toBe('Save b.jpg');
+        expect(getOwnButton().hasAttribute('title')).toBe(false);
+    });
+
     it('downloads once for a double click and is busy meanwhile, without losing the focus', async () => {
         const {getAlert, getButton: getOwnButton, onRowClick, onSubmit} = await startButton();
 

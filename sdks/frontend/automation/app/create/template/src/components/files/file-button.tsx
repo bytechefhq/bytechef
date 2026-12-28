@@ -1,5 +1,5 @@
 import {downloadFile, type FileError, type RowId} from '@bytechef/app/files';
-import {Children, type ComponentProps, type MouseEvent, type ReactNode, useRef, useState} from 'react';
+import {Children, type ComponentProps, isValidElement, type MouseEvent, type ReactNode, useRef, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
 
@@ -26,7 +26,9 @@ function DownloadButton({children, column, disabled, rowId, tableKey, variant = 
 
     const parts = joinTexts(children);
 
-    const title = parts.filter((part) => typeof part === 'string').join(' ');
+    const title = parts.every((part) => typeof part === 'string' || isIcon(part))
+        ? parts.filter((part) => typeof part === 'string').join(' ')
+        : undefined;
 
     const handleClick = async (event: MouseEvent) => {
         event.stopPropagation();
@@ -82,7 +84,7 @@ function DownloadButton({children, column, disabled, rowId, tableKey, variant = 
                         <>
                             {' '}
                             <a
-                                className="underline underline-offset-4"
+                                className="text-inherit underline decoration-current underline-offset-4"
                                 href={SIGN_IN_ADDRESS}
                                 onClick={(event) => event.stopPropagation()}
                                 rel="noopener"
@@ -96,6 +98,10 @@ function DownloadButton({children, column, disabled, rowId, tableKey, variant = 
             )}
         </>
     );
+}
+
+function isIcon(part: ReactNode) {
+    return isValidElement<{children?: ReactNode}>(part) && (part.type === 'svg' || !part.props.children);
 }
 
 function joinTexts(children: ReactNode) {
