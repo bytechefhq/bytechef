@@ -691,6 +691,7 @@ They need `bytechefRequestMiddleware()` in `src/start.ts`.
   are easy to guess. So `mayRead({context, rowId})` must return `true` only for a row that this person sees in the app;
   otherwise the answer is the 404 of a missing file. `everyRow` as `mayRead` opens the files of all rows. With
   `rows: 'own'` ByteChef checks the person, and `mayRead` is optional. When `mayRead` throws, no file is given out.
+  Let errors of ByteChef through: "too many calls" and "sign in again" reach the browser as 429 and 401.
 - **`rowId` is always text,** so compare it with `String(row.id)`. `mayRead` runs for every file, so for each picture of a
   list: keep it quick.
 - **`visitors: true` lets people read who are not signed in,** in an app with the sign-in `OPTIONAL` or `NONE`. Nobody can
@@ -719,15 +720,15 @@ They need `bytechefRequestMiddleware()` in `src/start.ts`.
 - Errors are `{code, message}`. Those a person can act on keep ByteChef's code, which begins with `APP_`, and its text.
   The handlers add these of their own:
 
-| Code                     | Status | Meaning                                                                                          |
-| ------------------------ | ------ | ------------------------------------------------------------------------------------------------ |
-| `NO_SIGN_IN`             | 401    | The app has no sign-in, and this needs one                                                       |
-| `ORIGIN_NOT_ALLOWED`     | 403    | The request does not come from the app itself                                                    |
-| `REQUEST_INVALID`        | 400    | The JSON of a read is not valid                                                                  |
-| `REQUEST_NOT_RECEIVED`   | 408    | The JSON of a read did not arrive completely                                                     |
-| `REQUEST_TOO_LARGE`      | 413    | The JSON of a read has more than 1 KB                                                            |
-| `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` is another than `application/octet-stream` or, for a read, `application/json` |
-| `FILE_SERVICE_FAILED`    | 502    | Everything else that ByteChef or `mayRead` refuses; the code is in the log of the app            |
+| Code                     | Status | Meaning                                                                                                    |
+| ------------------------ | ------ | ---------------------------------------------------------------------------------------------------------- |
+| `NO_SIGN_IN`             | 401    | The app has no sign-in, and this needs one                                                                 |
+| `ORIGIN_NOT_ALLOWED`     | 403    | The request does not come from the app itself                                                              |
+| `REQUEST_INVALID`        | 400    | The JSON of a read is not valid                                                                            |
+| `REQUEST_NOT_RECEIVED`   | 408    | The JSON of a read did not arrive completely                                                               |
+| `REQUEST_TOO_LARGE`      | 413    | The JSON of a read has more than 1 KB                                                                      |
+| `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` is another than `application/octet-stream` or, for a read, `application/json`           |
+| `FILE_SERVICE_FAILED`    | 502    | Everything else that goes wrong at ByteChef, or a `mayRead` that throws; the code is in the log of the app |
 
 An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`. When a browser goes away
 during a call, TanStack Start writes `Error: aborted` to the log of the app; nothing is wrong then.
