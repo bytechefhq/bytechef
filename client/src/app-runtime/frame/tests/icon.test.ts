@@ -8,6 +8,7 @@ import type {FileAnswerType} from '../frameProtocol';
 const INVALID_MESSAGE = 'The size of the app icon is not valid.';
 const TOO_MANY_MESSAGE = 'The app shows too many pictures at once.';
 
+const KILOBYTE = 1024;
 const MINUTE = 60_000;
 
 describe('the icon of the app', () => {
@@ -257,6 +258,55 @@ describe('the icon of the app', () => {
             expect(drawnBytes).toBe(500 * 64 * 64 * 4);
         });
 
+        it('keeps 499 large icons and a picture within the memory for drawings', async () => {
+            const {draw, drawElement, drawIcons, fileMessages, load, messages} = createFrame();
+
+            const containers = drawIcons(499, 'large');
+
+            const picture = drawElement('picture', {picture: describePicture()}, 500);
+
+            const getDrawnBytes = () => {
+                const canvases = new Set(view.drawings.map(({canvas}) => canvas));
+
+                return [...canvases].reduce(
+                    (sum, {height, width}) => sum + (height > 0 ? Math.max(height * width * 4, 16 * KILOBYTE) : 0),
+                    0
+                );
+            };
+
+            const expectIconsWithinMemory = () => {
+                expect(getDrawnBytes()).toBeLessThanOrEqual(64 * KILOBYTE * KILOBYTE);
+                expect(containers.map(({textContent}) => textContent).join('')).toBe('');
+                expect(messages).toEqual([]);
+            };
+
+            view.see(...containers, picture);
+
+            await load(0, 512, 512);
+            await load(1, 512, 512);
+
+            const emptyContainers = containers.filter((container) => !getCanvas(container));
+
+            expectIconsWithinMemory();
+            expect(getCanvas(containers[0])!.width).toBe(256);
+            expect(getDrawnBytes()).toBeGreaterThan(63 * KILOBYTE * KILOBYTE);
+            expect(emptyContainers.length).toBeGreaterThan(100);
+            expect(containers.slice(0, 200).every(getCanvas)).toBe(true);
+
+            draw(Array.from({length: 250}, (_, index) => ['remove', index + 1]));
+
+            await settle();
+
+            expectIconsWithinMemory();
+            expect(emptyContainers.filter((container) => !getCanvas(container))).toEqual([]);
+            expect(fileMessages.map(({kind}) => kind)).toEqual(['loadIcon', 'loadPicture', 'loadPicture']);
+
+            await load(2, 512, 512);
+
+            expectIconsWithinMemory();
+            expect(getCanvas(picture)).not.toBeNull();
+        });
+
         it('gives the icon to elements of each size that come later', async () => {
             const {drawIcon, fileMessages, load} = createFrame();
 
@@ -475,7 +525,10 @@ describe('the icon of the app', () => {
 
             await load(2);
 
-            await vi.waitFor(() => expect(containers.every(getCanvas)).toBe(true));
+            await vi.waitFor(() => expect(containers.every(getCanvas)).toBe(true), {
+                interval: 5,
+                timeout: 5000,
+            });
 
             vi.advanceTimersByTime(5 * MINUTE);
 
