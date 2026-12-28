@@ -20,6 +20,7 @@ import com.bytechef.ee.embedded.execution.public_.web.rest.model.IntegrationRefe
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.TaskExecutionModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionBasicModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionSourceModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionStatusModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowReferenceModel;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
@@ -78,7 +79,7 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
     public ResponseEntity<Page> getWorkflowExecutionsPage(
         String externalUserId, @Nullable EnvironmentModel xEnvironment, @Nullable WorkflowExecutionStatusModel status,
         @Nullable OffsetDateTime startDate, @Nullable OffsetDateTime endDate,
-        @Nullable Long integrationInstanceConfigurationId, Integer pageNumber) {
+        @Nullable Long integrationInstanceConfigurationId, Integer pageNumber, WorkflowExecutionSourceModel source) {
 
         SecurityUtils.checkCurrentUserLogin(externalUserId);
 
@@ -92,7 +93,9 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
     }
 
     @Override
-    public ResponseEntity<WorkflowExecutionModel> getWorkflowExecution(String externalUserId, Long id) {
+    public ResponseEntity<WorkflowExecutionModel> getWorkflowExecution(
+        String externalUserId, Long id, @Nullable EnvironmentModel xEnvironment) {
+
         SecurityUtils.checkCurrentUserLogin(externalUserId);
 
         return ResponseEntity.ok(
