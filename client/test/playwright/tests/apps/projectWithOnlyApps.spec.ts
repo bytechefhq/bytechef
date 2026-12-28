@@ -10,7 +10,6 @@ import {
     createApp,
     deleteAssetFile,
     deployAppProject,
-    enableProjectDeployment,
     getDeployedApps,
     getProjectDeployments,
     setAppSource,
@@ -100,7 +99,18 @@ test.describe('A project that has only an app', () => {
 
         expect(projectDeployment.projectVersion).toBe(1);
 
-        await enableProjectDeployment(adminApi, projectDeployment.id);
+        await test.step('the deployment with only an app is switched on in the page', async () => {
+            await page.goto(`/automation/projects?projectId=${project.id}&tab=deployments`);
+
+            const deploymentSwitch = page.getByRole('switch', {
+                exact: true,
+                name: `Enable ${projectDeployment.name}`,
+            });
+
+            await deploymentSwitch.click();
+
+            await expect(deploymentSwitch).toBeChecked();
+        });
 
         await activateApp(adminApi, appId);
 

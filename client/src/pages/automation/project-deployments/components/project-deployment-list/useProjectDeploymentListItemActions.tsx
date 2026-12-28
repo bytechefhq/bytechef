@@ -2,6 +2,7 @@ import AlertDialog from '@/components/AlertDialog';
 import LoadingIcon from '@/components/LoadingIcon';
 import Switch from '@/components/Switch/Switch';
 import EnvironmentPromotionDialogLoader from '@/ee/shared/components/environment-promotion/EnvironmentPromotionDialogLoader';
+import useProjectDeploymentApps from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import ProjectDeploymentListItemDropdownMenu from '@/pages/automation/project-deployments/components/project-deployment-list/ProjectDeploymentListItemDropdownMenu';
 import {useProjectDeploymentsEnabledStore} from '@/pages/automation/project-deployments/stores/useProjectDeploymentsEnabledStore';
 import invalidateDeployedContentQueries from '@/pages/automation/project-deployments/utils/invalidateDeployedContentQueries';
@@ -53,6 +54,14 @@ export const useProjectDeploymentListItemActions = (
 
     const queryClient = useQueryClient();
 
+    const hasEnabledWorkflow =
+        projectDeployment.projectDeploymentWorkflows?.some((workflow) => workflow.enabled) ?? false;
+
+    const {appInstances} = useProjectDeploymentApps(
+        projectDeployment,
+        !hasEnabledWorkflow && !projectDeployment.enabled
+    );
+
     const deleteProjectDeploymentMutation = useDeleteProjectDeploymentMutation({
         onSuccess: () => {
             void queryClient.invalidateQueries({queryKey: ProjectDeploymentKeys.projectDeployments});
@@ -101,13 +110,12 @@ export const useProjectDeploymentListItemActions = (
         setShowChangeProjectVersionDialog(true);
     };
 
-    const enabledWorkflowCount =
-        projectDeployment.projectDeploymentWorkflows?.filter((workflow) => workflow.enabled).length ?? 0;
+    const hasSomethingToRun = hasEnabledWorkflow || appInstances.some((appInstance) => appInstance.inVersion);
 
     const isDeploymentSwitchDisabled =
         !canEditDeployment ||
         enableProjectDeploymentMutation.isPending ||
-        (enabledWorkflowCount < 1 && !projectDeployment.enabled);
+        (!hasSomethingToRun && !projectDeployment.enabled);
 
     const enabledSwitch = (
         <div className="flex items-center">
