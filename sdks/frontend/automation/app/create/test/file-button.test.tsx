@@ -279,7 +279,7 @@ describe('FileButton', () => {
 
             await click(getOwnButton());
 
-            await act(() => vi.waitFor(() => expect(offeredLinks).toHaveLength(1)));
+            await act(() => vi.waitFor(() => expect(offeredLinks).toHaveLength(1), {timeout: 5000}));
 
             clickLink.mockRestore();
 

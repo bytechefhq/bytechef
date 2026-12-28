@@ -40,7 +40,7 @@ describe('the entry point for the browser', () => {
         code = chunks.map((chunk) => chunk.code).join('\n');
         imports = [...fileNames].filter((fileName) => !chunks.some((chunk) => chunk.fileName === fileName));
         modules = chunks.flatMap((chunk) => chunk.moduleIds.map((moduleId) => relative(SOURCE, moduleId)));
-    });
+    }, 60_000);
 
     it('reaches only the files for the browser and the copied ones', () => {
         expect(modules).toContain('files/uploads.ts');

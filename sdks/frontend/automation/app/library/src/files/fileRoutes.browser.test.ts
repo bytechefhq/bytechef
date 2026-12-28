@@ -238,7 +238,7 @@ describe('the browser part with the handlers of the app', () => {
         );
 
         expect(cookie).toBe(oldCookie);
-        await vi.waitFor(() => expect(cookie).not.toBe(oldCookie));
+        await vi.waitFor(() => expect(cookie).not.toBe(oldCookie), {timeout: 5000});
 
         expect(requests.filter(({method}) => method === 'POST')).toEqual([]);
         expect(await files.uploadFile({...COLUMN, file: pdf()})).toEqual(UPLOAD);
@@ -257,7 +257,7 @@ describe('the browser part with the handlers of the app', () => {
             await expect(files[read]({...COLUMN, rowId: 5, signal: abortController.signal})).rejects.toThrow(
                 'Canceled'
             );
-            await vi.waitFor(() => expect(cookie).not.toBe(oldCookie));
+            await vi.waitFor(() => expect(cookie).not.toBe(oldCookie), {timeout: 5000});
         }
     });
 

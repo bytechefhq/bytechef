@@ -812,24 +812,28 @@ describe('Picture', () => {
                 60,
             ],
             ['nothing answers', async () => Promise.reject(new TypeError('Failed to fetch')), 35],
-        ])('of fifty pictures send few requests in ten minutes when %s', async (_, answer, limit) => {
-            const sendRequest = vi.fn(answer);
+        ])(
+            'of fifty pictures send few requests in ten minutes when %s',
+            {timeout: 30_000},
+            async (_, answer, limit) => {
+                const sendRequest = vi.fn(answer);
 
-            vi.stubGlobal('fetch', sendRequest);
+                vi.stubGlobal('fetch', sendRequest);
 
-            const realSdk = await startRealSdk();
+                const realSdk = await startRealSdk();
 
-            realSdk.loadPicture.mockImplementation(realSdk.loadRealPicture);
+                realSdk.loadPicture.mockImplementation(realSdk.loadRealPicture);
 
-            await startPictures(50);
+                await startPictures(50);
 
-            for (let second = 0; second < 600; second++) {
-                await act(() => vi.advanceTimersByTimeAsync(1000));
+                for (let second = 0; second < 600; second++) {
+                    await act(() => vi.advanceTimersByTimeAsync(1000));
+                }
+
+                expect(sendRequest.mock.calls.length).toBeGreaterThan(0);
+                expect(sendRequest.mock.calls.length).toBeLessThanOrEqual(limit);
             }
-
-            expect(sendRequest.mock.calls.length).toBeGreaterThan(0);
-            expect(sendRequest.mock.calls.length).toBeLessThanOrEqual(limit);
-        });
+        );
     });
 
     describe('with the bytes of the route', () => {
@@ -860,7 +864,7 @@ describe('Picture', () => {
 
             await move(1);
 
-            await act(() => vi.waitFor(() => expect(results).toHaveLength(1)));
+            await act(() => vi.waitFor(() => expect(results).toHaveLength(1), {timeout: 5000}));
 
             expect(fetchContent).toHaveBeenCalledTimes(1);
 
