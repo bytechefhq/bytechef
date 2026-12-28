@@ -88,6 +88,8 @@ public class IntegrationTaskDispatcherPreSendProcessor extends AbstractDispatche
         IntegrationInstance integrationInstance = integrationInstanceService.getIntegrationInstance(
             integrationInstanceId);
 
+        // WorkflowExecutionRestartValidator in embedded-workflow-execution-service repeats these rules, change them
+        // together.
         Map<String, Long> connectionIdMap = getConnectionIdMap(
             integrationInstance.getIntegrationInstanceConfigurationId(), job.getWorkflowId(),
             taskExecution.getName());
