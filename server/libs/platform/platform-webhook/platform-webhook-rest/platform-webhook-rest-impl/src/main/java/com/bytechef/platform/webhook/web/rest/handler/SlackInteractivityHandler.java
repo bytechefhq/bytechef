@@ -19,7 +19,7 @@ package com.bytechef.platform.webhook.web.rest.handler;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
-import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.webhook.web.rest.handler.SlackRequestVerifier.Verification;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -30,16 +30,11 @@ import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -75,7 +70,6 @@ public class SlackInteractivityHandler {
             + "Try again once that step is done.";
     private static final String REVIEWER_REQUIRED_TEXT =
         "This request needs an identified approver. It is still open under Approval Tasks in ByteChef.";
-    private static final long TIMESTAMP_TOLERANCE_SECONDS = 300;
     private static final String VIEWS_OPEN_URL = "https://slack.com/api/views.open";
     private static final String WAITING_FOR_ANOTHER_STEP_TEXT =
         "This approval is still open, but the run is waiting for another step first. "
@@ -84,10 +78,10 @@ public class SlackInteractivityHandler {
     private static final Logger log = LoggerFactory.getLogger(SlackInteractivityHandler.class);
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
-    private final ConnectionService connectionService;
     private final JobResumeFacade jobResumeFacade;
     private final @Nullable ApprovalTokens approvalTokens;
     private final RestClient restClient;
+    private final SlackRequestVerifier slackRequestVerifier;
 
     @SuppressFBWarnings("EI")
     public SlackInteractivityHandler(
@@ -95,10 +89,10 @@ public class SlackInteractivityHandler {
         JobResumeFacade jobResumeFacade, @Nullable ApprovalTokens approvalTokens, RestClient restClient) {
 
         this.approvalResolutionLookup = approvalResolutionLookup;
-        this.connectionService = connectionService;
         this.jobResumeFacade = jobResumeFacade;
         this.approvalTokens = approvalTokens;
         this.restClient = restClient;
+        this.slackRequestVerifier = new SlackRequestVerifier(connectionService);
     }
 
     public enum Result {
@@ -387,7 +381,7 @@ public class SlackInteractivityHandler {
             return UNPARSEABLE;
         }
 
-        if (!isTimestampFresh(timestamp) || signature == null) {
+        if (!SlackRequestVerifier.isTimestampFresh(timestamp) || signature == null) {
             return UNVERIFIED;
         }
 
@@ -407,7 +401,7 @@ public class SlackInteractivityHandler {
         String rawBody, @Nullable String timestamp, @Nullable String signature, @Nullable String responseUrl,
         String text) {
 
-        if (!isTimestampFresh(timestamp) || signature == null) {
+        if (!SlackRequestVerifier.isTimestampFresh(timestamp) || signature == null) {
             return Result.IGNORED;
         }
 
@@ -619,59 +613,18 @@ public class SlackInteractivityHandler {
         return commentInput == null ? null : (String) commentInput.get("value");
     }
 
-    private static boolean isTimestampFresh(@Nullable String timestamp) {
-        if (timestamp == null) {
-            return false;
-        }
-
-        long timestampSeconds;
-
-        try {
-            timestampSeconds = Long.parseLong(timestamp.trim());
-        } catch (NumberFormatException numberFormatException) {
-            return false;
-        }
-
-        Instant now = Instant.now();
-
-        return Math.abs(now.getEpochSecond() - timestampSeconds) <= TIMESTAMP_TOLERANCE_SECONDS;
-    }
-
     private @Nullable VerifiedConnection findVerifiedConnection(
         String rawBody, String timestamp, String signature) {
 
-        String baseString = "v0:" + timestamp + ":" + rawBody;
+        Verification verification = slackRequestVerifier.verify(rawBody, timestamp, signature);
 
-        byte[] signatureBytes = signature.getBytes(StandardCharsets.UTF_8);
-        boolean enumerationFailed = false;
-        List<Connection> verifiedConnections = new ArrayList<>();
-
-        for (PlatformType platformType : PlatformType.values()) {
-            try {
-                for (Connection connection : connectionService.getConnections("slack", 1, platformType)) {
-                    Object signingSecret = connection.getParameters()
-                        .get("signingSecret");
-
-                    if (signingSecret instanceof String signingSecretString && !signingSecretString.isBlank()) {
-                        String expected = "v0=" + hmacSha256Hex(signingSecretString, baseString);
-
-                        if (MessageDigest.isEqual(expected.getBytes(StandardCharsets.UTF_8), signatureBytes)) {
-                            verifiedConnections.add(connection);
-                        }
-                    }
-                }
-            } catch (Exception exception) {
-                log.warn("Could not enumerate {} Slack connections", platformType, exception);
-
-                enumerationFailed = true;
-            }
-        }
+        List<Connection> verifiedConnections = verification.connections();
 
         if (!verifiedConnections.isEmpty()) {
             return VerifiedConnection.of(verifiedConnections);
         }
 
-        return enumerationFailed ? UNAVAILABLE : null;
+        return verification.enumerationFailed() ? UNAVAILABLE : null;
     }
 
     private static String getClassNames(Exception exception) {
@@ -688,27 +641,12 @@ public class SlackInteractivityHandler {
         return exceptionClass.getName() + ", cause: " + causeClass.getName();
     }
 
-    private static String hmacSha256Hex(String secret, String baseString) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-
-            HexFormat hexFormat = HexFormat.of();
-
-            return hexFormat.formatHex(mac.doFinal(baseString.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            throw new IllegalStateException("Unable to compute the Slack request signature", exception);
-        }
-    }
-
     private boolean openDiscardCommentModal(
         Connection connection, String triggerId, @Nullable String resumeId, @Nullable String responseUrl) {
 
-        Object botToken = connection.getParameters()
-            .get("access_token");
+        String botToken = SlackRequestVerifier.fetchBotToken(connection);
 
-        if (!(botToken instanceof String botTokenString) || botTokenString.isBlank()) {
+        if (botToken == null) {
             log.warn(
                 "Could not open the Slack discard-comment modal: the matched Slack connection has no bot token; " +
                     "discarding without a comment");
@@ -727,7 +665,7 @@ public class SlackInteractivityHandler {
         try {
             Map<String, ?> response = restClient.post()
                 .uri(VIEWS_OPEN_URL)
-                .header("Authorization", "Bearer " + botTokenString)
+                .header("Authorization", "Bearer " + botToken)
                 .body(requestBody)
                 .retrieve()
                 .body(Map.class);

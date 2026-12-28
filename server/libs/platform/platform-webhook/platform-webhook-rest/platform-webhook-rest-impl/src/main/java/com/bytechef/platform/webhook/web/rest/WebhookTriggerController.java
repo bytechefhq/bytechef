@@ -29,6 +29,7 @@ import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
@@ -46,6 +47,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
@@ -75,8 +77,12 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     private static final String HUB_SIGNATURE_HEADER = "X-Hub-Signature-256";
     private static final WorkflowNodeType MICROSOFT_TEAMS_BOT_TRIGGER_TYPE = new WorkflowNodeType(
         "microsoftTeamsBot", 1, "newMessage");
+    private static final String SLACK_RETRY_NUMBER_HEADER = "X-Slack-Retry-Num";
+    private static final String SLACK_SIGNATURE_HEADER = "X-Slack-Signature";
+    private static final String SLACK_TIMESTAMP_HEADER = "X-Slack-Request-Timestamp";
 
     private final ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider;
+    private final ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider;
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
     private final ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider;
 
@@ -85,11 +91,13 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         ApplicationProperties applicationProperties, TempFileStorage tempFileStorage,
         WebhookWorkflowExecutor webhookWorkflowExecutor,
         ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider,
+        ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider,
         ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider) {
 
         super(applicationProperties.getPublicUrl(), tempFileStorage, webhookWorkflowExecutor);
 
         this.microsoftTeamsBotHandlerObjectProvider = microsoftTeamsBotHandlerObjectProvider;
+        this.slackTypedAnswerHandlerObjectProvider = slackTypedAnswerHandlerObjectProvider;
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
         this.whatsAppInteractivityHandlerObjectProvider = whatsAppInteractivityHandlerObjectProvider;
     }
@@ -137,6 +145,23 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                     httpServletRequest, webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId));
 
                 WhatsAppInteractivityHandler.Result result = resolveWhatsAppApproval(signedWebhookRequest, signature);
+
+                if (result.isFinal()) {
+                    return ResponseEntity.status(result.getStatus())
+                        .build();
+                }
+            }
+
+            if (httpServletRequest.getHeader(SLACK_SIGNATURE_HEADER) != null &&
+                Objects.equals(httpServletRequest.getMethod(), RequestMethod.POST.name())) {
+
+                if (signedWebhookRequest == null) {
+                    signedWebhookRequest = getWebhookRequest(
+                        httpServletRequest, webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId));
+                }
+
+                SlackTypedAnswerHandler.Result result = resolveSlackTypedAnswer(
+                    signedWebhookRequest, httpServletRequest);
 
                 if (result.isFinal()) {
                     return ResponseEntity.status(result.getStatus())
@@ -325,6 +350,24 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         }
 
         return microsoftTeamsBotInteractivityHandler.handle(rawContent, authorization);
+    }
+
+    private SlackTypedAnswerHandler.Result resolveSlackTypedAnswer(
+        WebhookRequest webhookRequest, HttpServletRequest httpServletRequest) {
+
+        SlackTypedAnswerHandler slackTypedAnswerHandler = slackTypedAnswerHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (slackTypedAnswerHandler == null || rawContent == null) {
+            return SlackTypedAnswerHandler.Result.PASSED_ON;
+        }
+
+        return slackTypedAnswerHandler.handle(
+            rawContent, httpServletRequest.getHeader(SLACK_TIMESTAMP_HEADER),
+            httpServletRequest.getHeader(SLACK_SIGNATURE_HEADER),
+            NumberUtils.toInt(httpServletRequest.getHeader(SLACK_RETRY_NUMBER_HEADER), 0));
     }
 
     private static void writeResult(

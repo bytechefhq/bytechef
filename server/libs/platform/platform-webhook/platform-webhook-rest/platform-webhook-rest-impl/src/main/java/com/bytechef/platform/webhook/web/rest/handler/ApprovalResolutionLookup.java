@@ -47,6 +47,12 @@ public class ApprovalResolutionLookup {
         this.approvalTokens = approvalTokens;
     }
 
+    public boolean checkQueued(String resumeId) {
+        JobResumeId jobResumeId = parseJobResumeId(resumeId);
+
+        return jobResumeId != null && isQueued(jobResumeId);
+    }
+
     public boolean isQueued(String resumeId) {
         JobResumeId jobResumeId = parseJobResumeId(resumeId);
 
@@ -55,12 +61,7 @@ public class ApprovalResolutionLookup {
         }
 
         try {
-            Optional<Job> jobOptional = TenantContext.callWithTenantId(
-                jobResumeId.getTenantId(), () -> jobService.fetchJob(jobResumeId.getJobId()));
-
-            return jobOptional
-                .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
-                .isPresent();
+            return isQueued(jobResumeId);
         } catch (RuntimeException exception) {
             log.warn("Could not read job {} to look up a queued approval", jobResumeId.getJobId(), exception);
 
@@ -133,6 +134,15 @@ public class ApprovalResolutionLookup {
                 ? Resolution.UNAVAILABLE : Resolution.RESOLVED;
             case FAILED, CANCELLED, PAYMENT_REQUIRED -> Resolution.UNAVAILABLE;
         };
+    }
+
+    private boolean isQueued(JobResumeId jobResumeId) {
+        Optional<Job> jobOptional = TenantContext.callWithTenantId(
+            jobResumeId.getTenantId(), () -> jobService.fetchJob(jobResumeId.getJobId()));
+
+        return jobOptional
+            .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
+            .isPresent();
     }
 
     private @Nullable JobResumeId parseJobResumeId(String resumeId) {
