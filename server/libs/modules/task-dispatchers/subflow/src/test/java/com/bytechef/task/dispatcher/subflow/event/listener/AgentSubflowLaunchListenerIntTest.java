@@ -145,7 +145,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @TaskDispatcherIntTest
 @TestPropertySource(properties = "spring.liquibase.enabled=false")
-class AgentSubflowLauncherIntTest {
+class AgentSubflowLaunchListenerIntTest {
 
     private static final String AGENT_WORKFLOW = "agent-subflow-bridge-agent";
     private static final String AGENT_TWO_CALLS_WORKFLOW = "agent-subflow-bridge-agent-two-calls";
@@ -1788,7 +1788,7 @@ class AgentSubflowLauncherIntTest {
                         workflowService)));
 
             List<ApplicationEventListener> applicationEventListeners = List.of(
-                new AgentSubflowLauncher(
+                new AgentSubflowLaunchListener(
                     eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
                     MAX_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
                 new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
@@ -1871,8 +1871,8 @@ class AgentSubflowLauncherIntTest {
 
         private Map<String, TaskHandler<?>> createTaskHandlerMap() {
             return Map.of(
-                "agentTool/v1", AgentSubflowLauncherIntTest::callSubflowAsAgentTool,
-                "parallelAgentTool/v1", AgentSubflowLauncherIntTest::callSubflowsAsAgentTools,
+                "agentTool/v1", AgentSubflowLaunchListenerIntTest::callSubflowAsAgentTool,
+                "parallelAgentTool/v1", AgentSubflowLaunchListenerIntTest::callSubflowsAsAgentTools,
                 "slow/v1", taskExecution -> awaitSlowStepRelease(),
                 "suspend/v1", taskExecution -> {
                     runHook(beforeTaskHandlerReference, taskExecution);

@@ -230,7 +230,7 @@ Tasks inbox section). Load-bearing pieces:
     `awaitApprovedWorkflowRun`.
   - A2A returns `input-required` with the form URL.
 - **Sub-workflow suspension.** An agent's sub-workflow tool suspends with `SUBFLOW_RESUME` (no expiry) when the run
-  can pause (`SubflowToolSupport`), and otherwise runs synchronously. `AgentSubflowLauncher`/`AgentJobResumer` resume
+  can pause (`SubflowToolSupport`), and otherwise runs synchronously. `AgentSubflowLaunchListener`/`AgentJobResumer` resume
   the parent. `JobCompletionAwaiter` and SSE status events (`METADATA_AWAITING_SUBFLOW`) treat that suspend as
   non-terminal. Nesting is capped by `bytechef.workflow.execution.agent.max-subflow-depth`.
   `ChildJobPrincipalFactoryImpl` links a child job to the deployment that contains the called workflow: the caller's
