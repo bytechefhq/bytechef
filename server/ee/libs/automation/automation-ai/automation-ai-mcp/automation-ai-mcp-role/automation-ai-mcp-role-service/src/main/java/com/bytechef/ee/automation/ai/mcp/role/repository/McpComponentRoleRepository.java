@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.ai.mcp.role.repository;
 import com.bytechef.ee.automation.ai.mcp.role.domain.McpComponentRole;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
@@ -31,4 +32,7 @@ public interface McpComponentRoleRepository extends ListCrudRepository<McpCompon
     void deleteAllByMcpComponentId(@Param("mcpComponentId") long mcpComponentId);
 
     List<McpComponentRole> findAllByMcpComponentIdInOrderById(Collection<Long> mcpComponentIds);
+
+    @Query("SELECT id FROM mcp_component WHERE id = :mcpComponentId FOR UPDATE")
+    Optional<Long> lockMcpComponent(@Param("mcpComponentId") long mcpComponentId);
 }

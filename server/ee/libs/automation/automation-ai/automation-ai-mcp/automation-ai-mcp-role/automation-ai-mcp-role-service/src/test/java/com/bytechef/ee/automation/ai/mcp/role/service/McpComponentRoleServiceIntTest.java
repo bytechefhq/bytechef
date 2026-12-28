@@ -18,9 +18,13 @@ import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +33,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -51,6 +57,9 @@ class McpComponentRoleServiceIntTest {
 
     @Autowired
     private PersistenceAuditEventRepository persistenceAuditEventRepository;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     private long customRoleId;
     private long mcpComponentId;
@@ -109,6 +118,31 @@ class McpComponentRoleServiceIntTest {
 
         assertThat(mcpComponentRoleService.getRequiredRoles(List.of(mcpComponentId)))
             .isEqualTo(Map.of(mcpComponentId, requiredRoles));
+    }
+
+    @Test
+    void testASaveWaitsForAnotherSaveOfTheSameComponent() {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        CompletableFuture<Void> secondSave = Objects.requireNonNull(
+            transactionTemplate.execute(transactionStatus -> {
+                mcpComponentRoleService.updateRequiredRoles(
+                    mcpComponentId, List.of(RequiredRoleDTO.of(WorkspaceRole.VIEWER)));
+
+                CompletableFuture<Void> completableFuture = CompletableFuture.runAsync(
+                    () -> mcpComponentRoleService.updateRequiredRoles(
+                        mcpComponentId, List.of(RequiredRoleDTO.of(WorkspaceRole.ADMIN))),
+                    runnable -> new Thread(runnable).start());
+
+                assertThatThrownBy(() -> completableFuture.get(2, TimeUnit.SECONDS))
+                    .isInstanceOf(TimeoutException.class);
+
+                return completableFuture;
+            }));
+
+        assertThat(secondSave).succeedsWithin(Duration.ofSeconds(30));
+        assertThat(mcpComponentRoleService.getRequiredRoles(List.of(mcpComponentId)))
+            .isEqualTo(Map.of(mcpComponentId, List.of(RequiredRoleDTO.of(WorkspaceRole.ADMIN))));
     }
 
     @Test

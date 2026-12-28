@@ -67,6 +67,8 @@ public class McpComponentRoleServiceImpl implements McpComponentRoleService {
         mapper = McpComponentRoleAuditMapper.class)
     @Override
     public RequiredRolesChangeDTO updateRequiredRoles(long mcpComponentId, List<RequiredRoleDTO> requiredRoles) {
+        mcpComponentRoleRepository.lockMcpComponent(mcpComponentId);
+
         List<RequiredRoleDTO> previousRoles = mcpComponentRoleRepository
             .findAllByMcpComponentIdInOrderById(List.of(mcpComponentId))
             .stream()

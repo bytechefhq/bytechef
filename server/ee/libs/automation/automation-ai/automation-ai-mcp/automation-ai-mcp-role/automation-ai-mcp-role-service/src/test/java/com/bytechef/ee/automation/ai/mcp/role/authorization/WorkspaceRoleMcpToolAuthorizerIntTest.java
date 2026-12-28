@@ -141,6 +141,21 @@ class WorkspaceRoleMcpToolAuthorizerIntTest {
     }
 
     @Test
+    void testARemovedMembershipHidesTheComponentOnTheNextCall() {
+        WorkspaceUser workspaceUser = workspaceUserRepository.save(
+            WorkspaceUser.forRole(userId, workspaceId, WorkspaceRole.EDITOR));
+
+        mcpComponentRoleService.updateRequiredRoles(
+            mcpComponentId, List.of(RequiredRoleDTO.of(WorkspaceRole.VIEWER)));
+
+        assertThat(authorize(member())).isEqualTo(new McpToolAuthorization(Set.of(mcpComponentId), false));
+
+        workspaceUserRepository.delete(workspaceUser);
+
+        assertThat(authorize(member())).isEqualTo(McpToolAuthorization.none());
+    }
+
+    @Test
     void testAnAdminOfDevelopmentOnlyGetsNothingOnAProductionServer() {
         workspaceUserRepository.save(
             WorkspaceUser.forRole(userId, workspaceId, WorkspaceRole.ADMIN, Environment.DEVELOPMENT));

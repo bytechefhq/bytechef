@@ -36,6 +36,6 @@ public class McpComponentCustomRoleUsageCounter implements CustomRoleUsageCounte
 
     @Override
     public String getUsageName() {
-        return "MCP server components";
+        return "MCP server component";
     }
 }
