@@ -59,7 +59,11 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
  */
 @AutoConfigureMockMvc(addFilters = false)
 @ContextConfiguration(classes = ScimRestTestConfiguration.class)
-@WebMvcTest(controllers = ScimUserController.class, properties = "bytechef.edition=ee")
+@WebMvcTest(
+    controllers = ScimUserController.class,
+    properties = {
+        "bytechef.edition=ee", "bytechef.security.sso.enabled=true", "bytechef.tenant.mode=multi"
+    })
 class ScimUserControllerIntTest {
 
     private static final String ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error";
