@@ -19,8 +19,11 @@ package com.bytechef.platform.webhook.web.rest.config;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
 import com.bytechef.platform.webhook.web.rest.handler.TelegramInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TelegramTypedAnswerHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import java.time.Duration;
@@ -37,7 +40,9 @@ import org.springframework.web.client.RestClient;
 @ConditionalOnCoordinator
 public class TelegramInteractivityConfiguration {
 
+    private static final Duration PAUSE_TIME = Duration.ofMillis(500);
     private static final Duration TIMEOUT = Duration.ofSeconds(3);
+    private static final Duration WAIT_TIME = Duration.ofSeconds(3);
 
     @Bean
     TelegramInteractivityHandler telegramInteractivityHandler(
@@ -45,17 +50,34 @@ public class TelegramInteractivityConfiguration {
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
 
         ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
+
+        return new TelegramInteractivityHandler(
+            new ApprovalResolutionLookup(jobService, approvalTokens), connectionService, jobResumeFacade,
+            approvalTokens, createRestClient());
+    }
+
+    @Bean
+    TelegramTypedAnswerHandler telegramTypedAnswerHandler(
+        ConnectionService connectionService, JobResumeFacade jobResumeFacade, JobService jobService,
+        OpenQuestionService openQuestionService, ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
+
+        ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
+
+        return new TelegramTypedAnswerHandler(
+            connectionService, openQuestionService,
+            new TypedAnswerResolver(
+                new ApprovalResolutionLookup(jobService, approvalTokens), jobResumeFacade, openQuestionService),
+            createRestClient(), WAIT_TIME, PAUSE_TIME);
+    }
+
+    private static RestClient createRestClient() {
         SimpleClientHttpRequestFactory clientHttpRequestFactory = new SimpleClientHttpRequestFactory();
 
         clientHttpRequestFactory.setConnectTimeout(TIMEOUT);
         clientHttpRequestFactory.setReadTimeout(TIMEOUT);
 
-        RestClient restClient = RestClient.builder()
+        return RestClient.builder()
             .requestFactory(clientHttpRequestFactory)
             .build();
-
-        return new TelegramInteractivityHandler(
-            new ApprovalResolutionLookup(jobService, approvalTokens), connectionService, jobResumeFacade,
-            approvalTokens, restClient);
     }
 }

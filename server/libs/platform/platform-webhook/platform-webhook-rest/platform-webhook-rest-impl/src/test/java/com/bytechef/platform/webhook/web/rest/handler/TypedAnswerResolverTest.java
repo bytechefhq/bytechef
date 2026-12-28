@@ -40,12 +40,16 @@ import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(ObjectMapperSetupExtension.class)
+@ExtendWith({
+    ObjectMapperSetupExtension.class, OutputCaptureExtension.class
+})
 class TypedAnswerResolverTest {
 
     private static final Responder RESPONDER = Responder.telegram("7", "@ann", Set.of(10L));
@@ -124,6 +128,20 @@ class TypedAnswerResolverTest {
         assertThat(resolve(true)).isEqualTo(Result.RETRY);
         assertThat(openQuestionService.get(1)
             .getAnswerMessageId()).isNull();
+    }
+
+    @Test
+    void testAWrappedExceptionIsLoggedByItsCause(CapturedOutput capturedOutput) {
+        openQuestionService.add(question(1));
+
+        when(jobResumeFacade.resumeJobWithReply(any(), any(), any()))
+            .thenThrow(new RuntimeException(new IllegalStateException("secret text")));
+
+        resolve(false);
+
+        assertThat(capturedOutput.getAll()).contains("IllegalStateException")
+            .doesNotContain("secret text");
+        verify(messenger).onResumeFailed(any());
     }
 
     private void assertUntouched() {
