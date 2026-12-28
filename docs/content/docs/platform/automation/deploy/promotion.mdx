@@ -104,12 +104,6 @@ environment has an unrelated one with the same name. Rename one of them and try 
 
 ### Link an existing deployment
 
-<Callout type="warn" title="Coming soon">
-    Linking an existing deployment is not yet available in the latest released version of ByteChef. In that
-    version, a project deployment is not promoted when the target environment has an unrelated deployment of
-    the project with the same name.
-</Callout>
-
 A deployment that you created by hand in the target environment is not linked to the one you promote. When it
 belongs to the same project and has the same name, the **Target** step tells you that it already exists and
 offers **Update it instead**.
@@ -213,11 +207,6 @@ in the target.
 
 ## Data tables and knowledge bases used by a deployment
 
-<Callout type="warn" title="Coming soon">
-    Promoting the data tables and knowledge bases that a deployment uses is not yet available in the latest released
-    version of ByteChef. In that version, promote them yourself before the deployment.
-</Callout>
-
 When you promote a project deployment, the data tables and knowledge bases its workflows use are promoted first. They
 are found in triggers, actions, and the tools and other elements of AI agents. Those that already match in the target
 are skipped. Their changes appear on the **Review changes** step, and destructive ones need the same confirmation.
@@ -254,7 +243,7 @@ Each promotion is recorded as `ENVIRONMENT_PROMOTED`, with the resource type, th
 successful one also records the target and whether it was created. See
 [Audit events](/platform/settings/audit-events).
 
-[Linking an existing deployment](#link-an-existing-deployment), which is coming soon, is recorded as
+[Linking an existing deployment](#link-an-existing-deployment) is recorded as
 `ENVIRONMENT_PROMOTION_TARGET_LINKED`.
 
 ## Related
