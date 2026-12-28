@@ -30,7 +30,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalF
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLaunchListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.StoppedAgentApplicationEventListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
@@ -90,7 +90,7 @@ public class SubflowTaskDispatcherConfiguration {
         }
 
         @Bean
-        AgentSubflowLauncher agentSubflowLauncher(
+        AgentSubflowLaunchListener agentSubflowLaunchListener(
             ApplicationEventPublisher eventPublisher, ApplicationProperties applicationProperties,
             ChildJobPrincipalFactory childJobPrincipalFactory, JobFacade jobFacade,
             ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
@@ -101,7 +101,7 @@ public class SubflowTaskDispatcherConfiguration {
             ApplicationProperties.Workflow.Execution execution = workflow.getExecution();
             ApplicationProperties.Workflow.Execution.Agent agent = execution.getAgent();
 
-            return new AgentSubflowLauncher(
+            return new AgentSubflowLaunchListener(
                 eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
                 agent.getMaxSubflowDepth(), taskExecutionService, taskFileStorage, taskStateFacade);
         }

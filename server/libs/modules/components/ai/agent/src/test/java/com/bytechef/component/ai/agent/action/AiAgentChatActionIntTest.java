@@ -99,7 +99,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.domain.SubflowEntry;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLaunchListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
@@ -294,7 +294,7 @@ class AiAgentChatActionIntTest {
         // The coordinator listeners that launch an agent's sub-workflows and resume the agent once they all ended.
 
         List<ApplicationEventListener> agentSubflowListeners = List.of(
-            new AgentSubflowLauncher(
+            new AgentSubflowLaunchListener(
                 eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
                 MAX_SUBFLOW_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
             new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),

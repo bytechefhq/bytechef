@@ -67,9 +67,9 @@ import org.springframework.dao.OptimisticLockingFailureException;
 /**
  * @author Ivica Cardic
  */
-public class AgentSubflowLauncher implements ApplicationEventListener {
+public class AgentSubflowLaunchListener implements ApplicationEventListener {
 
-    private static final Logger log = LoggerFactory.getLogger(AgentSubflowLauncher.class);
+    private static final Logger log = LoggerFactory.getLogger(AgentSubflowLaunchListener.class);
 
     private static final int MAX_RECORD_ATTEMPTS = 3;
 
@@ -82,7 +82,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
     private final TaskStateFacade taskStateFacade;
 
     @SuppressFBWarnings("EI2")
-    public AgentSubflowLauncher(
+    public AgentSubflowLaunchListener(
         ApplicationEventPublisher eventPublisher, ChildJobPrincipalFactory childJobPrincipalFactory,
         JobFacade jobFacade, ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, JobService jobService,
         int maxDepth, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,

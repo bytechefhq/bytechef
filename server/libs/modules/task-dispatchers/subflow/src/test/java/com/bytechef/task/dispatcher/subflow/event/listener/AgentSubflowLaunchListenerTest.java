@@ -53,7 +53,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 @ExtendWith({
     MockitoExtension.class, ObjectMapperSetupExtension.class
 })
-class AgentSubflowLauncherTest {
+class AgentSubflowLaunchListenerTest {
 
     private static final long AGENT_JOB_ID = 100L;
     private static final String AGENT_JOB_RESUME_ID = "agent-resume-id";
@@ -83,7 +83,7 @@ class AgentSubflowLauncherTest {
     @Mock
     private TaskStateFacade taskStateFacade;
 
-    private AgentSubflowLauncher agentSubflowLauncher;
+    private AgentSubflowLaunchListener agentSubflowLaunchListener;
 
     @BeforeEach
     void beforeEach() {
@@ -91,7 +91,7 @@ class AgentSubflowLauncherTest {
 
         beanFactory.addBean("jobResumeFacade", jobResumeFacade);
 
-        agentSubflowLauncher = new AgentSubflowLauncher(
+        agentSubflowLaunchListener = new AgentSubflowLaunchListener(
             eventPublisher, childJobPrincipalFactory, jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class),
             jobService, 3, taskExecutionService, taskFileStorage, taskStateFacade);
     }
@@ -112,7 +112,7 @@ class AgentSubflowLauncherTest {
             .thenThrow(new OptimisticLockingFailureException("The sub-workflow was resumed concurrently"))
             .thenReturn(false);
 
-        agentSubflowLauncher.onApplicationEvent(JobStatusApplicationEvent.suspended(SUBFLOW_JOB_ID));
+        agentSubflowLaunchListener.onApplicationEvent(JobStatusApplicationEvent.suspended(SUBFLOW_JOB_ID));
 
         verify(jobFacade).stopJob(SUBFLOW_JOB_ID);
     }
@@ -135,7 +135,7 @@ class AgentSubflowLauncherTest {
         when(jobService.getJob(SUBFLOW_JOB_ID)).thenReturn(subflowJob);
         when(taskStateFacade.fetchValue(any())).thenReturn(Optional.empty());
 
-        agentSubflowLauncher.onApplicationEvent(JobStatusApplicationEvent.suspended(SUBFLOW_JOB_ID));
+        agentSubflowLaunchListener.onApplicationEvent(JobStatusApplicationEvent.suspended(SUBFLOW_JOB_ID));
 
         verify(taskStateFacade).fetchValue(any());
         verify(jobResumeFacade, never()).cancelSuspendedJob(SUBFLOW_JOB_ID);
