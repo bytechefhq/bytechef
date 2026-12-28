@@ -2907,10 +2907,15 @@ export type EmbeddedSearchQueryVariables = Exact<{
 
 
 export type EmbeddedSearchQuery = { embeddedSearch: Array<
+    | { projectId: string, projectName: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { codeWorkflow: boolean, projectId: string, projectName: string, workflowUuid: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { integrationId: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { codeWorkflow: boolean, integrationId: string, integrationName: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
   > };
 
 export type ExternalInvocationLogsQueryVariables = Exact<{
@@ -14265,8 +14270,23 @@ export const EmbeddedSearchDocument = new TypedDocumentString(`
     name
     description
     type
+    ... on AutomationProjectConfigurationSearchResult {
+      projectId
+      projectName
+    }
+    ... on AutomationWorkflowSearchResult {
+      codeWorkflow
+      projectId
+      projectName
+      workflowUuid
+    }
     ... on IntegrationInstanceConfigurationSearchResult {
       integrationId
+    }
+    ... on IntegrationWorkflowSearchResult {
+      codeWorkflow
+      integrationId
+      integrationName
     }
   }
 }
