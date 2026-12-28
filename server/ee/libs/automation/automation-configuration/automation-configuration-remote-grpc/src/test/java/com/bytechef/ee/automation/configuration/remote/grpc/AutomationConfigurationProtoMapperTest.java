@@ -15,6 +15,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -118,6 +119,7 @@ class AutomationConfigurationProtoMapperTest {
         project.setTagIds(List.of(3L, 4L));
         project.setUuid("3e4078b4-87bb-43c0-9cc6-1270f73b131d");
         project.setVersion(5);
+        project.setVisibility(ResourceVisibility.PRIVATE);
         project.setWorkspaceId(1049L);
 
         setAuditFields(project);

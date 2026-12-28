@@ -7,6 +7,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-connection:platform-connection-remote-grpc"))
 
     testImplementation("io.grpc:grpc-inprocess")
+    testImplementation("io.micrometer:micrometer-core")
     testImplementation("io.micrometer:micrometer-tracing")
     testImplementation("org.springframework.grpc:spring-grpc-core")
     testImplementation("org.springframework.security:spring-security-test")
