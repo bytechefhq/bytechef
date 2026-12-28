@@ -178,6 +178,13 @@ public class ScimUserFacade {
         }
 
         User user = userOptional.get();
+
+        if (!scimUser.active() && user.getActivationKey() != null) {
+            user.setActivationKey(null);
+
+            userService.save(user);
+        }
+
         AdminUserDTO adminUserDTO = new AdminUserDTO();
 
         adminUserDTO.setId(id);
@@ -196,7 +203,13 @@ public class ScimUserFacade {
         String value = attributeChange.value();
 
         switch (attributeChange.attribute()) {
-            case ACTIVE -> user.setActivated(Boolean.parseBoolean(value));
+            case ACTIVE -> {
+                user.setActivated(Boolean.parseBoolean(value));
+
+                if (!user.isActivated()) {
+                    user.setActivationKey(null);
+                }
+            }
             case EXTERNAL_ID -> user.setExternalId(value);
             case FAMILY_NAME -> user.setLastName(value);
             case GIVEN_NAME -> user.setFirstName(value);

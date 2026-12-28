@@ -765,6 +765,34 @@ class ScimUserFacadeIntTest {
             .hasFieldOrPropertyWithValue("scimType", scimType);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testDeactivationOfAPendingInvitationClearsItsActivationKey(boolean patch) {
+        User invitedUser = createStoredUser("john.doe", "john@example.com");
+
+        invitedUser.setActivated(false);
+
+        userService.save(invitedUser);
+
+        invitedUser.setActivationKey("activation-key");
+
+        userService.save(invitedUser);
+
+        if (patch) {
+            scimUserFacade.patchUser(
+                invitedUser.getId(), createPatchRequest(new ScimPatchOperation("replace", "active", false)));
+        } else {
+            scimUserFacade.replaceUser(invitedUser.getId(), createScimUser("john.doe", false));
+        }
+
+        User storedUser = fetchStoredUser(invitedUser.getId());
+
+        assertThat(storedUser.isActivated()).isFalse();
+        assertThat(storedUser.getActivationKey()).isNull();
+    }
+
     private User createStoredUser(String login, String email) {
         AdminUserDTO adminUserDTO = new AdminUserDTO();
 
