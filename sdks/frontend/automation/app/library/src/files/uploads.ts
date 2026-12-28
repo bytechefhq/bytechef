@@ -21,14 +21,14 @@ import {
 import {repeatRequest, UPLOADS_ADDRESS} from './requests';
 import {createTurns, untilAborted} from './turns';
 
-export type UploadStateType = 'preparing' | 'sending';
+export type UploadState = 'preparing' | 'sending';
 
 export interface UploadFileOptionsI {
     /** The File column. */
     column: string;
     file: File;
     /** `percent` is that of the sending; it starts again at 0 when the file is sent again. */
-    onProgress?: (state: UploadStateType, percent: number) => void;
+    onProgress?: (state: UploadState, percent: number) => void;
     /** Whether only pictures are accepted. */
     pictures?: boolean;
     signal?: AbortSignal;
@@ -89,7 +89,7 @@ export async function uploadFile({
         ['column', column],
     ]);
 
-    const report = (state: UploadStateType, percent: number) => {
+    const report = (state: UploadState, percent: number) => {
         if (!signal.aborted) {
             onProgress?.(state, percent);
         }
@@ -104,7 +104,7 @@ async function prepareAndSend(
     file: File,
     isPictures: boolean,
     url: string,
-    report: (state: UploadStateType, percent: number) => void,
+    report: (state: UploadState, percent: number) => void,
     signal: AbortSignal
 ): Promise<TableFileUpload> {
     const prepare = async (maxFileSizeBytes: number) => {
