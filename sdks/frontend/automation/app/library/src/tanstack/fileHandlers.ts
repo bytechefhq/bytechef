@@ -9,10 +9,11 @@ import {readEnv} from './session';
 
 export interface FileReadI {
     context: BytechefAuthContextI;
+    /** Always text, so compare it with `String(row.id)`. */
     rowId: string;
 }
 
-export type MayReadType = (request: FileReadI) => boolean | Promise<boolean>;
+export type MayRead = (request: FileReadI) => boolean | Promise<boolean>;
 
 interface FileColumnBaseI {
     /** The File column. */
@@ -24,7 +25,7 @@ interface FileColumnBaseI {
 
 export interface OwnFileColumnI extends FileColumnBaseI {
     /** Narrows down which of their own rows a person may read. */
-    mayRead?: MayReadType;
+    mayRead?: MayRead;
     rows: 'own';
 }
 
@@ -33,7 +34,7 @@ export interface AllFileColumnI extends FileColumnBaseI {
      * Decides who may read the file of a row. ByteChef opens every row the app may read, and row ids are easy to guess, so
      * check here that the person sees this row in the app. {@link everyRow} opens all of them.
      */
-    mayRead: MayReadType;
+    mayRead: MayRead;
     rows: 'all';
     /** Whether people who are not signed in may read too. Defaults to false. */
     visitors?: boolean;
@@ -42,7 +43,10 @@ export interface AllFileColumnI extends FileColumnBaseI {
 export type FileColumnI = AllFileColumnI | OwnFileColumnI;
 
 export interface FileRouteOptionsI {
-    /** The app's public origin. Set it behind a proxy that changes the host, or every `POST` is refused. */
+    /**
+     * The app's public origin, the same as in `bytechefRequestMiddleware`. Set both behind a proxy that changes the host, or
+     * every `POST` is refused.
+     */
     appUrl?: string;
     /** The columns the routes open. Everything else answers 404. */
     columns: readonly FileColumnI[];
@@ -52,7 +56,7 @@ export interface FileRouteOptionsI {
 
 export interface FileLimitI {
     maxFileSizeBytes: number;
-    upload: 'ALLOWED' | 'NO_SIGN_IN' | 'SIGN_IN_NEEDED';
+    uploadStatus: 'ALLOWED' | 'NO_SIGN_IN' | 'SIGN_IN_NEEDED';
 }
 
 export interface FileRouteContextI {
@@ -86,6 +90,8 @@ const BUSY_RETRY_SECONDS = 2;
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
+const CODES_PASSED_ON_FROM_MAY_READ: readonly string[] = ['APP_CALL_LIMIT_EXCEEDED', 'APP_USER_TOKEN_INVALID'];
+
 const DEFAULT_MAX_FILE_SIZE_BYTES = 10 * BYTES_PER_MEGABYTE;
 
 const ERROR_NAME = /^[A-Za-z][A-Za-z_]{0,63}$/;
@@ -98,10 +104,12 @@ const FILE_HEADERS = {
     'x-content-type-options': 'nosniff',
 };
 
+const LARGEST_ROW_ID = BigInt('9223372036854775807');
+
 const MAX_QUERY_BYTES = 1024;
 
 const ORIGIN_WARNING =
-    'A file request was refused because its origin is not the address of this app. Set APP_URL to the public URL of the app.';
+    'A file request was refused because its origin is not the address of this app. Set appUrl in the options of the file handlers to the public URL of the app.';
 
 const PASSED_CODES: readonly string[] = [
     'APP_CALL_LIMIT_EXCEEDED',
@@ -136,12 +144,12 @@ const uploadPlaces = createFilePlaces({all: 10, person: 2, visitors: 0});
 let hasWarnedAboutOrigin = false;
 
 /** The `mayRead` of a column whose files everybody may read who may read any of them. */
-export const everyRow: MayReadType = () => true;
+export const everyRow: MayRead = () => true;
 
 function requireValidOptions({appUrl, columns, maxFileSizeBytes}: FileRouteOptionsI): void {
     const names = new Set<string>();
 
-    if (appUrl !== undefined && !URL.canParse(appUrl)) {
+    if (appUrl !== undefined && !isWebAddress(appUrl)) {
         throw new Error('appUrl must be an absolute URL such as https://app.example.com');
     }
 
@@ -182,6 +190,10 @@ function requireValidOptions({appUrl, columns, maxFileSizeBytes}: FileRouteOptio
     }
 }
 
+function isWebAddress(url: string): boolean {
+    return URL.canParse(url) && ['http:', 'https:'].includes(new URL(url).protocol);
+}
+
 function isSize(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
@@ -207,8 +219,12 @@ function signInNeeded(): FileRefusal {
     return new FileRefusal(401, 'APP_USER_REQUIRED', SIGN_IN_MESSAGE);
 }
 
+function noSignIn(message: string): FileRefusal {
+    return new FileRefusal(401, 'NO_SIGN_IN', message);
+}
+
 function jsonResponse(body: unknown, status: number, retryAfterSeconds?: number): Response {
-    const headers = new Headers({'cache-control': 'no-store'});
+    const headers = new Headers({'cache-control': 'no-store', 'x-content-type-options': 'nosniff'});
 
     if (retryAfterSeconds !== undefined) {
         headers.set('retry-after', String(retryAfterSeconds));
@@ -290,7 +306,7 @@ function requireOwnOrigin(request: Request, appUrl: string | undefined): void {
         console.error(ORIGIN_WARNING);
     }
 
-    throw new FileRefusal(403, 'APP_ORIGIN_NOT_ALLOWED', 'Files can be sent and read from the app itself only.');
+    throw new FileRefusal(403, 'ORIGIN_NOT_ALLOWED', 'Files can be sent and read from the app itself only.');
 }
 
 function requireContentType(request: Request, expected: string): void {
@@ -305,7 +321,7 @@ function findColumn(columns: readonly FileColumnI[], tableKey: unknown, column: 
     return columns.find((fileColumn) => fileColumn.tableKey === tableKey && fileColumn.column === column);
 }
 
-function toUploadPermission(user: BytechefAuthContextI['user'], userAuthMode: AppUserAuthMode): FileLimitI['upload'] {
+function toUploadStatus(user: BytechefAuthContextI['user'], userAuthMode: AppUserAuthMode): FileLimitI['uploadStatus'] {
     if (user !== undefined) {
         return 'ALLOWED';
     }
@@ -322,7 +338,7 @@ async function getFileLimit({bytechef, user}: BytechefAuthContextI, options: Fil
             isSize(maxFileSizeBytes) ? maxFileSizeBytes : DEFAULT_MAX_FILE_SIZE_BYTES,
             options.maxFileSizeBytes ?? hostMaxFileSizeBytes
         ),
-        upload: toUploadPermission(user, userAuthMode),
+        uploadStatus: toUploadStatus(user, userAuthMode),
     };
 }
 
@@ -355,7 +371,7 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
 function toRowId(rowId: unknown): string | undefined {
     const text = typeof rowId === 'number' && Number.isSafeInteger(rowId) ? String(rowId) : rowId;
 
-    return typeof text === 'string' && ROW_ID.test(text) ? text : undefined;
+    return typeof text === 'string' && ROW_ID.test(text) && BigInt(text) <= LARGEST_ROW_ID ? text : undefined;
 }
 
 async function readFileQuery(request: Request): Promise<FileQueryI> {
@@ -388,13 +404,17 @@ async function readFileQuery(request: Request): Promise<FileQueryI> {
     return {column, key, purpose, rowId: toRowId(rowId)};
 }
 
-async function requireMayRead(mayRead: MayReadType, read: FileReadI, signal: AbortSignal): Promise<void> {
+function isPassedOnFromMayRead(error: unknown): boolean {
+    return error instanceof BytechefAppError && CODES_PASSED_ON_FROM_MAY_READ.includes(error.code);
+}
+
+async function requireMayRead(mayRead: MayRead, read: FileReadI, signal: AbortSignal): Promise<void> {
     let isAllowed: boolean;
 
     try {
         isAllowed = await untilAborted(Promise.resolve(mayRead(read)), signal);
     } catch (error) {
-        if (signal.aborted) {
+        if (signal.aborted || isPassedOnFromMayRead(error)) {
             throw error;
         }
 
@@ -449,11 +469,11 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
             throw notFound();
         }
 
-        const {maxFileSizeBytes, upload} = await getFileLimit(context, options);
+        const {maxFileSizeBytes, uploadStatus} = await getFileLimit(context, options);
         const {bytechef, user} = context;
 
-        if (upload === 'NO_SIGN_IN') {
-            throw new FileRefusal(401, 'NO_SIGN_IN', "Files can't be added here, because this app has no sign-in.");
+        if (uploadStatus === 'NO_SIGN_IN') {
+            throw noSignIn("Files can't be added here, because this app has no sign-in.");
         }
 
         if (user === undefined) {
@@ -526,7 +546,11 @@ export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
         const {bytechef, user} = context;
 
         if (user === undefined && !(fileColumn.rows === 'all' && fileColumn.visitors === true)) {
-            throw signInNeeded();
+            const {userAuthMode} = await bytechef.context.get();
+
+            throw userAuthMode === 'NONE'
+                ? noSignIn("This file can't be opened, because this app has no sign-in.")
+                : signInNeeded();
         }
 
         if (rowId === undefined) {

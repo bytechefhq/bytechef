@@ -25,7 +25,7 @@ export {
     type FileRouteContextI,
     type FileRouteHandler,
     type FileRouteOptionsI,
-    type MayReadType,
+    type MayRead,
     type OwnFileColumnI,
 } from './tanstack/fileHandlers';
 export {

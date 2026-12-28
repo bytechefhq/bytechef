@@ -38,7 +38,7 @@ const FAILED = {
 };
 
 const ORIGIN_WARNING =
-    'A file request was refused because its origin is not the address of this app. Set APP_URL to the public URL of the app.';
+    'A file request was refused because its origin is not the address of this app. Set appUrl in the options of the file handlers to the public URL of the app.';
 
 const SAME_ORIGIN = {'sec-fetch-site': 'same-origin'};
 
@@ -210,6 +210,7 @@ function all(column: Partial<FileColumnI> = {}): FileRouteOptionsI {
 async function expectRefusal(response: Response, status: number, body: object) {
     expect(response.status).toBe(status);
     expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(await response.json()).toEqual(body);
 }
 
@@ -292,6 +293,10 @@ describe('who may do what', () => {
         });
         await expectRefusal(await new App('OPTIONAL').upload(own()), 401, SIGN_IN);
         await expectRefusal(await new App('OPTIONAL').read(own()), 401, SIGN_IN);
+        await expectRefusal(await new App('NONE').read(own()), 401, {
+            code: 'NO_SIGN_IN',
+            message: "This file can't be opened, because this app has no sign-in.",
+        });
     });
 });
 
@@ -376,18 +381,33 @@ describe('the list of columns', () => {
         });
     });
 
-    it.each(['05', ' 5', '5.0', '5e0', '+5', '-5', '0', '', '5/../6', 5.5, 2 ** 53, null, [5], {id: 5}, true])(
-        'never asks mayRead about the row %j',
-        async (rowId) => {
-            const mayRead = vi.fn(() => true);
-            const app = new App();
+    it.each([
+        '05',
+        ' 5',
+        '5.0',
+        '5e0',
+        '+5',
+        '-5',
+        '0',
+        '',
+        '5/../6',
+        5.5,
+        2 ** 53,
+        '9223372036854775808',
+        '9999999999999999999',
+        null,
+        [5],
+        {id: 5},
+        true,
+    ])('never asks mayRead about the row %j', async (rowId) => {
+        const mayRead = vi.fn(() => true);
+        const app = new App();
 
-            await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}, {rowId}), 404, NOT_FOUND);
+        await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}, {rowId}), 404, NOT_FOUND);
 
-            expect(mayRead).not.toHaveBeenCalled();
-            expect(app.fileCalls).toHaveLength(0);
-        }
-    );
+        expect(mayRead).not.toHaveBeenCalled();
+        expect(app.fileCalls).toHaveLength(0);
+    });
 
     it.each([
         [
@@ -404,6 +424,49 @@ describe('the list of columns', () => {
 
         expect(app.fileCalls).toHaveLength(0);
         expect(consoleError.mock.calls).toEqual([['mayRead of a File column failed: TypeError']]);
+    });
+
+    it('takes the largest id of a row', async () => {
+        const mayRead = vi.fn(() => true);
+        const response = await new App().read(all({mayRead}), {login: 'ada'}, {rowId: '9223372036854775807'});
+
+        expect(response.status).toBe(200);
+        expect(mayRead).toHaveBeenCalledWith(expect.objectContaining({rowId: '9223372036854775807'}));
+    });
+
+    it.each<[string, number, string | undefined, string, string]>([
+        ['asks to wait', 429, '17', 'APP_CALL_LIMIT_EXCEEDED', 'Too many calls'],
+        ['asks to sign in again', 401, undefined, 'APP_USER_TOKEN_INVALID', SIGN_IN.message],
+    ])('%s when ByteChef does so for a call of mayRead', async (_label, status, retryAfter, code, message) => {
+        const headers: Record<string, string> = retryAfter ? {'retry-after': retryAfter} : {};
+        const app = new App('OPTIONAL', () => errorResponse(status, code, 'Too many calls', headers));
+        const mayRead = async ({context, rowId}: FileReadI) => {
+            const {rows} = await context.bytechef.tables.all.list('requests');
+
+            return rows.some(({id}) => String(id) === rowId);
+        };
+
+        const response = await app.read(all({mayRead}), {login: 'ada'});
+
+        expect(response.headers.get('retry-after')).toBe(retryAfter ?? null);
+
+        await expectRefusal(response, status, {code, message});
+
+        expect(app.fileCalls).toHaveLength(1);
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it.each(['APP_USER_REQUIRED', 'APP_DISABLED'])('keeps %s of a call of mayRead for the log', async (code) => {
+        const app = new App('OPTIONAL', () => errorResponse(403, code, 'no'));
+        const mayRead = async ({context}: FileReadI) => {
+            await context.bytechef.tables.all.list('requests');
+
+            return true;
+        };
+
+        await expectRefusal(await app.read(all({mayRead}), {login: 'ada'}), 502, FAILED);
+
+        expect(consoleError.mock.calls).toEqual([[`mayRead of a File column failed: ${code}`]]);
     });
 
     it('opens every row with everyRow', async () => {
@@ -449,9 +512,12 @@ describe('the list of columns', () => {
         );
     });
 
-    it('refuses an appUrl that is no URL when a handler is made', () => {
-        expect(() => handlers.uploadFileHandler({...own(), appUrl: 'crm.example.com'})).toThrow(/appUrl/);
-    });
+    it.each(['crm.example.com', 'crm.example.com:8080', 'localhost:3000', 'ftp://crm.example.com', ''])(
+        'refuses the appUrl %j when a handler is made',
+        (appUrl) => {
+            expect(() => handlers.uploadFileHandler({...own(), appUrl})).toThrow(/appUrl/);
+        }
+    );
 
     it('demands mayRead for all rows in the types', () => {
         // @ts-expect-error rows: 'all' needs mayRead
@@ -495,15 +561,17 @@ describe('the origin', () => {
             });
 
             for (const response of [upload, read]) {
-                expect(response.status).toBe(403);
-                expect(response.headers.get('cache-control')).toBe('no-store');
+                await expectRefusal(response, 403, {
+                    code: 'ORIGIN_NOT_ALLOWED',
+                    message: 'Files can be sent and read from the app itself only.',
+                });
             }
         }
 
         expect(app.fileCalls).toHaveLength(0);
     });
 
-    it('says once in the log that APP_URL is missing', async () => {
+    it('says once in the log that appUrl is missing', async () => {
         const app = new App();
         const headers = uploadHeaders({origin: 'https://public.example'});
 
@@ -534,12 +602,13 @@ describe('fileLimitHandler', () => {
         ['OPTIONAL', 'ada', 'ALLOWED'],
         ['OPTIONAL', undefined, 'SIGN_IN_NEEDED'],
         ['NONE', undefined, 'NO_SIGN_IN'],
-    ])('answers with the sign-in %s and %s', async (mode, login, upload) => {
+    ])('answers with the sign-in %s and %s', async (mode, login, uploadStatus) => {
         const response = await new App(mode, answerWell, 7).limit(own(), {login});
 
         expect(response.status).toBe(200);
         expect(response.headers.get('cache-control')).toBe('no-store');
-        expect(await response.json()).toEqual({maxFileSizeBytes: 7, upload});
+        expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(await response.json()).toEqual({maxFileSizeBytes: 7, uploadStatus});
     });
 
     it('sends nobody without a session on in REQUIRED mode', async () => {
