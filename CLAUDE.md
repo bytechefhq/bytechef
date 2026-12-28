@@ -430,8 +430,8 @@ card, six resolve in place through an interactivity callback: Slack, Discord, Te
 
 **Who Can Answer** (`respondents`) restricts a request to listed people: in-place presses are checked as a
 `Responder` (`NOT_ALLOWED` keeps the request open), and the hosted form needs a signed-in, listed account
-(`/approval-form/{id}/responses`, 401/403). A restricted request cannot be answered on the page or decided through
-`decideApprovalTask` on a distributed EE deployment.
+(`/approval-form/{id}/responses`, 401/403). Answering a restricted request on the page or through
+`decideApprovalTask` has not been tried on a distributed EE deployment.
 
 The gate is the `aiAgentUtils/v1/approvalToolGate` cluster element. It wraps every tool nested in it in
 `ApprovalGateToolCallback`, which suspends via the sentinel protocol. On resume, an approved call runs the original
