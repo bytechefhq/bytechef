@@ -11,12 +11,14 @@ import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ContextKeyRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ContextRemoteServiceGrpc;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.FileEntryResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.PushContextRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteFileEntry;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.google.protobuf.Empty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.util.Optional;
 
 /**
  * @version ee
@@ -32,6 +34,19 @@ public class ContextRemoteServiceGrpcServer extends ContextRemoteServiceGrpc.Con
 
         this.atlasExecutionProtoMapper = atlasExecutionProtoMapper;
         this.contextService = contextService;
+    }
+
+    @Override
+    public void fetchFirst(ContextKeyRequest request, StreamObserver<FileEntryResult> responseObserver) {
+        Optional<FileEntry> fileEntryOptional = contextService.fetchFirst(
+            request.getStackId(), Context.Classname.valueOf(request.getClassname()));
+
+        FileEntryResult.Builder builder = FileEntryResult.newBuilder();
+
+        fileEntryOptional.ifPresent(fileEntry -> builder.setFileEntry(atlasExecutionProtoMapper.toProto(fileEntry)));
+
+        responseObserver.onNext(builder.build());
+        responseObserver.onCompleted();
     }
 
     @Override

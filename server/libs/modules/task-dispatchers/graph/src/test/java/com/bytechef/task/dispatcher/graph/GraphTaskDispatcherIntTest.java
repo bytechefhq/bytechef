@@ -16,6 +16,8 @@
 
 package com.bytechef.task.dispatcher.graph;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFactory;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
 import com.bytechef.atlas.execution.domain.Job;
@@ -37,12 +39,16 @@ import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletion
 import com.bytechef.task.dispatcher.fork.join.ForkJoinTaskDispatcher;
 import com.bytechef.task.dispatcher.fork.join.completion.ForkJoinTaskCompletionHandler;
 import com.bytechef.task.dispatcher.graph.completion.GraphTaskCompletionHandler;
+import com.bytechef.task.dispatcher.loop.LoopTaskDispatcher;
+import com.bytechef.task.dispatcher.loop.completion.LoopTaskCompletionHandler;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -344,6 +350,32 @@ public class GraphTaskDispatcherIntTest {
         Assertions.assertEquals("outer final output", outputs.get("result"));
     }
 
+    @Test
+    @Timeout(60)
+    void testARetriedGraphStartsWithTheContextOfItsIteration() {
+        List<Map<String, ?>> routeInputs = new CopyOnWriteArrayList<>();
+
+        TaskHandler<Object> routeTaskHandler = taskExecution -> {
+            routeInputs.add(taskExecution.getParameters());
+
+            return routeInputs.size() == 1 ? "missingNode" : "finish";
+        };
+
+        TaskDispatcherJobExecution jobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("graph_v1-retryInLoop"),
+            this::getGraphAndLoopTaskCompletionHandlerFactories, this::getGraphAndLoopTaskDispatcherResolverFactories,
+            () -> Map.of("test/v1/route", routeTaskHandler, "var/v1/set", testVarTaskHandler));
+
+        Job job = jobExecution.job();
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.COMPLETED);
+
+        // An expression without a value in the context stays as it is
+        assertThat(routeInputs).containsExactly(
+            Map.of("item", "a", "previousRoute", "${route}"), Map.of("item", "a", "previousRoute", "${route}"),
+            Map.of("item", "b", "previousRoute", "${route}"));
+    }
+
     private void assertConditionalFanOutBranch(int score, String expectedBranch) {
         TestVarTaskHandler<Object, Object> branchTaskHandler = new TestVarTaskHandler<>(Map::put);
 
@@ -444,6 +476,33 @@ public class GraphTaskDispatcherIntTest {
             (taskDispatcher) -> new GraphTaskDispatcher(
                 contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher, taskExecutionService,
                 taskFileStorage));
+    }
+
+    @SuppressWarnings("PMD")
+    private List<TaskCompletionHandlerFactory> getGraphAndLoopTaskCompletionHandlerFactories(
+        ApplicationEventPublisher eventPublisher, ContextService contextService, CounterService counterService,
+        TaskExecutionService taskExecutionService) {
+
+        return List.of(
+            (taskCompletionHandler, taskDispatcher) -> new GraphTaskCompletionHandler(
+                contextService, counterService, EVALUATOR, eventPublisher, taskCompletionHandler, taskDispatcher,
+                taskExecutionService, taskFileStorage),
+            (taskCompletionHandler, taskDispatcher) -> new LoopTaskCompletionHandler(
+                contextService, EVALUATOR, taskCompletionHandler, taskDispatcher, taskExecutionService,
+                taskFileStorage));
+    }
+
+    @SuppressWarnings("PMD")
+    private List<TaskDispatcherResolverFactory> getGraphAndLoopTaskDispatcherResolverFactories(
+        ApplicationEventPublisher eventPublisher, ContextService contextService,
+        CounterService counterService, TaskExecutionService taskExecutionService) {
+
+        return List.of(
+            (taskDispatcher) -> new GraphTaskDispatcher(
+                contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher, taskExecutionService,
+                taskFileStorage),
+            (taskDispatcher) -> new LoopTaskDispatcher(
+                contextService, EVALUATOR, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage));
     }
 
     private Map<String, TaskHandler<?>> getTaskHandlerMap() {

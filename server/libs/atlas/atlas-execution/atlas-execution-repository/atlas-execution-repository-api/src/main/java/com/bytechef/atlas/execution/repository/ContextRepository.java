@@ -39,6 +39,8 @@ public interface ContextRepository {
 
     void deleteAllByStackIdAndClassnameId(long stackId, int classnameId);
 
+    Optional<Context> findFirstByStackIdAndSubStackIdIsNullAndClassnameIdOrderByIdAsc(long stackId, int classnameId);
+
     Optional<Context> findTop1ByStackIdAndClassnameIdOrderByCreatedDateDesc(long stackId, int classnameId);
 
     Optional<Context> findTop1ByStackIdAndSubStackIdAndClassnameIdOrderByCreatedDateDesc(

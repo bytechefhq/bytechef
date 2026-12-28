@@ -39,6 +39,9 @@ public interface JdbcContextRepository
     void deleteAllByStackIdAndClassnameId(long stackId, int classnameId);
 
     @Override
+    Optional<Context> findFirstByStackIdAndSubStackIdIsNullAndClassnameIdOrderByIdAsc(long stackId, int classnameId);
+
+    @Override
     Optional<Context> findTop1ByStackIdAndClassnameIdOrderByCreatedDateDesc(long stackId, int classnameId);
 
     @Override

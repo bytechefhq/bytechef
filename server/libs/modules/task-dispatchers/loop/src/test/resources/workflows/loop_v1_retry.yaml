@@ -1,0 +1,25 @@
+---
+label: "Loop retry"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "a"
+    - "b"
+    iteratee:
+    - name: "first"
+      type: "test/v1/first"
+      maxRetries: 1
+      parameters:
+        value: "${loop_1.item}"
+    - name: "middle"
+      type: "test/v1/middle"
+      maxRetries: 1
+      parameters:
+        value: "${loop_1.item}_${loop_1.index}_${first}"
+    - name: "last"
+      type: "test/v1/last"
+      maxRetries: 1
+      parameters:
+        value: "${loop_1.item}_${loop_1.index}_${first}"

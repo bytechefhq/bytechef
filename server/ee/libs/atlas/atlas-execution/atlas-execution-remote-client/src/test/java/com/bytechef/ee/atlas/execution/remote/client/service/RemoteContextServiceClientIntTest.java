@@ -138,6 +138,27 @@ class RemoteContextServiceClientIntTest {
     }
 
     @Test
+    void testFetchFirst() {
+        FileEntry firstFileEntry = taskFileStorage.storeContextValue(
+            STACK_ID, Context.Classname.TASK_EXECUTION, Map.of("item", "first"));
+        FileEntry newestFileEntry = taskFileStorage.storeContextValue(
+            STACK_ID, Context.Classname.TASK_EXECUTION, Map.of("item", "newest"));
+
+        contextService.push(STACK_ID, Context.Classname.TASK_EXECUTION, firstFileEntry);
+        contextService.push(STACK_ID, Context.Classname.TASK_EXECUTION, newestFileEntry);
+
+        assertThat(remoteContextServiceClient.fetchFirst(STACK_ID, Context.Classname.TASK_EXECUTION))
+            .get()
+            .usingRecursiveComparison()
+            .isEqualTo(firstFileEntry);
+    }
+
+    @Test
+    void testFetchFirstWithoutContextIsEmpty() {
+        assertThat(remoteContextServiceClient.fetchFirst(STACK_ID, Context.Classname.TASK_EXECUTION)).isEmpty();
+    }
+
+    @Test
     void testPeekWithoutContextFailsWithItsMessage() {
         assertThatThrownBy(() -> remoteContextServiceClient.peek(STACK_ID, Context.Classname.JOB))
             .isInstanceOf(StatusRuntimeException.class)

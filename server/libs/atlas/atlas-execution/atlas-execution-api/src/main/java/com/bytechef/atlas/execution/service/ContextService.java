@@ -19,6 +19,7 @@ package com.bytechef.atlas.execution.service;
 import com.bytechef.atlas.execution.domain.Context;
 import com.bytechef.file.storage.domain.FileEntry;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * @author Ivica Cardic
@@ -26,6 +27,11 @@ import java.util.List;
 public interface ContextService {
 
     void deleteStackContexts(long stackId, Context.Classname classname);
+
+    /**
+     * Returns the first context pushed for the stack without a sub stack, i.e. the one an execution started with.
+     */
+    Optional<FileEntry> fetchFirst(long stackId, Context.Classname classname);
 
     List<FileEntry> getStackFileEntries(long stackId, Context.Classname classname);
 

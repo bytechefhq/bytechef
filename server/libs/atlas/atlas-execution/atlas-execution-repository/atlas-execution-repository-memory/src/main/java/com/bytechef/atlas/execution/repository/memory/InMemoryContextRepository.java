@@ -73,6 +73,15 @@ public class InMemoryContextRepository implements ContextRepository {
     }
 
     @Override
+    public Optional<Context> findFirstByStackIdAndSubStackIdIsNullAndClassnameIdOrderByIdAsc(
+        long stackId, int classnameId) {
+
+        return fetchStack(stackId, null, classnameId)
+            .map(Deque::peekLast)
+            .map(Context::new);
+    }
+
+    @Override
     public Optional<Context> findTop1ByStackIdAndClassnameIdOrderByCreatedDateDesc(long stackId, int classnameId) {
         return findTop(stackId, null, classnameId);
     }
@@ -119,21 +128,19 @@ public class InMemoryContextRepository implements ContextRepository {
     }
 
     private Optional<Context> findTop(long stackId, @Nullable Integer subStackId, int classnameId) {
+        return fetchStack(stackId, subStackId, classnameId)
+            .map(Deque::peek)
+            .map(Context::new);
+    }
+
+    private Optional<Deque<FileEntry>> fetchStack(long stackId, @Nullable Integer subStackId, int classnameId) {
         Map<String, Deque<FileEntry>> subStacks = cache.get(getStackKey(stackId, classnameId));
 
         if (subStacks == null) {
             return Optional.empty();
         }
 
-        Deque<FileEntry> stack = subStacks.get(getSubStackKey(subStackId));
-
-        if (stack == null) {
-            return Optional.empty();
-        }
-
-        FileEntry fileEntry = stack.peek();
-
-        return fileEntry == null ? Optional.empty() : Optional.of(new Context(fileEntry));
+        return Optional.ofNullable(subStacks.get(getSubStackKey(subStackId)));
     }
 
     private static String getStackKey(long stackId, int classnameId) {

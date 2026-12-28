@@ -32,6 +32,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.file.storage.domain.FileEntry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.Map;
@@ -110,8 +111,7 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
 
             // if the task is retryable, then retry it
             if (taskExecution.getRetryAttempts() < taskExecution.getMaxRetries()) {
-                Map<String, ?> context = taskFileStorage.readContextValue(
-                    contextService.peek(Validate.notNull(taskExecution.getJobId(), "id"), Context.Classname.JOB));
+                Map<String, ?> context = taskFileStorage.readContextValue(getStartContextFileEntry(taskExecution));
 
                 TaskExecution retryTaskExecution = TaskExecution.builder()
                     .jobId(taskExecution.getJobId())
@@ -192,5 +192,26 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
         return taskExecutionService.fetchTaskExecution(Validate.notNull(taskExecution.getId(), "id"))
             .filter(currentTaskExecution -> currentTaskExecution.getStatus() == TaskExecution.Status.CANCELLED)
             .isPresent();
+    }
+
+    /**
+     * A failed dispatcher has pushed outputs of its children since it started, so the newest context is not the right
+     * one. An execution that failed before it got a context falls back to the context of the job.
+     */
+    private FileEntry getStartContextFileEntry(TaskExecution taskExecution) {
+        long taskExecutionId = Validate.notNull(taskExecution.getId(), "id");
+        long jobId = Validate.notNull(taskExecution.getJobId(), "jobId");
+
+        return contextService.fetchFirst(taskExecutionId, Context.Classname.TASK_EXECUTION)
+            .orElseGet(() -> {
+                if (taskExecution.getParentId() != null) {
+                    log.warn(
+                        "Task execution id={}, jobId={}, name='{}' has no context. Its retry uses the context of the " +
+                            "job, which lacks the values of the flow control around it",
+                        taskExecutionId, jobId, taskExecution.getName());
+                }
+
+                return contextService.peek(jobId, Context.Classname.JOB);
+            });
     }
 }
