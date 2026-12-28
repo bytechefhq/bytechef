@@ -746,6 +746,15 @@ class UserServiceIntTest {
     }
 
     @Test
+    void testVerifyTotpCodeOfADeactivatedUserIsRefused() throws CodeGenerationException {
+        long userId = saveTotpUser(0, null);
+
+        userService.deactivate(userId);
+
+        assertThat(userService.verifyTotpCode(DEFAULT_LOGIN, generateValidTotpCode())).isFalse();
+    }
+
+    @Test
     void testVerifyTotpCodeBelowMaxFailedAttemptsDoesNotLock() {
         long userId = saveTotpUser(0, null);
 

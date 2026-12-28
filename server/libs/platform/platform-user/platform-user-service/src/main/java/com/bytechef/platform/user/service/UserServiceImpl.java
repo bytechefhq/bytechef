@@ -761,7 +761,7 @@ public class UserServiceImpl implements UserService {
             .flatMap(cachedUser -> userRepository.findById(Objects.requireNonNull(cachedUser.getId())))
             .orElse(null);
 
-        if (user == null || user.getTotpSecret() == null) {
+        if (user == null || !user.isActivated() || user.getTotpSecret() == null) {
             return false;
         }
 
