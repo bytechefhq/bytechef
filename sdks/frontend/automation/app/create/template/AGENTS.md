@@ -784,7 +784,7 @@ export function RequestForm({autoFocus, onSaved, onStatusChange, request}: Reque
                     <a className="underline" href="/requests" rel="noopener" target="_blank">
                         Look at the list
                     </a>{' '}
-                    before you try again. If the request is not there, choose the photo again.
+                    before you try again. If your changes are not there, choose the photo again.
                 </p>
             )}
         </form>
