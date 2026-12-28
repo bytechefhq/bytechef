@@ -264,6 +264,10 @@ async function requestsSeen(mockUrl) {
     return (await fetch(`${mockUrl}/__requests`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})).json();
 }
 
+async function readsSeen(mockUrl) {
+    return (await fetch(`${mockUrl}/__reads`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})).json();
+}
+
 async function uploadsSeen(mockUrl) {
     return (await fetch(`${mockUrl}/__uploads`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})).json();
 }
@@ -425,6 +429,29 @@ async function assertNoFileCalls(mockUrl, message) {
     const calls = (await requestsSeen(mockUrl)).filter((request) => request.url.startsWith(FILE_TABLE_PATH));
 
     assert(calls.length === 0, `${message}: ${calls.map(({method, url}) => `${method} ${url}`)}`);
+}
+
+async function assertReads(mockUrl, userToken) {
+    const reads = JSON.stringify(await readsSeen(mockUrl));
+    const expected = JSON.stringify([
+        {
+            authorization: `Bearer ${CANARY}`,
+            column: 'document',
+            purpose: 'SAVE',
+            rowId: '42',
+            url: `${FILE_TABLE_PATH}/files?rows=ALL`,
+            userToken,
+        },
+    ]);
+
+    assert(
+        reads === expected,
+        `ByteChef got one read with the row, the rows, the purpose, the key and the token: ${reads}`
+    );
+}
+
+async function tokenRequestCount(mockUrl) {
+    return (await requestsSeen(mockUrl)).filter((request) => request.url === '/oauth2/token').length;
 }
 
 async function assertLimit(appUrl, cookie, expected) {
@@ -1097,12 +1124,55 @@ try {
         HTML_FILE_NAME,
         'a stored web page is given out as a download'
     );
+    await assertReads(mock.url, accessToken);
 
     const readRequests = (await requestsSeen(mock.url)).slice(requestsBefore.length);
 
     assert(
         readRequests.filter((request) => request.url === '/api/app/v1/me').length === 1,
         `a file route signs the person in once: ${readRequests.map((request) => request.url)}`
+    );
+    await stop(app);
+    app = undefined;
+    await stop(mock);
+
+    step('a request before an upload renews the token early');
+    mock = await startMock(['--user-auth-mode=REQUIRED', '--access-token-seconds=120']);
+    app = await startProductionApp(mock.url, {BYTECHEF_SESSION_SECRET: SESSION_CANARY});
+
+    const earlyCookie = await createSession(app.url);
+    const plainLimit = await fetchManually(`${app.url}${UPLOADS_PATH}`, {headers: {cookie: earlyCookie}});
+
+    assert(
+        plainLimit.status === 200 &&
+            plainLimit.headers.getSetCookie().length === 0 &&
+            (await tokenRequestCount(mock.url)) === 1,
+        `a token with 120 seconds left is not renewed by other requests: ${plainLimit.status}`
+    );
+
+    const beforeUpload = await fetchManually(`${app.url}${UPLOADS_PATH}`, {
+        headers: {cookie: earlyCookie, 'sec-fetch-site': 'same-origin', 'x-bytechef-file-upload': '1'},
+    });
+    const renewedCookie = cookieNamed(beforeUpload, 'bytechef_session');
+
+    assert(
+        beforeUpload.status === 200 &&
+            beforeUpload.headers.getSetCookie().length === 1 &&
+            renewedCookie &&
+            renewedCookie !== earlyCookie &&
+            (await tokenRequestCount(mock.url)) === 2,
+        `the request before an upload makes one token call and sets one cookie: ${beforeUpload.status}, ${beforeUpload.headers.getSetCookie().length} cookies, ${await tokenRequestCount(mock.url)} token calls with the sign-in`
+    );
+
+    const renewedUpload = await sendFile(app.url, {cookie: renewedCookie});
+    const [, , renewedToken] = await issuedTokens(mock.url);
+    const [renewedUploadSeen] = await uploadsSeen(mock.url);
+
+    assert(
+        renewedUpload.status === 201 &&
+            renewedUploadSeen.userToken === renewedToken &&
+            (await tokenRequestCount(mock.url)) === 2,
+        `the upload goes out with the renewed token and renews nothing itself: ${renewedUpload.status}`
     );
     await stop(app);
     app = undefined;
@@ -1152,6 +1222,7 @@ try {
         'stored.png',
         'a visitor reads a file'
     );
+    await assertReads(mock.url, null);
     await stop(app);
     app = undefined;
     await stop(mock);

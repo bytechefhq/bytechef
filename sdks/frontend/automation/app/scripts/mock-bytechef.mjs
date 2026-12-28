@@ -9,9 +9,12 @@ const actions500 = flags.includes('--actions-500');
 const noClient = flags.includes('--no-client');
 const userAuthModeFlag = flags.find((flag) => flag.startsWith('--user-auth-mode='));
 const userAuthMode = userAuthModeFlag ? userAuthModeFlag.slice('--user-auth-mode='.length) : 'NONE';
+const accessTokenSecondsFlag = flags.find((flag) => flag.startsWith('--access-token-seconds='));
+const accessTokenSeconds = accessTokenSecondsFlag
+    ? Number(accessTokenSecondsFlag.slice('--access-token-seconds='.length))
+    : 300;
 const CLIENT_ID = 'app-mock-client';
 const USER_TOKEN_HEADER = 'x-bytechef-user-token';
-const ACCESS_TOKEN_SECONDS = 300;
 const FILE_COLUMN = 'document';
 const FILE_TABLE_PATH = '/api/app/v1/tables/contacts';
 const MAX_FILE_SIZE_BYTES = 7 * 1024 * 1024;
@@ -21,6 +24,7 @@ const accessTokens = new Set();
 const refreshTokens = new Set();
 const issued = [];
 const uploads = [];
+const reads = [];
 
 let storedFile = {bytes: Buffer.from('<!doctype html><script>alert(1)</script>'), name: 'stored.png'};
 
@@ -133,7 +137,16 @@ async function keepUpload(request, url, response) {
 }
 
 async function sendFile(request, response) {
-    const {column} = JSON.parse(await readBody(request));
+    const {column, purpose, rowId} = JSON.parse(await readBody(request));
+
+    reads.push({
+        authorization: request.headers.authorization,
+        column,
+        purpose,
+        rowId,
+        url: request.url,
+        userToken: request.headers[USER_TOKEN_HEADER] ?? null,
+    });
 
     if (column !== FILE_COLUMN) {
         sendJson(response, 404, {code: 'APP_FILE_NOT_FOUND', message: 'The file does not exist'});
@@ -204,7 +217,7 @@ function issueTokens(response) {
 
     sendJson(response, 200, {
         access_token: accessToken,
-        expires_in: ACCESS_TOKEN_SECONDS,
+        expires_in: accessTokenSeconds,
         refresh_token: refreshToken,
         scope: 'openid profile app:use',
         token_type: 'Bearer',
@@ -282,6 +295,12 @@ const server = createServer(async (request, response) => {
 
     if (request.url === '/__issued') {
         sendJson(response, 200, issued);
+
+        return;
+    }
+
+    if (request.url === '/__reads') {
+        sendJson(response, 200, reads);
 
         return;
     }
