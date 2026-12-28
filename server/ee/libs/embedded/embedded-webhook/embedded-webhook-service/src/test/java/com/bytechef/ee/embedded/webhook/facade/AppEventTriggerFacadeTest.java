@@ -23,6 +23,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -56,6 +57,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -258,6 +260,33 @@ class AppEventTriggerFacadeTest {
     }
 
     @Test
+    void testUnpublishedCopyIsNotReportedAndTheOthersAreFired() {
+        String workflowUuid = addIntegrationWorkflow(30, workflow(trigger("trigger_1", 1050)));
+
+        addCopyModeWorkflow();
+
+        when(projectDeploymentService.fetchProjectDeployment(6L, Environment.PRODUCTION))
+            .thenReturn(Optional.empty());
+        when(projectDeploymentService.getProjectDeploymentId(6L, Environment.PRODUCTION))
+            .thenThrow(new NoSuchElementException("No value present"));
+
+        assertThat(fire()).isEmpty();
+        assertThat(dispatchedIds()).containsExactly(integrationId(workflowUuid, "trigger_1"));
+        assertThat(listAppender.list).isEmpty();
+    }
+
+    @Test
+    void testCopyWhoseDeploymentCannotBeReadIsReported() {
+        addCopyModeWorkflow();
+
+        when(projectDeploymentService.fetchProjectDeployment(6L, Environment.PRODUCTION))
+            .thenThrow(new IllegalStateException("UNAVAILABLE: configuration-app:9090"));
+
+        assertThat(fire()).containsExactly("connectedUserProjectWorkflow:2");
+        assertThat(dispatchedIds()).isEmpty();
+    }
+
+    @Test
     void testDisabledOrDanglingReferencesAreNotFired() {
         when(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(CONNECTED_USER_ID))
             .thenReturn(
@@ -392,22 +421,27 @@ class AppEventTriggerFacadeTest {
     }
 
     @Test
-    void testFailureOfTheDispatchHidesItsCauseAndIsLogged() {
-        when(appEventDispatchFacade.dispatch(any())).thenThrow(
-            new IllegalArgumentException("UNAVAILABLE: execution-app:9090"));
+    void testFailureOfTheDispatchIsAnIllegalStateWithItsCause() {
+        assertFailsWithCause(
+            appEventDispatchFacade.dispatch(any()), new IllegalArgumentException("UNAVAILABLE: execution-app:9090"));
+    }
 
-        assertThatThrownBy(this::fire)
-            .isExactlyInstanceOf(IllegalStateException.class)
-            .hasNoCause()
-            .hasMessage("The app event could not be dispatched. Repeat the request with the same idempotency key.");
+    @Test
+    void testFailedLookupsAreAnIllegalStateWithTheirCause() {
+        assertFailsWithCause(
+            connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(CONNECTED_USER_ID),
+            new ConflictException("details", AppEventErrorType.PAYLOAD_CONFLICT));
+        assertFailsWithCause(
+            integrationInstanceService.getConnectedUserIntegrationInstances(CONNECTED_USER_ID, true),
+            new NotFoundException("details", AppEventErrorType.EVENT_NOT_FOUND));
+        assertFailsWithCause(
+            connectedUserService.getConnectedUser(EXTERNAL_USER_ID, Environment.PRODUCTION),
+            new IllegalArgumentException("Connected user not found"));
+        assertFailsWithCause(
+            appEventService.fetchAppEvent(EVENT_NAME), new NotFoundException(
+                "details", AppEventErrorType.EVENT_NOT_FOUND));
 
-        ILoggingEvent loggingEvent = listAppender.list.getFirst();
-
-        assertThat(listAppender.list).hasSize(1);
-        assertThat(loggingEvent.getLevel()).isEqualTo(Level.ERROR);
-        assertThat(loggingEvent.getFormattedMessage()).doesNotContain(KEY, "secret");
-        assertThat(loggingEvent.getThrowableProxy()
-            .getMessage()).isEqualTo("UNAVAILABLE: execution-app:9090");
+        verify(appEventDispatchFacade, never()).dispatch(any());
     }
 
     @Test
@@ -451,14 +485,29 @@ class AppEventTriggerFacadeTest {
         verify(connectedUserWorkflowReferenceFacade, never()).getConnectedUserWorkflows(CONNECTED_USER_ID);
     }
 
+    private void assertFailsWithCause(Object stubbedCall, RuntimeException cause) {
+        when(stubbedCall).thenThrow(cause);
+
+        assertThatThrownBy(this::fire)
+            .isExactlyInstanceOf(IllegalStateException.class)
+            .hasCause(cause)
+            .satisfies(throwable -> assertThat(throwable.getMessage()).doesNotContain(KEY, "secret"));
+        assertThat(listAppender.list).isEmpty();
+    }
+
     private String addCopyModeWorkflow() {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setId(500L);
+
         ProjectWorkflow projectWorkflow = new ProjectWorkflow(6L, 2, "copy-1", UUID.randomUUID());
         String workflowUuid = projectWorkflow.getUuidAsString();
 
         when(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(CONNECTED_USER_ID)).thenReturn(
             List.of(new ConnectedUserProjectWorkflow(2L, 5L, 200L, 1, null, null, true, false, null, 0)));
         when(projectWorkflowService.getProjectWorkflow(200L)).thenReturn(projectWorkflow);
-        when(projectDeploymentService.getProjectDeploymentId(6L, Environment.PRODUCTION)).thenReturn(500L);
+        when(projectDeploymentService.fetchProjectDeployment(6L, Environment.PRODUCTION))
+            .thenReturn(Optional.of(projectDeployment));
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(500L, workflowUuid))
             .thenReturn(Optional.of("copy-1"));
 

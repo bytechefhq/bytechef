@@ -256,6 +256,18 @@ class AppEventTriggerFacadeIntTest {
     }
 
     @Test
+    void testUnpublishedCopyIsNotReportedAndThePublishedOneIsStarted() {
+        createUnpublishedCopy();
+
+        Subscriber copySubscriber = createAutomationSubscriber(true);
+
+        assertThat(fire(Environment.PRODUCTION)).isEmpty();
+        assertThat(fixture.countRows("job")).isEqualTo(1);
+
+        getOnlyJob(copySubscriber);
+    }
+
+    @Test
     void testAnotherPayloadForTheSameKeyStartsNothing() {
         Subscriber subscriber = createIntegrationSubscriber(connectedUserId, Environment.PRODUCTION, orderPlacedId);
 
@@ -293,15 +305,7 @@ class AppEventTriggerFacadeIntTest {
     private Subscriber createAutomationSubscriber(boolean copy) {
         String workflowId = createWorkflow(orderPlacedId);
 
-        Project project = new Project();
-
-        project.setName("Project " + UUID.randomUUID());
-        project.setUuid(UUID.randomUUID());
-        project.setWorkspaceId(createWorkspace());
-
-        project = projectService.create(project);
-
-        long projectId = Objects.requireNonNull(project.getId());
+        long projectId = createProject();
 
         ProjectWorkflow projectWorkflow = projectWorkflowService.addWorkflow(
             projectId, 1, workflowId, UUID.randomUUID(), ProjectWorkflowType.WORKFLOW);
@@ -416,6 +420,32 @@ class AppEventTriggerFacadeIntTest {
 
         return new Subscriber(
             PlatformType.EMBEDDED, integrationInstanceId, workflowId, integrationWorkflow.getUuidAsString());
+    }
+
+    private long createProject() {
+        Project project = new Project();
+
+        project.setName("Project " + UUID.randomUUID());
+        project.setUuid(UUID.randomUUID());
+        project.setWorkspaceId(createWorkspace());
+
+        project = projectService.create(project);
+
+        return Objects.requireNonNull(project.getId());
+    }
+
+    private void createUnpublishedCopy() {
+        long projectId = createProject();
+
+        ProjectWorkflow projectWorkflow = projectWorkflowService.addWorkflow(
+            projectId, 1, createWorkflow(orderPlacedId), UUID.randomUUID(), ProjectWorkflowType.WORKFLOW);
+
+        ConnectedUserProjectWorkflow connectedUserProjectWorkflow = new ConnectedUserProjectWorkflow();
+
+        connectedUserProjectWorkflow.setConnectedUserProjectId(createConnectedUserProject(projectId));
+        connectedUserProjectWorkflow.setProjectWorkflowId(projectWorkflow.getId());
+
+        connectedUserProjectWorkflowService.create(connectedUserProjectWorkflow);
     }
 
     private String createWorkflow(long... appEventIds) {

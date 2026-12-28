@@ -94,13 +94,8 @@ public class AppEventTriggerApiController implements AppEventTriggerApi {
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
-    public ResponseEntity<ProblemDetail> handleConstraintViolationException(
-        ConstraintViolationException constraintViolationException) {
-
-        return ResponseEntity
-            .of(
-                ProblemDetail.forStatusAndDetail(
-                    HttpStatus.BAD_REQUEST, constraintViolationException.getMessage()))
+    public ResponseEntity<ProblemDetail> handleConstraintViolationException() {
+        return ResponseEntity.of(createIdempotencyKeyProblemDetail())
             .build();
     }
 
@@ -142,12 +137,7 @@ public class AppEventTriggerApiController implements AppEventTriggerApi {
      */
     private static void checkIdempotencyKey(String idempotencyKey) {
         if (StringUtils.isBlank(idempotencyKey) || idempotencyKey.length() > MAX_IDEMPOTENCY_KEY_LENGTH) {
-            ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-                HttpStatus.BAD_REQUEST,
-                "The Idempotency-Key header must not be blank and must have at most " + MAX_IDEMPOTENCY_KEY_LENGTH +
-                    " characters");
-
-            throw new ErrorResponseException(HttpStatus.BAD_REQUEST, problemDetail, null);
+            throw new ErrorResponseException(HttpStatus.BAD_REQUEST, createIdempotencyKeyProblemDetail(), null);
         }
     }
 
@@ -160,6 +150,17 @@ public class AppEventTriggerApiController implements AppEventTriggerApi {
         problemDetail.setProperty("failedWorkflows", failedWorkflows);
 
         return new ErrorResponseException(HttpStatus.INTERNAL_SERVER_ERROR, problemDetail, null);
+    }
+
+    /**
+     * Also answers a constraint violation, because the key is the only constrained parameter of the generated
+     * interface.
+     */
+    private static ProblemDetail createIdempotencyKeyProblemDetail() {
+        return ProblemDetail.forStatusAndDetail(
+            HttpStatus.BAD_REQUEST,
+            "The Idempotency-Key header must not be blank and must have at most " + MAX_IDEMPOTENCY_KEY_LENGTH +
+                " characters");
     }
 
     private static ResponseEntity<ProblemDetail> createProblemResponse(

@@ -51,6 +51,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -115,26 +116,23 @@ public class AppEventTriggerFacadeImpl implements AppEventTriggerFacade {
         String externalUserId, Environment environment, String eventName, String idempotencyKey,
         @Nullable Object payload) {
 
-        AppEvent appEvent = appEventService.fetchAppEvent(eventName)
+        AppEvent appEvent = execute("Failed to read an app event", () -> appEventService.fetchAppEvent(eventName))
             .orElseThrow(
                 () -> new NotFoundException("The app event does not exist", AppEventErrorType.EVENT_NOT_FOUND));
 
         long appEventId = appEvent.getId();
 
-        ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, environment);
+        ConnectedUser connectedUser = execute(
+            "Failed to read the connected user of app event " + appEventId,
+            () -> connectedUserService.getConnectedUser(externalUserId, environment));
 
         long connectedUserId = connectedUser.getId();
 
         Set<String> failedWorkflows = new LinkedHashSet<>();
-        List<WorkflowExecutionId> workflowExecutionIds = new ArrayList<>();
 
-        addIntegrationSubscribers(connectedUserId, appEventId, workflowExecutionIds, failedWorkflows);
-        addAutomationSubscribers(connectedUserId, environment, appEventId, workflowExecutionIds, failedWorkflows);
-
-        AppEventDispatchResultDTO appEventDispatchResultDTO = dispatch(
-            new AppEventDispatchRequestDTO(
-                connectedUserId, appEventId, idempotencyKey, payload == null ? Map.of() : payload,
-                workflowExecutionIds));
+        AppEventDispatchResultDTO appEventDispatchResultDTO = execute(
+            "Failed to dispatch app event " + appEventId + " of connected user " + connectedUserId,
+            () -> dispatch(connectedUserId, environment, appEventId, idempotencyKey, payload, failedWorkflows));
 
         if (appEventDispatchResultDTO.payloadConflict()) {
             throw new ConflictException(
@@ -232,16 +230,30 @@ public class AppEventTriggerFacadeImpl implements AppEventTriggerFacade {
         }
     }
 
-    private AppEventDispatchResultDTO dispatch(AppEventDispatchRequestDTO appEventDispatchRequestDTO) {
-        try {
-            return appEventDispatchFacade.dispatch(appEventDispatchRequestDTO);
-        } catch (RuntimeException runtimeException) {
-            log.error(
-                "Failed to dispatch app event {} of connected user {}", appEventDispatchRequestDTO.appEventId(),
-                appEventDispatchRequestDTO.connectedUserId(), runtimeException);
+    private AppEventDispatchResultDTO dispatch(
+        long connectedUserId, Environment environment, long appEventId, String idempotencyKey,
+        @Nullable Object payload, Set<String> failedWorkflows) {
 
-            throw new IllegalStateException(
-                "The app event could not be dispatched. Repeat the request with the same idempotency key.");
+        List<WorkflowExecutionId> workflowExecutionIds = new ArrayList<>();
+
+        addIntegrationSubscribers(connectedUserId, appEventId, workflowExecutionIds, failedWorkflows);
+        addAutomationSubscribers(connectedUserId, environment, appEventId, workflowExecutionIds, failedWorkflows);
+
+        return appEventDispatchFacade.dispatch(
+            new AppEventDispatchRequestDTO(
+                connectedUserId, appEventId, idempotencyKey, payload == null ? Map.of() : payload,
+                workflowExecutionIds));
+    }
+
+    /**
+     * Turns every failure into an {@link IllegalStateException}, because the type of the original exception, for
+     * example a gRPC status, could otherwise answer the request with a status that the caller reads as final.
+     */
+    private static <T> T execute(String failureMessage, Supplier<T> supplier) {
+        try {
+            return supplier.get();
+        } catch (RuntimeException runtimeException) {
+            throw new IllegalStateException(failureMessage, runtimeException);
         }
     }
 

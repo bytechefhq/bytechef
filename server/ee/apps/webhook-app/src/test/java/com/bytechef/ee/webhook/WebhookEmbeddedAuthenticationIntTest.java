@@ -41,8 +41,11 @@ import java.security.NoSuchAlgorithmException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -168,11 +171,54 @@ class WebhookEmbeddedAuthenticationIntTest {
             "external-user-1", Environment.PRODUCTION, "order.placed", "key-1", Map.of());
     }
 
-    @Test
-    void testTooLongIdempotencyKeyIsRefused() throws Exception {
-        String token = token("external-user-1", KEY_PAIR);
+    @ParameterizedTest
+    @MethodSource("refusedIdempotencyKeys")
+    void testIdempotencyKeyIsRefused(String idempotencyKey) throws Exception {
+        MockHttpServletResponse response = perform(
+            authorized(FRONTEND_PATH, token("external-user-1", KEY_PAIR), idempotencyKey));
 
-        assertThat(status(authorized(FRONTEND_PATH, token, "k".repeat(256)))).isEqualTo(400);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString())
+            .contains("The Idempotency-Key header must not be blank and must have at most 255 characters");
+
+        verifyNoInteractions(appEventTriggerFacade);
+    }
+
+    static Stream<String> refusedIdempotencyKeys() {
+        return Stream.of("", "   ", "k".repeat(256));
+    }
+
+    @Test
+    void testMissingIdempotencyKeyIsRefused() throws Exception {
+        MockHttpServletResponse response = perform(
+            withToken(post(FRONTEND_PATH)).contentType(MediaType.APPLICATION_JSON)
+                .content("{}"));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(appEventTriggerFacade);
+    }
+
+    @Test
+    void testBrokenJsonIsRefused() throws Exception {
+        MockHttpServletResponse response = perform(
+            withToken(post(FRONTEND_PATH)).contentType(MediaType.APPLICATION_JSON)
+                .header("Idempotency-Key", "key-1")
+                .content("{broken"));
+
+        assertThat(response.getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(appEventTriggerFacade);
+    }
+
+    @Test
+    void testOtherContentTypeIsRefused() throws Exception {
+        MockHttpServletResponse response = perform(
+            withToken(post(FRONTEND_PATH)).contentType(MediaType.TEXT_PLAIN)
+                .header("Idempotency-Key", "key-1")
+                .content("text"));
+
+        assertThat(response.getStatus()).isEqualTo(415);
 
         verifyNoInteractions(appEventTriggerFacade);
     }
@@ -260,7 +306,11 @@ class WebhookEmbeddedAuthenticationIntTest {
     }
 
     private MockHttpServletResponse fireFrontendAppEvent() throws Exception {
-        return mockMvc.perform(authorized(FRONTEND_PATH, token("external-user-1", KEY_PAIR), "key-1"))
+        return perform(authorized(FRONTEND_PATH, token("external-user-1", KEY_PAIR), "key-1"));
+    }
+
+    private MockHttpServletResponse perform(MockHttpServletRequestBuilder requestBuilder) throws Exception {
+        return mockMvc.perform(requestBuilder)
             .andReturn()
             .getResponse();
     }
@@ -305,5 +355,10 @@ class WebhookEmbeddedAuthenticationIntTest {
             .claim(JwtTokenService.ENVIRONMENT_ID_CLAIM, Environment.PRODUCTION.ordinal())
             .signWith(keyPair.getPrivate(), Jwts.SIG.RS256)
             .compact();
+    }
+
+    private static MockHttpServletRequestBuilder withToken(MockHttpServletRequestBuilder requestBuilder) {
+        return requestBuilder.header("Authorization", "Bearer " + token("external-user-1", KEY_PAIR))
+            .header("X-ENVIRONMENT", Environment.PRODUCTION.name());
     }
 }
