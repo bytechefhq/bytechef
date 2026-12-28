@@ -5,11 +5,20 @@ const FIRST_BUFFER_BYTES = 65_536;
 export type RequestBodyFailureType = 'NOT_RECEIVED' | 'TOO_LARGE';
 
 export class RequestBodyError extends Error {
-    constructor(readonly failure: RequestBodyFailureType) {
-        super(failure === 'TOO_LARGE' ? 'The body is too large' : 'The body was not received completely');
+    constructor(
+        readonly failure: RequestBodyFailureType,
+        options?: ErrorOptions
+    ) {
+        super(failure === 'TOO_LARGE' ? 'The body is too large' : 'The body was not received completely', options);
 
         this.name = 'RequestBodyError';
     }
+}
+
+function toBodyError(error: unknown): RequestBodyError {
+    const {status} = (error ?? {}) as {status?: unknown};
+
+    return new RequestBodyError(status === 413 ? 'TOO_LARGE' : 'NOT_RECEIVED', {cause: error});
 }
 
 function getAnnouncedBytes(request: Request): number | undefined {
@@ -85,7 +94,7 @@ export async function readRequestBody(request: Request, maxBytes: number): Promi
         } catch (error) {
             reader.cancel().catch(() => undefined);
 
-            throw error instanceof RequestBodyError ? error : new RequestBodyError('NOT_RECEIVED');
+            throw error instanceof RequestBodyError ? error : toBodyError(error);
         } finally {
             clearTimeout(timeout);
             request.signal.removeEventListener('abort', stop);

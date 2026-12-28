@@ -40,6 +40,14 @@ function streamOf(pieces: string[], onCancel: () => void = () => undefined, isEn
     });
 }
 
+function failingBody(error: Error): ReadableStream<Uint8Array> {
+    return new ReadableStream<Uint8Array>({
+        pull() {
+            throw error;
+        },
+    });
+}
+
 const MEGABYTE = 1024 * 1024;
 
 setFlagsFromString('--expose-gc');
@@ -195,13 +203,21 @@ describe('readRequestBody', () => {
 
         await expect(reading).rejects.toMatchObject({failure: 'NOT_RECEIVED'});
 
-        const broken = new ReadableStream<Uint8Array>({
-            pull() {
-                throw new Error('reset');
-            },
-        });
+        const reset = Object.assign(new Error('aborted'), {code: 'ECONNRESET'});
 
-        await expect(readRequestBody(requestWith(broken), 5)).rejects.toMatchObject({failure: 'NOT_RECEIVED'});
+        await expect(readRequestBody(requestWith(failingBody(reset)), 5)).rejects.toMatchObject({
+            cause: reset,
+            failure: 'NOT_RECEIVED',
+        });
         expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('calls a body too large that the server of the host refuses with 413', async () => {
+        const refusal = Object.assign(new Error('too large'), {code: 'ERR_BODY_TOO_LARGE', status: 413});
+
+        await expect(readRequestBody(requestWith(failingBody(refusal)), 5)).rejects.toMatchObject({
+            cause: refusal,
+            failure: 'TOO_LARGE',
+        });
     });
 });

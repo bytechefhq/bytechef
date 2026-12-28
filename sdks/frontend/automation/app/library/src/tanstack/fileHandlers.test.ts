@@ -195,6 +195,14 @@ function openBody(onRead: () => void): ReadableStream<Uint8Array> {
     });
 }
 
+function failingBody(error: Error): ReadableStream<Uint8Array> {
+    return new ReadableStream<Uint8Array>({
+        pull() {
+            throw error;
+        },
+    });
+}
+
 function own(column: Partial<FileColumnI> = {}): FileRouteOptionsI {
     return {columns: [{column: 'photo', rows: 'own', tableKey: 'requests', upload: true, ...column} as FileColumnI]};
 }
@@ -886,7 +894,59 @@ describe('uploadFileHandler', () => {
             });
         }
 
+        expect(consoleError).not.toHaveBeenCalled();
         expect((await app.upload(own(), {login: 'ada'})).status).toBe(201);
+    });
+
+    it('says that the host refuses a file above the limit of its server', async () => {
+        const app = new App();
+        const body = () => failingBody(Object.assign(new Error('too large'), {status: 413}));
+
+        await expectRefusal(await app.upload(own(), {body: body(), login: 'ada'}), 413, {
+            code: 'APP_FILE_TOO_LARGE',
+            message: 'The host of this app does not accept a file of this size.',
+        });
+        await expectRefusal(await app.read(own(), {body: body(), login: 'ada'}), 413, {
+            code: 'REQUEST_TOO_LARGE',
+            message: 'The request is too large',
+        });
+
+        expect(app.fileCalls).toHaveLength(0);
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('names in the log what broke a body while the browser was still there', async () => {
+        const app = new App();
+        const body = () => failingBody(Object.assign(new Error('photo.png of ada'), {code: 'ERR_STREAM_DESTROYED'}));
+
+        await expectRefusal(await app.upload(own(), {body: body(), login: 'ada'}), 408, {
+            code: 'APP_FILE_NOT_RECEIVED',
+            message: 'The file was not received completely. Please try again.',
+        });
+        await expectRefusal(await app.read(own(), {body: body(), login: 'ada'}), 408, {
+            code: 'REQUEST_NOT_RECEIVED',
+            message: 'The request was not received completely',
+        });
+
+        expect(consoleError.mock.calls).toEqual([
+            ['The body of a file request for the File column "photo" of "requests" broke off: ERR_STREAM_DESTROYED'],
+            ['The body of a file request broke off: ERR_STREAM_DESTROYED'],
+        ]);
+    });
+
+    it('logs nothing when the body breaks off because the browser went away', async () => {
+        const controller = new AbortController();
+        const body = new ReadableStream<Uint8Array>({
+            pull() {
+                controller.abort();
+
+                throw Object.assign(new Error('aborted'), {code: 'ECONNRESET'});
+            },
+        });
+        const response = await new App().upload(own(), {body, login: 'ada', signal: controller.signal});
+
+        expect(response.status).toBe(408);
+        expect(consoleError).not.toHaveBeenCalled();
     });
 
     it('lets one person send two files and all people ten', async () => {

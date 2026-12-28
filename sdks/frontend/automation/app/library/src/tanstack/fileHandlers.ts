@@ -262,6 +262,10 @@ function toColumnText({column, tableKey}: FileColumnI): string {
     return `the File column ${JSON.stringify(column)} of ${JSON.stringify(tableKey)}`;
 }
 
+function toRequestText(fileColumn: FileColumnI | undefined): string {
+    return fileColumn === undefined ? 'file request' : `file request for ${toColumnText(fileColumn)}`;
+}
+
 function serviceFailed(...details: [message: string, error?: unknown]): FileRefusal {
     console.error(...details);
 
@@ -298,9 +302,7 @@ function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | u
         return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
-    const columnText = fileColumn === undefined ? '' : ` for ${toColumnText(fileColumn)}`;
-
-    return serviceFailed(`A file request${columnText} failed: ${getErrorName(error)}`);
+    return serviceFailed(`A ${toRequestText(fileColumn)} failed: ${getErrorName(error)}`);
 }
 
 function createFileHandler(
@@ -394,9 +396,30 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
         return error;
     }
 
-    return error.failure === 'TOO_LARGE'
-        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', getTooLargeMessage(maxFileSizeBytes))
-        : new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
+    if (error.failure === 'NOT_RECEIVED') {
+        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
+    }
+
+    const message =
+        error.cause === undefined
+            ? getTooLargeMessage(maxFileSizeBytes)
+            : 'The host of this app does not accept a file of this size.';
+
+    return new FileRefusal(413, 'APP_FILE_TOO_LARGE', message);
+}
+
+async function readBody(request: Request, maxBytes: number, fileColumn?: FileColumnI): Promise<Blob> {
+    try {
+        return await readRequestBody(request, maxBytes);
+    } catch (error) {
+        const cause = error instanceof RequestBodyError && error.failure === 'NOT_RECEIVED' ? error.cause : undefined;
+
+        if (cause !== undefined && !request.signal.aborted) {
+            console.error(`The body of a ${toRequestText(fileColumn)} broke off: ${getErrorName(cause)}`);
+        }
+
+        throw error;
+    }
 }
 
 function toRowId(rowId: unknown): string | undefined {
@@ -409,7 +432,7 @@ async function readFileQuery(request: Request): Promise<FileQueryI> {
     let body: Blob;
 
     try {
-        body = await readRequestBody(request, MAX_QUERY_BYTES);
+        body = await readBody(request, MAX_QUERY_BYTES);
     } catch (error) {
         if (error instanceof RequestBodyError && error.failure === 'TOO_LARGE') {
             throw new FileRefusal(413, 'REQUEST_TOO_LARGE', 'The request is too large');
@@ -550,7 +573,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         }
 
         try {
-            const file = await readRequestBody(request, maxFileSizeBytes);
+            const file = await readBody(request, maxFileSizeBytes, fileColumn);
 
             if (file.size === 0) {
                 throw new FileRefusal(400, 'APP_FILE_EMPTY', EMPTY_MESSAGE);
