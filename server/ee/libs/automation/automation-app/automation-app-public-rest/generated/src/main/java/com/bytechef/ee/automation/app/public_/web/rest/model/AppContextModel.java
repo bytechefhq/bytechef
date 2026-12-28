@@ -28,7 +28,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "AppContext", description = "The calling app instance and the settings an app needs to sign its users in.")
 @JsonTypeName("AppContext")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.719905+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-28T07:37:05.240120+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class AppContextModel {
 
   private Long appId;
@@ -126,6 +126,8 @@ public class AppContextModel {
   private JsonNullable<String> authorizationEndpoint = JsonNullable.<String>undefined();
 
   private JsonNullable<String> tokenEndpoint = JsonNullable.<String>undefined();
+
+  private @Nullable Long maxFileSizeBytes;
 
   public AppContextModel() {
     super();
@@ -379,6 +381,27 @@ public class AppContextModel {
     this.tokenEndpoint = tokenEndpoint;
   }
 
+  public AppContextModel maxFileSizeBytes(@Nullable Long maxFileSizeBytes) {
+    this.maxFileSizeBytes = maxFileSizeBytes;
+    return this;
+  }
+
+  /**
+   * The size in bytes of the largest file the app may upload to a File column. Zero while uploads are off. A server that is older than this field leaves it out.
+   * @return maxFileSizeBytes
+   */
+  
+  @Schema(name = "maxFileSizeBytes", description = "The size in bytes of the largest file the app may upload to a File column. Zero while uploads are off. A server that is older than this field leaves it out.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("maxFileSizeBytes")
+  public @Nullable Long getMaxFileSizeBytes() {
+    return maxFileSizeBytes;
+  }
+
+  @JsonProperty("maxFileSizeBytes")
+  public void setMaxFileSizeBytes(@Nullable Long maxFileSizeBytes) {
+    this.maxFileSizeBytes = maxFileSizeBytes;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -398,7 +421,8 @@ public class AppContextModel {
         equalsNullable(this.issuer, appContext.issuer) &&
         equalsNullable(this.clientId, appContext.clientId) &&
         equalsNullable(this.authorizationEndpoint, appContext.authorizationEndpoint) &&
-        equalsNullable(this.tokenEndpoint, appContext.tokenEndpoint);
+        equalsNullable(this.tokenEndpoint, appContext.tokenEndpoint) &&
+        Objects.equals(this.maxFileSizeBytes, appContext.maxFileSizeBytes);
   }
 
   private static <T> boolean equalsNullable(JsonNullable<T> a, JsonNullable<T> b) {
@@ -407,7 +431,7 @@ public class AppContextModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(appId, appName, appInstanceId, appInstanceName, environment, _configuration, userAuthMode, hashCodeNullable(issuer), hashCodeNullable(clientId), hashCodeNullable(authorizationEndpoint), hashCodeNullable(tokenEndpoint));
+    return Objects.hash(appId, appName, appInstanceId, appInstanceName, environment, _configuration, userAuthMode, hashCodeNullable(issuer), hashCodeNullable(clientId), hashCodeNullable(authorizationEndpoint), hashCodeNullable(tokenEndpoint), maxFileSizeBytes);
   }
 
   private static <T> int hashCodeNullable(JsonNullable<T> a) {
@@ -432,6 +456,7 @@ public class AppContextModel {
     sb.append("    clientId: ").append(toIndentedString(clientId)).append("\n");
     sb.append("    authorizationEndpoint: ").append(toIndentedString(authorizationEndpoint)).append("\n");
     sb.append("    tokenEndpoint: ").append(toIndentedString(tokenEndpoint)).append("\n");
+    sb.append("    maxFileSizeBytes: ").append(toIndentedString(maxFileSizeBytes)).append("\n");
     sb.append("}");
     return sb.toString();
   }

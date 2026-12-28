@@ -35,7 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.719905+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-28T07:37:05.240120+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "app-context", description = "The App Context Public API")
 public interface AppContextApi {
@@ -88,7 +88,7 @@ public interface AppContextApi {
         getRequest().ifPresent(request -> {
             for (MediaType mediaType: MediaType.parseMediaTypes(request.getHeader("Accept"))) {
                 if (mediaType.isCompatibleWith(MediaType.valueOf("application/json"))) {
-                    String exampleString = "{ \"appId\" : 0, \"appName\" : \"appName\", \"appInstanceId\" : 6, \"appInstanceName\" : \"appInstanceName\", \"environment\" : \"DEVELOPMENT\", \"configuration\" : { \"key\" : \"\" }, \"userAuthMode\" : \"NONE\", \"issuer\" : \"issuer\", \"clientId\" : \"clientId\", \"authorizationEndpoint\" : \"authorizationEndpoint\", \"tokenEndpoint\" : \"tokenEndpoint\" }";
+                    String exampleString = "{ \"appId\" : 0, \"appName\" : \"appName\", \"appInstanceId\" : 6, \"appInstanceName\" : \"appInstanceName\", \"environment\" : \"DEVELOPMENT\", \"configuration\" : { \"key\" : \"\" }, \"userAuthMode\" : \"NONE\", \"issuer\" : \"issuer\", \"clientId\" : \"clientId\", \"authorizationEndpoint\" : \"authorizationEndpoint\", \"tokenEndpoint\" : \"tokenEndpoint\", \"maxFileSizeBytes\" : 1 }";
                     ApiUtil.setExampleResponse(request, "application/json", exampleString);
                     break;
                 }
