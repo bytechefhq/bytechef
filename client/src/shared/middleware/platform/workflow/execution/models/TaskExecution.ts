@@ -84,6 +84,10 @@ export interface TaskExecution {
      */
     readonly id?: string;
     /**
+     * The key that stays the same when the step is retried or the run is restarted.
+     */
+    readonly idempotencyKey?: string;
+    /**
      * The input parameters for a task.
      */
     readonly input?: { [key: string]: any; };
@@ -227,6 +231,7 @@ export function TaskExecutionFromJSONTyped(json: any, ignoreDiscriminator: boole
         'executionTime': json['executionTime'] == null ? undefined : json['executionTime'],
         'icon': json['icon'] == null ? undefined : json['icon'],
         'id': json['id'] == null ? undefined : json['id'],
+        'idempotencyKey': json['idempotencyKey'] == null ? undefined : json['idempotencyKey'],
         'input': json['input'] == null ? undefined : json['input'],
         'jobId': json['jobId'],
         'lastModifiedBy': json['lastModifiedBy'] == null ? undefined : json['lastModifiedBy'],
@@ -259,7 +264,7 @@ export function TaskExecutionToJSON(json: any): TaskExecution {
     return TaskExecutionToJSONTyped(json, false);
 }
 
-export function TaskExecutionToJSONTyped(value?: Omit<TaskExecution, 'createdBy'|'createdDate'|'endDate'|'executionTime'|'icon'|'id'|'input'|'jobId'|'lastModifiedBy'|'lastModifiedDate'|'maxRetries'|'output'|'parentId'|'priority'|'progress'|'retryAttempts'|'retryDelay'|'retryDelayFactor'|'startDate'|'status'|'taskNumber'|'title'|'retryDelayMillis'|'type'|'childCount'|'clusterElementCalls'|'clusterElementCallRecords'> | null, ignoreDiscriminator: boolean = false): any {
+export function TaskExecutionToJSONTyped(value?: Omit<TaskExecution, 'createdBy'|'createdDate'|'endDate'|'executionTime'|'icon'|'id'|'idempotencyKey'|'input'|'jobId'|'lastModifiedBy'|'lastModifiedDate'|'maxRetries'|'output'|'parentId'|'priority'|'progress'|'retryAttempts'|'retryDelay'|'retryDelayFactor'|'startDate'|'status'|'taskNumber'|'title'|'retryDelayMillis'|'type'|'childCount'|'clusterElementCalls'|'clusterElementCallRecords'> | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }

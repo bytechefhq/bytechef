@@ -14,6 +14,7 @@ Name | Type
 `executionTime` | number
 `icon` | string
 `id` | string
+`idempotencyKey` | string
 `input` | { [key: string]: any; }
 `jobId` | string
 `lastModifiedBy` | string
@@ -54,6 +55,7 @@ const example = {
   "executionTime": null,
   "icon": null,
   "id": null,
+  "idempotencyKey": null,
   "input": null,
   "jobId": null,
   "lastModifiedBy": null,

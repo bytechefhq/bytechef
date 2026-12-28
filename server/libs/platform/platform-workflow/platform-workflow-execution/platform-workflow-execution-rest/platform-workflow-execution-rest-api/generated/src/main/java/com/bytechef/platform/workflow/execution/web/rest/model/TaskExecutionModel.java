@@ -34,7 +34,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "TaskExecution", description = "Adds execution semantics to a task.")
 @JsonTypeName("TaskExecution")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-17T00:28:06.179581+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-28T19:06:39.209332+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class TaskExecutionModel {
 
   private @Nullable String createdBy;
@@ -52,6 +52,8 @@ public class TaskExecutionModel {
   private @Nullable String icon;
 
   private @Nullable String id;
+
+  private @Nullable String idempotencyKey;
 
   private Map<String, Object> input = new HashMap<>();
 
@@ -305,6 +307,27 @@ public class TaskExecutionModel {
   @JsonProperty("id")
   public void setId(@Nullable String id) {
     this.id = id;
+  }
+
+  public TaskExecutionModel idempotencyKey(@Nullable String idempotencyKey) {
+    this.idempotencyKey = idempotencyKey;
+    return this;
+  }
+
+  /**
+   * The key that stays the same when the step is retried or the run is restarted.
+   * @return idempotencyKey
+   */
+  
+  @Schema(name = "idempotencyKey", accessMode = Schema.AccessMode.READ_ONLY, description = "The key that stays the same when the step is retried or the run is restarted.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("idempotencyKey")
+  public @Nullable String getIdempotencyKey() {
+    return idempotencyKey;
+  }
+
+  @JsonProperty("idempotencyKey")
+  public void setIdempotencyKey(@Nullable String idempotencyKey) {
+    this.idempotencyKey = idempotencyKey;
   }
 
   public TaskExecutionModel input(Map<String, Object> input) {
@@ -888,6 +911,7 @@ public class TaskExecutionModel {
         Objects.equals(this.executionTime, taskExecution.executionTime) &&
         Objects.equals(this.icon, taskExecution.icon) &&
         Objects.equals(this.id, taskExecution.id) &&
+        Objects.equals(this.idempotencyKey, taskExecution.idempotencyKey) &&
         Objects.equals(this.input, taskExecution.input) &&
         Objects.equals(this.jobId, taskExecution.jobId) &&
         Objects.equals(this.lastModifiedBy, taskExecution.lastModifiedBy) &&
@@ -917,7 +941,7 @@ public class TaskExecutionModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(createdBy, createdDate, endDate, error, executionTime, icon, id, input, jobId, lastModifiedBy, lastModifiedDate, maxRetries, output, parentId, priority, progress, retryAttempts, retryDelay, retryDelayFactor, startDate, status, taskNumber, title, retryDelayMillis, workflowTask, type, children, iterations, childJob, childCount, clusterElementCalls, clusterElementCallRecords);
+    return Objects.hash(createdBy, createdDate, endDate, error, executionTime, icon, id, idempotencyKey, input, jobId, lastModifiedBy, lastModifiedDate, maxRetries, output, parentId, priority, progress, retryAttempts, retryDelay, retryDelayFactor, startDate, status, taskNumber, title, retryDelayMillis, workflowTask, type, children, iterations, childJob, childCount, clusterElementCalls, clusterElementCallRecords);
   }
 
   @Override
@@ -931,6 +955,7 @@ public class TaskExecutionModel {
     sb.append("    executionTime: ").append(toIndentedString(executionTime)).append("\n");
     sb.append("    icon: ").append(toIndentedString(icon)).append("\n");
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
+    sb.append("    idempotencyKey: ").append(toIndentedString(idempotencyKey)).append("\n");
     sb.append("    input: ").append(toIndentedString(input)).append("\n");
     sb.append("    jobId: ").append(toIndentedString(jobId)).append("\n");
     sb.append("    lastModifiedBy: ").append(toIndentedString(lastModifiedBy)).append("\n");
