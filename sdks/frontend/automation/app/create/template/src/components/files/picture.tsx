@@ -154,7 +154,7 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
                     dir="auto"
                     title={message && text}
                 >
-                    {isSmall ? message && alt : text}
+                    {isSmall ? message && (alt || '!') : text}
                 </div>
             )}
         </div>

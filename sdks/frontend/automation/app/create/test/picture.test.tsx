@@ -130,14 +130,17 @@ describe('Picture', () => {
     afterEach(async () => {
         await removeAll();
 
-        expect(vi.getTimerCount()).toBe(0);
-        expect(getVisibilityListenerCount()).toBe(0);
+        const timerCount = vi.getTimerCount();
+        const visibilityListenerCount = getVisibilityListenerCount();
 
         Reflect.deleteProperty(document, 'hidden');
 
         vi.restoreAllMocks();
         vi.unstubAllGlobals();
         vi.useRealTimers();
+
+        expect(timerCount).toBe(0);
+        expect(visibilityListenerCount).toBe(0);
     });
 
     const move = (intersectionRatio: number, isIntersecting = intersectionRatio > 0, target?: Element) =>
@@ -492,6 +495,21 @@ describe('Picture', () => {
             expect(text.textContent).toBe('A red chair');
             expect(text.getAttribute('aria-label')).toBe(`${NOT_FOUND_MESSAGE}. A red chair`);
             expect(text.getAttribute('title')).toBe(`${NOT_FOUND_MESSAGE}\nA red chair`);
+        });
+
+        it('looks different from loading in a small box without an alt', async () => {
+            const {container} = await startPicture({alt: '', size: 'small'});
+
+            await move(1);
+
+            expect(container.textContent).toBe('');
+
+            await loads[0]!.fail(notFound());
+
+            const box = container.querySelector('[role=img]')!;
+
+            expect(box.textContent).toBe('!');
+            expect(box.getAttribute('aria-label')).toBe(NOT_FOUND_MESSAGE);
         });
 
         it('that can be repeated is followed by a new try once a minute, near the view', async () => {
