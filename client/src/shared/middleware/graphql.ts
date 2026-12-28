@@ -445,7 +445,7 @@ export type AiAutoMemoriesQueryVariables = Exact<{
 }>;
 
 
-export type AiAutoMemoriesQuery = { aiAutoMemories: Array<{ id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, environmentId: any, createdAt: any, updatedAt: any, version: any }> };
+export type AiAutoMemoriesQuery = { aiAutoMemories: Array<{ id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, environmentId: any, createdAt: any, updatedAt: any, version: any, workflowUuid: string | null }> };
 
 export type AiAutoMemoryQueryVariables = Exact<{
   workspaceId: string | number;
@@ -455,7 +455,7 @@ export type AiAutoMemoryQueryVariables = Exact<{
 }>;
 
 
-export type AiAutoMemoryQuery = { aiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } | null };
+export type AiAutoMemoryQuery = { aiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any, workflowUuid: string | null } | null };
 
 export type AiAutoMemoryPrincipalsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -5487,6 +5487,7 @@ export const AiAutoMemoriesDocument = new TypedDocumentString(`
     createdAt
     updatedAt
     version
+    workflowUuid
   }
 }
     `);
@@ -5527,6 +5528,7 @@ export const AiAutoMemoryDocument = new TypedDocumentString(`
     createdAt
     updatedAt
     version
+    workflowUuid
   }
 }
     `);
