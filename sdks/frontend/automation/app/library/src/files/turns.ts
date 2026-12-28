@@ -103,6 +103,8 @@ export function untilAborted<ValueType>(value: Promise<ValueType>, signal: Abort
 
 export function wait(time: number, signal: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
+        signal.throwIfAborted();
+
         const cancel = () => {
             clearTimeout(timeoutId);
 
