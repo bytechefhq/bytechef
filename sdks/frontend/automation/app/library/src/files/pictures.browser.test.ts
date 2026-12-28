@@ -421,6 +421,42 @@ describe('loadPicture', () => {
         });
     });
 
+    it('stops reading a picture as soon as it has more than 5 MB', async () => {
+        const cancel = vi.fn();
+
+        let sentCount = 0;
+
+        const outcome = load();
+
+        reads[0]!.answer(
+            new Response(
+                new ReadableStream(
+                    {
+                        cancel,
+                        pull: (controller) => {
+                            controller.enqueue(
+                                sentCount === 0 ? pngBytes(40, 30, 1024 * 1024) : new Uint8Array(1024 * 1024)
+                            );
+
+                            sentCount++;
+
+                            if (sentCount === 100) {
+                                controller.close();
+                            }
+                        },
+                    },
+                    {highWaterMark: 0}
+                )
+            )
+        );
+
+        await settle();
+
+        expect(outcome.error).toMatchObject({canRetry: false, message: NOT_LOADED});
+        expect(cancel).toHaveBeenCalledOnce();
+        expect(sentCount).toBe(6);
+    });
+
     it('takes 500 pictures', async () => {
         const outcomes = loadMany(501);
 

@@ -1,4 +1,4 @@
-import {isShownPicture, readPictureHeader} from '../generated/pictures/pictureHeader';
+import {isShownPicture, MAXIMUM_SHOWN_BYTES, readPictureHeader} from '../generated/pictures/pictureHeader';
 import {FileError, readFileError} from './fileErrors';
 import {type FilePlaceI, type FileRequestI, getRetryTime, isTokenEnded, requestContent} from './requests';
 import {createStartWindow} from './turns';
@@ -149,7 +149,31 @@ function pauseOne(request: PictureRequestI, retryTime: number): void {
 }
 
 async function readPicture(response: Response): Promise<Blob> {
-    const bytes = new Uint8Array(await response.arrayBuffer());
+    const reader = response.body?.getReader();
+
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+
+    let size = 0;
+
+    while (reader) {
+        const {done, value} = await reader.read();
+
+        if (done) {
+            break;
+        }
+
+        chunks.push(value);
+
+        size += value.length;
+
+        if (size > MAXIMUM_SHOWN_BYTES) {
+            void reader.cancel().catch(() => undefined);
+
+            throw notLoadedError(false);
+        }
+    }
+
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
 
     const header = readPictureHeader(bytes);
 
