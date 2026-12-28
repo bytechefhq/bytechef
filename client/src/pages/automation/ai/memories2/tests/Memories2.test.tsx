@@ -184,7 +184,7 @@ describe('Memories2', () => {
         );
     });
 
-    it('leaves User and Project out of the Type filter of AI Hub memories', async () => {
+    it('leaves User out of the Type filter of AI Hub memories', async () => {
         mockMemories([makeMemory()]);
 
         renderPage('user');
@@ -194,7 +194,7 @@ describe('Memories2', () => {
         expect(screen.getByRole('menuitem', {name: 'Feedback'})).toBeInTheDocument();
         expect(screen.getByRole('menuitem', {name: 'Reference'})).toBeInTheDocument();
         expect(screen.queryByRole('menuitem', {name: 'User'})).toBeNull();
-        expect(screen.queryByRole('menuitem', {name: 'Decision'})).toBeNull();
+        expect(screen.getByRole('menuitem', {name: 'Decision'})).toBeInTheDocument();
     });
 
     it('shows a skeleton while the memories load', () => {
@@ -361,11 +361,11 @@ describe('Memories2', () => {
         expect(screen.getByRole('button', {name: /more actions for deployment memory/i})).toBeInTheDocument();
     });
 
-    it('treats an AI Hub memory stored as User or Project as Feedback', async () => {
+    it('treats an AI Hub memory stored as User as Feedback', async () => {
         mockUseMemoriesQuery.mockReturnValue(
             makeQueryResult({
                 data: [
-                    makeMemory({id: 1, memoryType: 'PROJECT', title: 'Old decision'}),
+                    makeMemory({id: 1, memoryType: 'USER', title: 'Old preference'}),
                     makeMemory({id: 2, memoryType: 'REFERENCE', title: 'Dashboard'}),
                 ],
             })
@@ -373,16 +373,16 @@ describe('Memories2', () => {
 
         renderPage('user');
 
-        expect(screen.queryByText('Decision')).toBeNull();
+        expect(screen.queryByText('User')).toBeNull();
         expect(screen.getByText('Feedback')).toBeInTheDocument();
 
         await pickFilterOption('Feedback');
 
-        expect(screen.getByText('Old decision')).toBeInTheDocument();
+        expect(screen.getByText('Old preference')).toBeInTheDocument();
         expect(screen.queryByText('Dashboard')).toBeNull();
         expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
 
-        await openRowMenu('Old decision');
+        await openRowMenu('Old preference');
         await userEvent.click(await screen.findByRole('menuitem', {name: 'Edit'}));
 
         expect(await screen.findByRole('combobox', {name: 'Type'})).toHaveTextContent('Feedback');
@@ -391,6 +391,7 @@ describe('Memories2', () => {
 
         expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
             'Feedback',
+            'Decision',
             'Reference',
         ]);
     });
