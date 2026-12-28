@@ -54,6 +54,7 @@ public record QuestionSuspension(List<Question> questions) {
     private static final String OPTIONS = "options";
     private static final String OTHER_LABEL = "Other";
     private static final String QUESTION = "question";
+    private static final String QUESTIONS = "questions";
     private static final String REQUIRED = "required";
     private static final String UNANSWERED = "unanswered";
     private static final String VALUE = "value";
@@ -180,6 +181,53 @@ public record QuestionSuspension(List<Question> questions) {
     }
 
     public Map<String, Object> toResult(Map<String, ?> data) {
+        String reply = toFreeText(data.get(QuestionFormInputs.REPLY));
+
+        Map<String, Object> result = reply == null ? toAnswersResult(data) : toReplyResult(reply);
+
+        if (data.get(QuestionFormInputs.ANSWERED_BY) instanceof String answeredBy) {
+            result.put(QuestionFormInputs.ANSWERED_BY, answeredBy);
+        }
+
+        return result;
+    }
+
+    private Map<String, Object> toReplyResult(String reply) {
+        Map<String, Object> result = new LinkedHashMap<>();
+
+        if (questions.size() == 1) {
+            Question question = questions.getFirst();
+
+            result.put(ANSWERS, Map.of(question.question(), getMatchingLabel(question, reply)));
+
+            return result;
+        }
+
+        List<String> questionTexts = new ArrayList<>();
+
+        for (Question question : questions) {
+            questionTexts.add(question.question());
+        }
+
+        result.put(QuestionFormInputs.REPLY, reply);
+        result.put(QUESTIONS, questionTexts);
+
+        return result;
+    }
+
+    private static String getMatchingLabel(Question question, String reply) {
+        for (Option option : question.options()) {
+            String label = option.label();
+
+            if (reply.equalsIgnoreCase(label.trim())) {
+                return label;
+            }
+        }
+
+        return reply;
+    }
+
+    private Map<String, Object> toAnswersResult(Map<String, ?> data) {
         Map<String, String> answers = new LinkedHashMap<>();
         List<String> unanswered = new ArrayList<>();
         Map<String, Integer> occurrences = new HashMap<>();
@@ -190,7 +238,7 @@ public record QuestionSuspension(List<Question> questions) {
             String key = occurrence == 1 ? question.question() : question.question() + " (" + occurrence + ")";
             List<String> selectedLabels =
                 getSelectedLabels(question, QuestionFormInputs.questionFieldName(index), data);
-            String other = getOther(data.get(QuestionFormInputs.otherFieldName(index)));
+            String other = toFreeText(data.get(QuestionFormInputs.otherFieldName(index)));
 
             if (other != null) {
                 if (question.multiSelect()) {
@@ -213,10 +261,6 @@ public record QuestionSuspension(List<Question> questions) {
 
         if (!unanswered.isEmpty()) {
             result.put(UNANSWERED, unanswered);
-        }
-
-        if (data.get(QuestionFormInputs.ANSWERED_BY) instanceof String answeredBy) {
-            result.put(QuestionFormInputs.ANSWERED_BY, answeredBy);
         }
 
         return result;
@@ -249,7 +293,7 @@ public record QuestionSuspension(List<Question> questions) {
         return selectedLabels;
     }
 
-    private static @Nullable String getOther(@Nullable Object value) {
+    private static @Nullable String toFreeText(@Nullable Object value) {
         if (!(value instanceof String string) || string.isBlank()) {
             return null;
         }

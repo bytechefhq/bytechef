@@ -135,6 +135,14 @@ class RemoteJobResumeFacadeClientTest {
     }
 
     @Test
+    void testResumeJobWithReplySendsTheReplyAndTheResponder() {
+        when(jobResumeFacade.resumeJobWithReply("token", "Both, please", ANA)).thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobWithReply("token", "Both, please", ANA))
+            .isEqualTo(JobResumeOutcome.OK);
+    }
+
+    @Test
     void testInvalidApprovalInputsKeepTheirErrors() {
         List<String> errors = List.of("'Količina' is required", "'File' must be a file");
 

@@ -18,6 +18,7 @@ import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobSt
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithAnswersRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithChoicesRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithReplyRequest;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -129,6 +130,17 @@ public class JobResumeFacadeRemoteServiceGrpcServer
         reply(
             () -> jobResumeFacade.resumeJobWithChoices(
                 request.getId(), platformWorkflowExecutionProtoMapper.toChoices(request.getChoicesMap()),
+                platformWorkflowExecutionProtoMapper.toResponder(request.getResponder())),
+            responseObserver);
+    }
+
+    @Override
+    public void resumeJobWithReply(
+        ResumeJobWithReplyRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
+
+        reply(
+            () -> jobResumeFacade.resumeJobWithReply(
+                request.getId(), request.getReply(),
                 platformWorkflowExecutionProtoMapper.toResponder(request.getResponder())),
             responseObserver);
     }
