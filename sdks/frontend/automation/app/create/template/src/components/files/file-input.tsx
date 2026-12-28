@@ -173,6 +173,18 @@ function FileInputField({
         }
     };
 
+    const sendChosenFile = (input: HTMLInputElement, isAccepted: boolean) => {
+        const chosenFiles = [...(input.files ?? [])];
+
+        const [chosenFile] = chosenFiles;
+
+        input.value = '';
+
+        if (isAccepted && chosenFile && chosenFiles.length === 1) {
+            void sendFile(chosenFile, 0);
+        }
+    };
+
     const handleCancelClick = (event: MouseEvent) => {
         event.stopPropagation();
 
@@ -189,15 +201,7 @@ function FileInputField({
     const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
         event.stopPropagation();
 
-        const input = event.currentTarget;
-
-        const chosenFile = input.files?.[0];
-
-        input.value = '';
-
-        if (chosenFile && !disabled) {
-            void sendFile(chosenFile, 0);
-        }
+        sendChosenFile(event.currentTarget, !disabled);
     };
 
     const handleInputClick = (event: MouseEvent) => {
@@ -289,14 +293,31 @@ function FileInputField({
         return () => onBusyChangeRef.current?.(false);
     }, [isPending]);
 
-    useEffect(
-        () => () => {
+    useEffect(() => {
+        const input = inputRef.current;
+
+        let isMounted = true;
+
+        const stopEvent = (event: Event) => event.stopPropagation();
+
+        input?.addEventListener('cancel', stopEvent);
+
+        queueMicrotask(() => {
+            if (isMounted && input) {
+                sendChosenFile(input, !disabled && !value);
+            }
+        });
+
+        return () => {
+            isMounted = false;
+
+            input?.removeEventListener('cancel', stopEvent);
+
             controllerRef.current?.abort();
 
             setUpload(FREE_STATE);
-        },
-        []
-    );
+        };
+    }, []);
 
     return (
         <fieldset

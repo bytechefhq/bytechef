@@ -1,11 +1,21 @@
 // @vitest-environment jsdom
-import {act, type FormEvent, type MouseEvent, StrictMode} from 'react';
+import {act, type FormEvent, Fragment, type MouseEvent, StrictMode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
 import {FileInput, type FileInputProps} from '../template/src/components/files/file-input';
 import {FileError, uploadFile} from './fake-files';
-import {chooseFile, click, getButton, getDescription, getName, removeAll, render} from './render';
+import {
+    chooseFile,
+    click,
+    getButton,
+    getDescription,
+    getName,
+    putFiles,
+    removeAll,
+    render,
+    renderOnServer,
+} from './render';
 
 type UploadOptionsType = Parameters<typeof uploadFile>[0];
 
@@ -252,6 +262,36 @@ describe('FileInput', () => {
 
             expect(uploads).toHaveLength(0);
             expect(getStatus()).toBe('');
+        });
+
+        it('takes none of several dropped files', async () => {
+            const {getInput, getStatus} = await startField();
+
+            await chooseFile(getInput(), new File(['a'], 'cat.jpg'), new File(['b'], 'dog.jpg'));
+
+            expect(uploads).toHaveLength(0);
+            expect(getStatus()).toBe('');
+            expect(getInput().files).toHaveLength(0);
+        });
+
+        it('keeps a dialog around it open when the person closes the choice', async () => {
+            const onCancel = vi.fn();
+            const onNativeCancel = vi.fn();
+
+            const {container} = await render(
+                <dialog onCancel={onCancel} open>
+                    <FileInput column="photo" label="Photo" onChange={vi.fn()} tableKey="requests" value={null} />
+                </dialog>
+            );
+
+            container.addEventListener('cancel', onNativeCancel);
+
+            await act(async () => {
+                container.querySelector('input')!.dispatchEvent(new Event('cancel', {bubbles: true}));
+            });
+
+            expect(onCancel).not.toHaveBeenCalled();
+            expect(onNativeCancel).not.toHaveBeenCalled();
         });
 
         it('shows the common text for an error that is not meant for people', async () => {
@@ -532,6 +572,70 @@ describe('FileInput', () => {
             await uploads[0]!.finish();
 
             expect(onChange.mock.calls).toEqual([[UPLOAD]]);
+        });
+    });
+
+    describe('before the page is ready', () => {
+        const startOnServer = async (
+            props: Partial<FileInputProps>,
+            Wrapper: typeof Fragment | typeof StrictMode = Fragment,
+            ...files: File[]
+        ) => {
+            const onChange = vi.fn();
+
+            const {container, hydrate} = renderOnServer(
+                <Wrapper>
+                    <FileInput
+                        column="photo"
+                        label="Photo"
+                        onChange={onChange}
+                        tableKey="requests"
+                        value={null}
+                        {...props}
+                    />
+                </Wrapper>
+            );
+
+            const input = container.querySelector('input')!;
+
+            putFiles(input, ...files);
+
+            await hydrate();
+
+            expect(container.querySelector('input')).toBe(input);
+
+            return {input, onChange};
+        };
+
+        it.each([
+            ['once', Fragment],
+            ['once in strict mode', StrictMode],
+        ])('sends a file that was chosen early %s', async (_, Wrapper) => {
+            const file = new File(['bytes'], 'cat.jpg');
+
+            const {input, onChange} = await startOnServer({}, Wrapper, file);
+
+            expect(uploads).toEqual([expect.objectContaining({column: 'photo', file, tableKey: 'requests'})]);
+            expect(uploads[0]!.signal!.aborted).toBe(false);
+            expect(input.files).toHaveLength(0);
+            expect(input.validationMessage).toBe(BUSY_MESSAGE);
+
+            await uploads[0]!.finish();
+
+            expect(onChange.mock.calls).toEqual([[UPLOAD]]);
+        });
+
+        it.each([
+            ['a field with a value', {value: ROW_FILE}, 1],
+            ['a disabled field', {disabled: true}, 1],
+            ['several files', {}, 2],
+        ])('clears the input of %s', async (_, props, count) => {
+            const files = Array.from({length: count}, () => new File(['bytes'], 'cat.jpg'));
+
+            const {input} = await startOnServer(props, StrictMode, ...files);
+
+            expect(uploads).toHaveLength(0);
+            expect(input.files).toHaveLength(0);
         });
     });
 

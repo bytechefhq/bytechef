@@ -1,5 +1,6 @@
 import {act, type ReactNode} from 'react';
-import {createRoot, type Root} from 'react-dom/client';
+import {createRoot, hydrateRoot, type Root} from 'react-dom/client';
+import {renderToString} from 'react-dom/server';
 
 const roots = new Set<Root>();
 
@@ -21,6 +22,19 @@ export async function render(children: ReactNode) {
     return {container, show};
 }
 
+export function renderOnServer(children: ReactNode) {
+    const container = document.createElement('div');
+
+    container.innerHTML = renderToString(children);
+
+    document.body.append(container);
+
+    return {
+        container,
+        hydrate: () => act(async () => roots.add(hydrateRoot(container, children))),
+    };
+}
+
 export async function removeAll() {
     for (const root of roots) {
         await act(async () => root.unmount());
@@ -35,18 +49,23 @@ export async function click(element: HTMLElement) {
     await act(async () => element.click());
 }
 
-export async function chooseFile(input: HTMLInputElement, ...files: File[]) {
+export function putFiles(input: HTMLInputElement, ...files: File[]) {
     let chosenFiles = files;
 
     Object.defineProperties(input, {
         files: {configurable: true, get: () => chosenFiles},
         value: {
             configurable: true,
+            get: () => (chosenFiles[0] ? `C:\\fakepath\\${chosenFiles[0].name}` : ''),
             set: () => {
                 chosenFiles = [];
             },
         },
     });
+}
+
+export async function chooseFile(input: HTMLInputElement, ...files: File[]) {
+    putFiles(input, ...files);
 
     await act(async () => {
         input.dispatchEvent(new Event('change', {bubbles: true}));
