@@ -22,6 +22,8 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_THREAD_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_QUESTION;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.ASK_USER_QUESTION;
@@ -35,6 +37,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableArrayProperty;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.QuestionSuspension;
@@ -44,6 +47,7 @@ import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils;
+import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveredChannel;
 import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveryResult;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -54,16 +58,21 @@ import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsTo
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.openquestion.domain.OpenQuestion;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -73,6 +82,7 @@ import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -114,7 +124,8 @@ public class AiAgentUtilsAskUserQuestionTool {
     }
 
     public static ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> of(
-        ClusterElementDefinitionService clusterElementDefinitionService, JobService jobService) {
+        ClusterElementDefinitionService clusterElementDefinitionService, JobService jobService,
+        ObjectProvider<OpenQuestionService> openQuestionServiceProvider) {
 
         return ComponentDsl.<MultipleConnectionsToolCallbackProviderFunction>clusterElement("askUserQuestionTool")
             .title("Ask User Question Tool")
@@ -145,7 +156,8 @@ public class AiAgentUtilsAskUserQuestionTool {
                     inputParameters, connectionParameters, extensions, componentConnections,
                     context) -> createToolCallbackProvider(
                         getApprovalChannels(extensions, componentConnections), getAnswerExpiry(inputParameters),
-                        inputParameters, clusterElementDefinitionService, jobService));
+                        inputParameters, clusterElementDefinitionService, jobService,
+                        openQuestionServiceProvider));
     }
 
     private static ModifiableArrayProperty respondentsProperty() {
@@ -161,12 +173,14 @@ public class AiAgentUtilsAskUserQuestionTool {
 
     private static ToolCallbackProvider createToolCallbackProvider(
         List<ApprovalChannel> approvalChannels, Duration answerExpiry, Parameters inputParameters,
-        ClusterElementDefinitionService clusterElementDefinitionService, JobService jobService) {
+        ClusterElementDefinitionService clusterElementDefinitionService, JobService jobService,
+        ObjectProvider<OpenQuestionService> openQuestionServiceProvider) {
 
         AskUserQuestionTool askUserQuestionTool = AskUserQuestionTool.builder()
             .questionHandler(
                 questions -> askQuestions(
-                    questions, answerExpiry, inputParameters, clusterElementDefinitionService))
+                    questions, answerExpiry, inputParameters, clusterElementDefinitionService,
+                    openQuestionServiceProvider))
             .answersValidation(false)
             .build();
 
@@ -221,7 +235,8 @@ public class AiAgentUtilsAskUserQuestionTool {
 
     private static Map<String, String> askQuestions(
         List<AskUserQuestionTool.Question> questions, Duration answerExpiry, Parameters inputParameters,
-        ClusterElementDefinitionService clusterElementDefinitionService) {
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ObjectProvider<OpenQuestionService> openQuestionServiceProvider) {
 
         ToolInvocation toolInvocation = TOOL_INVOCATION_HOLDER.get();
 
@@ -246,7 +261,7 @@ public class AiAgentUtilsAskUserQuestionTool {
         if (!toolInvocation.approvalChannels.isEmpty()) {
             if (!askOverChannels(
                 questions, toolInvocation.approvalChannels, answerExpiry, () -> Respondents.read(inputParameters),
-                clusterElementDefinitionService, actionContextAware)) {
+                clusterElementDefinitionService, openQuestionServiceProvider, actionContextAware)) {
 
                 toolInvocation.result = QUESTIONS_NOT_DELIVERED_RESULT;
             }
@@ -299,17 +314,19 @@ public class AiAgentUtilsAskUserQuestionTool {
 
     static boolean askOverChannels(
         List<AskUserQuestionTool.Question> questions, List<ApprovalChannel> approvalChannels, Duration answerExpiry,
-        ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContextAware) {
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ObjectProvider<OpenQuestionService> openQuestionServiceProvider, ActionContextAware actionContextAware) {
 
         return askOverChannels(
             questions, approvalChannels, answerExpiry, Optional::empty, clusterElementDefinitionService,
-            actionContextAware);
+            openQuestionServiceProvider, actionContextAware);
     }
 
     private static boolean askOverChannels(
         List<AskUserQuestionTool.Question> questions, List<ApprovalChannel> approvalChannels, Duration answerExpiry,
         Supplier<Optional<List<Respondent>>> respondentsSupplier,
-        ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContextAware) {
+        ClusterElementDefinitionService clusterElementDefinitionService,
+        ObjectProvider<OpenQuestionService> openQuestionServiceProvider, ActionContextAware actionContextAware) {
 
         QuestionSuspension questionSuspension = toQuestionSuspension(questions);
 
@@ -349,6 +366,12 @@ public class AiAgentUtilsAskUserQuestionTool {
         requestParameters.put(REQUEST_KIND, REQUEST_KIND_QUESTION);
         requestParameters.putAll(Respondents.toRequestParameters(respondents.orElse(null)));
 
+        OpenQuestionService openQuestionService = openQuestionServiceProvider.getIfAvailable();
+
+        Map<ApprovalChannel, OpenQuestion> sendingOpenQuestions = storeSendingOpenQuestions(
+            approvalChannels, respondents.isPresent(), approvalLinks.resumeId(), expiresAt, openQuestionService,
+            actionContextAware);
+
         DeliveryResult deliveryResult = ApprovalChannelDeliveryUtils.deliverAll(
             approvalChannels, requestParameters, approvalLinks.formUrl(), 0, clusterElementDefinitionService,
             actionContextAware);
@@ -359,6 +382,8 @@ public class AiAgentUtilsAskUserQuestionTool {
             if (deliveryResult.deliveredCount() > 0) {
                 log.warn(Respondents.NOBODY_REACHED_TEXT);
             }
+
+            deleteOpenQuestions(sendingOpenQuestions.values(), openQuestionService);
 
             return false;
         }
@@ -372,9 +397,163 @@ public class AiAgentUtilsAskUserQuestionTool {
                         .map(ApprovalChannel::componentConnection)
                         .toList())));
 
+        storeOpenQuestions(
+            deliveryResult.deliveredChannels(), sendingOpenQuestions, respondents.isPresent(),
+            approvalLinks.resumeId(), expiresAt, openQuestionService, actionContextAware);
+
         actionContextAware.suspend(new Suspend(continueParameters, expiresAt));
 
         return true;
+    }
+
+    private static void deleteOpenQuestions(
+        Collection<OpenQuestion> openQuestions, @Nullable OpenQuestionService openQuestionService) {
+
+        if (openQuestionService == null) {
+            return;
+        }
+
+        for (OpenQuestion openQuestion : openQuestions) {
+            try {
+                openQuestionService.delete(openQuestion.getId());
+            } catch (RuntimeException exception) {
+                Class<?> exceptionClass = exception.getClass();
+
+                log.warn(
+                    "Could not delete the unsent question {} for {} in job {}: {}", openQuestion.getId(),
+                    openQuestion.getComponentName(), openQuestion.getJobId(), exceptionClass.getName());
+            }
+        }
+    }
+
+    private static Map<ApprovalChannel, OpenQuestion> storeSendingOpenQuestions(
+        List<ApprovalChannel> approvalChannels, boolean restricted, String resumeId, Instant expiresAt,
+        @Nullable OpenQuestionService openQuestionService, ActionContextAware actionContextAware) {
+
+        Map<ApprovalChannel, OpenQuestion> sendingOpenQuestions = new IdentityHashMap<>();
+        Long jobId = actionContextAware.getJobId();
+
+        if (jobId == null || openQuestionService == null) {
+            return sendingOpenQuestions;
+        }
+
+        for (ApprovalChannel approvalChannel : approvalChannels) {
+            Map<String, ?> parameters = approvalChannel.parameters();
+
+            String conversationId = StringUtils.trimToNull(
+                MapUtils.getString(parameters, ToolConstants.QUESTION_CONVERSATION_ID));
+
+            if (conversationId == null) {
+                continue;
+            }
+
+            String threadId = StringUtils.trimToNull(MapUtils.getString(parameters, QUESTION_THREAD_ID));
+
+            try {
+                OpenQuestion openQuestion = toOpenQuestion(
+                    approvalChannel, conversationId, threadId, null, restricted, resumeId, jobId, expiresAt);
+
+                if (openQuestion != null) {
+                    sendingOpenQuestions.put(approvalChannel, openQuestionService.create(openQuestion));
+                }
+            } catch (RuntimeException exception) {
+                Class<?> exceptionClass = exception.getClass();
+
+                log.warn(
+                    "The question for {} in job {} was not stored before it was sent, so a very quick reply can start "
+                        +
+                        "a run: {}",
+                    approvalChannel.componentName(), jobId, exceptionClass.getName());
+            }
+        }
+
+        return sendingOpenQuestions;
+    }
+
+    private static void storeOpenQuestions(
+        List<DeliveredChannel> deliveredChannels, Map<ApprovalChannel, OpenQuestion> sendingOpenQuestions,
+        boolean restricted, String resumeId, Instant expiresAt, @Nullable OpenQuestionService openQuestionService,
+        ActionContextAware actionContextAware) {
+
+        Long jobId = actionContextAware.getJobId();
+
+        if (jobId == null || openQuestionService == null) {
+            return;
+        }
+
+        for (DeliveredChannel deliveredChannel : deliveredChannels) {
+            ApprovalChannel approvalChannel = deliveredChannel.approvalChannel();
+            DeliveryReceipt deliveryReceipt = deliveredChannel.deliveryReceipt();
+
+            if (deliveryReceipt == null) {
+                if (sendingOpenQuestions.containsKey(approvalChannel)) {
+                    log.info(
+                        "The question for {} in job {} was sent without a receipt, so it cannot be answered by typing",
+                        approvalChannel.componentName(), jobId);
+                }
+
+                continue;
+            }
+
+            OpenQuestion sendingOpenQuestion = sendingOpenQuestions.remove(approvalChannel);
+
+            try {
+                if (sendingOpenQuestion != null) {
+                    openQuestionService.confirmSent(sendingOpenQuestion.getId(), deliveryReceipt.messageId());
+
+                    continue;
+                }
+
+                OpenQuestion openQuestion = toOpenQuestion(
+                    approvalChannel, deliveryReceipt.conversationId(), deliveryReceipt.threadId(),
+                    deliveryReceipt.messageId(), restricted, resumeId, jobId, expiresAt);
+
+                if (openQuestion != null) {
+                    openQuestionService.create(openQuestion);
+                }
+            } catch (RuntimeException exception) {
+                Class<?> exceptionClass = exception.getClass();
+
+                log.warn(
+                    "The question sent through {} in job {} was not stored, so it cannot be answered with a typed " +
+                        "reply: {}",
+                    approvalChannel.componentName(), jobId, exceptionClass.getName());
+            }
+        }
+
+        deleteOpenQuestions(sendingOpenQuestions.values(), openQuestionService);
+    }
+
+    private static @Nullable OpenQuestion toOpenQuestion(
+        ApprovalChannel approvalChannel, String conversationId, @Nullable String threadId, @Nullable String messageId,
+        boolean restricted, String resumeId, long jobId, Instant expiresAt) {
+
+        ComponentConnection componentConnection = approvalChannel.componentConnection();
+
+        if (componentConnection == null) {
+            return null;
+        }
+
+        String personId = restricted
+            ? null : StringUtils.trimToNull(MapUtils.getString(approvalChannel.parameters(), QUESTION_PERSON_ID));
+
+        if (personId == null && !restricted) {
+            return null;
+        }
+
+        OpenQuestion openQuestion = new OpenQuestion();
+
+        openQuestion.setComponentName(approvalChannel.componentName());
+        openQuestion.setConnectionId(componentConnection.connectionId());
+        openQuestion.setConversationId(conversationId);
+        openQuestion.setExpiresAt(expiresAt);
+        openQuestion.setJobId(jobId);
+        openQuestion.setMessageId(messageId);
+        openQuestion.setPersonId(personId);
+        openQuestion.setResumeId(resumeId);
+        openQuestion.setThreadId(threadId);
+
+        return openQuestion;
     }
 
     private static Optional<List<Respondent>> getReachableRespondents(

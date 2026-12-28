@@ -2236,6 +2236,21 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testTypedReplyReachesTheModel() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        resumeQuestion(
+            createQuestionSuspension().toContinueParameters(), Map.of("reply", "acme inc", "answeredBy", "@ana"),
+            prompts, new ArrayList<>());
+
+        assertThat(prompts).hasSize(1);
+        assertThat(findToolResponses(prompts.getFirst())).contains(
+            new ToolResponseMessage.ToolResponse(
+                "call-1", QUESTION_TOOL_NAME,
+                "{\"answers\":{\"Which customer?\":\"Acme Inc\"},\"answeredBy\":\"@ana\"}"));
+    }
+
+    @Test
     void testAnsweredQuestionReachesTheModel() throws Exception {
         List<Prompt> prompts = new ArrayList<>();
 
@@ -4058,7 +4073,8 @@ class AbstractAiAgentChatActionTest {
         @Test
         void testAnswerResumesTheTool() throws Exception {
             ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> askUserQuestionToolDefinition =
-                AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, mock(JobService.class));
+                AiAgentUtilsAskUserQuestionTool.of(
+                    clusterElementDefinitionService, mock(JobService.class), mock());
 
             when(clusterElementDefinitionService.getClusterElement("aiAgentUtils", 1, "askUserQuestionTool"))
                 .thenReturn(askUserQuestionToolDefinition.getElement());
