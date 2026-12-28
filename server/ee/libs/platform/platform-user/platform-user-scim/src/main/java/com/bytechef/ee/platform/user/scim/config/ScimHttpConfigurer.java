@@ -22,8 +22,6 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationFi
  */
 class ScimHttpConfigurer extends AbstractHttpConfigurer<ScimHttpConfigurer, HttpSecurity> {
 
-    static final String SCIM_PATH_PATTERN = "/api/scim/v2/**";
-
     private final ScimBearerTokenAuthenticationFilter scimBearerTokenAuthenticationFilter;
 
     ScimHttpConfigurer(ScimBearerTokenAuthenticationFilter scimBearerTokenAuthenticationFilter) {
@@ -36,7 +34,7 @@ class ScimHttpConfigurer extends AbstractHttpConfigurer<ScimHttpConfigurer, Http
         CsrfConfigurer<HttpSecurity> csrf = http.getConfigurer(CsrfConfigurer.class);
 
         if (csrf != null) {
-            csrf.ignoringRequestMatchers(SCIM_PATH_PATTERN);
+            csrf.ignoringRequestMatchers(ScimBearerTokenAuthenticationFilter.SCIM_PATH_PATTERN);
         }
     }
 
