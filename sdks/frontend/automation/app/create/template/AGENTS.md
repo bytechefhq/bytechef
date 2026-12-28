@@ -529,21 +529,33 @@ the human when the task does not say it:
 - **With `'all'`, which rows does this person see in the app?** Write that as `mayRead`. It gets `context` and `rowId`, and
   returns `true` only for a row that the app shows to this person. Make the same check as the server function that lists the
   rows.
-- **Is every row really for everybody?** Only then write `everyRow` as `mayRead`. Everybody who reaches the route can then
-  open the file of each row that the need covers, also of rows that no page shows. Without `visitors` that is every
-  signed-in person who may use the app, with it anyone. Tell the human this first and wait for the answer.
+- **Is every row really for everybody?** Only then write `everyRow` as `mayRead`. It opens the file of each row that the need
+  covers, also of rows that no page shows, to every signed-in person, and with `visitors` to anyone. Tell the human this
+  first and wait for the answer.
 - **May people open it who are not signed in?** `visitors: true` allows that, for `'all'` and in an app with the sign-in mode
   `OPTIONAL` or `NONE`. `mayRead` is still asked. Without it, reading needs a sign-in, so with `NONE` nobody can read.
 - **May people add files?** `upload: true`. It always needs a signed-in person: with `NONE` nobody can upload, and
   `visitors` does not change that.
 
-When a file answers 404, find out which of these is missing. Never open a column with `everyRow` or `visitors` only to make
-an error go away.
+Never open a column with `everyRow` or `visitors` only to make an error go away. This is `src/server/files.ts` for the need
+above. Each person adds and opens the photos of their own requests:
 
 ```ts
-import {everyRow, type FileReadI, type FileRouteOptionsI} from '@bytechef/app/tanstack-start';
+import type {FileRouteOptionsI} from '@bytechef/app/tanstack-start';
 
 import {authOptions} from './bytechef';
+
+export const fileOptions: FileRouteOptionsI = {
+    appUrl: authOptions.appUrl,
+    columns: [{column: 'photo', rows: 'own', tableKey: 'requests', upload: true}],
+};
+```
+
+Keep only the lines for columns this app has. Each line opens files. This one lets signed-in people open the pictures of
+published articles:
+
+```ts
+import type {FileColumnI, FileReadI} from '@bytechef/app/tanstack-start';
 
 async function isPublished({context, rowId}: FileReadI): Promise<boolean> {
     const {rows} = await context.bytechef.tables.all.list('articles', {
@@ -559,28 +571,39 @@ async function isPublished({context, rowId}: FileReadI): Promise<boolean> {
     return rows.length === 1;
 }
 
-export const fileOptions: FileRouteOptionsI = {
-    appUrl: authOptions.appUrl,
-    columns: [
-        {column: 'photo', rows: 'own', tableKey: 'requests', upload: true},
-        {column: 'picture', mayRead: isPublished, rows: 'all', tableKey: 'articles', visitors: true},
-        {column: 'manual', mayRead: everyRow, rows: 'all', tableKey: 'products'},
-    ],
+export const articlePicture: FileColumnI = {
+    column: 'picture',
+    mayRead: isPublished,
+    rows: 'all',
+    tableKey: 'articles',
 };
 ```
 
-This is `src/server/files.ts`. Each person adds and opens the photos of their own requests. Everybody, signed in or not, sees
-the pictures of published articles. Every signed-in person can open the manual of every product.
+This one opens the manual of every product to everybody, signed in or not:
 
-- `rowId` is always text. Compare it with `String(row.id)`.
-- `mayRead` runs for each file, so once for each picture of a list. Keep it to one quick call. That call counts towards the
-  limit of calls per minute, which all visitors share. For a public page with many pictures, keep the answer for each row
-  in this server for a short time. A row that is no longer published then stays open that long.
-- Do not catch errors of ByteChef in `mayRead`. The routes turn them into the right answer, and no file is given out.
+```ts
+import {everyRow, type FileColumnI} from '@bytechef/app/tanstack-start';
+
+export const productManual: FileColumnI = {
+    column: 'manual',
+    mayRead: everyRow,
+    rows: 'all',
+    tableKey: 'products',
+    visitors: true,
+};
+```
+
+- The need lists each column that `mayRead` compares, here `published`. A file that answers 502 means that `mayRead` or
+  ByteChef failed; the code is in the log of the app. Do not catch errors of ByteChef in `mayRead`.
+- `mayRead` runs once for each picture of a list, so keep it to one quick call. Its `rowId` is always text. Keep answers in
+  this server only when they are the same for everybody, and for a short time.
+- All visitors without a sign-in share one limit of calls, and each picture counts. A public page with many pictures needs a
+  route of its own that keeps copies of those that everybody may see.
 
 **3. Save the row.** The file is uploaded as soon as a person chooses it, and belongs to no row yet. The field then holds an
 upload with an `uploadId`, and an insert or an update puts it into the row. The server function takes the whole value of the
-field and checks it. A stored file, which has an `id`, did not change, so its column is left out.
+field and checks it. A stored file, which has an `id`, did not change, so its column is left out. The page gets `undefined`
+when the sign-in has ended: with `REQUIRED` by itself, with `OPTIONAL` from this function.
 
 ```ts
 import type {TableFile, TableRow} from '@bytechef/app';
@@ -634,9 +657,9 @@ export const listRequestsWithPhotos = createServerFn({method: 'GET'})
 export const saveRequest = createServerFn({method: 'POST'})
     .middleware([bytechef])
     .validator(toRequestInput)
-    .handler(async ({context, data: {id, values}}): Promise<RequestRow> => {
+    .handler(async ({context, data: {id, values}}): Promise<RequestRow | undefined> => {
         if (!context.user) {
-            throw new Error('Sign in to save a request');
+            return undefined;
         }
 
         const {own} = context.bytechef.tables;
@@ -647,10 +670,11 @@ export const saveRequest = createServerFn({method: 'POST'})
     });
 ```
 
-With `tables.all`, ByteChef does not check whose row it is. Check in the server function that this person may change it.
+With `tables.all`, ByteChef does not check whose row it is. Before an update, read the row in the server function and refuse
+unless `context.user` may change it. Never take the owner from the browser.
 
-**4. The page.** After the save, the returned row goes back into the form: an upload can be used once, and the next save
-must not send it again.
+**4. The page.** After the save, the returned row goes back into the form, because an upload can be used once. So a form that
+stays open after a save edits the saved row. Give the form for new rows another `key` after each save.
 
 ```tsx
 import type {TableFile, TableFileUpload} from '@bytechef/app/files';
@@ -663,28 +687,46 @@ import {Picture} from '@/components/files/picture';
 import {Button} from '@/components/ui/button';
 import {type RequestRow, saveRequest} from '@/server/requests';
 
-export function RequestForm({onSaved, request}: {onSaved: () => void; request?: RequestRow}) {
+interface RequestFormProps {
+    autoFocus?: boolean;
+    onSaved: () => void;
+    onStatusChange: (status: string) => void;
+    request?: RequestRow;
+}
+
+export function RequestForm({autoFocus, onSaved, onStatusChange, request}: RequestFormProps) {
     const [id, setId] = useState(request?.id);
     const [isSaving, setIsSaving] = useState(false);
-    const [message, setMessage] = useState('');
     const [photo, setPhoto] = useState<TableFile | TableFileUpload | null>(request?.photo ?? null);
+    const [problem, setProblem] = useState<'signedOut' | 'unknown'>();
     const [title, setTitle] = useState(request?.title ?? '');
 
     const handleSubmit = async (event: SubmitEvent) => {
         event.preventDefault();
 
+        if (isSaving) {
+            return;
+        }
+
         setIsSaving(true);
-        setMessage('');
+        setProblem(undefined);
+        onStatusChange('Saving');
 
         try {
             const savedRequest = await saveRequest({data: {id, photo, title}});
 
-            setId(savedRequest.id);
-            setPhoto(savedRequest.photo);
-            setMessage('Saved');
-            onSaved();
+            if (savedRequest) {
+                setId(savedRequest.id);
+                setPhoto(savedRequest.photo);
+                onSaved();
+            } else {
+                setProblem('signedOut');
+            }
+
+            onStatusChange(savedRequest ? 'Saved' : '');
         } catch {
-            setMessage('The request could not be saved. Try again, or choose the photo again.');
+            setProblem('unknown');
+            onStatusChange('');
         } finally {
             setIsSaving(false);
         }
@@ -695,9 +737,10 @@ export function RequestForm({onSaved, request}: {onSaved: () => void; request?: 
             <label className="flex flex-col gap-2 text-sm font-medium">
                 Title
                 <input
+                    autoFocus={autoFocus}
                     className="rounded-md border border-input px-3 py-2"
-                    disabled={isSaving}
                     onChange={(event) => setTitle(event.target.value)}
+                    readOnly={isSaving}
                     required
                     value={title}
                 />
@@ -713,21 +756,55 @@ export function RequestForm({onSaved, request}: {onSaved: () => void; request?: 
                 value={photo}
             />
 
-            <Button disabled={isSaving} type="submit">
+            <Button aria-disabled={isSaving} type="submit">
                 Save
             </Button>
 
-            <p role="status">{message}</p>
+            {problem === 'signedOut' && (
+                <p role="alert">
+                    Your sign-in has ended, so nothing was saved.{' '}
+                    <a className="underline" href="/auth/login?returnTo=/" rel="noopener" target="_blank">
+                        Open the sign-in in a new tab
+                    </a>
+                    , then click Save here again.
+                </p>
+            )}
+
+            {problem === 'unknown' && (
+                <p role="alert">
+                    The request may not have been saved.{' '}
+                    <a className="underline" href="/requests" rel="noopener" target="_blank">
+                        Look at the list
+                    </a>{' '}
+                    before you try again.
+                </p>
+            )}
         </form>
     );
 }
 
 export function RequestsPage({requests}: {requests: RequestRow[]}) {
+    const [formNumber, setFormNumber] = useState(0);
+    const [status, setStatus] = useState('');
+
     const router = useRouter();
+
+    const handleSaved = () => {
+        setFormNumber(formNumber + 1);
+
+        void router.invalidate();
+    };
 
     return (
         <main className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
-            <RequestForm onSaved={() => void router.invalidate()} />
+            <RequestForm
+                autoFocus={formNumber > 0}
+                key={formNumber}
+                onSaved={handleSaved}
+                onStatusChange={setStatus}
+            />
+
+            <p role="status">{status}</p>
 
             <ul className="flex flex-col gap-4">
                 {requests.map(({id, photo, title}) => (
@@ -756,36 +833,33 @@ export function RequestsPage({requests}: {requests: RequestRow[]}) {
 }
 ```
 
-The route of the page calls `listRequestsWithPhotos()` in its loader and passes the rows on. `tableKey` and `column` are those
-of `src/server/files.ts`.
+The route of the page, here `/requests`, calls `listRequestsWithPhotos()` in its loader and passes the rows on. `tableKey`
+and `column` are those of `src/server/files.ts`. "Saved" is outside the form, because the new form replaces the old one. The
+button has `aria-disabled` instead of `disabled`, so that it keeps the focus.
 
 To know when you build with these parts:
 
 - **A form waits for its file by itself.** While a file is on its way, and after an upload that failed, the form of the
-  field can't be sent, and the field says why. This works for a submit button. It does not hold a save that sends no
-  submit event, such as a button with `onClick`. And in a form with steps or tabs the person may not see the field that
-  says why. In both cases use `onBusyChange`: keep one state for each field, join them with `||`, disable the save with
-  it and say why beside it. It is `true` until the upload is done, and after a failure until the person clicks
-  **Cancel** or **Remove** or another upload succeeds.
+  field can't be sent, and the field says why. A save without a submit event, such as a button with `onClick`, is not held,
+  and in a form with steps or tabs the person may not see the field. In both cases use `onBusyChange`: keep one state for
+  each field, join them with `||`, disable the save with it and say why beside it.
 - An upload ends when its field leaves the page. Hide the steps or tabs that are not in use instead of removing them.
-- A button in the form that only closes it needs `type="button"`.
 - To disable the field, use its `disabled`. In a `<fieldset disabled>` its buttons **Cancel** and **Try again** are off too.
 - A form that edits rows needs `key={request.id}`, so that another row starts with a new form.
 - `value` is `null`, the stored file of the row or what `onChange` gave. `null` in an update removes the file.
 - `Picture` and `FileButton` need a row that is saved. `Picture` shows nothing for `null`, for an upload and for a file
   that is no picture. When a grid needs a box there, draw your own. Offer every file with a `FileButton`, and never decide
   by the `type` or the name of a file what it is: only `isPicture` says so.
-- `FileInput` makes JPEG, PNG and WebP pictures smaller and removes the place where they were taken. Other files, videos
-  too, are sent as they are. So is every photo that your server code sends with `tables.own.uploadFile`.
-- The parts show their errors themselves. When the session ended, `FileInput` and `FileButton` show a link that opens the
-  sign-in in a new tab, so a filled form stays.
+- `FileInput` makes JPEG, PNG and WebP pictures smaller and removes the place where they were taken. HEIC, AVIF, GIF and
+  TIFF pictures are refused in every field; on an iPhone, choose the photo from the photo library instead of from Files.
+  Everything else, videos too, is sent as it is and keeps its place, and so does a photo that your server code sends.
+- The parts show their errors themselves, also a link to sign in again.
 - ByteChef does not check files for viruses, and members who may see the data table in ByteChef can open all its files. Tell
   the human both before you pass `--accept`.
 - The largest file is the limit of the ByteChef server, 10 MB by default. On Vercel it is 4 MB, because a function there
-  takes no more than 4.5 MB. `maxFileSizeBytes` in `fileOptions` replaces the 4 MB, but never goes above the limit of
-  ByteChef.
-- Behind a proxy that changes the host, uploads and reads answer 403 until `APP_URL` is set (rule 9). While it is set, a
-  preview deployment under another address refuses them.
+  takes no more than 4.5 MB. `maxFileSizeBytes` in `fileOptions` replaces the 4 MB. A higher value helps only when the host
+  takes such files, and never goes above the limit of ByteChef.
+- When uploads and reads answer 403 behind a proxy, set `APP_URL` (rule 9).
 - `Error: aborted` in the log of the app is a browser that went away during an upload. Nothing is wrong then.
 
 ### Show results of scheduled work

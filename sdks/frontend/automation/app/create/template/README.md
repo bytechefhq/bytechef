@@ -55,7 +55,8 @@ who may open them. "Files of a row" in `AGENTS.md` shows the whole way from the 
   `mayRead` checks each row; `everyRow` opens the files of all rows.
 - Only signed-in people can add files. Visitors can open files only in a column with `visitors: true`.
 - A file has up to 10 MB unless your ByteChef sets another limit, and up to 4 MB on Vercel, where a function takes no more
-  than 4.5 MB. `maxFileSizeBytes` in `src/server/files.ts` replaces the 4 MB.
+  than 4.5 MB. `maxFileSizeBytes` in `src/server/files.ts` replaces the 4 MB. A higher value helps only when the host takes
+  such files, and never goes above the limit of your ByteChef.
 - Each file is in the memory of this server while it passes, up to about 600 MB when many people send and open files of
   10 MB at once.
 - Set `APP_URL` behind a reverse proxy that changes the host, or the routes refuse every upload and read. While it is set,
