@@ -39,6 +39,7 @@ import com.bytechef.platform.security.web.config.McpJwtSecurityConfigurerContrib
 import com.bytechef.platform.security.web.config.McpOAuth2ResourceServerSecurityConfigurerContributor;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.McpServerSecretVerifier;
+import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
 import com.bytechef.platform.security.web.mcp.SelfIssuedTokenRevocationChecker;
 import com.bytechef.platform.security.web.mcp.TestMcpEndpoint;
 import com.bytechef.platform.security.web.mcp.oauth2.McpJwtDecoderFactory;
@@ -254,6 +255,7 @@ class AppClientAuthorizationIntTest {
         when(user.getLastName()).thenReturn(USER_LAST_NAME);
         when(user.getLogin()).thenReturn(USER_LOGIN);
         when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated(USER_LOGIN)).thenReturn(true);
         when(userService.fetchUserByLogin(USER_LOGIN)).thenAnswer(invocation -> fetchAcmeUser(user));
     }
 
@@ -930,10 +932,12 @@ class AppClientAuthorizationIntTest {
         McpOAuth2ResourceServerSecurityConfigurerContributor mcpOAuth2ResourceServerSecurityConfigurerContributor(
             ObjectProvider<McpEndpoint> mcpEndpointProvider,
             ObjectProvider<McpJwtDecoderFactory> mcpJwtDecoderFactoryProvider,
+            ObjectProvider<SelfIssuedJwtDecoder> selfIssuedJwtDecoderProvider,
             ApplicationProperties applicationProperties) {
 
             return new McpOAuth2ResourceServerSecurityConfigurerContributor(
-                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, applicationProperties);
+                mcpEndpointProvider, mcpJwtDecoderFactoryProvider, selfIssuedJwtDecoderProvider,
+                applicationProperties);
         }
 
         @Bean
