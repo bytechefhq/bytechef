@@ -26,7 +26,7 @@ ByteChef has three ways to ask a person. All of them use the same [channels](#ap
 | Nobody answers in time | The run fails. | The run continues with `answered` set to `false`. | The run continues, and the agent is told that nobody answered. |
 | Read more | [How it works](#how-it-works) | [Ask and Wait](#ask-and-wait) | [Agent Utils Tools](/platform/automation/build/workflows/ai/agent/agent-utils#ask-user-question) |
 
-The answer to a question or a form is never an approval, and an approval button never answers a question or a form. Typing a reply in a chat never resolves an approval. An action that must not run without permission needs **Request Approval** or an [Approval Tool Gate](#approval-tool-gate), even when a person has just answered a question.
+The answer to a question or a form is never an approval, and an approval button never answers a question or a form. Typing a reply in a chat or in Slack never resolves an approval. An action that must not run without permission needs **Request Approval** or an [Approval Tool Gate](#approval-tool-gate), even when a person has just answered a question.
 
 Without further settings, anyone who gets the message or the link can answer. To change that, see [Who Can Answer](#who-can-answer). Restarting a run that waits on any of the three is refused.
 
@@ -138,6 +138,8 @@ If a WhatsApp number also starts a workflow or an agent, its button replies arri
 An approval without form fields gets **Approve** and **Discard** buttons in all of these channels. An approval with form fields always opens the hosted form, except in a chat.
 
 Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead.
+
+When a Slack message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack). Forms and approvals cannot be answered by typing.
 
 | Channel | Fields in the message | Only a link to the page when |
 |---|---|---|
