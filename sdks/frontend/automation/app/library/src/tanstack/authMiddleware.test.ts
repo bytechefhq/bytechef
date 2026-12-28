@@ -529,6 +529,12 @@ describe('bytechefAuthMiddleware and files', () => {
         );
     }
 
+    async function sessionOf({cookie}: Browser) {
+        const {session} = await testSessionStore().readSession(new Request(`${APP}/`, {headers: {cookie}}));
+
+        return session;
+    }
+
     function heldHandler() {
         let release: () => void = () => undefined;
         let reach: () => void = () => undefined;
@@ -614,6 +620,15 @@ describe('bytechefAuthMiddleware and files', () => {
         });
     });
 
+    it('renews for a browser that says nothing about the origin of a GET', async () => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, 100);
+
+        await browser.send({headers: {'x-bytechef-file-upload': '1'}});
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+    });
+
     it.each<[string, number, SendOptionsI]>([
         ['without the header', 100, {headers: {'sec-fetch-site': 'same-origin'}}],
         ['with another value of the header', 100, {headers: {...UPLOAD_HEADERS, 'x-bytechef-file-upload': '0'}}],
@@ -624,7 +639,6 @@ describe('bytechefAuthMiddleware and files', () => {
             100,
             {headers: {origin: 'https://evil.example', 'x-bytechef-file-upload': '1'}},
         ],
-        ['without a word about the origin', 100, {headers: {'x-bytechef-file-upload': '1'}}],
         ['with 200 seconds left', 200, {headers: UPLOAD_HEADERS}],
         [
             'for the upload itself',
@@ -773,6 +787,80 @@ describe('bytechefAuthMiddleware and files', () => {
             expect(read.session).toMatchObject({accessToken: 'access-2', refreshToken: 'refresh-2'});
         }
     );
+
+    it('keeps a request with the old cookie signed in when another process renewed the token', async () => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, 100);
+
+        await browser.answerOf({headers: UPLOAD_HEADERS});
+
+        vi.setSystemTime(NOW + 9000);
+
+        browser.moveTo(middlewareFor(fake));
+
+        const {context, response} = await browser.send({path: '/orders'});
+
+        expect(response.status).toBe(200);
+        expect(context!.user).toMatchObject({login: 'ada'});
+        expect(response.headers.getSetCookie()).toHaveLength(1);
+        expect(await sessionOf(browser)).toMatchObject({accessToken: 'access-2', refreshToken: 'refresh-2'});
+
+        await expectSignedIn(browser);
+    });
+
+    it('ends the session when another process renewed the token too long ago, and asks only once', async () => {
+        const fake = signedInFake();
+        const browser = await browserWith(fake, 100);
+
+        await browser.answerOf({headers: UPLOAD_HEADERS});
+
+        vi.setSystemTime(NOW + 11_000);
+
+        browser.moveTo(middlewareFor(fake));
+
+        for (let index = 0; index < 5; index++) {
+            const {context, response} = await browser.answerOf({path: '/orders'});
+
+            expect(context).toBeUndefined();
+            expect(response.status).toBe(302);
+            expect(response.headers.getSetCookie()).toHaveLength(1);
+            expect(findSetCookie(response, SESSION_COOKIE)).toMatch(/Max-Age=0/);
+        }
+
+        expect(fake.tokenCalls()).toHaveLength(2);
+    });
+
+    it('does not renew again when ByteChef refuses the new token too', async () => {
+        const fake = fakeBytechef({mode: 'REQUIRED', token: rotatingTokens(), users: {}});
+        const browser = await browserWith(fake, 250);
+
+        for (let index = 0; index < 5; index++) {
+            const {response} = await browser.answerOf({path: '/orders'});
+
+            expect(response.status).toBe(302);
+            expect(response.headers.getSetCookie()).toHaveLength(1);
+            expect(findSetCookie(response, SESSION_COOKIE)).toMatch(/Max-Age=0/);
+        }
+
+        expect(fake.tokenCalls()).toHaveLength(1);
+    });
+
+    it.each([
+        ['ends the session when the app has no OAuth2 client any more', true, 302],
+        ['keeps the cookie when the sign-in cannot be reached', false, 503],
+    ])('%s', async (_label, noClient, status) => {
+        const fake = fakeBytechef({
+            mode: 'REQUIRED',
+            noClient,
+            token: () => new Response('down', {status: 502}),
+            users: {},
+        });
+        const browser = await browserWith(fake, 250);
+        const {response} = await browser.answerOf({path: '/orders'});
+
+        expect(response.status).toBe(status);
+        expect(response.headers.getSetCookie()).toHaveLength(noClient ? 1 : 0);
+    });
 });
 
 describe('bytechefRequestMiddleware', () => {

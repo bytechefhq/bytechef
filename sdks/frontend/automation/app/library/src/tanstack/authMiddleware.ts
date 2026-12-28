@@ -4,8 +4,8 @@ import type {RefreshedTokenSetI} from '../core/auth';
 import {type BytechefClient, createBytechefClient} from '../core/client';
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import type {AppCurrentUser} from '../core/types';
-import {type BytechefAuthOptionsI, createAuthRuntime, redirectResponse} from './authHandlers';
-import {isOwnOrigin} from './sameOrigin';
+import {type BytechefAuthOptionsI, createAuthRuntime, isSignInNotSetUp, redirectResponse} from './authHandlers';
+import {isCrossSite} from './sameOrigin';
 import type {SessionI} from './session';
 
 export const DEFAULT_REFRESH_MARGIN_MS = 30_000;
@@ -54,7 +54,7 @@ function isExpired(session: SessionI): boolean {
 }
 
 function isBeforeUpload(request: Request, appUrl: string | undefined): boolean {
-    return request.method === 'GET' && request.headers.get(FILE_UPLOAD_HEADER) === '1' && isOwnOrigin(request, appUrl);
+    return request.method === 'GET' && request.headers.get(FILE_UPLOAD_HEADER) === '1' && !isCrossSite(request, appUrl);
 }
 
 function withCookies<T extends {response: Response}>(result: T, cookies: string[]): T {
@@ -124,7 +124,8 @@ function signInRequiredResponse(isPage: boolean, loginPath: string, returnTo: st
  * `OPTIONAL` lets it through without a user, and `NONE` never reads the cookie and adds no user token. An access token
  * that expires within `refreshMarginMs` is refreshed once per request, and concurrent requests of one session share that
  * refresh. A `GET` from the app itself with `X-ByteChef-File-Upload: 1` refreshes it already 180 seconds before, so that
- * the upload that follows does not outlive its token. A session the authorization server or ByteChef no longer accepts is
+ * the upload that follows does not outlive its token. A token that ByteChef refuses is refreshed once too, since another
+ * process may have refreshed it a moment ago. A session the authorization server or ByteChef no longer accepts is
  * cleared and treated as none. When reading the user fails after a refresh, the request answers 503 with the rotated
  * session cookie, so the browser never keeps a spent refresh token. The sign-in routes under `basePath` pass through
  * untouched.
@@ -142,7 +143,7 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
         throw new Error('refreshMarginMs must be zero or a positive number of milliseconds');
     }
 
-    const findRefresh = (refreshToken: string): Promise<RefreshedTokenSetI> | undefined => {
+    const refreshOnce = (client: BytechefClient, refreshToken: string): Promise<RefreshedTokenSetI> => {
         const now = Date.now();
 
         for (const [key, entry] of refreshes) {
@@ -151,14 +152,10 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             }
         }
 
-        return refreshes.get(refreshToken)?.tokens;
-    };
-
-    const refreshOnce = (client: BytechefClient, refreshToken: string): Promise<RefreshedTokenSetI> => {
-        const existing = findRefresh(refreshToken);
+        const existing = refreshes.get(refreshToken);
 
         if (existing !== undefined) {
-            return existing;
+            return existing.tokens;
         }
 
         const entry: RefreshEntryI = {tokens: client.auth.refresh({refreshToken})};
@@ -169,8 +166,10 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             () => {
                 entry.settledAt = Date.now();
             },
-            () => {
-                if (refreshes.get(refreshToken) === entry) {
+            (error: unknown) => {
+                if (isSignInRequired(error)) {
+                    entry.settledAt = Date.now();
+                } else if (refreshes.get(refreshToken) === entry) {
                     refreshes.delete(refreshToken);
                 }
             }
@@ -198,13 +197,18 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             return next({context: anonymous});
         }
 
-        const cookies: string[] = [];
+        let cookies: string[] = [];
+        let isRefreshed = false;
+        let isRefreshFailed = false;
         const clearSession = () => {
-            cookies.push(store.clearSessionCookie(request));
+            cookies = [store.clearSessionCookie(request)];
+        };
+        const keepSession = async (tokens: RefreshedTokenSetI) => {
+            cookies = [await store.sessionCookie(request, tokens)];
+            isRefreshed = true;
         };
         const read = await store.readSession(request);
         let session = read.session;
-        let refreshed = false;
 
         if (read.present && session === undefined) {
             clearSession();
@@ -219,10 +223,9 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
                 try {
                     const tokens = await refreshOnce(sharedClient, session.refreshToken);
 
-                    cookies.push(await store.sessionCookie(request, tokens));
+                    await keepSession(tokens);
 
                     session = {...session, accessToken: tokens.accessToken, refreshToken: tokens.refreshToken};
-                    refreshed = true;
                 } catch (error) {
                     if (!isSignInRequired(error)) {
                         throw error;
@@ -248,21 +251,29 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             return {client: userClient, user: await userClient.auth.getCurrentUser()};
         };
 
-        const signInOrFollowRenewal = async ({accessToken, refreshToken}: SessionI): Promise<SignedInI> => {
+        const signInOrRenew = async ({accessToken, refreshToken}: SessionI): Promise<SignedInI> => {
             try {
                 return await signIn(accessToken);
             } catch (error) {
-                const renewal = refreshed || refreshToken === null ? undefined : findRefresh(refreshToken);
-
-                if (renewal === undefined || !isSignInRequired(error)) {
+                if (isRefreshed || refreshToken === null || !isSignInRequired(error)) {
                     throw error;
                 }
 
-                const tokens = await renewal;
+                let tokens: RefreshedTokenSetI;
 
-                cookies.push(await store.sessionCookie(request, tokens));
+                try {
+                    tokens = await refreshOnce(sharedClient, refreshToken);
+                } catch (refreshError) {
+                    if (isSignInNotSetUp(refreshError)) {
+                        throw error;
+                    }
 
-                refreshed = true;
+                    isRefreshFailed = true;
+
+                    throw refreshError;
+                }
+
+                await keepSession(tokens);
 
                 return signIn(tokens.accessToken);
             }
@@ -272,7 +283,7 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
 
         if (session !== undefined) {
             try {
-                signedIn = await signInOrFollowRenewal(session);
+                signedIn = await signInOrRenew(session);
             } catch (error) {
                 const forbidden = error instanceof BytechefAppError && error.code === 'APP_USER_FORBIDDEN';
 
@@ -280,7 +291,7 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
                     clearSession();
                 } else if (forbidden && userAuthMode === 'REQUIRED') {
                     return forbiddenResponse(cookies);
-                } else if (!forbidden && refreshed) {
+                } else if (!forbidden && (isRefreshed || isRefreshFailed)) {
                     return unavailableResponse(cookies);
                 } else if (!forbidden) {
                     throw error;

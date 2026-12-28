@@ -92,7 +92,7 @@ const SIGN_IN_NOT_SET_UP =
 
 const START_AGAIN = 'The sign-in could not be completed. Open the app again to start a new sign-in.';
 
-function isSignInNotSetUp(error: unknown): boolean {
+export function isSignInNotSetUp(error: unknown): boolean {
     return (
         error instanceof BytechefAppError &&
         (error.code === 'SIGN_IN_MISCONFIGURED' || error.code === 'SIGN_IN_UNAVAILABLE')
