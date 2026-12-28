@@ -490,6 +490,33 @@ describe('loadPicture', () => {
         expect(sentCount).toBe(6);
     });
 
+    it('gives the common text for an error that is not meant for people, but the reason of a cancel as it is', async () => {
+        const broken = new TypeError('x is not a function');
+
+        const listen = vi.spyOn(window, 'addEventListener').mockImplementationOnce(() => {
+            throw broken;
+        });
+
+        const outcome = load();
+
+        await settle();
+
+        listen.mockRestore();
+
+        expect(outcome.error).toMatchObject({
+            canRetry: true,
+            cause: broken,
+            message: "Files can't be reached right now. Please try again later.",
+            name: 'FileError',
+        });
+
+        const canceledOutcome = load(1, AbortSignal.abort(broken));
+
+        await settle();
+
+        expect(canceledOutcome.error).toBe(broken);
+    });
+
     it('takes 500 pictures', async () => {
         const outcomes = loadMany(501);
 

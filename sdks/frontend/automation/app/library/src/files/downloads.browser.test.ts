@@ -345,6 +345,33 @@ describe('downloadFile', () => {
         expect(removeListener).toHaveBeenCalledExactlyOnceWith('abort', addListener.mock.calls[0]![1]);
     });
 
+    it('gives the common text for an error that is not meant for people, but the reason of a cancel as it is', async () => {
+        const broken = new TypeError('x is not a function');
+
+        answer = () => file(PDF);
+
+        URL.createObjectURL = () => {
+            throw broken;
+        };
+
+        const outcome = download();
+
+        await settle();
+
+        expect(outcome.error).toMatchObject({
+            canRetry: true,
+            cause: broken,
+            message: "Files can't be reached right now. Please try again later.",
+            name: 'FileError',
+        });
+
+        const canceledOutcome = download(AbortSignal.abort(broken));
+
+        await settle();
+
+        expect(canceledOutcome.error).toBe(broken);
+    });
+
     it('saves nothing after a cancel', async () => {
         let answerHeld: (response: Response) => void = () => undefined;
 

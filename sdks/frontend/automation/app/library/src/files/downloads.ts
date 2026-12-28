@@ -1,5 +1,5 @@
 import {toStoredFileName} from '../generated/pictures/fileNames';
-import {FileError, notReceivedError, readFileError, serviceFailedError} from './fileErrors';
+import {FileError, notReceivedError, readFileError, serviceFailedError, withFileErrors} from './fileErrors';
 import {type FilePlaceI, type FileRequestI, repeatRequest, requestContent} from './requests';
 import {createTurns, untilAborted} from './turns';
 
@@ -55,7 +55,9 @@ export async function downloadFile({
     signal.addEventListener('abort', cancel, {once: true});
 
     try {
-        offerFile(await untilAborted(downloadTurns.run(load, abortController.signal), abortController.signal));
+        await withFileErrors(async () => {
+            offerFile(await untilAborted(downloadTurns.run(load, abortController.signal), abortController.signal));
+        }, signal);
     } finally {
         signal.removeEventListener('abort', cancel);
     }

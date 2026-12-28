@@ -17,6 +17,7 @@ import {
     readRefusal,
     serviceFailedError,
     signInError,
+    withFileErrors,
 } from './fileErrors';
 import {repeatRequest, UPLOADS_ADDRESS} from './requests';
 import {createTurns, untilAborted} from './turns';
@@ -97,7 +98,7 @@ export async function uploadFile({
 
     const upload = () => prepareAndSend(file, pictures, `${UPLOADS_ADDRESS}?${parameters}`, report, signal);
 
-    return await untilAborted(uploadTurns.run(upload, signal), signal);
+    return await withFileErrors(() => untilAborted(uploadTurns.run(upload, signal), signal), signal);
 }
 
 async function prepareAndSend(

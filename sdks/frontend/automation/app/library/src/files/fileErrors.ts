@@ -10,6 +10,7 @@ import {
 
 export interface FileErrorOptionsI {
     canRetry?: boolean;
+    cause?: unknown;
     code?: string;
     needsSignIn?: boolean;
 }
@@ -35,8 +36,8 @@ export class FileError extends Error {
     /** Whether the person has to sign in first, in a new tab if a filled form should stay. */
     readonly needsSignIn: boolean;
 
-    constructor(message: string, {canRetry = false, code, needsSignIn = false}: FileErrorOptionsI = {}) {
-        super(message);
+    constructor(message: string, {canRetry = false, cause, code, needsSignIn = false}: FileErrorOptionsI = {}) {
+        super(message, {cause});
 
         this.name = 'FileError';
         this.canRetry = canRetry;
@@ -59,6 +60,21 @@ export function serviceFailedError(code?: string): FileError {
 
 export function signInError(code = 'APP_USER_REQUIRED'): FileError {
     return new FileError(SIGN_IN_MESSAGE, {canRetry: true, code, needsSignIn: true});
+}
+
+export async function withFileErrors<ValueType>(
+    action: () => Promise<ValueType>,
+    signal?: AbortSignal
+): Promise<ValueType> {
+    try {
+        return await action();
+    } catch (error) {
+        signal?.throwIfAborted();
+
+        throw error instanceof FileError
+            ? error
+            : new FileError(SERVICE_FAILED_MESSAGE, {canRetry: true, cause: error});
+    }
 }
 
 export async function readRefusal(response: Response): Promise<RefusalI> {

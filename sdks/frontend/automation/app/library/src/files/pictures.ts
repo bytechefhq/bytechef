@@ -1,5 +1,5 @@
 import {isShownPicture, MAXIMUM_SHOWN_BYTES, readPictureHeader} from '../generated/pictures/pictureHeader';
-import {FileError, readFileError} from './fileErrors';
+import {FileError, readFileError, withFileErrors} from './fileErrors';
 import {type FilePlaceI, type FileRequestI, getRetryTime, isTokenEnded, requestContent} from './requests';
 import {createStartWindow} from './turns';
 
@@ -45,7 +45,11 @@ let timeoutId: ReturnType<typeof setTimeout> | undefined;
  * `image/png` or `image/webp`; everything else fails, whatever its name or type says. Use its address in `src` only, and
  * release it when the picture leaves. Fails with a `FileError`, or with the reason of the `signal`.
  */
-export function loadPicture({column, rowId, signal, tableKey}: FileRequestI): Promise<Blob> {
+export async function loadPicture(request: FileRequestI): Promise<Blob> {
+    return await withFileErrors(() => requestPicture(request), request.signal);
+}
+
+function requestPicture({column, rowId, signal, tableKey}: FileRequestI): Promise<Blob> {
     return new Promise((resolve, reject) => {
         signal?.throwIfAborted();
 

@@ -735,6 +735,51 @@ describe('uploadFile', () => {
     });
 
     describe('errors', () => {
+        const broken = new TypeError('x is not a function');
+
+        it('gives the common text for an error that is not meant for people', async () => {
+            const outcome = upload({
+                onProgress: () => {
+                    throw broken;
+                },
+            });
+
+            await settle();
+
+            vi.mocked(preparePicture).mockRejectedValue(broken);
+
+            const photoOutcome = upload({file: photo()});
+
+            await settle();
+
+            for (const {error} of [outcome, photoOutcome]) {
+                expect(error).toMatchObject({
+                    canRetry: true,
+                    cause: broken,
+                    message: SERVICE_FAILED,
+                    name: 'FileError',
+                    needsSignIn: false,
+                });
+            }
+        });
+
+        it('gives the reason of a cancel as it is, whatever it is', async () => {
+            const abortController = new AbortController();
+            const outcome = upload({signal: abortController.signal});
+
+            abortController.abort(broken);
+
+            await settle();
+
+            expect(outcome.error).toBe(broken);
+
+            const lateOutcome = upload({signal: AbortSignal.abort(broken)});
+
+            await settle();
+
+            expect(lateOutcome.error).toBe(broken);
+        });
+
         it.each<[string, () => Response, string, boolean, boolean]>([
             ['401 of the middleware', () => refusal(401, 'APP_USER_REQUIRED', 'Sign in'), SIGN_IN, true, true],
             ['401 of the host', () => new Response('<html>', {status: 401}), SIGN_IN, true, true],
