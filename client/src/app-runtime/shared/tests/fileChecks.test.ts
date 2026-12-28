@@ -16,13 +16,27 @@ const UPLOADS_OFF_MESSAGE = 'Files cannot be uploaded on this server';
 
 describe('formatFileSize', () => {
     it.each([
+        [0, '0 B'],
+        [900, '900 B'],
+        [1024, '1.0 KB'],
+        [81_234, '79 KB'],
+        [2_621_440, '2.5 MB'],
+        [10 * MEGABYTE, '10 MB'],
+        [5000 * 1024 * MEGABYTE, '5000 GB'],
+    ])('writes %i bytes for a person as %s', (sizeBytes, text) => {
+        expect(formatFileSize(sizeBytes)).toBe(text);
+    });
+});
+
+describe('getTooLargeMessage', () => {
+    it.each([
         [MEGABYTE, '1 MB'],
         [10 * MEGABYTE, '10 MB'],
         [1_500_000, '1500000 bytes'],
         [MEGABYTE + 1, '1048577 bytes'],
         [2, '2 bytes'],
-    ])('writes %i bytes as %s', (sizeBytes, text) => {
-        expect(formatFileSize(sizeBytes)).toBe(text);
+    ])('names the limit of %i bytes exactly, as %s', (maxFileSizeBytes, text) => {
+        expect(getTooLargeMessage(maxFileSizeBytes)).toBe(`The file is larger than ${text}`);
     });
 });
 

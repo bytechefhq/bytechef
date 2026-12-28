@@ -11,6 +11,7 @@ import {
     useState,
 } from 'react';
 
+import {formatFileSize} from '../shared/fileChecks';
 import {getBusyFileMessage, getFailedFileMessage} from '../shared/fileMessages';
 import {Button} from './components';
 import {cutText} from './cutText';
@@ -19,7 +20,6 @@ import {
     type FileFieldRegistrationI,
     type FileFieldStateType,
     type FileValueI,
-    formatFileSize,
     isFileValue,
     isSameFile,
     registerFileField,
