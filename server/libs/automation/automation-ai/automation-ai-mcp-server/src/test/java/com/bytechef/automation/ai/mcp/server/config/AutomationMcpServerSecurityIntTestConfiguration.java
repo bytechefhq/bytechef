@@ -26,6 +26,7 @@ import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.mcp.service.McpComponentService;
@@ -59,6 +60,11 @@ import org.springframework.security.web.SecurityFilterChain;
 })
 @Configuration
 public class AutomationMcpServerSecurityIntTestConfiguration {
+
+    @Bean
+    ApplicationProperties applicationProperties() {
+        return new ApplicationProperties();
+    }
 
     @Bean
     AuthorityService authorityService() {

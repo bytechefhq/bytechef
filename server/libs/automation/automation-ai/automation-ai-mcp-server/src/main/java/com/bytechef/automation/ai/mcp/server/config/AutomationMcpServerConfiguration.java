@@ -23,12 +23,16 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
 import com.bytechef.automation.ai.mcp.server.spi.McpServerWorkspaceToolCallbackContributor;
+import com.bytechef.automation.ai.mcp.server.spi.McpToolAuthorizer;
+import com.bytechef.automation.ai.mcp.server.spi.McpToolAuthorizer.McpToolAuthorization;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.commons.util.CollectionUtils;
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.config.ApplicationProperties.Edition;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -63,8 +67,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,8 +80,13 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.servlet.function.RouterFunction;
 import org.springframework.web.servlet.function.ServerResponse;
 
@@ -93,6 +104,7 @@ public class AutomationMcpServerConfiguration {
         .asMap();
 
     public static final String SECRET_KEY = "secretKey";
+    private static final String AUTHENTICATION = "authentication";
     private static final String AUTHORITIES = "authorities";
 
     private static final Duration REQUEST_TIMEOUT = Duration.ofHours(10);
@@ -107,8 +119,7 @@ public class AutomationMcpServerConfiguration {
             .contextExtractor(serverRequest -> {
                 String secretKey = serverRequest.pathVariable(SECRET_KEY);
 
-                return McpTransportContext.create(
-                    Map.of(SECRET_KEY, secretKey, AUTHORITIES, SecurityUtils.fetchCurrentUserAuthorities()));
+                return createTransportContext(secretKey);
             })
             .build();
     }
@@ -149,7 +160,8 @@ public class AutomationMcpServerConfiguration {
         McpComponentService mcpComponentService, McpProjectService mcpProjectService,
         McpServerService mcpServerService, McpToolService mcpToolService, AutomationMcpToolFacade mcpToolFacade,
         ObjectProvider<McpServerWorkspaceToolCallbackContributor> workspaceToolProviders,
-        WorkspaceMcpServerService workspaceMcpServerService) {
+        WorkspaceMcpServerService workspaceMcpServerService, ApplicationProperties applicationProperties,
+        ObjectProvider<McpToolAuthorizer> mcpToolAuthorizerProvider) {
 
         return new FilterableMcpServerBuilder(automationWebMvcStreamableHttpServerTransportProvider())
             .serverInfo("automation-mcp-server", "1.0.0")
@@ -171,11 +183,28 @@ public class AutomationMcpServerConfiguration {
                 }
 
                 return buildToolSpecifications(
-                    secretKeyObject.toString(), authorities(mcpTransportContext), mcpComponentService,
-                    mcpProjectService, mcpServerService, mcpToolService, mcpToolFacade, workspaceToolProviders,
+                    secretKeyObject.toString(),
+                    (mcpServer, mcpComponents) -> authorize(
+                        mcpServer, mcpComponents, mcpTransportContext, applicationProperties.getEdition(),
+                        mcpToolAuthorizerProvider.getIfAvailable()),
+                    mcpComponentService, mcpProjectService, mcpServerService, mcpToolService, mcpToolFacade,
+                    workspaceToolProviders,
                     workspaceMcpServerService);
             })
             .build();
+    }
+
+    @Bean
+    ApplicationListener<ApplicationReadyEvent> missingMcpToolAuthorizerListener(
+        ApplicationProperties applicationProperties, ObjectProvider<McpToolAuthorizer> mcpToolAuthorizerProvider) {
+
+        return applicationReadyEvent -> {
+            if (applicationProperties.getEdition() == Edition.EE
+                && mcpToolAuthorizerProvider.getIfAvailable() == null) {
+                log.error(
+                    "No McpToolAuthorizer is available. MCP servers that limit tools by role list no tools to anybody.");
+            }
+        };
     }
 
     @SuppressWarnings("unchecked")
@@ -185,31 +214,60 @@ public class AutomationMcpServerConfiguration {
         return authoritiesObject instanceof Set ? (Set<String>) authoritiesObject : Set.of();
     }
 
-    static List<McpComponent> authorizedComponents(
-        McpServer mcpServer, List<McpComponent> mcpComponents, Set<String> principalAuthorities) {
+    static McpTransportContext createTransportContext(String secretKey) {
+        Map<String, Object> metadata = new HashMap<>();
 
-        if (!mcpServer.isEnforceToolAuthorization()) {
-            return mcpComponents;
+        metadata.put(SECRET_KEY, secretKey);
+        metadata.put(AUTHORITIES, SecurityUtils.fetchCurrentUserAuthorities());
+
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        Authentication authentication = securityContext.getAuthentication();
+
+        if (authentication != null) {
+            metadata.put(AUTHENTICATION, authentication);
         }
 
-        return mcpComponents.stream()
+        return McpTransportContext.create(metadata);
+    }
+
+    static McpToolAuthorization authorize(
+        McpServer mcpServer, List<McpComponent> mcpComponents, McpTransportContext mcpTransportContext,
+        Edition edition, @Nullable McpToolAuthorizer mcpToolAuthorizer) {
+
+        if (!mcpServer.isEnforceToolAuthorization()) {
+            return new McpToolAuthorization(Set.of(), true);
+        }
+
+        if (mcpToolAuthorizer != null) {
+            if (!(mcpTransportContext.get(AUTHENTICATION) instanceof Authentication authentication)) {
+                return McpToolAuthorization.none();
+            }
+
+            return SecurityUtils.runAs(
+                authentication, () -> mcpToolAuthorizer.authorize(mcpServer, mcpComponents));
+        }
+
+        if (edition == Edition.EE) {
+            return McpToolAuthorization.none();
+        }
+
+        Set<String> principalAuthorities = authorities(mcpTransportContext);
+
+        Set<Long> mcpComponentIds = mcpComponents.stream()
             .filter(
                 mcpComponent -> TOOL_AUTHORIZATION_EVALUATOR.isComponentAuthorized(
                     principalAuthorities, mcpComponent.getRequiredAuthorities()))
-            .toList();
-    }
+            .map(McpComponent::getId)
+            .collect(Collectors.toSet());
 
-    static boolean isUnscopedToolSourceAuthorized(McpServer mcpServer, Set<String> principalAuthorities) {
-        if (!mcpServer.isEnforceToolAuthorization()) {
-            return true;
-        }
-
-        return TOOL_AUTHORIZATION_EVALUATOR.isComponentAuthorized(principalAuthorities, Set.of());
+        return new McpToolAuthorization(mcpComponentIds, false);
     }
 
     static List<McpServerFeatures.AsyncToolSpecification> buildToolSpecifications(
-        String secretKey, Set<String> principalAuthorities, McpComponentService mcpComponentService,
-        McpProjectService mcpProjectService, McpServerService mcpServerService, McpToolService mcpToolService,
+        String secretKey, BiFunction<McpServer, List<McpComponent>, McpToolAuthorization> authorizationFunction,
+        McpComponentService mcpComponentService, McpProjectService mcpProjectService, McpServerService mcpServerService,
+        McpToolService mcpToolService,
         AutomationMcpToolFacade mcpToolFacade,
         ObjectProvider<McpServerWorkspaceToolCallbackContributor> workspaceToolProviders,
         WorkspaceMcpServerService workspaceMcpServerService) {
@@ -223,10 +281,17 @@ public class AutomationMcpServerConfiguration {
         List<McpServerFeatures.AsyncToolSpecification> tools = new ArrayList<>();
         Map<String, String> toolSources = new HashMap<>();
 
-        List<McpComponent> mcpComponents = authorizedComponents(
-            mcpServer, mcpComponentService.getMcpServerMcpComponents(mcpServer.getId()), principalAuthorities);
+        List<McpComponent> mcpComponents = mcpComponentService.getMcpServerMcpComponents(mcpServer.getId());
+
+        McpToolAuthorization mcpToolAuthorization = authorizationFunction.apply(mcpServer, mcpComponents);
+
+        Set<Long> authorizedMcpComponentIds = mcpToolAuthorization.mcpComponentIds();
 
         for (McpComponent mcpComponent : sortById(mcpComponents, McpComponent::getId)) {
+            if (!mcpToolAuthorization.unrestricted() && !authorizedMcpComponentIds.contains(mcpComponent.getId())) {
+                continue;
+            }
+
             List<McpTool> mcpTools = mcpToolService.getMcpComponentMcpTools(mcpComponent.getId());
 
             for (McpTool mcpTool : sortById(mcpTools, McpTool::getId)) {
@@ -244,7 +309,7 @@ public class AutomationMcpServerConfiguration {
             }
         }
 
-        if (!isUnscopedToolSourceAuthorized(mcpServer, principalAuthorities)) {
+        if (!mcpToolAuthorization.unrestricted()) {
             return tools;
         }
 
