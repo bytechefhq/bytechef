@@ -475,6 +475,20 @@ describe('Picture', () => {
             expect(container.textContent).toBe(`${NOT_FOUND_MESSAGE}\nA chair`);
         });
 
+        it('shows a text for people when the browser makes no address for it', async () => {
+            const {getBox} = await startPicture();
+
+            await move(1);
+
+            vi.mocked(URL.createObjectURL).mockImplementationOnce(() => {
+                throw new TypeError('Failed to execute createObjectURL');
+            });
+
+            await loads[0]!.finish();
+
+            expect(getBox().textContent).toContain(FAILED_MESSAGE);
+        });
+
         it('looks different from loading in a small box, which shows only the alt and has the message in its name', async () => {
             const {container} = await startPicture({size: 'small'});
 
