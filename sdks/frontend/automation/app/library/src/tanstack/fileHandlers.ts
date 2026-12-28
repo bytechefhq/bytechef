@@ -9,6 +9,7 @@ import {
     getTooLargeMessage,
 } from '../generated/pictures/fileChecks';
 import type {BytechefAuthContextI} from './authMiddleware';
+import {getErrorName} from './errorName';
 import {createFilePlaces, holdReadPlace, streamFile} from './filePlaces';
 import {readRequestBody, requireAnnouncedSize, RequestBodyError} from './requestBody';
 import {isCrossSite, isOwnOrigin} from './sameOrigin';
@@ -102,8 +103,6 @@ const BYTES_PER_MEGABYTE = 1024 * 1024;
 const CODES_PASSED_ON_FROM_MAY_READ: readonly string[] = ['APP_CALL_LIMIT_EXCEEDED', 'APP_USER_TOKEN_INVALID'];
 
 const DEFAULT_MAX_FILE_SIZE_BYTES = 10 * BYTES_PER_MEGABYTE;
-
-const ERROR_NAME = /^[A-Za-z][A-Za-z_]{0,63}$/;
 
 const FILE_HEADERS = {
     'cache-control': 'no-store',
@@ -259,12 +258,6 @@ function jsonResponse(body: unknown, status: number, retryAfterSeconds?: number)
     return Response.json(body, {headers, status});
 }
 
-function nameOf(error: unknown): string {
-    const name = error instanceof BytechefAppError ? error.code : error instanceof Error ? error.name : '';
-
-    return ERROR_NAME.test(name) ? name : 'UNKNOWN';
-}
-
 function toColumnText({column, tableKey}: FileColumnI): string {
     return `the File column ${JSON.stringify(column)} of ${JSON.stringify(tableKey)}`;
 }
@@ -307,7 +300,7 @@ function toRefusal(error: unknown, request: Request, fileColumn: FileColumnI | u
 
     const columnText = fileColumn === undefined ? '' : ` for ${toColumnText(fileColumn)}`;
 
-    return serviceFailed(`A file request${columnText} failed: ${nameOf(error)}`);
+    return serviceFailed(`A file request${columnText} failed: ${getErrorName(error)}`);
 }
 
 function createFileHandler(
@@ -462,7 +455,7 @@ async function requireMayRead(fileColumn: FileColumnI, read: FileReadI, signal: 
             throw error;
         }
 
-        const message = `mayRead of ${toColumnText(fileColumn)} failed: ${nameOf(error)}`;
+        const message = `mayRead of ${toColumnText(fileColumn)} failed: ${getErrorName(error)}`;
 
         throw isProduction() || error instanceof BytechefAppError
             ? serviceFailed(message)

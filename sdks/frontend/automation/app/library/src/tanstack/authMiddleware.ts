@@ -6,6 +6,7 @@ import {BytechefAppError, isSignInRequired} from '../core/errors';
 import type {AppCurrentUser} from '../core/types';
 import {NO_ACCESS_MESSAGE} from '../files/fileTexts';
 import {type BytechefAuthOptionsI, createAuthRuntime, isSignInNotSetUp, redirectResponse} from './authHandlers';
+import {getErrorName} from './errorName';
 import {isCrossSite} from './sameOrigin';
 import type {SessionI} from './session';
 import {isSignedOut} from './signedOutSessions';
@@ -302,6 +303,8 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
                 } else if (forbidden && userAuthMode === 'REQUIRED') {
                     return forbiddenResponse(getCookies());
                 } else if (!forbidden && (isRefreshed || isRefreshFailed)) {
+                    console.error(`Reading who is signed in failed: ${getErrorName(error)}`);
+
                     return unavailableResponse(getCookies());
                 } else if (!forbidden) {
                     throw error;
