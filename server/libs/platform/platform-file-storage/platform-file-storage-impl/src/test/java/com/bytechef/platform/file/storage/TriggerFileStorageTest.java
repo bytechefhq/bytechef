@@ -17,6 +17,8 @@
 package com.bytechef.platform.file.storage;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 import com.bytechef.commons.util.CompressionUtils;
 import com.bytechef.commons.util.JsonUtils;
@@ -40,6 +42,18 @@ public class TriggerFileStorageTest {
 
     private final FileStorageService fileStorageService = new Base64FileStorageService();
     private final TriggerFileStorage triggerFileStorage = new TriggerFileStorageImpl(fileStorageService);
+
+    @Test
+    public void testDeleteTriggerExecutionOutput() {
+        FileStorageService fileStorageServiceMock = mock(FileStorageService.class);
+
+        TriggerFileStorage deletingTriggerFileStorage = new TriggerFileStorageImpl(fileStorageServiceMock);
+        FileEntry fileEntry = new FileEntry("4.json", "memory://4");
+
+        deletingTriggerFileStorage.deleteTriggerExecutionOutput(fileEntry);
+
+        verify(fileStorageServiceMock).deleteFile("outputs/workflow_trigger_executions", fileEntry);
+    }
 
     @Test
     public void testTriggerExecutionOutputPreservesTemporalValues() {
