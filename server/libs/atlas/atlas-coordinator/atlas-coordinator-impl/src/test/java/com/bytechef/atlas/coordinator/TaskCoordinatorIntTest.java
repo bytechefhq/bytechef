@@ -21,6 +21,7 @@ package com.bytechef.atlas.coordinator;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -100,11 +101,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.IntPredicate;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.mockito.AdditionalAnswers;
 import org.mockito.ArgumentCaptor;
@@ -472,6 +478,106 @@ public class TaskCoordinatorIntTest {
         assertThat(job.getEndDate()).isEqualTo(endDate);
         assertThat(job.getStartDate()).isNull();
         assertThat(guardCalls.get()).isZero();
+    }
+
+    @Test
+    public void testSecondStartEventRunsNothing() {
+        long jobId = saveJob(Job.Status.CREATED, "aGVsbG8x", 0);
+
+        pushJobContext(jobId);
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), eventPublisher, newJobExecutor(taskDispatcher), mock(TaskCompletionHandler.class),
+            taskDispatcher);
+
+        StartJobEvent startJobEvent = new StartJobEvent(jobId);
+
+        taskCoordinator.onStartJobEvent(startJobEvent);
+        taskCoordinator.onStartJobEvent(startJobEvent);
+
+        verify(taskDispatcher).dispatch(isA(TaskExecution.class));
+        verify(eventPublisher).publishEvent(isA(JobStatusApplicationEvent.class));
+
+        assertThat(taskExecutionService.getJobTaskExecutions(jobId)).hasSize(1);
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.STARTED);
+    }
+
+    @RepeatedTest(10)
+    public void testStartRacingAStopLeavesOneOutcome() throws Exception {
+        long jobId = saveJob(Job.Status.CREATED, "aGVsbG8x", 0);
+
+        pushJobContext(jobId);
+
+        TaskDispatcher<? super Task> taskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator taskCoordinator = createTaskCoordinator(
+            List.of(), List.of(), mock(ApplicationEventPublisher.class), newJobExecutor(taskDispatcher),
+            mock(TaskCompletionHandler.class), taskDispatcher);
+
+        CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
+
+        try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+            Future<?> startFuture = executorService.submit(() -> {
+                cyclicBarrier.await(30, TimeUnit.SECONDS);
+
+                taskCoordinator.onStartJobEvent(new StartJobEvent(jobId));
+
+                return null;
+            });
+            Future<?> stopFuture = executorService.submit(() -> {
+                cyclicBarrier.await(30, TimeUnit.SECONDS);
+
+                taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
+
+                return null;
+            });
+
+            startFuture.get(30, TimeUnit.SECONDS);
+            stopFuture.get(30, TimeUnit.SECONDS);
+        }
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getEndDate()).isNotNull();
+        assertThat(job.getStatus()).isIn(Job.Status.CANCELLED, Job.Status.STOPPED);
+
+        if (job.getStatus() == Job.Status.CANCELLED) {
+            assertThat(taskExecutionService.getJobTaskExecutions(jobId)).isEmpty();
+        }
+    }
+
+    @Test
+    public void testAStopThatLandsJustBeforeTheStartIsWrittenRunsNothing() {
+        long jobId = saveJob(Job.Status.CREATED, "aGVsbG8x", 0);
+
+        JobRepository racingJobRepository = mock(JobRepository.class, AdditionalAnswers.delegatesTo(jobRepository));
+
+        doAnswer(invocation -> {
+            jobService.setStatusToStopped(jobId);
+
+            return jobRepository.updateStatusToStartedIfCreated(jobId, invocation.getArgument(1));
+        }).when(racingJobRepository)
+            .updateStatusToStartedIfCreated(anyLong(), any(Instant.class));
+
+        ApplicationEventPublisher eventPublisher = mock(ApplicationEventPublisher.class);
+        JobExecutor jobExecutor = mock(JobExecutor.class);
+
+        TaskCoordinator taskCoordinator = new TaskCoordinator(
+            List.of(), List.of(), eventPublisher, jobExecutor, new JobServiceImpl(racingJobRepository),
+            mock(TaskCompletionHandler.class), newTaskDispatcher(), taskExecutionService);
+
+        taskCoordinator.onStartJobEvent(new StartJobEvent(jobId));
+
+        verify(jobExecutor, never()).execute(any());
+        verify(eventPublisher, never()).publishEvent(any());
+
+        Job job = getJob(jobId);
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.CANCELLED);
+        assertThat(job.getStartDate()).isNull();
     }
 
     @Test
@@ -1136,6 +1242,12 @@ public class TaskCoordinatorIntTest {
     @SuppressWarnings("unchecked")
     private static TaskDispatcher<? super Task> newTaskDispatcher() {
         return (TaskDispatcher<? super Task>) mock(TaskDispatcher.class);
+    }
+
+    private void pushJobContext(long jobId) {
+        contextService.push(
+            jobId, Context.Classname.JOB,
+            TASK_FILE_STORAGE.storeContextValue(jobId, Context.Classname.JOB, Map.of("yourName", "me")));
     }
 
     private void putJobMetadata(long jobId, String key, Object value) {
