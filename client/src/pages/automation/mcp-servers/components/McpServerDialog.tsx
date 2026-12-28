@@ -13,6 +13,7 @@ import {Input} from '@/components/Input/Input';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import EEVersion from '@/shared/edition/EEVersion';
 import {
     McpServer,
     PlatformType,
@@ -177,34 +178,36 @@ const McpServerDialog = ({
                                 />
 
                                 {mcpServer && (
-                                    <FormField
-                                        control={form.control}
-                                        name="enforceToolAuthorization"
-                                        render={({field}) => (
-                                            <FormItem>
-                                                <div className="flex items-center space-x-2">
-                                                    <FormControl>
-                                                        <Checkbox
-                                                            checked={field.value}
-                                                            disabled={!authenticationRequired}
-                                                            onCheckedChange={field.onChange}
-                                                        />
-                                                    </FormControl>
+                                    <EEVersion hidden>
+                                        <FormField
+                                            control={form.control}
+                                            name="enforceToolAuthorization"
+                                            render={({field}) => (
+                                                <FormItem>
+                                                    <div className="flex items-center space-x-2">
+                                                        <FormControl>
+                                                            <Checkbox
+                                                                checked={field.value}
+                                                                disabled={!authenticationRequired}
+                                                                onCheckedChange={field.onChange}
+                                                            />
+                                                        </FormControl>
 
-                                                    <FormLabel className="font-normal">
-                                                        Enforce tool authorization
-                                                    </FormLabel>
-                                                </div>
+                                                        <FormLabel className="font-normal">
+                                                            Enforce tool authorization
+                                                        </FormLabel>
+                                                    </div>
 
-                                                <FormDescription>
-                                                    Expose a component&apos;s tools only to callers holding one of the
-                                                    component&apos;s required authorities (deny by default).
-                                                </FormDescription>
+                                                    <FormDescription>
+                                                        Expose a component&apos;s tools only to callers holding one of
+                                                        the component&apos;s required authorities (deny by default).
+                                                    </FormDescription>
 
-                                                <FormMessage />
-                                            </FormItem>
-                                        )}
-                                    />
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </EEVersion>
                                 )}
                             </DialogBody>
 

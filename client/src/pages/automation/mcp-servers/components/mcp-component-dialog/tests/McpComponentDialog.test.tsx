@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import McpComponentDialog from '../McpComponentDialog';
 
 const hoisted = vi.hoisted(() => ({
+    edition: 'EE' as 'CE' | 'EE',
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
@@ -13,6 +14,12 @@ const hoisted = vi.hoisted(() => ({
         isSavePending: false,
         selectedTools: [] as unknown[],
     },
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/stores/useApplicationInfoStore')>()),
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({application: {edition: hoisted.edition}}),
 }));
 
 vi.mock('../hooks/useMcpComponentDialog', () => ({
@@ -54,6 +61,7 @@ vi.mock('../McpComponentDialogToolSelectionStep', () => ({
 
 beforeEach(() => {
     windowResizeObserver();
+    hoisted.edition = 'EE';
     hoisted.state.catalogEntrySlug = null;
     hoisted.state.currentStep = 'components';
     hoisted.state.isSavePending = false;
@@ -108,6 +116,15 @@ describe('McpComponentDialog', () => {
             render(<McpComponentDialog mcpServerId="1" open />);
 
             expect(screen.getByLabelText('Required Authorities')).toHaveTextContent('Select authorities');
+        });
+
+        it('should hide the required authorities field on the Community Edition', () => {
+            hoisted.edition = 'CE';
+
+            render(<McpComponentDialog mcpServerId="1" open />);
+
+            expect(screen.getByTestId('tool-selection-step')).toBeInTheDocument();
+            expect(screen.queryByText('Required Authorities')).not.toBeInTheDocument();
         });
 
         it('should offer Back when adding a new component', () => {

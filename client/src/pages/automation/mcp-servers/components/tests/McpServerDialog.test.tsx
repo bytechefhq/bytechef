@@ -8,7 +8,14 @@ import McpServerDialog from '../McpServerDialog';
 
 const hoisted = vi.hoisted(() => ({
     createMutate: vi.fn(),
+    edition: 'EE' as 'CE' | 'EE',
     updateMutate: vi.fn(),
+}));
+
+vi.mock('@/shared/stores/useApplicationInfoStore', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/stores/useApplicationInfoStore')>()),
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({application: {edition: hoisted.edition}}),
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
@@ -56,6 +63,7 @@ const existingMcpServer = {
 describe('McpServerDialog', () => {
     beforeEach(() => {
         hoisted.createMutate.mockClear();
+        hoisted.edition = 'EE';
         hoisted.updateMutate.mockClear();
     });
 
@@ -132,5 +140,14 @@ describe('McpServerDialog', () => {
 
         expect(getAuthenticationCheckbox()).not.toBeChecked();
         expect(getEnforceToolAuthorizationCheckbox()).toBeDisabled();
+    });
+
+    it('hides tool authorization on the Community Edition', () => {
+        hoisted.edition = 'CE';
+
+        renderDialog(existingMcpServer);
+
+        expect(getAuthenticationCheckbox()).toBeInTheDocument();
+        expect(screen.queryByRole('checkbox', {name: 'Enforce tool authorization'})).not.toBeInTheDocument();
     });
 });
