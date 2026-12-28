@@ -10,11 +10,12 @@ This guide explains how to develop and test the `@bytechef/app` library.
 4. [Project Structure](#project-structure)
 5. [Available Scripts](#available-scripts)
 6. [Generated API types](#generated-api-types)
-7. [Test app](#test-app)
-8. [The app template and scaffolder](#the-app-template-and-scaffolder)
-9. [Verdaccio flow and publishing](#verdaccio-flow-and-publishing)
-10. [Server functions from a package: spike result (2026-10-07)](#server-functions-from-a-package-spike-result-2026-10-07)
-11. [Troubleshooting](#troubleshooting)
+7. [Files copied from the client](#files-copied-from-the-client)
+8. [Test app](#test-app)
+9. [The app template and scaffolder](#the-app-template-and-scaffolder)
+10. [Verdaccio flow and publishing](#verdaccio-flow-and-publishing)
+11. [Server functions from a package: spike result (2026-10-07)](#server-functions-from-a-package-spike-result-2026-10-07)
+12. [Troubleshooting](#troubleshooting)
 
 ## Setup Options
 
@@ -78,7 +79,8 @@ republish), then reinstall in the consuming app. Stop the registry with `npm run
 automation/app/
 ├── library/                    # The SDK
 │   ├── src/                   # Source code
-│   │   └── generated/         # Types generated from the OpenAPI contract (do not edit)
+│   │   └── generated/         # Types from the OpenAPI contract and files copied from the client (do not edit)
+│   ├── scripts/               # generate-pictures.mjs
 │   ├── dist/                  # Built output (generated)
 │   └── package.json
 ├── create/                     # create-bytechef-app, the scaffolder
@@ -104,7 +106,7 @@ automation/app/
 | `npm run build:all`       | Build the library                                          |
 | `npm run check:all`       | Run all checks of the library                              |
 | `npm run check:test-app`  | Build and type-check the test app and check its bundle     |
-| `npm run test:create`     | Run the scaffolder's unit tests (`create/`)                |
+| `npm run test:create`     | Type-check and run the tests in `create/test`              |
 | `npm run check:template`  | Scaffold from packed tarballs and prove the app end to end |
 | `npm run template:lock`   | Regenerate `create/template/package-lock.json`             |
 | `npm run format`          | Check formatting                                           |
@@ -113,17 +115,19 @@ automation/app/
 
 ### Library (`library/`)
 
-| Script                  | Description                                                               |
-| ----------------------- | ------------------------------------------------------------------------- |
-| `npm run build`         | Type-check, then build the four entry points with their declaration files |
-| `npm run watch`         | Rebuild on change                                                         |
-| `npm run typecheck`     | Type-check the sources and vite.config.ts without emitting                |
-| `npm run lint`          | Lint the sources and vite.config.ts                                       |
-| `npm run test`          | Run the unit tests                                                        |
-| `npm run generate:api`  | Regenerate `src/generated/openapi.ts` from the server's OpenAPI contract  |
-| `npm run check:api`     | Fail when `src/generated/openapi.ts` has drifted from the contract        |
-| `npm run check`         | `check:api`, lint, format, typecheck and test                             |
-| `npm run publish:local` | Publish to the local registry                                             |
+| Script                      | Description                                                               |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `npm run build`             | Type-check, then build the five entry points with their declaration files |
+| `npm run watch`             | Rebuild on change                                                         |
+| `npm run typecheck`         | Type-check the sources and vite.config.ts without emitting                |
+| `npm run lint`              | Lint the sources and vite.config.ts                                       |
+| `npm run test`              | Run the unit tests                                                        |
+| `npm run generate:api`      | Regenerate `src/generated/openapi.ts` from the server's OpenAPI contract  |
+| `npm run check:api`         | Fail when `src/generated/openapi.ts` has drifted from the contract        |
+| `npm run generate:pictures` | Copy the shared picture files of the client to `src/generated/pictures`   |
+| `npm run check:pictures`    | Fail when a file in `src/generated/pictures` differs from the client's    |
+| `npm run check`             | `check:api`, `check:pictures`, lint, format, typecheck and test           |
+| `npm run publish:local`     | Publish to the local registry                                             |
 
 ## Generated API types
 
@@ -131,6 +135,18 @@ automation/app/
 `server/ee/libs/automation/automation-app/automation-app-public-rest/openapi.yaml` and committed. After the contract
 changes, regenerate with `npm run generate:api` from `library/` and commit the result. CI runs `check:api` (it is part of
 `npm run check`), which fails when the committed file is out of date.
+
+## Files copied from the client
+
+`library/src/generated/pictures/` holds nine files of `client/src/app-runtime/shared/`, byte for byte: the checks, the
+redrawing of pictures, the names and the texts that apps run by ByteChef use too. The package is published on its own, so it
+can't import them from the client. Change a file in the client, never the copy, then run `npm run generate:pictures` in
+`library/` and commit both.
+
+Two checks compare them: `check:pictures`, part of `npm run check`, and
+`client/src/app-runtime/shared/tests/sdkCopies.test.ts` in the client's tests. The CI job `sdk-app` also runs when
+only `client/src/app-runtime/shared/` changed. A copied file may import only other copied files; the list is `FILES` in
+`library/scripts/generate-pictures.mjs`, and a new file goes into the list of the client's test too.
 
 ## Test app
 
@@ -188,14 +204,19 @@ BYTECHEF_APP_KEY=sk-local-canary npm run check
 
 **Checks.**
 
-- `npm run test:create` (also part of `check:all`) runs the scaffolder's vitest suite and the overview mapping test.
+- `npm run test:create` (also part of `check:all`) type-checks `create/test`, then runs the scaffolder's tests, the overview
+  mapping test and the tests of the template's file components in `create/test/`. The component tests replace the buttons of
+  the template with those in `create/test/ui/` and `@bytechef/app/files` with `create/test/fake-files.ts`.
 - `npm run check:template` (`scripts/check-template.mjs`) first checks the formatting of the template's own files (generated ones are listed in the workspace .prettierignore), then builds the library, packs both packages, scaffolds an app with
   `npm exec --package=<tarball>`, checks that the scaffolded `package-lock.json` matches the template's pins (it
   fails when a pin was bumped without `npm run template:lock`), installs it from the tarball and checks that the
   install changed no locked version and added nothing but `@bytechef/app` (and, under npm 10, optional peer entries),
   checks that `npm ci --dry-run` accepts the result, runs its `npm run check`, proves a
   `NODE_ENV=development` build fails the check, then drives `bytechef:status`, the production server and the
-  development server against `scripts/mock-bytechef.mjs` (fixture `scripts/fixtures/app.json`). It spawns every child
+  development server against `scripts/mock-bytechef.mjs` (fixture `scripts/fixtures/app.json`). It compiles every `ts` and
+  `tsx` block of the template's `AGENTS.md` in the scaffolded app, so each block needs its own imports, and two blocks must
+  not export the same name. For files it checks that the routes of a new app are closed, then opens a column in
+  `src/server/files.ts` and checks uploads, reads, refusals, the 4 MB of Vercel and visitors. It spawns every child
   with an explicit environment, so a `BYTECHEF_URL` or `BYTECHEF_APP_KEY` of your own cannot leak in. It needs registry
   access, runs on Linux and macOS only, and takes a few minutes.
 
@@ -283,3 +304,8 @@ npm run registry:stop
 
 The committed `src/generated/openapi.ts` no longer matches the OpenAPI contract. Run `npm run generate:api` in
 `library/` and commit the regenerated file.
+
+### `check:pictures` or `sdkCopies.test.ts` fails
+
+A file in `client/src/app-runtime/shared/` and its copy in `src/generated/pictures/` differ. Run
+`npm run generate:pictures` in `library/` and commit the copies.

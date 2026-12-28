@@ -1,8 +1,9 @@
 # @bytechef/app
 
-A server-only TypeScript SDK for apps that run on ByteChef. An app calls ByteChef actions, tools, workflows and
-connections with the secret key of its app instance, and can sign its users in through ByteChef; neither the key nor a
-user's token reaches the browser.
+A TypeScript SDK for apps that run on ByteChef. An app calls ByteChef actions, tools, workflows, data tables and
+connections from its server with the secret key of its app instance, and can sign its users in through ByteChef; neither
+the key nor a user's token reaches the browser. One entry point, `@bytechef/app/files`, is made for the browser and holds no
+secret.
 
 ## Install
 
@@ -17,6 +18,7 @@ npm install @bytechef/app
 | `@bytechef/app`                           | The framework-neutral client over the app API (`/api/app/v1`), with `auth` and `context`.            |
 | `@bytechef/app/tanstack-start`            | Middleware, sign-in handlers and validators for TanStack Start apps (needs `@tanstack/react-start`). |
 | `@bytechef/app/tanstack-start/server-fns` | The eleven ready-made server functions; importing one registers all eleven.                          |
+| `@bytechef/app/files`                     | For the browser: uploads files, loads pictures and saves files through the app's own two routes.     |
 | `@bytechef/app/ai-sdk`                    | Adapters that expose an app's tools to the Vercel AI SDK (needs `ai`).                               |
 
 `@tanstack/react-start` and `ai` are optional peer dependencies: install only the ones you use.
@@ -44,7 +46,8 @@ exercises.
 built to be extended by an AI coding agent. It copies a vendored template that pins every dependency, writes
 `.env.local` (mode `0600`) and installs. The generated app's development build renders what the app may call, from
 ByteChef; its production build serves a placeholder page and registers no ByteChef-calling server function until you
-write purpose-built ones.
+write purpose-built ones. It also has a field for files, a picture and a save button, with routes that open no column until
+you list it.
 
 ```bash
 npm create bytechef-app@latest my-app -- --url https://bytechef.example.com
@@ -56,9 +59,10 @@ no flag for the app key (it would land in shell history and agent transcripts): 
 `.env.local`, or export it before scaffolding. See [create/README.md](./create/README.md) for the flags and
 `create/template/AGENTS.md` for what the generated app tells a coding agent.
 
-`npm run check:template` proves the published shape end to end: it packs both packages, scaffolds an app from the
-tarballs, runs the app's own `npm run check`, and drives `bytechef:status` and the development and production builds
-against a mock ByteChef. It needs registry access and runs on Linux or macOS; CI runs it in the `sdk-app` job.
+`npm run check:template` proves the published shape end to end: it packs both packages, scaffolds an app from the tarballs,
+runs the app's own `npm run check`, compiles the recipes of its `AGENTS.md`, and drives `bytechef:status`, the file routes
+and the development and production builds against a mock ByteChef. It needs registry access and runs on Linux or macOS; CI
+runs it in the `sdk-app` job.
 
 ## Deploy and reach members
 
