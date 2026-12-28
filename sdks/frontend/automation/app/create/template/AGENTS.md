@@ -844,8 +844,9 @@ export function RequestsPage({requests}: {requests: RequestRow[]}) {
 The route of the page, here `/requests`, calls `listRequestsWithPhotos()` in its loader and passes the rows on. When it gets
 `undefined`, the sign-in has ended, and the loader sends the person to sign in:
 `throw redirect({href: '/auth/login?returnTo=/requests', reloadDocument: true})`, from `@tanstack/react-router`.
-`tableKey` and `column` are those of `src/server/files.ts`. "Saved" is outside the form, because the new form replaces the
-old one. The button has `aria-disabled` instead of `disabled`, so that it keeps the focus.
+Only in an app with a sign-in: with `NONE`, `/auth/login` comes straight back and the page would load forever. `tableKey`
+and `column` are those of `src/server/files.ts`. "Saved" is outside the form, because the new form replaces the old one. The
+button has `aria-disabled` instead of `disabled`, so that it keeps the focus.
 
 To know when you build with these parts:
 
