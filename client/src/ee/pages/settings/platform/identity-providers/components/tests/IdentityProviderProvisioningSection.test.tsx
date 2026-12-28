@@ -121,6 +121,11 @@ describe('IdentityProviderProvisioningSection', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Generate new key'}));
 
         expect(await screen.findByLabelText('SCIM key')).toHaveValue(SCIM_KEY);
+
+        await waitFor(() => {
+            expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+        });
+
         expect(getRequests()).toEqual([{operation: 'generateIdentityProviderScimKey', variables: {id: '7'}}]);
     });
 

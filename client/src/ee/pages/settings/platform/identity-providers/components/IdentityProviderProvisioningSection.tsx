@@ -99,17 +99,23 @@ const IdentityProviderProvisioningSection = ({
             </div>
 
             <AlertDialog
-                confirmLabel={confirmation === 'generate' ? 'Generate new key' : 'Revoke key'}
-                description={
-                    confirmation === 'generate'
-                        ? 'Provisioning with the current key stops. Enter the new key in your identity provider.'
-                        : 'Provisioning with the current key stops. Existing users stay as they are.'
-                }
+                confirmLabel="Generate new key"
+                description="Provisioning with the current key stops. Enter the new key in your identity provider."
                 isPending={isPending}
                 onCancel={handleConfirmationCancel}
                 onConfirm={handleConfirm}
-                open={confirmation !== null}
-                title={confirmation === 'generate' ? 'Generate a new SCIM key?' : 'Revoke the SCIM key?'}
+                open={confirmation === 'generate'}
+                title="Generate a new SCIM key?"
+            />
+
+            <AlertDialog
+                confirmLabel="Revoke key"
+                description="Provisioning with the current key stops. Existing users stay as they are."
+                isPending={isPending}
+                onCancel={handleConfirmationCancel}
+                onConfirm={handleConfirm}
+                open={confirmation === 'revoke'}
+                title="Revoke the SCIM key?"
             />
         </fieldset>
     );
