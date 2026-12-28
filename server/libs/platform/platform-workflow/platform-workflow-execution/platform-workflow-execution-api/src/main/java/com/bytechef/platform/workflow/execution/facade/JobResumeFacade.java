@@ -17,6 +17,7 @@
 package com.bytechef.platform.workflow.execution.facade;
 
 import com.bytechef.platform.component.definition.Respondents.Place;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -83,6 +84,20 @@ public interface JobResumeFacade {
      * @return {@code true} when the run waits, or waited, on an approval or a question
      */
     boolean isHumanResponseResumeId(String id);
+
+    /**
+     * Restarts a job only while the failed attempt the caller checked is still its latest one, so of several
+     * simultaneous requests exactly one starts the job. Forgets who restarted the job before. Must not be called inside
+     * a transaction, because a retry after a concurrent write needs a new one.
+     *
+     * <p>
+     * Throws {@link com.bytechef.platform.workflow.execution.exception.JobRestartRejectedException} and leaves the job
+     * as it was when the job is not failed, was started again since, is a sub-workflow job or needs a payment.
+     *
+     * @param jobId           the id of the job
+     * @param failedStartDate the start date of the failed attempt, as read from the database
+     */
+    void restartFailedJob(long jobId, @Nullable Instant failedStartDate);
 
     void restartJob(long jobId, @Nullable String restartedBy);
 
