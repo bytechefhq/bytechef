@@ -29,11 +29,9 @@ import org.jspecify.annotations.Nullable;
  */
 public record AiAutoMemoryDocument(
     long id, long workspaceId, long principalId, int principalType, @Nullable String name, @Nullable String title,
-    @Nullable String description, int memoryType, int environment, @Nullable String content,
+    @Nullable String description, int environment, @Nullable String content,
     @Nullable String createdAt, @Nullable String updatedAt, @Nullable Long version,
     @Nullable String workflowUuid) {
-
-    private static final int LEGACY_MEMORY_TYPE = 2;
 
     public static AiAutoMemoryDocument fromDomain(AiAutoMemory aiAutoMemory, long id, long version) {
         AiAutoMemoryPrincipalType principalType = aiAutoMemory.getPrincipalType();
@@ -43,7 +41,7 @@ public record AiAutoMemoryDocument(
 
         return new AiAutoMemoryDocument(
             id, aiAutoMemory.getWorkspaceId(), aiAutoMemory.getPrincipalId(), principalType.ordinal(),
-            aiAutoMemory.getName(), aiAutoMemory.getTitle(), aiAutoMemory.getDescription(), LEGACY_MEMORY_TYPE,
+            aiAutoMemory.getName(), aiAutoMemory.getTitle(), aiAutoMemory.getDescription(),
             aiAutoMemory.getEnvironmentOrdinal(), aiAutoMemory.getContent(),
             createdAt == null ? null : createdAt.toString(), updatedAt == null ? null : updatedAt.toString(), version,
             aiAutoMemory.getWorkflowUuid());
