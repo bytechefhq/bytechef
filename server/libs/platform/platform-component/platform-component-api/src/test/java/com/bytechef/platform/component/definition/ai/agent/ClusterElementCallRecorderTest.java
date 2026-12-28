@@ -78,6 +78,47 @@ class ClusterElementCallRecorderTest {
     }
 
     @Test
+    void testRestoredCallsAreDrainedAndPublishedEventsReachTheListeners() throws Exception {
+        List<ClusterElementCallEvent> workerEvents = new ArrayList<>();
+        List<ClusterElementCallEvent> events = new ArrayList<>();
+        ClusterElementCallRecorder workerRecorder = new ClusterElementCallRecorder();
+
+        try (
+            AutoCloseable ignoredWorkerHandle = workerRecorder.addListener(1, workerEvents::add);
+            AutoCloseable ignoredHandle = recorder.addListener(1, events::add)) {
+
+            workerRecorder.callCompleted(1, 10, start(workerRecorder, null), "output");
+            workerEvents.forEach(recorder::publish);
+        }
+
+        assertEquals(2, events.size());
+        assertEquals(workerEvents, events);
+        assertTrue(recorder.drain(10)
+            .records()
+            .isEmpty());
+
+        ClusterElementCallDrain workerDrain = workerRecorder.drain(10);
+
+        recorder.restore(10, workerDrain);
+
+        assertEquals(workerDrain, recorder.drain(10));
+    }
+
+    @Test
+    void testRestoredCallsOfADiscardedTaskExecutionAreForgotten() {
+        ClusterElementCallRecorder workerRecorder = new ClusterElementCallRecorder();
+
+        start(workerRecorder, null);
+
+        recorder.discard(10);
+        recorder.restore(10, workerRecorder.drain(10));
+
+        assertTrue(recorder.drain(10)
+            .records()
+            .isEmpty());
+    }
+
+    @Test
     void testFailedIsSticky() {
         recorder.callFailed(1, 10, start(recorder, null), "boom");
 

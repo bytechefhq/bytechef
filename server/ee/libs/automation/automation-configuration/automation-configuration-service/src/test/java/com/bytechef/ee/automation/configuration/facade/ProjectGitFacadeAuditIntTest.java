@@ -37,7 +37,7 @@ import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
-import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.ee.platform.configuration.dto.GitConfigurationDTO;
 import com.bytechef.ee.platform.configuration.facade.GitConfigurationFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -70,7 +70,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         EeAutomationConfigurationIntTestConfiguration.class, ProjectGitFacadeAuditIntTest.AuditConfiguration.class
     },
     properties = {
-        "bytechef.edition=ee", "bytechef.audit.enabled=true"
+        "bytechef.edition=ee", "bytechef.audit.enabled=true", "spring.liquibase.contexts=mono,dev"
     })
 @ActiveProfiles("testint")
 @Import(PostgreSQLContainerConfiguration.class)
@@ -236,7 +236,7 @@ class ProjectGitFacadeAuditIntTest {
 
     @Configuration
     @Import({
-        AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class
+        AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class
     })
     static class AuditConfiguration {
 

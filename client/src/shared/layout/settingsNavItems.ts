@@ -61,10 +61,6 @@ const embeddedSectionNavItems: SettingsNavItemI[] = [
         title: 'Signing Keys',
     },
     {
-        href: `${EMBEDDED_SETTINGS_PATH}/trusted-logins`,
-        title: 'Trusted Logins',
-    },
-    {
         href: `${EMBEDDED_SETTINGS_PATH}/api-keys`,
         title: 'API Keys',
     },
@@ -80,6 +76,10 @@ const embeddedSectionNavItems: SettingsNavItemI[] = [
             },
         ],
         title: 'AI',
+    },
+    {
+        href: `${EMBEDDED_SETTINGS_PATH}/trusted-logins`,
+        title: 'Trusted Logins',
     },
 ];
 

@@ -57,7 +57,8 @@ import tools.jackson.databind.json.JsonMapper;
     excludeFilters = @Filter(
         type = FilterType.ASSIGNABLE_TYPE,
         classes = {
-            KnowledgeBasePgVectorConfiguration.class, KnowledgeBaseVectorStoreMetadataConfiguration.class
+            KnowledgeBaseDocumentLoaderIntTestConfiguration.class, KnowledgeBasePgVectorConfiguration.class,
+            KnowledgeBaseVectorStoreMetadataConfiguration.class
         }))
 @EnableAutoConfiguration(excludeName = {
     "com.bytechef.automation.configuration.config.AutomationConfigurationJdbcRepositoryConfiguration",
