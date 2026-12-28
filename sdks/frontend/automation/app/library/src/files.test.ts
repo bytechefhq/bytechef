@@ -55,11 +55,11 @@ describe('the entry point for the browser', () => {
     it('can be imported on the server, where the pages are drawn first', async () => {
         expect(Object.keys(await import('./files')).sort()).toEqual([
             'FileError',
+            'downloadFile',
             'formatFileSize',
             'getBusyFileMessage',
             'getFailedFileMessage',
             'loadPicture',
-            'saveFile',
             'uploadFile',
         ]);
     });

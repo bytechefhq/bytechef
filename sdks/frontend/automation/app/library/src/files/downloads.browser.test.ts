@@ -4,7 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import {type AnswerRequestType, installBrowser, opaqueRedirect, type SentRequestI} from '../test/fakeBrowser';
 import {jsonResponse} from '../test/mockFetch';
 import {HTML, PDF, SVG} from '../test/pictureFiles';
-import type * as SavedFiles from './savedFiles';
+import type * as Downloads from './downloads';
 
 const NOT_RECEIVED = 'The file was not received completely. Please try again.';
 const SIGN_IN = 'You are not signed in. Sign in, then try again.';
@@ -22,20 +22,20 @@ const file = (
     contentDisposition = 'attachment; filename="plan.pdf"'
 ) => new Response(bytes, {headers: {'content-disposition': contentDisposition, 'content-type': type}});
 
-describe('saveFile', () => {
+describe('downloadFile', () => {
     let answer: AnswerRequestType;
     let blobs: Blob[];
     let clicks: ClickI[];
     let open: ReturnType<typeof vi.fn>;
     let requests: SentRequestI[];
     let revoke: ReturnType<typeof vi.fn>;
-    let savedFiles: typeof SavedFiles;
+    let downloads: typeof Downloads;
 
-    const save = (signal?: AbortSignal) => {
-        const outcome: {error?: unknown; isSaved?: boolean} = {};
+    const download = (signal?: AbortSignal) => {
+        const outcome: {error?: unknown; isDownloaded?: boolean} = {};
 
-        savedFiles.saveFile({column: 'plan', rowId: 7, signal, tableKey: 'requests'}).then(
-            () => (outcome.isSaved = true),
+        downloads.downloadFile({column: 'plan', rowId: 7, signal, tableKey: 'requests'}).then(
+            () => (outcome.isDownloaded = true),
             (error: unknown) => (outcome.error = error)
         );
 
@@ -66,7 +66,7 @@ describe('saveFile', () => {
 
         requests = installBrowser((request) => answer(request));
 
-        savedFiles = await import('./savedFiles');
+        downloads = await import('./downloads');
     });
 
     afterEach(() => {
@@ -81,11 +81,11 @@ describe('saveFile', () => {
     it('asks for a file to save', async () => {
         answer = () => file(PDF);
 
-        const outcome = save();
+        const outcome = download();
 
         await settle();
 
-        expect(outcome).toEqual({isSaved: true});
+        expect(outcome).toEqual({isDownloaded: true});
         expect(requests).toHaveLength(1);
         expect(requests[0]).toMatchObject({credentials: 'same-origin', method: 'POST', url: '/api/files/content'});
         expect(JSON.parse(requests[0]!.body as string)).toEqual({
@@ -103,7 +103,7 @@ describe('saveFile', () => {
     ])('offers %s as bytes to save and never opens it', async (_, bytes, type, name) => {
         answer = () => file(bytes, type, `attachment; filename="${name}"`);
 
-        save();
+        download();
 
         await settle();
 
@@ -123,7 +123,7 @@ describe('saveFile', () => {
     it('releases the address a minute after the click', async () => {
         answer = () => file(PDF);
 
-        save();
+        download();
 
         await pass(59_999);
 
@@ -153,7 +153,7 @@ describe('saveFile', () => {
     ])('reads the name from %s', async (contentDisposition, name) => {
         answer = () => file(PDF, undefined, contentDisposition);
 
-        save();
+        download();
 
         await settle();
 
@@ -163,7 +163,7 @@ describe('saveFile', () => {
     it.each(['inline; filename="a.html"', ''])('saves nothing that comes with "%s"', async (contentDisposition) => {
         answer = () => file(HTML, 'text/html', contentDisposition);
 
-        const outcome = save();
+        const outcome = download();
 
         await settle();
 
@@ -177,7 +177,7 @@ describe('saveFile', () => {
     it('tries again three times after 429 and once after an ended token', async () => {
         answer = () => refusal(429, 'APP_CALL_LIMIT_EXCEEDED', 'Busy', {'retry-after': '2'});
 
-        const busyOutcome = save();
+        const busyOutcome = download();
 
         await pass(6000);
 
@@ -186,12 +186,12 @@ describe('saveFile', () => {
 
         answer = () => (requests.length === 6 ? file(PDF) : refusal(401, 'APP_USER_TOKEN_INVALID'));
 
-        const outcome = save();
+        const outcome = download();
 
         await settle();
 
         expect(requests).toHaveLength(6);
-        expect(outcome).toEqual({isSaved: true});
+        expect(outcome).toEqual({isDownloaded: true});
     });
 
     it.each<[string, () => Promise<Response> | Response, string, boolean, boolean]>([
@@ -218,7 +218,7 @@ describe('saveFile', () => {
     ])('gives the text for %s and saves nothing', async (_, answerOnce, message, canRetry, needsSignIn) => {
         answer = answerOnce;
 
-        const outcome = save();
+        const outcome = download();
 
         await settle();
 
@@ -227,10 +227,10 @@ describe('saveFile', () => {
         expect(clicks).toEqual([]);
     });
 
-    it('saves one file after the other, lets ten wait and gives up after 150 seconds', async () => {
+    it('downloads one file after the other, lets ten wait and gives up after 150 seconds', async () => {
         answer = () => new Promise(() => undefined);
 
-        const outcomes = Array.from({length: 12}, () => save());
+        const outcomes = Array.from({length: 12}, () => download());
 
         await settle();
 
@@ -264,9 +264,9 @@ describe('saveFile', () => {
 
         const abortController = new AbortController();
         const reason = new Error('Canceled');
-        const outcome = save(abortController.signal);
+        const outcome = download(abortController.signal);
 
-        const nextOutcome = save();
+        const nextOutcome = download();
 
         await settle();
 
@@ -292,7 +292,7 @@ describe('saveFile', () => {
 
         expect(requests).toHaveLength(2);
         expect(requests[0]!.signal!.aborted).toBe(true);
-        expect(nextOutcome).toEqual({isSaved: true});
+        expect(nextOutcome).toEqual({isDownloaded: true});
         expect(clicks).toHaveLength(1);
     });
 
@@ -304,9 +304,9 @@ describe('saveFile', () => {
 
         const abortController = new AbortController();
         const reason = new Error('Canceled');
-        const outcome = save(abortController.signal);
+        const outcome = download(abortController.signal);
 
-        const nextOutcome = save();
+        const nextOutcome = download();
 
         await settle();
 
@@ -318,11 +318,11 @@ describe('saveFile', () => {
 
         expect(outcome.error).toBe(reason);
         expect(requests).toHaveLength(2);
-        expect(nextOutcome).toEqual({isSaved: true});
+        expect(nextOutcome).toEqual({isDownloaded: true});
     });
 
     it.each([
-        ['a file', () => file(PDF), {isSaved: true}],
+        ['a file', () => file(PDF), {isDownloaded: true}],
         [
             'a refusal',
             () => refusal(404, 'APP_FILE_NOT_FOUND', 'The file does not exist'),
@@ -336,7 +336,7 @@ describe('saveFile', () => {
         const addListener = vi.spyOn(signal, 'addEventListener');
         const removeListener = vi.spyOn(signal, 'removeEventListener');
 
-        const outcome = save(signal);
+        const outcome = download(signal);
 
         await settle();
 
@@ -352,7 +352,7 @@ describe('saveFile', () => {
 
         const abortController = new AbortController();
         const reason = new Error('Canceled');
-        const outcome = save(abortController.signal);
+        const outcome = download(abortController.signal);
 
         await settle();
 

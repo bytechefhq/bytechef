@@ -2801,8 +2801,8 @@ else), `./ai-sdk` and `./files` (the browser's part of the file routes, no React
     `VERCEL` is set. The option replaces the 4 MB, never ByteChef's limit.
   - A file is given out as `application/octet-stream` and `attachment`. `SHOW` gives only JPEG, PNG and WebP, by the first
     bytes, because ByteChef does not list these reads.
-- **`./files`** (`src/files/`): `uploadFile`, `loadPicture` and `saveFile` call these two addresses, which are fixed, and
-  fail with a `FileError` whose message is for the person. One upload, one saved file and three pictures run at a time.
+- **`./files`** (`src/files/`): `uploadFile`, `loadPicture` and `downloadFile` call these two addresses, which are fixed, and
+  fail with a `FileError` whose message is for the person. One upload, one download and three pictures run at a time.
   Before each upload `uploadFile` sends the marked `GET` that renews the sign-in. A canceled read is aborted only after its
   headers came, or after 30 seconds, so that a renewed cookie isn't lost.
 - **`src/generated/pictures/` is copied** byte for byte from `client/src/app-runtime/shared`, nine files, by

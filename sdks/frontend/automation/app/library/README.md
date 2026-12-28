@@ -10,7 +10,7 @@ by ByteChef, whatever the app asks for. The key stays on your server and never r
   server-side JavaScript, plus `context` (the instance's settings) and `auth` (the sign-in flow).
 - **TanStack Start** - a middleware (`@bytechef/app/tanstack-start`) and ready-made server functions
   (`@bytechef/app/tanstack-start/server-fns`).
-- **Files in the browser** - `@bytechef/app/files` uploads a file, loads a picture and saves a file through two routes of
+- **Files in the browser** - `@bytechef/app/files` uploads a file, loads a picture and downloads a file through two routes of
   your app.
 - **Vercel AI SDK** - one call turns the app's tools and workflows into tools for `generateText`.
 
@@ -748,14 +748,14 @@ during a call, TanStack Start writes `Error: aborted` to the log of the app; not
 ### Files in the browser
 
 `@bytechef/app/files` holds the browser's part of the file routes. It has no React and no secrets, and importing it on the
-server does no harm. An app made with `create-bytechef-app` has a field, a picture and a save button built on it, so use
+server does no harm. An app made with `create-bytechef-app` has a field, a picture and a download button built on it, so use
 those there.
 
 | Function                                                                | Result                                                                                    |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `uploadFile({tableKey, column, file, pictures?, onProgress?, signal?})` | The upload, `{uploadId, name, size, type, isPicture}`, which an insert or an update takes |
 | `loadPicture({tableKey, column, rowId, signal?})`                       | A `Blob` with a JPEG, PNG or WebP picture, for an `<img>`                                 |
-| `saveFile({tableKey, column, rowId, signal?})`                          | Nothing; the browser saves the file under its cleaned name                                |
+| `downloadFile({tableKey, column, rowId, signal?})`                      | Nothing; the browser downloads the file under its cleaned name                            |
 | `formatFileSize(bytes)`                                                 | A text such as `79 KB`                                                                    |
 | `getBusyFileMessage(label)`, `getFailedFileMessage(label, canRetry)`    | Texts for a form that waits for its file                                                  |
 
@@ -789,7 +789,7 @@ export async function sendPhoto(file: File, showMessage: (message: string) => vo
 - **A `FileError` has a text for the person** in `message`. `canRetry` says whether the same can work again, `needsSignIn`
   that the person has to sign in first; open the sign-in in a new tab when a filled form should stay. `code` is that of the
   route, when it gave one. A call that you end with `signal` fails with the reason of the signal instead.
-- **The calls wait for each other,** because ByteChef limits them: one upload, one saved file and three pictures at a time.
+- **The calls wait for each other,** because ByteChef limits them: one upload, one download and three pictures at a time.
   After a 429 they wait and ask again by themselves.
 - **Show the `Blob` of `loadPicture` only in the `src` of an `<img>`,** and release its address when the picture goes away.
   Never open a file from a `blob:` address in a tab or a frame.

@@ -1,4 +1,4 @@
-import {FileError, type RowId, saveFile} from '@bytechef/app/files';
+import {downloadFile, FileError, type RowId} from '@bytechef/app/files';
 import {type ComponentProps, type MouseEvent, type ReactNode, useRef, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
@@ -16,43 +16,43 @@ const SERVICE_FAILED_MESSAGE = "Files can't be reached right now. Please try aga
 const SIGN_IN_ADDRESS = '/auth/login?returnTo=/';
 
 export function FileButton(props: FileButtonProps) {
-    return <SavedFileButton {...props} key={JSON.stringify([props.tableKey, props.column, props.rowId])} />;
+    return <DownloadButton {...props} key={JSON.stringify([props.tableKey, props.column, props.rowId])} />;
 }
 
-function SavedFileButton({children, column, disabled, rowId, tableKey, variant = 'secondary'}: FileButtonProps) {
+function DownloadButton({children, column, disabled, rowId, tableKey, variant = 'secondary'}: FileButtonProps) {
     const [failure, setFailure] = useState<FileError>();
-    const [isSaving, setIsSaving] = useState(false);
+    const [isDownloading, setIsDownloading] = useState(false);
 
-    const isSavingRef = useRef(false);
+    const isDownloadingRef = useRef(false);
 
     const handleClick = async (event: MouseEvent) => {
         event.stopPropagation();
 
-        if (isSavingRef.current) {
+        if (isDownloadingRef.current) {
             return;
         }
 
-        isSavingRef.current = true;
+        isDownloadingRef.current = true;
 
         setFailure(undefined);
-        setIsSaving(true);
+        setIsDownloading(true);
 
         try {
-            await saveFile({column, rowId, tableKey});
+            await downloadFile({column, rowId, tableKey});
         } catch (reason) {
             setFailure(reason instanceof FileError ? reason : new FileError(SERVICE_FAILED_MESSAGE, {canRetry: true}));
         } finally {
-            isSavingRef.current = false;
+            isDownloadingRef.current = false;
 
-            setIsSaving(false);
+            setIsDownloading(false);
         }
     };
 
     return (
         <>
             <Button
-                aria-busy={isSaving || undefined}
-                aria-disabled={isSaving || undefined}
+                aria-busy={isDownloading || undefined}
+                aria-disabled={isDownloading || undefined}
                 className="aria-disabled:opacity-50"
                 disabled={disabled}
                 onClick={handleClick}

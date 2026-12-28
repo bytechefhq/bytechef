@@ -3,7 +3,7 @@ import {FileError, notReceivedError, readFileError, serviceFailedError} from './
 import {type FilePlaceI, type FileRequestI, repeatRequest, requestContent} from './requests';
 import {createTurns, untilAborted} from './turns';
 
-interface SavedFileI {
+interface DownloadedFileI {
     blob: Blob;
     name: string;
 }
@@ -14,19 +14,19 @@ const EXTENDED_NAME = /^UTF-8'[^']*'(.+)$/i;
 
 const HEADER_PARAMETER = /;\s*([^\s=;]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;]*))/g;
 
-const MAX_WAITING_FILES = 10;
+const MAX_WAITING_DOWNLOADS = 10;
 
-const SAVED_FILE_TIME = 150_000;
+const DOWNLOAD_TIME = 150_000;
 
 const TOO_MANY_FILES_MESSAGE = 'Too many files are waiting to be loaded. Try again in a moment.';
 
-const savedFileTurns = createTurns();
+const downloadTurns = createTurns();
 
 /**
  * Loads the file of a row and lets the browser save it. It never opens in the app, so a web page that somebody uploaded
  * can't run there. Fails with a `FileError`, or with the reason of the `signal`.
  */
-export async function saveFile({
+export async function downloadFile({
     column,
     rowId,
     signal = new AbortController().signal,
@@ -34,7 +34,7 @@ export async function saveFile({
 }: FileRequestI): Promise<void> {
     signal.throwIfAborted();
 
-    if (savedFileTurns.getWaitingCount() >= MAX_WAITING_FILES) {
+    if (downloadTurns.getWaitingCount() >= MAX_WAITING_DOWNLOADS) {
         throw new FileError(TOO_MANY_FILES_MESSAGE, {canRetry: true});
     }
 
@@ -43,7 +43,7 @@ export async function saveFile({
     const cancel = () => abortController.abort(signal.reason);
 
     const load = async () => {
-        const timeoutId = setTimeout(() => abortController.abort(notReceivedError()), SAVED_FILE_TIME);
+        const timeoutId = setTimeout(() => abortController.abort(notReceivedError()), DOWNLOAD_TIME);
 
         try {
             return await loadFile({column, rowId, tableKey}, abortController.signal);
@@ -55,13 +55,13 @@ export async function saveFile({
     signal.addEventListener('abort', cancel, {once: true});
 
     try {
-        offerFile(await untilAborted(savedFileTurns.run(load, abortController.signal), abortController.signal));
+        offerFile(await untilAborted(downloadTurns.run(load, abortController.signal), abortController.signal));
     } finally {
         signal.removeEventListener('abort', cancel);
     }
 }
 
-async function loadFile(place: FilePlaceI, signal: AbortSignal): Promise<SavedFileI> {
+async function loadFile(place: FilePlaceI, signal: AbortSignal): Promise<DownloadedFileI> {
     let response: Response;
 
     try {
@@ -89,7 +89,7 @@ async function loadFile(place: FilePlaceI, signal: AbortSignal): Promise<SavedFi
     }
 }
 
-function offerFile({blob, name}: SavedFileI): void {
+function offerFile({blob, name}: DownloadedFileI): void {
     const address = URL.createObjectURL(blob);
     const link = document.createElement('a');
 

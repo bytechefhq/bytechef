@@ -46,7 +46,7 @@ included.
 ## Files
 
 A File column of a data table holds a photo or a document per row. `src/components/files/` has a field to add a file
-(`FileInput`), a picture (`Picture`) and a button that saves a file (`FileButton`). The bytes go through two routes in
+(`FileInput`), a picture (`Picture`) and a button that downloads a file (`FileButton`). The bytes go through two routes in
 `src/routes/api/files/`, so the app key stays on the server. The routes open only the columns that `src/server/files.ts`
 names. That list is empty in a new app, so both routes answer 404 until you decide, for each column, who may add files and
 who may open them. "Files of a row" in `AGENTS.md` shows the whole way from the need to the page.

@@ -2,15 +2,15 @@
 import {act} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {saveFile as saveRealFile} from '../../library/src/files/savedFiles';
+import {downloadFile as downloadRealFile} from '../../library/src/files/downloads';
 import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
 import {FileButton, type FileButtonProps} from '../template/src/components/files/file-button';
-import {FileError, saveFile} from './fake-files';
+import {downloadFile, FileError} from './fake-files';
 import {click, getButton, removeAll, render} from './render';
 
-type SaveOptionsType = Parameters<typeof saveFile>[0];
+type DownloadOptionsType = Parameters<typeof downloadFile>[0];
 
-interface StartedSaveI extends SaveOptionsType {
+interface StartedDownloadI extends DownloadOptionsType {
     fail: (error: Error) => Promise<void>;
     finish: () => Promise<void>;
 }
@@ -21,21 +21,21 @@ const SIGN_IN_MESSAGE = 'You are not signed in. Sign in, then try again.';
 describe('FileButton', () => {
     const createObjectURL = vi.fn((_: Blob) => 'blob:saved');
 
-    let saves: StartedSaveI[] = [];
+    let downloads: StartedDownloadI[] = [];
 
     beforeEach(() => {
-        saves = [];
+        downloads = [];
 
         createObjectURL.mockClear();
 
         Object.assign(URL, {createObjectURL, revokeObjectURL: vi.fn()});
 
-        saveFile.mockReset();
+        downloadFile.mockReset();
 
-        saveFile.mockImplementation(
+        downloadFile.mockImplementation(
             (options) =>
                 new Promise((resolve, reject) => {
-                    saves.push({
+                    downloads.push({
                         ...options,
                         fail: (error) => act(async () => reject(error)),
                         finish: () => act(async () => resolve()),
@@ -84,7 +84,7 @@ describe('FileButton', () => {
         };
     };
 
-    it('saves once for a double click and is busy meanwhile, without losing the focus', async () => {
+    it('downloads once for a double click and is busy meanwhile, without losing the focus', async () => {
         const {getAlert, getButton: getOwnButton, onRowClick, onSubmit} = await startButton();
 
         const button = getOwnButton();
@@ -102,13 +102,13 @@ describe('FileButton', () => {
 
         await click(button);
 
-        expect(saves).toEqual([expect.objectContaining({column: 'photo', rowId: 1, tableKey: 'requests'})]);
+        expect(downloads).toEqual([expect.objectContaining({column: 'photo', rowId: 1, tableKey: 'requests'})]);
         expect(button.getAttribute('aria-busy')).toBe('true');
         expect(button.getAttribute('aria-disabled')).toBe('true');
         expect(button.disabled).toBe(false);
         expect(document.activeElement).toBe(button);
 
-        await saves[0]!.finish();
+        await downloads[0]!.finish();
 
         expect(button.hasAttribute('aria-busy')).toBe(false);
         expect(button.hasAttribute('aria-disabled')).toBe(false);
@@ -118,14 +118,14 @@ describe('FileButton', () => {
 
         await click(button);
 
-        expect(saves).toHaveLength(2);
+        expect(downloads).toHaveLength(2);
     });
 
     it('shows a failure beside the button until the next click', async () => {
         const {getAlert, getButton: getOwnButton, getLink} = await startButton();
 
         await click(getOwnButton());
-        await saves[0]!.fail(new FileError(NOT_FOUND_MESSAGE));
+        await downloads[0]!.fail(new FileError(NOT_FOUND_MESSAGE));
 
         expect(getAlert()!.textContent).toBe(NOT_FOUND_MESSAGE);
         expect(getOwnButton().nextElementSibling).toBe(getAlert());
@@ -135,7 +135,7 @@ describe('FileButton', () => {
 
         await click(getOwnButton());
 
-        expect(saves).toHaveLength(2);
+        expect(downloads).toHaveLength(2);
         expect(getAlert()).toBeNull();
     });
 
@@ -143,7 +143,7 @@ describe('FileButton', () => {
         const {getAlert, getButton: getOwnButton} = await startButton();
 
         await click(getOwnButton());
-        await saves[0]!.fail(new TypeError('x is not a function'));
+        await downloads[0]!.fail(new TypeError('x is not a function'));
 
         expect(getAlert()!.textContent).toBe(SERVICE_FAILED_MESSAGE);
     });
@@ -152,7 +152,7 @@ describe('FileButton', () => {
         const {getAlert, getButton: getOwnButton, getLink, onRowClick} = await startButton();
 
         await click(getOwnButton());
-        await saves[0]!.fail(new FileError(SIGN_IN_MESSAGE, {canRetry: true, needsSignIn: true}));
+        await downloads[0]!.fail(new FileError(SIGN_IN_MESSAGE, {canRetry: true, needsSignIn: true}));
 
         const link = getLink()!;
 
@@ -171,7 +171,7 @@ describe('FileButton', () => {
     });
 
     it.each([{rowId: 2}, {column: 'scan'}, {tableKey: 'other'}])(
-        'starts anew for %j and lets the save of the old one finish',
+        'starts anew for %j and lets the download of the old one finish',
         async (changes) => {
             const {change, getAlert, getButton: getOwnButton} = await startButton();
 
@@ -179,13 +179,13 @@ describe('FileButton', () => {
             await change(changes);
 
             expect(getOwnButton().hasAttribute('aria-busy')).toBe(false);
-            expect(saves[0]!.signal?.aborted).not.toBe(true);
+            expect(downloads[0]!.signal?.aborted).not.toBe(true);
 
             await click(getOwnButton());
 
-            expect(saves[1]).toMatchObject(changes);
+            expect(downloads[1]).toMatchObject(changes);
 
-            await saves[0]!.fail(new FileError(NOT_FOUND_MESSAGE));
+            await downloads[0]!.fail(new FileError(NOT_FOUND_MESSAGE));
 
             expect(getAlert()).toBeNull();
             expect(getOwnButton().getAttribute('aria-busy')).toBe('true');
@@ -198,15 +198,15 @@ describe('FileButton', () => {
         await click(getOwnButton());
 
         expect(getOwnButton().disabled).toBe(true);
-        expect(saves).toHaveLength(0);
+        expect(downloads).toHaveLength(0);
     });
 
     describe.each(['page.html', 'drawing.svg'])('for %s', (name) => {
-        it('leaves the file to saveFile and makes no address and no link', async () => {
+        it('leaves the file to downloadFile and makes no address and no link', async () => {
             const {getButton: getOwnButton, getLink} = await startButton({children: `Save ${name}`});
 
             await click(getOwnButton());
-            await saves[0]!.finish();
+            await downloads[0]!.finish();
 
             expect(createObjectURL).not.toHaveBeenCalled();
             expect(getLink()).toBeNull();
@@ -238,7 +238,7 @@ describe('FileButton', () => {
                 offeredLinks.push(this);
             });
 
-            saveFile.mockImplementation(saveRealFile);
+            downloadFile.mockImplementation(downloadRealFile);
 
             const {getButton: getOwnButton} = await startButton();
 

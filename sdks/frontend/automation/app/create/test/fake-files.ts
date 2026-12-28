@@ -7,6 +7,6 @@ export {FileError} from '../../library/src/files/fileErrors';
 export {formatFileSize} from '../../library/src/generated/pictures/fileChecks';
 export {getBusyFileMessage, getFailedFileMessage} from '../../library/src/generated/pictures/fileMessages';
 
+export const downloadFile = vi.fn<typeof files.downloadFile>();
 export const loadPicture = vi.fn<typeof files.loadPicture>();
-export const saveFile = vi.fn<typeof files.saveFile>();
 export const uploadFile = vi.fn<typeof files.uploadFile>();

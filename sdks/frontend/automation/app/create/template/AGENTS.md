@@ -502,7 +502,7 @@ A File column holds one file per row, or `null`. This app has every part it need
 - `src/routes/api/files/`: the two routes that carry the bytes. The app key stays on the server.
 - `src/server/files.ts`: the list of the columns these routes open. It is empty in a new app, and everything that is not
   in it answers 404.
-- `src/components/files/`: `FileInput` to add a file, `Picture` to show one, `FileButton` to save one.
+- `src/components/files/`: `FileInput` to add a file, `Picture` to show one, `FileButton` to download one.
 
 **1. The need.** List the column as `FILE` in `columns`, and also in `writableColumns` when people add files:
 

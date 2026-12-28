@@ -244,8 +244,8 @@ describe('the browser part with the handlers of the app', () => {
         expect(await files.uploadFile({...COLUMN, file: pdf()})).toEqual(UPLOAD);
     });
 
-    it('keeps the renewed cookie when a picture leaves the page or a save is canceled meanwhile', async () => {
-        for (const read of ['loadPicture', 'saveFile'] as const) {
+    it('keeps the renewed cookie when a picture leaves the page or a download is canceled meanwhile', async () => {
+        for (const read of ['loadPicture', 'downloadFile'] as const) {
             await startApp({expiresIn: 10_000});
 
             const abortController = new AbortController();
@@ -341,7 +341,7 @@ describe('the browser part with the handlers of the app', () => {
 
         answerTables = () => storedFile(HTML, 'text/html', 'page.html');
 
-        await files.saveFile({...COLUMN, rowId: 5});
+        await files.downloadFile({...COLUMN, rowId: 5});
 
         expect(JSON.parse(tableCalls[0]!.body as string)).toMatchObject({purpose: 'SAVE'});
         expect(names).toEqual(['page.html']);

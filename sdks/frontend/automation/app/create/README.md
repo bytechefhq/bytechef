@@ -44,7 +44,7 @@ scaffold (a value in the shell environment is not used), written only to `.env.l
 `.gitignore` and `.dockerignore` exclude) and never printed. A `.env.local` that already has a session secret keeps it.
 A line break in the URL or the key is refused before anything is written.
 
-The app has parts for the files of a data table: a field, a picture and a save button in `src/components/files/`, and two
+The app has parts for the files of a data table: a field, a picture and a download button in `src/components/files/`, and two
 routes in `src/routes/api/files/`. The routes answer 404 for every column until you list it in `src/server/files.ts`. The
 recipe "Files of a row" in the app's `AGENTS.md` shows how.
 

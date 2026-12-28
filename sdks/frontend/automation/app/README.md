@@ -18,7 +18,7 @@ npm install @bytechef/app
 | `@bytechef/app`                           | The framework-neutral client over the app API (`/api/app/v1`), with `auth` and `context`.            |
 | `@bytechef/app/tanstack-start`            | Middleware, sign-in handlers and validators for TanStack Start apps (needs `@tanstack/react-start`). |
 | `@bytechef/app/tanstack-start/server-fns` | The eleven ready-made server functions; importing one registers all eleven.                          |
-| `@bytechef/app/files`                     | For the browser: uploads files, loads pictures and saves files through the app's own two routes.     |
+| `@bytechef/app/files`                     | For the browser: uploads files, loads pictures and downloads files through the app's own two routes. |
 | `@bytechef/app/ai-sdk`                    | Adapters that expose an app's tools to the Vercel AI SDK (needs `ai`).                               |
 
 `@tanstack/react-start` and `ai` are optional peer dependencies: install only the ones you use.
@@ -46,7 +46,7 @@ exercises.
 built to be extended by an AI coding agent. It copies a vendored template that pins every dependency, writes
 `.env.local` (mode `0600`) and installs. The generated app's development build renders what the app may call, from
 ByteChef; its production build serves a placeholder page and registers no ByteChef-calling server function until you
-write purpose-built ones. It also has a field for files, a picture and a save button, with routes that open no column until
+write purpose-built ones. It also has a field for files, a picture and a download button, with routes that open no column until
 you list it.
 
 ```bash
