@@ -523,13 +523,17 @@ ByteChef tells you before you confirm what that means, for example: *Whoever the
 Its author decides which columns they may use.
 
 - In a new app every File column is closed. The author lists each column and says who may open its files: each person only
-  those of their own rows, only the rows that a check in the app allows, or everyone the app lets in.
-- The field makes JPEG, PNG and WebP pictures smaller before the upload and removes the place where they were taken. Other
-  files, videos too, are sent as they are.
+  those of their own rows, signed-in people those of the rows that a check in the app allows, or signed-in people those of
+  all rows. People who are not signed in can open files only in columns that the author opens to them.
+- The field makes JPEG, PNG and WebP pictures smaller before the upload and removes the place where they were taken. HEIC,
+  AVIF, GIF and TIFF pictures are refused in every field. When an iPhone photo is refused as HEIC, choose it from the photo
+  library instead of from Files. Everything else, videos too, is sent as it is and keeps the place.
 - On Vercel a file can have up to 4 MB, because a function there takes no more than 4.5 MB. The author can choose another
-  limit with `maxFileSizeBytes`, but never a higher one than that of your ByteChef.
-- Behind a proxy that changes the host, the app needs its public address in the variable `APP_URL`. Without it, the app
-  refuses to upload and open files. While it is set, a preview deployment under another address refuses them too.
+  limit with `maxFileSizeBytes`. A higher one helps only when the host takes such files, and never goes above the limit of
+  your ByteChef.
+- If people reach the app at another address than the one its server sees, for example behind a proxy, set the variable
+  `APP_URL` of the app to the address people use. Otherwise the app refuses to upload and open files. While `APP_URL` is
+  set, a preview deployment at another address refuses them too.
 
 **An app in another language, or without these parts,** calls the API of ByteChef from its server. The key of the app stays
 on the app's server and never goes to the browser. In these examples, replace the values in `<...>`. `rows=OWN` is for a
