@@ -1,12 +1,21 @@
-import {render, resetAll, screen, userEvent, windowResizeObserver} from '@/shared/util/test-utils';
+import {
+    createTestQueryClientWrapper,
+    render,
+    resetAll,
+    screen,
+    userEvent,
+    windowResizeObserver,
+} from '@/shared/util/test-utils';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import IdentityProviderDialog from '../IdentityProviderDialog';
 
 const hoisted = vi.hoisted(() => ({
+    fetch: vi.fn(),
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
+        editingProvider: null as {domains: string[]; id: string; scimKeyConfigured: boolean} | null,
         editingProviderId: undefined as string | undefined,
         isEditing: false,
         name: 'Acme SSO',
@@ -22,6 +31,7 @@ vi.mock('../hooks/useIdentityProviderDialog', () => ({
         clientSecret: 'client-secret',
         domainInput: '',
         domains: ['acme.com'],
+        editingProvider: hoisted.state.editingProvider,
         editingProviderId: hoisted.state.editingProviderId,
         handleAddDomain: vi.fn(),
         handleOpenChange: hoisted.handleOpenChange,
@@ -58,6 +68,8 @@ vi.mock('../hooks/useIdentityProviderDialog', () => ({
 
 beforeEach(() => {
     windowResizeObserver();
+    vi.stubGlobal('fetch', hoisted.fetch);
+    hoisted.state.editingProvider = null;
     hoisted.state.editingProviderId = undefined;
     hoisted.state.isEditing = false;
     hoisted.state.name = 'Acme SSO';
@@ -67,10 +79,33 @@ beforeEach(() => {
 
 afterEach(() => {
     resetAll();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
 });
 
 describe('IdentityProviderDialog', () => {
+    describe('provisioning', () => {
+        it('should not render the provisioning section for a new provider', () => {
+            render(<IdentityProviderDialog />, {wrapper: createTestQueryClientWrapper()});
+
+            expect(screen.queryByText('Provisioning')).not.toBeInTheDocument();
+        });
+
+        it('should render the provisioning section for a saved provider and not change its key on save', async () => {
+            hoisted.state.editingProvider = {domains: ['acme.com'], id: '7', scimKeyConfigured: true};
+            hoisted.state.isEditing = true;
+
+            render(<IdentityProviderDialog />, {wrapper: createTestQueryClientWrapper()});
+
+            expect(screen.getByText('Provisioning')).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+            expect(hoisted.handleSave).toHaveBeenCalledTimes(1);
+            expect(hoisted.fetch).not.toHaveBeenCalled();
+        });
+    });
+
     describe('rendering', () => {
         it('should render the add title when not editing', () => {
             render(<IdentityProviderDialog />);

@@ -16,6 +16,7 @@ import {Textarea} from '@/components/ui/textarea';
 import {DownloadIcon, XIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
+import IdentityProviderProvisioningSection from './IdentityProviderProvisioningSection';
 import useIdentityProviderDialog from './hooks/useIdentityProviderDialog';
 
 const IdentityProviderDialog = () => {
@@ -25,6 +26,7 @@ const IdentityProviderDialog = () => {
         defaultAuthority,
         domainInput,
         domains,
+        editingProvider,
         editingProviderId,
         handleAddDomain,
         handleOpenChange,
@@ -397,6 +399,15 @@ const IdentityProviderDialog = () => {
                                         </fieldset>
                                     )}
                                 </div>
+
+                                {editingProvider && (
+                                    <IdentityProviderProvisioningSection
+                                        domains={editingProvider.domains}
+                                        identityProviderId={editingProvider.id}
+                                        key={editingProvider.id}
+                                        scimKeyConfigured={editingProvider.scimKeyConfigured}
+                                    />
+                                )}
                             </div>
                         </DialogBody>
 
