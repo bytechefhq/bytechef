@@ -539,7 +539,7 @@ class AppEventDispatchFacadeIntTest {
 
             RemoteAppEventDispatchFacadeClient remoteAppEventDispatchFacadeClient =
                 new RemoteAppEventDispatchFacadeClient(
-                    new ApplicationProperties(), new FixedGrpcChannels(inProcessGrpc.channel()), objectMapper);
+                    new FixedGrpcChannels(inProcessGrpc.channel()), objectMapper);
 
             AppEventDispatchRequestDTO appEventDispatchRequestDTO = new AppEventDispatchRequestDTO(
                 CONNECTED_USER_ID, APP_EVENT_ID, KEY, JsonUtils.read(json), List.of(workflowExecutionId));

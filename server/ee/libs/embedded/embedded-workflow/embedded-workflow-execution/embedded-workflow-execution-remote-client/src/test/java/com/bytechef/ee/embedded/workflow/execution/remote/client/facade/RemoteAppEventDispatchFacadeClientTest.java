@@ -14,7 +14,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchRequestDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchResultDTO;
 import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacade;
@@ -28,14 +27,19 @@ import com.bytechef.ee.remote.grpc.interceptor.TenantContextServerInterceptor;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
+import io.grpc.CallOptions;
+import io.grpc.Channel;
+import io.grpc.ClientCall;
+import io.grpc.ClientInterceptor;
+import io.grpc.ClientInterceptors;
+import io.grpc.Deadline;
+import io.grpc.MethodDescriptor;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import java.io.IOException;
 import java.math.BigInteger;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -145,7 +149,8 @@ class RemoteAppEventDispatchFacadeClientTest {
         when(appEventDispatchFacade.dispatch(any()))
             .thenReturn(new AppEventDispatchResultDTO(false, List.of(failedWorkflowExecutionId)));
 
-        AppEventDispatchResultDTO appEventDispatchResultDTO = createClient(null).dispatch(createRequest(Map.of()));
+        AppEventDispatchResultDTO appEventDispatchResultDTO =
+            createClient(inProcessGrpc.channel()).dispatch(createRequest(Map.of()));
 
         assertThat(appEventDispatchResultDTO)
             .usingRecursiveComparison()
@@ -156,7 +161,7 @@ class RemoteAppEventDispatchFacadeClientTest {
     void testDispatchReturnsPayloadConflict() {
         when(appEventDispatchFacade.dispatch(any())).thenReturn(new AppEventDispatchResultDTO(true, List.of()));
 
-        assertThat(createClient(null).dispatch(createRequest(Map.of())))
+        assertThat(createClient(inProcessGrpc.channel()).dispatch(createRequest(Map.of())))
             .isEqualTo(new AppEventDispatchResultDTO(true, List.of()));
     }
 
@@ -172,7 +177,7 @@ class RemoteAppEventDispatchFacadeClientTest {
 
         TenantContext.setCurrentTenantId("000042");
 
-        createClient(null).dispatch(createRequest(Map.of()));
+        createClient(inProcessGrpc.channel()).dispatch(createRequest(Map.of()));
 
         assertThat(tenantIdReference.get()).isEqualTo("000042");
     }
@@ -181,12 +186,12 @@ class RemoteAppEventDispatchFacadeClientTest {
     void testDispatchThrowsWhenServerFails() {
         when(appEventDispatchFacade.dispatch(any())).thenThrow(new IllegalStateException("database is down"));
 
-        assertDispatchFails(createClient(null), Status.Code.INTERNAL);
+        assertDispatchFails(createClient(inProcessGrpc.channel()), Status.Code.INTERNAL);
     }
 
     @Test
     void testDispatchThrowsWhenServerIsUnavailable() {
-        RemoteAppEventDispatchFacadeClient remoteAppEventDispatchFacadeClient = createClient(null);
+        RemoteAppEventDispatchFacadeClient remoteAppEventDispatchFacadeClient = createClient(inProcessGrpc.channel());
 
         inProcessGrpc.close();
 
@@ -194,20 +199,20 @@ class RemoteAppEventDispatchFacadeClientTest {
     }
 
     @Test
-    void testDispatchThrowsWhenExecutionDeadlineIsExceeded() {
-        CountDownLatch countDownLatch = new CountDownLatch(1);
+    void testDispatchWaitsTwoMinutesAtMost() {
+        AtomicReference<Deadline> deadlineReference = new AtomicReference<>();
 
-        when(appEventDispatchFacade.dispatch(any())).thenAnswer(invocationOnMock -> {
-            assertThat(countDownLatch.await(30, TimeUnit.SECONDS)).isTrue();
+        when(appEventDispatchFacade.dispatch(any())).thenReturn(new AppEventDispatchResultDTO(false, List.of()));
 
-            return new AppEventDispatchResultDTO(false, List.of());
-        });
+        Channel channel = ClientInterceptors.intercept(
+            inProcessGrpc.channel(), new DeadlineRecordingClientInterceptor(deadlineReference));
 
-        try {
-            assertDispatchFails(createClient(Duration.ofMillis(200)), Status.Code.DEADLINE_EXCEEDED);
-        } finally {
-            countDownLatch.countDown();
-        }
+        createClient(channel).dispatch(createRequest(Map.of()));
+
+        Deadline deadline = deadlineReference.get();
+
+        assertThat(deadline).isNotNull();
+        assertThat(deadline.timeRemaining(TimeUnit.SECONDS)).isBetween(90L, 120L);
     }
 
     private static void assertDispatchFails(
@@ -221,15 +226,8 @@ class RemoteAppEventDispatchFacadeClientTest {
             });
     }
 
-    private RemoteAppEventDispatchFacadeClient createClient(Duration executionDeadline) {
-        ApplicationProperties applicationProperties = new ApplicationProperties();
-
-        applicationProperties.getRemote()
-            .getGrpc()
-            .setExecutionDeadline(executionDeadline);
-
-        return new RemoteAppEventDispatchFacadeClient(
-            applicationProperties, new FixedGrpcChannels(inProcessGrpc.channel()), OBJECT_MAPPER);
+    private RemoteAppEventDispatchFacadeClient createClient(Channel channel) {
+        return new RemoteAppEventDispatchFacadeClient(new FixedGrpcChannels(channel), OBJECT_MAPPER);
     }
 
     private static AppEventDispatchRequestDTO createRequest(Object payload) {
@@ -239,7 +237,7 @@ class RemoteAppEventDispatchFacadeClientTest {
     private AppEventDispatchRequestDTO dispatchAndCapture(AppEventDispatchRequestDTO appEventDispatchRequestDTO) {
         when(appEventDispatchFacade.dispatch(any())).thenReturn(new AppEventDispatchResultDTO(false, List.of()));
 
-        createClient(null).dispatch(appEventDispatchRequestDTO);
+        createClient(inProcessGrpc.channel()).dispatch(appEventDispatchRequestDTO);
 
         ArgumentCaptor<AppEventDispatchRequestDTO> argumentCaptor = ArgumentCaptor.forClass(
             AppEventDispatchRequestDTO.class);
@@ -247,5 +245,18 @@ class RemoteAppEventDispatchFacadeClientTest {
         verify(appEventDispatchFacade).dispatch(argumentCaptor.capture());
 
         return argumentCaptor.getValue();
+    }
+
+    private record DeadlineRecordingClientInterceptor(AtomicReference<Deadline> deadlineReference)
+        implements ClientInterceptor {
+
+        @Override
+        public <T, R> ClientCall<T, R> interceptCall(
+            MethodDescriptor<T, R> methodDescriptor, CallOptions callOptions, Channel channel) {
+
+            deadlineReference.set(callOptions.getDeadline());
+
+            return channel.newCall(methodDescriptor, callOptions);
+        }
     }
 }

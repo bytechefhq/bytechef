@@ -2,7 +2,6 @@ dependencies {
     implementation("org.springframework:spring-context")
     implementation("org.springframework.data:spring-data-commons")
     implementation("tools.jackson.core:jackson-databind")
-    implementation(project(":server:libs:config:app-config"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 

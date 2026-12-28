@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.embedded.workflow.execution.remote.client.facade;
 
-import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchRequestDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchResultDTO;
 import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacade;
@@ -16,9 +15,7 @@ import com.bytechef.ee.embedded.workflow.execution.remote.grpc.proto.AppEventDis
 import com.bytechef.ee.embedded.workflow.execution.remote.grpc.proto.AppEventDispatchRemoteServiceGrpc.AppEventDispatchRemoteServiceBlockingStub;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import java.time.Duration;
 import java.util.concurrent.TimeUnit;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -31,21 +28,14 @@ import tools.jackson.databind.ObjectMapper;
 @ConditionalOnEEVersion
 public class RemoteAppEventDispatchFacadeClient implements AppEventDispatchFacade {
 
+    private static final int DISPATCH_DEADLINE_MINUTES = 2;
     private static final String EXECUTION_APP = "execution-app";
 
     private final AppEventDispatchProtoMapper appEventDispatchProtoMapper;
-    private final @Nullable Duration executionDeadline;
     private final GrpcChannels grpcChannels;
 
-    public RemoteAppEventDispatchFacadeClient(
-        ApplicationProperties applicationProperties, GrpcChannels grpcChannels, ObjectMapper objectMapper) {
-
-        ApplicationProperties.Remote remote = applicationProperties.getRemote();
-
-        ApplicationProperties.Remote.Grpc grpc = remote.getGrpc();
-
+    public RemoteAppEventDispatchFacadeClient(GrpcChannels grpcChannels, ObjectMapper objectMapper) {
         this.appEventDispatchProtoMapper = new AppEventDispatchProtoMapper(objectMapper);
-        this.executionDeadline = grpc.getExecutionDeadline();
         this.grpcChannels = grpcChannels;
     }
 
@@ -59,10 +49,6 @@ public class RemoteAppEventDispatchFacadeClient implements AppEventDispatchFacad
         AppEventDispatchRemoteServiceBlockingStub stub = AppEventDispatchRemoteServiceGrpc.newBlockingStub(
             grpcChannels.getChannel(EXECUTION_APP));
 
-        if (executionDeadline == null) {
-            return stub;
-        }
-
-        return stub.withDeadlineAfter(executionDeadline.toMillis(), TimeUnit.MILLISECONDS);
+        return stub.withDeadlineAfter(DISPATCH_DEADLINE_MINUTES, TimeUnit.MINUTES);
     }
 }
