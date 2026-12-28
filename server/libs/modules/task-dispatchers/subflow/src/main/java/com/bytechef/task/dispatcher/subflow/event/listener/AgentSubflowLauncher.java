@@ -42,6 +42,7 @@ import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
@@ -98,15 +99,6 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
         this.maxDepth = maxDepth;
         this.subflowJobStopper = new SubflowJobStopper(jobFacade, jobResumeFacadeProvider, jobService);
         this.taskStateFacade = taskStateFacade;
-    }
-
-    public static String tooDeepError(int maxDepth) {
-        return "Error: " + tooDeepMessage(maxDepth);
-    }
-
-    public static String tooDeepMessage(int maxDepth) {
-        return "the chain of agent-to-agent calls exceeded the maximum nesting depth of " + maxDepth
-            + "; the target agent may call back into an agent already running in this chain.";
     }
 
     @Override
@@ -243,7 +235,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
                 "Refusing to launch a sub-workflow for agent job {}: depth {} would exceed the maximum of {}",
                 agentJobId, depth, maxDepth);
 
-            resumeWithFailure(agentJobId, agentJobResumeId, tooDeepError(maxDepth));
+            resumeWithFailure(agentJobId, agentJobResumeId, SubflowErrorMessages.tooDeepError(maxDepth));
 
             return;
         }
@@ -317,7 +309,7 @@ public class AgentSubflowLauncher implements ApplicationEventListener {
             Map<String, String> depthErrors = new LinkedHashMap<>();
 
             for (String requestId : requestIds) {
-                depthErrors.put(requestId, tooDeepError(maxDepth));
+                depthErrors.put(requestId, SubflowErrorMessages.tooDeepError(maxDepth));
             }
 
             recordLaunch(agentJobId, agentJobResumeId, Map.of(), depthErrors);

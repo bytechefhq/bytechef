@@ -23,10 +23,9 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.component.definition.ActionDefinition.CallableResponse;
-import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
@@ -74,7 +73,7 @@ class SubflowOutcomeReader {
             case COMPLETED -> buildCompletedOutcome(childJob);
             case FAILED -> new SubflowOutcome.Failed(
                 "Sub-workflow '%s' failed: %s".formatted(describeSubflow(childJob),
-                    getErrorMessage(childJob, taskExecutionService)));
+                    SubflowErrorMessages.getErrorMessage(childJob, taskExecutionService)));
             default -> new SubflowOutcome.Failed(
                 "Sub-workflow '%s' was %s before it finished".formatted(
                     describeSubflow(childJob), recordedStatus == Job.Status.CANCELLED ? "cancelled" : "stopped"));
@@ -98,34 +97,6 @@ class SubflowOutcomeReader {
                 "Sub-workflow '%s' completed but its result could not be read: %s".formatted(
                     describeSubflow(childJob), describe(exception)));
         }
-    }
-
-    static String getErrorMessage(Job childJob, TaskExecutionService taskExecutionService) {
-        List<TaskExecution> taskExecutions;
-
-        try {
-            taskExecutions = taskExecutionService.getJobTaskExecutions(Objects.requireNonNull(childJob.getId()));
-        } catch (RuntimeException exception) {
-            log.error("Failed to read the task executions of sub-workflow job {}", childJob.getId(), exception);
-
-            taskExecutions = List.of();
-        }
-
-        for (int index = taskExecutions.size() - 1; index >= 0; index--) {
-            TaskExecution taskExecution = taskExecutions.get(index);
-
-            ExecutionError executionError = taskExecution.getError();
-
-            if (taskExecution.getStatus() == TaskExecution.Status.FAILED && executionError != null &&
-                executionError.getMessage() != null) {
-
-                return executionError.getMessage();
-            }
-        }
-
-        ExecutionError jobError = childJob.getError();
-
-        return jobError != null && jobError.getMessage() != null ? jobError.getMessage() : "unknown error";
     }
 
     /**
