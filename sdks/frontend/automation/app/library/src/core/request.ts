@@ -8,7 +8,6 @@ export const USER_TOKEN_HEADER = 'x-bytechef-user-token';
 interface RequestBaseOptions {
     headers?: Record<string, string>;
     method: 'DELETE' | 'GET' | 'PATCH' | 'POST' | 'PUT';
-    /** Waits at least this long, also when the client's `timeoutMs` is shorter. */
     minTimeoutMs?: number;
     path: string;
     query?: Record<string, string | string[]>;
@@ -17,17 +16,14 @@ interface RequestBaseOptions {
      * A body that is not JSON is returned as text. Timeouts and transport failures still throw.
      */
     rawResponse?: boolean;
-    /** Resolves with the body of a 2xx answer as an `ArrayBuffer`, and with its `headers`. An error throws as usual. */
     response?: 'bytes';
     signal?: AbortSignal;
 }
 
-/** `body` is sent as JSON, `bytes` as they are. */
 export type RequestOptions = RequestBaseOptions & ({body?: unknown; bytes?: never} | {body?: never; bytes: Blob});
 
 export interface RequestResult<T> {
     data: T;
-    /** Set only when `rawResponse` or `response` was requested. */
     headers?: Record<string, string>;
     status: number;
 }

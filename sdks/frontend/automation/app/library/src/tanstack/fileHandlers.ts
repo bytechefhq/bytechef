@@ -373,9 +373,11 @@ function requireOwnOrigin(request: Request, appUrl: string | undefined): void {
 }
 
 function requireContentType(request: Request, expected: string): void {
-    const [contentType = ''] = (request.headers.get('content-type') ?? '').split(';');
+    const contentType = request.headers.get('content-type') ?? '';
+    const [type = ''] = contentType.split(';');
+    const trimmedType = type.trim();
 
-    if (contentType.trim().toLowerCase() !== expected) {
+    if (trimmedType.toLowerCase() !== expected) {
         throw new FileRefusal(415, 'UNSUPPORTED_MEDIA_TYPE', `The Content-Type must be ${expected}`);
     }
 }
@@ -525,10 +527,7 @@ function isShownPicture(bytes: Uint8Array): boolean {
     );
 }
 
-/**
- * `GET /api/files/uploads`: how large a file may be, and whether this visitor may upload at all. Answers 404 while
- * `columns` is empty.
- */
+/** `GET /api/files/uploads`: answers how large a file may be and whether this visitor may upload at all. */
 export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
     return createFileHandler(options, async ({context}) => {
         if (options.columns.length === 0) {
@@ -541,12 +540,7 @@ export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
     });
 }
 
-/**
- * `POST /api/files/uploads?key=&column=`: passes the file in the body on to ByteChef and answers 201 with the upload, which
- * an insert or an update takes as the value of the column. The body is `application/octet-stream` and the name comes
- * percent-encoded in `X-ByteChef-File-Name`. Everything is checked before the body is read. The bytes go on as they are, so
- * a photo keeps the place where it was taken.
- */
+/** `POST /api/files/uploads?key=&column=`: passes the file in the body on to ByteChef and answers 201 with the upload. */
 export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler {
     return createFileHandler(options, async ({context, request}, findFileColumn) => {
         requireOwnOrigin(request, options.appUrl);
@@ -616,12 +610,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
     });
 }
 
-/**
- * `POST /api/files/content` with `{key, rowId, column, purpose}` as JSON: the file of a row, always as an attachment of the
- * type `application/octet-stream`, so that an uploaded web page never runs as a page of the app. With the purpose `SHOW`
- * only a JPEG, PNG or WebP picture is given out, since ByteChef lists only the other reads in the activity of the app. A file
- * that is missing, that `mayRead` refuses or whose column is not listed answers the same 404.
- */
+/** `POST /api/files/content` with `{key, rowId, column, purpose}` as JSON: gives the file of a row out as an attachment. */
 export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
     return createFileHandler(options, async ({context, request}, findFileColumn) => {
         requireOwnOrigin(request, options.appUrl);

@@ -27,10 +27,7 @@ export interface UploadFileOptions extends CallOptions {
 
 export interface TableCalls {
     delete(tableKey: string, rowId: RowId, options?: CallOptions): Promise<void>;
-    /**
-     * Resolves with the whole file, as an attachment. A route that passes it on returns it as it is, because its headers
-     * keep a file with a script in it from running as a page of the app.
-     */
+    /** Resolves with the whole file as an attachment, whose headers a route has to pass on. */
     getFile(tableKey: string, rowId: RowId, column: string, options?: GetFileOptions): Promise<Response>;
     /** Resolves with the new row, or with its `id` only when the app may not read the table. */
     insert(tableKey: string, values: Record<string, unknown>, options?: CallOptions): Promise<TableRow>;
@@ -40,10 +37,7 @@ export interface TableCalls {
     summarize(tableKey: string, query: TableSummaryQuery, options?: CallOptions): Promise<TableSummary>;
     /** Resolves with the row after the update, or with its `id` only when the app may not read the table. */
     update(tableKey: string, rowId: RowId, values: Record<string, unknown>, options?: CallOptions): Promise<TableRow>;
-    /**
-     * Stores the file until an insert or an update takes the answer as the value of the column. Always needs a signed-in
-     * person. The bytes are sent as they are, so a photo keeps the place where it was taken.
-     */
+    /** Stores the file of a signed-in person until an insert or an update takes the answer as the value of the column. */
     uploadFile(tableKey: string, column: string, file: Blob, options?: UploadFileOptions): Promise<TableFileUpload>;
 }
 
@@ -175,10 +169,13 @@ function requireFileName(file: Blob, name: string | undefined): string {
 function isProtected(headers: Record<string, string>): boolean {
     const [contentTypeOptions = ''] = (headers['x-content-type-options'] ?? '').split(',');
 
+    const contentDisposition = headers['content-disposition'] ?? '';
+    const contentSecurityPolicy = headers['content-security-policy'] ?? '';
+
     return (
-        /^\s*attachment\s*(;|$)/i.test(headers['content-disposition'] ?? '') &&
-        contentTypeOptions.trim().toLowerCase() === 'nosniff' &&
-        (headers['content-security-policy'] ?? '').trim() !== ''
+        /^\s*attachment\s*(;|$)/i.test(contentDisposition) &&
+        /^\s*nosniff\s*$/i.test(contentTypeOptions) &&
+        /\S/.test(contentSecurityPolicy)
     );
 }
 

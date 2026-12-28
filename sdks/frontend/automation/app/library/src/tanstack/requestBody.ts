@@ -27,7 +27,6 @@ function getAnnouncedBytes(request: Request): number | undefined {
     return contentLength !== null && /^\d+$/.test(contentLength) ? Number(contentLength) : undefined;
 }
 
-/** Refuses a body that says it is too large, without touching it. */
 export function requireAnnouncedSize(request: Request, maxBytes: number): void {
     const announcedBytes = getAnnouncedBytes(request);
 
@@ -66,7 +65,6 @@ async function readPieces(reader: ReadableStreamDefaultReader<Uint8Array>, maxBy
     return buffer.subarray(0, receivedBytes);
 }
 
-/** Resolves with the whole body, which has at most `maxBytes` and arrives within two minutes. */
 export async function readRequestBody(request: Request, maxBytes: number): Promise<Blob> {
     requireAnnouncedSize(request, maxBytes);
 

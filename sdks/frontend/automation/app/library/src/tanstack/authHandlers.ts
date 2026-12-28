@@ -227,7 +227,7 @@ async function readRefreshToken(store: SessionStoreI, request: Request): Promise
 /**
  * `POST <basePath>/logout`: clears the session cookie and sends the browser to `/` (303). A GET answers 405 and a
  * cross-site POST 403, so a link or a form on another site cannot sign the user out. An answer of the same process that is
- * still on its way does not bring the session back; one of another process can.
+ * still on its way does not bring the session back.
  *
  * This only forgets the session in this browser. ByteChef offers an app no token revocation endpoint, so the access
  * and refresh tokens the cookie held stay valid until they expire (the access token after minutes, the refresh token
