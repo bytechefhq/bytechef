@@ -1,5 +1,5 @@
 
-# ExecuteWorkflows400Response
+# FireAppEvent400Response
 
 
 ## Properties
@@ -11,12 +11,12 @@ Name | Type
 ## Example
 
 ```typescript
-import type { ExecuteWorkflows400Response } from ''
+import type { FireAppEvent400Response } from ''
 
 // TODO: Update the object below with actual values
 const example = {
   "errors": null,
-} satisfies ExecuteWorkflows400Response
+} satisfies FireAppEvent400Response
 
 console.log(example)
 
@@ -25,7 +25,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as ExecuteWorkflows400Response
+const exampleParsed = JSON.parse(exampleJSON) as FireAppEvent400Response
 console.log(exampleParsed)
 ```
 

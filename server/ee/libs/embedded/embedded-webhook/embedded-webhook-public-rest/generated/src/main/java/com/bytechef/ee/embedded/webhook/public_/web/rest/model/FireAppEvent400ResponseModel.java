@@ -21,21 +21,21 @@ import java.util.*;
 import jakarta.annotation.Generated;
 
 /**
- * ExecuteWorkflows400ResponseModel
+ * FireAppEvent400ResponseModel
  */
 
-@JsonTypeName("executeWorkflows_400_response")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-10-16T17:05:21.231590+02:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
-public class ExecuteWorkflows400ResponseModel {
+@JsonTypeName("fireAppEvent_400_response")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T01:55:44.380930+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+public class FireAppEvent400ResponseModel {
 
   private List<@Valid ErrorsInnerModel> errors = new ArrayList<>();
 
-  public ExecuteWorkflows400ResponseModel errors(List<@Valid ErrorsInnerModel> errors) {
+  public FireAppEvent400ResponseModel errors(List<@Valid ErrorsInnerModel> errors) {
     this.errors = errors;
     return this;
   }
 
-  public ExecuteWorkflows400ResponseModel addErrorsItem(ErrorsInnerModel errorsItem) {
+  public FireAppEvent400ResponseModel addErrorsItem(ErrorsInnerModel errorsItem) {
     if (this.errors == null) {
       this.errors = new ArrayList<>();
     }
@@ -67,8 +67,8 @@ public class ExecuteWorkflows400ResponseModel {
     if (o == null || getClass() != o.getClass()) {
       return false;
     }
-    ExecuteWorkflows400ResponseModel executeWorkflows400Response = (ExecuteWorkflows400ResponseModel) o;
-    return Objects.equals(this.errors, executeWorkflows400Response.errors);
+    FireAppEvent400ResponseModel fireAppEvent400Response = (FireAppEvent400ResponseModel) o;
+    return Objects.equals(this.errors, fireAppEvent400Response.errors);
   }
 
   @Override
@@ -79,7 +79,7 @@ public class ExecuteWorkflows400ResponseModel {
   @Override
   public String toString() {
     StringBuilder sb = new StringBuilder();
-    sb.append("class ExecuteWorkflows400ResponseModel {\n");
+    sb.append("class FireAppEvent400ResponseModel {\n");
     sb.append("    errors: ").append(toIndentedString(errors)).append("\n");
     sb.append("}");
     return sb.toString();
