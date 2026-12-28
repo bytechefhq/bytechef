@@ -19,7 +19,6 @@ package com.bytechef.platform.ai.auto.memory.repository.filestorage;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.LocalDateTime;
 import java.util.Objects;
@@ -33,8 +32,9 @@ public record AiAutoMemoryDocument(
     @Nullable String description, int memoryType, int environment, @Nullable String content,
     @Nullable String createdAt, @Nullable String updatedAt, @Nullable Long version) {
 
+    private static final int LEGACY_MEMORY_TYPE = 2;
+
     public static AiAutoMemoryDocument fromDomain(AiAutoMemory aiAutoMemory, long id, long version) {
-        AiAutoMemoryType memoryType = aiAutoMemory.getMemoryType();
         AiAutoMemoryPrincipalType principalType = aiAutoMemory.getPrincipalType();
 
         LocalDateTime createdAt = aiAutoMemory.getCreatedAt();
@@ -42,7 +42,7 @@ public record AiAutoMemoryDocument(
 
         return new AiAutoMemoryDocument(
             id, aiAutoMemory.getWorkspaceId(), aiAutoMemory.getPrincipalId(), principalType.ordinal(),
-            aiAutoMemory.getName(), aiAutoMemory.getTitle(), aiAutoMemory.getDescription(), memoryType.ordinal(),
+            aiAutoMemory.getName(), aiAutoMemory.getTitle(), aiAutoMemory.getDescription(), LEGACY_MEMORY_TYPE,
             aiAutoMemory.getEnvironmentOrdinal(), aiAutoMemory.getContent(),
             createdAt == null ? null : createdAt.toString(), updatedAt == null ? null : updatedAt.toString(), version);
     }
@@ -54,7 +54,6 @@ public record AiAutoMemoryDocument(
 
         return AiAutoMemory.restore(
             owner, id, Objects.requireNonNull(name, "name"), Objects.requireNonNull(title, "title"), description,
-            fromOrdinal(AiAutoMemoryType.values(), memoryType, "memoryType"),
             Objects.requireNonNull(content, "content"),
             createdAt == null ? null : LocalDateTime.parse(createdAt),
             updatedAt == null ? null : LocalDateTime.parse(updatedAt), Objects.requireNonNullElse(version, 0L));

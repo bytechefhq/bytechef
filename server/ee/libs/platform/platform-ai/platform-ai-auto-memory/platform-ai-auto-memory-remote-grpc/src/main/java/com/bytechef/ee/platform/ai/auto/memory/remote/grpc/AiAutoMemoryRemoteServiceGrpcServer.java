@@ -25,7 +25,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryConcurrentModificationException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.DuplicateAiAutoMemoryNameException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.Status;
@@ -53,7 +52,7 @@ public class AiAutoMemoryRemoteServiceGrpcServer
         respond(responseObserver, () -> AiAutoMemoryProtoMapper.toProto(
             aiAutoMemoryService.create(AiAutoMemoryProtoMapper.toOwner(request.getOwner()), request.getName(),
                 request.getTitle(), request.hasDescription() ? request.getDescription() : null,
-                AiAutoMemoryType.valueOf(request.getMemoryType()), request.getContent())));
+                request.getContent())));
     }
 
     @Override
@@ -77,16 +76,14 @@ public class AiAutoMemoryRemoteServiceGrpcServer
     @Override
     public void list(ListAiAutoMemoriesRequest request, StreamObserver<RemoteAiAutoMemories> responseObserver) {
         respond(responseObserver, () -> AiAutoMemoryProtoMapper.toProto(
-            aiAutoMemoryService.list(AiAutoMemoryProtoMapper.toOwner(request.getOwner()),
-                AiAutoMemoryProtoMapper.toType(request.hasMemoryType(), request.getMemoryType()))));
+            aiAutoMemoryService.list(AiAutoMemoryProtoMapper.toOwner(request.getOwner()))));
     }
 
     @Override
     public void listAllOwners(ListAllOwnersRequest request, StreamObserver<RemoteAiAutoMemories> responseObserver) {
         respond(responseObserver, () -> AiAutoMemoryProtoMapper.toProto(
             aiAutoMemoryService.listAllOwners(request.getWorkspaceId(),
-                AiAutoMemoryProtoMapper.toEnvironment(request.getEnvironment()),
-                AiAutoMemoryProtoMapper.toType(request.hasMemoryType(), request.getMemoryType()))));
+                AiAutoMemoryProtoMapper.toEnvironment(request.getEnvironment()))));
     }
 
     @Override

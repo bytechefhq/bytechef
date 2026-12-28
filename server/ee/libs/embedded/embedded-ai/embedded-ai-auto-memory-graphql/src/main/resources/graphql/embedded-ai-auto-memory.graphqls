@@ -7,7 +7,6 @@ type EmbeddedAiAutoMemory {
     name: String!
     title: String!
     description: String
-    memoryType: AiAutoMemoryType!
     content: String!
     "The Environment ordinal the memory belongs to."
     environmentId: Long!
@@ -60,12 +59,11 @@ type EmbeddedAiAutoMemoryConnectedUser {
 extend type Query {
     """
     Lists the memories of every Embedded integration instance and automation deployment in the environment (the Environment ordinal: 0
-    DEVELOPMENT, 1 STAGING, 2 PRODUCTION). connectedUserId and memoryType narrow the list. Admin only.
+    DEVELOPMENT, 1 STAGING, 2 PRODUCTION). connectedUserId narrows the list. Admin only.
     """
     embeddedAiAutoMemories(
         environment: Int!,
-        connectedUserId: ID,
-        memoryType: AiAutoMemoryType
+        connectedUserId: ID
     ): [EmbeddedAiAutoMemory!]!
 
     "The connected users holding at least one memory in the environment. Admin only."
@@ -105,6 +103,5 @@ input UpdateEmbeddedAiAutoMemoryInput {
     expectedVersion: Long!
     title: String
     description: String
-    memoryType: AiAutoMemoryType
     content: String
 }

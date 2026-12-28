@@ -30,7 +30,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.DuplicateAiAutoMemoryNameException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.io.IOException;
@@ -51,45 +50,45 @@ class ServiceBackedAutoMemoryDirectoryOpsTest {
 
     @Test
     void testListUsesTheFixedOwner() {
-        when(aiAutoMemoryService.list(OWNER, null)).thenReturn(List.<AiAutoMemory>of());
+        when(aiAutoMemoryService.list(OWNER)).thenReturn(List.<AiAutoMemory>of());
 
         String index = directoryOps.list("MEMORY.md");
 
         assertThat(index).isEqualTo("MEMORY index is empty. Create entries with MemoryCreate.");
 
-        verify(aiAutoMemoryService).list(OWNER, null);
+        verify(aiAutoMemoryService).list(OWNER);
     }
 
     @Test
     void testListRendersOneLinePerMemoryInTheServiceOrder() {
         AiAutoMemory newer = AiAutoMemory.restore(
-            OWNER, 2L, "user_profile", "Profile", "What the user prefers", AiAutoMemoryType.USER, "body", null, null,
+            OWNER, 2L, "user_profile", "Profile", "What the user prefers", "body", null, null,
             0L);
         AiAutoMemory older = AiAutoMemory.restore(
-            OWNER, 1L, "deadline", "Release date", null, AiAutoMemoryType.PROJECT, "body", null, null, 0L);
+            OWNER, 1L, "deadline", "Release date", null, "body", null, null, 0L);
 
-        when(aiAutoMemoryService.list(OWNER, null)).thenReturn(List.of(newer, older));
+        when(aiAutoMemoryService.list(OWNER)).thenReturn(List.of(newer, older));
 
         assertThat(directoryOps.list("")).isEqualTo(
             """
                 MEMORY index (2 entries):
-                - user_profile.md — [USER] Profile — What the user prefers
-                - deadline.md — [PROJECT] Release date
+                - user_profile.md — Profile — What the user prefers
+                - deadline.md — Release date
                 """);
     }
 
     @Test
     void testListKeepsALegacyMultiLineTitleAndDescriptionOnOneLine() {
         AiAutoMemory legacy = AiAutoMemory.restore(
-            OWNER, 3L, "legacy", "Profile\nsecond line", "What the user\r\nprefers", AiAutoMemoryType.USER, "body",
+            OWNER, 3L, "legacy", "Profile\nsecond line", "What the user\r\nprefers", "body",
             null, null, 0L);
 
-        when(aiAutoMemoryService.list(OWNER, null)).thenReturn(List.of(legacy));
+        when(aiAutoMemoryService.list(OWNER)).thenReturn(List.of(legacy));
 
         assertThat(directoryOps.list("")).isEqualTo(
             """
                 MEMORY index (1 entries):
-                - legacy.md — [USER] Profile second line — What the user prefers
+                - legacy.md — Profile second line — What the user prefers
                 """);
     }
 

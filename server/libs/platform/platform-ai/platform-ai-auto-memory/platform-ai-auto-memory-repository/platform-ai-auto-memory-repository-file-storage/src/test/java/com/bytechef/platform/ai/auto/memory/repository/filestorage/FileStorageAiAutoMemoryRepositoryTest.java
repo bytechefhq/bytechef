@@ -27,7 +27,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
@@ -91,7 +90,6 @@ class FileStorageAiAutoMemoryRepositoryTest {
         assertThat(found.getContent()).isEqualTo("concise");
         assertThat(found.getPrincipalId()).isEqualTo(PRINCIPAL_ID);
         assertThat(found.getPrincipalType()).isEqualTo(AiAutoMemoryPrincipalType.USER);
-        assertThat(found.getMemoryType()).isEqualTo(AiAutoMemoryType.USER);
         assertThat(found.getEnvironment()).isEqualTo(Environment.values()[ENVIRONMENT]);
         assertThat(found.getCreatedAt()).isEqualTo(BASE_TIME);
         assertThat(found.getUpdatedAt()).isEqualTo(BASE_TIME.plusMinutes(5));
@@ -121,8 +119,6 @@ class FileStorageAiAutoMemoryRepositoryTest {
     void testAnIncompleteMemoryIsRejectedWithoutWritingADocument() {
         AiAutoMemory incomplete = new AiAutoMemory(OWNER);
 
-        incomplete.setMemoryType(AiAutoMemoryType.USER);
-
         assertThatThrownBy(() -> aiAutoMemoryRepository.save(incomplete)).isInstanceOf(RuntimeException.class);
         assertThat(fileStorageService.getFileEntries(DIRECTORY)).isEmpty();
     }
@@ -137,8 +133,8 @@ class FileStorageAiAutoMemoryRepositoryTest {
             false);
 
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 9)).isEmpty();
-        assertThat(aiAutoMemoryRepository.findByOwner(OWNER, null)).isEmpty();
-        assertThat(aiAutoMemoryRepository.findByWorkspace(WORKSPACE_ID, Environment.values()[ENVIRONMENT], null))
+        assertThat(aiAutoMemoryRepository.findByOwner(OWNER)).isEmpty();
+        assertThat(aiAutoMemoryRepository.findByWorkspace(WORKSPACE_ID, Environment.values()[ENVIRONMENT]))
             .isEmpty();
         assertThat(aiAutoMemoryRepository.listPrincipals(WORKSPACE_ID, Environment.values()[ENVIRONMENT])).isEmpty();
     }
@@ -154,7 +150,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
 
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 9)).isEmpty();
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 10)).isEmpty();
-        assertThat(aiAutoMemoryRepository.findByOwner(OWNER, null)).isEmpty();
+        assertThat(aiAutoMemoryRepository.findByOwner(OWNER)).isEmpty();
     }
 
     @Test
@@ -169,7 +165,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
         AiAutoMemory savedFirst = save(first, WORKSPACE_ID);
 
         List<AiAutoMemory> memories =
-            aiAutoMemoryRepository.findByOwner(OWNER, null);
+            aiAutoMemoryRepository.findByOwner(OWNER);
 
         assertThat(memories).extracting(AiAutoMemory::getId)
             .containsExactly(savedFirst.getId(), savedSecond.getId());
@@ -181,25 +177,9 @@ class FileStorageAiAutoMemoryRepositoryTest {
         save(buildMemory("theirs", "Theirs", null, "2"), OTHER_WORKSPACE_ID);
 
         assertThat(
-            aiAutoMemoryRepository.findByOwner(OWNER, null))
+            aiAutoMemoryRepository.findByOwner(OWNER))
                 .extracting(AiAutoMemory::getName)
                 .containsExactly("mine");
-    }
-
-    @Test
-    void testFindByOwnerNarrowsByMemoryType() {
-        save(buildMemory("user_memory", "User", null, "1"), WORKSPACE_ID);
-
-        AiAutoMemory feedback = buildMemory("feedback_memory", "Feedback", null, "2");
-
-        feedback.setMemoryType(AiAutoMemoryType.FEEDBACK);
-
-        save(feedback, WORKSPACE_ID);
-
-        assertThat(
-            aiAutoMemoryRepository.findByOwner(OWNER, AiAutoMemoryType.FEEDBACK))
-                .extracting(AiAutoMemory::getName)
-                .containsExactly("feedback_memory");
     }
 
     @Test
@@ -327,12 +307,12 @@ class FileStorageAiAutoMemoryRepositoryTest {
 
         racingFilename.set(save(buildMemory("racing", "Racing", null, "1"), WORKSPACE_ID).getId() + ".json");
 
-        assertThat(racingRepository.findByOwner(OWNER, null)).extracting(AiAutoMemory::getName)
+        assertThat(racingRepository.findByOwner(OWNER)).extracting(AiAutoMemory::getName)
             .containsExactly("kept");
 
         racingFilename.set(save(buildMemory("racing", "Racing", null, "1"), WORKSPACE_ID).getId() + ".json");
 
-        assertThat(racingRepository.findByWorkspace(WORKSPACE_ID, environment, null))
+        assertThat(racingRepository.findByWorkspace(WORKSPACE_ID, environment))
             .extracting(AiAutoMemory::getName)
             .containsExactly("kept");
 
@@ -366,7 +346,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
     void testLookupOfAPrincipalWithoutMemoriesCreatesNoDirectory() throws IOException {
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, 1)).isEmpty();
         assertThat(
-            aiAutoMemoryRepository.findByOwner(OWNER, null))
+            aiAutoMemoryRepository.findByOwner(OWNER))
                 .isEmpty();
 
         try (Stream<Path> paths = Files.walk(tempDir)) {
@@ -380,9 +360,8 @@ class FileStorageAiAutoMemoryRepositoryTest {
         assertThat(
             aiAutoMemoryRepository.findByOwner(
                 new AiAutoMemoryOwner(
-                    WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, 999, Environment.values()[ENVIRONMENT]),
-                null))
-                    .isEmpty();
+                    WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, 999, Environment.values()[ENVIRONMENT])))
+                        .isEmpty();
     }
 
     @Test
@@ -394,12 +373,12 @@ class FileStorageAiAutoMemoryRepositoryTest {
         fileStorageService.storeFileContent(
             DIRECTORY, "2.json", JsonUtils.write(
                 new AiAutoMemoryDocument(
-                    2, WORKSPACE_ID, PRINCIPAL_ID, PRINCIPAL_TYPE, "bad_ordinal", "Bad", null, 99, ENVIRONMENT, "x",
+                    2, WORKSPACE_ID, PRINCIPAL_ID, 99, "bad_ordinal", "Bad", null, 0, ENVIRONMENT, "x",
                     null, null, 0L)),
             false);
 
         assertThat(
-            aiAutoMemoryRepository.findByOwner(OWNER, null))
+            aiAutoMemoryRepository.findByOwner(OWNER))
                 .extracting(AiAutoMemory::getName)
                 .containsExactly("readable");
         assertThat(aiAutoMemoryRepository.findOwnedById(OWNER, readable.getId())).isPresent();
@@ -413,7 +392,7 @@ class FileStorageAiAutoMemoryRepositoryTest {
         fileStorageService.storeFileContent(
             DIRECTORY, "3.json", JsonUtils.write(
                 new AiAutoMemoryDocument(
-                    3, WORKSPACE_ID, PRINCIPAL_ID, PRINCIPAL_TYPE, "Legacy Name", "Two\nlines", null, 0, ENVIRONMENT,
+                    3, WORKSPACE_ID, PRINCIPAL_ID, PRINCIPAL_TYPE, "Legacy Name", "Two\nlines", null, 99, ENVIRONMENT,
                     "body", null, null, 2L)),
             false);
 
@@ -450,7 +429,6 @@ class FileStorageAiAutoMemoryRepositoryTest {
         placedMemory.setTitle(aiAutoMemory.getTitle());
         placedMemory.setDescription(aiAutoMemory.getDescription());
         placedMemory.setContent(aiAutoMemory.getContent());
-        placedMemory.setMemoryType(aiAutoMemory.getMemoryType());
         placedMemory.setCreatedAt(aiAutoMemory.getCreatedAt());
         placedMemory.setUpdatedAt(aiAutoMemory.getUpdatedAt());
 
@@ -466,7 +444,6 @@ class FileStorageAiAutoMemoryRepositoryTest {
         aiAutoMemory.setTitle(title);
         aiAutoMemory.setDescription(description);
         aiAutoMemory.setContent(content);
-        aiAutoMemory.setMemoryType(AiAutoMemoryType.USER);
         aiAutoMemory.setCreatedAt(BASE_TIME);
         aiAutoMemory.setUpdatedAt(BASE_TIME);
 

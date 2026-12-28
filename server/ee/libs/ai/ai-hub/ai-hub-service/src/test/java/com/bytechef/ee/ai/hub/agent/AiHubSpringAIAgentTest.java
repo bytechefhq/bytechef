@@ -200,7 +200,7 @@ class AiHubSpringAIAgentTest {
         memoryViewToolCallback.call("{\"path\":\"MEMORY.md\"}", new ToolContext(Map.of()));
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.USER, 10L, Environment.PRODUCTION), null);
+            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.USER, 10L, Environment.PRODUCTION));
 
         assertThat(systemMessage(aiHubSpringAIAgent, state)).contains(MEMORY_PROMPT);
     }

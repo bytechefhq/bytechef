@@ -40,7 +40,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -97,7 +96,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         """;
 
     private static final List<String> ALL_MEMORY_FIELDS = List.of(
-        "id", "workspaceId", "principalType", "principalId", "name", "title", "description", "memoryType", "content",
+        "id", "workspaceId", "principalType", "principalId", "name", "title", "description", "content",
         "environmentId", "version", "createdAt", "updatedAt");
 
     private static final String LIST_WITHOUT_PRINCIPAL = """
@@ -169,7 +168,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
 
     @Test
     void testListArgumentsBindToTheOwner() {
-        when(aiAutoMemoryService.list(any(), any())).thenReturn(List.of());
+        when(aiAutoMemoryService.list(any())).thenReturn(List.of());
 
         graphQlTester
             .document(
@@ -189,7 +188,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             .hasSize(0);
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, Environment.PRODUCTION), null);
+            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, Environment.PRODUCTION));
     }
 
     @Test
@@ -198,10 +197,10 @@ class AiAutoMemoryGraphQlControllerIntTest {
             1L, AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, Environment.STAGING);
 
         AiAutoMemory memory = AiAutoMemory.restore(
-            owner, 3L, "user_profile", "Profile", "How the user likes replies", AiAutoMemoryType.FEEDBACK,
+            owner, 3L, "user_profile", "Profile", "How the user likes replies",
             "Prefers concise replies.", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 5), 4L);
 
-        when(aiAutoMemoryService.list(owner, null)).thenReturn(List.of(memory));
+        when(aiAutoMemoryService.list(owner)).thenReturn(List.of(memory));
 
         GraphQlTester.Response response = graphQlTester
             .document(
@@ -217,7 +216,6 @@ class AiAutoMemoryGraphQlControllerIntTest {
                             name
                             title
                             description
-                            memoryType
                             content
                             environmentId
                             version
@@ -249,9 +247,6 @@ class AiAutoMemoryGraphQlControllerIntTest {
         response.path("aiAutoMemories[0].description")
             .entity(String.class)
             .isEqualTo("How the user likes replies");
-        response.path("aiAutoMemories[0].memoryType")
-            .entity(String.class)
-            .isEqualTo("FEEDBACK");
         response.path("aiAutoMemories[0].content")
             .entity(String.class)
             .isEqualTo("Prefers concise replies.");
@@ -310,7 +305,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
                 .singleElement()
                 .satisfies(error -> assertThat(error.getErrorType()).hasToString("ValidationError")));
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -348,7 +343,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         assertSingleError(UPDATE_TITLE_MUTATION, ErrorType.NOT_FOUND, "Memory not found");
 
         verify(aiAutoMemoryService).updateById(
-            any(), eq(3L), eq(4L), eq(new AiAutoMemoryPatch("New title", null, null, null)));
+            any(), eq(3L), eq(4L), eq(new AiAutoMemoryPatch("New title", null, null)));
     }
 
     @Test
@@ -381,12 +376,12 @@ class AiAutoMemoryGraphQlControllerIntTest {
 
     @Test
     void testOwnUserIdIsAddressable() {
-        when(aiAutoMemoryService.list(any(), any())).thenReturn(List.of());
+        when(aiAutoMemoryService.list(any())).thenReturn(List.of());
 
         listWithPrincipal("USER", CURRENT_USER_ID).execute();
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, Environment.DEVELOPMENT), null);
+            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, Environment.DEVELOPMENT));
     }
 
     @Test
@@ -397,7 +392,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             .entityList(Object.class)
             .hasSize(0);
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -422,13 +417,12 @@ class AiAutoMemoryGraphQlControllerIntTest {
 
     @Test
     void testProjectDeploymentIsReadableByAnyMember() {
-        when(aiAutoMemoryService.list(any(), any())).thenReturn(List.of());
+        when(aiAutoMemoryService.list(any())).thenReturn(List.of());
 
         listWithPrincipal("PROJECT_DEPLOYMENT", 5L).execute();
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, Environment.DEVELOPMENT),
-            null);
+            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, Environment.DEVELOPMENT));
     }
 
     @Test
@@ -462,7 +456,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
                     assertThat(error.getMessage()).contains("INTEGRATION_INSTANCE");
                 }));
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -501,7 +495,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             .verify();
 
         verify(aiAutoMemoryService).updateById(
-            owner, 3L, 4L, new AiAutoMemoryPatch("New title", null, null, null));
+            owner, 3L, 4L, new AiAutoMemoryPatch("New title", null, null));
     }
 
     @Test
@@ -559,7 +553,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         assertSingleError(updateWithPrincipal("USER", 99L), ErrorType.NOT_FOUND, "Memory not found");
         assertSingleError(deleteWithPrincipal("USER", 99L), ErrorType.NOT_FOUND, "Memory not found");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
         verify(aiAutoMemoryService, never()).updateById(any(), anyLong(), anyLong(), any());
         verify(aiAutoMemoryService, never()).deleteById(any(), anyLong());
     }
@@ -591,37 +585,19 @@ class AiAutoMemoryGraphQlControllerIntTest {
                 });
         }
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
     void testListWithoutAPrincipalReadsEveryOwnerItMayAddress() {
         givenPrincipalCounts(new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 2));
 
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
             .thenReturn(List.of(newMemory(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 3L)));
 
         assertListedMemoryIds(LIST_WITHOUT_PRINCIPAL, "3");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
-    }
-
-    @Test
-    void testListWithoutAPrincipalPassesTheMemoryTypeThrough() {
-        givenPrincipalCounts(new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 1));
-
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, AiAutoMemoryType.FEEDBACK))
-            .thenReturn(List.of(newMemory(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 3L)));
-
-        assertListedMemoryIds(
-            """
-                query {
-                    aiAutoMemories(workspaceId: "1", environment: 0, memoryType: FEEDBACK) {
-                        id
-                    }
-                }
-                """,
-            "3");
+        verify(aiAutoMemoryService, never()).list(any());
     }
 
     @Test
@@ -630,7 +606,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 1),
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, 99L, 1));
 
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     newMemory(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 3L),
@@ -645,7 +621,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 1),
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, 5L, 1));
 
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     newMemory(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 3L),
@@ -692,7 +668,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 1),
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 7L, 1));
 
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     newMemory(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 3L),
@@ -715,7 +691,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 1),
             new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 6L, 1));
 
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     newMemory(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 3L),
@@ -735,7 +711,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         givenDeployments();
         givenPrincipalCounts(new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 6L, 1));
 
-        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
             .thenReturn(List.of(newMemory(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 6L, 3L)));
 
         graphQlTester.document(PRINCIPALS_QUERY)
@@ -749,8 +725,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         listWithPrincipal("PROJECT_DEPLOYMENT", 6L).execute();
 
         verify(aiAutoMemoryService).list(
-            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 6L, Environment.DEVELOPMENT),
-            null);
+            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 6L, Environment.DEVELOPMENT));
     }
 
     @Test
@@ -799,7 +774,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         assertSingleError(
             deleteWithPrincipal("PROJECT_DEPLOYMENT", 5L), ErrorType.NOT_FOUND, "Memory not found");
 
-        verify(aiAutoMemoryService, never()).list(any(), any());
+        verify(aiAutoMemoryService, never()).list(any());
         verify(aiAutoMemoryService, never()).findById(any(), anyLong());
         verify(aiAutoMemoryService, never()).updateById(any(), anyLong(), anyLong(), any());
         verify(aiAutoMemoryService, never()).deleteById(any(), anyLong());
@@ -967,7 +942,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
     private static AiAutoMemory newMemory(AiAutoMemoryPrincipalType principalType, long principalId, long id) {
         return AiAutoMemory.restore(
             new AiAutoMemoryOwner(1L, principalType, principalId, Environment.DEVELOPMENT), id, "notes", "Notes", null,
-            AiAutoMemoryType.USER, "body", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 0),
+            "body", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 0),
             4L);
     }
 
