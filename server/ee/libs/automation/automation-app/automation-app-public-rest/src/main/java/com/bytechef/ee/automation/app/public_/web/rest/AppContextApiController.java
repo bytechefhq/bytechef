@@ -62,7 +62,8 @@ public class AppContextApiController extends AbstractAppApiController implements
         return appContextModel.issuer(appContext.issuer())
             .clientId(appContext.clientId())
             .authorizationEndpoint(appContext.authorizationEndpoint())
-            .tokenEndpoint(appContext.tokenEndpoint());
+            .tokenEndpoint(appContext.tokenEndpoint())
+            .maxFileSizeBytes(appContext.maxFileSizeBytes());
     }
 
     private static AppCurrentUserModel toModel(AppCurrentUserDTO appCurrentUser) {

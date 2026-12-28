@@ -380,6 +380,8 @@ class AppExecutionFacadeIntTest {
         assertThat(appContext.issuer()).isEqualTo("https://bytechef.example.com");
         assertThat(appContext.authorizationEndpoint()).isEqualTo("https://bytechef.example.com/oauth2/authorize");
         assertThat(appContext.tokenEndpoint()).isEqualTo("https://bytechef.example.com/oauth2/token");
+        assertThat(appContext.maxFileSizeBytes())
+            .isEqualTo(AppIntTestConfiguration.MAX_DATA_TABLE_FILE_SIZE_BYTES);
     }
 
     @Test

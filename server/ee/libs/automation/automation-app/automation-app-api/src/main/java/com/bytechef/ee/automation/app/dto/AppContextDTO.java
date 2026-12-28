@@ -22,5 +22,5 @@ import org.jspecify.annotations.Nullable;
 public record AppContextDTO(
     long appId, String appName, long appInstanceId, String appInstanceName, Environment environment,
     Map<String, ?> configuration, AppUserAuthMode userAuthMode, @Nullable String issuer, @Nullable String clientId,
-    @Nullable String authorizationEndpoint, @Nullable String tokenEndpoint) {
+    @Nullable String authorizationEndpoint, @Nullable String tokenEndpoint, long maxFileSizeBytes) {
 }

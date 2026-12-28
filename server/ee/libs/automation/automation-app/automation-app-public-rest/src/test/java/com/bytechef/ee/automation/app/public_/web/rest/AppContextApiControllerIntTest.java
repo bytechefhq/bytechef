@@ -60,7 +60,7 @@ class AppContextApiControllerIntTest {
             new AppContextDTO(
                 1L, "CRM", 2L, "Production", Environment.PRODUCTION, Map.of("theme", "dark"),
                 AppUserAuthMode.REQUIRED, "https://bytechef.example", "app-client-1",
-                "https://bytechef.example/oauth2/authorize", "https://bytechef.example/oauth2/token"));
+                "https://bytechef.example/oauth2/authorize", "https://bytechef.example/oauth2/token", 10485760L));
 
         mockMvc.perform(get("/api/app/v1/context"))
             .andExpect(status().isOk())
@@ -74,7 +74,8 @@ class AppContextApiControllerIntTest {
             .andExpect(jsonPath("$.issuer").value("https://bytechef.example"))
             .andExpect(jsonPath("$.clientId").value("app-client-1"))
             .andExpect(jsonPath("$.authorizationEndpoint").value("https://bytechef.example/oauth2/authorize"))
-            .andExpect(jsonPath("$.tokenEndpoint").value("https://bytechef.example/oauth2/token"));
+            .andExpect(jsonPath("$.tokenEndpoint").value("https://bytechef.example/oauth2/token"))
+            .andExpect(jsonPath("$.maxFileSizeBytes").value(10485760));
     }
 
     @Test
@@ -82,13 +83,14 @@ class AppContextApiControllerIntTest {
         when(appExecutionFacade.getContext()).thenReturn(
             new AppContextDTO(
                 1L, "CRM", 2L, "Development", Environment.DEVELOPMENT, Map.of(), AppUserAuthMode.NONE, null, null,
-                null, null));
+                null, null, 0L));
 
         mockMvc.perform(get("/api/app/v1/context"))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.userAuthMode").value("NONE"))
             .andExpect(jsonPath("$.issuer").isEmpty())
-            .andExpect(jsonPath("$.clientId").isEmpty());
+            .andExpect(jsonPath("$.clientId").isEmpty())
+            .andExpect(jsonPath("$.maxFileSizeBytes").value(0));
     }
 
     @Test
