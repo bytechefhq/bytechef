@@ -38,7 +38,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 /**
  * @author Ivica Cardic
  */
-class FileEntryControllerTest {
+class FileEntryControllerIntTest {
 
     private static final String CONTENT = "content";
 
