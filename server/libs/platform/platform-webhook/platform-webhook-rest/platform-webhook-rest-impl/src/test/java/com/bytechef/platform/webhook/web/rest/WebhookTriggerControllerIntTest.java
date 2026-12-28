@@ -48,16 +48,20 @@ import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
@@ -65,6 +69,7 @@ import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 /**
  * @author Ivica Cardic
@@ -106,6 +111,9 @@ class WebhookTriggerControllerIntTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @MockitoBean
+    private SlackTypedAnswerHandler slackTypedAnswerHandler;
 
     @MockitoBean
     private TempFileStorage tempFileStorage;
@@ -656,6 +664,126 @@ class WebhookTriggerControllerIntTest {
         verify(webhookWorkflowExecutor, never()).getTriggerType(any());
     }
 
+    @Test
+    void testTypedSlackAnswerStartsNoRun() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_VALIDATION_FLAGS);
+        when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
+            .thenReturn(SlackTypedAnswerHandler.Result.ANSWERED);
+
+        mockMvc.perform(slackPost())
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor, never()).validate(any(), any());
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testTypedSlackAnswerThatCameTooEarlyIsSentAgain() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 2))
+            .thenReturn(SlackTypedAnswerHandler.Result.RETRY);
+
+        mockMvc.perform(slackPost().header("X-Slack-Retry-Num", "2"))
+            .andExpect(status().isServiceUnavailable());
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testTypedSlackAnswerIsLookedUpInTheTenantOfTheTrigger() throws Exception {
+        WorkflowExecutionId tenantWorkflowExecutionId = TenantContext.callWithTenantId(
+            "000042", () -> WorkflowExecutionId.of(PlatformType.AUTOMATION, 1, "workflow-uuid", "trigger_1"));
+        AtomicReference<String> tenantIdReference = new AtomicReference<>();
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
+            .thenAnswer(invocation -> {
+                tenantIdReference.set(TenantContext.getCurrentTenantId());
+
+                return SlackTypedAnswerHandler.Result.ANSWERED;
+            });
+
+        mockMvc.perform(slackPost(tenantWorkflowExecutionId))
+            .andExpect(status().isOk());
+
+        assertThat(tenantIdReference).hasValue("000042");
+    }
+
+    @Test
+    void testSlackMessageThatIsNoAnswerRunsWithItsBody() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
+            .thenReturn(SlackTypedAnswerHandler.Result.PASSED_ON);
+
+        mockMvc.perform(slackPost().header("X-Slack-Retry-Num", "many"))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<WebhookRequest> webhookRequestCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), webhookRequestCaptor.capture());
+
+        WebhookRequest webhookRequest = webhookRequestCaptor.getValue();
+
+        assertThat(webhookRequest.body()
+            .getRawContent()).isEqualTo(SIGNED_BODY);
+    }
+
+    @Test
+    void testTypedSlackAnswerReachesADisabledWorkflow() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+        when(slackTypedAnswerHandler.handle(SIGNED_BODY, "1700000000", "v0=abc", 0))
+            .thenReturn(SlackTypedAnswerHandler.Result.ANSWERED);
+
+        mockMvc.perform(slackPost())
+            .andExpect(status().isOk());
+
+        assertNothingRan();
+    }
+
+    @Test
+    void testSlackMessageGoesToTheTriggerWithoutTheHandlerBean() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        MockMvc mockMvcWithoutHandlers = MockMvcBuilders
+            .standaloneSetup(
+                new WebhookTriggerController(
+                    applicationProperties, tempFileStorage, webhookWorkflowExecutor,
+                    beanFactory.getBeanProvider(MicrosoftTeamsBotInteractivityHandler.class),
+                    beanFactory.getBeanProvider(SlackTypedAnswerHandler.class),
+                    beanFactory.getBeanProvider(WhatsAppInteractivityHandler.class)))
+            .build();
+
+        mockMvcWithoutHandlers.perform(slackPost())
+            .andExpect(status().isOk());
+
+        verify(webhookWorkflowExecutor).executeAsync(any(), any());
+    }
+
+    @Test
+    void testOnlyASignedSlackPostOnTheTriggerAddressIsLookedAt() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+
+        String id = workflowExecutionId.toString();
+
+        mockMvc.perform(
+            post("/webhooks/{id}", id).contentType(MediaType.APPLICATION_JSON)
+                .content(SIGNED_BODY))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/webhooks/{id}", id).header("X-Slack-Signature", "v0=abc"))
+            .andExpect(status().isOk());
+        mockMvc.perform(
+            post("/webhooks/{id}/sse", id).contentType(MediaType.APPLICATION_JSON)
+                .content(SIGNED_BODY)
+                .header("X-Slack-Signature", "v0=abc"))
+            .andExpect(status().isOk());
+
+        verifyNoInteractions(slackTypedAnswerHandler);
+    }
+
     private void assertNothingRan() {
         verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
         verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
@@ -673,6 +801,18 @@ class WebhookTriggerControllerIntTest {
             .contentType(MediaType.APPLICATION_JSON)
             .content(SIGNED_BODY)
             .header("Authorization", BEARER);
+    }
+
+    private MockHttpServletRequestBuilder slackPost() {
+        return slackPost(workflowExecutionId);
+    }
+
+    private static MockHttpServletRequestBuilder slackPost(WorkflowExecutionId workflowExecutionId) {
+        return post("/webhooks/{id}", workflowExecutionId.toString())
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(SIGNED_BODY)
+            .header("X-Slack-Request-Timestamp", "1700000000")
+            .header("X-Slack-Signature", "v0=abc");
     }
 
     private MockHttpServletRequestBuilder signedPost() {
