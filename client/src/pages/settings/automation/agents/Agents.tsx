@@ -39,7 +39,7 @@ const TAB_PATHS: Record<AgentsTabType, string> = {
 const TABS: {beta?: boolean; label: string; value: AgentsTabType}[] = [
     {label: 'Memories', value: 'memories'},
     {beta: true, label: 'Agent Rules', value: 'rules'},
-    {label: 'System Prompt', value: 'system-prompt'},
+    {beta: true, label: 'System Prompt', value: 'system-prompt'},
 ];
 
 interface AgentsProps {

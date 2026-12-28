@@ -71,9 +71,9 @@ describe('Agents', () => {
     it('opens the system prompt from its tab', async () => {
         renderPage();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'System Prompt'}));
+        await userEvent.click(screen.getByRole('tab', {name: 'System Prompt Beta'}));
 
-        expect(screen.getByRole('tab', {name: 'System Prompt'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'System Prompt Beta'})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByTestId('system-prompt')).toBeInTheDocument();
     });
 
