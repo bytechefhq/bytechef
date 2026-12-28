@@ -1,0 +1,32 @@
+extend type Query {
+    "The roles each component of an MCP server requires, one entry per component. Requires the MCP_VIEW scope."
+    mcpComponentRequiredRoles(mcpServerId: ID!): [McpComponentRequiredRoles!]
+}
+
+extend type Mutation {
+    """
+    Replace the roles a component requires. An empty list leaves its tools to organization admins. Requires the
+    WORKSPACE_MEMBER_MANAGE scope in the environment of the MCP server.
+    """
+    updateMcpComponentRequiredRoles(mcpComponentId: ID!, roles: [McpRequiredRoleInput!]!): McpComponentRequiredRoles
+}
+
+type McpComponentRequiredRoles {
+    mcpComponentId: ID!
+    roles: [McpRequiredRole!]!
+}
+
+type McpRequiredRole {
+    "A built-in role, which includes the roles above it. Null for a custom role."
+    builtInRole: WorkspaceRole
+    customRoleId: ID
+    name: String!
+    "False when members with this role cannot connect to MCP servers, because it has no MCP_VIEW scope"
+    connectable: Boolean!
+}
+
+"Set exactly one of the two fields"
+input McpRequiredRoleInput {
+    builtInRole: WorkspaceRole
+    customRoleId: ID
+}

@@ -47,6 +47,7 @@ include("server:ee:libs:automation:automation-ai:automation-ai-a2a:automation-ai
 include("server:ee:libs:automation:automation-ai:automation-ai-gateway:automation-ai-gateway-graphql")
 include("server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-promotion")
 include("server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-role:automation-ai-mcp-role-api")
+include("server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-role:automation-ai-mcp-role-graphql")
 include("server:ee:libs:automation:automation-ai:automation-ai-mcp:automation-ai-mcp-role:automation-ai-mcp-role-service")
 include("server:ee:libs:automation:automation-ai:automation-ai-agent-eval-service")
 include("server:ee:libs:automation:automation-ai:automation-ai-usage-service")
