@@ -26,7 +26,7 @@ The agent sets each entry's name when it first stores the memory, and the name c
 
 ## Where the AI Hub assistant's memories are
 
-The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, search, and the edit and delete dialogs work the same way in both places. The Hub section has no **Owner** filter, because it only ever shows your own memories, and it uses only two [types](#memory-types): **Feedback** for your preferences, corrections, and decisions, and **Reference** for where something lives. An older memory stored as **User** or **Decision** is shown as **Feedback**.
+The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, search, and the edit and delete dialogs work the same way in both places. The Hub section has no **Owner** filter, because it only ever shows your own memories, and it has no **User** [type](#memory-types), because every memory there is about you: your preferences are stored as **Feedback**. An older memory stored as **User** is shown as **Feedback**.
 
 ---
 
@@ -51,7 +51,7 @@ Memories are **environment-scoped**: facts stored in one environment (for exampl
 
 ## Memory types
 
-Every memory carries a **type** that classifies the kind of fact it holds. The type is shown next to each entry in the agent's memory index and lets you [filter](#filtering) this page. It does not limit which memories the agent sees: the agent's index lists entries of every type. AI Hub memories use only **Feedback** and **Reference**.
+Every memory carries a **type** that classifies the kind of fact it holds. The type is shown next to each entry in the agent's memory index and lets you [filter](#filtering) this page. It does not limit which memories the agent sees: the agent's index lists entries of every type. AI Hub memories do not use the **User** type.
 
 | Type | What it holds |
 |---|---|
@@ -139,7 +139,7 @@ Type into the **Search by title or description...** box in the header to filter 
    | **Name** | No | Immutable here. To rename a memory, ask an agent that uses the Auto Memory tool to rename it (`MemoryRename`). Shown disabled for reference. |
    | **Title** | Yes | Required. **Save** stays disabled while the title is empty. Single line, up to 255 characters. |
    | **Description** | Yes | Optional one-line summary. Up to 1024 characters. |
-   | **Type** | Yes | Choose **User**, **Feedback**, **Decision**, or **Reference**. In the Hub section, choose **Feedback** or **Reference**. |
+   | **Type** | Yes | Choose **User**, **Feedback**, **Decision**, or **Reference**. The Hub section does not offer **User**. |
    | **Content (Markdown)** | Yes | The full memory body, edited as Markdown in a monospace text area. Up to 65,536 characters. |
 
 4. Click **Save** to persist your changes, or **Cancel** to discard them. If you made no changes, the dialog closes without saving.
