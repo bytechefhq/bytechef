@@ -2,9 +2,6 @@ import MemoryDialogs from '@/pages/automation/ai/memories/dialogs/MemoryDialogs'
 import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 import {
     type MemoryOwnerType,
-    type MemoryTypeFilterValueType,
-    getMemoryTypeFilterOptions,
-    getMemoryTypes,
     useOwnedAiAutoMemories,
 } from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -40,7 +37,6 @@ interface MemoriesProps {
 }
 
 const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
-    const [activeFilter, setActiveFilter] = useState<MemoryTypeFilterValueType>('ALL');
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
 
@@ -55,8 +51,6 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
         refetch: refetchPrincipals,
     } = useAiAutoMemoryPrincipalsQuery(currentWorkspaceId, currentEnvironmentId);
 
-    const memoryType = owner === 'user' || activeFilter === 'ALL' ? undefined : activeFilter;
-
     const selectedPrincipal = allPrincipals?.find((principal) => principalKey(principal) === selectedPrincipalKey);
 
     const {
@@ -68,12 +62,11 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
     } = useAiAutoMemoriesQuery(
         currentWorkspaceId,
         currentEnvironmentId,
-        memoryType,
         selectedPrincipal?.principalType,
         selectedPrincipal?.principalId
     );
 
-    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals, activeFilter);
+    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals);
 
     const dialogTargets = useMemoryDialogTargets(memories);
 
@@ -97,17 +90,8 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
             });
         }
 
-        groups.push({
-            allValue: 'ALL',
-            key: 'type',
-            label: 'Type',
-            onChange: (value) => setActiveFilter(value as MemoryTypeFilterValueType),
-            options: getMemoryTypeFilterOptions(owner),
-            value: activeFilter,
-        });
-
         return groups;
-    }, [activeFilter, owner, principals, selectedPrincipal]);
+    }, [principals, selectedPrincipal]);
 
     const filteredMemories = useMemo(() => filterMemoriesBySearchTerm(memories, searchTerm), [memories, searchTerm]);
 
@@ -160,7 +144,6 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
                     <MemoryDialogs
                         dialogTargets={dialogTargets}
                         environmentId={currentEnvironmentId}
-                        memoryTypes={getMemoryTypes(owner)}
                         workspaceId={currentWorkspaceId}
                     />
                 </>
