@@ -68,11 +68,11 @@ Identity providers configured here are used for signing in to ByteChef. MCP serv
 
 - **Authentication** - the IdP performs the login, and ByteChef trusts the SAML assertion or OIDC ID token.
 - **Identity attributes** - email and display name. The IdP must send an email address: a SAML response without one, or an OIDC token whose `email_verified` claim is `false`, is refused.
-- **Provisioning** - with **Auto-provision users on first SSO login**, accounts are created at first sign-in. The IdP can also create, change and deactivate users with SCIM. See [Provision users with SCIM](#provision-users-with-scim).
+- **Provisioning** - with **Auto-provision users on first SSO login**, accounts are created at first sign-in. The IdP can also create, change and deactivate users, and send its groups, with SCIM. See [Provision users with SCIM](#provision-users-with-scim).
 
 ## Provision users with SCIM
 
-With SCIM 2.0, the IdP creates, changes and deactivates ByteChef users by itself. SCIM works in single-tenant and multi-tenant deployments and needs `bytechef.security.sso.enabled`, the same setting as signing in through an IdP.
+With SCIM 2.0, the IdP creates, changes and deactivates ByteChef users by itself. It can also send its groups, which ByteChef stores but does not use for access yet. See [Groups](#groups). SCIM works in single-tenant and multi-tenant deployments and needs `bytechef.security.sso.enabled`, the same setting as signing in through an IdP.
 
 ### Generate a key
 
@@ -94,15 +94,16 @@ curl -H "Authorization: Bearer <key>" \
 
 1. In the application, turn on SCIM provisioning and open its SCIM connection settings.
 2. Enter the **SCIM address** as the base URL and `userName` as the unique identifier field for users.
-3. Select the actions for new users and for profile updates. Leave the group actions off.
+3. Select the actions for new users, for profile updates and, if you want to send groups, for groups.
 4. Choose authentication by HTTP header and enter the key.
 5. Under provisioning to the app, turn on creating, updating and deactivating users.
+6. To send groups, assign their members to the application first, then add the groups to the groups that Okta pushes.
 
 ### Set up Microsoft Entra ID
 
 1. In the enterprise application, open **Provisioning** and set the mode to automatic.
 2. Enter the **SCIM address** as the tenant URL and the key as the secret token, and test the connection.
-3. In the mappings, turn off the provisioning of groups.
+3. In the mappings, leave the provisioning of groups on to send groups, or turn it off to send only users.
 4. Map `userName` and `emails[type eq "work"].value` to attributes that hold an email address in the provider's domains.
 
 ### What SCIM does
@@ -113,7 +114,7 @@ curl -H "Authorization: Bearer <key>" \
 | Find users | `eq` filters on `userName`, `externalId` and `emails[type eq "work"].value`, joined with `and`. |
 | Change a user (`PUT`, `PATCH`) | Changes the user name, email, first and last name, external ID and the active state. The login name and the role never change. |
 | Deactivate a user (`active: false` or `DELETE`) | Ends the user's access. See [When access ends](/platform/settings/users#when-access-ends). The account is kept, so setting `active: true` brings it back with the same role. |
-| Groups | Not supported yet. A list of groups is empty, and a request that changes a group answers `501`. |
+| Create, find, change and delete groups | Stores the groups and their members. Groups give no access. See [Groups](#groups). |
 
 These rules apply:
 
@@ -121,7 +122,27 @@ These rules apply:
 - A provider sees and changes only the users it created or took over. Other users answer `404`, and creating a user who belongs to another provider or to another tenant answers `409`.
 - A user who belongs to a provider cannot sign in through another identity provider, and cannot change their email on the Profile page.
 - The last active administrator cannot be deactivated. The request answers `403`.
-- Deleting the identity provider keeps its users. They no longer belong to a provider.
+- Deleting the identity provider keeps its users. They no longer belong to a provider. Its groups are deleted.
+
+### Groups
+
+ByteChef stores the groups that the IdP sends, with their names, external IDs and members. **Groups give no access yet**: membership in a group never adds, changes or removes a role or a workspace membership, whatever the name of the group is. Assign roles in each workspace. ByteChef does not show the groups in its pages. The IdP reads them over SCIM.
+
+| Request | Result |
+|---|---|
+| Create a group | Creates the group with the members in the request. |
+| Find groups | `eq` filters on `displayName` and `externalId`, joined with `and`. `excludedAttributes=members` leaves the members out. |
+| Replace a group (`PUT`) | Replaces the name, the external ID and all members. A request without `members` empties the group. |
+| Change a group (`PATCH`) | Changes the name or the external ID, and adds, removes or replaces members. Answers `204` without a body. |
+| Delete a group (`DELETE`) | Deletes the group. Its members keep their accounts. |
+
+These rules apply:
+
+- A provider sees and changes only its own groups. Other groups answer `404`.
+- The name of a group is unique within its provider, in any letter case, and can have up to 255 characters. A name that is already used answers `409`. ByteChef keeps the spelling that the IdP sent.
+- Only users who belong to the provider can be members. ByteChef skips other members and nested groups, writes a warning to the server log and saves the rest. The audit event of the request holds the number of skipped members. When a skipped user is provisioned later, the IdP has to send the membership again.
+- A deactivated user stays in the groups. A deleted user leaves them.
+- Revoking the SCIM key keeps the groups.
 
 ## What does not get federated
 
