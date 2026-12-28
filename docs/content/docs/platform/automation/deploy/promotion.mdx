@@ -238,7 +238,9 @@ wizard returns to **Review changes** with the new list, and you confirm again.
 
 Only destructive changes are compared. Other changes made to the target in the meantime do not stop the promotion.
 
-A promotion succeeds as a whole or not at all. If any part fails, the target environment stays as it was.
+If any part of a promotion fails, the changes ByteChef made in the target environment are rolled back. Updating an
+enabled deployment also switches its triggers off and on, which can add or remove webhooks in other services. Those
+changes are not rolled back, so if such a promotion fails, check that the triggers in the target still work.
 
 ## Who can promote
 
@@ -249,8 +251,11 @@ item is disabled.
 ## Audit events
 
 Each promotion is recorded as `ENVIRONMENT_PROMOTED`, with the resource type, the source, and both environments. A
-successful one also records the target and whether it was created. Linking an existing deployment is recorded as
-`ENVIRONMENT_PROMOTION_TARGET_LINKED`. See [Audit events](/platform/settings/audit-events).
+successful one also records the target and whether it was created. See
+[Audit events](/platform/settings/audit-events).
+
+[Linking an existing deployment](#link-an-existing-deployment), which is coming soon, is recorded as
+`ENVIRONMENT_PROMOTION_TARGET_LINKED`.
 
 ## Related
 
