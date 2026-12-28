@@ -17,7 +17,7 @@ export type AiAutoMemoryTypeType = `${AiAutoMemoryType}`;
 
 export const AI_AUTO_MEMORY_TYPE_META: Record<AiAutoMemoryTypeType, {label: string; order: number}> = {
     FEEDBACK: {label: 'Feedback', order: 1},
-    PROJECT: {label: 'Project', order: 2},
+    PROJECT: {label: 'Decision', order: 2},
     REFERENCE: {label: 'Reference', order: 3},
     USER: {label: 'User', order: 0},
 };

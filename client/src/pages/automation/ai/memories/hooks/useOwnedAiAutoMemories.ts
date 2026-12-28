@@ -12,26 +12,25 @@ export type MemoryOwnerType = 'all' | 'deployments' | 'user';
 
 export type MemoryTypeFilterValueType = AiAutoMemoryTypeType | 'ALL';
 
-interface MemoryTypeFilterOptionI {
-    label: string;
-    value: MemoryTypeFilterValueType;
-}
+// AI Hub memories all belong to the signed-in user and none to a project, so User and Project say nothing about them.
+const USER_OWNED_MEMORY_TYPES: AiAutoMemoryTypeType[] = ['FEEDBACK', 'REFERENCE'];
 
-const TYPE_FILTER_OPTIONS: MemoryTypeFilterOptionI[] = [
+export const getMemoryTypes = (owner: MemoryOwnerType) =>
+    owner === 'user' ? USER_OWNED_MEMORY_TYPES : AI_AUTO_MEMORY_TYPES;
+
+export const getMemoryTypeFilterOptions = (
+    owner: MemoryOwnerType
+): {label: string; value: MemoryTypeFilterValueType}[] => [
     {label: 'All', value: 'ALL'},
-    ...AI_AUTO_MEMORY_TYPES.map((memoryType) => ({
+    ...getMemoryTypes(owner).map((memoryType) => ({
         label: AI_AUTO_MEMORY_TYPE_META[memoryType].label,
         value: memoryType,
     })),
 ];
 
-// AI Hub memories all belong to the signed-in user and none to a project, so both labels would mislead there.
-const USER_OWNED_TYPE_FILTER_OPTIONS = TYPE_FILTER_OPTIONS.filter(
-    (option) => option.value !== 'PROJECT' && option.value !== 'USER'
-);
-
-export const getMemoryTypeFilterOptions = (owner: MemoryOwnerType) =>
-    owner === 'user' ? USER_OWNED_TYPE_FILTER_OPTIONS : TYPE_FILTER_OPTIONS;
+// Memories saved before the AI Hub types were limited can still be stored as User or Project.
+export const toOfferedMemoryType = (memoryType: AiAutoMemoryTypeType, memoryTypes: AiAutoMemoryTypeType[]) =>
+    memoryTypes.includes(memoryType) ? memoryType : 'FEEDBACK';
 
 const isOwnedBy = (principalType: AiAutoMemoryPrincipalTypeType, owner: MemoryOwnerType) =>
     owner === 'all' || (owner === 'user') === (principalType === 'USER');
@@ -39,13 +38,20 @@ const isOwnedBy = (principalType: AiAutoMemoryPrincipalTypeType, owner: MemoryOw
 export const useOwnedAiAutoMemories = (
     owner: MemoryOwnerType,
     memories: AiAutoMemoryI[] | undefined,
-    principals: AiAutoMemoryPrincipalI[] | undefined
+    principals: AiAutoMemoryPrincipalI[] | undefined,
+    typeFilter: MemoryTypeFilterValueType = 'ALL'
 ) =>
     useMemo(
         () => ({
-            memories: memories?.filter((memory) => isOwnedBy(memory.principalType, owner)),
+            memories: memories
+                ?.filter((memory) => isOwnedBy(memory.principalType, owner))
+                .map((memory) => ({
+                    ...memory,
+                    memoryType: toOfferedMemoryType(memory.memoryType, getMemoryTypes(owner)),
+                }))
+                .filter((memory) => owner !== 'user' || typeFilter === 'ALL' || memory.memoryType === typeFilter),
             principals:
                 owner === 'user' ? [] : principals?.filter((principal) => isOwnedBy(principal.principalType, owner)),
         }),
-        [memories, owner, principals]
+        [memories, owner, principals, typeFilter]
     );

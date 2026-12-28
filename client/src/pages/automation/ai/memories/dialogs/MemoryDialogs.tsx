@@ -1,16 +1,17 @@
 import MemoryDeleteDialog from '@/pages/automation/ai/memories/dialogs/MemoryDeleteDialog';
 import MemoryDetailDialog from '@/pages/automation/ai/memories/dialogs/MemoryDetailDialog';
 import MemoryEditDialog from '@/pages/automation/ai/memories/dialogs/MemoryEditDialog';
-import {AiAutoMemoryI} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
+import {AiAutoMemoryI, AiAutoMemoryTypeType} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import {MemoryDialogTargetsI} from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 
 interface MemoryDialogsProps {
     dialogTargets: MemoryDialogTargetsI<AiAutoMemoryI>;
     environmentId: number;
+    memoryTypes?: AiAutoMemoryTypeType[];
     workspaceId: number;
 }
 
-const MemoryDialogs = ({dialogTargets, environmentId, workspaceId}: MemoryDialogsProps) => {
+const MemoryDialogs = ({dialogTargets, environmentId, memoryTypes, workspaceId}: MemoryDialogsProps) => {
     const {deleteTarget, editTarget, editTargetId, setDeleteTargetId, setEditTargetId, setViewTargetId, viewTarget} =
         dialogTargets;
 
@@ -26,6 +27,7 @@ const MemoryDialogs = ({dialogTargets, environmentId, workspaceId}: MemoryDialog
             <MemoryEditDialog
                 environmentId={environmentId}
                 memory={editTarget}
+                memoryTypes={memoryTypes}
                 onClose={() => setEditTargetId(null)}
                 open={editTargetId !== null}
                 workspaceId={workspaceId}
