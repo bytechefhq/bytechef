@@ -628,6 +628,10 @@ components:
           description: "The id of a task execution."
           type: "string"
           readOnly: true
+        idempotencyKey:
+          description: "The key that stays the same when the step is retried or the run is restarted."
+          type: "string"
+          readOnly: true
         input:
           description: "The input parameters for a task."
           type: "object"
