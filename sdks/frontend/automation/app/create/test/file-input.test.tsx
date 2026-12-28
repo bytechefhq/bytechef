@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import {act, type FormEvent, Fragment, type MouseEvent, StrictMode} from 'react';
+import {act, type FormEvent, Fragment, type MouseEvent, type ReactNode, StrictMode, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {SERVICE_FAILED_MESSAGE} from '../../library/src/files/fileTexts';
@@ -636,6 +637,245 @@ describe('FileInput', () => {
 
             expect(uploads).toHaveLength(0);
             expect(input.files).toHaveLength(0);
+        });
+    });
+
+    describe('held form', () => {
+        const startForm = async (createPage: (field: ReactNode, onSubmit: () => void) => ReactNode, props = {}) => {
+            const onSubmit = vi.fn((event?: FormEvent) => event?.preventDefault());
+
+            const field = (
+                <FileInput
+                    column="photo"
+                    label="Photo"
+                    onChange={vi.fn()}
+                    tableKey="requests"
+                    value={null}
+                    {...props}
+                />
+            );
+
+            const {show} = await render(createPage(field, onSubmit));
+
+            const getInput = () => document.querySelector('input')!;
+
+            return {
+                choose: () => chooseFile(getInput(), new File(['bytes'], 'cat.jpg')),
+                getInput,
+                onSubmit,
+                remove: () => show(createPage(null, onSubmit)),
+                submit: () => click(getButton('Save')!),
+            };
+        };
+
+        const createFreeForm = (field: ReactNode, onSubmit: () => void) => (
+            <form noValidate onSubmit={onSubmit}>
+                {field}
+                <button>Save</button>
+            </form>
+        );
+
+        const pages: [name: string, createPage: (field: ReactNode, onSubmit: () => void) => ReactNode][] = [
+            ['a form that is not validated', createFreeForm],
+            [
+                'a form in a dialog',
+                (field, onSubmit) => (
+                    <dialog open>
+                        <form noValidate onSubmit={onSubmit}>
+                            {field}
+                            <button>Save</button>
+                        </form>
+                    </dialog>
+                ),
+            ],
+            [
+                'a form in a portal',
+                (field, onSubmit) => (
+                    <div onSubmit={onSubmit}>{createPortal(createFreeForm(field, onSubmit), document.body)}</div>
+                ),
+            ],
+            [
+                'a form that listens early',
+                (field, onSubmit) => (
+                    <div onSubmitCapture={onSubmit}>
+                        <form noValidate onSubmitCapture={onSubmit}>
+                            {field}
+                            <button>Save</button>
+                        </form>
+                    </div>
+                ),
+            ],
+            [
+                'a form with an action',
+                (field, onSubmit) => (
+                    <form action={onSubmit} noValidate>
+                        {field}
+                        <button>Save</button>
+                    </form>
+                ),
+            ],
+        ];
+
+        it.each(pages)('is not sent from %s', async (_, createPage) => {
+            const {choose, getInput, onSubmit, submit} = await startForm(createPage);
+
+            await choose();
+            await submit();
+
+            expect(document.activeElement).toBe(getInput());
+
+            await uploads[0]!.fail(notReceived());
+
+            getButton('Save')!.focus();
+
+            await submit();
+
+            expect(document.activeElement).toBe(getInput());
+            expect(onSubmit).not.toHaveBeenCalled();
+        });
+
+        it('stops the browser and every other listener when a button skips the validation', async () => {
+            const {choose, getInput, onSubmit} = await startForm((field, onFormSubmit) => (
+                <form onSubmit={onFormSubmit}>
+                    {field}
+                    <button formNoValidate>Save</button>
+                </form>
+            ));
+
+            const form = getInput().form!;
+            const onNativeSubmit = vi.fn();
+
+            form.addEventListener('submit', onNativeSubmit, true);
+
+            await choose();
+
+            const event = new Event('submit', {bubbles: true, cancelable: true});
+
+            await act(async () => {
+                form.dispatchEvent(event);
+            });
+
+            expect(event.defaultPrevented).toBe(true);
+            expect(onNativeSubmit).not.toHaveBeenCalled();
+            expect(onSubmit).not.toHaveBeenCalled();
+        });
+
+        it.each(['success', 'Cancel', 'Remove', 'leaving'])('is free again after %s', async (end) => {
+            const {choose, onSubmit, remove, submit} = await startForm(
+                createFreeForm,
+                end === 'Remove' ? {value: ROW_FILE} : {}
+            );
+
+            await choose();
+
+            if (end === 'success') {
+                await uploads[0]!.finish();
+            } else if (end === 'leaving') {
+                await remove();
+            } else {
+                await click(getButton(end)!);
+            }
+
+            await submit();
+
+            expect(onSubmit).toHaveBeenCalledTimes(1);
+        });
+
+        it('shows and focuses its message when a fieldset around it is disabled', async () => {
+            function Page({onSubmit}: {onSubmit: () => void}) {
+                const [isDisabled, setIsDisabled] = useState(false);
+
+                return (
+                    <form noValidate onSubmit={onSubmit}>
+                        <fieldset disabled={isDisabled}>
+                            <FileInput
+                                column="photo"
+                                label="Photo"
+                                onChange={vi.fn()}
+                                tableKey="requests"
+                                value={null}
+                            />
+                        </fieldset>
+                        <button onClick={() => setIsDisabled(true)} type="button">
+                            Disable
+                        </button>
+                        <button>Save</button>
+                    </form>
+                );
+            }
+
+            const onSubmit = vi.fn((event?: FormEvent) => event?.preventDefault());
+
+            await render(<Page onSubmit={onSubmit} />);
+            await chooseFile(document.querySelector('input')!, new File(['bytes'], 'cat.jpg'));
+            await click(getButton('Disable')!);
+            await click(getButton('Save')!);
+
+            expect(onSubmit).not.toHaveBeenCalled();
+            expect(document.activeElement!.textContent).toBe(BUSY_MESSAGE);
+        });
+
+        it('follows the input to another form', async () => {
+            const onFirstSubmit = vi.fn((event?: FormEvent) => event?.preventDefault());
+            const onSecondSubmit = vi.fn((event?: FormEvent) => event?.preventDefault());
+
+            await render(
+                <>
+                    <form noValidate onSubmit={onFirstSubmit}>
+                        <FileInput column="photo" label="Photo" onChange={vi.fn()} tableKey="requests" value={null} />
+                        <button>First</button>
+                    </form>
+                    <form id="second" noValidate onSubmit={onSecondSubmit}>
+                        <button>Second</button>
+                    </form>
+                </>
+            );
+
+            const input = document.querySelector('input')!;
+
+            await chooseFile(input, new File(['bytes'], 'cat.jpg'));
+            await click(getButton('Second')!);
+
+            expect(onSecondSubmit).toHaveBeenCalledTimes(1);
+
+            input.setAttribute('form', 'second');
+
+            await click(getButton('First')!);
+            await click(getButton('Second')!);
+
+            expect(onFirstSubmit).toHaveBeenCalledTimes(1);
+            expect(onSecondSubmit).toHaveBeenCalledTimes(1);
+        });
+
+        it('waits for both of two fields', async () => {
+            const onSubmit = vi.fn((event?: FormEvent) => event?.preventDefault());
+
+            await render(
+                <form noValidate onSubmit={onSubmit}>
+                    <FileInput column="photo" label="Photo" onChange={vi.fn()} tableKey="requests" value={null} />
+                    <FileInput column="manual" label="Manual" onChange={vi.fn()} tableKey="requests" value={null} />
+                    <button>Save</button>
+                </form>
+            );
+
+            const [photo, manual] = document.querySelectorAll('input');
+
+            await chooseFile(photo!, new File(['bytes'], 'cat.jpg'));
+            await chooseFile(manual!, new File(['bytes'], 'manual.pdf'));
+            await click(getButton('Save')!);
+
+            expect(document.activeElement).toBe(photo);
+
+            await uploads[0]!.finish();
+            await click(getButton('Save')!);
+
+            expect(document.activeElement).toBe(manual);
+            expect(onSubmit).not.toHaveBeenCalled();
+
+            await uploads[1]!.finish();
+            await click(getButton('Save')!);
+
+            expect(onSubmit).toHaveBeenCalledTimes(1);
         });
     });
 

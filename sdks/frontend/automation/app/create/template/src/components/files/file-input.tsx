@@ -84,6 +84,7 @@ function FileInputField({
     const cancelButtonRef = useRef<HTMLButtonElement>(null);
     const controllerRef = useRef<AbortController>(null);
     const groupRef = useRef<HTMLFieldSetElement>(null);
+    const holdMessageRef = useRef<HTMLParagraphElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const onBusyChangeRef = useRef(onBusyChange);
     const onChangeRef = useRef(onChange);
@@ -283,6 +284,33 @@ function FileInputField({
         }
     });
 
+    useLayoutEffect(() => {
+        const input = inputRef.current;
+
+        if (!isPending || !input) {
+            return;
+        }
+
+        const holdForm = (event: Event) => {
+            if (event.target !== input.form) {
+                return;
+            }
+
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            input.focus();
+
+            if (document.activeElement !== input) {
+                holdMessageRef.current?.focus();
+            }
+        };
+
+        document.addEventListener('submit', holdForm, true);
+
+        return () => document.removeEventListener('submit', holdForm, true);
+    }, [isPending]);
+
     useEffect(() => {
         if (!isPending) {
             return;
@@ -379,7 +407,11 @@ function FileInputField({
                 </p>
             )}
 
-            {isPending && <p id={`${id}hold`}>{holdMessage}</p>}
+            {isPending && (
+                <p id={`${id}hold`} ref={holdMessageRef} tabIndex={-1}>
+                    {holdMessage}
+                </p>
+            )}
 
             {(isPending || value) && (
                 <div className="flex flex-wrap gap-2">
