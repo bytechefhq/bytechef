@@ -728,6 +728,96 @@ describe('AppDialog', () => {
         invalidateQueriesSpy.mockRestore();
     });
 
+    it('says that the current icon could not be loaded until another one is chosen', async () => {
+        const preparations = holdPreparations();
+
+        render(
+            <AppDialog
+                app={{description: '', hasIcon: true, id: '5', name: 'crm'} as never}
+                onOpenChange={vi.fn()}
+                open={true}
+            />
+        );
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        fireEvent.error(screen.getByRole('img', {name: 'Current icon'}));
+
+        expect(screen.getByRole('alert')).toHaveTextContent(/^The current icon could not be loaded. Upload it again.$/);
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+
+        chooseIcon();
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await act(async () => preparations[0].resolve(iconFile()));
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Remove icon'}));
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['more pixels than the app shows', 'BYTECHEF', {height: 4000, width: 4001}, true],
+        ['as many pixels as the app shows', 'BYTECHEF', {height: 4000, width: 4000}, false],
+        ['more pixels than the app shows, on its own host', 'STANDALONE', {height: 4000, width: 4001}, false],
+    ])('checks the current icon with %s', (_case, kind, {height, width}, isTooLarge) => {
+        render(
+            <AppDialog
+                app={{description: '', hasIcon: true, id: '5', kind, name: 'crm'} as never}
+                onOpenChange={vi.fn()}
+                open={true}
+            />
+        );
+
+        const image = screen.getByRole('img', {name: 'Current icon'});
+
+        Object.defineProperties(image, {naturalHeight: {value: height}, naturalWidth: {value: width}});
+
+        fireEvent.load(image);
+
+        expect(image).toBeInTheDocument();
+        expect(screen.queryAllByRole('alert').map(({textContent}) => textContent)).toEqual(
+            isTooLarge ? ['This icon is too large to be shown in the app. Upload it again.'] : []
+        );
+    });
+
+    it('takes no other choice and no second save while the icon is uploaded', async () => {
+        let answer: (response: Response) => void = () => {};
+
+        fetchMock.mockImplementationOnce(
+            () =>
+                new Promise<Response>((resolve) => {
+                    answer = resolve;
+                })
+        );
+
+        const onOpenChange = vi.fn();
+
+        render(<AppDialog app={existingApp} onOpenChange={onOpenChange} open={true} />);
+
+        chooseIcon();
+
+        await screen.findByText('Selected: icon.png');
+
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        updateMutation.triggerOnSuccess(undefined, undefined);
+
+        expect(await screen.findByText('Saving the icon...')).toBeInTheDocument();
+        expect(fetchMock).toHaveBeenCalledOnce();
+
+        for (const name of ['Replace icon', 'Remove icon', 'Save']) {
+            expect(screen.getByRole('button', {name})).toBeDisabled();
+        }
+
+        await act(async () => answer(new Response(null, {status: 204})));
+
+        await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    });
+
     it('shows the icon again after a replace that follows a failed preview', async () => {
         render(
             <AppDialog

@@ -471,6 +471,7 @@ const AppDialog = ({app = NEW_APP, onCreated, onOpenChange, open, projectId, tri
                                             appId={app.id}
                                             disabled={saving}
                                             hasIcon={!!app.hasIcon}
+                                            isShownInApp={app.kind !== AppKind.Standalone}
                                             onPendingFileChange={setPendingIconFile}
                                             onPreparingChange={setIconPreparing}
                                             onRemoveChange={setRemoveIcon}

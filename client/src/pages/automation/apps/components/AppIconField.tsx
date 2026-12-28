@@ -1,7 +1,8 @@
+import {MAXIMUM_SHOWN_PIXELS} from '@/app-runtime/shared/pictureSize';
 import Button from '@/components/Button/Button';
 import {APP_ICON_ACCEPTED_TYPES, getAppIconPreviewUrl, prepareAppIcon} from '@/pages/automation/apps/appIcon';
 import {AppWindowIcon} from 'lucide-react';
-import {ChangeEvent, useEffect, useRef, useState} from 'react';
+import {ChangeEvent, SyntheticEvent, useEffect, useRef, useState} from 'react';
 
 interface PendingIconPreviewI {
     file: File;
@@ -12,6 +13,7 @@ interface AppIconFieldProps {
     appId?: string;
     disabled?: boolean;
     hasIcon: boolean;
+    isShownInApp: boolean;
     onPendingFileChange: (file: File | undefined) => void;
     onPreparingChange: (isPreparing: boolean) => void;
     onRemoveChange: (remove: boolean) => void;
@@ -19,10 +21,19 @@ interface AppIconFieldProps {
     remove: boolean;
 }
 
+const getIconProblem = (isFailed: boolean, isOversized: boolean) => {
+    if (isFailed) {
+        return 'The current icon could not be loaded. Upload it again.';
+    }
+
+    return isOversized ? 'This icon is too large to be shown in the app. Upload it again.' : undefined;
+};
+
 const AppIconField = ({
     appId,
     disabled,
     hasIcon,
+    isShownInApp,
     onPendingFileChange,
     onPreparingChange,
     onRemoveChange,
@@ -31,6 +42,7 @@ const AppIconField = ({
 }: AppIconFieldProps) => {
     const [failedIconUrl, setFailedIconUrl] = useState<string | undefined>();
     const [isPreparing, setIsPreparing] = useState(false);
+    const [oversizedIconUrl, setOversizedIconUrl] = useState<string | undefined>();
     const [pendingIconPreview, setPendingIconPreview] = useState<PendingIconPreviewI | undefined>();
     const [preparationError, setPreparationError] = useState<string | undefined>();
 
@@ -43,6 +55,13 @@ const AppIconField = ({
 
     const currentIconUrl = iconUrl && iconUrl !== failedIconUrl ? iconUrl : undefined;
 
+    const iconProblem = getIconProblem(
+        !!iconUrl && iconUrl === failedIconUrl,
+        isShownInApp && !!iconUrl && iconUrl === oversizedIconUrl
+    );
+
+    const errorText = preparationError || iconProblem;
+
     const hasAnyIcon = !!pendingFile || (hasIcon && !remove);
 
     const selectedText = pendingFile ? `Selected: ${pendingFile.name}` : '';
@@ -53,6 +72,12 @@ const AppIconField = ({
         setIsPreparing(preparing);
 
         onPreparingChange(preparing);
+    };
+
+    const handleCurrentIconLoad = ({currentTarget}: SyntheticEvent<HTMLImageElement>) => {
+        if (currentTarget.naturalHeight * currentTarget.naturalWidth > MAXIMUM_SHOWN_PIXELS) {
+            setOversizedIconUrl(currentIconUrl);
+        }
     };
 
     const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -133,6 +158,7 @@ const AppIconField = ({
                         alt="Current icon"
                         className="size-10 rounded-md object-contain"
                         onError={() => setFailedIconUrl(currentIconUrl)}
+                        onLoad={handleCurrentIconLoad}
                         src={currentIconUrl}
                     />
                 )}
@@ -169,9 +195,9 @@ const AppIconField = ({
                 {statusText}
             </p>
 
-            {preparationError && (
+            {!isPreparing && errorText && (
                 <p className="text-xs text-content-destructive" role="alert">
-                    {preparationError}
+                    {errorText}
                 </p>
             )}
 
