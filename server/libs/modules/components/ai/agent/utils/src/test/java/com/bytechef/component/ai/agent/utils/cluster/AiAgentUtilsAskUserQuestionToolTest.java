@@ -1511,6 +1511,27 @@ class AiAgentUtilsAskUserQuestionToolTest {
     }
 
     @Test
+    void testNumericIdsOfAChatAreStoredAsText() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5);
+
+        toolCallback = createToolCallback(
+            Map.of(),
+            createSlackChannelExtensions(
+                Map.of(
+                    ToolConstants.QUESTION_CONVERSATION_ID, -1001234567890L,
+                    ApprovalChannelFunction.QUESTION_PERSON_ID, 7)));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        OpenQuestion openQuestion = getStoredOpenQuestion();
+
+        assertThat(openQuestion.getConversationId()).isEqualTo("-1001234567890");
+        assertThat(openQuestion.getPersonId()).isEqualTo("7");
+    }
+
+    @Test
     void testRespondentsReplaceThePerson() throws Exception {
         job.setMetadata(Map.of());
 
