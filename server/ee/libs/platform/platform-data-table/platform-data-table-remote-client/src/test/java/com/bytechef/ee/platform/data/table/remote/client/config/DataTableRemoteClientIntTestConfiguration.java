@@ -15,8 +15,10 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.configuration.facade.WorkflowNodeTestOutputFacade;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -44,6 +46,11 @@ import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
 })
 @Configuration
 public class DataTableRemoteClientIntTestConfiguration {
+
+    @Bean
+    DataTableFileStorage dataTableFileStorage() {
+        return mock(DataTableFileStorage.class);
+    }
 
     @Bean
     DataTableWorkspaceResolver dataTableWorkspaceResolver() {
@@ -80,6 +87,11 @@ public class DataTableRemoteClientIntTestConfiguration {
     @Bean
     TagService tagService() {
         return mock(TagService.class);
+    }
+
+    @Bean
+    TenantService tenantService() {
+        return mock(TenantService.class);
     }
 
     @Bean
