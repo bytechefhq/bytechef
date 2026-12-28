@@ -14,6 +14,21 @@ export {
     type BytechefAuthMiddlewareOptionsI,
 } from './tanstack/authMiddleware';
 export {
+    everyRow,
+    fileLimitHandler,
+    readFileHandler,
+    uploadFileHandler,
+    type AllFileColumnI,
+    type FileColumnI,
+    type FileLimitI,
+    type FileReadI,
+    type FileRouteContextI,
+    type FileRouteHandler,
+    type FileRouteOptionsI,
+    type MayReadType,
+    type OwnFileColumnI,
+} from './tanstack/fileHandlers';
+export {
     callApiHandler,
     executeActionHandler,
     executeToolByNameHandler,

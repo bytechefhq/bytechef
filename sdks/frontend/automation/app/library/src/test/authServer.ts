@@ -41,6 +41,7 @@ export interface FakeBytechefI {
 
 export interface FakeBytechefOptionsI {
     answer?: (request: RecordedCallI, init?: RequestInit) => Promise<Response | undefined> | Response | undefined;
+    maxFileSizeBytes?: number;
     mode?: AppUserAuthMode;
     noClient?: boolean;
     token?: (form: URLSearchParams) => Response | Promise<Response>;
@@ -91,7 +92,7 @@ export function fakeBytechef(options: FakeBytechefOptionsI = {}): FakeBytechefI 
         }
 
         if (url.endsWith('/api/app/v1/context')) {
-            const context = appContext(options.mode);
+            const context = {...appContext(options.mode), maxFileSizeBytes: options.maxFileSizeBytes};
 
             return jsonResponse({body: options.noClient ? {...context, clientId: null} : context});
         }

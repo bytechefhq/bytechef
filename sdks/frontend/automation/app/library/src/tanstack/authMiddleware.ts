@@ -240,7 +240,10 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
         }
 
         const signIn = async (accessToken: string): Promise<SignedInI> => {
-            const userClient = createBytechefClient({...clientOptions, userToken: accessToken});
+            const userClient: BytechefClient = {
+                ...createBytechefClient({...clientOptions, userToken: accessToken}),
+                context: sharedClient.context,
+            };
 
             return {client: userClient, user: await userClient.auth.getCurrentUser()};
         };

@@ -50,7 +50,7 @@ export interface SessionSealerI {
     unseal(purpose: string, sealed: string): Promise<unknown>;
 }
 
-function readEnv(name: string): string | undefined {
+export function readEnv(name: string): string | undefined {
     const value = (globalThis as {process?: {env?: Record<string, string | undefined>}}).process?.env?.[name];
 
     return value === undefined || value === '' ? undefined : value;
