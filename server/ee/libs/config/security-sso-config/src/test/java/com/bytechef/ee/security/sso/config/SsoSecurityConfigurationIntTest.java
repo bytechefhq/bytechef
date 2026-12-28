@@ -171,6 +171,7 @@ class SsoSecurityConfigurationIntTest {
                 .thenReturn(Optional.of(createAuthority(1, AuthorityConstants.ADMIN)));
             when(authorityService.fetchAuthority(2L))
                 .thenReturn(Optional.of(createAuthority(2, AuthorityConstants.USER)));
+            when(userService.isUserActivated(LOGIN)).thenReturn(true);
         }
 
         @AfterEach
