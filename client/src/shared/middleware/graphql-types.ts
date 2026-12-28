@@ -393,7 +393,6 @@ export type AiAutoMemory = {
   /** The Environment ordinal the memory belongs to — the value sent back as the operations' environment argument. */
   environmentId: Scalars['Long']['output'];
   id: Scalars['ID']['output'];
-  memoryType: AiAutoMemoryType;
   name: Scalars['String']['output'];
   principalId: Scalars['Long']['output'];
   principalType: AiAutoMemoryPrincipalType;
@@ -429,13 +428,6 @@ export type AiAutoMemoryPrincipalInput = {
 export enum AiAutoMemoryPrincipalType {
   IntegrationInstance = 'INTEGRATION_INSTANCE',
   ProjectDeployment = 'PROJECT_DEPLOYMENT',
-  User = 'USER'
-}
-
-export enum AiAutoMemoryType {
-  Feedback = 'FEEDBACK',
-  Project = 'PROJECT',
-  Reference = 'REFERENCE',
   User = 'USER'
 }
 
@@ -1957,7 +1949,6 @@ export type EmbeddedAiAutoMemory = {
   id: Scalars['ID']['output'];
   /** An integration instance's integration. Null for an automation memory, or when the integration was deleted. */
   integration?: Maybe<EmbeddedAiAutoMemoryIntegration>;
-  memoryType: AiAutoMemoryType;
   name: Scalars['String']['output'];
   /** The integration instance or project deployment that holds the memory. */
   principalId: Scalars['Long']['output'];
@@ -5317,8 +5308,7 @@ export type Query = {
   aiAgents: Array<AiAgent>;
   /**
    * Lists memories in the workspace, scoped to the supplied environment so DEVELOPMENT preferences do not bleed
-   * into PRODUCTION sessions and vice versa. The optional memoryType filter narrows results to a single category.
-   * Ordered by updatedAt DESC.
+   * into PRODUCTION sessions and vice versa. Ordered by updatedAt DESC.
    *
    * Omitting principal is the All scope: every owner the caller may address — their own USER memories and every
    * PROJECT_DEPLOYMENT memory in the workspace, except deployments of embedded connected-user projects. Note this is
@@ -5482,7 +5472,7 @@ export type Query = {
   editorTaskExecutionFileLogs: Array<LogEntry>;
   /**
    * Lists the memories of every Embedded integration instance and automation deployment in the environment (the Environment ordinal: 0
-   * DEVELOPMENT, 1 STAGING, 2 PRODUCTION). connectedUserId and memoryType narrow the list. Admin only.
+   * DEVELOPMENT, 1 STAGING, 2 PRODUCTION). connectedUserId narrows the list. Admin only.
    */
   embeddedAiAutoMemories: Array<EmbeddedAiAutoMemory>;
   /** The connected users holding at least one memory in the environment. Admin only. */
@@ -5726,7 +5716,6 @@ export type QueryAiAgentsArgs = {
 
 export type QueryAiAutoMemoriesArgs = {
   environment: Scalars['Int']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
   principal?: InputMaybe<AiAutoMemoryPrincipalInput>;
   workspaceId: Scalars['ID']['input'];
 };
@@ -6323,7 +6312,6 @@ export type QueryEditorTaskExecutionFileLogsArgs = {
 export type QueryEmbeddedAiAutoMemoriesArgs = {
   connectedUserId?: InputMaybe<Scalars['ID']['input']>;
   environment: Scalars['Int']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
 };
 
 
@@ -7265,8 +7253,8 @@ export type UpdateAiAgentInput = {
 
 /**
  * A partial update. An omitted field keeps the stored value; a blank description clears it, while a blank title or
- * content is rejected. Title and description must be a single line. At least one of title, description, memoryType and
- * content is required.
+ * content is rejected. Title and description must be a single line. At least one of title, description and content is
+ * required.
  */
 export type UpdateAiAutoMemoryInput = {
   content?: InputMaybe<Scalars['String']['input']>;
@@ -7275,7 +7263,6 @@ export type UpdateAiAutoMemoryInput = {
   /** The version the edit is based on. When the memory has changed since, the update fails with CONFLICT. */
   expectedVersion: Scalars['Long']['input'];
   id: Scalars['ID']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
   principal?: InputMaybe<AiAutoMemoryPrincipalInput>;
   title?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['ID']['input'];
@@ -7339,7 +7326,6 @@ export type UpdateEmbeddedAiAutoMemoryInput = {
   environment: Scalars['Int']['input'];
   expectedVersion: Scalars['Long']['input'];
   id: Scalars['ID']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
   /** The memory's principalId. */
   principalId: Scalars['ID']['input'];
   /** The memory's principalType. */
