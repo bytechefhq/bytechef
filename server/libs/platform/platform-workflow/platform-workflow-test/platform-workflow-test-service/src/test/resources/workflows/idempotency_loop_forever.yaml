@@ -1,0 +1,21 @@
+---
+label: "Loop without an end"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    loopForever: true
+    items: []
+    iteratee:
+    - name: "write"
+      type: "test/v1/step"
+      parameters:
+        value: "${loop_1.index}"
+    - name: "condition_1"
+      type: "condition/v1"
+      parameters:
+        rawExpression: true
+        expression: "=loop_1.index > 1"
+        caseTrue:
+        - name: "loopBreak_1"
+          type: "loopBreak/v1"

@@ -34,6 +34,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -132,6 +133,10 @@ public class BranchTaskCompletionHandler implements TaskCompletionHandler {
             WorkflowTask workflowTask = subWorkflowTasks.get(taskExecution.getTaskNumber());
 
             TaskExecution subTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        branchTaskExecution.getIdempotencyKey(), workflowTask.getName(),
+                        taskExecution.getTaskNumber() + 1, selectedCase.get(KEY)))
                 .jobId(branchTaskExecution.getJobId())
                 .maxRetries(workflowTask.getMaxRetries())
                 .parentId(branchTaskExecution.getId())

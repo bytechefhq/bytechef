@@ -1,0 +1,19 @@
+---
+label: "Retried step in a loop"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "a"
+    - "b"
+    iteratee:
+    - name: "first"
+      type: "test/v1/step"
+      parameters:
+        value: "${loop_1.index}"
+    - name: "second"
+      type: "test/v1/step"
+      maxRetries: 1
+      parameters:
+        value: "${loop_1.index}"

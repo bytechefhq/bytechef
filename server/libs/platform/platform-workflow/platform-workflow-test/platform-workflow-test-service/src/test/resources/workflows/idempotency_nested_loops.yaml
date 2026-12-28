@@ -1,0 +1,22 @@
+---
+label: "Loop in a loop"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    - "y"
+    iteratee:
+    - name: "loop_2"
+      type: "loop/v1"
+      parameters:
+        items:
+        - "a"
+        - "b"
+        - "c"
+        iteratee:
+        - name: "write"
+          type: "test/v1/step"
+          parameters:
+            value: "${loop_1.index}_${loop_2.index}"

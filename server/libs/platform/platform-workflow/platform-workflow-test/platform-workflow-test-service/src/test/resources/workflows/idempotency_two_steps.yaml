@@ -1,0 +1,11 @@
+---
+label: "Two steps"
+tasks:
+- name: "first"
+  type: "test/v1/step"
+  parameters:
+    value: "1"
+- name: "second"
+  type: "test/v1/step"
+  parameters:
+    value: "2"

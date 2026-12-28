@@ -1,0 +1,24 @@
+---
+label: "Each over the output of a step"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    iteratee:
+    - name: "source"
+      type: "test/v1/source"
+    - name: "each_1"
+      type: "each/v1"
+      parameters:
+        items: "${source}"
+        iteratee:
+          name: "write"
+          type: "test/v1/step"
+          parameters:
+            value: "${each_1.index}_${each_1.item}"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"

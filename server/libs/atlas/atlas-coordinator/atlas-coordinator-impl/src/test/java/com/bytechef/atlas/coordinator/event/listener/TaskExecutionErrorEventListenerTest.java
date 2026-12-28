@@ -220,6 +220,44 @@ public class TaskExecutionErrorEventListenerTest {
     }
 
     @Test
+    public void testRetryKeepsTheStoredIdempotencyKey() {
+        TaskExecution erroredTaskExecution = createTaskExecution(
+            11L, null, "firecrawl/v1/scrape", TaskExecution.Status.STARTED);
+
+        erroredTaskExecution.setError(new ExecutionError("something bad happened", List.of()));
+        erroredTaskExecution.setMaxRetries(1);
+
+        TaskExecution storedTaskExecution = createTaskExecution(
+            11L, null, "firecrawl/v1/scrape", TaskExecution.Status.FAILED);
+
+        storedTaskExecution.setIdempotencyKey("storedKey");
+        storedTaskExecution.setMaxRetries(1);
+
+        when(taskExecutionService.update(any(TaskExecution.class))).thenReturn(storedTaskExecution);
+        when(taskExecutionService.create(any(TaskExecution.class)))
+            .thenAnswer(invocation -> {
+                TaskExecution created = invocation.getArgument(0);
+
+                created.setId(12L);
+
+                return created;
+            });
+
+        TaskExecutionErrorEventListener taskExecutionErrorEventListener = new TaskExecutionErrorEventListener(
+            eventPublisher, contextService, jobService, taskDispatcher, taskExecutionService, taskFileStorage);
+
+        taskExecutionErrorEventListener.onErrorEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
+
+        ArgumentCaptor<TaskExecution> retryCaptor = ArgumentCaptor.forClass(TaskExecution.class);
+
+        verify(taskExecutionService).create(retryCaptor.capture());
+
+        TaskExecution retryTaskExecution = retryCaptor.getValue();
+
+        assertThat(retryTaskExecution.getIdempotencyKey()).isEqualTo("storedKey");
+    }
+
+    @Test
     public void testRetryUsesTheContextTheExecutionStartedWith() {
         FileEntry firstFileEntry = new FileEntry("first", "http://localhost/first");
         FileEntry newestFileEntry = new FileEntry("newest", "http://localhost/newest");

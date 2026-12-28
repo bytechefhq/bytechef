@@ -1,0 +1,28 @@
+---
+label: "Loop over the output of a step"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    iteratee:
+    - name: "source"
+      type: "test/v1/source"
+    - name: "loop_2"
+      type: "loop/v1"
+      parameters:
+        items: "${source}"
+        iteratee:
+        - name: "first"
+          type: "test/v1/step"
+          parameters:
+            value: "${loop_2.index}_${loop_2.item}"
+        - name: "second"
+          type: "test/v1/step"
+          parameters:
+            value: "${loop_2.index}_${loop_2.item}"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"

@@ -114,6 +114,7 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
                 Map<String, ?> context = taskFileStorage.readContextValue(getStartContextFileEntry(taskExecution));
 
                 TaskExecution retryTaskExecution = TaskExecution.builder()
+                    .idempotencyKey(taskExecution.getIdempotencyKey())
                     .jobId(taskExecution.getJobId())
                     .maxRetries(taskExecution.getMaxRetries())
                     .parentId(taskExecution.getParentId())

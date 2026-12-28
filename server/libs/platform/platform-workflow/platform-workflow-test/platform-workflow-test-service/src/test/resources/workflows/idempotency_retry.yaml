@@ -1,0 +1,12 @@
+---
+label: "Retried step"
+tasks:
+- name: "first"
+  type: "test/v1/step"
+  parameters:
+    value: "1"
+- name: "second"
+  type: "test/v1/step"
+  maxRetries: 2
+  parameters:
+    value: "2"

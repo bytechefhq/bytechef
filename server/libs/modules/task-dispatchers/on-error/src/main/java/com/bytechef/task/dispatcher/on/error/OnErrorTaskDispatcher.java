@@ -33,6 +33,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
@@ -78,18 +79,17 @@ public class OnErrorTaskDispatcher implements TaskDispatcher<TaskExecution>, Tas
 
         taskExecution = taskExecutionService.update(taskExecution);
 
-        List<WorkflowTask> subWorkflowTasks;
+        String branch = taskExecution.getError() == null ? MAIN_BRANCH : ON_ERROR_BRANCH;
 
-        if (taskExecution.getError() == null) {
-            subWorkflowTasks = getSubWorkflowTasks(taskExecution, MAIN_BRANCH);
-        } else {
-            subWorkflowTasks = getSubWorkflowTasks(taskExecution, ON_ERROR_BRANCH);
-        }
+        List<WorkflowTask> subWorkflowTasks = getSubWorkflowTasks(taskExecution, branch);
 
         if (!subWorkflowTasks.isEmpty()) {
             WorkflowTask subWorkflowTask = subWorkflowTasks.get(0);
 
             TaskExecution subTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        taskExecution.getIdempotencyKey(), subWorkflowTask.getName(), 1, branch))
                 .jobId(taskExecution.getJobId())
                 .maxRetries(subWorkflowTask.getMaxRetries())
                 .parentId(taskExecution.getId())

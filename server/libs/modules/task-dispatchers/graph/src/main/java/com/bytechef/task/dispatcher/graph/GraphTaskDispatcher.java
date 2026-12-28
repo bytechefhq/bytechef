@@ -96,7 +96,7 @@ public class GraphTaskDispatcher extends ErrorHandlingTaskDispatcher implements 
 
         GraphTaskUtils.dispatchNodeTask(
             contextService, evaluator, taskDispatcher, taskExecutionService, taskFileStorage, taskExecution,
-            startNode);
+            startNode, 0);
     }
 
     @Override

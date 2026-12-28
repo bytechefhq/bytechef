@@ -1,0 +1,62 @@
+---
+label: "Condition and Branch that depend on a step"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    iteratee:
+    - name: "source"
+      type: "test/v1/source"
+    - name: "condition_1"
+      type: "condition/v1"
+      parameters:
+        rawExpression: true
+        expression: "=source == 'a'"
+        caseTrue:
+        - name: "conditionStep"
+          type: "test/v1/step"
+          parameters:
+            value: "true_0"
+        - name: "conditionStep"
+          type: "test/v1/step"
+          parameters:
+            value: "true_1"
+        caseFalse:
+        - name: "conditionStep"
+          type: "test/v1/step"
+          parameters:
+            value: "false_0"
+        - name: "conditionStep"
+          type: "test/v1/step"
+          parameters:
+            value: "false_1"
+    - name: "branch_1"
+      type: "branch/v1"
+      parameters:
+        expression: "${source}"
+        cases:
+        - key: "a"
+          tasks:
+          - name: "branchStep"
+            type: "test/v1/step"
+            parameters:
+              value: "a_0"
+          - name: "branchStep"
+            type: "test/v1/step"
+            parameters:
+              value: "a_1"
+        default:
+        - name: "branchStep"
+          type: "test/v1/step"
+          parameters:
+            value: "default_0"
+        - name: "branchStep"
+          type: "test/v1/step"
+          parameters:
+            value: "default_1"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"

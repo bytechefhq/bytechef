@@ -31,6 +31,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -155,6 +156,9 @@ public class JobExecutor {
         Assert.notNull(job.getId(), "'job.id' must not be null");
 
         TaskExecution taskExecution = TaskExecution.builder()
+            .idempotencyKey(
+                IdempotencyKeys.step(
+                    job.getIdempotencySeed(), workflowTask.getName(), job.getCurrentTask()))
             .jobId(job.getId())
             .priority(job.getPriority())
             .workflowTask(workflowTask)

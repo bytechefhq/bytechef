@@ -31,6 +31,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.task.dispatcher.condition.util.ConditionTaskUtils;
@@ -79,18 +80,17 @@ public class ConditionTaskDispatcher extends ErrorHandlingTaskDispatcher impleme
 
         taskExecution = taskExecutionService.update(taskExecution);
 
-        List<WorkflowTask> subWorkflowTasks;
+        String caseName = ConditionTaskUtils.resolveCase(taskExecution) ? CASE_TRUE : CASE_FALSE;
 
-        if (ConditionTaskUtils.resolveCase(taskExecution)) {
-            subWorkflowTasks = getSubWorkflowTasks(taskExecution, CASE_TRUE);
-        } else {
-            subWorkflowTasks = getSubWorkflowTasks(taskExecution, CASE_FALSE);
-        }
+        List<WorkflowTask> subWorkflowTasks = getSubWorkflowTasks(taskExecution, caseName);
 
         if (!subWorkflowTasks.isEmpty()) {
             WorkflowTask subWorkflowTask = subWorkflowTasks.getFirst();
 
             TaskExecution subTaskExecution = TaskExecution.builder()
+                .idempotencyKey(
+                    IdempotencyKeys.step(
+                        taskExecution.getIdempotencyKey(), subWorkflowTask.getName(), 1, caseName))
                 .jobId(taskExecution.getJobId())
                 .maxRetries(subWorkflowTask.getMaxRetries())
                 .parentId(taskExecution.getId())

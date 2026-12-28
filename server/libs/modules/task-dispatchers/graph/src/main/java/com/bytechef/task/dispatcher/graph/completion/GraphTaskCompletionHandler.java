@@ -109,11 +109,11 @@ public class GraphTaskCompletionHandler implements TaskCompletionHandler {
             targetNodeOptional = resolveTargetNode(graphTaskExecution, graphTaskExecutionId, taskExecution.getName());
 
             if (targetNodeOptional.isPresent()) {
-                decrementTransitionBudget(graphTaskExecution, graphTaskExecutionId);
+                long transition = decrementTransitionBudget(graphTaskExecution, graphTaskExecutionId);
 
                 GraphTaskUtils.dispatchNodeTask(
                     contextService, evaluator, taskDispatcher, taskExecutionService, taskFileStorage,
-                    graphTaskExecution, targetNodeOptional.get());
+                    graphTaskExecution, targetNodeOptional.get(), transition);
             }
         } catch (RuntimeException runtimeException) {
             failGraph(graphTaskExecution, graphTaskExecutionId, runtimeException);
@@ -189,16 +189,21 @@ public class GraphTaskCompletionHandler implements TaskCompletionHandler {
             taskFileStorage.storeContextValue(graphTaskExecutionId, Context.Classname.TASK_EXECUTION, newContext));
     }
 
-    private void decrementTransitionBudget(TaskExecution graphTaskExecution, long graphTaskExecutionId) {
+    /**
+     * Returns the number of transitions made so far, this one included.
+     */
+    private long decrementTransitionBudget(TaskExecution graphTaskExecution, long graphTaskExecutionId) {
         long remainingTransitions = counterService.decrement(graphTaskExecutionId);
 
-        if (remainingTransitions < 0) {
-            int maxTransitions = MapUtils.getInteger(
-                graphTaskExecution.getParameters(), MAX_TRANSITIONS, DEFAULT_MAX_TRANSITIONS);
+        int maxTransitions = MapUtils.getInteger(
+            graphTaskExecution.getParameters(), MAX_TRANSITIONS, DEFAULT_MAX_TRANSITIONS);
 
+        if (remainingTransitions < 0) {
             throw new IllegalStateException(
                 "graph transition budget exhausted (maxTransitions=" + maxTransitions + ")");
         }
+
+        return maxTransitions - remainingTransitions;
     }
 
     private void completeGraph(TaskExecution graphTaskExecution, TaskExecution completedTaskExecution) {

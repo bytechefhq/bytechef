@@ -1,0 +1,57 @@
+---
+label: "Each, Parallel and Fork/Join in a loop"
+tasks:
+- name: "loop_1"
+  type: "loop/v1"
+  parameters:
+    items:
+    - "x"
+    iteratee:
+    - name: "each_1"
+      type: "each/v1"
+      parameters:
+        items:
+        - "a"
+        - "a"
+        - "b"
+        iteratee:
+          name: "eachStep"
+          type: "test/v1/step"
+          parameters:
+            value: "${each_1.index}"
+    - name: "parallel_1"
+      type: "parallel/v1"
+      parameters:
+        tasks:
+        - name: "parallelStep"
+          type: "test/v1/step"
+          parameters:
+            value: "0"
+        - name: "parallelStep"
+          type: "test/v1/step"
+          parameters:
+            value: "1"
+    - name: "fork_join_1"
+      type: "fork-join/v1"
+      parameters:
+        branches:
+        - - name: "forkJoinStep"
+            type: "test/v1/step"
+            parameters:
+              value: "0_0"
+          - name: "forkJoinStep"
+            type: "test/v1/step"
+            parameters:
+              value: "0_1"
+        - - name: "forkJoinStep"
+            type: "test/v1/step"
+            parameters:
+              value: "1_0"
+          - name: "forkJoinStep"
+            type: "test/v1/step"
+            parameters:
+              value: "1_1"
+    - name: "last"
+      type: "test/v1/step"
+      parameters:
+        value: "0"

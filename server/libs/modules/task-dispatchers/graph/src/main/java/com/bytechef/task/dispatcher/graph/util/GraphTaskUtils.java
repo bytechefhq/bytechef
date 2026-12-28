@@ -30,6 +30,7 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import java.util.List;
@@ -95,11 +96,14 @@ public class GraphTaskUtils {
     public static void dispatchNodeTask(
         ContextService contextService, Evaluator evaluator, TaskDispatcher<? super Task> taskDispatcher,
         TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
-        TaskExecution graphTaskExecution, WorkflowTask nodeTask) {
+        TaskExecution graphTaskExecution, WorkflowTask nodeTask, long transition) {
 
         long graphTaskExecutionId = Validate.notNull(graphTaskExecution.getId(), "id");
 
         TaskExecution subTaskExecution = TaskExecution.builder()
+            .idempotencyKey(
+                IdempotencyKeys.step(
+                    graphTaskExecution.getIdempotencyKey(), nodeTask.getName(), 1, transition))
             .jobId(graphTaskExecution.getJobId())
             .maxRetries(nodeTask.getMaxRetries())
             .parentId(graphTaskExecutionId)

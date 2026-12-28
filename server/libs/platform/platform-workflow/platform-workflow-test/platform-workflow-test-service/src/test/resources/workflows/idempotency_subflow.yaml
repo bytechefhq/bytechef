@@ -1,0 +1,7 @@
+---
+label: "Called workflow"
+tasks:
+- name: "subflow_1"
+  type: "subflow/v1"
+  parameters:
+    workflowUuid: "childWorkflowUuid"

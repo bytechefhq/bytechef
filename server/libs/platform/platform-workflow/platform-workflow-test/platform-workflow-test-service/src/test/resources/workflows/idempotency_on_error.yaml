@@ -1,0 +1,24 @@
+---
+label: "Same step name in both branches"
+tasks:
+- name: "on_error_1"
+  type: "on-error/v1"
+  parameters:
+    main-branch:
+    - name: "write"
+      type: "test/v1/step"
+      parameters:
+        value: "main_0"
+    - name: "write"
+      type: "test/v1/step"
+      parameters:
+        value: "main_1"
+    on-error-branch:
+    - name: "write"
+      type: "test/v1/step"
+      parameters:
+        value: "error_0"
+    - name: "write"
+      type: "test/v1/step"
+      parameters:
+        value: "error_1"
