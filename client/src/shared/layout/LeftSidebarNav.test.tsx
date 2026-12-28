@@ -1,8 +1,9 @@
-import {render, resetAll, screen} from '@/shared/util/test-utils';
+import {act, render, resetAll, screen} from '@/shared/util/test-utils';
 import {MemoryRouter} from 'react-router-dom';
-import {afterEach, describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {LeftSidebarNav, LeftSidebarNavItem} from './LeftSidebarNav';
+import {SKELETON_DELAY_MS} from './useSkeletonDelayPassed';
 
 afterEach(() => {
     resetAll();
@@ -55,6 +56,26 @@ describe('LeftSidebarNav', () => {
 
         expect(placeholder).toHaveAttribute('aria-busy', 'true');
         expect(placeholder).toHaveAccessibleName('Loading');
+    });
+
+    it('keeps the placeholder hidden until the skeleton delay has passed, without a :has() rule', () => {
+        vi.useFakeTimers();
+
+        try {
+            renderNav({loading: true});
+
+            const placeholder = screen.getByTestId('left-sidebar-nav-skeleton');
+
+            expect(placeholder).toHaveClass('invisible', {exact: true});
+
+            act(() => {
+                vi.advanceTimersByTime(SKELETON_DELAY_MS);
+            });
+
+            expect(placeholder).not.toHaveClass('invisible');
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('gives each placeholder the height of a real nav row so the group keeps its footprint', () => {
