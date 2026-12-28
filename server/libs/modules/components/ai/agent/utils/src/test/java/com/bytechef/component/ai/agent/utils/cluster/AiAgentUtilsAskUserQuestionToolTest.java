@@ -19,6 +19,7 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.ASK_USER_QUESTION;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.EVENT_TYPE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -26,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -51,6 +53,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableArrayProperty;
 import com.bytechef.component.definition.Property;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.AiAgentToolContext.SseTransport;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -65,6 +68,8 @@ import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.constant.JobInputConstants;
+import com.bytechef.platform.openquestion.domain.OpenQuestion;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
@@ -74,6 +79,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -86,6 +92,7 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -93,6 +100,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentUtilsAskUserQuestionToolTest {
 
+    private static final Map<String, Object> CONVERSATION_PARAMETERS = Map.of(
+        ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC", ApprovalChannelFunction.QUESTION_THREAD_ID, "1710.0001",
+        ToolConstants.QUESTION_CONVERSATION_ID, "C1");
     private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
         "https://example.com", "abc123", "https://example.com/job/resume/abc123", "https://example.com/resume/abc123");
     private static final long JOB_ID = 17L;
@@ -132,11 +142,15 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
     private static final ComponentConnection SLACK_CONNECTION = new ComponentConnection(
         "slack", 1, 10L, Map.of(), null);
+    private static final ComponentConnection SECOND_SLACK_CONNECTION = new ComponentConnection(
+        "slack", 1, 11L, Map.of(), null);
 
     private ActionContext actionContext;
     private ClusterElementDefinitionService clusterElementDefinitionService;
     private Job job;
     private JobService jobService;
+    private OpenQuestionService openQuestionService;
+    private ObjectProvider<OpenQuestionService> openQuestionServiceProvider;
     private final AtomicReference<Suspend> suspendReference = new AtomicReference<>();
     private ToolCallback toolCallback;
 
@@ -165,6 +179,10 @@ class AiAgentUtilsAskUserQuestionToolTest {
         when(((ActionContextAware) actionContext).getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
 
         clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        openQuestionService = mock(OpenQuestionService.class);
+        openQuestionServiceProvider = mock();
+
+        when(openQuestionServiceProvider.getIfAvailable()).thenReturn(openQuestionService);
 
         toolCallback = createToolCallback(Map.of(), Map.of());
     }
@@ -910,7 +928,7 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
         boolean asked = AiAgentUtilsAskUserQuestionTool.askOverChannels(
             List.of(), List.of(approvalChannel), Duration.ofHours(24), clusterElementDefinitionService,
-            (ActionContextAware) actionContext);
+            openQuestionServiceProvider, (ActionContextAware) actionContext);
 
         assertThat(asked).isFalse();
 
@@ -963,6 +981,8 @@ class AiAgentUtilsAskUserQuestionToolTest {
 
     @Test
     void testTriggerNameParameterMatchesTheAgentConstant() {
+        assertThat(ToolConstants.QUESTION_CONVERSATION_ID)
+            .isEqualTo(AiAgentConstants.QUESTION_CONVERSATION_ID_PARAM);
         assertThat(ToolConstants.QUESTION_TRIGGER_NAME).isEqualTo(AiAgentConstants.QUESTION_TRIGGER_NAME_PARAM);
     }
 
@@ -1095,7 +1115,8 @@ class AiAgentUtilsAskUserQuestionToolTest {
     @Test
     void testHelpSaysThatAListStopsTheQuestionsInAStreamedChat() {
         ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition =
-            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, jobService);
+            AiAgentUtilsAskUserQuestionTool.of(
+                clusterElementDefinitionService, jobService, openQuestionServiceProvider);
 
         List<? extends Property> properties = clusterElementDefinition.getProperties();
 
@@ -1166,6 +1187,453 @@ class AiAgentUtilsAskUserQuestionToolTest {
         String result = toolCallback.call(TOOL_INPUT, createToolContext());
 
         assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+    }
+
+    @Test
+    void testSlackQuestionIsStored() throws Exception {
+        job.setMetadata(Map.of());
+
+        deliverWithAReceipt(new DeliveryReceipt("C1", "1710.0001", "1710.0002"));
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC")));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        Suspend suspend = suspendReference.get();
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspend)).isTrue();
+
+        OpenQuestion openQuestion = getStoredOpenQuestion();
+
+        assertThat(openQuestion.getComponentName()).isEqualTo("slack");
+        assertThat(openQuestion.getConnectionId()).isEqualTo(10L);
+        assertThat(openQuestion.getConversationId()).isEqualTo("C1");
+        assertThat(openQuestion.getThreadId()).isEqualTo("1710.0001");
+        assertThat(openQuestion.getMessageId()).isEqualTo("1710.0002");
+        assertThat(openQuestion.getPersonId()).isEqualTo("U1ABC");
+        assertThat(openQuestion.getResumeId()).isEqualTo(APPROVAL_LINKS.resumeId());
+        assertThat(openQuestion.getJobId()).isEqualTo(JOB_ID);
+        assertThat(openQuestion.getExpiresAt()).isEqualTo(suspend.expiresAt());
+        assertThat(openQuestion.getAnswerMessageId()).isNull();
+        assertThat(openQuestion.isClosed()).isFalse();
+
+        InOrder inOrder = inOrder(clusterElementDefinitionService, openQuestionService, actionContext);
+
+        inOrder.verify(clusterElementDefinitionService)
+            .executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any());
+        inOrder.verify(openQuestionService)
+            .create(any());
+        inOrder.verify(actionContext, times(2))
+            .suspend(any());
+    }
+
+    @Test
+    void testQuestionIsStoredBeforeItIsSentAndConfirmedAfterwards() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+        deliverWithAReceipt(new DeliveryReceipt("C1", "1710.0001", "1710.0002"));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+
+        OpenQuestion openQuestion = getStoredOpenQuestion();
+
+        assertThat(openQuestion.getConversationId()).isEqualTo("C1");
+        assertThat(openQuestion.getThreadId()).isEqualTo("1710.0001");
+        assertThat(openQuestion.getMessageId()).isNull();
+        assertThat(openQuestion.getPersonId()).isEqualTo("U1ABC");
+        assertThat(openQuestion.getResumeId()).isEqualTo(APPROVAL_LINKS.resumeId());
+
+        InOrder inOrder = inOrder(clusterElementDefinitionService, openQuestionService, actionContext);
+
+        inOrder.verify(openQuestionService)
+            .create(any());
+        inOrder.verify(clusterElementDefinitionService)
+            .executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any());
+        inOrder.verify(openQuestionService)
+            .confirmSent(5L, "1710.0002");
+        inOrder.verify(actionContext, times(2))
+            .suspend(any());
+
+        verify(openQuestionService, never()).delete(anyLong());
+    }
+
+    @Test
+    void testStoredQuestionIsDeletedWhenItCannotBeAnsweredByTyping() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+
+        verify(openQuestionService).delete(5L);
+        verify(openQuestionService, never()).confirmSent(anyLong(), any());
+    }
+
+    @Test
+    void testStoredQuestionIsDeletedWhenItIsNotDelivered() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenThrow(new IllegalStateException("channel_not_found"));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verify(openQuestionService).delete(5L);
+    }
+
+    @Test
+    void testOnlyTheDeliveredOneOfTwoStoredQuestionsIsConfirmed() throws Exception {
+        job.setMetadata(Map.of());
+
+        AtomicLong idCounter = new AtomicLong(5);
+
+        when(openQuestionService.create(any())).thenAnswer(invocation -> {
+            OpenQuestion openQuestion = new OpenQuestion();
+
+            openQuestion.setId(idCounter.getAndIncrement());
+
+            return openQuestion;
+        });
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenReturn(new DeliveryReceipt("C1", null, "1710.0002"))
+            .thenThrow(new IllegalStateException("channel_not_found"));
+
+        toolCallback = createToolCallback(
+            Map.of(),
+            createChannelExtensions(
+                Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", CONVERSATION_PARAMETERS),
+                Map.of("name", "slack_3", "type", "slack/v1/slack", "parameters", CONVERSATION_PARAMETERS)),
+            Map.of("slack_1", SLACK_CONNECTION, "slack_3", SECOND_SLACK_CONNECTION));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+
+        verify(openQuestionService).confirmSent(5L, "1710.0002");
+        verify(openQuestionService).delete(6L);
+        verify(openQuestionService, never()).delete(5L);
+    }
+
+    @Test
+    void testQuestionOutsideAThreadIsStoredWithoutAThread() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        Map<String, Object> parameters = new HashMap<>(CONVERSATION_PARAMETERS);
+
+        parameters.put(ApprovalChannelFunction.QUESTION_THREAD_ID, "");
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(parameters));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        OpenQuestion openQuestion = getStoredOpenQuestion();
+
+        assertThat(openQuestion.getThreadId()).isNull();
+        assertThat(openQuestion.getMessageId()).isNull();
+    }
+
+    @Test
+    void testAFailedConfirmationOrDeletionStillAsks() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+
+        IllegalStateException exception = new IllegalStateException(APPROVAL_LINKS.resumeId());
+
+        doThrow(exception).when(openQuestionService)
+            .confirmSent(anyLong(), any());
+        doThrow(exception).when(openQuestionService)
+            .delete(anyLong());
+
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenReturn(new DeliveryReceipt("C1", null, "1710.0002"), (Object) null);
+
+        for (int attempt = 0; attempt < 2; attempt++) {
+            toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+            ToolCallResult toolCallResult = callAndCaptureLog(createToolContext());
+
+            assertThat(ToolSuspension.isSuspendedToolResult(toolCallResult.result(), suspendReference.get())).isTrue();
+            assertThat(toolCallResult.messages())
+                .anyMatch(message -> message.contains("IllegalStateException"))
+                .noneMatch(message -> message.contains(APPROVAL_LINKS.resumeId()));
+        }
+
+        verify(openQuestionService).confirmSent(5L, "1710.0002");
+        verify(openQuestionService).delete(5L);
+    }
+
+    @Test
+    void testStoredQuestionNamesNoPersonWhenAListDecides() throws Exception {
+        job.setMetadata(Map.of());
+
+        storeWithId(5L);
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        toolCallback = createToolCallback(
+            Map.of("respondents", RESPONDENTS), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(getStoredOpenQuestion().getPersonId()).isNull();
+
+        verify(openQuestionService).confirmSent(5L, "1710.0002");
+    }
+
+    @Test
+    void testQuestionThatCouldNotBeStoredBeforehandIsStoredAfterwards() throws Exception {
+        job.setMetadata(Map.of());
+
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        when(openQuestionService.create(any()))
+            .thenThrow(new IllegalStateException("connection refused"))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(CONVERSATION_PARAMETERS));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        ArgumentCaptor<OpenQuestion> openQuestionCaptor = ArgumentCaptor.forClass(OpenQuestion.class);
+
+        verify(openQuestionService, times(2)).create(openQuestionCaptor.capture());
+
+        assertThat(openQuestionCaptor.getAllValues())
+            .extracting(OpenQuestion::getMessageId)
+            .containsExactly(null, "1710.0002");
+    }
+
+    @Test
+    void testEachDeliveredChannelWithAReceiptAndAConnectionIsStored() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenReturn(
+                new DeliveryReceipt("C1", null, "1710.0001"), new DeliveryReceipt("C2", null, "1710.0002"),
+                new DeliveryReceipt("C3", null, "1710.0003"));
+        when(openQuestionService.create(any()))
+            .thenThrow(new IllegalStateException("connection refused"))
+            .thenAnswer(invocation -> invocation.getArgument(0));
+
+        toolCallback = createToolCallback(
+            Map.of(),
+            createChannelExtensions(
+                createSlackChannel("slack_1", "U1ABC"), createSlackChannel("slack_2", "U2ABC"),
+                createSlackChannel("slack_3", "U3ABC")),
+            Map.of("slack_1", SLACK_CONNECTION, "slack_3", SECOND_SLACK_CONNECTION));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        ArgumentCaptor<OpenQuestion> openQuestionCaptor = ArgumentCaptor.forClass(OpenQuestion.class);
+
+        verify(openQuestionService, times(2)).create(openQuestionCaptor.capture());
+
+        assertThat(openQuestionCaptor.getAllValues())
+            .extracting(
+                OpenQuestion::getConversationId, OpenQuestion::getConnectionId, OpenQuestion::getPersonId)
+            .containsExactly(tuple("C1", 10L, "U1ABC"), tuple("C3", 11L, "U3ABC"));
+    }
+
+    @Test
+    void testQuestionWithoutAReceiptIsNotStored() throws Exception {
+        job.setMetadata(Map.of());
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC")));
+
+        String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+
+        verifyNoInteractions(openQuestionService);
+    }
+
+    @Test
+    void testQuestionThatNamesNobodyIsNotStored() throws Exception {
+        job.setMetadata(Map.of());
+
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        for (Map<String, ?> parameters : List.of(
+            Map.<String, Object>of(), Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, " "))) {
+
+            toolCallback = createToolCallback(Map.of(), createSlackChannelExtensions(parameters));
+
+            String result = toolCallback.call(TOOL_INPUT, createToolContext());
+
+            assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+        }
+
+        verifyNoInteractions(openQuestionService);
+    }
+
+    @Test
+    void testRespondentsReplaceThePerson() throws Exception {
+        job.setMetadata(Map.of());
+
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        toolCallback = createToolCallback(
+            Map.of("respondents", RESPONDENTS),
+            createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U2DEF")));
+
+        toolCallback.call(TOOL_INPUT, createToolContext());
+
+        OpenQuestion openQuestion = getStoredOpenQuestion();
+
+        assertThat(openQuestion.getPersonId()).isNull();
+        assertThat(openQuestion.getThreadId()).isNull();
+        assertThat(openQuestion.getMessageId()).isEqualTo("1710.0002");
+    }
+
+    @Test
+    void testAFailedStoreStillAsks() throws Exception {
+        job.setMetadata(Map.of());
+
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        when(openQuestionService.create(any()))
+            .thenThrow(new IllegalStateException("Failing row contains (" + APPROVAL_LINKS.resumeId() + ")"));
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC")));
+
+        ToolCallResult toolCallResult = callAndCaptureLog(createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(toolCallResult.result(), suspendReference.get())).isTrue();
+        assertThat(toolCallResult.messages())
+            .singleElement()
+            .asString()
+            .contains("slack", String.valueOf(JOB_ID), "IllegalStateException")
+            .doesNotContain(APPROVAL_LINKS.resumeId());
+
+        verify(openQuestionService).create(any());
+    }
+
+    @Test
+    void testUndeliveredQuestionIsNotStored() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("slack"), anyInt(), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("channel_not_found"));
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC")));
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verifyNoInteractions(openQuestionService);
+    }
+
+    @Test
+    void testDeliveredQuestionThatNobodyOnTheListCanAnswerIsNotStored() throws Exception {
+        job.setMetadata(Map.of());
+
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("slack"), anyInt(), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("channel_not_found"));
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("email"), anyInt(), any(), any(), any(), any(), any()))
+                    .thenReturn(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        toolCallback = createToolCallback(
+            createRespondentsParameters(List.of(Map.of("place", "SLACK", "id", "U1"))),
+            createChannelExtensions(
+                Map.of("name", "slack_2", "type", "slack/v1/slack", "parameters", Map.of()),
+                Map.of("name", "slack_1", "type", "email/v1/email", "parameters", Map.of())));
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verifyNoInteractions(openQuestionService);
+    }
+
+    @Test
+    void testQuestionThatCannotPauseIsNotStored() throws Exception {
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC")));
+
+        job.setMetadata(Map.of(MetadataConstants.SYNC_EXECUTION, true));
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.NO_EVENT_TRANSPORT_RESULT);
+
+        job.setMetadata(Map.of());
+
+        when(((ActionContextAware) actionContext).getApprovalLinks(any())).thenReturn(null);
+
+        assertThat(toolCallback.call(TOOL_INPUT, createToolContext()))
+            .isEqualTo(AiAgentUtilsAskUserQuestionTool.QUESTIONS_NOT_DELIVERED_RESULT);
+
+        verifyNoInteractions(openQuestionService);
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testMissingServiceStillAsks() throws Exception {
+        job.setMetadata(Map.of());
+
+        deliverWithAReceipt(new DeliveryReceipt("C1", null, "1710.0002"));
+
+        when(openQuestionServiceProvider.getIfAvailable()).thenReturn(null);
+
+        toolCallback = createToolCallback(
+            Map.of(), createSlackChannelExtensions(Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, "U1ABC")));
+
+        ToolCallResult toolCallResult = callAndCaptureLog(createToolContext());
+
+        assertThat(ToolSuspension.isSuspendedToolResult(toolCallResult.result(), suspendReference.get())).isTrue();
+        assertThat(toolCallResult.messages()).isEmpty();
+
+        verify(openQuestionServiceProvider).getIfAvailable();
+    }
+
+    private void deliverWithAReceipt(DeliveryReceipt deliveryReceipt) {
+        when(clusterElementDefinitionService.executeApprovalChannel(any(), anyInt(), any(), any(), any(), any(), any()))
+            .thenReturn(deliveryReceipt);
+    }
+
+    private void storeWithId(long id) {
+        when(openQuestionService.create(any())).thenAnswer(invocation -> {
+            OpenQuestion openQuestion = new OpenQuestion();
+
+            openQuestion.setId(id);
+
+            return openQuestion;
+        });
+    }
+
+    private OpenQuestion getStoredOpenQuestion() {
+        ArgumentCaptor<OpenQuestion> openQuestionCaptor = ArgumentCaptor.forClass(OpenQuestion.class);
+
+        verify(openQuestionService).create(openQuestionCaptor.capture());
+
+        return openQuestionCaptor.getValue();
     }
 
     private void assertStreamedChatAsksNothing(@Nullable List<Map<String, String>> respondents) throws Exception {
@@ -1246,15 +1714,23 @@ class AiAgentUtilsAskUserQuestionToolTest {
     }
 
     private ToolCallback createToolCallback(Map<String, ?> parameters, Map<String, ?> extensions) throws Exception {
+        return createToolCallback(parameters, extensions, Map.of("slack_1", SLACK_CONNECTION));
+    }
+
+    private ToolCallback createToolCallback(
+        Map<String, ?> parameters, Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections)
+        throws Exception {
+
         ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> clusterElementDefinition =
-            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, jobService);
+            AiAgentUtilsAskUserQuestionTool.of(
+                clusterElementDefinitionService, jobService, openQuestionServiceProvider);
 
         MultipleConnectionsToolCallbackProviderFunction toolCallbackProviderFunction =
             clusterElementDefinition.getElement();
 
         ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
             ParametersFactory.create(parameters), ParametersFactory.create(Map.of()),
-            ParametersFactory.create(extensions), Map.of("slack_1", SLACK_CONNECTION), actionContext);
+            ParametersFactory.create(extensions), componentConnections, actionContext);
 
         return toolCallbackProvider.getToolCallbacks()[0];
     }
@@ -1265,6 +1741,12 @@ class AiAgentUtilsAskUserQuestionToolTest {
             Map.of(
                 "approvalChannels",
                 List.of(Map.of("name", "slack_1", "type", "slack/v1/slack", "parameters", parameters))));
+    }
+
+    private static Map<String, ?> createSlackChannel(String name, String personId) {
+        return Map.of(
+            "name", name, "type", "slack/v1/slack", "parameters",
+            Map.of(ApprovalChannelFunction.QUESTION_PERSON_ID, personId));
     }
 
     @SafeVarargs

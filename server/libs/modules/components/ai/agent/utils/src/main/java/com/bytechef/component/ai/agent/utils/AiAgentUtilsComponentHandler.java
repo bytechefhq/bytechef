@@ -61,6 +61,7 @@ import com.bytechef.platform.component.definition.AbstractComponentDefinitionWra
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -68,6 +69,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
@@ -91,7 +93,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AiAgentToolFacade aiAgentToolFacade, AiSkillFacade aiSkillFacade, ApplicationProperties applicationProperties,
         List<AiAgentUtilsClusterElementContributor> clusterElementContributors,
         ClusterElementDefinitionService clusterElementDefinitionService, AiAutoMemoryService aiAutoMemoryService,
-        JobService jobService,
+        JobService jobService, ObjectProvider<OpenQuestionService> openQuestionServiceProvider,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
         List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
@@ -113,7 +115,8 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
         List<ClusterElementDefinition<?>> clusterElements = new ArrayList<>(List.of(
             agentUtilsApprovalToolGate.clusterElementDefinition,
-            AiAgentUtilsAskUserQuestionTool.of(clusterElementDefinitionService, jobService)));
+            AiAgentUtilsAskUserQuestionTool.of(
+                clusterElementDefinitionService, jobService, openQuestionServiceProvider)));
 
         ApplicationProperties.Ai.AgentUtils.FileSystem fileSystem = agentUtils.getFileSystem();
 
