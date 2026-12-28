@@ -2790,7 +2790,8 @@ else), `./ai-sdk` and `./files` (the browser's part of the file routes, no React
   - **Closed by default.** Only a listed `{tableKey, column}` answers, everything else is 404 `APP_FILE_NOT_FOUND`.
     `rows: 'all'` needs `mayRead`, because ByteChef opens every row the app may read; `everyRow` is the written form of
     "all rows". Only `true` opens a file. `visitors: true` lets people read without a sign-in, uploads always need a person.
-    A mistake in the list throws when the handler is made.
+    A mistake in the list throws when the handler is made. Outside of production an upload into a closed column and a
+    limit with an empty list are logged once, without the file's name or the person.
   - **Errors of `mayRead`:** only `APP_CALL_LIMIT_EXCEEDED` and `APP_USER_TOKEN_INVALID` pass through, everything else is
     502 `FILE_SERVICE_FAILED`, with only the name of the error in the log.
   - **Origin.** Both `POST`s take only the app's own origin (`appUrl`, else that of the request), else 403

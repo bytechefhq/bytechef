@@ -113,6 +113,10 @@ const FILE_HEADERS = {
 
 const LARGEST_ROW_ID = BigInt('9223372036854775807');
 
+const MAX_HINTS = 100;
+
+const MAX_HINT_NAME_LENGTH = 100;
+
 const MAX_QUERY_BYTES = 1024;
 
 const ORIGIN_WARNING =
@@ -145,6 +149,8 @@ const VERCEL_MAX_FILE_SIZE_BYTES = 4 * BYTES_PER_MEGABYTE;
 const readPlaces = createFilePlaces({all: 20, person: 4, visitors: 12});
 
 const uploadPlaces = createFilePlaces({all: 10, person: 2, visitors: 0});
+
+const givenHints = new Set<string>();
 
 let hasWarnedAboutOrigin = false;
 
@@ -201,6 +207,28 @@ function isWebAddress(url: string): boolean {
 
 function isSize(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isProduction(): boolean {
+    try {
+        return process.env.NODE_ENV === 'production';
+    } catch {
+        return true;
+    }
+}
+
+function giveHint(hint: string): void {
+    if (isProduction() || givenHints.has(hint) || givenHints.size >= MAX_HINTS) {
+        return;
+    }
+
+    givenHints.add(hint);
+
+    console.error(hint);
+}
+
+function toHintName(name: string | null): string {
+    return JSON.stringify((name ?? '').slice(0, MAX_HINT_NAME_LENGTH));
 }
 
 function notFound(): FileRefusal {
@@ -441,6 +469,8 @@ function isShownPicture(bytes: Uint8Array): boolean {
 export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
     return createFileHandler(options, async ({context}) => {
         if (options.columns.length === 0) {
+            giveHint('The columns of the file handlers are empty, so no file can be uploaded or read.');
+
             throw notFound();
         }
 
@@ -459,9 +489,16 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         requireOwnOrigin(request, options.appUrl);
 
         const {searchParams} = new URL(request.url);
-        const fileColumn = findColumn(options.columns, searchParams.get('key'), searchParams.get('column'));
+        const columnName = searchParams.get('column');
+        const key = searchParams.get('key');
+
+        const fileColumn = findColumn(options.columns, key, columnName);
 
         if (fileColumn?.upload !== true) {
+            giveHint(
+                `The File column ${toHintName(columnName)} of ${toHintName(key)} is not in the columns of the file handlers with upload: true, so an upload was refused.`
+            );
+
             throw notFound();
         }
 

@@ -56,6 +56,8 @@ const MAY_READ_CANARY = 'may-read-canary-7f3a';
 const UPLOADS_PATH = '/api/files/uploads';
 const UPLOAD_PATH = `${UPLOADS_PATH}?key=contacts&column=document`;
 const CONTENT_PATH = '/api/files/content';
+const CLOSED_COLUMNS_HINT = 'The columns of the file handlers are empty';
+const CLOSED_COLUMN_HINT = 'The File column "document" of "contacts" is not in the columns';
 const FILE_COLUMN = "column: 'document', rows: 'all', tableKey: 'contacts'";
 const FILE_COLUMN_FOR_PEOPLE = `{${FILE_COLUMN}, mayRead: ({rowId}) => rowId === '42' || rowId === '${MAY_READ_CANARY}', upload: true}`;
 const FILE_COLUMN_FOR_VISITORS = `{${FILE_COLUMN}, mayRead: everyRow, visitors: true}`;
@@ -917,6 +919,10 @@ try {
     assert(!html.includes(CANARY), 'no app key in the production page');
     await assertFileRoutesClosed(app.url);
     assert(
+        !app.output.includes(CLOSED_COLUMNS_HINT) && !app.output.includes(CLOSED_COLUMN_HINT),
+        `the production server logs nothing about closed columns: ${app.output}`
+    );
+    assert(
         (await requestsSeen(mock.url)).every(
             (request) => request.url === '/api/app/v1/context' && request.userToken === null
         ),
@@ -1283,6 +1289,11 @@ try {
             '/api/app/v1/api-collections',
         ].every((path) => seen.some((request) => request.url === path)),
         'overview fetched all five listings'
+    );
+    await assertFileRoutesClosed(app.url);
+    assert(
+        app.output.split(CLOSED_COLUMNS_HINT).length === 2 && app.output.split(CLOSED_COLUMN_HINT).length === 2,
+        `the development server tells once which columns are closed: ${app.output}`
     );
     await stop(app);
     app = undefined;

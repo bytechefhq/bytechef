@@ -324,6 +324,76 @@ describe('the list of columns', () => {
         }
     );
 
+    it('tells the author once per column that it takes no upload', async () => {
+        const app = new App();
+        const hint = 'in the columns of the file handlers with upload: true, so an upload was refused.';
+
+        for (const options of [own({upload: false}), own({upload: undefined}), {columns: []}]) {
+            await app.upload(options, {login: 'ada'});
+        }
+
+        await app.upload(own(), {login: 'ada'}, 'key=requests&column=other');
+        await app.upload(own(), {login: 'ada'});
+
+        expect(consoleError.mock.calls).toEqual([
+            [`The File column "photo" of "requests" is not ${hint}`],
+            [`The File column "other" of "requests" is not ${hint}`],
+        ]);
+    });
+
+    it('tells the author once that no column is open, when the browser asks for the limit', async () => {
+        const app = new App();
+
+        await app.limit(own(), {login: 'ada'});
+
+        expect(consoleError).not.toHaveBeenCalled();
+
+        await app.limit({columns: []}, {login: 'ada'});
+        await app.limit({columns: []});
+
+        expect(consoleError.mock.calls).toEqual([
+            ['The columns of the file handlers are empty, so no file can be uploaded or read.'],
+        ]);
+    });
+
+    it('logs neither the name of the file nor the person, and no more than 100 columns with short names', async () => {
+        const app = new App();
+
+        await app.upload(
+            own(),
+            {headers: uploadHeaders({'x-bytechef-file-name': 'diagnosis.pdf'}), login: 'ada'},
+            'key=x'
+        );
+
+        for (let index = 0; index < 110; index++) {
+            await app.upload(own(), {login: 'ada'}, `key=x&column=${index}%0A${'y'.repeat(500)}`);
+        }
+
+        const lines = consoleError.mock.calls.map((call: unknown[]) => String(call[0]));
+
+        expect(lines).toHaveLength(100);
+        expect(lines.filter((line: string) => /diagnosis|ada|\n/.test(line) || line.length > 300)).toEqual([]);
+    });
+
+    it('logs nothing in production', async () => {
+        vi.stubEnv('NODE_ENV', 'production');
+
+        const app = new App();
+
+        await app.upload({columns: []}, {login: 'ada'});
+        await app.limit({columns: []}, {login: 'ada'});
+
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
+    it('logs nothing for an upload from another origin', async () => {
+        await new App().upload(own({upload: false}), {headers: {...uploadHeaders(), 'sec-fetch-site': 'cross-site'}});
+
+        expect(consoleError.mock.calls.filter((call: unknown[]) => String(call[0]).includes('File column'))).toEqual(
+            []
+        );
+    });
+
     it.each([undefined, false, 'yes'])('answers an upload to a column with upload: %s with 404', async (upload) => {
         const options = own({upload: upload as boolean});
 

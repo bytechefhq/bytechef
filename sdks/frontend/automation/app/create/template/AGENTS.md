@@ -853,7 +853,8 @@ To know when you build with these parts:
 - `FileInput` makes JPEG, PNG and WebP pictures smaller and removes the place where they were taken. HEIC, AVIF, GIF and
   TIFF pictures are refused in every field; on an iPhone, choose the photo from the photo library instead of from Files.
   Everything else, videos too, is sent as it is and keeps its place, and so does a photo that your server code sends.
-- The parts show their errors themselves, also a link to sign in again.
+- The parts show their errors themselves, also a link to sign in again. When the field says "The file does not exist", its
+  column is not in `src/server/files.ts` with `upload: true`; the log of the development server names it.
 - ByteChef does not check files for viruses, and members who may see the data table in ByteChef can open all its files. Tell
   the human both before you pass `--accept`.
 - The largest file is the limit of the ByteChef server, 10 MB by default. On Vercel it is 4 MB, because a function there
