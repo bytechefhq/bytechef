@@ -200,9 +200,13 @@ export const useConnectionList = <ConnectionType extends Connection>({
         runListViewTransition(() => setListSearchText(nextSearchText), maxRowCount);
     };
 
-    const handleClearListFilters = () => {
+    const handleClearSearch = () => {
         setSearchText('');
         setListSearchText('');
+    };
+
+    const handleClearListFilters = () => {
+        handleClearSearch();
 
         handleStatusFilterChange('all');
     };
@@ -267,6 +271,7 @@ export const useConnectionList = <ConnectionType extends Connection>({
         getConnectionOpenChoice,
         groupByApp,
         handleClearListFilters,
+        handleClearSearch,
         handleColumnSortClick,
         handleConnectionOpenChange,
         handleGroupByAppChange,

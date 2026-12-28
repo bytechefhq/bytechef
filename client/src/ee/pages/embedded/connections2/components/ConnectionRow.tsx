@@ -47,13 +47,15 @@ import {
 } from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
+import getLatestComponentDefinition from '@/shared/util/getLatestComponentDefinition';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, KeyRoundIcon, Trash2Icon} from 'lucide-react';
-import {memo, useMemo, useState} from 'react';
+import {memo, useEffect, useMemo, useState} from 'react';
 import {toast} from 'sonner';
 import {twMerge} from 'tailwind-merge';
 
 interface ConnectionRowProps {
+    arrived?: boolean;
     componentDefinitions: ComponentDefinitionBasic[];
     connectedUserId?: number;
     connection: Connection;
@@ -68,6 +70,7 @@ interface ConnectionRowProps {
 
 const ConnectionRow = memo(
     ({
+        arrived = false,
         componentDefinitions,
         connectedUserId,
         connection,
@@ -123,13 +126,7 @@ const ConnectionRow = memo(
         });
 
         const componentDefinition = useMemo(
-            () =>
-                componentDefinitions
-                    .filter((definition) => definition.name === connection.componentName)
-                    .reduce<ComponentDefinitionBasic | undefined>(
-                        (latest, definition) => (!latest || definition.version > latest.version ? definition : latest),
-                        undefined
-                    ),
+            () => getLatestComponentDefinition(componentDefinitions, connection.componentName),
             [componentDefinitions, connection.componentName]
         );
 
@@ -205,8 +202,21 @@ const ConnectionRow = memo(
             }
         };
 
+        useEffect(() => {
+            if (!arrived || !isExpandable) {
+                return;
+            }
+
+            if (connection.id !== undefined) {
+                onOpenChange(connection.id, true);
+            }
+
+            setOpen(true);
+        }, [arrived, connection.id, isExpandable, onOpenChange]);
+
         return (
             <ConnectionRowFrame
+                arrived={arrived}
                 connectionId={connection.id}
                 details={
                     <>

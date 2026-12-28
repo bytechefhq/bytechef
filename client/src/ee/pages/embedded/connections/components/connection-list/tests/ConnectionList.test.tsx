@@ -7,8 +7,8 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import ConnectionList from '../ConnectionList';
 
 vi.mock('../ConnectionListItem', () => ({
-    default: ({badges, connection}: {badges?: ReactNode; connection: Connection}) => (
-        <li data-testid="admin-connection-item">
+    default: ({arrived, badges, connection}: {arrived?: boolean; badges?: ReactNode; connection: Connection}) => (
+        <li data-arrived={arrived} data-testid="admin-connection-item">
             {connection.name}
 
             {badges}
@@ -41,10 +41,11 @@ const connections: Connection[] = [
     },
 ];
 
-const renderList = (connectedUserId?: number) =>
+const renderList = (connectedUserId?: number, arrivedConnectionId?: string) =>
     render(
         <TooltipProvider>
             <ConnectionList
+                arrivedConnectionId={arrivedConnectionId}
                 componentDefinitions={[]}
                 connectedUserId={connectedUserId}
                 connections={connections}
@@ -68,6 +69,14 @@ describe('ConnectionList', () => {
         expect(screen.getByTestId('admin-connection-item')).toHaveTextContent('Shared Gmail');
         expect(screen.getByTestId('admin-connection-item')).toHaveTextContent('Internal');
         expect(screen.getByTestId('connected-user-connection-item')).toHaveTextContent('Own Gmail');
+    });
+
+    it('marks only the arrived connection', () => {
+        renderList(undefined, '2');
+
+        expect(screen.getAllByTestId('admin-connection-item').map((item) => item.getAttribute('data-arrived'))).toEqual(
+            ['false', 'true']
+        );
     });
 
     it('renders every connection as the admin row without a connected user', () => {
