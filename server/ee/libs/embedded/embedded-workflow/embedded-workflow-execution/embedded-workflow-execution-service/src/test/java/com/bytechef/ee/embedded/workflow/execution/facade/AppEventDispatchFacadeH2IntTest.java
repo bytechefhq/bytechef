@@ -21,6 +21,7 @@ import com.bytechef.ee.embedded.workflow.execution.config.AppEventDispatchIntTes
 import com.bytechef.ee.embedded.workflow.execution.config.AppEventDispatchIntTestFixture;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchRequestDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchResultDTO;
+import com.bytechef.ee.embedded.workflow.execution.service.AppEventRequestService;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -28,6 +29,7 @@ import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.test.config.h2.H2DataSourceConfiguration;
 import java.sql.SQLException;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +60,9 @@ class AppEventDispatchFacadeH2IntTest {
 
     @Autowired
     private AppEventDispatchFacade appEventDispatchFacade;
+
+    @Autowired
+    private AppEventRequestService appEventRequestService;
 
     @Autowired
     private AppEventDispatchIntTestFixture fixture;
@@ -149,6 +154,23 @@ class AppEventDispatchFacadeH2IntTest {
         assertThat(fixture.countRows("job")).isEqualTo(3);
         assertThat(fixture.countRows("app_event_dispatch")).isEqualTo(3);
         assertThat(fixture.countRows("trigger_execution")).isEqualTo(3);
+    }
+
+    @Test
+    void testDeleteAppEventRequestsLastUsedBeforeKeepsRequestWithCreatedJob() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+
+        appEventDispatchFacade.dispatch(createRequest(List.of(workflowExecutionId)));
+
+        Instant lastUsedBefore = Instant.now()
+            .plusSeconds(1);
+
+        assertThat(appEventRequestService.deleteAppEventRequestsLastUsedBefore(lastUsedBefore)).isZero();
+
+        jobService.setStatusToStarted(fixture.getOnlyJobId(workflowExecutionId));
+
+        assertThat(appEventRequestService.deleteAppEventRequestsLastUsedBefore(lastUsedBefore)).isEqualTo(1);
+        assertThat(fixture.countRows("app_event_dispatch")).isZero();
     }
 
     private static AppEventDispatchRequestDTO createRequest(List<WorkflowExecutionId> workflowExecutionIds) {

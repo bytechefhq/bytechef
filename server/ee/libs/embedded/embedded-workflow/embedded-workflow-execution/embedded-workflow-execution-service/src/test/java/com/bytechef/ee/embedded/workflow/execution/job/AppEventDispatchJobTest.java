@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.workflow.execution.job;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -30,19 +31,26 @@ import com.bytechef.ee.embedded.workflow.execution.service.AppEventDispatchServi
 import com.bytechef.ee.embedded.workflow.execution.service.AppEventRequestService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
+import java.lang.reflect.Method;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 
 /**
  * @version ee
@@ -185,8 +193,8 @@ class AppEventDispatchJobTest {
     }
 
     @Test
-    void testPurgeExpiredRequestsDeletesRequestsOlderThanRetention() {
-        ArgumentCaptor<Instant> createdBeforeCaptor = ArgumentCaptor.forClass(Instant.class);
+    void testPurgeExpiredRequestsDeletesRequestsNotUsedWithinRetention() {
+        ArgumentCaptor<Instant> lastUsedBeforeCaptor = ArgumentCaptor.forClass(Instant.class);
 
         Instant before = Instant.now();
 
@@ -194,9 +202,9 @@ class AppEventDispatchJobTest {
 
         Instant after = Instant.now();
 
-        verify(appEventRequestService).deleteAppEventRequestsCreatedBefore(createdBeforeCaptor.capture());
+        verify(appEventRequestService).deleteAppEventRequestsLastUsedBefore(lastUsedBeforeCaptor.capture());
 
-        assertThat(createdBeforeCaptor.getValue())
+        assertThat(lastUsedBeforeCaptor.getValue())
             .isBetween(before.minus(IDEMPOTENCY_KEY_RETENTION), after.minus(IDEMPOTENCY_KEY_RETENTION));
     }
 
@@ -206,7 +214,7 @@ class AppEventDispatchJobTest {
 
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
         when(tenantService.getTenantIds()).thenReturn(List.of("000001", "000002"));
-        when(appEventRequestService.deleteAppEventRequestsCreatedBefore(any(Instant.class)))
+        when(appEventRequestService.deleteAppEventRequestsLastUsedBefore(any(Instant.class)))
             .thenAnswer(invocationOnMock -> {
                 String tenantId = TenantContext.getCurrentTenantId();
 
@@ -222,6 +230,55 @@ class AppEventDispatchJobTest {
         appEventDispatchJob.purgeExpiredRequests();
 
         assertThat(purgedTenantIds).containsExactly("000002");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "PT0S", "PT-1H"
+    })
+    void testJobRefusesMissingOrNotPositiveRetention(Duration idempotencyKeyRetention) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        applicationProperties.getEmbedded()
+            .getAppEvent()
+            .setIdempotencyKeyRetention(idempotencyKeyRetention);
+
+        assertThatThrownBy(
+            () -> new AppEventDispatchJob(
+                appEventDispatchService, appEventRequestService, applicationProperties, jobFacade, tenantService))
+                    .hasMessageContaining("bytechef.embedded.app-event.idempotency-key-retention");
+    }
+
+    @Test
+    void testStartCreatedJobsRunsEveryTwoMinutesOnOneNodeAtATime() throws NoSuchMethodException {
+        Method method = AppEventDispatchJob.class.getMethod("startCreatedJobs");
+
+        Scheduled scheduled = method.getAnnotation(Scheduled.class);
+
+        assertThat(scheduled.fixedDelay()).isEqualTo(2);
+        assertThat(scheduled.timeUnit()).isEqualTo(TimeUnit.MINUTES);
+
+        SchedulerLock schedulerLock = method.getAnnotation(SchedulerLock.class);
+
+        assertThat(schedulerLock.name()).isEqualTo("startCreatedAppEventJobs");
+        assertThat(schedulerLock.lockAtLeastFor()).isEqualTo("PT30S");
+        assertThat(schedulerLock.lockAtMostFor()).isEqualTo("PT10M");
+    }
+
+    @Test
+    void testPurgeExpiredRequestsRunsHourlyOnOneNodeAtATime() throws NoSuchMethodException {
+        Method method = AppEventDispatchJob.class.getMethod("purgeExpiredRequests");
+
+        Scheduled scheduled = method.getAnnotation(Scheduled.class);
+
+        assertThat(scheduled.cron()).isEqualTo("0 15 * * * ?");
+
+        SchedulerLock schedulerLock = method.getAnnotation(SchedulerLock.class);
+
+        assertThat(schedulerLock.name()).isEqualTo("purgeExpiredAppEventRequests");
+        assertThat(schedulerLock.lockAtLeastFor()).isEqualTo("PT5M");
+        assertThat(schedulerLock.lockAtMostFor()).isEqualTo("PT1H");
     }
 
     private List<String> startCreatedJobsAndGetWarnings() {

@@ -37,6 +37,8 @@ public class AppEventDispatchJob {
 
     private static final Logger log = LoggerFactory.getLogger(AppEventDispatchJob.class);
 
+    private static final String IDEMPOTENCY_KEY_RETENTION_PROPERTY =
+        "bytechef.embedded.app-event.idempotency-key-retention";
     private static final int START_BATCH_SIZE = 100;
     private static final Duration START_GRACE_PERIOD = Duration.ofMinutes(1);
 
@@ -46,18 +48,16 @@ public class AppEventDispatchJob {
     private final JobFacade jobFacade;
     private final TenantService tenantService;
 
-    @SuppressFBWarnings("EI")
+    @SuppressFBWarnings({
+        "CT_CONSTRUCTOR_THROW", "EI"
+    })
     public AppEventDispatchJob(
         AppEventDispatchService appEventDispatchService, AppEventRequestService appEventRequestService,
         ApplicationProperties applicationProperties, JobFacade jobFacade, TenantService tenantService) {
 
-        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
-
-        ApplicationProperties.Embedded.AppEvent appEvent = embedded.getAppEvent();
-
         this.appEventDispatchService = appEventDispatchService;
         this.appEventRequestService = appEventRequestService;
-        this.idempotencyKeyRetention = appEvent.getIdempotencyKeyRetention();
+        this.idempotencyKeyRetention = getIdempotencyKeyRetention(applicationProperties);
         this.jobFacade = jobFacade;
         this.tenantService = tenantService;
     }
@@ -74,10 +74,26 @@ public class AppEventDispatchJob {
     @Scheduled(cron = "0 15 * * * ?")
     @SchedulerLock(name = "purgeExpiredAppEventRequests", lockAtLeastFor = "PT5M", lockAtMostFor = "PT1H")
     public void purgeExpiredRequests() {
-        Instant createdBefore = Instant.now()
+        Instant lastUsedBefore = Instant.now()
             .minus(idempotencyKeyRetention);
 
-        runForEachTenant(() -> purgeRequestsCreatedBefore(createdBefore));
+        runForEachTenant(() -> purgeRequestsLastUsedBefore(lastUsedBefore));
+    }
+
+    private static Duration getIdempotencyKeyRetention(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        ApplicationProperties.Embedded.AppEvent appEvent = embedded.getAppEvent();
+
+        Duration idempotencyKeyRetention = Objects.requireNonNull(
+            appEvent.getIdempotencyKeyRetention(), IDEMPOTENCY_KEY_RETENTION_PROPERTY + " must be set");
+
+        if (idempotencyKeyRetention.isNegative() || idempotencyKeyRetention.isZero()) {
+            throw new IllegalStateException(
+                IDEMPOTENCY_KEY_RETENTION_PROPERTY + " must be greater than 0, but is " + idempotencyKeyRetention);
+        }
+
+        return idempotencyKeyRetention;
     }
 
     private static void logJobsToStart(List<AppEventDispatch> appEventDispatches) {
@@ -94,13 +110,13 @@ public class AppEventDispatchJob {
             appEventDispatches.size() == START_BATCH_SIZE ? " (the limit of one pass)" : "", oldestCreatedDate);
     }
 
-    private void purgeRequestsCreatedBefore(Instant createdBefore) {
-        int deleted = appEventRequestService.deleteAppEventRequestsCreatedBefore(createdBefore);
+    private void purgeRequestsLastUsedBefore(Instant lastUsedBefore) {
+        int deleted = appEventRequestService.deleteAppEventRequestsLastUsedBefore(lastUsedBefore);
 
         if (deleted > 0) {
-            log.info("App Event request retention: deleted {} row(s) older than {}", deleted, createdBefore);
+            log.info("App Event request retention: deleted {} row(s) last used before {}", deleted, lastUsedBefore);
         } else {
-            log.debug("App Event request retention: no rows older than {}", createdBefore);
+            log.debug("App Event request retention: no rows last used before {}", lastUsedBefore);
         }
     }
 

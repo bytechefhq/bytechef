@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.embedded.workflow.execution.service;
 
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.ee.embedded.workflow.execution.domain.AppEventRequest;
 import com.bytechef.ee.embedded.workflow.execution.repository.AppEventRequestRepository;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -39,8 +40,9 @@ public class AppEventRequestServiceImpl implements AppEventRequestService {
     }
 
     @Override
-    public int deleteAppEventRequestsCreatedBefore(Instant createdBefore) {
-        return appEventRequestRepository.deleteAllCreatedBefore(createdBefore);
+    public int deleteAppEventRequestsLastUsedBefore(Instant lastUsedBefore) {
+        return appEventRequestRepository.deleteAllLastUsedBeforeWithoutJobStatus(
+            lastUsedBefore, Job.Status.CREATED.ordinal());
     }
 
     @Override

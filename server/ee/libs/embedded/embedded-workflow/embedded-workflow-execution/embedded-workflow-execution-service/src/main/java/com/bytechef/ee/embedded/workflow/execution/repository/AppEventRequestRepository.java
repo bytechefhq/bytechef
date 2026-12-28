@@ -25,8 +25,17 @@ import org.springframework.stereotype.Repository;
 public interface AppEventRequestRepository extends ListCrudRepository<AppEventRequest, Long> {
 
     @Modifying
-    @Query("DELETE FROM app_event_request WHERE created_date < :createdBefore")
-    int deleteAllCreatedBefore(@Param("createdBefore") Instant createdBefore);
+    @Query("""
+        DELETE FROM app_event_request
+        WHERE last_used_date < :lastUsedBefore
+          AND NOT EXISTS (
+            SELECT 1 FROM app_event_dispatch
+            JOIN job ON job.id = app_event_dispatch.job_id
+            WHERE app_event_dispatch.app_event_request_id = app_event_request.id
+              AND job.status = :createdStatus)
+        """)
+    int deleteAllLastUsedBeforeWithoutJobStatus(
+        @Param("lastUsedBefore") Instant lastUsedBefore, @Param("createdStatus") int createdStatus);
 
     Optional<AppEventRequest> findByConnectedUserIdAndAppEventIdAndIdempotencyKey(
         long connectedUserId, long appEventId, String idempotencyKey);

@@ -40,6 +40,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.instance.accessor.IntegrationJobPrincipalAccessor;
 import com.bytechef.ee.embedded.workflow.execution.config.AppEventDispatchIntTestConfiguration;
 import com.bytechef.ee.embedded.workflow.execution.config.AppEventDispatchIntTestConfiguration.CommitResponseLosingBeanPostProcessor;
@@ -50,6 +51,7 @@ import com.bytechef.ee.embedded.workflow.execution.domain.AppEventDispatch;
 import com.bytechef.ee.embedded.workflow.execution.domain.AppEventRequest;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchRequestDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchResultDTO;
+import com.bytechef.ee.embedded.workflow.execution.job.AppEventDispatchJob;
 import com.bytechef.ee.embedded.workflow.execution.service.AppEventDispatchService;
 import com.bytechef.ee.embedded.workflow.execution.service.AppEventRequestService;
 import com.bytechef.evaluator.Evaluator;
@@ -61,6 +63,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.util.PostgreSQLLockUtils;
 import java.sql.Timestamp;
@@ -280,6 +283,28 @@ class AppEventDispatchFacadeIntTest {
             .satisfies(taskExecution -> assertThat(taskExecution.getParameters()).isEqualTo(
                 Map.of("customerName", "Ada", "orderId", 17)));
         assertThat(taskExecutionService.getJobTaskExecutions(jobId)).hasSize(1);
+    }
+
+    @Test
+    void testDispatchAgainKeepsKeyForRetentionAfterItsLastUse() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+
+        dispatch(workflowExecutionId);
+
+        jobService.setStatusToStarted(fixture.getOnlyJobId(workflowExecutionId));
+
+        Instant now = Instant.now();
+        Timestamp firstUsedTimestamp = Timestamp.from(now.minus(Duration.ofHours(25)));
+
+        jdbcTemplate.update(
+            "UPDATE app_event_request SET created_date = ?, last_used_date = ?", firstUsedTimestamp,
+            firstUsedTimestamp);
+
+        assertThat(dispatch(workflowExecutionId)).isEqualTo(SUCCESS);
+        assertThat(appEventRequestService.deleteAppEventRequestsLastUsedBefore(now.minus(Duration.ofHours(24))))
+            .isZero();
+        assertThat(dispatch(workflowExecutionId)).isEqualTo(SUCCESS);
+        assertThat(fixture.getJobIds(workflowExecutionId)).hasSize(1);
     }
 
     @Test
@@ -806,7 +831,7 @@ class AppEventDispatchFacadeIntTest {
     }
 
     @Test
-    void testDeleteAppEventRequestsCreatedBefore() {
+    void testDeleteAppEventRequestsLastUsedBefore() {
         WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
 
         dispatch("expired-key", PAYLOAD, workflowExecutionId);
@@ -815,16 +840,102 @@ class AppEventDispatchFacadeIntTest {
         Instant now = Instant.now();
 
         jdbcTemplate.update(
-            "UPDATE app_event_request SET created_date = ? WHERE idempotency_key = 'expired-key'",
+            "UPDATE app_event_request SET last_used_date = ? WHERE idempotency_key = 'expired-key'",
             Timestamp.from(now.minus(Duration.ofHours(25))));
 
-        assertThat(appEventRequestService.deleteAppEventRequestsCreatedBefore(now.minus(Duration.ofHours(24))))
+        for (long jobId : fixture.getJobIds(workflowExecutionId)) {
+            jobService.setStatusToStarted(jobId);
+        }
+
+        assertThat(appEventRequestService.deleteAppEventRequestsLastUsedBefore(now.minus(Duration.ofHours(24))))
             .isEqualTo(1);
 
         assertThat(appEventRequestService.fetchAppEventRequest(CONNECTED_USER_ID, APP_EVENT_ID, KEY)).isPresent();
         assertThat(fixture.countRows("app_event_request")).isEqualTo(1);
         assertThat(fixture.countRows("app_event_dispatch")).isEqualTo(1);
         assertThat(fixture.getJobIds(workflowExecutionId)).hasSize(2);
+    }
+
+    @Test
+    void testDeleteAppEventRequestsLastUsedBeforeKeepsRequestUntilItsJobsLeaveCreated() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+        WorkflowExecutionId otherWorkflowExecutionId = fixture.createSubscriber();
+
+        dispatch(workflowExecutionId, otherWorkflowExecutionId);
+
+        Instant lastUsedBefore = Instant.now()
+            .plusSeconds(1);
+
+        jobService.setStatusToStarted(fixture.getOnlyJobId(workflowExecutionId));
+
+        assertThat(appEventRequestService.deleteAppEventRequestsLastUsedBefore(lastUsedBefore)).isZero();
+        assertThat(fixture.countRows("app_event_dispatch")).isEqualTo(2);
+
+        jobService.setStatusToStopped(fixture.getOnlyJobId(otherWorkflowExecutionId));
+
+        assertThat(appEventRequestService.deleteAppEventRequestsLastUsedBefore(lastUsedBefore)).isEqualTo(1);
+        assertThat(fixture.countRows("app_event_dispatch")).isZero();
+    }
+
+    @Test
+    void testDeleteAppEventRequestsLastUsedBeforeDeletesRequestsWithoutJobs() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+
+        dispatch(workflowExecutionId);
+        dispatch("key-without-subscribers", PAYLOAD);
+
+        long jobId = fixture.getOnlyJobId(workflowExecutionId);
+
+        triggerExecutionService.deleteJobTriggerExecution(jobId);
+
+        jdbcTemplate.update("DELETE FROM principal_job");
+
+        jobFacade.deleteJob(jobId);
+
+        assertThat(
+            appEventRequestService.deleteAppEventRequestsLastUsedBefore(
+                Instant.now()
+                    .plusSeconds(1)))
+                        .isEqualTo(2);
+        assertThat(fixture.countRows("app_event_request")).isZero();
+        assertThat(fixture.countRows("app_event_dispatch")).isZero();
+    }
+
+    @Test
+    void testStartCreatedJobsStartsRunLeftInCreatedButNotCancelledOne() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+        WorkflowExecutionId cancelledWorkflowExecutionId = fixture.createSubscriber();
+
+        recordingMessageBroker.setStartJobEventsLost(true);
+
+        dispatch(workflowExecutionId, cancelledWorkflowExecutionId);
+
+        recordingMessageBroker.setStartJobEventsLost(false);
+
+        jobService.setStatusToStopped(fixture.getOnlyJobId(cancelledWorkflowExecutionId));
+
+        Instant startRequestedDate = Instant.now()
+            .minus(Duration.ofMinutes(5));
+
+        updateStartRequestedDate(workflowExecutionId, startRequestedDate);
+        updateStartRequestedDate(cancelledWorkflowExecutionId, startRequestedDate);
+
+        createAppEventDispatchJob().startCreatedJobs();
+
+        assertThat(recordingMessageBroker.getRecordedStarts())
+            .containsExactly(new RecordedStart(fixture.getOnlyJobId(workflowExecutionId), true));
+    }
+
+    private AppEventDispatchJob createAppEventDispatchJob() {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        applicationProperties.getEmbedded()
+            .getAppEvent()
+            .setIdempotencyKeyRetention(Duration.ofHours(24));
+
+        return new AppEventDispatchJob(
+            appEventDispatchService, appEventRequestService, applicationProperties, jobFacade,
+            mock(TenantService.class));
     }
 
     private TaskCoordinator createTaskCoordinator(List<TaskExecution> dispatchedTaskExecutions) {
