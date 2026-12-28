@@ -180,6 +180,35 @@ class SsoSignInIntTest {
 
     @ParameterizedTest
     @EnumSource
+    void testDeactivationEndsTheSession(Protocol protocol) throws Exception {
+        long identityProviderId = createIdentityProvider(protocol, "example.com");
+        long userId = saveUser(LOGIN, EMAIL, true, null);
+
+        MvcResult mvcResult = signIn(protocol, identityProviderId, SUBJECT, EMAIL)
+            .andExpect(redirectedUrl("/oauth2/redirect"))
+            .andReturn();
+
+        MockHttpSession session = (MockHttpSession) Objects.requireNonNull(
+            mvcResult.getRequest()
+                .getSession(false));
+
+        mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+            .andExpect(status().isOk());
+
+        User user = getUser(userId);
+
+        user.setActivated(false);
+
+        userRepository.save(user);
+
+        mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+            .andExpect(status().isUnauthorized());
+
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @ParameterizedTest
+    @EnumSource
     void testInvitedUserIsActivated(Protocol protocol) throws Exception {
         long identityProviderId = createIdentityProvider(protocol, "example.com");
         long userId = saveUser(LOGIN, EMAIL, false, "activation-key");
