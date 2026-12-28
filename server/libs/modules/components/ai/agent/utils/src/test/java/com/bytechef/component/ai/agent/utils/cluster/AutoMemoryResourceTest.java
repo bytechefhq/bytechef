@@ -124,7 +124,7 @@ class AutoMemoryResourceTest {
     }
 
     @Test
-    void testAUserOwnedEntryIsStoredOnlyAsFeedbackOrReference() {
+    void testAUserOwnedEntryIsNeverStoredAsUser() {
         AutoMemoryTools userMemoryTools = createUserMemoryTools();
 
         userMemoryTools.memoryCreate("user.md", PROFILE_ENTRY);
@@ -133,15 +133,15 @@ class AutoMemoryResourceTest {
         userMemoryTools.memoryCreate("reference.md", PROFILE_ENTRY.replace("type: USER", "type: REFERENCE"));
 
         assertThat(storedUserMemoryType("user")).isEqualTo(AiAutoMemoryType.FEEDBACK);
-        assertThat(storedUserMemoryType("project")).isEqualTo(AiAutoMemoryType.FEEDBACK);
+        assertThat(storedUserMemoryType("project")).isEqualTo(AiAutoMemoryType.PROJECT);
         assertThat(storedUserMemoryType("untyped")).isEqualTo(AiAutoMemoryType.FEEDBACK);
         assertThat(storedUserMemoryType("reference")).isEqualTo(AiAutoMemoryType.REFERENCE);
     }
 
     @Test
-    void testEditingAUserOwnedEntryReplacesItsOldType() {
+    void testEditingAUserOwnedEntryReplacesTheUserType() {
         aiAutoMemoryService.create(
-            USER_OWNER, "old", "Old", null, AiAutoMemoryType.PROJECT, "Prefers concise replies.");
+            USER_OWNER, "old", "Old", null, AiAutoMemoryType.USER, "Prefers concise replies.");
 
         AutoMemoryTools userMemoryTools = createUserMemoryTools();
 
