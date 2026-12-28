@@ -139,7 +139,7 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
 
             return aiAutoMemoryService.create(
                 owner, name, parsedTitle == null ? name : parsedTitle, parsed.description(),
-                toOwnerMemoryType(Objects.requireNonNullElse(parsed.memoryType(), AiAutoMemoryType.PROJECT)),
+                toOwnerMemoryType(Objects.requireNonNullElse(parsed.memoryType(), getDefaultMemoryType())),
                 parsed.content());
         } catch (AiAutoMemoryConcurrentModificationException | DuplicateAiAutoMemoryNameException
             | IllegalArgumentException exception) {
@@ -165,12 +165,19 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
         }
     }
 
+    private AiAutoMemoryType getDefaultMemoryType() {
+        return isUserOwned() ? AiAutoMemoryType.FEEDBACK : AiAutoMemoryType.PROJECT;
+    }
+
+    private boolean isUserOwned() {
+        return owner.principalType() == AiAutoMemoryPrincipalType.USER;
+    }
+
     /**
-     * A user's own memories all describe that user and belong to no project, so USER and PROJECT say nothing about
-     * them.
+     * A user's own memories all describe that user, so the USER type says nothing about them.
      */
     private AiAutoMemoryType toOwnerMemoryType(AiAutoMemoryType memoryType) {
-        if (owner.principalType() == AiAutoMemoryPrincipalType.USER && memoryType != AiAutoMemoryType.REFERENCE) {
+        if (isUserOwned() && memoryType == AiAutoMemoryType.USER) {
             return AiAutoMemoryType.FEEDBACK;
         }
 
