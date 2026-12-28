@@ -12,8 +12,8 @@ export type MemoryOwnerType = 'all' | 'deployments' | 'user';
 
 export type MemoryTypeFilterValueType = AiAutoMemoryTypeType | 'ALL';
 
-// AI Hub memories all belong to the signed-in user and none to a project, so User and Project say nothing about them.
-const USER_OWNED_MEMORY_TYPES: AiAutoMemoryTypeType[] = ['FEEDBACK', 'REFERENCE'];
+// AI Hub memories all belong to the signed-in user, so the User type says nothing about them.
+const USER_OWNED_MEMORY_TYPES: AiAutoMemoryTypeType[] = ['FEEDBACK', 'PROJECT', 'REFERENCE'];
 
 export const getMemoryTypes = (owner: MemoryOwnerType) =>
     owner === 'user' ? USER_OWNED_MEMORY_TYPES : AI_AUTO_MEMORY_TYPES;
@@ -28,7 +28,7 @@ export const getMemoryTypeFilterOptions = (
     })),
 ];
 
-// Memories saved before the AI Hub types were limited can still be stored as User or Project.
+// Memories saved before the AI Hub types were limited can still be stored as User.
 export const toOfferedMemoryType = (memoryType: AiAutoMemoryTypeType, memoryTypes: AiAutoMemoryTypeType[]) =>
     memoryTypes.includes(memoryType) ? memoryType : 'FEEDBACK';
 

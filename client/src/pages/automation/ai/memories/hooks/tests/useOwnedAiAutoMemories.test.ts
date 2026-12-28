@@ -29,7 +29,7 @@ describe('useOwnedAiAutoMemories', () => {
         }
     );
 
-    it('lists user memories stored as User or Project as Feedback, and filters by the listed type', () => {
+    it('lists user memories stored as User as Feedback, and filters by the listed type', () => {
         const userMemories = (['USER', 'PROJECT', 'FEEDBACK', 'REFERENCE'] as const).map((memoryType) => ({
             id: memoryType,
             memoryType,
@@ -40,7 +40,6 @@ describe('useOwnedAiAutoMemories', () => {
 
         expect(result.current.memories?.map(({id, memoryType}) => [id, memoryType])).toEqual([
             ['USER', 'FEEDBACK'],
-            ['PROJECT', 'FEEDBACK'],
             ['FEEDBACK', 'FEEDBACK'],
         ]);
     });
