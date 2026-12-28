@@ -9,6 +9,7 @@ package com.bytechef.ee.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
 import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacade;
 import com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient;
 import com.bytechef.message.broker.MessageBroker;
@@ -64,6 +65,7 @@ public class WebhookApplicationIntTest {
                 .getName())
             .containsExactly(
                 "com.bytechef.ee.embedded.workflow.execution.remote.client.facade.RemoteAppEventDispatchFacadeClient");
+        assertThat(applicationContext.getBeanNamesForType(AppEventTriggerFacade.class)).hasSize(1);
         assertThat(environment.getProperty("spring.datasource.url")).isNull();
     }
 
