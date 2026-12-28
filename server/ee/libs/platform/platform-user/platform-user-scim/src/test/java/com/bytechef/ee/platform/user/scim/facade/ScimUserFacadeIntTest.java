@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.user.scim.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.bytechef.ee.platform.user.scim.config.ScimIntTestConfiguration;
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
@@ -21,6 +22,7 @@ import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.service.UserService;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +30,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,7 +46,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @version ee
@@ -55,6 +65,12 @@ class ScimUserFacadeIntTest {
 
     @Autowired
     private CacheManager cacheManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     @Autowired
     private ScimUserFacade scimUserFacade;
@@ -787,6 +803,151 @@ class ScimUserFacadeIntTest {
 
         assertThat(storedUser.isActivated()).isFalse();
         assertThat(storedUser.getActivationKey()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testDeactivationRemovesThePersistentTokensAndAppliesTheOtherAttributes(boolean patch) {
+        User existingUser = createStoredUser("john.doe", "john@example.com");
+        User otherUser = createStoredUser("jane.doe", "jane@example.com");
+
+        savePersistentToken("john-series", existingUser.getId());
+        savePersistentToken("jane-series", otherUser.getId());
+
+        Optional<User> deactivatedUser;
+
+        if (patch) {
+            deactivatedUser = scimUserFacade.deactivateUser(
+                existingUser.getId(),
+                createPatchRequest(
+                    new ScimPatchOperation("replace", "externalId", "ext-1"),
+                    new ScimPatchOperation("replace", "active", false),
+                    new ScimPatchOperation("replace", "userName", "john.smith")));
+        } else {
+            deactivatedUser = scimUserFacade.deactivateUser(
+                existingUser.getId(), createScimUser("john.smith", "ext-1", false));
+        }
+
+        assertThat(deactivatedUser)
+            .map(User::isActivated)
+            .contains(false);
+
+        User storedUser = fetchStoredUser(existingUser.getId());
+
+        assertThat(storedUser.isActivated()).isFalse();
+        assertThat(storedUser.getExternalId()).isEqualTo("ext-1");
+        assertThat(storedUser.getLogin()).isEqualTo("john.smith");
+        assertThat(countPersistentTokens(existingUser.getId())).isZero();
+        assertThat(countPersistentTokens(otherUser.getId())).isOne();
+    }
+
+    @Test
+    void testPatchThatEndsWithAnActiveUserKeepsThePersistentTokens() {
+        User existingUser = createStoredUser("john.doe", "john@example.com");
+
+        savePersistentToken("john-series", existingUser.getId());
+
+        scimUserFacade.patchUser(
+            existingUser.getId(),
+            createPatchRequest(
+                new ScimPatchOperation("replace", "active", false),
+                new ScimPatchOperation("replace", "active", true)));
+
+        assertThat(fetchStoredUser(existingUser.getId()).isActivated()).isTrue();
+        assertThat(countPersistentTokens(existingUser.getId())).isOne();
+    }
+
+    @Test
+    void testCreateUserWithActiveFalseReturnsTheStoredVersion() {
+        User createdUser = scimUserFacade.createUser(createScimUser("john.doe", false));
+
+        User storedUser = fetchStoredUser(createdUser.getId());
+
+        assertThat(createdUser.isActivated()).isFalse();
+        assertThat(createdUser.getVersion()).isEqualTo(storedUser.getVersion());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testDeactivationOfAnInactiveUserRemovesTheLeftPersistentTokens(boolean patch) {
+        User existingUser = createStoredUser("john.doe", "john@example.com");
+
+        savePersistentToken("john-series", existingUser.getId());
+
+        jdbcTemplate.update("UPDATE \"user\" SET activated = false WHERE id = ?", existingUser.getId());
+
+        deactivateUser(existingUser.getId(), "john.doe", patch);
+
+        assertThat(countPersistentTokens(existingUser.getId())).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void testDeactivationIsNotLostToAConcurrentChangeOfTheUser(boolean patch) throws Exception {
+        User existingUser = createStoredUser("concurrent.user", "concurrent.user@example.com");
+
+        long userId = existingUser.getId();
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<?> deactivationFuture = transactionTemplate.execute(transactionStatus -> {
+                jdbcTemplate.update(
+                    "UPDATE \"user\" SET lang_key = 'fr', version = version + 1 WHERE id = ?", userId);
+
+                Future<?> future = executorService.submit(() -> deactivateUser(userId, "concurrent.user", patch));
+
+                await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(countBlockedBackends()).isPositive());
+
+                return future;
+            });
+
+            deactivationFuture.get(60, TimeUnit.SECONDS);
+
+            User storedUser = fetchStoredUser(userId);
+
+            assertThat(storedUser.isActivated()).isFalse();
+            assertThat(storedUser.getLangKey()).isEqualTo("fr");
+        } finally {
+            userService.delete("concurrent.user");
+        }
+    }
+
+    private int countBlockedBackends() {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0", Integer.class);
+
+        return Objects.requireNonNull(count);
+    }
+
+    private void deactivateUser(long userId, String userName, boolean patch) {
+        if (patch) {
+            scimUserFacade.patchUser(
+                userId, createPatchRequest(new ScimPatchOperation("replace", "active", false)));
+        } else {
+            scimUserFacade.replaceUser(userId, createScimUser(userName, false));
+        }
+    }
+
+    private int countPersistentTokens(long userId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM persistent_token WHERE user_id = ?", Integer.class, userId);
+
+        return Objects.requireNonNull(count);
+    }
+
+    private void savePersistentToken(String series, long userId) {
+        jdbcTemplate.update(
+            "INSERT INTO persistent_token (series, user_id, token_value, token_date) VALUES (?, ?, 'value', now())",
+            series, userId);
     }
 
     private User createStoredUser(String login, String email) {
