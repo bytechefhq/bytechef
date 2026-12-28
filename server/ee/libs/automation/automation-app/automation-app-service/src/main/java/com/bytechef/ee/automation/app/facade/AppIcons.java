@@ -12,6 +12,8 @@ import com.bytechef.ee.automation.app.dto.AppIconDTO;
 import com.bytechef.ee.automation.app.file.storage.AppFileStorage;
 import com.bytechef.file.storage.domain.FileEntry;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @version ee
@@ -19,6 +21,8 @@ import java.util.Optional;
  * @author Ivica Cardic
  */
 final class AppIcons {
+
+    private static final Logger log = LoggerFactory.getLogger(AppIcons.class);
 
     private AppIcons() {
     }
@@ -30,10 +34,16 @@ final class AppIcons {
             return Optional.empty();
         }
 
-        byte[] content = appFileStorage.readIcon(icon);
+        try {
+            byte[] content = appFileStorage.readIcon(icon);
 
-        AppIconType iconType = AppIconType.detect(content);
+            AppIconType iconType = AppIconType.detect(content);
 
-        return Optional.of(new AppIconDTO(content, iconType.getContentType()));
+            return Optional.of(new AppIconDTO(content, iconType.getContentType()));
+        } catch (RuntimeException exception) {
+            log.warn("The icon of app {} could not be read", app.getId(), exception);
+
+            throw exception;
+        }
     }
 }

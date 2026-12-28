@@ -25,6 +25,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.service.PermissionService;
@@ -1230,6 +1233,32 @@ class AppFacadeTest {
         for (ThrowingCallable read : reads) {
             assertThatThrownBy(read).isSameAs(fileStorageException);
         }
+    }
+
+    @Test
+    void testIconThatCannotBeReadIsLoggedWithItsAppAndWithoutItsContent() {
+        FileEntry icon = iconFileEntry("icon.png");
+
+        stubRunningApp(icon);
+
+        FileStorageException fileStorageException = new FileStorageException("gone");
+
+        when(appFileStorage.readIcon(icon)).thenReturn("<svg/>".getBytes(StandardCharsets.UTF_8))
+            .thenThrow(fileStorageException);
+
+        List<ILoggingEvent> loggingEvents = AppTableTestHelper.getLogEvents(AppIcons.class, () -> {
+            assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L)).isInstanceOf(ConfigurationException.class);
+            assertThatThrownBy(() -> appFacade.getAppInstanceIcon(40L)).isSameAs(fileStorageException);
+        });
+
+        assertThat(loggingEvents).hasSize(2)
+            .allSatisfy(loggingEvent -> {
+                IThrowableProxy throwableProxy = loggingEvent.getThrowableProxy();
+
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                assertThat(loggingEvent.getFormattedMessage()).isEqualTo("The icon of app 4 could not be read");
+                assertThat(throwableProxy.getMessage()).doesNotContain("svg");
+            });
     }
 
     @Test
