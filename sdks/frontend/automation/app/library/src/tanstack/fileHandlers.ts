@@ -1,6 +1,12 @@
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import {untilAborted} from '../core/request';
 import type {AppUserAuthMode} from '../core/types';
+import {
+    EMPTY_MESSAGE,
+    NOT_RECEIVED_MESSAGE,
+    UPLOADS_OFF_MESSAGE,
+    getTooLargeMessage,
+} from '../generated/pictures/fileChecks';
 import type {BytechefAuthContextI} from './authMiddleware';
 import {createFilePlaces, holdReadPlace, streamFile} from './filePlaces';
 import {readRequestBody, requireAnnouncedSize, RequestBodyError} from './requestBody';
@@ -198,10 +204,6 @@ function isSize(value: unknown): value is number {
     return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function formatSize(sizeBytes: number): string {
-    return sizeBytes % BYTES_PER_MEGABYTE === 0 ? `${sizeBytes / BYTES_PER_MEGABYTE} MB` : `${sizeBytes} bytes`;
-}
-
 function notFound(): FileRefusal {
     return new FileRefusal(404, 'APP_FILE_NOT_FOUND', 'The file does not exist');
 }
@@ -272,7 +274,7 @@ function toRefusal(error: unknown, request: Request): FileRefusal {
     }
 
     if (request.signal.aborted) {
-        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', 'The file was not received completely. Please try again.');
+        return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
     return serviceFailed(`A file request failed: ${nameOf(error)}`);
@@ -364,8 +366,8 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
     }
 
     return error.failure === 'TOO_LARGE'
-        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', `The file is larger than ${formatSize(maxFileSizeBytes)}`)
-        : new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', 'The file was not received completely. Please try again.');
+        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', getTooLargeMessage(maxFileSizeBytes))
+        : new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
 }
 
 function toRowId(rowId: unknown): string | undefined {
@@ -483,7 +485,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
         requireContentType(request, 'application/octet-stream');
 
         if (maxFileSizeBytes === 0) {
-            throw new FileRefusal(413, 'APP_FILE_TOO_LARGE', 'Files cannot be uploaded on this server');
+            throw new FileRefusal(413, 'APP_FILE_TOO_LARGE', UPLOADS_OFF_MESSAGE);
         }
 
         try {
@@ -503,7 +505,7 @@ export function uploadFileHandler(options: FileRouteOptionsI): FileRouteHandler 
             const file = await readRequestBody(request, maxFileSizeBytes);
 
             if (file.size === 0) {
-                throw new FileRefusal(400, 'APP_FILE_EMPTY', 'The file is empty');
+                throw new FileRefusal(400, 'APP_FILE_EMPTY', EMPTY_MESSAGE);
             }
 
             const {column, rows, tableKey} = fileColumn;
