@@ -28,8 +28,10 @@ import com.bytechef.platform.security.web.config.Saml2LoginCustomizer;
 import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
 import com.bytechef.platform.security.web.configurer.ApiKeyAuthenticationManagerFactory;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.filter.CookieCsrfFilter;
 import com.bytechef.security.web.filter.CsrfCookieIssuingFilter;
+import com.bytechef.security.web.filter.DeactivatedUserFilter;
 import com.bytechef.security.web.filter.SpaWebFilter;
 import com.bytechef.security.web.filter.TwoFactorVerificationFilter;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -107,6 +109,7 @@ public class SecurityConfiguration {
     private final List<Saml2LoginCustomizer> saml2LoginCustomizers;
     private final Security security;
     private final ObjectProvider<TwoFactorVerificationFilter> twoFactorVerificationFilterProvider;
+    private final ObjectProvider<UserService> userServiceProvider;
 
     @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
     public SecurityConfiguration(
@@ -117,7 +120,8 @@ public class SecurityConfiguration {
         ObjectProvider<List<OAuth2LoginCustomizer>> oAuth2LoginCustomizersProvider, PasswordEncoder passwordEncoder,
         RememberMeKey rememberMeKey, ObjectProvider<RememberMeServices> rememberMeServicesProvider,
         ObjectProvider<List<Saml2LoginCustomizer>> saml2LoginCustomizersProvider,
-        ObjectProvider<TwoFactorVerificationFilter> twoFactorVerificationFilterProvider) {
+        ObjectProvider<TwoFactorVerificationFilter> twoFactorVerificationFilterProvider,
+        ObjectProvider<UserService> userServiceProvider) {
 
         this.loginEnabled = loginEnabled;
         this.security = applicationProperties.getSecurity();
@@ -139,6 +143,7 @@ public class SecurityConfiguration {
         this.passwordEncoder = passwordEncoder;
         this.rememberMeKey = rememberMeKey;
         this.twoFactorVerificationFilterProvider = twoFactorVerificationFilterProvider;
+        this.userServiceProvider = userServiceProvider;
     }
 
     /**
@@ -255,6 +260,7 @@ public class SecurityConfiguration {
             });
 
         http.addFilterAfter(new SpaWebFilter(spaWebFilterContributors), BasicAuthenticationFilter.class)
+            .addFilterAfter(new DeactivatedUserFilter(userServiceProvider), RememberMeAuthenticationFilter.class)
             .addFilterAfter(new CookieCsrfFilter(), RememberMeAuthenticationFilter.class);
 
         TwoFactorVerificationFilter twoFactorVerificationFilter =
@@ -456,6 +462,7 @@ public class SecurityConfiguration {
         http
             .securityMatcher(SecurityConfiguration::isGraphiqlBasicAuthRequest)
             .csrf(AbstractHttpConfigurer::disable)
+            .addFilterAfter(new DeactivatedUserFilter(userServiceProvider), RememberMeAuthenticationFilter.class)
             .authorizeHttpRequests(auth -> auth.anyRequest()
                 .authenticated())
             .httpBasic(withDefaults())
