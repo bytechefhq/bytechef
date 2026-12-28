@@ -1,4 +1,8 @@
-import {APP_DATA_TABLE_OPERATION_LABELS, APP_SERVER_SET_VALUE_TYPE_LABELS} from '@/pages/automation/apps/constants';
+import {
+    APP_COLUMN_TYPE_LABELS,
+    APP_DATA_TABLE_OPERATION_LABELS,
+    APP_SERVER_SET_VALUE_TYPE_LABELS,
+} from '@/pages/automation/apps/constants';
 import {type AppLinkTextI, describeLinkTexts, isColumnWritable} from '@/pages/automation/apps/utils/appLinkTexts';
 import {getTableVisitorTexts} from '@/pages/automation/apps/utils/appTableVisitorTexts';
 import {AppDataTableOperation, AppServerSetValueType, ColumnType} from '@/shared/middleware/graphql';
@@ -225,6 +229,8 @@ const describeFileTexts = (
         },
     });
 
+const toTypedText = (column: string, type: ColumnType) => `${column} (${APP_COLUMN_TYPE_LABELS[type]})`;
+
 const describeTable = (table: PlannedTableType, tables: PlannedTableType[], names: PlanNamesI): PlanEntryI => {
     const triggeredWorkflowNames =
         names.triggeredWorkflowNames && Object.hasOwn(names.triggeredWorkflowNames, table.key)
@@ -238,12 +244,15 @@ const describeTable = (table: PlannedTableType, tables: PlannedTableType[], name
     const toColumnItems = (columns: string[]): PlanItemI[] =>
         columns.map((column) => ({
             id: column,
-            text: fileColumns.some((fileColumn) => sameColumn(fileColumn, column)) ? `${column} (File)` : column,
+            text: fileColumns.some((fileColumn) => sameColumn(fileColumn, column))
+                ? toTypedText(column, ColumnType.File)
+                : column,
         }));
 
-    const newColumns = toItems(
-        table.newColumns.map(({name, type}) => `${name} (${type === ColumnType.File ? 'File' : type})`)
-    );
+    const newColumns: PlanItemI[] = table.newColumns.map(({name, type}) => ({
+        id: `${name} (${type})`,
+        text: toTypedText(name, type),
+    }));
 
     return {
         fields: [

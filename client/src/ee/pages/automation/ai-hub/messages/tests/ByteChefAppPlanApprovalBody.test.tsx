@@ -219,7 +219,7 @@ describe('CreateByteChefAppApprovalBody', () => {
 
         expect(notes).toHaveTextContent('New');
         expect(notes).toHaveTextContent('request_notes');
-        expect(notes).toHaveTextContent('body (STRING)');
+        expect(notes).toHaveTextContent('body (Text)');
         expect(notes).toHaveTextContent('None, so the operations reach the rows of all people');
 
         const approve = screen.getByRole('listitem', {name: 'Workflow approve'});

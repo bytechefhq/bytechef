@@ -1,4 +1,5 @@
 import {TABLE_OWN_FILES_SENTENCE, TABLE_ROW_FILES_SENTENCE} from '@/pages/automation/apps/utils/appTableVisitorTexts';
+import {ColumnType} from '@/shared/middleware/graphql';
 import {describe, expect, it} from 'vitest';
 
 import {type PlanEntryI, type PlanNamesI, comparePlans, describePlan} from '../byteChefAppPlanDescription';
@@ -127,12 +128,36 @@ describe('describePlan with file columns', () => {
         const entry = describeTable({...newTable, writableColumns: ['title', 'photo']});
 
         expect(getItems(entry, 'New columns, all readable')?.map(({text}) => text)).toEqual([
-            'title (STRING)',
+            'title (Text)',
             'photo (File)',
         ]);
         expect(getItems(entry, 'Writable columns')).toEqual([
             {id: 'title', text: 'title'},
             {id: 'photo', text: 'photo (File)'},
+        ]);
+    });
+
+    it('names the type of each new column in the same style', () => {
+        const entry = describeTable({
+            ...newTable,
+            newColumns: Object.values(ColumnType).map((type) => ({
+                linkTo: type === ColumnType.Link ? {dataTableId: 41} : undefined,
+                name: type.toLowerCase(),
+                type,
+            })),
+        });
+
+        const texts = getItems(entry, 'New columns, all readable')?.map(({text}) => text);
+
+        expect(texts?.toSorted()).toEqual([
+            'boolean (Boolean)',
+            'date (Date)',
+            'date_time (Date and time)',
+            'file (File)',
+            'integer (Integer)',
+            'link (Link)',
+            'number (Number)',
+            'string (Text)',
         ]);
     });
 
@@ -165,6 +190,22 @@ describe('comparePlans with file columns', () => {
         const [entry] = comparePlans(newTables, newTables).tables;
 
         expect(entry.fields.flatMap(({items}) => items).filter(({change}) => change)).toEqual([]);
+    });
+
+    it('marks a new column as changed only when its type is another one', () => {
+        const toTables = (type: string) => describeTables([{...newTable, newColumns: [{name: 'title', type}]}]);
+
+        const getNewColumns = (type: string) => {
+            const [entry] = comparePlans(toTables('STRING'), toTables(type)).tables;
+
+            return getItems(entry, 'New columns, all readable')?.map(({change, text}) => [change, text]);
+        };
+
+        expect(getNewColumns('STRING')).toEqual([[undefined, 'title (Text)']]);
+        expect(getNewColumns('DATE_TIME')).toEqual([
+            ['added', 'title (Date and time)'],
+            ['removed', 'title (Text)'],
+        ]);
     });
 
     it('marks a file column that becomes writable only among the writable columns', () => {
