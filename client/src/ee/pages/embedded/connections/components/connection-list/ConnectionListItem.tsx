@@ -20,30 +20,30 @@ import {
     useIntegrationConnectionWorkflowsQuery,
 } from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
-import {
-    ComponentDefinitionKeys,
-    useGetConnectionComponentDefinitionQuery,
-} from '@/shared/queries/platform/componentDefinitions.queries';
+import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
+import getLatestComponentDefinition from '@/shared/util/getLatestComponentDefinition';
 import {useQueryClient} from '@tanstack/react-query';
 import {Trash2Icon} from 'lucide-react';
-import {ReactNode, useMemo, useState} from 'react';
+import {ReactNode, useEffect, useMemo, useState} from 'react';
 
 interface ConnectionListItemProps {
+    arrived?: boolean;
     badges?: ReactNode;
     componentDefinitions: ComponentDefinitionBasic[];
     connection: Connection;
     remainingTags?: Tag[];
 }
 
-const ConnectionListItem = ({badges, componentDefinitions, connection, remainingTags}: ConnectionListItemProps) => {
+const ConnectionListItem = ({
+    arrived = false,
+    badges,
+    componentDefinitions,
+    connection,
+    remainingTags,
+}: ConnectionListItemProps) => {
     const [showEditDialog, setShowEditDialog] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
     const [workflowsOpen, setWorkflowsOpen] = useState(false);
-
-    const {data: componentDefinition} = useGetConnectionComponentDefinitionQuery({
-        componentName: connection.componentName,
-        connectionVersion: connection.connectionVersion,
-    });
 
     const {data: connectionWorkflowsData, isLoading: connectionWorkflowsLoading} =
         useIntegrationConnectionWorkflowsQuery(
@@ -79,6 +79,11 @@ const ConnectionListItem = ({badges, componentDefinitions, connection, remaining
         },
     });
 
+    const componentDefinition = useMemo(
+        () => getLatestComponentDefinition(componentDefinitions, connection.componentName),
+        [componentDefinitions, connection.componentName]
+    );
+
     const connectionWorkflows = useMemo<ConnectionWorkflowI[] | undefined>(
         () =>
             connectionWorkflowsData?.integrationConnectionWorkflows.map((connectionWorkflow) => {
@@ -111,13 +116,16 @@ const ConnectionListItem = ({badges, componentDefinitions, connection, remaining
         }
     };
 
-    if (!componentDefinition) {
-        return <></>;
-    }
+    useEffect(() => {
+        if (arrived) {
+            setWorkflowsOpen(true);
+        }
+    }, [arrived]);
 
     return (
         <ConnectionListItemLayout
             active={connection.active}
+            arrived={arrived}
             badges={
                 badges ??
                 (connection.shared && (
@@ -146,7 +154,7 @@ const ConnectionListItem = ({badges, componentDefinitions, connection, remaining
                     isLoading={connectionWorkflowsLoading}
                 />
             }
-            icon={componentDefinition.icon}
+            icon={componentDefinition?.icon}
             id={connection.id}
             menuItems={
                 <DropdownMenuItem

@@ -8,6 +8,7 @@ import {useMemo} from 'react';
 import ConnectionListItem from './ConnectionListItem';
 
 interface ConnectionListProps {
+    arrivedConnectionId?: string;
     componentDefinitions: ComponentDefinitionBasic[];
     connectedUserId?: number;
     connectedUserIntegrationInstances?: ConnectedUserIntegrationInstance[];
@@ -16,6 +17,7 @@ interface ConnectionListProps {
 }
 
 const ConnectionList = ({
+    arrivedConnectionId,
     componentDefinitions,
     connectedUserId,
     connectedUserIntegrationInstances,
@@ -53,6 +55,7 @@ const ConnectionList = ({
 
                 return (
                     <ConnectionListItem
+                        arrived={connection.id !== undefined && String(connection.id) === arrivedConnectionId}
                         badges={
                             connectedUserId !== undefined ? (
                                 <ConnectionOriginBadge origin={connection.origin} />
