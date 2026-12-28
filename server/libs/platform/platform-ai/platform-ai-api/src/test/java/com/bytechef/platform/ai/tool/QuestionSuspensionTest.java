@@ -33,6 +33,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class QuestionSuspensionTest {
 
+    private static final Question CITY = new Question(
+        "Which city?", List.of(new Option("Vienna", "Austria"), new Option("Zagreb", null)), false);
+    private static final Question DAY = new Question(
+        "Which day?", List.of(new Option("Monday", null), new Option("Friday", null)), false);
     private static final Question SINGLE = new Question(
         "Which customer?", List.of(new Option("Acme Ltd", "Zagreb"), new Option("Acme Inc", "Boston")), false);
     private static final Question MULTIPLE = new Question(
@@ -200,6 +204,44 @@ class QuestionSuspensionTest {
             suspension(SINGLE).toResult(Map.of("question_0", "option_0", "answeredBy", "@ana"));
 
         assertThat(result).containsEntry("answeredBy", "@ana");
+    }
+
+    @Test
+    void testReplyEqualToAnOptionSelectsIt() {
+        for (String reply : List.of("Vienna", " vienna ", "VIENNA\n")) {
+            assertThat(suspension(CITY).toResult(Map.of("reply", reply, "answeredBy", "@ana")))
+                .isEqualTo(Map.of("answers", Map.of("Which city?", "Vienna"), "answeredBy", "@ana"));
+        }
+
+        assertThat(suspension(MULTIPLE).toResult(Map.of("reply", "us")))
+            .isEqualTo(Map.of("answers", Map.of("Which regions?", "US")));
+    }
+
+    @Test
+    void testReplyThatIsNotAnOptionIsTheOtherText() {
+        assertThat(suspension(CITY).toResult(Map.of("reply", " Graz ", "answeredBy", "@ana")))
+            .isEqualTo(Map.of("answers", Map.of("Which city?", "Graz"), "answeredBy", "@ana"));
+    }
+
+    @Test
+    void testReplyToSeveralQuestionsIsPassedOnWithTheQuestions() {
+        assertThat(suspension(CITY, DAY).toResult(Map.of("reply", "Vienna, on Monday", "answeredBy", "@ana")))
+            .isEqualTo(
+                Map.of(
+                    "reply", "Vienna, on Monday", "questions", List.of("Which city?", "Which day?"), "answeredBy",
+                    "@ana"));
+        assertThat(suspension(CITY, DAY).toResult(Map.of("reply", " vienna ")))
+            .isEqualTo(Map.of("reply", "vienna", "questions", List.of("Which city?", "Which day?")));
+    }
+
+    @Test
+    void testReplyIsCutAt4000Characters() {
+        String reply = "y".repeat(5000);
+        String shortenedReply = "y".repeat(4000) + " [answer shortened]";
+
+        assertThat(suspension(CITY).toResult(Map.of("reply", reply)))
+            .isEqualTo(Map.of("answers", Map.of("Which city?", shortenedReply)));
+        assertThat(suspension(CITY, DAY).toResult(Map.of("reply", reply))).containsEntry("reply", shortenedReply);
     }
 
     @Test

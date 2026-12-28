@@ -20,6 +20,7 @@ import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobSt
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithAnswersRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithChoicesRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithReplyRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
@@ -191,6 +192,17 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
                 ResumeJobWithChoicesRequest.newBuilder()
                     .setId(id)
                     .putAllChoices(platformWorkflowExecutionProtoMapper.toProto(choices))
+                    .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                    .build()));
+    }
+
+    @Override
+    public JobResumeOutcome resumeJobWithReply(String id, String reply, Responder responder) {
+        return resume(
+            () -> getStub().resumeJobWithReply(
+                ResumeJobWithReplyRequest.newBuilder()
+                    .setId(id)
+                    .setReply(reply)
                     .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
                     .build()));
     }

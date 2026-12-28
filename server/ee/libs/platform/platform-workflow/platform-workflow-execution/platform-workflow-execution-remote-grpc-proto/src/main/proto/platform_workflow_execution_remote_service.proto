@@ -29,6 +29,7 @@ service JobResumeFacadeRemoteService {
   rpc ResumeJob(ResumeJobRequest) returns (ResumeJobResponse);
   rpc ResumeJobWithAnswers(ResumeJobWithAnswersRequest) returns (ResumeJobResponse);
   rpc ResumeJobWithChoices(ResumeJobWithChoicesRequest) returns (ResumeJobResponse);
+  rpc ResumeJobWithReply(ResumeJobWithReplyRequest) returns (ResumeJobResponse);
   rpc ResumeJobStreaming(stream ResumeJobStreamingRequest) returns (stream ResumeJobStreamingResponse);
 }
 
@@ -134,6 +135,12 @@ message ResumeJobWithAnswersRequest {
 message ResumeJobWithChoicesRequest {
   string id = 1;
   map<int32, RemoteChoices> choices = 2;
+  RemoteResponder responder = 3;
+}
+
+message ResumeJobWithReplyRequest {
+  string id = 1;
+  string reply = 2;
   RemoteResponder responder = 3;
 }
 
