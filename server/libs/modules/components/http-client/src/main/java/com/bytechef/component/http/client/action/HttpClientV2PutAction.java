@@ -35,7 +35,8 @@ public class HttpClientV2PutAction {
         .properties(
             HttpClientActionUtils.toArray(
                 HttpClientConstants.COMMON_PROPERTIESV2,
-                HttpClientActionUtils.options(true)))
+                HttpClientActionUtils.options(true),
+                HttpClientActionUtils.idempotencyOptions()))
         .output()
         .help("", "https://docs.bytechef.io/reference/components/http-client_v1#put")
         .perform(HttpClientActionUtils.getPerformV2(RequestMethod.PUT));

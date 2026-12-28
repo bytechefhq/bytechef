@@ -43,12 +43,14 @@ public class HttpClientConstants {
     public static final String FOLLOW_REDIRECT = "followRedirect";
     public static final String FULL_RESPONSE = "fullResponse";
     public static final String HEADERS = "headers";
+    public static final String IDEMPOTENCY_KEY_HEADER = "idempotencyKeyHeader";
     public static final String IGNORE_RESPONSE_CODE = "ignoreResponseCode";
     public static final String PROXY = "proxy";
     public static final String QUERY_PARAMETERS = "queryParameters";
     public static final String RESPONSE_CONTENT_TYPE = "responseContentType";
     public static final String RESPONSE_FILENAME = "responseFilename";
     public static final String RESPONSE_FORMAT = "responseType";
+    public static final String SEND_IDEMPOTENCY_KEY = "sendIdempotencyKey";
     public static final String TIMEOUT = "timeout";
     public static final String URI = "uri";
 

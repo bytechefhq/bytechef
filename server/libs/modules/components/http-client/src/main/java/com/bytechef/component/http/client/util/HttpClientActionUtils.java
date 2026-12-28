@@ -38,15 +38,18 @@ import static com.bytechef.component.http.client.constant.HttpClientConstants.FO
 import static com.bytechef.component.http.client.constant.HttpClientConstants.FOLLOW_REDIRECT;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.FULL_RESPONSE;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.HEADERS;
+import static com.bytechef.component.http.client.constant.HttpClientConstants.IDEMPOTENCY_KEY_HEADER;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.IGNORE_RESPONSE_CODE;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.PROXY;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.QUERY_PARAMETERS;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.RESPONSE_CONTENT_TYPE;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.RESPONSE_FILENAME;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.RESPONSE_FORMAT;
+import static com.bytechef.component.http.client.constant.HttpClientConstants.SEND_IDEMPOTENCY_KEY;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.TIMEOUT;
 import static com.bytechef.component.http.client.constant.HttpClientConstants.URI;
 
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Context.Http;
@@ -72,6 +75,24 @@ import java.util.Map;
  * @author Marko Kriskovic
  */
 public class HttpClientActionUtils {
+
+    private static final String DEFAULT_IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
+
+    public static List<? extends Property> idempotencyOptions() {
+        return List.of(
+            bool(SEND_IDEMPOTENCY_KEY)
+                .label("Send Idempotency Key")
+                .description(
+                    "Sends a key that stays the same when this step is retried and, in most cases, when the run is restarted, so that an API that supports idempotency keys does not process the request twice. Calls from an AI agent or a script get a new key each time.")
+                .defaultValue(false)
+                .advancedOption(true),
+            string(IDEMPOTENCY_KEY_HEADER)
+                .label("Idempotency Key Header")
+                .description("The name of the header that carries the key. If empty, Idempotency-Key is used.")
+                .defaultValue(DEFAULT_IDEMPOTENCY_KEY_HEADER)
+                .displayCondition("%s == true".formatted(SEND_IDEMPOTENCY_KEY))
+                .advancedOption(true));
+    }
 
     public static List<? extends Property> options(boolean includeBodyContentProperties) {
         List<Property> properties = new ArrayList<>();
@@ -196,10 +217,16 @@ public class HttpClientActionUtils {
             (Map) inputParameters.getMap(QUERY_PARAMETERS, List.class, Collections.emptyMap()));
     }
 
-    public static Object executeV2(Parameters inputParameters, RequestMethod requestMethod, Context context) {
+    public static Object executeV2(Parameters inputParameters, RequestMethod requestMethod, ActionContext context) {
+        Map<String, List<String>> headers = toMultiValueMap(
+            inputParameters.getMap(HEADERS, Object.class, Collections.emptyMap()), context);
+
+        if (inputParameters.getBoolean(SEND_IDEMPOTENCY_KEY, false)) {
+            addIdempotencyKeyHeader(headers, inputParameters, context);
+        }
+
         return execute(
-            inputParameters, requestMethod, context,
-            toMultiValueMap(inputParameters.getMap(HEADERS, Object.class, Collections.emptyMap()), context),
+            inputParameters, requestMethod, context, headers,
             toMultiValueMap(inputParameters.getMap(QUERY_PARAMETERS, Object.class, Collections.emptyMap()), context));
     }
 
@@ -222,6 +249,28 @@ public class HttpClientActionUtils {
         }
 
         return allProperties.toArray(Property[]::new);
+    }
+
+    private static void addIdempotencyKeyHeader(
+        Map<String, List<String>> headers, Parameters inputParameters, ActionContext context) {
+
+        String headerName = inputParameters.getString(IDEMPOTENCY_KEY_HEADER);
+
+        if (headerName == null || headerName.isBlank()) {
+            headerName = DEFAULT_IDEMPOTENCY_KEY_HEADER;
+        }
+
+        headerName = headerName.strip();
+
+        for (String name : headers.keySet()) {
+            if (name.equalsIgnoreCase(headerName)) {
+                throw new IllegalArgumentException(
+                    "The header '%s' is already set. Remove it, or turn off Send Idempotency Key."
+                        .formatted(headerName));
+            }
+        }
+
+        headers.put(headerName, List.of(context.getIdempotencyKey()));
     }
 
     private static Object execute(

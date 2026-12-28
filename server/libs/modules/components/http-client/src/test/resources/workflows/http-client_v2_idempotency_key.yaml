@@ -1,0 +1,17 @@
+---
+label: "Send the idempotency key"
+inputs:
+- name: "uri"
+  type: "string"
+- name: "sendIdempotencyKey"
+  type: "boolean"
+tasks:
+- name: "createRecord"
+  type: "httpClient/v2/post"
+  parameters:
+    uri: "${uri}"
+    sendIdempotencyKey: "${sendIdempotencyKey}"
+    body:
+      bodyContentType: "JSON"
+      bodyContent:
+        name: "Ana"

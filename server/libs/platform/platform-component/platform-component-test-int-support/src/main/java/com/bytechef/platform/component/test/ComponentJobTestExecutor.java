@@ -16,7 +16,10 @@
 
 package com.bytechef.platform.component.test;
 
+import static com.bytechef.tenant.constant.TenantConstants.CURRENT_TENANT_ID;
+
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.coordinator.event.ResumeJobEvent;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
@@ -37,12 +40,16 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.message.broker.memory.AsyncMessageBroker;
+import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.TaskExecutor;
 import tools.jackson.databind.ObjectMapper;
@@ -51,6 +58,8 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 public class ComponentJobTestExecutor {
+
+    private static final Duration RESTART_TIMEOUT = Duration.ofSeconds(30);
 
     private final Environment environment;
     private final Evaluator evaluator;
@@ -79,6 +88,60 @@ public class ComponentJobTestExecutor {
     }
 
     public Job execute(String workflowId, Map<String, Object> inputs, Map<String, TaskHandler<?>> taskHandlerMap) {
+        JobTestRun jobTestRun = createJobTestRun(taskHandlerMap);
+
+        JobSyncExecutor jobSyncExecutor = jobTestRun.jobSyncExecutor();
+
+        return jobSyncExecutor.execute(new JobParametersDTO(workflowId, inputs), true);
+    }
+
+    /**
+     * Runs a job that must fail and restarts it. Throws when the restarted job does not end in time.
+     */
+    public Job executeAndRestart(String workflowId, Map<String, Object> inputs) {
+        JobTestRun jobTestRun = createJobTestRun(Map.of());
+
+        JobSyncExecutor jobSyncExecutor = jobTestRun.jobSyncExecutor();
+
+        Job job = jobSyncExecutor.execute(new JobParametersDTO(workflowId, inputs), false);
+
+        if (job.getStatus() != Job.Status.FAILED) {
+            throw new IllegalStateException("The first attempt must fail, but the job is " + job.getStatus());
+        }
+
+        long jobId = Objects.requireNonNull(job.getId());
+
+        JobService jobService = jobTestRun.jobService();
+
+        jobService.restartToStatusStarted(jobId);
+
+        sendResumeJobEvent(jobId, jobTestRun.asyncMessageBroker());
+
+        return awaitRestartedJob(jobId, jobSyncExecutor);
+    }
+
+    private static Job awaitRestartedJob(long jobId, JobSyncExecutor jobSyncExecutor) {
+        long deadline = System.nanoTime() + RESTART_TIMEOUT.toNanos();
+        Duration remainingTime = RESTART_TIMEOUT;
+
+        // The status event of the first attempt can still arrive here and end the wait too early
+        while (remainingTime.toMillis() > 0) {
+            Job job = jobSyncExecutor.awaitJob(jobId, false, taskExecutionCompleteEvent -> {}, remainingTime);
+
+            remainingTime = Duration.ofNanos(deadline - System.nanoTime());
+
+            // The executor marks a job that runs out of time as failed, so the status alone does not show it
+            if (job.getStatus() != Job.Status.STARTED && remainingTime.toMillis() > 0) {
+                return job;
+            }
+        }
+
+        throw new IllegalStateException(
+            "The restarted job " + jobId + " did not end within " + RESTART_TIMEOUT.toSeconds() + " seconds");
+    }
+
+    private JobTestRun createJobTestRun(Map<String, TaskHandler<?>> taskHandlerMap) {
+        AsyncMessageBroker asyncMessageBroker = new AsyncMessageBroker(environment);
         ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
 
         InMemoryTaskExecutionRepository taskExecutionRepository = new InMemoryTaskExecutionRepository();
@@ -87,15 +150,27 @@ public class ComponentJobTestExecutor {
         TaskExecutionService taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
 
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
-            contextService, evaluator, new JobFacadeFactoryImpl(), jobService, -1, new AsyncMessageBroker(environment),
+            contextService, evaluator, new JobFacadeFactoryImpl(), jobService, -1, asyncMessageBroker,
             getTaskDispatcherPreSendProcessors(), taskExecutionService, taskExecutor,
             MapUtils.concat(this.taskHandlerMap, taskHandlerMap)::get, taskFileStorage, -1, workflowService);
 
-        return jobSyncExecutor.execute(new JobParametersDTO(workflowId, inputs), true);
+        return new JobTestRun(asyncMessageBroker, jobService, jobSyncExecutor);
     }
 
     private static List<TaskDispatcherPreSendProcessor> getTaskDispatcherPreSendProcessors() {
         return List.of(new TaskDispatcherPreSendProcessorImpl());
+    }
+
+    private static void sendResumeJobEvent(long jobId, AsyncMessageBroker asyncMessageBroker) {
+        MessageEvent<?> messageEvent = ResumeJobEvent.ofStartedJob(jobId);
+
+        messageEvent.putMetadata(CURRENT_TENANT_ID, TenantContext.getCurrentTenantId());
+
+        asyncMessageBroker.send(messageEvent.getRoute(), messageEvent);
+    }
+
+    private record JobTestRun(
+        AsyncMessageBroker asyncMessageBroker, JobService jobService, JobSyncExecutor jobSyncExecutor) {
     }
 
     private static class TaskDispatcherPreSendProcessorImpl implements TaskDispatcherPreSendProcessor {
