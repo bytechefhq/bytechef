@@ -49,6 +49,7 @@ const McpServerDialog = ({
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
 }) => {
+    const [initialMcpServer] = useState(mcpServer);
     const [internalOpen, setInternalOpen] = useState(false);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -89,17 +90,17 @@ const McpServerDialog = ({
         updateMcpServerMutation.isPending ||
         updateMcpServerToolAuthorizationMutation.isPending;
 
-    const updateMcpServer = async (existingMcpServer: McpServer, values: FormValuesType) => {
+    const updateMcpServer = async (initialServer: McpServer, values: FormValuesType) => {
         const serverChanged =
-            values.authenticationRequired !== existingMcpServer.authenticationRequired ||
-            values.enabled !== existingMcpServer.enabled ||
-            values.name !== existingMcpServer.name;
+            values.authenticationRequired !== initialServer.authenticationRequired ||
+            values.enabled !== initialServer.enabled ||
+            values.name !== initialServer.name;
         const toolAuthorizationChanged =
-            !ceEdition && values.enforceToolAuthorization !== existingMcpServer.enforceToolAuthorization;
+            !ceEdition && values.enforceToolAuthorization !== initialServer.enforceToolAuthorization;
 
         const saveServer = () =>
             updateMcpServerMutation.mutateAsync({
-                id: existingMcpServer.id,
+                id: initialServer.id,
                 input: {
                     authenticationRequired: values.authenticationRequired,
                     enabled: values.enabled,
@@ -109,7 +110,7 @@ const McpServerDialog = ({
         const saveToolAuthorization = () =>
             updateMcpServerToolAuthorizationMutation.mutateAsync({
                 enforceToolAuthorization: values.enforceToolAuthorization,
-                id: existingMcpServer.id,
+                id: initialServer.id,
             });
 
         if (toolAuthorizationChanged && !values.enforceToolAuthorization) {
@@ -127,8 +128,8 @@ const McpServerDialog = ({
 
     const onSubmit = async (values: FormValuesType) => {
         try {
-            if (mcpServer) {
-                await updateMcpServer(mcpServer, values);
+            if (initialMcpServer) {
+                await updateMcpServer(initialMcpServer, values);
             } else {
                 await createMcpServerMutation.mutateAsync({
                     input: {

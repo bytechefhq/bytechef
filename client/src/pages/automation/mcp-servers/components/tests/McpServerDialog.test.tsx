@@ -55,10 +55,10 @@ const renderDialog = (mcpServer?: McpServer) => {
 
     const invalidateQueriesSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
-    render(
+    const getDialog = (currentMcpServer?: McpServer) => (
         <QueryClientProvider client={queryClient}>
             <McpServerDialog
-                mcpServer={mcpServer}
+                mcpServer={currentMcpServer}
                 onOpenChange={hoisted.onOpenChange}
                 open
                 triggerNode={<button type="button">open</button>}
@@ -66,7 +66,9 @@ const renderDialog = (mcpServer?: McpServer) => {
         </QueryClientProvider>
     );
 
-    return invalidateQueriesSpy;
+    const {rerender} = render(getDialog(mcpServer));
+
+    return {invalidateQueriesSpy, refetch: (currentMcpServer: McpServer) => rerender(getDialog(currentMcpServer))};
 };
 
 const getAuthenticationCheckbox = () => screen.getByRole('checkbox', {name: 'Require authentication'});
@@ -215,12 +217,28 @@ describe('McpServerDialog', () => {
         expect(hoisted.toolAuthorizationMutate).not.toHaveBeenCalled();
     });
 
+    it('keeps a limit that somebody else turned on while the dialog was open', async () => {
+        const user = userEvent.setup();
+
+        const {refetch} = renderDialog({...existingMcpServer, enforceToolAuthorization: false});
+
+        refetch(existingMcpServer);
+
+        await user.type(screen.getByPlaceholderText('Enter server name'), ' EU');
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.onOpenChange).toHaveBeenCalledWith(false));
+
+        expect(hoisted.updateMutate).toHaveBeenCalledTimes(1);
+        expect(hoisted.toolAuthorizationMutate).not.toHaveBeenCalled();
+    });
+
     it('stays open and skips the second save when the first one fails', async () => {
         const user = userEvent.setup();
 
         hoisted.toolAuthorizationMutate.mockRejectedValue(new Error('denied'));
 
-        const invalidateQueriesSpy = renderDialog(existingMcpServer);
+        const {invalidateQueriesSpy} = renderDialog(existingMcpServer);
 
         await user.click(getAuthenticationCheckbox());
         await user.click(screen.getByRole('button', {name: 'Save'}));
@@ -236,7 +254,7 @@ describe('McpServerDialog', () => {
 
         hoisted.updateMutate.mockRejectedValue(new Error('denied'));
 
-        const invalidateQueriesSpy = renderDialog(existingMcpServer);
+        const {invalidateQueriesSpy} = renderDialog(existingMcpServer);
 
         await user.click(getAuthenticationCheckbox());
         await user.click(screen.getByRole('button', {name: 'Save'}));
