@@ -337,7 +337,7 @@ final class ByteChefAppPlanTableReviewer {
             String columnKey = AppDataTableBindingRules.toColumnKey(column);
 
             if (!existingColumns.containsKey(columnKey)) {
-                return "the table '%s' has no column '%s'. %s".formatted(
+                return "the table '%s' has no column '%s' in Development. %s".formatted(
                     dataTableInfo.name(), column, usableColumnsText);
             }
 

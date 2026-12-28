@@ -178,6 +178,19 @@ class ByteChefAppPlanChangesTest {
     }
 
     @Test
+    void testUpdateOfAWritableFileColumnNamesOnlyTheRows() {
+        Map<String, ColumnType> columns = Map.of("item", ColumnType.STRING, "photo", ColumnType.FILE);
+        Set<AppDataTableOperation> createAndUpdate = Set.of(
+            AppDataTableOperation.CREATE, AppDataTableOperation.UPDATE);
+
+        TableNeed currentTableNeed = new TableNeed("requests", columns, CREATE, null, List.of("photo"), Map.of());
+        TableNeed tableNeed = new TableNeed("requests", columns, createAndUpdate, null, List.of("photo"), Map.of());
+
+        assertThat(getChanges(new Entry("requests", 5L, currentTableNeed), new Entry("requests", 5L, tableNeed)))
+            .containsExactly("Data table 'requests': the app can now also change the rows of all people");
+    }
+
+    @Test
     void testRestrictionsAreComparedWithoutCreateAndUpdate() {
         assertThat(
             getChanges(
@@ -198,7 +211,7 @@ class ByteChefAppPlanChangesTest {
 
         assertThat(getChanges(new Entry("requests", 5L, currentTableNeed), new Entry("requests", 5L, tableNeed)))
             .containsExactly(
-                "Data table 'requests': the column 'price' is now of type NUMBER instead of STRING",
+                "Data table 'requests': the column 'price' is now of type Number instead of Text",
                 "Data table 'requests': the app can now also read 'salary' of all people");
     }
 

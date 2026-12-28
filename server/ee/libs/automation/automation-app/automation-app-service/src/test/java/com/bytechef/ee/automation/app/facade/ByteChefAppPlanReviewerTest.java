@@ -317,6 +317,29 @@ class ByteChefAppPlanReviewerTest {
         assertThat(review.fileColumnNames()).isEmpty();
     }
 
+    @Test
+    void testReviewNamesNoColumnsOfATableOfAnotherWorkspace() {
+        when(permissionService.hasWorkspaceScope(WORKSPACE_ID, "PROJECT_CREATE")).thenReturn(true);
+        when(dataTableServiceProvider.getIfAvailable()).thenReturn(dataTableService);
+        when(dataTableService.fetchDataTableInfo(DATA_TABLE_ID, Environment.DEVELOPMENT.ordinal())).thenReturn(
+            Optional.of(
+                new DataTableInfo(
+                    DATA_TABLE_ID, "salaries", WORKSPACE_ID + 1, null,
+                    List.of(new ColumnSpec("contract", ColumnType.FILE), new ColumnSpec("wage", ColumnType.NUMBER)),
+                    Instant.EPOCH)));
+
+        for (List<String> columns : List.of(List.<String>of(), List.of("contract"), List.of("phone"))) {
+            ByteChefAppPlanReviewDTO review = review(
+                ByteChefAppCurrentPlan.empty(), newPhotoTable("requests", DATA_TABLE_ID, columns, columns));
+
+            assertThat(review.problems()).containsExactly(
+                "Data table 'requests': Data table 5 was not found in the workspace and environment of the app " +
+                    "instance");
+            assertThat(review.fileColumnNames()).isEmpty();
+            assertThat(review.tableNames()).isEmpty();
+        }
+    }
+
     @ParameterizedTest
     @CsvSource({
         "photo", "PHOTO"
@@ -416,7 +439,7 @@ class ByteChefAppPlanReviewerTest {
 
         assertThat(review.problems()).isEmpty();
         assertThat(review.changes()).containsExactly(
-            "Data table 'requests': the column 'photo' is now of type FILE instead of STRING",
+            "Data table 'requests': the column 'photo' is now of type File instead of Text",
             "Data table 'requests': the app can now also open the files in 'photo' of all people",
             "Data table 'requests': people can now also add files to 'photo'");
         assertThat(review.fileColumnNames()).isEqualTo(Map.of("requests", List.of("photo")));
@@ -489,8 +512,8 @@ class ByteChefAppPlanReviewerTest {
             "Data table 'requests': list in columns what the app may read of the table 'equipment'. It has the " +
                 "columns item, photo, scan, note");
         assertThat(reviewOfAnUnknownColumn.problems()).containsExactly(
-            "Data table 'requests': the table 'equipment' has no column 'phone'. It has the columns item, photo, " +
-                "scan, note");
+            "Data table 'requests': the table 'equipment' has no column 'phone' in Development. It has the columns " +
+                "item, photo, scan, note");
     }
 
     @Test

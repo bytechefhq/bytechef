@@ -94,7 +94,7 @@ final class ByteChefAppPlanChanges {
             } else if (currentColumnType != columnType) {
                 differences.add(
                     "the column '%s' is now of type %s instead of %s".formatted(
-                        column, columnType, currentColumnType));
+                        column, toText(columnType), toText(currentColumnType)));
             }
 
             boolean currentlyOpened = currentlyReadable && currentColumnType == ColumnType.FILE;
@@ -178,7 +178,7 @@ final class ByteChefAppPlanChanges {
             } else if (currentColumnType != columnType) {
                 differences.add(
                     "the column '%s' of '%s' is now of type %s instead of %s".formatted(
-                        column, link.tableName(), columnType, currentColumnType));
+                        column, link.tableName(), toText(columnType), toText(currentColumnType)));
             }
         }
 
@@ -533,6 +533,19 @@ final class ByteChefAppPlanChanges {
 
     private static TableNeed toTableNeed(AppServerSetValue serverSetValue) {
         return new TableNeed("table", Map.of(), Set.of(), null, List.of(), Map.of("column", serverSetValue));
+    }
+
+    private static String toText(ColumnType columnType) {
+        return switch (columnType) {
+            case BOOLEAN -> "Boolean";
+            case DATE -> "Date";
+            case DATE_TIME -> "Date and time";
+            case FILE -> "File";
+            case INTEGER -> "Integer";
+            case LINK -> "Link";
+            case NUMBER -> "Number";
+            case STRING -> "Text";
+        };
     }
 
     private static String toText(Map<String, ColumnType> columns) {
