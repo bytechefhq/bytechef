@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
-import {act, StrictMode} from 'react';
+import {act, Fragment, StrictMode} from 'react';
 import {renderToString} from 'react-dom/server';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {loadPicture as loadRealPicture} from '../../library/src/files/pictures';
 import {HTML, pngBytes, SVG} from '../../library/src/test/pictureFiles';
-import {Picture, type PictureProps} from '../template/src/components/files/picture';
+import {Picture as TemplatePicture, type PictureProps} from '../template/src/components/files/picture';
 import {FileError, loadPicture} from './fake-files';
 import {removeAll, render} from './render';
 
@@ -35,11 +34,14 @@ const notFound = () => new FileError(NOT_FOUND_MESSAGE, {canRetry: false});
 const notLoaded = () => new FileError(FAILED_MESSAGE, {canRetry: true});
 
 describe('Picture', () => {
+    let Picture = TemplatePicture;
     let addresses: string[] = [];
+    let getVisibilityListenerCount = () => 0;
     let loads: StartedLoadI[] = [];
     let observers: ObserverI[] = [];
 
     beforeEach(() => {
+        Picture = TemplatePicture;
         addresses = [];
         loads = [];
         observers = [];
@@ -47,6 +49,33 @@ describe('Picture', () => {
         let addressCount = 0;
 
         vi.useFakeTimers({toFake: ['clearTimeout', 'performance', 'setTimeout']});
+
+        const visibilityListeners = new Set<unknown>();
+
+        const addEventListener = document.addEventListener.bind(document);
+        const removeEventListener = document.removeEventListener.bind(document);
+
+        vi.spyOn(document, 'addEventListener').mockImplementation(
+            (...parameters: Parameters<typeof addEventListener>) => {
+                if (parameters[0] === 'visibilitychange') {
+                    visibilityListeners.add(parameters[1]);
+                }
+
+                addEventListener(...parameters);
+            }
+        );
+
+        vi.spyOn(document, 'removeEventListener').mockImplementation(
+            (...parameters: Parameters<typeof removeEventListener>) => {
+                if (parameters[0] === 'visibilitychange') {
+                    visibilityListeners.delete(parameters[1]);
+                }
+
+                removeEventListener(...parameters);
+            }
+        );
+
+        getVisibilityListenerCount = () => visibilityListeners.size;
 
         vi.stubGlobal(
             'IntersectionObserver',
@@ -101,14 +130,20 @@ describe('Picture', () => {
     afterEach(async () => {
         await removeAll();
 
+        expect(vi.getTimerCount()).toBe(0);
+        expect(getVisibilityListenerCount()).toBe(0);
+
+        Reflect.deleteProperty(document, 'hidden');
+
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
         vi.useRealTimers();
     });
 
-    const move = (intersectionRatio: number, isIntersecting = intersectionRatio > 0) =>
+    const move = (intersectionRatio: number, isIntersecting = intersectionRatio > 0, target?: Element) =>
         act(async () => {
             for (const {callback, isConnected, targets} of observers) {
-                if (isConnected) {
+                if (isConnected && (!target || targets.has(target))) {
                     const entries = [...targets].map((target) => ({intersectionRatio, isIntersecting, target}));
 
                     callback(entries as unknown as IntersectionObserverEntry[], {} as IntersectionObserver);
@@ -140,6 +175,48 @@ describe('Picture', () => {
             getBox: () => container.firstElementChild as HTMLElement,
             getImage: () => container.querySelector('img'),
             show,
+        };
+    };
+
+    const startRealSdk = async () => {
+        vi.resetModules();
+
+        ({Picture} = await import('../template/src/components/files/picture'));
+
+        const fakeFiles = await import('./fake-files');
+        const pictures = await import('../../library/src/files/pictures');
+
+        return {loadPicture: fakeFiles.loadPicture, loadRealPicture: pictures.loadPicture};
+    };
+
+    const showTab = (isShown: boolean) =>
+        act(async () => {
+            Object.defineProperty(document, 'hidden', {configurable: true, get: () => !isShown});
+
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+
+    const startPictures = async (count: number, Wrapper: typeof Fragment | typeof StrictMode = Fragment) => {
+        const {container} = await render(
+            <Wrapper>
+                {Array.from({length: count}, (_, index) => (
+                    <Picture
+                        alt={`Chair ${index}`}
+                        column="photo"
+                        file={ROW_FILE}
+                        key={index}
+                        rowId={index}
+                        tableKey="requests"
+                    />
+                ))}
+            </Wrapper>
+        );
+
+        await move(1);
+
+        return {
+            boxes: [...container.children],
+            getImageCount: () => container.querySelectorAll('img').length,
         };
     };
 
@@ -376,6 +453,7 @@ describe('Picture', () => {
             expect(page).toContain('size-40');
             expect(page).toContain('A red chair');
             expect(page).not.toContain('<img');
+            expect(vi.getTimerCount()).toBe(0);
         });
     });
 
@@ -394,10 +472,19 @@ describe('Picture', () => {
             expect(container.textContent).toBe(`${NOT_FOUND_MESSAGE}\nA chair`);
         });
 
-        it('shows only the alt in a small box and puts the message into its name', async () => {
+        it('looks different from loading in a small box, which shows only the alt and has the message in its name', async () => {
             const {container} = await startPicture({size: 'small'});
 
+            const loadingBox = container.querySelector('[role=img]')!;
+
+            expect(loadingBox.textContent).toBe('');
+            expect(loadingBox.getAttribute('aria-label')).toBe('A red chair');
+            expect(loadingBox.hasAttribute('title')).toBe(false);
+
             await move(1);
+
+            expect(loadingBox.textContent).toBe('');
+
             await loads[0]!.fail(notFound());
 
             const text = container.querySelector('[role=img]')!;
@@ -498,6 +585,236 @@ describe('Picture', () => {
         });
     });
 
+    describe('error that is no failure of a file', () => {
+        it('shows the common text and is followed by a new try', async () => {
+            const {container} = await startPicture();
+
+            await move(1);
+            await loads[0]!.fail(new TypeError('x is not a function'));
+
+            expect(container.textContent).toBe(`${FAILED_MESSAGE}\nA red chair`);
+
+            await passTime(MINUTE);
+
+            expect(loads).toHaveLength(2);
+        });
+    });
+
+    describe('many failures', () => {
+        const failAll = async (error = notLoaded) => {
+            for (const load of loads) {
+                await load.fail(error());
+            }
+        };
+
+        it.each([
+            ['', Fragment],
+            ['in strict mode', StrictMode],
+        ])('are followed by one request a minute in total, the oldest first %s', async (_, Wrapper) => {
+            await startPictures(50, Wrapper);
+
+            expect(loads).toHaveLength(50);
+
+            await failAll();
+
+            expect(vi.getTimerCount()).toBe(1);
+
+            for (let count = 1; count <= 52; count++) {
+                await passTime(MINUTE - 1);
+
+                expect(loads).toHaveLength(49 + count);
+
+                await passTime(1);
+
+                expect(loads).toHaveLength(50 + count);
+                expect(loads.at(-1)!.rowId).toBe((count - 1) % 50);
+
+                await loads.at(-1)!.fail(notLoaded());
+
+                expect(vi.getTimerCount()).toBe(1);
+            }
+        });
+
+        it('do not put the next request off when another picture fails', async () => {
+            await startPictures(3);
+
+            await loads[0]!.fail(notLoaded());
+            await passTime(MINUTE / 2);
+            await loads[1]!.fail(notLoaded());
+            await passTime(MINUTE / 2);
+
+            expect(loads.slice(3).map(({rowId}) => rowId)).toEqual([0]);
+        });
+
+        it('go on while a request is still on its way', async () => {
+            await startPictures(3);
+            await failAll();
+            await passTime(MINUTE);
+            await passTime(MINUTE);
+
+            expect(loads.slice(3).map(({rowId}) => rowId)).toEqual([0, 1]);
+        });
+
+        it.each([
+            ['an outage', notLoaded],
+            [
+                'a sign-in in another tab',
+                () => new FileError('You are not signed in.', {canRetry: true, needsSignIn: true}),
+            ],
+        ])('all end with the first success after %s', async (_, error) => {
+            const {getImageCount} = await startPictures(50);
+
+            await failAll(error);
+            await passTime(MINUTE);
+
+            expect(loads).toHaveLength(51);
+
+            await loads[50]!.finish();
+
+            expect(loads).toHaveLength(100);
+
+            for (const load of loads.slice(51)) {
+                await load.finish();
+            }
+
+            expect(getImageCount()).toBe(50);
+            expect(vi.getTimerCount()).toBe(0);
+            expect(getVisibilityListenerCount()).toBe(0);
+        });
+
+        it('that are younger than a minute are not repeated after a success', async () => {
+            await passTime(5 * MINUTE);
+
+            const {boxes} = await startPictures(3);
+
+            await move(0, false, boxes[2]);
+            await loads[0]!.fail(notLoaded());
+            await passTime(MINUTE - 1);
+            await loads[1]!.finish();
+
+            expect(loads).toHaveLength(3);
+        });
+
+        it('that are final are not repeated after a success', async () => {
+            await startPictures(3);
+
+            await loads[0]!.fail(notFound());
+            await loads[1]!.fail(notLoaded());
+            await passTime(MINUTE);
+            await loads[3]!.finish();
+
+            expect(loads.slice(3).map(({rowId}) => rowId)).toEqual([1]);
+        });
+
+        it('do not count a picture that left the view', async () => {
+            const {boxes} = await startPictures(3);
+
+            await failAll();
+            await move(0, false, boxes[0]);
+            await passTime(MINUTE);
+
+            expect(loads.slice(3).map(({rowId}) => rowId)).toEqual([1]);
+
+            await loads[3]!.finish();
+
+            expect(loads.slice(3).map(({rowId}) => rowId)).toEqual([1, 2]);
+        });
+
+        it('wait while the tab is hidden and go on when it is shown', async () => {
+            await startPictures(3);
+            await failAll();
+            await passTime(MINUTE / 2);
+            await showTab(false);
+
+            expect(vi.getTimerCount()).toBe(0);
+
+            await passTime(10 * MINUTE);
+
+            expect(loads).toHaveLength(3);
+
+            await showTab(true);
+            await passTime(0);
+
+            expect(loads).toHaveLength(4);
+
+            await loads[3]!.fail(notLoaded());
+
+            for (let count = 0; count < 10; count++) {
+                await showTab(false);
+                await showTab(true);
+            }
+
+            await passTime(MINUTE - 1);
+
+            expect(loads).toHaveLength(4);
+
+            await passTime(1);
+
+            expect(loads).toHaveLength(5);
+        });
+
+        it('in a hidden tab are not repeated after a late success', async () => {
+            await startPictures(3);
+            await loads[0]!.fail(notLoaded());
+            await showTab(false);
+            await passTime(2 * MINUTE);
+            await loads[1]!.finish();
+            await loads[2]!.fail(notLoaded());
+            await passTime(2 * MINUTE);
+
+            expect(loads).toHaveLength(3);
+
+            await showTab(true);
+            await passTime(0);
+            await loads[3]!.finish();
+
+            expect(loads.slice(3).map(({rowId}) => rowId)).toEqual([0, 2]);
+        });
+
+        it('leave no timer and no listener when the page is left', async () => {
+            await startPictures(50);
+            await failAll();
+
+            expect(getVisibilityListenerCount()).toBe(1);
+
+            await removeAll();
+
+            expect(vi.getTimerCount()).toBe(0);
+            expect(getVisibilityListenerCount()).toBe(0);
+        });
+
+        it.each([
+            [
+                'the server fails',
+                async () => Response.json({code: 'FILE_SERVICE_FAILED', message: 'x'}, {status: 502}),
+                350,
+            ],
+            [
+                'nobody is signed in',
+                async () => Response.json({code: 'APP_USER_REQUIRED', message: 'x'}, {status: 401}),
+                60,
+            ],
+            ['nothing answers', async () => Promise.reject(new TypeError('Failed to fetch')), 35],
+        ])('of fifty pictures send few requests in ten minutes when %s', async (_, answer, limit) => {
+            const sendRequest = vi.fn(answer);
+
+            vi.stubGlobal('fetch', sendRequest);
+
+            const realSdk = await startRealSdk();
+
+            realSdk.loadPicture.mockImplementation(realSdk.loadRealPicture);
+
+            await startPictures(50);
+
+            for (let second = 0; second < 600; second++) {
+                await act(() => vi.advanceTimersByTimeAsync(1000));
+            }
+
+            expect(sendRequest.mock.calls.length).toBeGreaterThan(0);
+            expect(sendRequest.mock.calls.length).toBeLessThanOrEqual(limit);
+        });
+    });
+
     describe('with the bytes of the route', () => {
         const startWithBytes = async (bytes: Uint8Array<ArrayBuffer>) => {
             const fetchContent = vi.fn(
@@ -508,8 +825,10 @@ describe('Picture', () => {
 
             const results: PromiseSettledResult<Blob>[] = [];
 
-            loadPicture.mockImplementation(async (options) => {
-                const [result] = await Promise.allSettled([loadRealPicture(options)]);
+            const realSdk = await startRealSdk();
+
+            realSdk.loadPicture.mockImplementation(async (options) => {
+                const [result] = await Promise.allSettled([realSdk.loadRealPicture(options)]);
 
                 results.push(result);
 

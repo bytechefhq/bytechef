@@ -1,4 +1,4 @@
-import {type FileError, loadPicture, type RowId, type TableFile, type TableFileUpload} from '@bytechef/app/files';
+import {FileError, loadPicture, type RowId, type TableFile, type TableFileUpload} from '@bytechef/app/files';
 import {useEffect, useRef, useState} from 'react';
 
 export interface PictureProps {
@@ -11,6 +11,11 @@ export interface PictureProps {
 }
 
 type RowPictureProps = Required<Omit<PictureProps, 'file'>>;
+
+interface FailedPictureI {
+    askAgain: () => void;
+    askedAt: number;
+}
 
 interface PictureStateI {
     address?: string;
@@ -27,6 +32,11 @@ const FAILED_MESSAGE = 'The picture could not be loaded';
 const MINIMUM_RATIO = 0.01;
 const REPEAT_TIME = 60_000;
 const VIEW_MARGIN = '200px';
+
+const failedPictures = new Set<FailedPictureI>();
+
+let nextAskTime = 0;
+let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
 export function Picture({alt, column, file, rowId, size = 'medium', tableKey}: PictureProps) {
     if (!file || !('id' in file) || !file.isPicture) {
@@ -55,7 +65,10 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
 
     const isSmall = size === 'small';
     const isWanted = isNear || address !== undefined;
-    const text = [message, alt].filter(Boolean).join('\n');
+    const texts = [message, alt].filter(Boolean);
+
+    const boxProps = isSmall ? {'aria-label': texts.join('. '), role: 'img'} : {};
+    const text = texts.join('\n');
 
     useEffect(() => {
         const observer = new IntersectionObserver(
@@ -77,10 +90,13 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
 
         const {signal} = controller;
 
+        const failedPicture: FailedPictureI = {askAgain: () => void load(), askedAt: 0};
+
         let loadedAddress: string | undefined;
-        let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
         const load = async () => {
+            failedPicture.askedAt = performance.now();
+
             try {
                 const blob = await loadPicture({column, rowId, signal, tableKey});
 
@@ -88,18 +104,20 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
                     loadedAddress = URL.createObjectURL(blob);
 
                     setPicture({address: loadedAddress});
+                    askAllAgain();
                 }
             } catch (reason) {
                 if (signal.aborted) {
                     return;
                 }
 
-                const fileError = reason as FileError;
+                const fileError =
+                    reason instanceof FileError ? reason : new FileError(FAILED_MESSAGE, {canRetry: true});
 
                 setPicture({message: fileError.message});
 
                 if (fileError.canRetry) {
-                    timeoutId = setTimeout(load, REPEAT_TIME);
+                    addFailedPicture(failedPicture);
                 }
             }
         };
@@ -109,7 +127,7 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
         return () => {
             controller.abort();
 
-            clearTimeout(timeoutId);
+            removeFailedPicture(failedPicture);
 
             if (loadedAddress) {
                 URL.revokeObjectURL(loadedAddress);
@@ -131,15 +149,76 @@ function RowPicture({alt, column, rowId, size, tableKey}: RowPictureProps) {
                 />
             ) : (
                 <div
-                    aria-label={isSmall && message ? [message, alt].filter(Boolean).join('. ') : undefined}
+                    {...boxProps}
                     className={`absolute inset-0 size-full overflow-hidden rounded-md border bg-background wrap-anywhere whitespace-pre-line text-muted-foreground ${isSmall ? 'p-0.5 text-[10px]/3' : 'p-1.5 text-xs/4'}`}
                     dir="auto"
-                    role={isSmall && message ? 'img' : undefined}
-                    title={text}
+                    title={message && text}
                 >
-                    {isSmall ? alt : text}
+                    {isSmall ? message && alt : text}
                 </div>
             )}
         </div>
     );
+}
+
+function addFailedPicture(failedPicture: FailedPictureI) {
+    if (failedPictures.size === 0) {
+        nextAskTime = performance.now() + REPEAT_TIME;
+    }
+
+    failedPictures.add(failedPicture);
+
+    askOldestLater();
+}
+
+function askAllAgain() {
+    if (document.hidden) {
+        return;
+    }
+
+    const now = performance.now();
+
+    for (const failedPicture of [...failedPictures]) {
+        if (now - failedPicture.askedAt >= REPEAT_TIME) {
+            askAgain(failedPicture);
+        }
+    }
+}
+
+function askAgain(failedPicture: FailedPictureI) {
+    removeFailedPicture(failedPicture);
+
+    failedPicture.askAgain();
+}
+
+function askOldest() {
+    const [oldestPicture] = failedPictures;
+
+    nextAskTime = performance.now() + REPEAT_TIME;
+
+    if (oldestPicture) {
+        askAgain(oldestPicture);
+    }
+}
+
+function askOldestLater() {
+    clearTimeout(timeoutId);
+
+    if (failedPictures.size === 0) {
+        document.removeEventListener('visibilitychange', askOldestLater);
+
+        return;
+    }
+
+    document.addEventListener('visibilitychange', askOldestLater);
+
+    if (!document.hidden) {
+        timeoutId = setTimeout(askOldest, Math.max(0, nextAskTime - performance.now()));
+    }
+}
+
+function removeFailedPicture(failedPicture: FailedPictureI) {
+    if (failedPictures.delete(failedPicture)) {
+        askOldestLater();
+    }
 }
