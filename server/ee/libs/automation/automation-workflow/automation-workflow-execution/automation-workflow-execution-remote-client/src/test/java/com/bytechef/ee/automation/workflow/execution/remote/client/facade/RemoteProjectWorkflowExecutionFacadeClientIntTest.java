@@ -216,6 +216,7 @@ class RemoteProjectWorkflowExecutionFacadeClientIntTest {
         when(componentDefinitionService.hasComponentDefinition(anyString(), any())).thenReturn(true);
         when(componentDefinitionService.getComponentDefinition(anyString(), any())).thenReturn(componentDefinition);
         when(permissionService.hasResourceScope(any(), anyString(), anyString())).thenReturn(true);
+        when(permissionService.hasWorkflowScope(anyString(), anyString())).thenReturn(true);
         when(projectFacade.getWorkspaceProjectWorkflows(anyLong())).thenReturn(List.of());
 
         workspace = workspaceRepository.save(new Workspace("remote-execution-workspace-" + UUID.randomUUID()));
