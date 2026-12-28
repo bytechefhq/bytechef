@@ -703,7 +703,8 @@ without the types of `src/start.ts`, and the route then does not compile without
 - **With `rows: 'all'` you say who may read the file of a row.** ByteChef opens every row the app may read, and row ids
   are easy to guess. So `mayRead({context, rowId})` must return `true` only for a row that this person sees in the app;
   otherwise the answer is the 404 of a missing file. `everyRow` as `mayRead` opens the files of all rows. With
-  `rows: 'own'` ByteChef checks the person, and `mayRead` is optional. When `mayRead` throws, no file is given out.
+  `rows: 'own'` ByteChef checks the person, and `mayRead` is optional. When `mayRead` throws, no file is given out, and
+  outside of production the log of the app shows the error.
   Let errors of ByteChef through: "too many calls" and "sign in again" reach the browser as 429 and 401.
 - **`rowId` is always text,** so compare it with `String(row.id)`. `mayRead` runs for every file, so for each picture of a
   list: keep it quick.
@@ -722,8 +723,8 @@ without the types of `src/start.ts`, and the route then does not compile without
   these reads in the activity of the app.
 - **Behind a proxy that changes the host, set `appUrl`** (`APP_URL` in the example) to the public URL, here and in
   `bytechefRequestMiddleware({appUrl})`, with the same value. The handlers accept a `POST` only from the app's own origin,
-  so every file call is 403 without it, and the log of the app says so once. With
-  `appUrl` set, a preview deployment under another address refuses file calls.
+  so every file call is 403 without it, and the log of the app says so once, also when `appUrl` is not the address people
+  use. With `appUrl` set, a preview deployment under another address refuses file calls.
 - **The largest file** is ByteChef's limit, and 4 MB when the variable `VERCEL` is set, since a Vercel function takes
   4.5 MB. `maxFileSizeBytes` in the options replaces the 4 MB, but never goes above ByteChef's limit. If your Vercel
   project hides its system variables, set it yourself.
@@ -744,8 +745,12 @@ without the types of `src/start.ts`, and the route then does not compile without
 | `UNSUPPORTED_MEDIA_TYPE` | 415    | The `Content-Type` is another than `application/octet-stream` or, for a read, `application/json`           |
 | `FILE_SERVICE_FAILED`    | 502    | Everything else that goes wrong at ByteChef, or a `mayRead` that throws; the code is in the log of the app |
 
-An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`. When a browser goes away
-during a call, TanStack Start writes `Error: aborted` to the log of the app; nothing is wrong then.
+The log of the app names the table, the column and the code of a call that failed. Apart from what your own `mayRead`
+throws during development, it never names the person, the row or the file.
+
+An upload that did not arrive completely within two minutes answers 408 `APP_FILE_NOT_RECEIVED`, and one that the server of
+your host stops with its own 413 answers 413 `APP_FILE_TOO_LARGE`. When a browser goes away during a call, TanStack Start
+writes `Error: aborted` to the log of the app; nothing is wrong then.
 
 ### Files in the browser
 

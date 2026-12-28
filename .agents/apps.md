@@ -2792,14 +2792,23 @@ else), `./ai-sdk` and `./files` (the browser's part of the file routes, no React
     "all rows". Only `true` opens a file. `visitors: true` lets people read without a sign-in, uploads always need a person.
     A mistake in the list throws when the handler is made. Outside of production an upload into a closed column, a
     read of a column that isn't listed and an empty list are logged once, without the file's name or the person.
+  - **Order.** The origin, the column, the person, the type, the announced size and the name are checked before the body of an
+    upload is read.
   - **Errors of `mayRead`:** only `APP_CALL_LIMIT_EXCEEDED` and `APP_USER_TOKEN_INVALID` pass through, everything else is
-    502 `FILE_SERVICE_FAILED`, with only the name of the error in the log.
+    502 `FILE_SERVICE_FAILED`.
+  - **Log.** A failed call logs the table key and the column of the list and the filtered code or name of the error, never the
+    person, the row, the file or a text of ByteChef. Outside of production an error of `mayRead` that is no
+    `BytechefAppError` is logged whole. A body that breaks off is logged only while the browser is still there: when it
+    leaves, srvx has already aborted the request.
   - **Origin.** Both `POST`s take only the app's own origin (`appUrl`, else that of the request), else 403
-    `ORIGIN_NOT_ALLOWED`. The first refusal without `appUrl` is logged once.
+    `ORIGIN_NOT_ALLOWED`. A request with neither `Origin` nor `Sec-Fetch-Site` is refused too, unlike a sign-out. The first
+    refusal without `appUrl` is logged once, and so is one of the app's own page whose address is not `appUrl`.
   - **Places** (`filePlaces.ts`), per process: 10 uploads (2 per person), 20 reads (4 per person, 12 for all visitors
-    together), else 429. A read holds its place for at most 2 minutes, and 20 seconds without progress.
+    together), else 429. A read holds its place for at most 2 minutes, and 20 seconds without progress. The 2 minutes end
+    the call to ByteChef with `TIMEOUT`: a signal whose reason is a `BytechefAppError` keeps it, any other is `ABORTED`.
   - **The limit** is `maxFileSizeBytes` of `/context`, 10 MB when an older server leaves it out, and at most 4 MB when
-    `VERCEL` is set. The option replaces the 4 MB, never ByteChef's limit.
+    `VERCEL` is set. The option replaces the 4 MB, never ByteChef's limit. A body that the server of the host stops with an
+    error of the status 413 (`maxRequestBodySize` of srvx) is 413 `APP_FILE_TOO_LARGE` with a text about the host.
   - A file is given out as `application/octet-stream` and `attachment`. `SHOW` gives only JPEG, PNG and WebP, by the first
     bytes, because ByteChef does not list these reads.
 - **`./files`** (`src/files/`): `uploadFile`, `loadPicture` and `downloadFile` call these two addresses, which are fixed, and
@@ -2868,8 +2877,8 @@ else), `./ai-sdk` and `./files` (the browser's part of the file routes, no React
     session the authorization server refuses (`invalid_grant`) is cleared and counts as none. When ByteChef refuses the
     access token in `GET /me`, the middleware refreshes once, since another process may have done it a moment before, and
     clears the session only when that is refused too. When that refresh, or `GET /me` after any refresh, can't reach
-    ByteChef, the answer is 503, and the cookie stays or is the renewed one. Any other error (for example
-    `SIGN_IN_MISCONFIGURED`) is thrown, so a misconfigured client gives an error, not a redirect loop. Every response is
+    ByteChef, the answer is 503, its code is in the log, and the cookie stays or is the renewed one. Any other error
+    (for example `SIGN_IN_MISCONFIGURED`) is thrown, so a misconfigured client gives an error, not a redirect loop. Every response is
     `Cache-Control: no-store`.
   - **Before an upload** the margin is 180 seconds: a `GET` with `X-ByteChef-File-Upload: 1` that is not cross-site renews
     the token early, because a token of 5 minutes could end during an upload of 2 minutes.
