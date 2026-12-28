@@ -993,6 +993,16 @@ export type AutomationProjectConfigurationProvidableConnection = {
   name: Scalars['String']['output'];
 };
 
+export type AutomationProjectConfigurationSearchResult = EmbeddedSearchResult & {
+  __typename?: 'AutomationProjectConfigurationSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type AutomationProjectConfigurationVersionImpact = {
   __typename?: 'AutomationProjectConfigurationVersionImpact';
   workflows: Array<AutomationProjectConfigurationVersionImpactWorkflow>;
@@ -1028,6 +1038,14 @@ export type AutomationProjectConfigurationWorkflowProvidableValues = {
   providedInputs?: Maybe<Scalars['Map']['output']>;
 };
 
+export type AutomationProjectSearchResult = EmbeddedSearchResult & {
+  __typename?: 'AutomationProjectSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type AutomationProjectTag = {
   __typename?: 'AutomationProjectTag';
   id: Scalars['ID']['output'];
@@ -1060,6 +1078,18 @@ export type AutomationProjectWorkflowTemplate = {
   triggers: Array<AutomationProjectComponent>;
   workflowId: Scalars['ID']['output'];
   workflowUuid: Scalars['ID']['output'];
+};
+
+export type AutomationWorkflowSearchResult = EmbeddedSearchResult & {
+  __typename?: 'AutomationWorkflowSearchResult';
+  codeWorkflow: Scalars['Boolean']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+  workflowUuid: Scalars['String']['output'];
 };
 
 export type BooleanProperty = Property & {
@@ -1993,6 +2023,14 @@ export type EmbeddedAiAutoMemoryIntegration = {
   name?: Maybe<Scalars['String']['output']>;
 };
 
+export type EmbeddedConnectionSearchResult = EmbeddedSearchResult & {
+  __typename?: 'EmbeddedConnectionSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type EmbeddedGettingStarted = {
   __typename?: 'EmbeddedGettingStarted';
   apiBaseUrl?: Maybe<Scalars['String']['output']>;
@@ -2046,9 +2084,14 @@ export type EmbeddedMcpServerUpdateInput = {
 };
 
 export enum EmbeddedSearchAssetType {
+  AutomationProject = 'AUTOMATION_PROJECT',
+  AutomationProjectConfiguration = 'AUTOMATION_PROJECT_CONFIGURATION',
+  AutomationWorkflow = 'AUTOMATION_WORKFLOW',
   ConnectedUser = 'CONNECTED_USER',
+  Connection = 'CONNECTION',
   Integration = 'INTEGRATION',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
+  IntegrationWorkflow = 'INTEGRATION_WORKFLOW',
   McpServer = 'MCP_SERVER'
 }
 
@@ -2496,6 +2539,17 @@ export type IntegrationWorkflow = {
   workflowTaskComponentNames: Array<Scalars['String']['output']>;
   workflowTriggerComponentNames: Array<Scalars['String']['output']>;
   workflowUuid?: Maybe<Scalars['String']['output']>;
+};
+
+export type IntegrationWorkflowSearchResult = EmbeddedSearchResult & {
+  __typename?: 'IntegrationWorkflowSearchResult';
+  codeWorkflow: Scalars['Boolean']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  integrationId: Scalars['ID']['output'];
+  integrationName: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
 };
 
 export type KnowledgeBase = {
