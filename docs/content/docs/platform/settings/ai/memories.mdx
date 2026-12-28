@@ -26,7 +26,7 @@ The agent sets each entry's name when it first stores the memory, and the name c
 
 ## Where the AI Hub assistant's memories are
 
-The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, search, and the edit and delete dialogs work the same way in both places. The Hub section has no filter, because it only ever shows your own memories.
+The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, search, and the edit and delete dialogs work the same way in both places. There you see only your own memories. Organization admins (`ROLE_ADMIN`) see the memories of every user in the workspace, with a **User** column and a **User** filter. The assistant itself only ever uses the memories of the user it is talking to.
 
 ---
 
@@ -37,11 +37,11 @@ Memories live in the Automation settings under **Settings → Current Workspace 
 The page has no left sidebar of its own. Admins of the Enterprise Edition see two tabs on it, **Memories** and **Agent Rules**; everyone else sees only the memories. It offers:
 
 - A **Search by title or description...** box (see [Searching](#searching)).
-- A **Filter Memories** button that opens a dropdown with the **Project Deployment** filter (see [Filtering](#filtering)). It is shown once at least one project deployment holds memories.
+- A **Filter Memories** button that opens a dropdown with the **Project Deployment** filter and, once an existing agent has created one of the listed memories, the **Agent** filter (see [Filtering](#filtering)). The button is shown once at least one owner holds memories.
 
 When a filter other than **All** is active, its selection is shown as a badge above the table.
 
-{/* TODO screenshot: The open "Filter Memories" dropdown showing the Project Deployment group (All, deployment names) */}
+{/* TODO screenshot: The open "Filter Memories" dropdown showing the Project Deployment group (All, deployment names) and the Agent group (All, agent names, No agent) */}
 
 ### Selecting an environment
 
@@ -51,36 +51,45 @@ Memories are **environment-scoped**: facts stored in one environment (for exampl
 
 ## Viewing the memories table
 
-With the Project Deployment filter on **All**, the table lists the memories you can address in the current workspace and environment: the memories of the workspace's project deployments, plus your own memories while AI Hub is off (deployments of embedded connected-user projects are excluded). Memories are ordered by most recently updated, and the list can be narrowed with the [filters](#filtering) and [search](#searching). Each row shows:
+With the Project Deployment filter on **All**, the table lists the memories you can address in the current workspace and environment: the memories of the workspace's project deployments, plus, while AI Hub is off, your own memories (for organization admins, those of every user). Deployments of embedded connected-user projects are excluded. Memories are ordered by most recently updated, and the list can be narrowed with the [filters](#filtering) and [search](#searching). Each row shows:
 
 | Column | Description |
 |---|---|
 | **Title** | The memory's human-readable title, with the immutable **name** shown beneath it in smaller text. |
+| **User** | Whose memory it is. Shown only to organization admins, while AI Hub is off and memories of other users are listed. |
 | **Description** | The short one-line summary, truncated to two lines. |
 | **Updated** | When the memory was last changed, shown as a relative time (for example, "3 days ago"). |
-| **Actions** | A **⋮** menu with **Edit** and **Delete**, shown only on rows you can change. |
+| **Actions** | A **⋮** menu with the actions you can take: **Edit** and **Delete**, or only **Delete** on another user's memory. Not shown on rows you cannot change. |
 
 ### Who can edit and delete
 
-Your own memories can always be edited and deleted. Memories owned by a project deployment change how a live agent behaves on its next run, so only administrators (`ROLE_ADMIN`) see the **⋮** menu on those rows. Other users can open the row to view the memory.
+Your own memories can always be edited and deleted. Organization admins can view and delete the AI Hub memories of other users, but not edit them. Memories owned by a project deployment change how a live agent behaves on its next run, so only administrators (`ROLE_ADMIN`) see the **⋮** menu on those rows. Other users can open the row to view the memory.
 
 ### Empty states
 
 - When no memories exist for the current workspace and environment and no filter is active, the page shows **No memories yet**: "AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory."
 - When a filter is active and nothing matches, the page shows "No memories match the selected filters."
-- If the memories cannot be loaded, the page shows **Could not load memories** with a **Retry** button. If only the owner list fails to load, a notice reads "Could not load memory owners, so the Project Deployment filter is unavailable." with its own **Retry** button.
+- If the memories cannot be loaded, the page shows **Could not load memories** with a **Retry** button. If only the owner list fails to load, a notice reads "Could not load memory owners, so the Project Deployment filter is unavailable." with its own **Retry** button. For organization admins while AI Hub is off, the notice also says that user names and the **User** filter are unavailable. A similar notice names the **Agent** filter when the agents fail to load.
 
 ---
 
 ## Filtering
 
-Open the **Filter Memories** dropdown in the header and pick a value under **Project Deployment**. The filter is applied on the server, so changing it reloads the table.
+Open the **Filter Memories** dropdown in the header and pick a value.
 
-1. **All** (default) - the memories of the workspace's project deployments, plus your own memories while AI Hub is off.
-2. **My memories** - only your own memories. Shown while AI Hub is off.
+### Project Deployment
+
+1. **All** (default) - the memories of the workspace's project deployments, plus, while AI Hub is off, your own memories (for organization admins, those of every user).
+2. **My memories** - only your own memories. Shown while AI Hub is off. Organization admins find it in a separate **User** filter, together with the other users.
 3. One entry per project deployment that holds memories in this environment, labelled with the deployment's name (or `Deployment <id>` if the deployment was deleted while its memories remain).
 
 Only owners that actually hold memories in the current environment are listed. The filter button is not shown at all when no owner holds any memories.
+
+### Agent
+
+Lists the agents that created at least one of the memories shown. The agents of one project deployment share their memories, so this filter shows who created a memory, not who can use it: every agent in the deployment that uses the Auto Memory tool can read, change, and delete it. Editing or renaming a memory does not change its agent.
+
+**No agent** selects the rest: memories created before ByteChef recorded the agent, by an agent step in an ordinary workflow, or by an agent that was deleted or could not be determined. The filter is not shown while every listed memory falls under **No agent**.
 
 ---
 
@@ -176,7 +185,7 @@ Memories are written by agents. An agent stores a fact by calling the [Auto Memo
 
 <Accordion title="Why don't I see any memories?">
 
-Memories are scoped to a workspace **and** an environment. Confirm you have the right environment selected in the environment selector at the top of the main navigation sidebar, and reset the Project Deployment filter to **All** and clear the search box. During editor test runs the Auto Memory tool is still offered to the agent, but every call returns an error explaining that memory works only once the workflow is deployed. Nothing is written until the workflow runs in a deployment. Memories of embedded connected-user projects are not shown on this page.
+Memories are scoped to a workspace **and** an environment. Confirm you have the right environment selected in the environment selector at the top of the main navigation sidebar, and reset the filters to **All** and clear the search box. During editor test runs the Auto Memory tool is still offered to the agent, but every call returns an error explaining that memory works only once the workflow is deployed. Nothing is written until the workflow runs in a deployment. Memories of embedded connected-user projects are not shown on this page.
 
 </Accordion>
 
@@ -188,7 +197,7 @@ The name is the stable identifier the agent assigned when it first stored the me
 
 <Accordion title="Why can't I edit or delete some memories?">
 
-Memories owned by a project deployment can be edited or deleted only by administrators, because a change alters how a live agent behaves on its next run. Other users can only open those rows to view them. Your own memories are always editable.
+Memories owned by a project deployment can be edited or deleted only by administrators, because a change alters how a live agent behaves on its next run. Other users can only open those rows to view them. Your own memories are always editable. The AI Hub memories of other users, which only organization admins see, can be deleted but not edited.
 
 </Accordion>
 
