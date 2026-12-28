@@ -22,10 +22,7 @@ const TOO_MANY_FILES_MESSAGE = 'Too many files are waiting to be loaded. Try aga
 
 const downloadTurns = createTurns();
 
-/**
- * Loads the file of a row and lets the browser save it. It never opens in the app, so a web page that somebody uploaded
- * can't run there. Fails with a `FileError`, or with the reason of the `signal`.
- */
+/** Loads the file of a row and lets the browser save it. */
 export async function downloadFile({
     column,
     rowId,

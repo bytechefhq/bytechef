@@ -799,7 +799,8 @@ export async function sendPhoto(file: File, showMessage: (message: string) => vo
 - **The calls wait for each other,** because ByteChef limits them: one upload, one download and three pictures at a time.
   After a 429 they wait and ask again by themselves.
 - **Show the `Blob` of `loadPicture` only in the `src` of an `<img>`,** and release its address when the picture goes away.
-  Never open a file from a `blob:` address in a tab or a frame.
+  Never open a file from a `blob:` address in a tab or a frame. The type of the `Blob` comes from its bytes: a file that is no
+  JPEG, PNG or WebP fails, whatever its name or type says.
 - **A host that takes less than the limit you gave** answers 413 without a code. A picture above 4 MB is then made smaller
   and sent once more, and later pictures are made to fit 4 MB at once. For another file the error says that the host does
   not accept a file of this size.

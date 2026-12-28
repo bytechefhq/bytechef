@@ -79,7 +79,8 @@ export async function withFileErrors<ValueType>(
 
 export async function readRefusal(response: Response): Promise<RefusalI> {
     try {
-        const {code, message} = (await response.clone().json()) as Record<string, unknown>;
+        const copy = response.clone();
+        const {code, message} = (await copy.json()) as Record<string, unknown>;
 
         return typeof code === 'string' && CODE.test(code) && typeof message === 'string' && message !== ''
             ? {code, message}

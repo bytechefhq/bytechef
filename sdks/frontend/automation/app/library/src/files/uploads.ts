@@ -62,11 +62,7 @@ const uploadTurns = createTurns();
 let hostMaxFileSizeBytes = Infinity;
 let knownMaxFileSizeBytes: number | undefined;
 
-/**
- * Sends a file and gives back the upload, which an insert or an update takes as the value of the column. A JPEG, PNG or
- * WebP picture is redrawn before, so that it loses the place where it was taken and fits the limit. Fails with a
- * `FileError`, or with the reason of the `signal`.
- */
+/** Sends a file and gives back the upload, which an insert or an update takes as the value of the column. */
 export async function uploadFile({
     column,
     file,

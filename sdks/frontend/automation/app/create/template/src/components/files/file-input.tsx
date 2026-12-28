@@ -492,9 +492,11 @@ function toLabelText(label: ReactNode) {
         return '';
     }
 
-    const words = String(label).split(/\s+/).filter(Boolean);
+    const words = String(label).split(/\s+/);
 
-    const text = words.join(' ').slice(0, MAXIMUM_LABEL_LENGTH);
+    const fullText = words.filter(Boolean).join(' ');
+
+    const text = fullText.slice(0, MAXIMUM_LABEL_LENGTH);
 
     return text.replace(/[\ud800-\udbff]$/, '');
 }

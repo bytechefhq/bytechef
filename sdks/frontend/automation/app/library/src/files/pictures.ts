@@ -40,11 +40,7 @@ let pauseCount = 0;
 let pauseEndTime = 0;
 let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
-/**
- * Loads the picture of a row to show it with `<img>`. The type of the `Blob` comes from its bytes and is `image/jpeg`,
- * `image/png` or `image/webp`; everything else fails, whatever its name or type says. Use its address in `src` only, and
- * release it when the picture leaves. Fails with a `FileError`, or with the reason of the `signal`.
- */
+/** Loads the JPEG, PNG or WebP picture of a row to show it with `<img>`. */
 export async function loadPicture(request: FileRequestI): Promise<Blob> {
     return await withFileErrors(() => requestPicture(request), request.signal);
 }
