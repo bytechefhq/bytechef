@@ -751,7 +751,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isOk());
 
-        User updatedUser = userRepository.findByLogin(user.getLogin())
+        User updatedUser = userRepository.findByLogin(userDTO.getEmail())
             .orElse(null);
 
         assertThat(updatedUser.getFirstName()).isEqualTo(userDTO.getFirstName());
@@ -875,7 +875,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isOk());
 
-        User updatedUser = userRepository.findByLogin("save-existing-email-and-login")
+        User updatedUser = userRepository.findByLogin("save-existing-email-and-login@example.com")
             .orElse(null);
 
         assertThat(updatedUser.getEmail()).isEqualTo("save-existing-email-and-login@example.com");

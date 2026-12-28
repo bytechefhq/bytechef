@@ -11,6 +11,8 @@ import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserByEmailRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserByIdRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserByLoginRequest;
 import com.bytechef.ee.platform.user.remote.grpc.proto.FetchUserResponse;
+import com.bytechef.ee.platform.user.remote.grpc.proto.IsUserActivatedRequest;
+import com.bytechef.ee.platform.user.remote.grpc.proto.IsUserActivatedResponse;
 import com.bytechef.ee.platform.user.remote.grpc.proto.UserRemoteServiceGrpc;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
@@ -47,6 +49,17 @@ public class UserRemoteServiceGrpcServer extends UserRemoteServiceGrpc.UserRemot
         FetchUserByLoginRequest request, StreamObserver<FetchUserResponse> responseObserver) {
 
         complete(userService.fetchUserByLogin(request.getLogin()), responseObserver);
+    }
+
+    @Override
+    public void isUserActivated(
+        IsUserActivatedRequest request, StreamObserver<IsUserActivatedResponse> responseObserver) {
+
+        responseObserver.onNext(
+            IsUserActivatedResponse.newBuilder()
+                .setActivated(userService.isUserActivated(request.getLogin()))
+                .build());
+        responseObserver.onCompleted();
     }
 
     private static void complete(Optional<User> user, StreamObserver<FetchUserResponse> responseObserver) {
