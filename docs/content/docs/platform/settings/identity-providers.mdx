@@ -68,7 +68,60 @@ Identity providers configured here are used for signing in to ByteChef. MCP serv
 
 - **Authentication** - the IdP performs the login, and ByteChef trusts the SAML assertion or OIDC ID token.
 - **Identity attributes** - email and display name. The IdP must send an email address: a SAML response without one, or an OIDC token whose `email_verified` claim is `false`, is refused.
-- **Provisioning** - with **Auto-provision users on first SSO login**, accounts are created at first sign-in. Multi-tenant deployments also expose SCIM 2.0 endpoints under `/api/scim/v2` (`Users`, `Groups`), authenticated with the identity provider's SCIM API key as a bearer token. The dialog does not expose this key. SCIM groups map to organization authorities, not to workspace roles.
+- **Provisioning** - with **Auto-provision users on first SSO login**, accounts are created at first sign-in. The IdP can also create, change and deactivate users with SCIM. See [Provision users with SCIM](#provision-users-with-scim).
+
+## Provision users with SCIM
+
+With SCIM 2.0, the IdP creates, changes and deactivates ByteChef users by itself. SCIM works in single-tenant and multi-tenant deployments and needs `bytechef.security.sso.enabled`, the same setting as signing in through an IdP.
+
+### Generate a key
+
+1. Save the identity provider with at least one entry in **Email Domains**. SCIM manages only users in these domains, so **Generate key** is disabled for a provider without domains.
+2. Edit the provider and find the **Provisioning** section.
+3. Copy the **SCIM address**. It is your ByteChef address followed by `/api/scim/v2`.
+4. Click **Generate key** and copy the key. It is shown once, and ByteChef stores only a hash of it.
+
+**Generate new key** replaces the key, and **Revoke key** removes it. In both cases, provisioning with the old key stops at once. Clearing **Enabled** stops signing in through the provider, but its SCIM key keeps working until you revoke it.
+
+Send the key as a bearer token:
+
+```bash
+curl -H "Authorization: Bearer <key>" \
+  "https://bytechef.example.com/api/scim/v2/Users?filter=userName%20eq%20%22jane@example.com%22"
+```
+
+### Set up Okta
+
+1. In the application, turn on SCIM provisioning and open its SCIM connection settings.
+2. Enter the **SCIM address** as the base URL and `userName` as the unique identifier field for users.
+3. Select the actions for new users and for profile updates. Leave the group actions off.
+4. Choose authentication by HTTP header and enter the key.
+5. Under provisioning to the app, turn on creating, updating and deactivating users.
+
+### Set up Microsoft Entra ID
+
+1. In the enterprise application, open **Provisioning** and set the mode to automatic.
+2. Enter the **SCIM address** as the tenant URL and the key as the secret token, and test the connection.
+3. In the mappings, turn off the provisioning of groups.
+4. Map `userName` and `emails[type eq "work"].value` to attributes that hold an email address in the provider's domains.
+
+### What SCIM does
+
+| Request | Result |
+|---|---|
+| Create a user | Creates an account with the role **User**. When an account with this email already exists, SCIM takes it over: its password, role and login stay the same. |
+| Find users | `eq` filters on `userName`, `externalId` and `emails[type eq "work"].value`, joined with `and`. |
+| Change a user (`PUT`, `PATCH`) | Changes the user name, email, first and last name, external ID and the active state. The login name and the role never change. |
+| Deactivate a user (`active: false` or `DELETE`) | Ends the user's access. See [When access ends](/platform/settings/users#when-access-ends). The account is kept, so setting `active: true` brings it back with the same role. |
+| Groups | Not supported yet. A list of groups is empty, and a request that changes a group answers `501`. |
+
+These rules apply:
+
+- `userName` and the email must be email addresses in the provider's **Email Domains**. Other values answer `400`. The user name of a new user can have up to 50 characters.
+- A provider sees and changes only the users it created or took over. Other users answer `404`, and creating a user who belongs to another provider or to another tenant answers `409`.
+- A user who belongs to a provider cannot sign in through another identity provider, and cannot change their email on the Profile page.
+- The last active administrator cannot be deactivated. The request answers `403`.
+- Deleting the identity provider keeps its users. They no longer belong to a provider.
 
 ## What does not get federated
 

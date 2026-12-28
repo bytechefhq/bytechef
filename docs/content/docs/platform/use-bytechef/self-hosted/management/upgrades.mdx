@@ -36,6 +36,17 @@ Because migrations run at startup, always take a database backup before deployin
 
 The version that ends the sessions of deactivated users adds a `version` column to the `user` table. Nodes of the previous version keep working with it, so a rolling restart is enough. Until the last node is upgraded, a request that reaches a node of the previous version is still served for a deactivated user, and that node can save an outdated copy of a user over a deactivation. If you have to lock someone out during the upgrade, check the account again when all nodes run the new version.
 
+### SCIM provisioning
+
+The version that adds SCIM keys to the **Identity Providers** page changes these things:
+
+- SCIM is available in single-tenant deployments too, when `bytechef.security.sso.enabled` is `true`.
+- SCIM keys that were written straight into the database stop working. [Generate a new key](/platform/settings/identity-providers#generate-a-key) for each provider and enter it in the IdP.
+- SCIM manages only users who belong to the provider of the key. For existing users, let the IdP create them again: ByteChef takes over the account with the same email.
+- A SCIM `DELETE` deactivates the user and keeps the account.
+- SCIM groups no longer create or change organization authorities. Authorities that were created from groups stay in the database.
+- The last active administrator can no longer be removed, deactivated or changed to another role.
+
 ## Before every upgrade
 
 - Take a database backup - and confirm you have a *tested* restore procedure, not just a dump file.
