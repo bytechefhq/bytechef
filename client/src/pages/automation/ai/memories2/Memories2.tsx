@@ -1,15 +1,14 @@
 import MemoryDialogs from '@/pages/automation/ai/memories/dialogs/MemoryDialogs';
 import {
-    AI_AUTO_MEMORY_TYPES,
-    AI_AUTO_MEMORY_TYPE_META,
     AiAutoMemoryPrincipalI,
-    AiAutoMemoryTypeType,
     useAiAutoMemoriesQuery,
     useAiAutoMemoryPrincipalsQuery,
 } from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 import {
     type MemoryOwnerType,
+    type MemoryTypeFilterValueType,
+    getMemoryTypeFilterOptions,
     useOwnedAiAutoMemories,
 } from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -24,8 +23,6 @@ import MemoriesPageLayout2 from './components/MemoriesPageLayout2';
 import MemoryRow2 from './components/MemoryRow2';
 import {MEMORY_ROW_AREA_CLASS_NAMES, MEMORY_ROW_GRID_CLASS_NAME} from './components/memoryRowGrid';
 
-type TypeFilterValueType = AiAutoMemoryTypeType | 'ALL';
-
 const AGENTS_EMPTY_STATE_DESCRIPTION =
     'AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory.';
 
@@ -36,14 +33,6 @@ const HUB_EMPTY_STATE_DESCRIPTION =
 
 const COLUMNS: MemoryColumnI[] = [{area: 'description', label: 'Description'}];
 
-const TYPE_FILTER_OPTIONS: {label: string; value: TypeFilterValueType}[] = [
-    {label: 'All', value: 'ALL'},
-    ...AI_AUTO_MEMORY_TYPES.map((memoryType) => ({
-        label: AI_AUTO_MEMORY_TYPE_META[memoryType].label,
-        value: memoryType,
-    })),
-];
-
 const getPrincipalKey = (principal: AiAutoMemoryPrincipalI) => `${principal.principalType}:${principal.principalId}`;
 
 interface Memories2Props {
@@ -53,7 +42,7 @@ interface Memories2Props {
 
 const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
-    const [typeFilter, setTypeFilter] = useState<TypeFilterValueType>('ALL');
+    const [typeFilter, setTypeFilter] = useState<MemoryTypeFilterValueType>('ALL');
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
@@ -110,13 +99,13 @@ const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
             allValue: 'ALL',
             key: 'type',
             label: 'Type',
-            onChange: (value) => setTypeFilter(value as TypeFilterValueType),
-            options: TYPE_FILTER_OPTIONS,
+            onChange: (value) => setTypeFilter(value as MemoryTypeFilterValueType),
+            options: getMemoryTypeFilterOptions(owner),
             value: typeFilter,
         });
 
         return groups;
-    }, [principals, selectedPrincipal, typeFilter]);
+    }, [owner, principals, selectedPrincipal, typeFilter]);
 
     return (
         <MemoriesPageLayout2

@@ -11,6 +11,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AiAutoMemoryDetailI, AiAutoMemoryPrincipalI} from '../../memories/hooks/useAiAutoMemories';
+import {type MemoryOwnerType} from '../../memories/hooks/useOwnedAiAutoMemories';
 import Memories2 from '../Memories2';
 
 vi.mock('@/pages/automation/ai/memories/hooks/useAiAutoMemories', async (importOriginal) => ({
@@ -111,12 +112,12 @@ const makeMutation = (): any => ({
     reset: vi.fn(),
 });
 
-const renderPage = (initialEntry = '/automation/settings/ai/memories2') =>
+const renderPage = (owner?: MemoryOwnerType) =>
     render(
-        <MemoryRouter initialEntries={[initialEntry]}>
+        <MemoryRouter initialEntries={['/automation/settings/ai/memories2']}>
             <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
                 <TooltipProvider>
-                    <Memories2 />
+                    <Memories2 owner={owner} />
                 </TooltipProvider>
             </QueryClientProvider>
         </MemoryRouter>
@@ -165,6 +166,32 @@ describe('Memories2', () => {
 
         expect(screen.getByRole('heading', {name: /no memories yet/i})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: /^Sort by/})).toBeNull();
+        expect(screen.queryByRole('button', {name: /^Filter Memories/})).toBeNull();
+    });
+
+    it('offers every memory type in the Type filter of agent memories', async () => {
+        mockMemories([makeMemory()]);
+
+        renderPage();
+
+        await openFilterMenu();
+
+        expect(screen.getAllByRole('menuitem').map((menuItem) => menuItem.textContent)).toEqual(
+            expect.arrayContaining(['All', 'User', 'Feedback', 'Project', 'Reference'])
+        );
+    });
+
+    it('leaves User and Project out of the Type filter of AI Hub memories', async () => {
+        mockMemories([makeMemory()]);
+
+        renderPage('user');
+
+        await openFilterMenu();
+
+        expect(screen.getByRole('menuitem', {name: 'Feedback'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Reference'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'User'})).toBeNull();
+        expect(screen.queryByRole('menuitem', {name: 'Project'})).toBeNull();
     });
 
     it('shows a skeleton while the memories load', () => {
@@ -332,21 +359,28 @@ describe('Memories2', () => {
     });
 
     it('says no memory matches the filters and clears them on request', async () => {
+        mockUseMemoriesQuery.mockImplementation((_workspaceId, _environmentId, memoryType) =>
+            makeQueryResult({data: memoryType === 'FEEDBACK' ? [] : [makeMemory()]})
+        );
+
         renderPage();
 
         await pickFilterOption('Feedback');
 
         expect(screen.getByText('No memories match the selected filters.')).toBeInTheDocument();
         expect(screen.getByText('Type: Feedback')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /^Filter Memories/})).toBeInTheDocument();
         expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBe('FEEDBACK');
 
         await userEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
-        expect(screen.getByRole('heading', {name: /no memories yet/i})).toBeInTheDocument();
+        expect(getRowTitles()).toEqual(['Default title']);
         expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
     });
 
     it('queries the picked owner principal pair', async () => {
+        mockMemories([makeMemory()]);
+
         mockUsePrincipalsQuery.mockReturnValue(
             makeQueryResult({
                 data: [

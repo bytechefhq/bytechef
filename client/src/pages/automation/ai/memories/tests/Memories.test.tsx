@@ -487,6 +487,17 @@ describe('Memories page', () => {
         expect(screen.getByRole('menuitem', {name: 'Clear all filters'})).toHaveAttribute('data-disabled');
     });
 
+    it('leaves User and Project out of the Type filter of AI Hub memories', async () => {
+        wrap(<Memories owner="user" />);
+
+        await openFilterMenu();
+
+        expect(screen.getByRole('menuitem', {name: 'Feedback'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Reference'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'User'})).toBeNull();
+        expect(screen.queryByRole('menuitem', {name: 'Project'})).toBeNull();
+    });
+
     it('says no memory matches the filters, rather than showing the onboarding empty state, when a filter empties the list', async () => {
         wrap(<Memories />);
 
