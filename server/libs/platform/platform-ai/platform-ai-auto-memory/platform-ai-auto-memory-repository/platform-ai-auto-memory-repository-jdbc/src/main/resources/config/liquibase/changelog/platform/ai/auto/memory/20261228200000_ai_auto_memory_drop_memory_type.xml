@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261228200000" author="Ivica Cardic">
+        <dropIndex tableName="ai_auto_memory" indexName="idx_ai_auto_memory_principal_env"/>
+
+        <sql>
+            ALTER TABLE ai_auto_memory
+            DROP CONSTRAINT ck_ai_auto_memory_ordinals
+        </sql>
+
+        <dropColumn tableName="ai_auto_memory" columnName="memory_type"/>
+
+        <createIndex tableName="ai_auto_memory" indexName="idx_ai_auto_memory_principal_env">
+            <column name="principal_type"/>
+            <column name="principal_id"/>
+            <column name="environment"/>
+        </createIndex>
+
+        <sql>
+            ALTER TABLE ai_auto_memory
+            ADD CONSTRAINT ck_ai_auto_memory_ordinals
+            CHECK (principal_type >= 0 AND environment >= 0)
+        </sql>
+    </changeSet>
+</databaseChangeLog>
