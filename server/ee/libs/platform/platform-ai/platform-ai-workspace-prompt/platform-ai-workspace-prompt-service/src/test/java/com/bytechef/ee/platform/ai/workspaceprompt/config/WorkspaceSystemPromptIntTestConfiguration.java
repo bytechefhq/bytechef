@@ -15,7 +15,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.audit.aspect.AuditAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditCaptureAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
-import com.bytechef.ee.platform.audit.service.AuditEventService;
+import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionKey;
@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
 @EnableAutoConfiguration
 @EnableMethodSecurity
 @Import({
-    AuditAspect.class, AuditCaptureAspect.class, AuditEventService.class, AuditMapperResolver.class,
+    AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class,
     JacksonConfiguration.class, LiquibaseConfiguration.class, PropertyServiceImpl.class
 })
 @Configuration
