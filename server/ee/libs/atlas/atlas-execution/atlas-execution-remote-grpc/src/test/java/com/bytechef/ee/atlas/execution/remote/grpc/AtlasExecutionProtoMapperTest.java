@@ -43,6 +43,18 @@ class AtlasExecutionProtoMapperTest {
     }
 
     @Test
+    void testJobRoundTripWithoutAnIdempotencySeed() {
+        Job job = job(7L);
+
+        job.setIdempotencySeed(null);
+
+        Job readJob = atlasExecutionProtoMapper.toJob(atlasExecutionProtoMapper.toProto(job));
+
+        assertThat(readJob).usingRecursiveComparison()
+            .isEqualTo(job);
+    }
+
+    @Test
     void testJobKeepsWhoStartedTheRun() {
         Job job = job(7L);
 
@@ -75,6 +87,18 @@ class AtlasExecutionProtoMapperTest {
     }
 
     @Test
+    void testJobParametersRoundTripWithAnIdempotencySeed() {
+        JobParametersDTO jobParametersDTO = new JobParametersDTO("workflow-1");
+
+        jobParametersDTO = jobParametersDTO.withIdempotencySeed("seed-1");
+
+        JobParametersDTO readJobParametersDTO = atlasExecutionProtoMapper.toJobParametersDTO(
+            atlasExecutionProtoMapper.toProto(jobParametersDTO));
+
+        assertThat(readJobParametersDTO.getIdempotencySeed()).isEqualTo("seed-1");
+    }
+
+    @Test
     void testFileEntryRoundTrip() {
         FileEntry fileEntry = new FileEntry("output", "json", "application/json", "base64:///abc");
 
@@ -90,6 +114,7 @@ class AtlasExecutionProtoMapperTest {
         job.setEndDate(Instant.parse("2026-10-26T12:00:00Z"));
         job.setError(new ExecutionError("Bad input", List.of("line 1")));
         job.setId(id);
+        job.setIdempotencySeed("seed-1");
         job.setInputs(Map.of("id", 9_007_199_254_740_993L, "ratio", 5.0));
         job.setLabel("Live Workflow");
         job.setMetadata(Map.of("source", "test"));

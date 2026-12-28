@@ -38,6 +38,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.apache.commons.lang3.Validate;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -52,6 +53,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class TaskExecutionServiceIntTest {
 
     private static final int CONCURRENT_UPDATES = 4;
+    private static final String IDEMPOTENCY_KEY = "0123456789abcdef0123456789abcdef";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -183,6 +185,58 @@ public class TaskExecutionServiceIntTest {
             .isEqualTo(TaskExecution.Status.COMPLETED);
 
         assertRowLockReleased(taskExecutionId);
+    }
+
+    @Test
+    public void testCreateStoresTheIdempotencyKey() {
+        TaskExecution taskExecution = createTaskExecution(saveJob(), IDEMPOTENCY_KEY);
+
+        assertThat(taskExecution.getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
+        assertThat(getPersistedTaskExecution(getId(taskExecution)).getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
+    }
+
+    @Test
+    public void testCreateWithoutAnIdempotencyKeyStoresARandomOne() {
+        long jobId = saveJob();
+
+        TaskExecution firstTaskExecution = getPersistedTaskExecution(getId(createTaskExecution(jobId, null)));
+        TaskExecution secondTaskExecution = getPersistedTaskExecution(getId(createTaskExecution(jobId, null)));
+
+        assertThat(firstTaskExecution.getIdempotencyKey()).matches("[0-9a-f]{32}");
+        assertThat(secondTaskExecution.getIdempotencyKey()).matches("[0-9a-f]{32}");
+        assertThat(firstTaskExecution.getIdempotencyKey()).isNotEqualTo(secondTaskExecution.getIdempotencyKey());
+    }
+
+    @Test
+    public void testUpdateKeepsAndReturnsTheStoredIdempotencyKey() {
+        TaskExecution taskExecution = createTaskExecution(saveJob(), IDEMPOTENCY_KEY);
+
+        taskExecution.setIdempotencyKey(null);
+        taskExecution.setPriority(5);
+
+        TaskExecution updatedTaskExecution = taskExecutionService.update(taskExecution);
+
+        assertThat(updatedTaskExecution.getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
+
+        TaskExecution persistedTaskExecution = getPersistedTaskExecution(getId(taskExecution));
+
+        assertThat(persistedTaskExecution.getPriority()).isEqualTo(5);
+        assertThat(persistedTaskExecution.getIdempotencyKey()).isEqualTo(IDEMPOTENCY_KEY);
+    }
+
+    @Test
+    public void testUpdateOfATaskExecutionStoredWithoutAnIdempotencyKeyReturnsNone() {
+        TaskExecution taskExecution = getPersistedTaskExecution(
+            getId(saveTaskExecution(saveJob(), TaskExecution.Status.STARTED)));
+
+        assertThat(taskExecution.getIdempotencyKey()).isNull();
+
+        taskExecution.setIdempotencyKey(IDEMPOTENCY_KEY);
+
+        TaskExecution updatedTaskExecution = taskExecutionService.update(taskExecution);
+
+        assertThat(updatedTaskExecution.getIdempotencyKey()).isNull();
+        assertThat(getPersistedTaskExecution(getId(taskExecution)).getIdempotencyKey()).isNull();
     }
 
     @Test
@@ -530,6 +584,15 @@ public class TaskExecutionServiceIntTest {
 
             throw new IllegalStateException(interruptedException);
         }
+    }
+
+    private TaskExecution createTaskExecution(long jobId, @Nullable String idempotencyKey) {
+        return taskExecutionService.create(
+            TaskExecution.builder()
+                .idempotencyKey(idempotencyKey)
+                .jobId(jobId)
+                .workflowTask(newWorkflowTask("task1"))
+                .build());
     }
 
     private static long getId(TaskExecution taskExecution) {

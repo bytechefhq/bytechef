@@ -933,12 +933,15 @@ class JobSyncExecutorIntTest {
     }
 
     @Test
-    void testStartJobWithAJobFactoryMarksTheJobAsASyncExecution() {
+    void testStartJobWithAJobFactoryMarksTheJobAsASyncExecutionAndKeepsItsSeed() {
         AtomicReference<JobParametersDTO> jobParametersDTOReference = new AtomicReference<>();
+
+        JobParametersDTO requestedJobParametersDTO = new JobParametersDTO(
+            OUTPUT_WORKFLOW_ID, Map.of(), Map.of("existing", "value"));
 
         assertThatThrownBy(
             () -> jobSyncExecutor.startJob(
-                new JobParametersDTO(OUTPUT_WORKFLOW_ID, Map.of(), Map.of("existing", "value")),
+                requestedJobParametersDTO.withIdempotencySeed("seed-1"),
                 jobParametersDTO -> {
                     jobParametersDTOReference.set(jobParametersDTO);
 
@@ -947,6 +950,8 @@ class JobSyncExecutorIntTest {
                     .hasMessage("job created");
 
         JobParametersDTO jobParametersDTO = jobParametersDTOReference.get();
+
+        assertThat(jobParametersDTO.getIdempotencySeed()).isEqualTo("seed-1");
 
         Map<String, Object> metadata = new HashMap<>(jobParametersDTO.getMetadata());
 

@@ -268,10 +268,13 @@ class ChildJobPrincipalFactoryIntTest {
 
         givenParentPrincipal(behindProjectDeploymentId);
 
-        childJobPrincipalFactory.createPrincipalLinkedJob(PARENT_JOB_ID, jobParameters("child-v2"));
+        JobParametersDTO requestedJobParametersDTO = jobParameters("child-v2").withIdempotencySeed("seed-1");
+
+        childJobPrincipalFactory.createPrincipalLinkedJob(PARENT_JOB_ID, requestedJobParametersDTO);
 
         verify(principalJobFacade).createPrincipalLinkedJob(
-            argThat((JobParametersDTO jobParametersDTO) -> "child-v1".equals(jobParametersDTO.getWorkflowId())),
+            argThat((JobParametersDTO jobParametersDTO) -> "child-v1".equals(jobParametersDTO.getWorkflowId()) &&
+                "seed-1".equals(jobParametersDTO.getIdempotencySeed())),
             eq(behindProjectDeploymentId), eq(PlatformType.AUTOMATION));
     }
 
@@ -315,12 +318,17 @@ class ChildJobPrincipalFactoryIntTest {
 
         givenParentPrincipal(behindProjectDeploymentId);
 
-        childJobPrincipalFactory.createChildJob(PARENT_JOB_ID, new JobParametersDTO("child-v2", 5L, Map.of()));
+        JobParametersDTO requestedJobParametersDTO = new JobParametersDTO("child-v2", 5L, Map.of());
+
+        childJobPrincipalFactory.createChildJob(
+            PARENT_JOB_ID, requestedJobParametersDTO.withIdempotencySeed("seed-1"));
 
         verify(principalJobFacade).createJob(
             argThat((JobParametersDTO jobParametersDTO) -> "child-v1".equals(jobParametersDTO.getWorkflowId()) &&
                 Long.valueOf(5L)
-                    .equals(jobParametersDTO.getParentTaskExecutionId())),
+                    .equals(jobParametersDTO.getParentTaskExecutionId())
+                &&
+                "seed-1".equals(jobParametersDTO.getIdempotencySeed())),
             eq(behindProjectDeploymentId), eq(PlatformType.AUTOMATION));
     }
 

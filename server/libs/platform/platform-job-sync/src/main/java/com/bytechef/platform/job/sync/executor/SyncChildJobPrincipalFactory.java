@@ -85,7 +85,7 @@ public class SyncChildJobPrincipalFactory implements ChildJobPrincipalFactory {
                 childJobParametersDTO -> principalJobFacade.createSyncJob(
                     childJobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION)));
 
-        return jobFacade.createJob(withWorkflowId(jobParametersDTO, childJobTarget.workflowId()));
+        return jobFacade.createJob(jobParametersDTO.withWorkflowId(childJobTarget.workflowId()));
     }
 
     @Override
@@ -112,12 +112,5 @@ public class SyncChildJobPrincipalFactory implements ChildJobPrincipalFactory {
         }
 
         return childJobPrincipalFactory.fetchPrincipalLinkedTarget(parentJobId, jobParametersDTO.getWorkflowId());
-    }
-
-    private static JobParametersDTO withWorkflowId(JobParametersDTO jobParametersDTO, String workflowId) {
-        return new JobParametersDTO(
-            workflowId, jobParametersDTO.getParentTaskExecutionId(), jobParametersDTO.getInputs(),
-            jobParametersDTO.getLabel(), jobParametersDTO.getPriority(), jobParametersDTO.getWebhooks(),
-            jobParametersDTO.getMetadata());
     }
 }

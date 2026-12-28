@@ -19,11 +19,13 @@ package com.bytechef.atlas.execution.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.config.AtlasExecutionServiceIntTestConfiguration;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.error.ExecutionError;
@@ -55,6 +57,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class JobServiceIntTest {
 
     private static final Instant ORIGINAL_START_DATE = Instant.parse("2026-09-07T18:47:00Z");
+    private static final String UUID_PATTERN = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -70,6 +73,45 @@ public class JobServiceIntTest {
 
     @Autowired
     private TaskExecutionRepository taskExecutionRepository;
+
+    @Test
+    public void testCreateGivesEveryJobItsOwnRandomIdempotencySeed() {
+        Job firstJob = getPersistedJob(createJob(new JobParametersDTO("demo:1234")));
+        Job secondJob = getPersistedJob(createJob(new JobParametersDTO("demo:1234")));
+
+        assertThat(firstJob.getIdempotencySeed()).matches(UUID_PATTERN);
+        assertThat(secondJob.getIdempotencySeed()).matches(UUID_PATTERN);
+        assertThat(firstJob.getIdempotencySeed()).isNotEqualTo(secondJob.getIdempotencySeed());
+    }
+
+    @Test
+    public void testCreateStoresThePassedIdempotencySeed() {
+        JobParametersDTO jobParametersDTO = new JobParametersDTO("demo:1234");
+
+        Job job = createJob(jobParametersDTO.withIdempotencySeed("0123456789abcdef0123456789abcdef"));
+
+        assertThat(job.getIdempotencySeed()).isEqualTo("0123456789abcdef0123456789abcdef");
+        assertThat(getPersistedJob(job).getIdempotencySeed()).isEqualTo("0123456789abcdef0123456789abcdef");
+    }
+
+    @Test
+    public void testUpdateNeverChangesTheStoredIdempotencySeed() {
+        Job job = createJob(new JobParametersDTO("demo:1234"));
+
+        String idempotencySeed = job.getIdempotencySeed();
+
+        job.setIdempotencySeed(null);
+        job.setLabel("Changed");
+
+        jobService.update(job);
+
+        Job persistedJob = getPersistedJob(job);
+
+        assertThat(persistedJob.getLabel()).isEqualTo("Changed");
+        assertThat(persistedJob.getIdempotencySeed())
+            .isNotNull()
+            .isEqualTo(idempotencySeed);
+    }
 
     @Test
     public void testGetChildJobsLooksUpJobsByParentTaskExecutionIds() {
@@ -491,6 +533,14 @@ public class JobServiceIntTest {
 
             return true;
         }));
+    }
+
+    private Job createJob(JobParametersDTO jobParametersDTO) {
+        return jobService.create(jobParametersDTO, new Workflow("demo:1234", "{\"tasks\": []}", Workflow.Format.JSON));
+    }
+
+    private Job getPersistedJob(Job job) {
+        return jobService.getJob(Validate.notNull(job.getId(), "id"));
     }
 
     private JobService newRefusingJobService(AtomicInteger guardCallCount) {

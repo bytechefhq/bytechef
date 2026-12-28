@@ -18,6 +18,7 @@ package com.bytechef.atlas.execution.service;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
+import com.bytechef.commons.util.IdempotencyKeys;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.HashMap;
@@ -103,6 +104,10 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
         Validate.notNull(taskExecution, "'taskExecution' must not be null");
         Validate.isTrue(taskExecution.getId() == null, "'taskExecution.id' must be null");
         Validate.notNull(taskExecution.getWorkflowTask(), "'taskExecution.workflowTask' must not be null");
+
+        if (taskExecution.getIdempotencyKey() == null) {
+            taskExecution.setIdempotencyKey(IdempotencyKeys.random());
+        }
 
         return taskExecutionRepository.save(taskExecution);
     }
@@ -327,8 +332,9 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
                 taskExecution.setStartDate(currentTaskExecution.getStartDate());
             }
 
-            // Do not override initial workflow task definition
+            // Do not override the idempotency key and the initial workflow task definition
 
+            taskExecution.setIdempotencyKey(currentTaskExecution.getIdempotencyKey());
             taskExecution.setWorkflowTask(currentTaskExecution.getWorkflowTask());
 
             return taskExecutionRepository.save(taskExecution);

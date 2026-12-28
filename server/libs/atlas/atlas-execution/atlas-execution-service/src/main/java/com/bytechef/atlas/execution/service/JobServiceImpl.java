@@ -21,6 +21,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.repository.JobRepository;
+import com.bytechef.commons.util.IdempotencyKeys;
 import com.bytechef.commons.util.OptionalUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -263,6 +264,9 @@ public class JobServiceImpl implements JobService {
     private static Job getJob(JobParametersDTO jobParametersDTO, Workflow workflow) {
         Job job = new Job();
 
+        String idempotencySeed = jobParametersDTO.getIdempotencySeed();
+
+        job.setIdempotencySeed(idempotencySeed == null ? IdempotencyKeys.newSeed() : idempotencySeed);
         job.setInputs(jobParametersDTO.getInputs());
         job.setLabel(jobParametersDTO.getLabel() == null ? workflow.getLabel() : jobParametersDTO.getLabel());
         job.setMetadata(jobParametersDTO.getMetadata());

@@ -60,6 +60,7 @@ class TestRunChildJobPrincipalFactoryTest {
         JobParametersDTO childJobParametersDTO = createPrincipalLinkedJob();
 
         assertThat(childJobParametersDTO.getWorkflowId()).isEqualTo("workflow-1");
+        assertThat(childJobParametersDTO.getIdempotencySeed()).isEqualTo("seed-1");
         assertThat(childJobParametersDTO.getParentTaskExecutionId()).isEqualTo(SUSPENDED_TASK_EXECUTION_ID);
         assertThat(childJobParametersDTO.getInputs()).isEqualTo(Map.of("newWorkflowCall", Map.of("amount", 5)));
         assertThat(childJobParametersDTO.getMetadata()).isEqualTo(
@@ -101,9 +102,11 @@ class TestRunChildJobPrincipalFactoryTest {
     }
 
     private static JobParametersDTO createJobParametersDTO() {
-        return new JobParametersDTO(
+        JobParametersDTO jobParametersDTO = new JobParametersDTO(
             "workflow-1", null, Map.of("newWorkflowCall", Map.of("amount", 5)), null, null, List.of(),
             Map.of("link", "kept"));
+
+        return jobParametersDTO.withIdempotencySeed("seed-1");
     }
 
     private JobParametersDTO createPrincipalLinkedJob() {

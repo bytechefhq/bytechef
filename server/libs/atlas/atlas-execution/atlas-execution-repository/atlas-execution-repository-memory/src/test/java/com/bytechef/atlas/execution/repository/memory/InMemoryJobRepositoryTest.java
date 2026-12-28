@@ -114,6 +114,21 @@ class InMemoryJobRepositoryTest {
     }
 
     @Test
+    void testSaveKeepsTheIdempotencySeed() {
+        Job job = new Job();
+
+        job.setIdempotencySeed("seed-1");
+        job.setStatus(Job.Status.STARTED);
+        job.setWorkflowId("demo:1234");
+
+        Job savedJob = inMemoryJobRepository.save(job);
+
+        Job storedJob = getStoredJob(Objects.requireNonNull(savedJob.getId()));
+
+        assertEquals("seed-1", storedJob.getIdempotencySeed());
+    }
+
+    @Test
     void testSaveRejectsAStaleCopy() {
         long jobId = saveJob(101L);
 

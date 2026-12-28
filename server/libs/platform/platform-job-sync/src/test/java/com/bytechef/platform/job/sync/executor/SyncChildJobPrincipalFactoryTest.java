@@ -88,8 +88,11 @@ class SyncChildJobPrincipalFactoryTest {
         when(childJobPrincipalFactory.fetchPrincipalLinkedTarget(PARENT_JOB_ID, "latest"))
             .thenReturn(Optional.of(new ChildJobTarget(42L, "deployed")));
 
+        JobParametersDTO requestedJobParametersDTO = createJobParameters(
+            Map.of(MetadataConstants.SYNC_EXECUTION, true));
+
         long childJobId = syncChildJobPrincipalFactory.createChildJob(
-            PARENT_JOB_ID, createJobParameters(Map.of(MetadataConstants.SYNC_EXECUTION, true)));
+            PARENT_JOB_ID, requestedJobParametersDTO.withIdempotencySeed("seed-1"));
 
         assertThat(childJobId).isEqualTo(CHILD_JOB_ID);
 
@@ -102,6 +105,7 @@ class SyncChildJobPrincipalFactoryTest {
         JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
         assertThat(jobParametersDTO.getWorkflowId()).isEqualTo("deployed");
+        assertThat(jobParametersDTO.getIdempotencySeed()).isEqualTo("seed-1");
         assertThat(jobParametersDTO.getParentTaskExecutionId()).isEqualTo(PARENT_TASK_EXECUTION_ID);
         assertThat(jobParametersDTO.getInputs()).isEqualTo(Map.of("text", "hi"));
         assertThat(jobParametersDTO.getMetadata()).isEqualTo(Map.of(MetadataConstants.SYNC_EXECUTION, true));
