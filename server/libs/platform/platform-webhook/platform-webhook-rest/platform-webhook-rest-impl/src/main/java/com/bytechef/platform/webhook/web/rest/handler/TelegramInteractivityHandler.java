@@ -30,8 +30,6 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -50,6 +48,7 @@ import org.springframework.web.client.RestClientResponseException;
  */
 public class TelegramInteractivityHandler {
 
+    private static final String CALLBACK_QUERY = "callback_query";
     private static final Logger log = LoggerFactory.getLogger(TelegramInteractivityHandler.class);
 
     private static final VerifiedConnection UNAVAILABLE = VerifiedConnection.unverified();
@@ -97,14 +96,28 @@ public class TelegramInteractivityHandler {
         HANDLED, IGNORED, UNAUTHORIZED, UNAVAILABLE
     }
 
+    public static boolean isPress(String rawBody) {
+        Map<String, ?> payload = parse(rawBody);
+
+        return payload != null && payload.get(CALLBACK_QUERY) != null;
+    }
+
     public Result handle(String rawBody, @Nullable String secretTokenHeader) {
+        return handle(rawBody, new SecretToken(secretTokenHeader, false));
+    }
+
+    public Result handleFromTrigger(String rawBody, @Nullable String secretTokenHeader) {
+        return handle(rawBody, new SecretToken(secretTokenHeader, true));
+    }
+
+    private Result handle(String rawBody, SecretToken secretToken) {
         Map<String, ?> payload = parse(rawBody);
 
         if (payload == null) {
             return Result.IGNORED;
         }
 
-        Map<String, ?> callbackQuery = asMap(payload.get("callback_query"));
+        Map<String, ?> callbackQuery = asMap(payload.get(CALLBACK_QUERY));
 
         if (callbackQuery == null) {
             return Result.IGNORED;
@@ -115,7 +128,7 @@ public class TelegramInteractivityHandler {
         Optional<QuestionButtonPayload> questionButtonPayloadOptional = QuestionButtonPayload.parse(data);
 
         if (questionButtonPayloadOptional.isPresent()) {
-            return handleQuestionPress(callbackQuery, questionButtonPayloadOptional.get(), secretTokenHeader);
+            return handleQuestionPress(callbackQuery, questionButtonPayloadOptional.get(), secretToken);
         }
 
         ApprovalButtonPayload approvalButtonPayload = ApprovalButtonPayload.parse(data)
@@ -133,7 +146,7 @@ public class TelegramInteractivityHandler {
             log.info(
                 "Telegram approval callback for an unknown or expired short id {}", approvalButtonPayload.shortId());
 
-            answerWithoutTenant(callbackQuery, secretTokenHeader, NO_LONGER_AVAILABLE_TEXT);
+            answerWithoutTenant(callbackQuery, secretToken, NO_LONGER_AVAILABLE_TEXT);
 
             return Result.IGNORED;
         }
@@ -145,13 +158,13 @@ public class TelegramInteractivityHandler {
                 "Telegram approval callback for short id {} carries an unverifiable resume id",
                 approvalButtonPayload.shortId());
 
-            answerWithoutTenant(callbackQuery, secretTokenHeader, NO_LONGER_AVAILABLE_TEXT);
+            answerWithoutTenant(callbackQuery, secretToken, NO_LONGER_AVAILABLE_TEXT);
 
             return Result.IGNORED;
         }
 
         VerifiedConnection verifiedConnection = TenantContext.callWithTenantId(
-            tenantId, () -> findVerifiedConnection(secretTokenHeader));
+            tenantId, () -> findVerifiedConnection(secretToken));
 
         if (verifiedConnection == UNAVAILABLE) {
             return Result.UNAVAILABLE;
@@ -219,7 +232,7 @@ public class TelegramInteractivityHandler {
     }
 
     private Result handleQuestionPress(
-        Map<String, ?> callbackQuery, QuestionButtonPayload payload, @Nullable String secretTokenHeader) {
+        Map<String, ?> callbackQuery, QuestionButtonPayload payload, SecretToken secretToken) {
 
         List<List<Map<String, ?>>> keyboard = extractKeyboard(callbackQuery);
 
@@ -235,7 +248,7 @@ public class TelegramInteractivityHandler {
         if (shortId == null) {
             log.info("Telegram question callback for a message without a readable Send button");
 
-            answerWithoutTenant(callbackQuery, secretTokenHeader, OLD_MESSAGE_TEXT);
+            answerWithoutTenant(callbackQuery, secretToken, OLD_MESSAGE_TEXT);
 
             return Result.IGNORED;
         }
@@ -247,13 +260,13 @@ public class TelegramInteractivityHandler {
         if (resumeId == null || tenantId == null) {
             log.info("Telegram question callback for an unknown, expired or unverifiable short id");
 
-            answerWithoutTenant(callbackQuery, secretTokenHeader, QUESTION_CLOSED_TEXT);
+            answerWithoutTenant(callbackQuery, secretToken, QUESTION_CLOSED_TEXT);
 
             return Result.IGNORED;
         }
 
         VerifiedConnection verifiedConnection = TenantContext.callWithTenantId(
-            tenantId, () -> findVerifiedConnection(secretTokenHeader));
+            tenantId, () -> findVerifiedConnection(secretToken));
 
         if (verifiedConnection == UNAVAILABLE) {
             return Result.UNAVAILABLE;
@@ -462,25 +475,18 @@ public class TelegramInteractivityHandler {
         }
     }
 
-    private @Nullable VerifiedConnection findVerifiedConnection(@Nullable String secretTokenHeader) {
-        if (secretTokenHeader == null || secretTokenHeader.isBlank()) {
+    private @Nullable VerifiedConnection findVerifiedConnection(SecretToken secretToken) {
+        if (secretToken.isMissing()) {
             return null;
         }
 
-        byte[] headerBytes = secretTokenHeader.getBytes(StandardCharsets.UTF_8);
         boolean enumerationFailed = false;
         List<Connection> verifiedConnections = new ArrayList<>();
 
         for (PlatformType platformType : PlatformType.values()) {
             try {
                 for (Connection connection : connectionService.getConnections("telegram", 1, platformType)) {
-                    Map<String, ?> parameters = connection.getParameters();
-
-                    Object secretToken = parameters.get("webhookSecretToken");
-
-                    if (secretToken instanceof String secretTokenString && !secretTokenString.isBlank()
-                        && MessageDigest.isEqual(secretTokenString.getBytes(StandardCharsets.UTF_8), headerBytes)) {
-
+                    if (secretToken.matches(connection)) {
                         verifiedConnections.add(connection);
                     }
                 }
@@ -499,9 +505,9 @@ public class TelegramInteractivityHandler {
     }
 
     private void answerWithoutTenant(
-        Map<String, ?> callbackQuery, @Nullable String secretTokenHeader, String text) {
+        Map<String, ?> callbackQuery, SecretToken secretToken, String text) {
 
-        VerifiedConnection verifiedConnection = findVerifiedConnection(secretTokenHeader);
+        VerifiedConnection verifiedConnection = findVerifiedConnection(secretToken);
 
         if (verifiedConnection == null || verifiedConnection == UNAVAILABLE) {
             return;
@@ -809,5 +815,17 @@ public class TelegramInteractivityHandler {
 
         return approvalTokens.parseShortToken(shortId)
             .orElse(null);
+    }
+
+    private record SecretToken(@Nullable String value, boolean sentToTrigger) {
+
+        private boolean isMissing() {
+            return value == null || value.isBlank();
+        }
+
+        private boolean matches(Connection connection) {
+            return TelegramRequestVerifier.isSentToInteractivityUrl(connection, value) ||
+                sentToTrigger && TelegramRequestVerifier.isSentToTrigger(connection, value);
+        }
     }
 }
