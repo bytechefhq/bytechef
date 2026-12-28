@@ -1,6 +1,7 @@
 dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
+    implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.security:spring-security-web")
     implementation(project(":server:ee:libs:automation:automation-app:automation-app-api"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
