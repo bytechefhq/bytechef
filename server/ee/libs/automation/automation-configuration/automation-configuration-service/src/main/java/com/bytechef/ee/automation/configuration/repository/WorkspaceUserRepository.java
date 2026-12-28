@@ -9,6 +9,7 @@ package com.bytechef.ee.automation.configuration.repository;
 
 import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jdbc.repository.query.Query;
@@ -73,6 +74,21 @@ public interface WorkspaceUserRepository extends ListCrudRepository<WorkspaceUse
      * Whether the member holds any row naming an environment in the workspace.
      */
     boolean existsByUserIdAndWorkspaceIdAndEnvironmentIsNotNull(long userId, long workspaceId);
+
+    default Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId, Environment environment) {
+        Optional<WorkspaceUser> environmentWorkspaceUser = findByUserIdAndWorkspaceIdAndEnvironment(
+            userId, workspaceId, environment.ordinal());
+
+        if (environmentWorkspaceUser.isPresent()) {
+            return environmentWorkspaceUser;
+        }
+
+        if (existsByUserIdAndWorkspaceIdAndEnvironmentIsNotNull(userId, workspaceId)) {
+            return Optional.empty();
+        }
+
+        return findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId);
+    }
 
     List<WorkspaceUser> findAllByUserId(long userId);
 

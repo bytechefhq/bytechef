@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.configuration.domain.WorkspaceUser;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * @version ee
@@ -177,6 +178,8 @@ public interface WorkspaceUserService {
      * @return {@code true} if the user holds any membership row in the workspace
      */
     boolean isWorkspaceMember(long userId, long workspaceId);
+
+    Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId, Environment environment);
 
     /**
      * Returns every membership row the user holds, across all workspaces. Trusted-caller method (no

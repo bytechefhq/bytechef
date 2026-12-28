@@ -375,6 +375,12 @@ public class WorkspaceUserServiceImpl implements WorkspaceUserService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId, Environment environment) {
+        return workspaceUserRepository.fetchWorkspaceUser(userId, workspaceId, environment);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean isWorkspaceMember(long userId, long workspaceId) {
         return workspaceUserRepository.existsByUserIdAndWorkspaceId(userId, workspaceId);
     }

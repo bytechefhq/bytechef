@@ -341,6 +341,34 @@ class WorkspaceUserRepositoryIntTest {
     }
 
     @Test
+    void testFetchWorkspaceUserAppliesTheWorkspaceWideRowInEveryEnvironment() {
+        long workspaceId = insertWorkspace("fetch-workspace-wide");
+
+        workspaceUserRepository.save(WorkspaceUser.forRole(15L, workspaceId, WorkspaceRole.EDITOR));
+
+        for (Environment environment : Environment.values()) {
+            assertThat(workspaceUserRepository.fetchWorkspaceUser(15L, workspaceId, environment))
+                .map(WorkspaceUser::getWorkspaceRole)
+                .hasValue(WorkspaceRole.EDITOR.ordinal());
+        }
+
+        assertThat(workspaceUserRepository.fetchWorkspaceUser(16L, workspaceId, Environment.PRODUCTION)).isEmpty();
+    }
+
+    @Test
+    void testFetchWorkspaceUserReturnsOnlyTheEnvironmentRowInExplicitMode() {
+        long workspaceId = insertWorkspace("fetch-explicit");
+
+        workspaceUserRepository.save(
+            WorkspaceUser.forRole(17L, workspaceId, WorkspaceRole.VIEWER, Environment.DEVELOPMENT));
+
+        assertThat(workspaceUserRepository.fetchWorkspaceUser(17L, workspaceId, Environment.DEVELOPMENT))
+            .map(WorkspaceUser::getWorkspaceRole)
+            .hasValue(WorkspaceRole.VIEWER.ordinal());
+        assertThat(workspaceUserRepository.fetchWorkspaceUser(17L, workspaceId, Environment.PRODUCTION)).isEmpty();
+    }
+
+    @Test
     void testListFinderReturnsEveryRowForTheMember() {
         long workspaceId = insertWorkspace("list-finder");
 
