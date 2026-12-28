@@ -222,6 +222,37 @@ class TaskExecutionDTOTest {
     }
 
     @Test
+    void testEveryCopyKeepsTheIdempotencyKey() {
+        TaskExecution loopTaskExecution = TaskExecution.builder()
+            .id(10L)
+            .idempotencyKey("loop-key")
+            .workflowTask(new WorkflowTask(Map.of("name", "loop_1", "type", "loop/v1")))
+            .build();
+        TaskExecution childTaskExecution = TaskExecution.builder()
+            .id(11L)
+            .idempotencyKey("child-key")
+            .parentId(10L)
+            .workflowTask(new WorkflowTask(Map.of("name", "httpClient_1", "type", "httpClient/v1/post")))
+            .build();
+
+        List<TaskExecutionDTO> hierarchy = TaskExecutionDTO.buildHierarchy(
+            List.of(
+                new TaskExecutionDTO(loopTaskExecution, "Loop", "icon", Map.of(), null, null),
+                new TaskExecutionDTO(childTaskExecution, "HTTP Client", "icon", Map.of(), null, null)));
+
+        TaskExecutionDTO loopTaskExecutionDTO = hierarchy.getFirst();
+
+        assertThat(loopTaskExecutionDTO.idempotencyKey()).isEqualTo("loop-key");
+        assertThat(loopTaskExecutionDTO.iterations()
+            .getFirst()).extracting(TaskExecutionDTO::idempotencyKey)
+                .containsExactly("child-key");
+        assertThat(loopTaskExecutionDTO.withChildCount(1)
+            .idempotencyKey()).isEqualTo("loop-key");
+        assertThat(loopTaskExecutionDTO.withoutIcon()
+            .idempotencyKey()).isEqualTo("loop-key");
+    }
+
+    @Test
     void testReadsClusterElementCallRecordsFromMetadata() {
         TaskExecution taskExecution = TaskExecution.builder()
             .id(10L)

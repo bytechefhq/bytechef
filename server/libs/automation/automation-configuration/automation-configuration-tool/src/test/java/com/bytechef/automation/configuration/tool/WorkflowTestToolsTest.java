@@ -133,7 +133,7 @@ class WorkflowTestToolsTest {
         TaskExecutionDTO taskExecutionDTO = new TaskExecutionDTO(
             null, null, endDate, null, 2000L, null, 1L, Map.of(), 1L, null, null, 0, "out", null, 0, 0, 0, null, 0,
             0L, startDate, TaskExecution.Status.COMPLETED, 0, "Echo", "testComponent/v1/echo", null, List.of(),
-            List.of(), null, null, List.of(), List.of());
+            List.of(), null, null, List.of(), List.of(), null);
 
         when(projectWorkflowTestFacade.testWorkflow(WORKFLOW_ID, Map.of(), null))
             .thenReturn(new WorkflowTestRunDTO(
@@ -407,7 +407,7 @@ class WorkflowTestToolsTest {
 
         return new TaskExecutionDTO(
             null, null, null, null, 0L, null, 1L, null, 1L, null, null, 0, null, null, 0, 0, 0, null, 0, 0L, null,
-            status, 0, type, type, null, children, iterations, null, null, List.of(), List.of());
+            status, 0, type, type, null, children, iterations, null, null, List.of(), List.of(), null);
     }
 
     private static TaskExecutionDTO taskExecution(
@@ -421,6 +421,6 @@ class WorkflowTestToolsTest {
 
         return new TaskExecutionDTO(
             null, null, null, null, 0L, null, 1L, input, 1L, null, null, 0, output, null, 0, 0, 0, null, 0, 0L, null,
-            status, 0, type, type, null, List.of(), List.of(), childJob, null, List.of(), List.of());
+            status, 0, type, type, null, List.of(), List.of(), childJob, null, List.of(), List.of(), null);
     }
 }

@@ -46,7 +46,7 @@ public record TaskExecutionDTO(
     Instant startDate, TaskExecution.Status status, int taskNumber, String title, String type,
     WorkflowTask workflowTask, List<TaskExecutionDTO> children, List<List<TaskExecutionDTO>> iterations,
     JobDTO childJob, @Nullable Integer childCount, List<ClusterElementCallDTO> clusterElementCalls,
-    List<ClusterElementCallRecordDTO> clusterElementCallRecords) {
+    List<ClusterElementCallRecordDTO> clusterElementCallRecords, @Nullable String idempotencyKey) {
 
     public TaskExecutionDTO(
         TaskExecution taskExecution, String title, String icon, Map<String, ?> input, Object output, JobDTO childJob) {
@@ -61,7 +61,7 @@ public record TaskExecutionDTO(
             taskExecution.getRetryDelayMillis(), taskExecution.getStartDate(), taskExecution.getStatus(),
             taskExecution.getTaskNumber(), title, taskExecution.getType(), taskExecution.getWorkflowTask(),
             List.of(), List.of(), childJob, null, ClusterElementCallDTO.fromMetadata(taskExecution.getMetadata()),
-            ClusterElementCallRecordDTO.fromMetadata(taskExecution.getMetadata()));
+            ClusterElementCallRecordDTO.fromMetadata(taskExecution.getMetadata()), taskExecution.getIdempotencyKey());
     }
 
     private TaskExecutionDTO(
@@ -78,7 +78,8 @@ public record TaskExecutionDTO(
             taskExecutionDTO.retryDelayMillis(), taskExecutionDTO.startDate(), taskExecutionDTO.status(),
             taskExecutionDTO.taskNumber(), taskExecutionDTO.title(), taskExecutionDTO.type(),
             taskExecutionDTO.workflowTask(), children, iterations, childJob, childCount,
-            taskExecutionDTO.clusterElementCalls(), taskExecutionDTO.clusterElementCallRecords());
+            taskExecutionDTO.clusterElementCalls(), taskExecutionDTO.clusterElementCallRecords(),
+            taskExecutionDTO.idempotencyKey());
     }
 
     public @Nullable String label() {
@@ -100,7 +101,7 @@ public record TaskExecutionDTO(
             createdBy, createdDate, endDate, error, executionTime, null, id, input, jobId, lastModifiedBy,
             lastModifiedDate, maxRetries, output, parentId, priority, progress, retryAttempts, retryDelay,
             retryDelayFactor, retryDelayMillis, startDate, status, taskNumber, title, type, workflowTask, children,
-            iterations, childJob, childCount, clusterElementCalls, clusterElementCallRecords);
+            iterations, childJob, childCount, clusterElementCalls, clusterElementCallRecords, idempotencyKey);
     }
 
     public static boolean isLoopType(@Nullable String type) {

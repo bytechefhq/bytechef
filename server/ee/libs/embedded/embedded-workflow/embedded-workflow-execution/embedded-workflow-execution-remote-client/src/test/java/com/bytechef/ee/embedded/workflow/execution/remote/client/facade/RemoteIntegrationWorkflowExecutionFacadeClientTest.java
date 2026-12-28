@@ -11,7 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.Job.Status;
+import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.ee.embedded.workflow.execution.facade.IntegrationWorkflowExecutionFacade;
@@ -20,12 +22,16 @@ import com.bytechef.ee.embedded.workflow.execution.remote.grpc.IntegrationWorkfl
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.InProcessGrpc;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -37,6 +43,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class RemoteIntegrationWorkflowExecutionFacadeClientTest {
 
     private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
@@ -82,6 +89,25 @@ class RemoteIntegrationWorkflowExecutionFacadeClientTest {
         assertThat(remoteIntegrationWorkflowExecutionFacadeClient.getWorkflowExecutionEnvironment(5L))
             .isEqualTo(Environment.STAGING);
         assertThat(remoteIntegrationWorkflowExecutionFacadeClient.getWorkflowExecutionEnvironment(6L)).isNull();
+    }
+
+    @Test
+    void testGetWorkflowExecutionTaskExecutionKeepsTheIdempotencyKey() {
+        TaskExecution taskExecution = TaskExecution.builder()
+            .id(7L)
+            .idempotencyKey("idempotency-key")
+            .status(TaskExecution.Status.COMPLETED)
+            .workflowTask(new WorkflowTask(Map.of("name", "httpClient_1", "type", "httpClient/v1/post")))
+            .build();
+
+        when(integrationWorkflowExecutionFacade.getWorkflowExecutionTaskExecution(5L, 7L))
+            .thenReturn(new TaskExecutionDTO(taskExecution, "HTTP Client", "icon", Map.of(), null, null));
+
+        TaskExecutionDTO taskExecutionDTO =
+            remoteIntegrationWorkflowExecutionFacadeClient.getWorkflowExecutionTaskExecution(5L, 7L);
+
+        assertThat(taskExecutionDTO.id()).isEqualTo(7L);
+        assertThat(taskExecutionDTO.idempotencyKey()).isEqualTo("idempotency-key");
     }
 
     @Test

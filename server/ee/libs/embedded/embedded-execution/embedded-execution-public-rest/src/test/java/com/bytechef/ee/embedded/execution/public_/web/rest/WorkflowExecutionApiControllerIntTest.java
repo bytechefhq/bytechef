@@ -381,7 +381,7 @@ class WorkflowExecutionApiControllerIntTest {
         TaskExecutionDTO taskExecutionDTO = new TaskExecutionDTO(
             null, null, null, null, 0, null, 2000L, null, null, null, null, 0, null, null, 0, 0, 0, null, 0, 0, null,
             TaskExecution.Status.FAILED, 0, "HTTP Request", "httpClient/v1/get", null, List.of(), List.of(), null,
-            null, List.of(), List.of());
+            null, List.of(), List.of(), null);
 
         JobDTO jobDTO = new JobDTO(
             null, null, 0, null, null, WORKFLOW_EXECUTION_ID, Map.of(), null, null, null, Map.of(), Map.of(), null, 0,
