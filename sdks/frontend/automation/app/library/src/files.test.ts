@@ -1,8 +1,10 @@
 import {readFileSync} from 'node:fs';
 import {relative, resolve} from 'node:path';
 
-import {build, type Rolldown} from 'vite';
+import {build, loadConfigFromFile, type Rolldown} from 'vite';
 import {beforeAll, describe, expect, it} from 'vitest';
+
+const MAXIMUM_BYTES = 43_000;
 
 const SOURCE = import.meta.dirname;
 
@@ -14,22 +16,29 @@ describe('the entry point for the browser', () => {
     let modules: string[];
 
     beforeAll(async () => {
+        const configFile = resolve(SOURCE, '../vite.config.ts');
+        const loadedConfig = await loadConfigFromFile({command: 'build', mode: 'production'}, configFile);
+
         const result = await build({
-            build: {
-                lib: {entry: resolve(SOURCE, 'files.ts'), formats: ['es']},
-                minify: false,
-                target: 'es2022',
-                write: false,
-            },
+            build: {...loadedConfig!.config.build, write: false},
             configFile: false,
             logLevel: 'silent',
         });
 
         const [{output}] = result as [Rolldown.RolldownOutput];
-        const chunks = output.filter((file) => file.type === 'chunk');
+        const builtChunks = output.filter((file) => file.type === 'chunk');
+        const fileNames = new Set(['files.js']);
+
+        for (const fileName of fileNames) {
+            const chunk = builtChunks.find((builtChunk) => builtChunk.fileName === fileName);
+
+            [...(chunk?.imports ?? []), ...(chunk?.dynamicImports ?? [])].forEach((name) => fileNames.add(name));
+        }
+
+        const chunks = builtChunks.filter(({fileName}) => fileNames.has(fileName));
 
         code = chunks.map((chunk) => chunk.code).join('\n');
-        imports = chunks.flatMap((chunk) => [...chunk.imports, ...chunk.dynamicImports]);
+        imports = [...fileNames].filter((fileName) => !chunks.some((chunk) => chunk.fileName === fileName));
         modules = chunks.flatMap((chunk) => chunk.moduleIds.map((moduleId) => relative(SOURCE, moduleId)));
     });
 
@@ -38,6 +47,12 @@ describe('the entry point for the browser', () => {
         expect(modules).toContain('generated/pictures/preparePicture.ts');
         expect(modules.filter((module) => !/^(files\.ts$|files\/|generated\/pictures\/)/.test(module))).toEqual([]);
         expect(imports).toEqual([]);
+    });
+
+    it('stays small with everything it loads', () => {
+        const bytes = new TextEncoder().encode(code);
+
+        expect(bytes.length).toBeLessThanOrEqual(MAXIMUM_BYTES);
     });
 
     it('holds none of the texts a client bundle must not have', () => {
