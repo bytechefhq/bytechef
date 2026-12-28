@@ -2110,8 +2110,9 @@ services. `app.icon` is a `FileEntry`.
   the type from the content's magic bytes: PNG, JPEG or WebP. The user's file name and declared content type are never
   used; SVG, GIF and empty input fail with `APP_ICON_INVALID` (400), as does anything over 256 KB, before storage is
   touched. The file is stored under a name the storage provider makes unique
-  (`storeFileContent(dir, name, content, true)`, so two apps never share a key on the AWS provider), then the previous file is deleted. `deleteAppIcon` and
-  `deleteApp` delete the file too; a failed file delete is logged at WARN and does not fail the operation.
+  (`storeFileContent(dir, name, content, true)`, so two apps never share a key on the AWS
+  provider), then the previous file is deleted. `deleteAppIcon` and `deleteApp` delete the file too; a failed file delete
+  is logged at WARN and does not fail the operation.
 - Three facade methods read it: `getAppIcon` (`APP_VIEW`), `getAppInstanceIcon` for a running app and `getPortalAppIcon`
   for the portal. Each goes through `AppIcons.read`, which detects the type again from the stored bytes and refuses
   non-image bytes.
