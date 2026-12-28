@@ -19,6 +19,7 @@ import {
     MINIMUM_TANSTACK_START_VERSION,
     requireCsrfMiddlewareFactory,
 } from './authMiddleware';
+import {logoutHandler} from './authHandlers';
 import {SESSION_COOKIE} from './session';
 
 const APP = 'https://crm.example.com';
@@ -860,6 +861,62 @@ describe('bytechefAuthMiddleware and files', () => {
 
         expect(response.status).toBe(status);
         expect(response.headers.getSetCookie()).toHaveLength(noClient ? 1 : 0);
+    });
+
+    it.each([
+        ['the old cookie', 'refresh-1'],
+        ['the new cookie', 'refresh-2'],
+    ])('does not undo a sign-out with %s by a late answer', async (_label, refreshToken) => {
+        const anHourAgo = -3600;
+
+        vi.setSystemTime(NOW + anHourAgo * 1000);
+
+        const fake = signedInFake();
+        const browser = await browserWith(fake, anHourAgo + 100);
+        const held = heldHandler();
+        const late = browser.answerOf({handler: held.handler, headers: UPLOAD_HEADERS});
+
+        await held.reached;
+
+        const signOut = await logoutHandler({sessionSecret: SESSION_SECRET})({
+            request: new Request(`${APP}/auth/logout`, {
+                headers: {
+                    cookie: await sessionCookieHeader('access', refreshToken, NOW + 300_000),
+                    'sec-fetch-site': 'same-origin',
+                },
+                method: 'POST',
+            }),
+        });
+
+        held.release();
+
+        expect(signOut.status).toBe(303);
+        expect(findSetCookie(signOut, SESSION_COOKIE)).toMatch(/Max-Age=0/);
+
+        const {response} = await late;
+
+        expect(response.status).toBe(201);
+        expect(response.headers.getSetCookie()).toHaveLength(0);
+    });
+
+    it('still renews the session of another browser after a sign-out', async () => {
+        const fake = signedInFake();
+
+        await logoutHandler({sessionSecret: SESSION_SECRET})({
+            request: new Request(`${APP}/auth/logout`, {
+                headers: {
+                    cookie: await sessionCookieHeader('access-9', 'refresh-9', NOW + 300_000),
+                    'sec-fetch-site': 'same-origin',
+                },
+                method: 'POST',
+            }),
+        });
+
+        const browser = await browserWith(fake, 100);
+
+        await browser.send({headers: UPLOAD_HEADERS});
+
+        expect(await sessionOf(browser)).toMatchObject({refreshToken: 'refresh-2'});
     });
 });
 

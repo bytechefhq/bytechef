@@ -7,6 +7,7 @@ import type {AppCurrentUser} from '../core/types';
 import {type BytechefAuthOptionsI, createAuthRuntime, isSignInNotSetUp, redirectResponse} from './authHandlers';
 import {isCrossSite} from './sameOrigin';
 import type {SessionI} from './session';
+import {isSignedOut} from './signedOutSessions';
 
 export const DEFAULT_REFRESH_MARGIN_MS = 30_000;
 
@@ -197,18 +198,26 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
             return next({context: anonymous});
         }
 
+        const refreshTokens: string[] = [];
         let cookies: string[] = [];
         let isRefreshed = false;
         let isRefreshFailed = false;
         const clearSession = () => {
             cookies = [store.clearSessionCookie(request)];
         };
+        const getCookies = () => (refreshTokens.some(isSignedOut) ? [] : cookies);
         const keepSession = async (tokens: RefreshedTokenSetI) => {
             cookies = [await store.sessionCookie(request, tokens)];
             isRefreshed = true;
+
+            refreshTokens.push(tokens.refreshToken);
         };
         const read = await store.readSession(request);
         let session = read.session;
+
+        if (session !== undefined && session.refreshToken !== null) {
+            refreshTokens.push(session.refreshToken);
+        }
 
         if (read.present && session === undefined) {
             clearSession();
@@ -290,9 +299,9 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
                 if (isSignInRequired(error)) {
                     clearSession();
                 } else if (forbidden && userAuthMode === 'REQUIRED') {
-                    return forbiddenResponse(cookies);
+                    return forbiddenResponse(getCookies());
                 } else if (!forbidden && (isRefreshed || isRefreshFailed)) {
-                    return unavailableResponse(cookies);
+                    return unavailableResponse(getCookies());
                 } else if (!forbidden) {
                     throw error;
                 }
@@ -304,12 +313,14 @@ export function bytechefAuthMiddleware(options: BytechefAuthMiddlewareOptionsI =
 
             const isPage = handlerType !== 'serverFn' && (request.method === 'GET' || request.method === 'HEAD');
 
-            return signInRequiredResponse(isPage, `${basePath}/login`, `${url.pathname}${url.search}`, cookies);
+            return signInRequiredResponse(isPage, `${basePath}/login`, `${url.pathname}${url.search}`, getCookies());
         }
 
         const context: BytechefAuthContextI = {bytechef: signedIn?.client ?? sharedClient, user: signedIn?.user};
 
-        return withCookies(await next({context}), cookies);
+        const result = await next({context});
+
+        return withCookies(result, getCookies());
     });
 }
 
