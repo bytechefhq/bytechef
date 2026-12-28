@@ -56,6 +56,8 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     List<User> findAllByExternalIdOrderById(String externalId);
 
+    List<User> findAllByIdentityProviderId(long identityProviderId);
+
     Page<User> findAllByIdNotNullAndActivatedIsTrue(Pageable pageable);
 
     @Query("""
@@ -115,6 +117,14 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     Optional<User> findStoredByEmailIgnoreCase(String email);
 
     Optional<User> findStoredByLogin(String login);
+
+    @Modifying
+    @Query("""
+        UPDATE "user"
+        SET identity_provider_id = NULL, scim_user_name = NULL, scim_user_name_key = NULL, version = version + 1
+        WHERE identity_provider_id = :identityProviderId
+        """)
+    void unbindIdentityProvider(@Param("identityProviderId") long identityProviderId);
 
     @Query("SELECT activated FROM \"user\" WHERE login = :login")
     Optional<Boolean> isActivatedByLogin(@Param("login") String login);

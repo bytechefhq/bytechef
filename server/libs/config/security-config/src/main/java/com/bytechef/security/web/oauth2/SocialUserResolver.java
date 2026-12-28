@@ -19,6 +19,7 @@ package com.bytechef.security.web.oauth2;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 
@@ -54,7 +55,7 @@ public final class SocialUserResolver {
 
         return resolveUser(
             userService, email, firstName, lastName, imageUrl, authProvider, providerId, false,
-            AuthorityConstants.ADMIN);
+            AuthorityConstants.ADMIN, null);
     }
 
     /**
@@ -64,11 +65,12 @@ public final class SocialUserResolver {
      */
     public static User resolveUser(
         UserService userService, String email, String firstName, String lastName, String imageUrl, String authProvider,
-        String providerId, boolean autoProvision, String defaultAuthority) {
+        String providerId, boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
         try {
             return userService.findOrCreateSocialUser(
-                email, firstName, lastName, imageUrl, authProvider, providerId, autoProvision, defaultAuthority);
+                email, firstName, lastName, imageUrl, authProvider, providerId, autoProvision, defaultAuthority,
+                identityProviderId);
         } catch (IllegalStateException illegalStateException) {
             throw new OAuth2AuthenticationException(
                 new OAuth2Error(ACCOUNT_NOT_PROVISIONED_ERROR_CODE, "No ByteChef account exists for " + email, null),
