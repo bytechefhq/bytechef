@@ -99,6 +99,7 @@ import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.test.annotation.TaskDispatcherIntTest;
@@ -633,7 +634,7 @@ class AgentSubflowLauncherIntTest {
         Map<String, ?> toolResult = MapUtils.getMap(rig.awaitJobOutputs(agentJobId), "toolResult");
 
         assertEquals("failed", toolResult.get("status"));
-        assertEquals(AgentSubflowLauncher.tooDeepError(MAX_DEPTH), toolResult.get("error"));
+        assertEquals(SubflowErrorMessages.tooDeepError(MAX_DEPTH), toolResult.get("error"));
         assertTrue(rig.launchedSubflowJobIds.isEmpty());
     }
 
@@ -839,7 +840,7 @@ class AgentSubflowLauncherIntTest {
         Map<String, ?> subflowOutcomes = rig.awaitSubflowOutcomes(agentJobId);
 
         Map<String, String> depthFailure = Map.of(
-            "status", "failed", "error", AgentSubflowLauncher.tooDeepError(MAX_DEPTH));
+            "status", "failed", "error", SubflowErrorMessages.tooDeepError(MAX_DEPTH));
 
         assertEquals(Map.of(requestId(0), depthFailure, requestId(1), depthFailure), subflowOutcomes);
         assertTrue(rig.launchedSubflowJobIds.isEmpty());
