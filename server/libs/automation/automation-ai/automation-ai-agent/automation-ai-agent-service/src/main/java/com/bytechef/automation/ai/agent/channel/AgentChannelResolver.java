@@ -47,7 +47,7 @@ public class AgentChannelResolver {
     private static final String SCHEDULE_TIMEZONE_PROPERTY = "timezone";
 
     private static final ResolvedAgentChannel.Binding SCHEDULE_BINDING = new ResolvedAgentChannel.Binding(
-        null, null, null, null, null, null, Map.of(), Map.of(), null, null, null);
+        null, null, null, null, null, null, Map.of(), Map.of(), null, null, null, null);
 
     private final ComponentDefinitionService componentDefinitionService;
 
@@ -180,7 +180,7 @@ public class AgentChannelResolver {
             agentChannelDefinition.getReplyAttachmentsProperty(),
             agentChannelDefinition.getReplyChannelParameters(), agentChannelDefinition.getReplyFixedParameters(),
             agentChannelDefinition.getMessageIdPath(), agentChannelDefinition.getThreadIdPath(),
-            agentChannelDefinition.getReplyThreadIdProperty());
+            agentChannelDefinition.getReplyThreadIdProperty(), agentChannelDefinition.getPersonIdPath());
     }
 
     private static ActionDefinition getActionDefinition(

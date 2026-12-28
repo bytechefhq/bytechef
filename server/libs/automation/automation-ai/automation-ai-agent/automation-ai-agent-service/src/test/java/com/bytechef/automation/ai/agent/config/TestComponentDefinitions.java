@@ -162,8 +162,11 @@ public final class TestComponentDefinitions {
     private static ModifiableComponentDefinition slackComponentDefinition() {
         ModifiableTriggerDefinition triggerDefinition = trigger("newMessage")
             .type(TriggerType.STATIC_WEBHOOK)
-            .output(outputSchema(agentChannelRequest()))
-            .agentRequest(agentRequest().attachments("attachments"));
+            .output(outputSchema(agentChannelRequest(string("threadId"), string("userId"))))
+            .agentRequest(
+                agentRequest().attachments("attachments")
+                    .threadId("threadId")
+                    .personId("userId"));
         ModifiableActionDefinition actionDefinition = action("sendChannelMessage")
             .properties(string("channel"), string("text"))
             .agentReply(
@@ -182,7 +185,8 @@ public final class TestComponentDefinitions {
                 tool(actionDefinition), tool(sendMessageActionDefinition), approvalChannel(
                     "slack", string("channel").required(true),
                     string("threadTs").displayCondition("inThread == true")
-                        .required(true)))
+                        .required(true),
+                    string("questionThreadId").hidden(true), string("questionPersonId").hidden(true)))
             .agentChannels(
                 agentChannel("slack", triggerDefinition, actionDefinition).title("Slack")
                     .approvalChannel("slack"));
