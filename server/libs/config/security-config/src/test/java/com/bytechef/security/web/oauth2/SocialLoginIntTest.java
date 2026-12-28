@@ -36,6 +36,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.nimbusds.jose.JOSEException;
 import java.io.IOException;
 import java.net.URI;
+import java.util.List;
 import java.util.Objects;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.AfterEach;
@@ -57,6 +58,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
@@ -105,6 +107,9 @@ class SocialLoginIntTest {
 
     @MockitoBean(name = "corsConfigurationSource")
     private CorsConfigurationSource corsConfigurationSource;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private MockMvc mockMvc;
@@ -181,6 +186,36 @@ class SocialLoginIntTest {
 
         assertThat(user.getActivationKey()).isNull();
         assertThat(user.isActivated()).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "github,false", "github,true", "google,false", "google,true"
+    })
+    void testDeactivationOrDeletionEndsTheSession(String registrationId, boolean deleted) throws Exception {
+        long userId = saveUser(true, null, false, null);
+
+        MockHttpSession firstSession = new MockHttpSession();
+        MockHttpSession secondSession = new MockHttpSession();
+
+        signIn(firstSession, registrationId).andExpect(redirectedUrl("/oauth2/redirect"));
+        signIn(secondSession, registrationId).andExpect(redirectedUrl("/oauth2/redirect"));
+
+        assertSignedIn(firstSession);
+        assertSignedIn(secondSession);
+
+        if (deleted) {
+            jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", userId);
+        } else {
+            jdbcTemplate.update("UPDATE \"user\" SET activated = false WHERE id = ?", userId);
+        }
+
+        for (MockHttpSession session : List.of(firstSession, secondSession)) {
+            mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+                .andExpect(status().isUnauthorized());
+
+            assertThat(session.isInvalid()).isTrue();
+        }
     }
 
     private void assertSignedIn(MockHttpSession session) throws Exception {
