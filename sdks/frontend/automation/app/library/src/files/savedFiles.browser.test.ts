@@ -296,6 +296,55 @@ describe('saveFile', () => {
         expect(clicks).toHaveLength(1);
     });
 
+    it('starts the next file at once after a cancel while the bytes arrive', async () => {
+        answer = () =>
+            requests.length === 1
+                ? new Response(new ReadableStream(), {headers: {'content-disposition': 'attachment'}})
+                : file(PDF);
+
+        const abortController = new AbortController();
+        const reason = new Error('Canceled');
+        const outcome = save(abortController.signal);
+
+        const nextOutcome = save();
+
+        await settle();
+
+        expect(requests).toHaveLength(1);
+
+        abortController.abort(reason);
+
+        await settle();
+
+        expect(outcome.error).toBe(reason);
+        expect(requests).toHaveLength(2);
+        expect(nextOutcome).toEqual({isSaved: true});
+    });
+
+    it.each([
+        ['a file', () => file(PDF), {isSaved: true}],
+        [
+            'a refusal',
+            () => refusal(404, 'APP_FILE_NOT_FOUND', 'The file does not exist'),
+            {error: expect.objectContaining({name: 'FileError'}) as unknown},
+        ],
+    ])('leaves no listener on the signal of the caller after %s', async (_, answerOnce, expected) => {
+        answer = answerOnce;
+
+        const {signal} = new AbortController();
+
+        const addListener = vi.spyOn(signal, 'addEventListener');
+        const removeListener = vi.spyOn(signal, 'removeEventListener');
+
+        const outcome = save(signal);
+
+        await settle();
+
+        expect(outcome).toEqual(expected);
+        expect(addListener).toHaveBeenCalledOnce();
+        expect(removeListener).toHaveBeenCalledExactlyOnceWith('abort', addListener.mock.calls[0]![1]);
+    });
+
     it('saves nothing after a cancel', async () => {
         let answerHeld: (response: Response) => void = () => undefined;
 

@@ -23,6 +23,42 @@ export function opaqueRedirect(): Response {
     });
 }
 
+function breakOffOnAbort(response: Response, signal: AbortSignal | undefined): Response {
+    if (!response.body || !signal) {
+        return response;
+    }
+
+    const reader = response.body.getReader();
+
+    const body = new ReadableStream<Uint8Array>(
+        {
+            cancel: (reason) => reader.cancel(reason),
+            pull: async (controller) => {
+                const {done, value} = await reader.read();
+
+                if (signal.aborted) {
+                    return;
+                }
+
+                if (done) {
+                    controller.close();
+                } else {
+                    controller.enqueue(value);
+                }
+            },
+            start: (controller) =>
+                signal.addEventListener('abort', () => {
+                    controller.error(signal.reason);
+
+                    void reader.cancel(signal.reason).catch(() => undefined);
+                }),
+        },
+        {highWaterMark: 0}
+    );
+
+    return new Response(body, {headers: response.headers, status: response.status});
+}
+
 export function installBrowser(answer: AnswerRequestType): SentRequestI[] {
     const requests: SentRequestI[] = [];
 
@@ -134,7 +170,7 @@ export function installBrowser(answer: AnswerRequestType): SentRequestI[] {
                     throw new TypeError('The fake browser does not follow redirects');
                 }
 
-                return isRedirect ? opaqueRedirect() : response;
+                return isRedirect ? opaqueRedirect() : breakOffOnAbort(response, signal);
             };
 
             receive().then(resolve, reject);

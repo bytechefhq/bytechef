@@ -357,19 +357,24 @@ describe('loadPicture', () => {
             expect(vi.getTimerCount()).toBe(0);
         });
 
-        it('ends the bytes at once when the headers are there', async () => {
-            const outcome = load(0, abortController.signal);
+        it('ends the bytes at once when the headers are there, and starts the next pictures', async () => {
+            const outcomes = [0, 1, 2].map((rowId) => load(rowId, abortController.signal));
 
-            reads[0]!.answer(new Response(new ReadableStream()));
+            [3, 4, 5].forEach((rowId) => load(rowId));
+
+            reads.forEach(({answer}) => answer(new Response(new ReadableStream())));
 
             await settle();
+
+            expect(getRows()).toEqual([0, 1, 2]);
 
             abortController.abort(reason);
 
             await settle();
 
-            expect(outcome.error).toBe(reason);
-            expect(reads[0]!.request.signal!.aborted).toBe(true);
+            expect(outcomes).toEqual([{error: reason}, {error: reason}, {error: reason}]);
+            expect(getRows()).toEqual([0, 1, 2, 3, 4, 5]);
+            expect(reads.map(({request}) => request.signal!.aborted)).toEqual([true, true, true, false, false, false]);
         });
 
         it('sends nothing when it came first', async () => {
@@ -392,10 +397,10 @@ describe('loadPicture', () => {
 
             await settle();
 
-            abortController.abort(reason);
-
             body!.enqueue(new TextEncoder().encode(JSON.stringify({code: 'APP_USER_TOKEN_INVALID', message: 'x'})));
             body!.close();
+
+            abortController.abort(reason);
 
             await settle();
 
