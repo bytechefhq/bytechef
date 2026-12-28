@@ -271,10 +271,11 @@ Tasks inbox section). Load-bearing pieces:
   the session tenant when there is one. Form login, remember-me and OAuth2 or OIDC sessions (social login, OIDC SSO)
   are accepted; an EE SAML session is not, because its principal name is the NameID and not the login, so a person
   signed in only through SAML gets 401 on a restricted request.
-- **Distributed EE limits.** execution-app has no session login, so a restricted request always answers 401 there,
-  and the remote `resumeRestrictedJob` throws `UnsupportedOperationException`. configuration-app's remote
-  `UserService` cannot `fetchUserByLogin`, so `decideApprovalTask` cannot decide an approval that has a list.
-  Requests without a list are unaffected; in-place channels work.
+- **Distributed EE.** execution-app serves the hosted form with the shared Redis session and resumes in process, so the
+  remote `resumeRestrictedJob` has no caller and throws `UnsupportedOperationException`. The other calls go to
+  execution-app over gRPC (`JobResumeFacadeRemoteService`) and carry the `Responder`. Answering a restricted request on
+  the page or through `decideApprovalTask` has not been tried on a distributed deployment, so the user docs still list
+  it as not possible. Requests without a list are unaffected; in-place channels work.
 - **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form) and
   `ApprovalTaskFacadeImpl.decideApprovalTask` look up the account behind the session's login and compare its email with
   the list, ignoring case. The login is only the recorded name (`approvedBy`/`answeredBy`). An account that is missing,
