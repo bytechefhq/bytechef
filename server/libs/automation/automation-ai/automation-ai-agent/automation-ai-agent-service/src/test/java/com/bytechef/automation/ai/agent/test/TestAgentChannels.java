@@ -75,7 +75,7 @@ public final class TestAgentChannels {
                 "chat/v1/responseToRequest", false, Map.of(), Map.of("mode", 1), Set.of("mode"), Set.of(),
                 new Binding(
                     "conversationId", "message", "attachments", "message", null, "attachments", Map.of(), Map.of(),
-                    null, null, null),
+                    null, null, null, null),
                 new ApprovalDelivery("chat", "chat", false, Set.of()), null));
 
         resolvedAgentChannels.put(
@@ -86,7 +86,7 @@ public final class TestAgentChannels {
                 Map.of("inputSchema", WORKFLOW_CALL_INPUT_SCHEMA), Map.of(), Set.of("inputSchema"), Set.of("response"),
                 new Binding(
                     "conversationId", "message", "attachments", "response.message", null, null, Map.of(),
-                    Map.of("outputSchema", WORKFLOW_CALL_OUTPUT_SCHEMA), null, null, null),
+                    Map.of("outputSchema", WORKFLOW_CALL_OUTPUT_SCHEMA), null, null, null, null),
                 null, null));
 
         resolvedAgentChannels.put(
@@ -94,7 +94,8 @@ public final class TestAgentChannels {
             new ResolvedAgentChannel(
                 AiAgentChannelType.SCHEDULE, "Schedule", null, "path:assets/schedule.svg", "schedule/v1/cron", null,
                 false, Map.of(), Map.of("timezone", "UTC"), Set.of("expression", "timezone"), Set.of(),
-                new Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null), null, null));
+                new Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null, null), null,
+                null));
 
         resolvedAgentChannels.put(
             SLACK,
@@ -102,8 +103,10 @@ public final class TestAgentChannels {
                 SLACK, "Slack", null, "path:assets/slack.svg", "slack/v1/newMessage",
                 "slack/v1/sendChannelMessage", true, Map.of(), Map.of(), Set.of(), Set.of("channel", "text"),
                 new Binding("conversationId", "message", "attachments", "text", "channel", null, Map.of(), Map.of(),
-                    null, null, null),
-                new ApprovalDelivery(SLACK, SLACK, true, Set.of("channel")), null));
+                    null, "threadId", null, "userId"),
+                new ApprovalDelivery(
+                    SLACK, SLACK, true, Set.of("channel", "respondentSearch", "questionThreadId", "questionPersonId")),
+                null));
 
         resolvedAgentChannels.put(
             TELEGRAM,
@@ -112,7 +115,7 @@ public final class TestAgentChannels {
                 "telegram/v1/sendMessage", true, Map.of(), Map.of(), Set.of(), Set.of("chat_id", "text"),
                 new Binding(
                     "message.chat.id", "message.text", null, "text", "chat_id", null, Map.of(), Map.of(), null, null,
-                    null),
+                    null, null),
                 new ApprovalDelivery(TELEGRAM, TELEGRAM, true, Set.of("chat_id")), null));
 
         resolvedAgentChannels.put(
@@ -122,7 +125,7 @@ public final class TestAgentChannels {
                 "whatsApp/v1/sendMessage", true, Map.of(), Map.of(), Set.of("senderNumber"), Set.of("body", "to"),
                 new Binding(
                     "entry.changes.value.messages.from", "entry.changes.value.messages.text.body", null, "body", "to",
-                    null, Map.of(), Map.of(), null, null, null),
+                    null, Map.of(), Map.of(), null, null, null, null),
                 new ApprovalDelivery("whatsApp", "whatsApp", true, Set.of("to")), null));
 
         resolvedAgentChannels.put(
@@ -130,7 +133,8 @@ public final class TestAgentChannels {
             new ResolvedAgentChannel(
                 ROCKETCHAT, "Rocket.Chat", null, "path:assets/rocketchat.svg", "rocketchat/v1/newMessage",
                 "rocketchat/v1/sendChannelMessage", true, Map.of(), Map.of(), Set.of(), Set.of("roomId", "text"),
-                new Binding("channel_id", "text", null, "text", "roomId", null, Map.of(), Map.of(), null, null, null),
+                new Binding("channel_id", "text", null, "text", "roomId", null, Map.of(), Map.of(), null, null, null,
+                    null),
                 new ApprovalDelivery(ROCKETCHAT, ROCKETCHAT, true, Set.of("roomId")), null));
 
         resolvedAgentChannels.put(
@@ -141,7 +145,7 @@ public final class TestAgentChannels {
                 Set.of("To", "From", "useTemplate", "ContentSid", "Body"),
                 new Binding(
                     "From", "Body", null, "Body", "To", null, Map.of("number", "From"),
-                    Map.of("useTemplate", false), null, null, null),
+                    Map.of("useTemplate", false), null, null, null, null),
                 new ApprovalDelivery(TWILIO, "whatsApp", true, Set.of("To", "From")), null));
 
         resolvedAgentChannels.put(
@@ -151,7 +155,7 @@ public final class TestAgentChannels {
                 "infobip/v1/sendWhatsappTextMessage", true, Map.of(), Map.of(), Set.of("number", "keyword"),
                 Set.of("from", "to", "text"),
                 new Binding("results.from", "results.message.text", null, "text", "to", null, Map.of("number", "from"),
-                    Map.of(), null, null, null),
+                    Map.of(), null, null, null, null),
                 new ApprovalDelivery(INFOBIP, "whatsApp", true, Set.of("to", "from")), null));
 
         return resolvedAgentChannels;

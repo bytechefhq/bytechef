@@ -70,7 +70,8 @@ class AgentChannelResolverTest {
         assertThat(resolvedAgentChannel.replyActionType()).isEqualTo("slack/v1/sendChannelMessage");
         assertThat(resolvedAgentChannel.componentName()).isEqualTo("slack");
         assertThat(resolvedAgentChannel.approvalDelivery())
-            .isEqualTo(new ApprovalDelivery("slack", "slack", true, Set.of("channel", "threadTs")));
+            .isEqualTo(new ApprovalDelivery("slack", "slack", true,
+                Set.of("channel", "threadTs", "questionThreadId", "questionPersonId")));
 
         Binding binding = resolvedAgentChannel.binding();
 
@@ -209,9 +210,10 @@ class AgentChannelResolverTest {
     void testResolveProjectsTheTypingIndicatorAndTheThread() {
         ModifiableTriggerDefinition triggerDefinition = trigger("newMessage")
             .type(TriggerType.STATIC_WEBHOOK)
-            .output(outputSchema(agentChannelRequest(string("messageId"), string("threadId"))))
+            .output(outputSchema(agentChannelRequest(string("messageId"), string("personId"), string("threadId"))))
             .agentRequest(
                 agentRequest().messageId("messageId")
+                    .personId("personId")
                     .threadId("threadId"));
         ModifiableActionDefinition actionDefinition = action("sendMessage")
             .properties(string("channel"), string("text"), string("thread"))
@@ -252,6 +254,7 @@ class AgentChannelResolverTest {
         Binding binding = resolvedAgentChannel.binding();
 
         assertThat(binding.messageIdPath()).isEqualTo("messageId");
+        assertThat(binding.personIdPath()).isEqualTo("personId");
         assertThat(binding.threadIdPath()).isEqualTo("threadId");
         assertThat(binding.replyThreadIdProperty()).isEqualTo("thread");
     }

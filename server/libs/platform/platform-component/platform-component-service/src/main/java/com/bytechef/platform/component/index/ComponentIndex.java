@@ -239,6 +239,7 @@ public record ComponentIndex(List<Entry> entries) {
                     .conversationId(agentChannelSummary.conversationIdPath())
                     .message(agentChannelSummary.messagePath())
                     .messageId(agentChannelSummary.messageIdPath())
+                    .personId(agentChannelSummary.personIdPath())
                     .threadId(agentChannelSummary.threadIdPath())
                     .attachments(agentChannelSummary.attachmentsPath()));
 
@@ -434,7 +435,8 @@ public record ComponentIndex(List<Entry> entries) {
         @Nullable String replyConversationIdProperty, @Nullable String replyAttachmentsProperty,
         Map<String, String> replyChannelParameters, Map<String, Object> replyFixedParameters,
         Map<String, Object> triggerParameters, @Nullable String messageIdPath, @Nullable String threadIdPath,
-        @Nullable String replyThreadIdProperty, @Nullable String typingIndicatorName) {
+        @Nullable String replyThreadIdProperty, @Nullable String typingIndicatorName,
+        @Nullable String personIdPath) {
 
         public AgentChannelSummary {
             triggerParameters = triggerParameters == null ? Map.of() : triggerParameters;

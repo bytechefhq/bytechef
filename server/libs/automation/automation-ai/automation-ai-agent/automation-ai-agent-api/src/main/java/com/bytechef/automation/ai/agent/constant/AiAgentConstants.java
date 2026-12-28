@@ -97,6 +97,7 @@ public final class AiAgentConstants {
     public static final String QUESTION_CHANNEL_COMPONENT_VERSION = "componentVersion";
     public static final String QUESTION_CHANNEL_PARAMETERS = "parameters";
     public static final String QUESTION_NODE_SUFFIX = "question";
+    public static final String QUESTION_CONVERSATION_ID_PARAM = "questionConversationId";
     public static final String QUESTION_TRIGGER_NAME_PARAM = "questionTriggerName";
     public static final String RAG_ELEMENT_NAME = "rag";
     public static final String RAG_PARAM_SIMILARITY_THRESHOLD = "similarityThreshold";
