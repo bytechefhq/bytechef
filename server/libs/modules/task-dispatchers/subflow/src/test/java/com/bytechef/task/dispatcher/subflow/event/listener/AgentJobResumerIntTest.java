@@ -1223,7 +1223,7 @@ class AgentJobResumerIntTest {
     }
 
     // The platform execution repositories come with the execution service on the test classpath (for the stop path of
-    // AgentSubflowLauncherIntTest); this test does not use them and its JDBC configuration cannot map them.
+    // AgentSubflowLaunchListenerIntTest); this test does not use them and its JDBC configuration cannot map them.
     @EnableAutoConfiguration(
         excludeName = "com.bytechef.platform.workflow.execution.config.PlatformWorkflowExecutionJdbcRepositoryConfiguration")
     @Configuration

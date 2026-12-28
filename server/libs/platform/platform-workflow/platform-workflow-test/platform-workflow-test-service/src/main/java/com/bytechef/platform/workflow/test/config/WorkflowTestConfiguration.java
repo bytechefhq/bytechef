@@ -95,7 +95,7 @@ import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
+import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLaunchListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.StoppedAgentApplicationEventListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
@@ -288,7 +288,7 @@ public class WorkflowTestConfiguration {
         return List.of(
             new SubflowJobStatusEventListener(
                 evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage),
-            new AgentSubflowLauncher(
+            new AgentSubflowLaunchListener(
                 coordinatorEventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
                 maxSubflowDepth, taskExecutionService, taskFileStorage, taskStateFacade),
             new AgentSubflowResumeListener(
