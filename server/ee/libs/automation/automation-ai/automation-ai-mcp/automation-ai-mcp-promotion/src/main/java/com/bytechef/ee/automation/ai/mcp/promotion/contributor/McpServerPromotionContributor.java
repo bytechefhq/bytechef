@@ -16,10 +16,13 @@ import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.ai.mcp.role.dto.RequiredRoleDTO;
+import com.bytechef.ee.automation.ai.mcp.role.service.McpComponentRoleService;
 import com.bytechef.ee.automation.configuration.promotion.connection.PromotionConnectionScope;
 import com.bytechef.ee.automation.configuration.promotion.connection.WorkspaceConnectionEnvironmentMapper;
 import com.bytechef.ee.automation.configuration.promotion.deployment.AiServerProjectPromoter;
@@ -87,9 +90,11 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     private static final String PROJECT_ASSET_TYPE = "MCP_PROJECT";
     private static final String SERVER_KIND = "MCP server";
     private static final String TOOL_ASSET_TYPE = "MCP_TOOL";
+    private static final String WORKSPACE_MEMBER_MANAGE = "WORKSPACE_MEMBER_MANAGE";
 
     private final WorkspaceConnectionEnvironmentMapper workspaceConnectionEnvironmentMapper;
     private final ConnectionService connectionService;
+    private final McpComponentRoleService mcpComponentRoleService;
     private final McpComponentService mcpComponentService;
     private final McpProjectFacade mcpProjectFacade;
     private final McpProjectService mcpProjectService;
@@ -97,6 +102,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     private final McpServerFacade mcpServerFacade;
     private final McpServerService mcpServerService;
     private final McpToolService mcpToolService;
+    private final PermissionService permissionService;
     private final ProjectDeploymentPromoter projectDeploymentPromoter;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -110,16 +116,19 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     public McpServerPromotionContributor(
         ApplicationProperties applicationProperties,
         WorkspaceConnectionEnvironmentMapper workspaceConnectionEnvironmentMapper,
-        ConnectionService connectionService, McpComponentService mcpComponentService, McpProjectFacade mcpProjectFacade,
+        ConnectionService connectionService, McpComponentRoleService mcpComponentRoleService,
+        McpComponentService mcpComponentService, McpProjectFacade mcpProjectFacade,
         McpProjectService mcpProjectService, McpProjectWorkflowService mcpProjectWorkflowService,
         McpServerFacade mcpServerFacade, McpServerService mcpServerService, McpToolService mcpToolService,
-        ProjectDeploymentPromoter projectDeploymentPromoter, ProjectDeploymentService projectDeploymentService,
+        PermissionService permissionService, ProjectDeploymentPromoter projectDeploymentPromoter,
+        ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService, ProjectService projectService,
         AiServerProjectPromoter aiServerProjectPromoter,
         WorkspaceMcpServerFacade workspaceMcpServerFacade, WorkspaceMcpServerService workspaceMcpServerService) {
 
         this.workspaceConnectionEnvironmentMapper = workspaceConnectionEnvironmentMapper;
         this.connectionService = connectionService;
+        this.mcpComponentRoleService = mcpComponentRoleService;
         this.mcpComponentService = mcpComponentService;
         this.mcpProjectFacade = mcpProjectFacade;
         this.mcpProjectService = mcpProjectService;
@@ -127,6 +136,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         this.mcpServerFacade = mcpServerFacade;
         this.mcpServerService = mcpServerService;
         this.mcpToolService = mcpToolService;
+        this.permissionService = permissionService;
         this.projectDeploymentPromoter = projectDeploymentPromoter;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -226,6 +236,19 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
                     sourceMcpComponent.getComponentName()));
         }
 
+        RolePromotion rolePromotion = createRolePromotion(componentMatching, workspaceId, targetEnvironment);
+
+        for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+
+            if (componentMatch.targetMcpComponent() == null && !rolePromotion.permitted() &&
+                !rolePromotion.requiredRoles(sourceMcpComponent)
+                    .isEmpty()) {
+
+                warnings.add(rolePromotion.missingRolesWarning(sourceMcpComponent));
+            }
+        }
+
         return new EnvironmentPromotionPreview(
             RESOURCE_TYPE, sourceId, source.getEnvironment(), targetEnvironment,
             existingMcpServer.map(McpServer::getId)
@@ -305,7 +328,9 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         Map<ComponentMatch, Long> componentConnectionIds = resolveComponentConnectionIds(
             componentMatching, requestedMappings, existingTargetConnectionMap, suggestedMappings);
 
-        reconcileComponents(componentMatching, targetId, componentConnectionIds);
+        RolePromotion rolePromotion = createRolePromotion(componentMatching, workspaceId, targetEnvironment);
+
+        warnings.addAll(reconcileComponents(componentMatching, targetId, componentConnectionIds, rolePromotion));
 
         for (ComponentMatch componentMatch : unconnectedComponentMatches(componentMatching, componentConnectionIds)) {
             McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
@@ -517,8 +542,31 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
             .toList();
     }
 
-    private void reconcileComponents(
-        ComponentMatching componentMatching, long targetId, Map<ComponentMatch, Long> componentConnectionIds) {
+    private RolePromotion createRolePromotion(
+        ComponentMatching componentMatching, long workspaceId, Environment targetEnvironment) {
+
+        List<Long> mcpComponentIds = new ArrayList<>();
+
+        for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+            McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+
+            mcpComponentIds.add(sourceMcpComponent.getId());
+
+            if (targetMcpComponent != null) {
+                mcpComponentIds.add(targetMcpComponent.getId());
+            }
+        }
+
+        return new RolePromotion(
+            mcpComponentRoleService.getRequiredRoles(mcpComponentIds),
+            permissionService.hasWorkspaceScope(workspaceId, WORKSPACE_MEMBER_MANAGE, targetEnvironment),
+            PromotionEnvironmentUtils.displayName(targetEnvironment));
+    }
+
+    private List<String> reconcileComponents(
+        ComponentMatching componentMatching, long targetId, Map<ComponentMatch, Long> componentConnectionIds,
+        RolePromotion rolePromotion) {
 
         for (StaleComponent staleComponent : componentMatching.staleComponents()) {
             McpComponent staleMcpComponent = staleComponent.mcpComponent();
@@ -528,6 +576,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
         Map<ComponentKey, Map<Long, @Nullable Long>> heldConnectionIdsByKey = new HashMap<>();
         List<PlannedComponent> pendingComponents = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
 
         for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
             McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
@@ -565,8 +614,13 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
             pendingComponents.remove(plannedComponent);
 
-            applyComponent(plannedComponent, targetId, heldConnectionIdsByKey);
+            long targetMcpComponentId = applyComponent(plannedComponent, targetId, heldConnectionIdsByKey);
+
+            applyRequiredRoles(plannedComponent, targetMcpComponentId, rolePromotion)
+                .ifPresent(warnings::add);
         }
+
+        return warnings;
     }
 
     @Nullable
@@ -638,7 +692,7 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         heldConnectionIds.put(targetMcpComponentId, null);
     }
 
-    private void applyComponent(
+    private long applyComponent(
         PlannedComponent plannedComponent, long targetId,
         Map<ComponentKey, Map<Long, @Nullable Long>> heldConnectionIdsByKey) {
 
@@ -663,7 +717,11 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
 
             applyToolEnabled(createdMcpComponent, enabledByName(sourceMcpTools));
 
-            heldConnectionIds.put(Objects.requireNonNull(createdMcpComponent.getId(), "id"), targetConnectionId);
+            long createdMcpComponentId = Objects.requireNonNull(createdMcpComponent.getId(), "id");
+
+            heldConnectionIds.put(createdMcpComponentId, targetConnectionId);
+
+            return createdMcpComponentId;
         } else {
             long targetMcpComponentId = Objects.requireNonNull(targetMcpComponent.getId(), "id");
 
@@ -678,7 +736,38 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
                 plannedComponent.previousEnabledByName());
 
             heldConnectionIds.put(targetMcpComponentId, targetConnectionId);
+
+            return targetMcpComponentId;
         }
+    }
+
+    private Optional<String> applyRequiredRoles(
+        PlannedComponent plannedComponent, long targetMcpComponentId, RolePromotion rolePromotion) {
+
+        ComponentMatch componentMatch = plannedComponent.componentMatch();
+        McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+        McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+
+        if (targetMcpComponent != null &&
+            Objects.equals(targetMcpComponent.getConnectionId(), plannedComponent.targetConnectionId())) {
+
+            return Optional.empty();
+        }
+
+        List<RequiredRoleDTO> sourceRequiredRoles = rolePromotion.requiredRoles(sourceMcpComponent);
+        List<RequiredRoleDTO> previousRequiredRoles =
+            targetMcpComponent == null ? List.of() : rolePromotion.requiredRoles(targetMcpComponent);
+        List<RequiredRoleDTO> requiredRoles = rolePromotion.permitted() ? sourceRequiredRoles : List.of();
+
+        if (!requiredRoles.equals(previousRequiredRoles)) {
+            mcpComponentRoleService.updateRequiredRoles(targetMcpComponentId, requiredRoles);
+        }
+
+        if (requiredRoles.isEmpty() && !(sourceRequiredRoles.isEmpty() && previousRequiredRoles.isEmpty())) {
+            return Optional.of(rolePromotion.missingRolesWarning(sourceMcpComponent));
+        }
+
+        return Optional.empty();
     }
 
     private void applyToolEnabled(McpComponent mcpComponent, Map<String, Boolean> enabledByName) {
@@ -1051,6 +1140,20 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
     }
 
     private record ComponentMatching(List<ComponentMatch> componentMatches, List<StaleComponent> staleComponents) {
+    }
+
+    private record RolePromotion(
+        Map<Long, List<RequiredRoleDTO>> requiredRolesByMcpComponentId, boolean permitted,
+        String targetEnvironmentName) {
+
+        private String missingRolesWarning(McpComponent mcpComponent) {
+            return "Component %s has no roles in %s yet; an admin must choose who can use its tools".formatted(
+                mcpComponent.getComponentName(), targetEnvironmentName);
+        }
+
+        private List<RequiredRoleDTO> requiredRoles(McpComponent mcpComponent) {
+            return requiredRolesByMcpComponentId.getOrDefault(mcpComponent.getId(), List.of());
+        }
     }
 
     private record StaleComponent(McpComponent mcpComponent, String changeKey) {
