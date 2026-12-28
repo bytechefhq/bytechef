@@ -57,7 +57,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = ScimIntTestConfiguration.class)
+@SpringBootTest(
+    classes = ScimIntTestConfiguration.class,
+    properties = {
+        "bytechef.security.sso.enabled=true", "bytechef.tenant.mode=multi"
+    })
 @Transactional
 class ScimUserFacadeIntTest {
 

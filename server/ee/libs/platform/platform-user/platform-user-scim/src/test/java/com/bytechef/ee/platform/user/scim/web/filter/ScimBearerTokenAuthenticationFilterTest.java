@@ -77,13 +77,14 @@ class ScimBearerTokenAuthenticationFilterTest {
     }
 
     @Test
-    void testScimDiscoveryRootWithoutTrailingSlashIsNotFiltered() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/scim/v2");
+    void testScimRootWithoutTrailingSlashIsRejectedWithoutAScimApiKey() throws Exception {
         MockFilterChain filterChain = new MockFilterChain();
 
-        scimBearerTokenAuthenticationFilter.doFilter(request, response, filterChain);
+        scimBearerTokenAuthenticationFilter.doFilter(
+            new MockHttpServletRequest("GET", "/api/scim/v2"), response, filterChain);
 
-        assertThat(filterChain.getRequest()).isSameAs(request);
+        assertUnauthorized("Missing or invalid Authorization header");
+        assertThat(filterChain.getRequest()).isNull();
     }
 
     @Test
