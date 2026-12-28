@@ -80,19 +80,19 @@ describe('streamFile', () => {
 
     it('hands out every byte and gives the place back with the last piece', async () => {
         const reader = open(FILE);
-        const pieces: number[] = [];
+        const pieces: Uint8Array[] = [];
 
         for (let index = 0; index < 20; index++) {
-            pieces.push(...(await reader.read()).value!);
+            pieces.push((await reader.read()).value!);
         }
 
         expect(free).not.toHaveBeenCalled();
 
-        pieces.push(...(await reader.read()).value!);
+        pieces.push((await reader.read()).value!);
 
         expect(free).toHaveBeenCalled();
         expect((await reader.read()).done).toBe(true);
-        expect(new Uint8Array(pieces)).toEqual(FILE);
+        expect(Buffer.concat(pieces).equals(FILE)).toBe(true);
     });
 
     it('gives the place of an empty file back', async () => {
