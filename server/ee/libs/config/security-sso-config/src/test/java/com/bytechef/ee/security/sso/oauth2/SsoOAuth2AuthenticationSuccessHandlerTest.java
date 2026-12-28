@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.oauth2.CustomOAuth2User;
@@ -140,7 +141,8 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
     }
 
     private SsoOAuth2AuthenticationSuccessHandler handler() {
-        return new SsoOAuth2AuthenticationSuccessHandler(rememberMeServices, tenantService, userService);
+        return new SsoOAuth2AuthenticationSuccessHandler(
+            mock(AuthorityService.class), rememberMeServices, tenantService, userService);
     }
 
     private static Authentication oidcAuthentication() {

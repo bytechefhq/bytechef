@@ -8,6 +8,7 @@
 package com.bytechef.ee.security.sso.oauth2;
 
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
+import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.constant.TenantConstants;
@@ -40,10 +41,11 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
 
     @SuppressFBWarnings("EI")
     public SsoOAuth2AuthenticationSuccessHandler(
-        RememberMeServices rememberMeServices, TenantService tenantService, UserService userService) {
+        AuthorityService authorityService, RememberMeServices rememberMeServices, TenantService tenantService,
+        UserService userService) {
 
         this.rememberMeServices = rememberMeServices;
-        this.ssoTenantUserResolver = new SsoTenantUserResolver(tenantService, userService);
+        this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService, userService);
         this.tenantService = tenantService;
     }
 
