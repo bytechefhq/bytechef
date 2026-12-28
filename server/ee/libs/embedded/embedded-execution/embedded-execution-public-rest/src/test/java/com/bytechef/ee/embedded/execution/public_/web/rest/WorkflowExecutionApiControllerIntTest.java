@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -28,7 +29,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
+import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
+import com.bytechef.ee.embedded.security.service.JwtTokenService;
+import com.bytechef.ee.embedded.security.service.SigningKeyService;
 import com.bytechef.ee.embedded.security.web.authentication.EmbeddedApiKeyAuthenticationToken;
+import com.bytechef.ee.embedded.security.web.configurer.EmbeddedApiKeySecurityConfigurer;
 import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO.Source;
 import com.bytechef.ee.embedded.workflow.execution.exception.WorkflowExecutionRestartException;
@@ -36,36 +42,63 @@ import com.bytechef.ee.embedded.workflow.execution.exception.WorkflowExecutionRe
 import com.bytechef.ee.embedded.workflow.execution.facade.EmbeddedWorkflowExecutionFacade;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.configuration.service.EnvironmentService;
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ApiKey;
+import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.tenant.domain.TenantKey;
 import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
+import io.jsonwebtoken.Jwts;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.test.context.TestSecurityContextHolder;
+import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.junit.jupiter.SpringExtension;
+import org.springframework.test.context.web.WebAppConfiguration;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 
 /**
  * @version ee
@@ -372,5 +405,200 @@ class WorkflowExecutionApiControllerIntTest {
         GlobalResponseEntityExceptionHandler.class, JacksonConfiguration.class, WorkflowExecutionApiController.class
     })
     static class WorkflowExecutionApiControllerIntTestConfiguration {
+    }
+
+    /**
+     * Sends real credentials through the embedded security filter chain, which the other tests in this class replace
+     * with a ready authentication.
+     */
+    @ContextConfiguration(classes = Security.SecurityFilterChainTestConfiguration.class)
+    @ExtendWith(SpringExtension.class)
+    @TestPropertySource(properties = "openapi.openAPIDefinition.base-path.embedded=/api/embedded")
+    @WebAppConfiguration
+    static class Security {
+
+        private static final String API_SECRET_KEY = String.valueOf(TenantKey.of("public"));
+        private static final long CONNECTED_USER_ID = 5L;
+        private static final String JWT_KEY_ID = String.valueOf(TenantKey.of("public"));
+
+        @Autowired
+        private ApiKeyService apiKeyService;
+
+        @Autowired
+        private ConnectedUserService connectedUserService;
+
+        @Autowired
+        private EmbeddedWorkflowExecutionFacade embeddedWorkflowExecutionFacade;
+
+        @Autowired
+        private SigningKeyService signingKeyService;
+
+        @Autowired
+        private WebApplicationContext webApplicationContext;
+
+        private MockMvc mockMvc;
+
+        @BeforeEach
+        void beforeEach() {
+            reset(apiKeyService, connectedUserService, embeddedWorkflowExecutionFacade, signingKeyService);
+
+            mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext)
+                .apply(SecurityMockMvcConfigurers.springSecurity())
+                .build();
+        }
+
+        @Test
+        void testRestartWithApiKeyIsAcceptedWithoutCsrfToken() throws Exception {
+            mockApiKey();
+            mockConnectedUser();
+
+            mockMvc.perform(createRestartRequest().header("Authorization", "Bearer " + API_SECRET_KEY))
+                .andExpect(status().isAccepted())
+                .andExpect(content().string(""));
+
+            verify(embeddedWorkflowExecutionFacade).restartConnectedUserWorkflowExecution(
+                EXTERNAL_USER_ID, Environment.STAGING.ordinal(), WORKFLOW_EXECUTION_ID, API_KEY_ID);
+        }
+
+        @Test
+        void testRestartWithJwtIsForbidden() throws Exception {
+            KeyPair keyPair = generateKeyPair();
+
+            when(signingKeyService.getPublicKey(JWT_KEY_ID, Environment.STAGING.ordinal()))
+                .thenReturn(keyPair.getPublic());
+
+            mockConnectedUser();
+
+            mockMvc.perform(createRestartRequest().header("Authorization", "Bearer " + createJwt(keyPair)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"));
+
+            verify(connectedUserService).fetchConnectedUser(EXTERNAL_USER_ID, Environment.STAGING.ordinal());
+            verifyNoInteractions(embeddedWorkflowExecutionFacade);
+        }
+
+        @Test
+        void testRestartWithoutCredentialIsUnauthorized() throws Exception {
+            mockMvc.perform(createRestartRequest())
+                .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(connectedUserService, embeddedWorkflowExecutionFacade);
+        }
+
+        @Test
+        void testRestartWithUnknownApiKeyIsUnauthorized() throws Exception {
+            mockMvc.perform(createRestartRequest().header("Authorization", "Bearer " + API_SECRET_KEY))
+                .andExpect(status().isUnauthorized());
+
+            verifyNoInteractions(embeddedWorkflowExecutionFacade);
+        }
+
+        private void mockApiKey() {
+            ApiKey apiKey = new ApiKey();
+
+            apiKey.setId(API_KEY_ID);
+            apiKey.setType(PlatformType.EMBEDDED);
+
+            when(apiKeyService.fetchApiKey(API_SECRET_KEY, Environment.STAGING.ordinal()))
+                .thenReturn(Optional.of(apiKey));
+        }
+
+        private void mockConnectedUser() {
+            ConnectedUser connectedUser = new ConnectedUser();
+
+            connectedUser.setEnabled(true);
+            connectedUser.setEnvironment(Environment.STAGING);
+            connectedUser.setExternalId(EXTERNAL_USER_ID);
+
+            ReflectionTestUtils.setField(connectedUser, "id", CONNECTED_USER_ID);
+
+            when(connectedUserService.fetchConnectedUser(EXTERNAL_USER_ID, Environment.STAGING.ordinal()))
+                .thenReturn(Optional.of(connectedUser));
+        }
+
+        private static String createJwt(KeyPair keyPair) {
+            return Jwts.builder()
+                .header()
+                .keyId(JWT_KEY_ID)
+                .and()
+                .subject(EXTERNAL_USER_ID)
+                .signWith(keyPair.getPrivate())
+                .compact();
+        }
+
+        private static MockHttpServletRequestBuilder createRestartRequest() {
+            return post(
+                "/api/embedded/v1/{externalUserId}/workflow-executions/{id}/restart", EXTERNAL_USER_ID,
+                WORKFLOW_EXECUTION_ID)
+                    .header("X-Environment", "STAGING");
+        }
+
+        private static KeyPair generateKeyPair() throws NoSuchAlgorithmException {
+            KeyPairGenerator keyPairGenerator = KeyPairGenerator.getInstance("RSA");
+
+            keyPairGenerator.initialize(2048);
+
+            return keyPairGenerator.generateKeyPair();
+        }
+
+        @Configuration
+        @EnableWebMvc
+        @EnableWebSecurity
+        @Import(GlobalResponseEntityExceptionHandler.class)
+        static class SecurityFilterChainTestConfiguration {
+
+            @Bean
+            ApiKeyService apiKeyService() {
+                return mock(ApiKeyService.class);
+            }
+
+            @Bean
+            ConnectedUserService connectedUserService() {
+                return mock(ConnectedUserService.class);
+            }
+
+            @Bean
+            EmbeddedWorkflowExecutionFacade embeddedWorkflowExecutionFacade() {
+                return mock(EmbeddedWorkflowExecutionFacade.class);
+            }
+
+            @Bean
+            EnvironmentService environmentService() {
+                return () -> List.of(Environment.values());
+            }
+
+            @Bean
+            SecurityFilterChain securityFilterChain(
+                HttpSecurity http, ApiKeyService apiKeyService, ConnectedUserService connectedUserService,
+                EnvironmentService environmentService, SigningKeyService signingKeyService) throws Exception {
+
+                return http
+                    .authorizeHttpRequests(authorize -> authorize.anyRequest()
+                        .authenticated())
+                    // The same entry point as in SecurityConfiguration of the apps.
+                    .exceptionHandling(exceptionHandling -> exceptionHandling
+                        .defaultAuthenticationEntryPointFor(
+                            new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED),
+                            PathPatternRequestMatcher.pathPattern("/api/**")))
+                    .with(
+                        new EmbeddedApiKeySecurityConfigurer(
+                            apiKeyService, connectedUserService, environmentService, mock(JwtTokenService.class),
+                            signingKeyService),
+                        Customizer.withDefaults())
+                    .build();
+            }
+
+            @Bean
+            SigningKeyService signingKeyService() {
+                return mock(SigningKeyService.class);
+            }
+
+            @Bean
+            WorkflowExecutionApiController workflowExecutionApiController(
+                EmbeddedWorkflowExecutionFacade embeddedWorkflowExecutionFacade) {
+
+                return new WorkflowExecutionApiController(embeddedWorkflowExecutionFacade);
+            }
+        }
     }
 }
