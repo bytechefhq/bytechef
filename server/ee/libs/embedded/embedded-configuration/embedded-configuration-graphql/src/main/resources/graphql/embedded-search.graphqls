@@ -17,13 +17,52 @@ interface EmbeddedSearchResult {
 }
 
 enum EmbeddedSearchAssetType {
+    AUTOMATION_PROJECT
+    AUTOMATION_PROJECT_CONFIGURATION
+    AUTOMATION_WORKFLOW
     CONNECTED_USER
+    CONNECTION
     INTEGRATION
     INTEGRATION_INSTANCE_CONFIGURATION
+    INTEGRATION_WORKFLOW
     MCP_SERVER
 }
 
+type AutomationProjectConfigurationSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+    projectId: ID!
+    projectName: String!
+}
+
+type AutomationProjectSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+}
+
+type AutomationWorkflowSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+    projectId: ID!
+    projectName: String!
+    workflowUuid: String!
+    codeWorkflow: Boolean!
+}
+
 type ConnectedUserSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+}
+
+type EmbeddedConnectionSearchResult implements EmbeddedSearchResult {
     id: ID!
     name: String!
     description: String
@@ -50,4 +89,14 @@ type IntegrationSearchResult implements EmbeddedSearchResult {
     name: String!
     description: String
     type: EmbeddedSearchAssetType!
+}
+
+type IntegrationWorkflowSearchResult implements EmbeddedSearchResult {
+    id: ID!
+    name: String!
+    description: String
+    type: EmbeddedSearchAssetType!
+    integrationId: ID!
+    integrationName: String!
+    codeWorkflow: Boolean!
 }
