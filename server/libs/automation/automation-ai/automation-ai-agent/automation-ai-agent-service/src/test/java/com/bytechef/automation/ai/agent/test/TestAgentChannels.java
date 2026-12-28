@@ -115,8 +115,10 @@ public final class TestAgentChannels {
                 "telegram/v1/sendMessage", true, Map.of(), Map.of(), Set.of(), Set.of("chat_id", "text"),
                 new Binding(
                     "message.chat.id", "message.text", null, "text", "chat_id", null, Map.of(), Map.of(), null, null,
-                    null, null),
-                new ApprovalDelivery(TELEGRAM, TELEGRAM, true, Set.of("chat_id")), null));
+                    null, "message.from.id"),
+                new ApprovalDelivery(
+                    TELEGRAM, TELEGRAM, true, Set.of("chat_id", "questionPersonId", "answeredThroughTrigger")),
+                null));
 
         resolvedAgentChannels.put(
             WHATSAPP,
