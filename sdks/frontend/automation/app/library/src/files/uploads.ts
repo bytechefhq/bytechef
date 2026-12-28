@@ -142,14 +142,16 @@ async function prepareAndSend(
 
     report('preparing', 0);
 
-    const preparedFile = await prepare(await getPreparationLimit(signal));
+    const preparationLimit = await getPreparationLimit(signal);
+
+    const preparedFile = await prepare(preparationLimit);
 
     let response = await send(preparedFile);
 
     if (await isRefusedByHost(response)) {
         hostMaxFileSizeBytes = SMALL_HOST_MAX_FILE_SIZE_BYTES;
 
-        if (preparedFile !== file && preparedFile.size > hostMaxFileSizeBytes) {
+        if (preparedFile !== file && Math.min(preparedFile.size, preparationLimit) > hostMaxFileSizeBytes) {
             report('preparing', 0);
 
             response = await send(await prepare(hostMaxFileSizeBytes));
@@ -184,7 +186,7 @@ async function getPreparationLimit(signal: AbortSignal): Promise<number> {
         throw await readFileError(response);
     }
 
-    return preparationLimit;
+    return Math.min(preparationLimit, hostMaxFileSizeBytes);
 }
 
 async function requestLimit(isBeforeUpload: boolean): Promise<LimitAnswerI> {
@@ -230,7 +232,7 @@ async function readLimit(response: Response): Promise<number> {
         throw signInError();
     }
 
-    return Math.min(maxFileSizeBytes, hostMaxFileSizeBytes);
+    return maxFileSizeBytes;
 }
 
 async function readUpload(response: Response): Promise<TableFileUpload> {

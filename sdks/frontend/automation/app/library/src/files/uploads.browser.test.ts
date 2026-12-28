@@ -658,11 +658,15 @@ describe('uploadFile', () => {
             expect(requests.filter(isPost)).toHaveLength(2);
         });
 
-        it('says so at once for a PDF, and refuses the next one above 4 MB before it is sent', async () => {
-            answerUpload = () =>
-                jsonResponse({body: {error: {code: '413', message: 'FUNCTION_PAYLOAD_TOO_LARGE'}}, status: 413});
+        it('says so at once for a PDF, still sends one of 5 MB that the host takes, and prepares photos for 4 MB', async () => {
+            answerUpload = ({body}) =>
+                (body as Blob).size > 6 * MEGABYTE
+                    ? jsonResponse({body: {error: {code: '413', message: 'FUNCTION_PAYLOAD_TOO_LARGE'}}, status: 413})
+                    : uploaded();
 
-            const outcome = upload({file: pdf('a.pdf', 5 * MEGABYTE)});
+            vi.mocked(preparePicture).mockImplementation(async (_file, _header, size) => redrawn(size - 1));
+
+            const outcome = upload({file: pdf('a.pdf', 7 * MEGABYTE)});
 
             await settle();
 
@@ -671,7 +675,44 @@ describe('uploadFile', () => {
             await settle();
 
             expect(outcome.error).toMatchObject({canRetry: false, message: HOST_SIZE});
-            expect(nextOutcome.error).toMatchObject({canRetry: false, message: 'The file is larger than 4 MB'});
+            expect(nextOutcome.value).toEqual(UPLOAD);
+            expect(requests.filter(isPost)).toHaveLength(2);
+
+            const photoOutcome = upload({file: photo()});
+
+            await settle();
+
+            expect(photoOutcome.value).toEqual(UPLOAD);
+            expect(vi.mocked(preparePicture).mock.calls.map((call) => call[2])).toEqual([4 * MEGABYTE]);
+        });
+
+        it('leaves a picture that stays above 4 MB to the host', async () => {
+            answerUpload = tooLarge;
+
+            vi.mocked(preparePicture).mockResolvedValue(redrawn(5 * MEGABYTE));
+
+            for (const count of [2, 3]) {
+                const outcome = upload({file: photo()});
+
+                await settle();
+
+                expect(outcome.error).toMatchObject({canRetry: false, message: HOST_SIZE});
+                expect(requests.filter(isPost).length).toBe(count);
+            }
+        });
+
+        it('still refuses a file above the limit of ByteChef before it is sent', async () => {
+            answerUpload = tooLarge;
+
+            upload({file: pdf('a.pdf', 5 * MEGABYTE)});
+
+            await settle();
+
+            const outcome = upload({file: pdf('a.pdf', 11 * MEGABYTE)});
+
+            await settle();
+
+            expect(outcome.error).toMatchObject({canRetry: false, message: 'The file is larger than 10 MB'});
             expect(requests.filter(isPost)).toHaveLength(1);
         });
 

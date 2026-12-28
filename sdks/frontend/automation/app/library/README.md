@@ -794,7 +794,8 @@ export async function sendPhoto(file: File, showMessage: (message: string) => vo
 - **Show the `Blob` of `loadPicture` only in the `src` of an `<img>`,** and release its address when the picture goes away.
   Never open a file from a `blob:` address in a tab or a frame.
 - **A host that takes less than the limit you gave** answers 413 without a code. A picture above 4 MB is then made smaller
-  and sent once more; for another file the error says that the host does not accept a file of this size.
+  and sent once more, and later pictures are made to fit 4 MB at once. For another file the error says that the host does
+  not accept a file of this size.
 - **What can sign a person out:** the sign-in is renewed during a request, and the browser gets the new session with the
   answer. When a person leaves the page, or your code ends a server function, at that moment, the answer is lost, and the
   old session can end. The functions here avoid it: they let a request that is still waiting for its answer finish, for up
