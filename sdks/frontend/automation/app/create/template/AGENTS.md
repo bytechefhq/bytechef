@@ -861,6 +861,8 @@ To know when you build with these parts:
 - `Picture` and `FileButton` need a row that is saved. `Picture` shows nothing for `null`, for an upload and for a file
   that is no picture. When a grid needs a box there, draw your own. Offer every file with a `FileButton`, and never decide
   by the `type` or the name of a file what it is: only `isPicture` says so.
+- A stored picture above 5 MB isn't shown, only its `alt`. Put a `FileButton` beside a `Picture`, so it can still be
+  downloaded.
 - `FileInput` makes JPEG, PNG and WebP pictures smaller and removes the place where they were taken. HEIC, AVIF, GIF and
   TIFF pictures are refused in every field; on an iPhone, choose the photo from the photo library instead of from Files.
   Everything else, videos too, is sent as it is and keeps its place, and so does a photo that your server code sends.
