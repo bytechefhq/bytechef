@@ -42,6 +42,8 @@ const ORIGIN_WARNING =
 
 const SAME_ORIGIN = {'sec-fetch-site': 'same-origin'};
 
+const WAIT = {timeout: 5000};
+
 type AnswerType = (url: URL, init: RequestInit | undefined) => Promise<Response> | Response;
 
 interface CallI {
@@ -180,8 +182,13 @@ function untouchable(): ReadableStream<Uint8Array> {
     );
 }
 
-function openBody(): ReadableStream<Uint8Array> {
+function openBody(onRead: () => void): ReadableStream<Uint8Array> {
     return new ReadableStream<Uint8Array>({
+        pull() {
+            onRead();
+
+            return new Promise(() => undefined);
+        },
         start(controller) {
             controller.enqueue(new Uint8Array([1]));
         },
@@ -845,14 +852,16 @@ describe('uploadFileHandler', () => {
 
     it('gives up a body that stops for two minutes and gives its place back', async () => {
         const app = new App();
+        const onRead = vi.fn();
 
         vi.useFakeTimers({toFake: ['clearTimeout', 'setTimeout']});
 
-        const uploads = [1, 2].map(() => app.upload(own(), {body: openBody(), login: 'ada'}));
+        const uploads = [1, 2].map(() => app.upload(own(), {body: openBody(onRead), login: 'ada'}));
 
-        await vi.waitFor(async () => {
-            expect((await app.upload(own(), {body: untouchable(), login: 'ada'})).status).toBe(429);
-        });
+        await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(2), WAIT);
+
+        expect((await app.upload(own(), {body: untouchable(), login: 'ada'})).status).toBe(429);
+
         await vi.advanceTimersByTimeAsync(120_000);
 
         for (const response of await Promise.all(uploads)) {
@@ -868,25 +877,26 @@ describe('uploadFileHandler', () => {
     it('lets one person send two files and all people ten', async () => {
         const app = new App();
         const controller = new AbortController();
+        const onRead = vi.fn();
         const sendTwo = (login: string) =>
-            [1, 2].map(() => app.upload(own(), {body: openBody(), login, signal: controller.signal}));
+            [1, 2].map(() => app.upload(own(), {body: openBody(onRead), login, signal: controller.signal}));
         const running = sendTwo('ada');
 
-        await vi.waitFor(async () => {
-            const third = await app.upload(own(), {body: untouchable(), login: 'ada'});
+        await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(2), WAIT);
 
-            expect(third.headers.get('retry-after')).toBe('2');
+        const third = await app.upload(own(), {body: untouchable(), login: 'ada'});
 
-            await expectRefusal(third, 429, BUSY);
-        });
+        expect(third.headers.get('retry-after')).toBe('2');
+
+        await expectRefusal(third, 429, BUSY);
 
         for (const login of ['bob', 'cleo', 'dora', 'eve']) {
             running.push(...sendTwo(login));
         }
 
-        await vi.waitFor(async () => {
-            await expectRefusal(await app.upload(own(), {body: untouchable(), login: 'fay'}), 429, BUSY);
-        });
+        await vi.waitFor(() => expect(onRead).toHaveBeenCalledTimes(10), WAIT);
+
+        await expectRefusal(await app.upload(own(), {body: untouchable(), login: 'fay'}), 429, BUSY);
 
         controller.abort();
 
@@ -919,7 +929,7 @@ describe('uploadFileHandler', () => {
         const controller = new AbortController();
         const uploads = [1, 2].map(() => app.upload(own(), {login: 'ada', signal: controller.signal}));
 
-        await vi.waitFor(() => expect(signals).toHaveLength(2));
+        await vi.waitFor(() => expect(signals).toHaveLength(2), WAIT);
 
         controller.abort();
 
@@ -1089,7 +1099,7 @@ describe('readFileHandler', () => {
         const controller = new AbortController();
         const read = app.read(own(), {login: 'ada', signal: controller.signal});
 
-        await vi.waitFor(() => expect(signals).toHaveLength(1));
+        await vi.waitFor(() => expect(signals).toHaveLength(1), WAIT);
 
         controller.abort();
 
