@@ -67,6 +67,14 @@ final class ScimValues {
         return value;
     }
 
+    static String checkMemberId(@Nullable String value) {
+        if (value == null || value.isBlank()) {
+            throw ScimBadRequestException.invalidValue("Every member requires a \"value\"");
+        }
+
+        return value;
+    }
+
     static String checkRequired(String attributeName, @Nullable String value) {
         if (value == null || value.isBlank()) {
             throw ScimBadRequestException.invalidValue(attributeName + " is required");

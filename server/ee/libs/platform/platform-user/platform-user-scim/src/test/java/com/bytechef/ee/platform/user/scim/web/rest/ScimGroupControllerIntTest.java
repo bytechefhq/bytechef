@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
@@ -104,7 +105,7 @@ class ScimGroupControllerIntTest {
 
     @ParameterizedTest
     @CsvSource({
-        "GET,''", "POST,''", "GET,/7", "PUT,/7", "DELETE,/7"
+        "GET,''", "POST,''", "GET,/7", "PUT,/7", "PATCH,/7", "DELETE,/7"
     })
     void testARequestOfAnotherCallerIsUnauthorized(String method, String path) throws Exception {
         setAuthentication(
@@ -303,6 +304,46 @@ class ScimGroupControllerIntTest {
     }
 
     @Test
+    void testPatchGroupAnswersWithoutABody() throws Exception {
+        when(scimGroupFacade.patchGroup(eq(IDENTITY_PROVIDER_ID), eq(GROUP_ID), any()))
+            .thenReturn(Optional.of(new ScimGroupUpdate(createGroup(GROUP_ID, "Finance"), 1, 0, 0)));
+
+        mockMvc.perform(
+            patch(GROUP_PATH)
+                .contentType(SCIM_JSON)
+                .content(
+                    "{\"Operations\":[{\"op\":\"Add\",\"path\":\"members\",\"value\":[{\"value\":\"11\"}]}]}"))
+            .andExpect(status().isNoContent())
+            .andExpect(content().string(""));
+    }
+
+    @Test
+    void testAnUnsupportedPatchIsRefusedBeforeTheFacadeIsCalled() throws Exception {
+        mockMvc.perform(
+            patch(GROUP_PATH)
+                .contentType(SCIM_JSON)
+                .content("{\"Operations\":[{\"op\":\"Replace\",\"path\":\"description\",\"value\":\"x\"}]}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.scimType").value("invalidPath"));
+
+        verifyNoInteractions(scimGroupFacade);
+    }
+
+    @Test
+    void testAPatchToANameThatIsTakenIsAConflict() throws Exception {
+        when(scimGroupFacade.patchGroup(anyLong(), anyLong(), any())).thenThrow(
+            new DuplicateKeyException("duplicate"));
+
+        mockMvc.perform(
+            patch(GROUP_PATH)
+                .contentType(SCIM_JSON)
+                .content(
+                    "{\"Operations\":[{\"op\":\"Replace\",\"path\":\"displayName\",\"value\":\"Sales\"}]}"))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.scimType").value("uniqueness"));
+    }
+
+    @Test
     void testDeleteGroupAnswersWithoutABody() throws Exception {
         when(scimGroupFacade.deleteGroup(IDENTITY_PROVIDER_ID, GROUP_ID)).thenReturn(true);
 
@@ -313,14 +354,15 @@ class ScimGroupControllerIntTest {
 
     @ParameterizedTest
     @CsvSource({
-        "GET,8", "PUT,8", "DELETE,8", "GET,group-1", "PUT,group-1", "DELETE,group-1", "GET,07", "PUT,07", "DELETE,07",
-        "GET,99999999999999999999"
+        "GET,8", "PUT,8", "PATCH,8", "DELETE,8", "GET,group-1", "PUT,group-1", "PATCH,group-1", "DELETE,group-1",
+        "GET,07", "PUT,07", "PATCH,07", "DELETE,07", "GET,99999999999999999999"
     })
     void testAMissingGroupIsNotFound(String method, String id) throws Exception {
         mockMvc.perform(
             request(HttpMethod.valueOf(method), GROUPS_PATH + "/" + id)
                 .contentType(SCIM_JSON)
-                .content("{\"displayName\":\"Finance\"}"))
+                .content(
+                    "{\"displayName\":\"Finance\",\"Operations\":[{\"op\":\"remove\",\"path\":\"members\"}]}"))
             .andExpect(status().isNotFound())
             .andExpect(content().contentTypeCompatibleWith(SCIM_JSON))
             .andExpect(jsonPath("$.schemas[0]").value(ERROR_SCHEMA))

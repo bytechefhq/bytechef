@@ -21,6 +21,8 @@ import com.bytechef.ee.platform.user.scim.filter.ScimGroupFilter;
 import com.bytechef.ee.platform.user.scim.model.ScimEmail;
 import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
 import com.bytechef.ee.platform.user.scim.model.ScimMember;
+import com.bytechef.ee.platform.user.scim.model.ScimPatchOperation;
+import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.user.domain.User;
@@ -145,6 +147,55 @@ class ScimGroupFacadeIntTest {
     }
 
     @Test
+    void testPatchGroupAppliesTheOperationsInTheirOrder() {
+        long annaId = createUser(identityProviderId, "anna@example.com");
+        long bertId = createUser(identityProviderId, "bert@example.com");
+        long carlId = createUser(identityProviderId, "carl@example.com");
+        long doraId = createUser(otherIdentityProviderId, "dora@example.org");
+
+        ScimGroup scimGroup = createGroup(identityProviderId, "Finance", "ext-1", annaId, bertId);
+
+        ScimPatchRequest scimPatchRequest = createPatchRequest(
+            new ScimPatchOperation("remove", "members[value eq \"" + annaId + "\"]", null),
+            new ScimPatchOperation(
+                "add", "members",
+                List.of(Map.of("value", String.valueOf(carlId)), Map.of("value", String.valueOf(doraId)))),
+            new ScimPatchOperation("replace", null, Map.of("id", "5", "displayName", "Accounting")));
+
+        ScimGroupUpdate scimGroupUpdate = scimGroupFacade.patchGroup(
+            identityProviderId, scimGroup.getId(), scimPatchRequest)
+            .orElseThrow();
+
+        assertThat(scimGroupUpdate)
+            .returns(1, ScimGroupUpdate::addedMembers)
+            .returns(1, ScimGroupUpdate::removedMembers)
+            .returns(1, ScimGroupUpdate::skippedMembers);
+        assertThat(getMemberIds(scimGroup.getId())).containsExactly(bertId, carlId);
+        assertThat(scimGroupFacade.fetchGroup(identityProviderId, scimGroup.getId()))
+            .get()
+            .returns("Accounting", ScimGroup::getDisplayName)
+            .returns("ext-1", ScimGroup::getExternalId);
+    }
+
+    @Test
+    void testARefusedPatchChangesNothing() {
+        long annaId = createUser(identityProviderId, "anna@example.com");
+
+        ScimGroup scimGroup = createGroup(identityProviderId, "Finance", null, annaId);
+
+        ScimPatchRequest scimPatchRequest = createPatchRequest(
+            new ScimPatchOperation("remove", "members", null), new ScimPatchOperation("replace", "description", "x"));
+
+        assertThatThrownBy(
+            () -> scimGroupFacade.patchGroup(identityProviderId, scimGroup.getId(), scimPatchRequest))
+                .isInstanceOf(ScimBadRequestException.class)
+                .extracting("scimType")
+                .isEqualTo(ScimBadRequestException.INVALID_PATH);
+
+        assertThat(getMemberIds(scimGroup.getId())).containsExactly(annaId);
+    }
+
+    @Test
     void testAGroupOfAnotherIdentityProviderIsNotReached() {
         ScimGroup scimGroup = createGroup(identityProviderId, "Finance", null);
 
@@ -153,6 +204,10 @@ class ScimGroupFacadeIntTest {
         assertThat(scimGroupFacade.deleteGroup(otherIdentityProviderId, id)).isFalse();
         assertThat(scimGroupFacade.fetchGroup(otherIdentityProviderId, id)).isEmpty();
         assertThat(scimGroupFacade.replaceGroup(otherIdentityProviderId, id, createResource("Other", null))).isEmpty();
+        assertThat(
+            scimGroupFacade.patchGroup(
+                otherIdentityProviderId, id,
+                createPatchRequest(new ScimPatchOperation("replace", "displayName", "Other")))).isEmpty();
         assertThat(scimGroupFacade.fetchGroup(identityProviderId, id))
             .get()
             .returns("Finance", ScimGroup::getDisplayName);
@@ -191,6 +246,11 @@ class ScimGroupFacadeIntTest {
 
         scimGroupFacade.replaceGroup(
             identityProviderId, scimGroup.getId(), createResource(displayName + "_2", null, annaId));
+        scimGroupFacade.patchGroup(
+            identityProviderId, scimGroup.getId(),
+            createPatchRequest(
+                new ScimPatchOperation("replace", "displayName", displayName),
+                new ScimPatchOperation("remove", "members", null)));
         scimGroupFacade.deleteGroup(identityProviderId, scimGroup.getId());
 
         assertThat(getRows("SELECT * FROM authority ORDER BY id")).isEqualTo(authorities);
@@ -266,6 +326,11 @@ class ScimGroupFacadeIntTest {
         IdentityProvider createdIdentityProvider = identityProviderService.create(identityProvider);
 
         return createdIdentityProvider.getId();
+    }
+
+    private static ScimPatchRequest createPatchRequest(ScimPatchOperation... scimPatchOperations) {
+        return new ScimPatchRequest(
+            List.of("urn:ietf:params:scim:api:messages:2.0:PatchOp"), List.of(scimPatchOperations));
     }
 
     private static ScimGroupResource createResource(String displayName, String externalId, Object... memberIds) {

@@ -19,6 +19,7 @@ import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
 import com.bytechef.ee.platform.user.scim.model.ScimListResponse;
 import com.bytechef.ee.platform.user.scim.model.ScimMember;
 import com.bytechef.ee.platform.user.scim.model.ScimMeta;
+import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -149,8 +150,20 @@ class ScimGroupController {
     }
 
     @PatchMapping("/{id}")
-    ResponseEntity<Object> patchGroup() {
-        return ScimErrors.notImplemented("PATCH of a group is not supported");
+    ResponseEntity<Object> patchGroup(@PathVariable String id, @RequestBody ScimPatchRequest patchRequest) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+
+        ScimGroupFacade.validate(patchRequest);
+
+        Optional<ScimGroupUpdate> scimGroupUpdateOptional = toGroupId(id)
+            .flatMap(groupId -> scimGroupFacade.patchGroup(identityProviderId, groupId, patchRequest));
+
+        if (scimGroupUpdateOptional.isEmpty()) {
+            return ScimErrors.notFound(GROUP, id);
+        }
+
+        return ResponseEntity.noContent()
+            .build();
     }
 
     @DeleteMapping("/{id}")

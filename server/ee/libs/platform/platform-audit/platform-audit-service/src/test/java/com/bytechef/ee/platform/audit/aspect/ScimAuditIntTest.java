@@ -880,6 +880,16 @@ public class ScimAuditIntTest {
                         .content(groupJson(displayName, userId)))
                 .andExpect(MockMvcResultMatchers.status()
                     .isOk());
+            mockMvc
+                .perform(
+                    scimRequest(MockMvcRequestBuilders.patch(groupPath))
+                        .content(
+                            patchOperationsJson(
+                                "{\"op\": \"Remove\", \"path\": \"members[value eq \\\"" + userId + "\\\"]\"}," +
+                                    "{\"op\": \"Add\", \"path\": \"members\", \"value\": [{\"value\": \"" + userId +
+                                    "\"}]}")))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isNoContent());
 
             assertThat(getAuthorities()).isEqualTo(authorities);
             assertThat(findAuthorityIds(userId)).isEqualTo(authorityIds);
@@ -939,6 +949,37 @@ public class ScimAuditIntTest {
             .containsEntry("addedMembers", "1")
             .containsEntry("removedMembers", "1")
             .containsEntry("skippedMembers", "0");
+    }
+
+    @Test
+    public void testPatchGroupRecordsTheChanges() throws Exception {
+        long janeId = createUser("jane", "jane@example.com", true);
+        long johnId = createUser("john", "john@example.com", true);
+
+        String groupPath = createGroup("Finance", janeId);
+
+        deleteAuditEvents();
+
+        mockMvc
+            .perform(
+                scimRequest(MockMvcRequestBuilders.patch(groupPath))
+                    .content(
+                        patchOperationsJson(
+                            "{\"op\": \"Remove\", \"path\": \"members\"}," +
+                                "{\"op\": \"Add\", \"path\": \"members\", \"value\": [{\"value\": \"" + johnId +
+                                "\"}, {\"value\": \"unknown\"}]}")))
+            .andExpect(MockMvcResultMatchers.status()
+                .isNoContent());
+
+        AuditEventRow auditEventRow = getSingleAuditEvent();
+
+        assertThat(auditEventRow.eventType()).isEqualTo(ScimGroupAuditEvents.SCIM_GROUP_PATCHED);
+        assertThat(auditEventRow.data())
+            .containsEntry("name", "Finance")
+            .doesNotContainKey("previousName")
+            .containsEntry("addedMembers", "1")
+            .containsEntry("removedMembers", "1")
+            .containsEntry("skippedMembers", "1");
     }
 
     @Test

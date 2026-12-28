@@ -14,10 +14,10 @@ import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
 import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.audit.ScimGroupAuditEvents;
 import com.bytechef.ee.platform.user.scim.audit.ScimGroupAuditMapper;
-import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.ee.platform.user.scim.filter.ScimGroupFilter;
 import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
 import com.bytechef.ee.platform.user.scim.model.ScimMember;
+import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.platform.audit.Audited;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -26,7 +26,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -53,6 +52,10 @@ public class ScimGroupFacade {
 
     public static void validate(ScimGroupResource scimGroupResource) {
         toScimGroupContent(scimGroupResource);
+    }
+
+    public static void validate(ScimPatchRequest scimPatchRequest) {
+        ScimGroupPatchOperations.parse(scimPatchRequest);
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +104,11 @@ public class ScimGroupFacade {
         return scimGroupService.getMembers(identityProviderId, ids);
     }
 
+    @Audited(event = ScimGroupAuditEvents.SCIM_GROUP_PATCHED, mapper = ScimGroupAuditMapper.class)
+    public Optional<ScimGroupUpdate> patchGroup(long identityProviderId, long id, ScimPatchRequest scimPatchRequest) {
+        return scimGroupService.update(identityProviderId, id, ScimGroupPatchOperations.parse(scimPatchRequest));
+    }
+
     @Audited(event = ScimGroupAuditEvents.SCIM_GROUP_UPDATED, mapper = ScimGroupAuditMapper.class)
     public Optional<ScimGroupUpdate> replaceGroup(
         long identityProviderId, long id, ScimGroupResource scimGroupResource) {
@@ -116,11 +124,7 @@ public class ScimGroupFacade {
 
         if (scimMembers != null) {
             for (ScimMember scimMember : scimMembers) {
-                if (scimMember == null || StringUtils.isBlank(scimMember.value())) {
-                    throw ScimBadRequestException.invalidValue("Every member requires a \"value\"");
-                }
-
-                memberIds.add(scimMember.value());
+                memberIds.add(ScimValues.checkMemberId(scimMember == null ? null : scimMember.value()));
             }
         }
 
