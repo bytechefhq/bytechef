@@ -12,5 +12,6 @@ query aiAutoMemory($workspaceId: ID!, $id: ID!, $environment: Int!, $principal: 
         createdAt
         updatedAt
         version
+        workflowUuid
     }
 }

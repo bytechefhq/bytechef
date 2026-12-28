@@ -1,37 +1,27 @@
 import MemoryDialogs from '@/pages/automation/ai/memories/dialogs/MemoryDialogs';
-import {
-    AiAutoMemoryPrincipalI,
-    useAiAutoMemoriesQuery,
-    useAiAutoMemoryPrincipalsQuery,
-} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
-import {
-    type MemoryOwnerType,
-    useOwnedAiAutoMemories,
-} from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
-import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
-import {type FilterGroupI} from '@/shared/components/filters/FilterMenu';
-import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
-import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useMemo, useState} from 'react';
+import useMemoryFilters from '@/pages/automation/ai/memories/hooks/useMemoryFilters';
+import {type MemoryOwnerType} from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {twMerge} from 'tailwind-merge';
 
 import {type MemoryColumnI} from './components/MemoriesListSkeleton';
 import MemoriesPageLayout2 from './components/MemoriesPageLayout2';
 import MemoryRow2 from './components/MemoryRow2';
-import {MEMORY_ROW_AREA_CLASS_NAMES, MEMORY_ROW_GRID_CLASS_NAME} from './components/memoryRowGrid';
+import {
+    MEMORY_ROW_AREA_CLASS_NAMES,
+    MEMORY_ROW_GRID_CLASS_NAME,
+    USER_MEMORY_ROW_GRID_CLASS_NAME,
+} from './components/memoryRowGrid';
 
 const AGENTS_EMPTY_STATE_DESCRIPTION =
     'AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory.';
 
-const ALL_OWNERS = 'ALL_OWNERS';
-
 const HUB_EMPTY_STATE_DESCRIPTION =
-    'The AI Hub assistant stores what is worth keeping about you here, such as your preferences and decisions. Only you can see these memories.';
+    'The AI Hub assistant stores what is worth keeping about you here, such as your preferences and decisions. You and organization admins can see these memories.';
 
 const COLUMNS: MemoryColumnI[] = [{area: 'description', label: 'Description'}];
 
-const getPrincipalKey = (principal: AiAutoMemoryPrincipalI) => `${principal.principalType}:${principal.principalId}`;
+const USER_COLUMNS: MemoryColumnI[] = [{area: 'user', label: 'User'}, ...COLUMNS];
 
 interface Memories2Props {
     owner?: MemoryOwnerType;
@@ -39,96 +29,52 @@ interface Memories2Props {
 }
 
 const Memories2 = ({owner = 'all', tabbed}: Memories2Props) => {
-    const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
-
-    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
-    const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
-
-    const isAdmin = useIsTenantAdmin();
-
     const {
-        data: allPrincipals,
-        isError: isPrincipalsError,
-        refetch: refetchPrincipals,
-    } = useAiAutoMemoryPrincipalsQuery(currentWorkspaceId, currentEnvironmentId);
-
-    const selectedPrincipal = allPrincipals?.find((principal) => getPrincipalKey(principal) === selectedPrincipalKey);
-
-    const {
-        data: allMemories,
-        error: memoriesError,
-        isError: isMemoriesError,
-        isLoading,
-        refetch: refetchMemories,
-    } = useAiAutoMemoriesQuery(
-        currentWorkspaceId,
         currentEnvironmentId,
-        selectedPrincipal?.principalType,
-        selectedPrincipal?.principalId
-    );
-
-    const {memories, principals} = useOwnedAiAutoMemories(owner, allMemories, allPrincipals);
+        currentWorkspaceId,
+        filterGroups,
+        filterLoadError,
+        getUserLabel,
+        isDeletable,
+        isEditable,
+        isLoading,
+        loadError,
+        memories,
+        showUsers,
+    } = useMemoryFilters(owner);
 
     const dialogTargets = useMemoryDialogTargets(memories);
 
-    const filterGroups = useMemo<FilterGroupI[]>(() => {
-        const groups: FilterGroupI[] = [];
-
-        if (principals && principals.length > 0) {
-            groups.push({
-                allValue: ALL_OWNERS,
-                key: 'owner',
-                label: 'Project Deployment',
-                onChange: (value) => setSelectedPrincipalKey(value === ALL_OWNERS ? null : value),
-                options: [
-                    {label: 'All', value: ALL_OWNERS},
-                    ...principals.map((principal) => ({
-                        label: principal.label,
-                        value: getPrincipalKey(principal),
-                    })),
-                ],
-                value: selectedPrincipal ? getPrincipalKey(selectedPrincipal) : ALL_OWNERS,
-            });
-        }
-
-        return groups;
-    }, [principals, selectedPrincipal]);
+    const gridClassName = showUsers ? USER_MEMORY_ROW_GRID_CLASS_NAME : MEMORY_ROW_GRID_CLASS_NAME;
 
     return (
         <MemoriesPageLayout2
-            columns={COLUMNS}
+            columns={showUsers ? USER_COLUMNS : COLUMNS}
             description="Facts agents stored while working in this workspace."
             emptyStateDescription={owner === 'user' ? HUB_EMPTY_STATE_DESCRIPTION : AGENTS_EMPTY_STATE_DESCRIPTION}
             filterGroups={filterGroups}
-            filterLoadError={
-                isPrincipalsError && owner !== 'user'
-                    ? {
-                          message: 'Could not load memory owners, so the Project Deployment filter is unavailable.',
-                          onRetry: () => refetchPrincipals(),
-                      }
-                    : undefined
-            }
-            gridClassName={MEMORY_ROW_GRID_CLASS_NAME}
+            filterLoadError={filterLoadError}
+            gridClassName={gridClassName}
             isLoading={isLoading}
-            loadError={
-                isMemoriesError && memories === undefined
-                    ? {
-                          message: memoriesError?.message || 'The memories could not be loaded.',
-                          onRetry: () => refetchMemories(),
-                      }
-                    : undefined
-            }
+            loadError={loadError}
             memories={memories}
             renderRow={(memory) => (
                 <MemoryRow2
-                    gridClassName={MEMORY_ROW_GRID_CLASS_NAME}
+                    deletable={isDeletable(memory)}
+                    editable={isEditable(memory)}
+                    gridClassName={gridClassName}
                     key={memory.id}
                     memory={memory}
-                    mutable={memory.principalType === 'USER' || isAdmin}
                     onDelete={(target) => dialogTargets.setDeleteTargetId(target.id)}
                     onEdit={(target) => dialogTargets.setEditTargetId(target.id)}
                     onView={(target) => dialogTargets.setViewTargetId(target.id)}
                 >
+                    {showUsers && (
+                        <span className={twMerge(MEMORY_ROW_AREA_CLASS_NAMES.user, 'truncate text-sm')}>
+                            {getUserLabel(memory)}
+                        </span>
+                    )}
+
                     <p
                         className={twMerge(
                             MEMORY_ROW_AREA_CLASS_NAMES.description,
