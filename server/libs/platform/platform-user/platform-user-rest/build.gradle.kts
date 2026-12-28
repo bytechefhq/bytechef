@@ -1,7 +1,6 @@
 dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
-    implementation("dev.samstevens.totp:totp:1.7.1")
     implementation("jakarta.annotation:jakarta.annotation-api")
     implementation("jakarta.validation:jakarta.validation-api")
     implementation("org.apache.commons:commons-lang3")
@@ -12,16 +11,13 @@ dependencies {
     implementation("org.springframework.data:spring-data-commons")
     implementation("org.springframework.security:spring-security-web")
     implementation(project(":server:libs:atlas:atlas-coordinator:atlas-coordinator-api"))
-    implementation(project(":server:libs:config:app-config"))
-    implementation(project(":server:libs:core:commons:commons-util"))
-    implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:core:rest:rest-api"))
     implementation(project(":server:libs:platform:platform-api"))
-    implementation(project(":server:libs:platform:platform-mail"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
     implementation(project(":server:libs:platform:platform-user:platform-user-api"))
 
     testImplementation("com.zaxxer:HikariCP")
+    testImplementation("dev.samstevens.totp:totp:1.7.1")
     testImplementation(project(":server:libs:core:encryption:encryption-api"))
     testImplementation(project(":server:libs:core:encryption:encryption-impl"))
     testImplementation("org.awaitility:awaitility")
@@ -39,6 +35,7 @@ dependencies {
     testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:config:messages-config"))
     testImplementation(project(":server:libs:config:security-config"))
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:core:tenant:tenant-single-service"))
     testImplementation(project(":server:libs:core:rest:rest-impl"))
     testImplementation(project(":server:libs:platform:platform-mail"))
