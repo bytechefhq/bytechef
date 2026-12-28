@@ -49,6 +49,7 @@ jobs:
               - 'sdks/api/typescript/**'
             sdk_app:
               - 'sdks/frontend/automation/app/**'
+              - 'client/src/app-runtime/shared/**'
               - 'server/ee/libs/automation/automation-app/automation-app-public-rest/openapi.yaml'
             embedded-sdk:
               - 'sdks/frontend/embedded/**'
