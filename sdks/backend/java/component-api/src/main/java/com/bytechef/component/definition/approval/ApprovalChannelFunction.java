@@ -53,6 +53,10 @@ public interface ApprovalChannelFunction {
 
     String PUBLIC_URL = "publicUrl";
 
+    String QUESTION_PERSON_ID = "questionPersonId";
+
+    String QUESTION_THREAD_ID = "questionThreadId";
+
     String REQUEST_KIND = "requestKind";
 
     String REQUEST_KIND_FORM = "FORM";
@@ -80,4 +84,7 @@ public interface ApprovalChannelFunction {
     Object apply(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context)
         throws Exception;
+
+    record DeliveryReceipt(String conversationId, @Nullable String threadId, String messageId) {
+    }
 }

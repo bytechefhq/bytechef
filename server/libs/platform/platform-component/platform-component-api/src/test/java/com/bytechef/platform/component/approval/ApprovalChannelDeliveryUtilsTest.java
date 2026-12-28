@@ -27,9 +27,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveredChannel;
 import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveryResult;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
@@ -146,6 +149,29 @@ class ApprovalChannelDeliveryUtilsTest {
             service, actionContext);
 
         assertThat(result.deliveredComponentNames()).containsExactly("email");
+    }
+
+    @Test
+    void testResultCarriesTheReceiptOfEachChannel() {
+        ApprovalChannel slackChannel = channel("slack", false);
+        ApprovalChannel telegramChannel = channel("telegram", false);
+        ApprovalChannel emailChannel = channel("email", false);
+        DeliveryReceipt deliveryReceipt = new DeliveryReceipt("C1", null, "1710304378.475129");
+
+        when(service.executeApprovalChannel(eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+            .thenReturn(deliveryReceipt);
+        when(
+            service.executeApprovalChannel(eq("telegram"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                .thenReturn(Map.of("ok", true));
+
+        DeliveryResult result = ApprovalChannelDeliveryUtils.deliverAll(
+            List.of(slackChannel, telegramChannel, emailChannel), Map.of(), FORM_URL, 0, service, actionContext);
+
+        assertThat(result.deliveredChannels()).containsExactly(
+            new DeliveredChannel(slackChannel, deliveryReceipt), new DeliveredChannel(telegramChannel, null),
+            new DeliveredChannel(emailChannel, null));
+        assertThat(result.deliveredComponentNames()).containsExactly("slack", "telegram", "email");
+        assertThat(result.deliveredCount()).isEqualTo(3);
     }
 
     @Test

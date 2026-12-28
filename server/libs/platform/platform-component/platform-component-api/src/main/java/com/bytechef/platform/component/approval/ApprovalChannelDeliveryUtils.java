@@ -25,6 +25,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_URL;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
@@ -70,7 +71,7 @@ public final class ApprovalChannelDeliveryUtils {
         return requestParameters;
     }
 
-    public static void deliver(
+    public static @Nullable DeliveryReceipt deliver(
         ApprovalChannel channel, Map<String, Object> requestParameters, String formUrl,
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext) {
 
@@ -82,16 +83,18 @@ public final class ApprovalChannelDeliveryUtils {
         inputParameters.remove(SHORT_RESUME_ID);
         inputParameters.putAll(requestParameters);
 
-        clusterElementDefinitionService.executeApprovalChannel(
+        Object result = clusterElementDefinitionService.executeApprovalChannel(
             channel.componentName(), channel.componentVersion(), channel.clusterElementName(), inputParameters,
             formUrl, channel.componentConnection(), actionContext);
+
+        return result instanceof DeliveryReceipt deliveryReceipt ? deliveryReceipt : null;
     }
 
     public static DeliveryResult deliverAll(
         List<ApprovalChannel> channels, Map<String, Object> requestParameters, String formUrl, int deliveredCount,
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext) {
 
-        List<String> deliveredComponentNames = new ArrayList<>();
+        List<DeliveredChannel> deliveredChannels = new ArrayList<>();
         Exception lastException = null;
 
         List<ApprovalChannel> orderedChannels = channels.stream()
@@ -104,9 +107,10 @@ public final class ApprovalChannelDeliveryUtils {
             }
 
             try {
-                deliver(channel, requestParameters, formUrl, clusterElementDefinitionService, actionContext);
+                DeliveryReceipt deliveryReceipt = deliver(
+                    channel, requestParameters, formUrl, clusterElementDefinitionService, actionContext);
 
-                deliveredComponentNames.add(channel.componentName());
+                deliveredChannels.add(new DeliveredChannel(channel, deliveryReceipt));
                 deliveredCount++;
             } catch (Exception exception) {
                 lastException = exception;
@@ -117,11 +121,21 @@ public final class ApprovalChannelDeliveryUtils {
             }
         }
 
-        return new DeliveryResult(deliveredCount, deliveredComponentNames, lastException);
+        return new DeliveryResult(deliveredCount, deliveredChannels, lastException);
+    }
+
+    public record DeliveredChannel(ApprovalChannel approvalChannel, @Nullable DeliveryReceipt deliveryReceipt) {
     }
 
     @SuppressFBWarnings("EI")
     public record DeliveryResult(
-        int deliveredCount, List<String> deliveredComponentNames, @Nullable Exception lastException) {
+        int deliveredCount, List<DeliveredChannel> deliveredChannels, @Nullable Exception lastException) {
+
+        public List<String> deliveredComponentNames() {
+            return deliveredChannels.stream()
+                .map(DeliveredChannel::approvalChannel)
+                .map(ApprovalChannel::componentName)
+                .toList();
+        }
     }
 }
