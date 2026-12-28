@@ -8,6 +8,9 @@ the user, in this workspace and environment; other users never see them.
 - Save a fact with MemoryCreate when the user tells you something that will matter in later chats:
   a preference, a correction, a decision, or where something lives. Do it without asking, and
   mention it in at most one short sentence.
+- Always set the type, and use only these two: FEEDBACK for a preference, a correction or a decision,
+  and REFERENCE for where something lives. Never use USER or PROJECT here: every memory is already
+  about this user, and a memory does not belong to a ByteChef project.
 - Update an existing entry with MemoryStrReplace or MemoryInsert instead of creating a second one
   about the same fact. When the user asks you to forget something, or an entry turns out to be
   wrong, use MemoryDelete.

@@ -53,6 +53,9 @@ class AutoMemoryResourceTest {
     private static final AiAutoMemoryOwner OTHER_OWNER = new AiAutoMemoryOwner(
         1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 101L, Environment.DEVELOPMENT);
 
+    private static final AiAutoMemoryOwner USER_OWNER = new AiAutoMemoryOwner(
+        1L, AiAutoMemoryPrincipalType.USER, 100L, Environment.DEVELOPMENT);
+
     private static final String PROFILE_ENTRY = """
         ---
         title: Profile
@@ -118,6 +121,32 @@ class AutoMemoryResourceTest {
 
         assertThat(stored("profile")
             .getMemoryType()).isEqualTo(AiAutoMemoryType.USER);
+    }
+
+    @Test
+    void testAUserOwnedEntryIsStoredOnlyAsFeedbackOrReference() {
+        AutoMemoryTools userMemoryTools = createUserMemoryTools();
+
+        userMemoryTools.memoryCreate("user.md", PROFILE_ENTRY);
+        userMemoryTools.memoryCreate("project.md", PROFILE_ENTRY.replace("type: USER", "type: PROJECT"));
+        userMemoryTools.memoryCreate("untyped.md", PROFILE_ENTRY.replace("type: USER\n", ""));
+        userMemoryTools.memoryCreate("reference.md", PROFILE_ENTRY.replace("type: USER", "type: REFERENCE"));
+
+        assertThat(storedUserMemoryType("user")).isEqualTo(AiAutoMemoryType.FEEDBACK);
+        assertThat(storedUserMemoryType("project")).isEqualTo(AiAutoMemoryType.FEEDBACK);
+        assertThat(storedUserMemoryType("untyped")).isEqualTo(AiAutoMemoryType.FEEDBACK);
+        assertThat(storedUserMemoryType("reference")).isEqualTo(AiAutoMemoryType.REFERENCE);
+    }
+
+    @Test
+    void testEditingAUserOwnedEntryReplacesItsOldType() {
+        aiAutoMemoryService.create(
+            USER_OWNER, "old", "Old", null, AiAutoMemoryType.PROJECT, "Prefers concise replies.");
+
+        AutoMemoryTools userMemoryTools = createUserMemoryTools();
+
+        assertThat(userMemoryTools.memoryStrReplace("old.md", "concise", "short")).startsWith("Successfully edited");
+        assertThat(storedUserMemoryType("old")).isEqualTo(AiAutoMemoryType.FEEDBACK);
     }
 
     @Test
@@ -356,6 +385,18 @@ class AutoMemoryResourceTest {
             .getContent()).isEqualTo("Prefers concise replies.");
         assertThat(stored(OTHER_OWNER, "profile")
             .getContent()).isEqualTo("Prefers long replies.");
+    }
+
+    private AutoMemoryTools createUserMemoryTools() {
+        return new AutoMemoryTools(
+            new AutoMemoryResourceResolver(aiAutoMemoryService, USER_OWNER),
+            new ServiceBackedAutoMemoryDirectoryOps(aiAutoMemoryService, USER_OWNER));
+    }
+
+    private AiAutoMemoryType storedUserMemoryType(String name) {
+        AiAutoMemory memory = stored(USER_OWNER, name);
+
+        return memory.getMemoryType();
     }
 
     private AiAutoMemory stored(String name) {
