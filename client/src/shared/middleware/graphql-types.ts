@@ -2847,6 +2847,7 @@ export type McpComponent = {
   mcpServerCatalogEntry?: Maybe<McpServerCatalogEntry>;
   mcpServerId: Scalars['ID']['output'];
   mcpTools?: Maybe<Array<Maybe<McpTool>>>;
+  /** @deprecated Required roles replace this in the enterprise edition. */
   requiredAuthorities: Array<Scalars['String']['output']>;
   title?: Maybe<Scalars['String']['output']>;
   version?: Maybe<Scalars['Int']['output']>;
@@ -2859,11 +2860,18 @@ export type McpComponentInput = {
   mcpServerId: Scalars['ID']['input'];
 };
 
+export type McpComponentRequiredRoles = {
+  __typename?: 'McpComponentRequiredRoles';
+  mcpComponentId: Scalars['ID']['output'];
+  roles: Array<McpRequiredRole>;
+};
+
 export type McpComponentWithToolsInput = {
   componentName: Scalars['String']['input'];
   componentVersion: Scalars['Int']['input'];
   connectionId?: InputMaybe<Scalars['ID']['input']>;
   mcpServerId: Scalars['ID']['input'];
+  /** @deprecated Required roles replace this in the enterprise edition. */
   requiredAuthorities?: InputMaybe<Array<Scalars['String']['input']>>;
   tools: Array<McpToolInputForComponent>;
   version?: InputMaybe<Scalars['Int']['input']>;
@@ -2954,6 +2962,22 @@ export type McpProjectWorkflowUpdateInput = {
   mcpProjectId?: InputMaybe<Scalars['Long']['input']>;
   parameters?: InputMaybe<Scalars['Map']['input']>;
   projectDeploymentWorkflowId?: InputMaybe<Scalars['Long']['input']>;
+};
+
+export type McpRequiredRole = {
+  __typename?: 'McpRequiredRole';
+  /** A built-in role, which includes the roles above it. Null for a custom role. */
+  builtInRole?: Maybe<WorkspaceRole>;
+  /** False when members with this role cannot connect to MCP servers, because it has no MCP_VIEW scope */
+  connectable: Scalars['Boolean']['output'];
+  customRoleId?: Maybe<Scalars['ID']['output']>;
+  name: Scalars['String']['output'];
+};
+
+/** Set exactly one of the two fields */
+export type McpRequiredRoleInput = {
+  builtInRole?: InputMaybe<WorkspaceRole>;
+  customRoleId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 export type McpServer = {
@@ -3469,6 +3493,11 @@ export type Mutation = {
   updateMcpAutomationProjectConfiguration: McpAutomationProjectConfiguration;
   updateMcpAutomationProjectConfigurationWorkflowEnabled: McpAutomationProjectConfigurationWorkflow;
   updateMcpAutomationProjectConfigurationWorkflowParameters: McpAutomationProjectConfigurationWorkflow;
+  /**
+   * Replace the roles a component requires. An empty list leaves its tools to organization admins. Requires the
+   * WORKSPACE_MEMBER_MANAGE scope in the environment of the MCP server.
+   */
+  updateMcpComponentRequiredRoles?: Maybe<McpComponentRequiredRoles>;
   updateMcpComponentWithTools?: Maybe<McpComponent>;
   updateMcpIntegrationInstanceConfiguration?: Maybe<McpIntegrationInstanceConfiguration>;
   updateMcpIntegrationInstanceConfigurationWorkflow?: Maybe<McpIntegrationInstanceConfigurationWorkflow>;
@@ -3476,6 +3505,7 @@ export type Mutation = {
   updateMcpProjectWorkflow?: Maybe<McpProjectWorkflow>;
   updateMcpServer?: Maybe<McpServer>;
   updateMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
+  updateMcpServerToolAuthorization?: Maybe<McpServer>;
   updateMcpServerUrl: Scalars['String']['output'];
   updateMcpTool?: Maybe<McpTool>;
   updateTriggerSubscriptionWebhookUrl: TriggerSubscriptionWebhookSettings;
@@ -5054,6 +5084,12 @@ export type MutationUpdateMcpAutomationProjectConfigurationWorkflowParametersArg
 };
 
 
+export type MutationUpdateMcpComponentRequiredRolesArgs = {
+  mcpComponentId: Scalars['ID']['input'];
+  roles: Array<McpRequiredRoleInput>;
+};
+
+
 export type MutationUpdateMcpComponentWithToolsArgs = {
   id: Scalars['ID']['input'];
   input: McpComponentWithToolsInput;
@@ -5093,6 +5129,12 @@ export type MutationUpdateMcpServerArgs = {
 export type MutationUpdateMcpServerTagsArgs = {
   id: Scalars['ID']['input'];
   tags: Array<TagInput>;
+};
+
+
+export type MutationUpdateMcpServerToolAuthorizationArgs = {
+  enforceToolAuthorization: Scalars['Boolean']['input'];
+  id: Scalars['ID']['input'];
 };
 
 
@@ -5860,6 +5902,8 @@ export type Query = {
   mcpComponent?: Maybe<McpComponent>;
   mcpComponentDefinitions: Array<ComponentDefinition>;
   mcpComponentIntegrations: Array<Integration>;
+  /** The roles each component of an MCP server requires, one entry per component. Requires the MCP_VIEW scope. */
+  mcpComponentRequiredRoles?: Maybe<Array<McpComponentRequiredRoles>>;
   mcpComponents?: Maybe<Array<Maybe<McpComponent>>>;
   mcpComponentsByServerId?: Maybe<Array<Maybe<McpComponent>>>;
   mcpIntegrationInstanceConfiguration?: Maybe<McpIntegrationInstanceConfiguration>;
@@ -6877,6 +6921,11 @@ export type QueryMcpAutomationProjectConfigurationsByServerIdArgs = {
 
 export type QueryMcpComponentArgs = {
   id?: InputMaybe<Scalars['ID']['input']>;
+};
+
+
+export type QueryMcpComponentRequiredRolesArgs = {
+  mcpServerId: Scalars['ID']['input'];
 };
 
 
