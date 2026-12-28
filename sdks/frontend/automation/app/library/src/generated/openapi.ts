@@ -522,6 +522,11 @@ export type components = {
             readonly environment: "DEVELOPMENT" | "STAGING" | "PRODUCTION";
             /** @description The authorization server's issuer. Null while the instance has no OAuth2 client. */
             readonly issuer?: string | null;
+            /**
+             * Format: int64
+             * @description The size in bytes of the largest file the app may upload to a File column. Zero while uploads are off. A server that is older than this field leaves it out.
+             */
+            readonly maxFileSizeBytes?: number;
             /** @description The token endpoint URL, for the code exchange and the refresh. Null while the instance has no OAuth2 client. */
             readonly tokenEndpoint?: string | null;
             /**
