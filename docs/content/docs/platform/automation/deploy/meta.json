@@ -5,6 +5,7 @@
   "pages": [
     "workflows",
     "environments",
+    "promotion",
     "chats",
     "mcp-servers",
     "a2a-servers",
