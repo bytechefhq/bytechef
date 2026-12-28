@@ -1625,6 +1625,31 @@ class McpServerPromotionContributorIntTest {
     }
 
     @Test
+    void testAComponentWithADifferentConnectionReportsItsReplacedRoles() {
+        long sourceMcpServerId = createMcpServerWithRoles("role-replaced-mcp");
+
+        EnvironmentPromotionResult firstResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        long targetMcpComponentId = mcpComponentId(firstResult.targetId(), COMPONENT_NAME);
+
+        mcpComponentRoleService.updateRequiredRoles(targetMcpComponentId, List.of(ADMIN_ROLE));
+
+        long otherStagingConnectionId = createConnection(Environment.STAGING, "slack-other");
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult secondResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING,
+            Map.of(developmentConnectionId, otherStagingConnectionId), preview.destructiveChangesHash());
+
+        assertThat(requiredRoles(targetMcpComponentId)).containsExactly(EDITOR_ROLE);
+        assertThat(secondResult.warnings()).containsExactly(
+            "Component %s gets a different connection in Staging, so its roles there are replaced with the promoted ones"
+                .formatted(COMPONENT_NAME));
+    }
+
+    @Test
     void testComponentsThatSwapConnectionsKeepNeitherOldRoles() {
         long firstDevelopmentConnectionId = createConnection(Environment.DEVELOPMENT, "slack-first");
         long secondDevelopmentConnectionId = createConnection(Environment.DEVELOPMENT, "slack-second");

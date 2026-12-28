@@ -239,14 +239,8 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         RolePromotion rolePromotion = createRolePromotion(componentMatching, workspaceId, targetEnvironment);
 
         for (ComponentMatch componentMatch : componentMatching.componentMatches()) {
-            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
-
-            if (componentMatch.targetMcpComponent() == null && !rolePromotion.permitted() &&
-                !rolePromotion.requiredRoles(sourceMcpComponent)
-                    .isEmpty()) {
-
-                warnings.add(rolePromotion.missingRolesWarning(sourceMcpComponent));
-            }
+            rolePromotion.warning(componentMatch, componentConnectionIds.get(componentMatch))
+                .ifPresent(warnings::add);
         }
 
         return new EnvironmentPromotionPreview(
@@ -745,29 +739,19 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         PlannedComponent plannedComponent, long targetMcpComponentId, RolePromotion rolePromotion) {
 
         ComponentMatch componentMatch = plannedComponent.componentMatch();
-        McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
-        McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+        Long targetConnectionId = plannedComponent.targetConnectionId();
 
-        if (targetMcpComponent != null &&
-            Objects.equals(targetMcpComponent.getConnectionId(), plannedComponent.targetConnectionId())) {
-
+        if (rolePromotion.keepsRoles(componentMatch, targetConnectionId)) {
             return Optional.empty();
         }
 
-        List<RequiredRoleDTO> sourceRequiredRoles = rolePromotion.requiredRoles(sourceMcpComponent);
-        List<RequiredRoleDTO> previousRequiredRoles =
-            targetMcpComponent == null ? List.of() : rolePromotion.requiredRoles(targetMcpComponent);
-        List<RequiredRoleDTO> requiredRoles = rolePromotion.permitted() ? sourceRequiredRoles : List.of();
+        List<RequiredRoleDTO> requiredRoles = rolePromotion.promotedRoles(componentMatch);
 
-        if (!requiredRoles.equals(previousRequiredRoles)) {
+        if (!requiredRoles.equals(rolePromotion.previousRoles(componentMatch))) {
             mcpComponentRoleService.updateRequiredRoles(targetMcpComponentId, requiredRoles);
         }
 
-        if (requiredRoles.isEmpty() && !(sourceRequiredRoles.isEmpty() && previousRequiredRoles.isEmpty())) {
-            return Optional.of(rolePromotion.missingRolesWarning(sourceMcpComponent));
-        }
-
-        return Optional.empty();
+        return rolePromotion.warning(componentMatch, targetConnectionId);
     }
 
     private void applyToolEnabled(McpComponent mcpComponent, Map<String, Boolean> enabledByName) {
@@ -1146,13 +1130,55 @@ public class McpServerPromotionContributor implements EnvironmentPromotionContri
         Map<Long, List<RequiredRoleDTO>> requiredRolesByMcpComponentId, boolean permitted,
         String targetEnvironmentName) {
 
-        private String missingRolesWarning(McpComponent mcpComponent) {
-            return "Component %s has no roles in %s yet; an admin must choose who can use its tools".formatted(
-                mcpComponent.getComponentName(), targetEnvironmentName);
+        private boolean keepsRoles(ComponentMatch componentMatch, @Nullable Long targetConnectionId) {
+            McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+
+            return targetMcpComponent != null &&
+                Objects.equals(targetMcpComponent.getConnectionId(), targetConnectionId);
+        }
+
+        private List<RequiredRoleDTO> previousRoles(ComponentMatch componentMatch) {
+            McpComponent targetMcpComponent = componentMatch.targetMcpComponent();
+
+            return targetMcpComponent == null ? List.of() : requiredRoles(targetMcpComponent);
+        }
+
+        private List<RequiredRoleDTO> promotedRoles(ComponentMatch componentMatch) {
+            return permitted ? requiredRoles(componentMatch.sourceMcpComponent()) : List.of();
         }
 
         private List<RequiredRoleDTO> requiredRoles(McpComponent mcpComponent) {
             return requiredRolesByMcpComponentId.getOrDefault(mcpComponent.getId(), List.of());
+        }
+
+        private Optional<String> warning(ComponentMatch componentMatch, @Nullable Long targetConnectionId) {
+            if (keepsRoles(componentMatch, targetConnectionId)) {
+                return Optional.empty();
+            }
+
+            McpComponent sourceMcpComponent = componentMatch.sourceMcpComponent();
+            List<RequiredRoleDTO> previousRoles = previousRoles(componentMatch);
+            List<RequiredRoleDTO> promotedRoles = promotedRoles(componentMatch);
+
+            if (promotedRoles.isEmpty()) {
+                List<RequiredRoleDTO> sourceRoles = requiredRoles(sourceMcpComponent);
+
+                if (sourceRoles.isEmpty() && previousRoles.isEmpty()) {
+                    return Optional.empty();
+                }
+
+                return Optional.of(
+                    "Component %s has no roles in %s yet; an admin must choose who can use its tools".formatted(
+                        sourceMcpComponent.getComponentName(), targetEnvironmentName));
+            }
+
+            if (componentMatch.targetMcpComponent() == null || promotedRoles.equals(previousRoles)) {
+                return Optional.empty();
+            }
+
+            return Optional.of(
+                "Component %s gets a different connection in %s, so its roles there are replaced with the promoted ones"
+                    .formatted(sourceMcpComponent.getComponentName(), targetEnvironmentName));
         }
     }
 
