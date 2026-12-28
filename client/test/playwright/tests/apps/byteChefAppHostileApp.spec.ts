@@ -8,6 +8,7 @@ import {
     openViewer,
     readAttackingAppSource,
     readByteChefAppSource,
+    replaceInSource,
 } from '../../fixtures/byteChefApp';
 import {clickWhenPointerArrives} from '../../pages/byteChefAppBuilderPage';
 import {
@@ -940,10 +941,11 @@ test.describe('A hostile app that is after files', () => {
 
         const foreignApp = await createByteChefApp(readByteChefAppSource('focus'));
 
-        const source = readAttackingAppSource('hostileFiles', attackerServer.origin)
-            .replace("FOREIGN_APP_ID = '0'", `FOREIGN_APP_ID = '${foreignApp.appId}'`)
-            .replace("FOREIGN_INSTANCE_ID = '0'", `FOREIGN_INSTANCE_ID = '${foreignApp.instanceId}'`)
-            .replace('IS_AFTER_ICON = false', 'IS_AFTER_ICON = true');
+        const source = replaceInSource(readAttackingAppSource('hostileFiles', attackerServer.origin), {
+            "FOREIGN_APP_ID = '0'": `FOREIGN_APP_ID = '${foreignApp.appId}'`,
+            "FOREIGN_INSTANCE_ID = '0'": `FOREIGN_INSTANCE_ID = '${foreignApp.instanceId}'`,
+            'IS_AFTER_ICON = false': 'IS_AFTER_ICON = true',
+        });
 
         const {appId, instanceId} = await createFileApp(
             {adminApi, cleanUpAfterwards, createByteChefApp, workspaceId},
