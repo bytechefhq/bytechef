@@ -25,6 +25,7 @@ import com.bytechef.ee.embedded.execution.public_.web.rest.model.EnvironmentMode
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.TaskExecutionModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionBasicModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionSourceModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionStatusModel;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
 import com.bytechef.ee.embedded.workflow.execution.facade.IntegrationWorkflowExecutionFacade;
@@ -92,7 +93,8 @@ class WorkflowExecutionApiControllerTest {
 
         ResponseEntity<Page> response = workflowExecutionApiController.getWorkflowExecutionsPage(
             EXTERNAL_USER_ID, EnvironmentModel.PRODUCTION, WorkflowExecutionStatusModel.COMPLETED,
-            START_DATE.atOffset(ZoneOffset.UTC), END_DATE.atOffset(ZoneOffset.UTC), 20L, 0);
+            START_DATE.atOffset(ZoneOffset.UTC), END_DATE.atOffset(ZoneOffset.UTC), 20L, 0,
+            WorkflowExecutionSourceModel.INTEGRATION);
 
         Page<?> page = response.getBody();
 
@@ -124,7 +126,7 @@ class WorkflowExecutionApiControllerTest {
                     .thenReturn(new PageImpl<>(List.of()));
 
         ResponseEntity<Page> response = workflowExecutionApiController.getWorkflowExecutionsPage(
-            EXTERNAL_USER_ID, null, null, null, null, null, 0);
+            EXTERNAL_USER_ID, null, null, null, null, null, 0, WorkflowExecutionSourceModel.INTEGRATION);
 
         assertThat(response.getBody()).isNotNull();
 
@@ -144,7 +146,7 @@ class WorkflowExecutionApiControllerTest {
                     .thenReturn(workflowExecutionDTO);
 
         ResponseEntity<WorkflowExecutionModel> response = workflowExecutionApiController.getWorkflowExecution(
-            EXTERNAL_USER_ID, 1000L);
+            EXTERNAL_USER_ID, 1000L, null);
 
         WorkflowExecutionModel workflowExecutionModel = response.getBody();
 
@@ -170,7 +172,7 @@ class WorkflowExecutionApiControllerTest {
     @Test
     void testGetWorkflowExecutionDeniesMismatchedExternalUserId() {
         assertThatExceptionOfType(AccessDeniedException.class)
-            .isThrownBy(() -> workflowExecutionApiController.getWorkflowExecution("otherUser", 1000L));
+            .isThrownBy(() -> workflowExecutionApiController.getWorkflowExecution("otherUser", 1000L, null));
 
         verifyNoInteractions(integrationWorkflowExecutionFacade);
     }
@@ -180,7 +182,7 @@ class WorkflowExecutionApiControllerTest {
         assertThatExceptionOfType(AccessDeniedException.class)
             .isThrownBy(
                 () -> workflowExecutionApiController.getWorkflowExecutionsPage(
-                    "otherUser", null, null, null, null, null, 0));
+                    "otherUser", null, null, null, null, null, 0, WorkflowExecutionSourceModel.INTEGRATION));
 
         verifyNoInteractions(integrationWorkflowExecutionFacade);
     }
