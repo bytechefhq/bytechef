@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 /**
  * @version ee
@@ -42,6 +45,16 @@ public class ScimClientAuthentication extends AbstractAuthenticationToken {
         scimClientAuthentication.setAuthenticated(true);
 
         return scimClientAuthentication;
+    }
+
+    public static long getCurrentIdentityProviderId() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        if (securityContext.getAuthentication() instanceof ScimClientAuthentication scimClientAuthentication) {
+            return scimClientAuthentication.identityProviderId;
+        }
+
+        throw new InsufficientAuthenticationException("The caller is not a SCIM client");
     }
 
     @Override

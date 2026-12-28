@@ -7,24 +7,43 @@
 
 package com.bytechef.ee.platform.user.scim.facade;
 
+import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.audit.ScimUserAuditEvents;
 import com.bytechef.ee.platform.user.scim.audit.ScimUserAuditMapper;
+import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.ee.platform.user.scim.facade.ScimUserPatchOperations.Attribute;
 import com.bytechef.ee.platform.user.scim.facade.ScimUserPatchOperations.AttributeChange;
+import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser.Condition;
+import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser.ScimFilter;
 import com.bytechef.ee.platform.user.scim.model.ScimEmail;
 import com.bytechef.ee.platform.user.scim.model.ScimName;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
+import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.platform.user.service.ScimUserService;
+import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,15 +63,24 @@ public class ScimUserFacade {
     private static final String GIVEN_NAME = "name.givenName";
     private static final String USER_NAME = "userName";
 
+    private final IdentityProviderService identityProviderService;
+    private final ScimUserService scimUserService;
+    private final TenantService tenantService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public ScimUserFacade(UserService userService) {
+    public ScimUserFacade(
+        IdentityProviderService identityProviderService, ScimUserService scimUserService, TenantService tenantService,
+        UserService userService) {
+
+        this.identityProviderService = identityProviderService;
+        this.scimUserService = scimUserService;
+        this.tenantService = tenantService;
         this.userService = userService;
     }
 
     public static boolean isDeactivation(User user, ScimUser scimUser) {
-        return user.isActivated() && !scimUser.active();
+        return user.isActivated() && Boolean.FALSE.equals(scimUser.active());
     }
 
     public static boolean isDeactivation(User user, ScimPatchRequest scimPatchRequest) {
@@ -64,14 +92,8 @@ public class ScimUserFacade {
     }
 
     public static void validate(ScimUser scimUser) {
-        String userName = ScimValues.checkRequired(USER_NAME, scimUser.userName());
-
-        ScimValues.checkMaxLength(USER_NAME, toLogin(userName), UserConstants.LOGIN_MAX_LENGTH);
-
-        String email = extractPrimaryEmail(scimUser);
-
-        ScimValues.checkMaxLength(
-            EMAILS, email == null ? null : email.toLowerCase(Locale.ROOT), UserConstants.EMAIL_MAX_LENGTH);
+        ScimValues.checkUserName(scimUser.userName());
+        ScimValues.checkEmail(extractPrimaryEmail(scimUser));
         ScimValues.checkMaxLength(EXTERNAL_ID, scimUser.externalId(), ScimValues.EXTERNAL_ID_MAX_LENGTH);
 
         ScimName scimName = scimUser.name();
@@ -86,130 +108,229 @@ public class ScimUserFacade {
         ScimUserPatchOperations.parse(scimPatchRequest);
     }
 
+    @Transactional(readOnly = true)
+    public long countUsers(long identityProviderId) {
+        return scimUserService.countUsers(identityProviderId);
+    }
+
     @Audited(event = ScimUserAuditEvents.SCIM_USER_CREATED, mapper = ScimUserAuditMapper.class)
-    public User createUser(ScimUser scimUser) {
+    public User createUser(long identityProviderId, ScimUser scimUser) {
         validate(scimUser);
 
-        AdminUserDTO adminUserDTO = new AdminUserDTO();
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+        String userName = scimUser.userName();
+        String email = ScimValues.checkEmail(extractPrimaryEmail(scimUser));
 
-        applyScimUser(adminUserDTO, scimUser);
+        checkDomain(identityProvider, USER_NAME, userName);
+        checkDomain(identityProvider, EMAILS, email);
+        checkNoOtherTenant(userName);
+        checkNoOtherTenant(email);
 
-        User user = userService.create(adminUserDTO);
+        User account = scimUserService.fetchAccountByEmail(email)
+            .orElseGet(() -> createAccount(userName, email));
 
-        if (!scimUser.active()) {
-            return userService.deactivate(user.getId())
-                .orElseThrow();
+        User user = userService.bindIdentityProvider(
+            Objects.requireNonNull(account.getId()), identityProviderId, userName,
+            !Boolean.FALSE.equals(scimUser.active()));
+
+        user.setExternalId(scimUser.externalId());
+
+        if (scimUser.name() != null) {
+            applyName(user, scimUser.name());
         }
+
+        userService.save(user);
 
         return user;
     }
 
     @Audited(event = ScimUserAuditEvents.SCIM_USER_DEACTIVATED, mapper = ScimUserAuditMapper.class)
-    public Optional<User> deactivateUser(long id, ScimPatchRequest scimPatchRequest) {
-        return applyPatch(id, scimPatchRequest);
+    public Optional<User> deactivateUser(long identityProviderId, long id) {
+        return scimUserService.fetchUser(identityProviderId, id)
+            .flatMap(user -> userService.deactivate(id));
     }
 
     @Audited(event = ScimUserAuditEvents.SCIM_USER_DEACTIVATED, mapper = ScimUserAuditMapper.class)
-    public Optional<User> deactivateUser(long id, ScimUser scimUser) {
-        return applyReplace(id, scimUser);
+    public Optional<User> deactivateUser(long identityProviderId, long id, ScimPatchRequest scimPatchRequest) {
+        return applyPatch(identityProviderId, id, scimPatchRequest);
     }
 
-    @Audited(event = ScimUserAuditEvents.SCIM_USER_DELETED, mapper = ScimUserAuditMapper.class)
-    public boolean deleteUser(long id) {
-        Optional<User> userOptional = userService.fetchUser(id);
+    @Audited(event = ScimUserAuditEvents.SCIM_USER_DEACTIVATED, mapper = ScimUserAuditMapper.class)
+    public Optional<User> deactivateUser(long identityProviderId, long id, ScimUser scimUser) {
+        return applyReplace(identityProviderId, id, scimUser);
+    }
 
-        if (userOptional.isEmpty()) {
-            return false;
-        }
+    @Transactional(readOnly = true)
+    public Optional<User> fetchUser(long identityProviderId, long id) {
+        return scimUserService.fetchUser(identityProviderId, id);
+    }
 
-        User user = userOptional.get();
+    @Transactional(readOnly = true)
+    public Page<User> getUsers(long identityProviderId, Pageable pageable) {
+        return scimUserService.getUsers(identityProviderId, pageable);
+    }
 
-        userService.delete(user.getLogin());
+    @Transactional(readOnly = true)
+    public List<User> getUsers(long identityProviderId, ScimFilter scimFilter) {
+        List<Condition> conditions = scimFilter.conditions();
 
-        return true;
+        return getUsers(identityProviderId, conditions.getFirst())
+            .stream()
+            .filter(user -> conditions.stream()
+                .allMatch(condition -> matches(user, condition)))
+            .toList();
     }
 
     @Audited(event = ScimUserAuditEvents.SCIM_USER_PATCHED, mapper = ScimUserAuditMapper.class)
-    public Optional<User> patchUser(long id, ScimPatchRequest scimPatchRequest) {
-        return applyPatch(id, scimPatchRequest);
+    public Optional<User> patchUser(long identityProviderId, long id, ScimPatchRequest scimPatchRequest) {
+        return applyPatch(identityProviderId, id, scimPatchRequest);
     }
 
     @Audited(event = ScimUserAuditEvents.SCIM_USER_UPDATED, mapper = ScimUserAuditMapper.class)
-    public Optional<User> replaceUser(long id, ScimUser scimUser) {
-        return applyReplace(id, scimUser);
+    public Optional<User> replaceUser(long identityProviderId, long id, ScimUser scimUser) {
+        return applyReplace(identityProviderId, id, scimUser);
     }
 
-    private Optional<User> applyPatch(long id, ScimPatchRequest scimPatchRequest) {
-        List<AttributeChange> attributeChanges = ScimUserPatchOperations.parse(scimPatchRequest);
-
-        Optional<User> userOptional =
-            isDeactivation(attributeChanges) ? userService.deactivate(id) : userService.fetchUser(id);
-
-        if (userOptional.isEmpty()) {
-            return Optional.empty();
-        }
-
-        User user = userOptional.get();
-
-        for (AttributeChange attributeChange : attributeChanges) {
-            applyAttributeChange(user, attributeChange);
-        }
-
-        userService.save(user);
-
-        return Optional.of(user);
-    }
-
-    private Optional<User> applyReplace(long id, ScimUser scimUser) {
-        validate(scimUser);
-
-        Optional<User> userOptional = scimUser.active() ? userService.fetchUser(id) : userService.deactivate(id);
-
-        if (userOptional.isEmpty()) {
-            return Optional.empty();
-        }
-
-        User user = userOptional.get();
-
-        AdminUserDTO adminUserDTO = new AdminUserDTO();
-
-        adminUserDTO.setId(id);
-
-        applyScimUser(adminUserDTO, scimUser);
-
-        String langKey = user.getLangKey();
-
-        adminUserDTO.setImageUrl(user.getImageUrl());
-        adminUserDTO.setLangKey(langKey == null ? UserConstants.DEFAULT_LANGUAGE : langKey);
-
-        return userService.update(adminUserDTO);
-    }
-
-    private static void applyAttributeChange(User user, AttributeChange attributeChange) {
+    private void applyAttributeChange(User user, AttributeChange attributeChange) {
         String value = attributeChange.value();
 
         switch (attributeChange.attribute()) {
             case ACTIVE -> user.setActivated(Boolean.parseBoolean(value));
+            case EMAIL -> applyEmail(user, value);
             case EXTERNAL_ID -> user.setExternalId(value);
             case FAMILY_NAME -> user.setLastName(value);
             case GIVEN_NAME -> user.setFirstName(value);
-            case USER_NAME -> user.setLogin(value);
+            case USER_NAME -> applyUserName(user, value);
             default -> throw new IllegalStateException("Unexpected attribute: " + attributeChange.attribute());
         }
     }
 
-    private static void applyScimUser(AdminUserDTO adminUserDTO, ScimUser scimUser) {
-        adminUserDTO.setLogin(scimUser.userName());
-        adminUserDTO.setEmail(extractPrimaryEmail(scimUser));
-        adminUserDTO.setExternalId(scimUser.externalId());
-        adminUserDTO.setActivated(scimUser.active());
+    private void applyEmail(User user, String email) {
+        if (!StringUtils.equalsIgnoreCase(email, user.getEmail())) {
+            checkChangedValue(user, EMAILS, email);
 
-        ScimName scimName = scimUser.name();
-
-        if (scimName != null) {
-            adminUserDTO.setFirstName(scimName.givenName());
-            adminUserDTO.setLastName(scimName.familyName());
+            user.setEmail(email);
         }
+    }
+
+    private Optional<User> applyPatch(long identityProviderId, long id, ScimPatchRequest scimPatchRequest) {
+        List<AttributeChange> attributeChanges = ScimUserPatchOperations.parse(scimPatchRequest);
+
+        return fetchUser(identityProviderId, id, isDeactivation(attributeChanges))
+            .map(user -> {
+                for (AttributeChange attributeChange : attributeChanges) {
+                    applyAttributeChange(user, attributeChange);
+                }
+
+                userService.save(user);
+
+                return user;
+            });
+    }
+
+    private Optional<User> applyReplace(long identityProviderId, long id, ScimUser scimUser) {
+        validate(scimUser);
+
+        return fetchUser(identityProviderId, id, Boolean.FALSE.equals(scimUser.active()))
+            .map(user -> {
+                applyUserName(user, scimUser.userName());
+                applyEmail(user, ScimValues.checkEmail(extractPrimaryEmail(scimUser)));
+                applyName(user, scimUser.name());
+
+                user.setExternalId(scimUser.externalId());
+
+                if (scimUser.active() != null) {
+                    user.setActivated(scimUser.active());
+                }
+
+                if (user.getLangKey() == null) {
+                    user.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+                }
+
+                userService.save(user);
+
+                return user;
+            });
+    }
+
+    private void applyUserName(User user, String userName) {
+        if (!StringUtils.equalsIgnoreCase(userName, user.getScimUserName())) {
+            checkChangedValue(user, USER_NAME, userName);
+        }
+
+        user.setScimUserName(userName);
+    }
+
+    private static void applyName(User user, @Nullable ScimName scimName) {
+        user.setFirstName(scimName == null ? null : scimName.givenName());
+        user.setLastName(scimName == null ? null : scimName.familyName());
+    }
+
+    private void checkChangedValue(User user, String attributeName, String value) {
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(user.getIdentityProviderId());
+
+        checkDomain(identityProvider, attributeName, value);
+        checkNoOtherTenant(value);
+    }
+
+    private static void checkDomain(IdentityProvider identityProvider, String attributeName, String value) {
+        if (!SsoEmailPolicy.isAccepted(identityProvider, value)) {
+            throw ScimBadRequestException.invalidValue(
+                attributeName + " must be an email in one of the domains of the identity provider");
+        }
+    }
+
+    private void checkNoOtherTenant(String value) {
+        if (!tenantService.isMultiTenantEnabled()) {
+            return;
+        }
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        boolean usedInOtherTenant = Stream.concat(
+            tenantService.getTenantIdsByUserEmail(value)
+                .stream(),
+            tenantService.getTenantIdsByUserLogin(value)
+                .stream())
+            .anyMatch(tenantId -> !tenantId.equals(currentTenantId));
+
+        if (usedInOtherTenant) {
+            throw new IdentityProviderConflictException();
+        }
+    }
+
+    private User createAccount(String userName, String email) {
+        String login = userName.toLowerCase(Locale.ROOT);
+
+        ScimValues.checkMaxLength(USER_NAME, login, UserConstants.LOGIN_MAX_LENGTH);
+
+        AdminUserDTO adminUserDTO = new AdminUserDTO();
+
+        adminUserDTO.setAuthorities(Set.of(AuthorityConstants.USER));
+        adminUserDTO.setEmail(email);
+        adminUserDTO.setLogin(login);
+
+        return userService.create(adminUserDTO);
+    }
+
+    private Optional<User> fetchUser(long identityProviderId, long id, boolean deactivation) {
+        Optional<User> userOptional = scimUserService.fetchUser(identityProviderId, id);
+
+        return deactivation ? userOptional.flatMap(user -> userService.deactivate(id)) : userOptional;
+    }
+
+    private List<User> getUsers(long identityProviderId, Condition condition) {
+        String value = condition.value();
+
+        return switch (condition.attribute()) {
+            case EMAIL -> scimUserService.fetchUserByEmail(identityProviderId, value)
+                .stream()
+                .toList();
+            case EXTERNAL_ID -> scimUserService.getUsersByExternalId(identityProviderId, value);
+            case USER_NAME -> scimUserService.fetchUserByScimUserName(identityProviderId, value)
+                .stream()
+                .toList();
+        };
     }
 
     private static boolean isDeactivation(List<AttributeChange> attributeChanges) {
@@ -224,25 +345,27 @@ public class ScimUserFacade {
         return "false".equals(active);
     }
 
-    private static String toLogin(String userName) {
-        return userName.toLowerCase(Locale.ROOT);
+    private static boolean matches(User user, Condition condition) {
+        String value = condition.value();
+
+        return switch (condition.attribute()) {
+            case EMAIL -> value.equalsIgnoreCase(user.getEmail());
+            case EXTERNAL_ID -> value.equals(user.getExternalId());
+            case USER_NAME -> value.equalsIgnoreCase(user.getScimUserName());
+        };
     }
 
     private static String extractPrimaryEmail(ScimUser scimUser) {
         List<ScimEmail> scimEmails = scimUser.emails();
 
-        if (scimEmails == null || scimEmails.isEmpty()) {
+        if (scimEmails == null) {
             return scimUser.userName();
         }
 
-        for (ScimEmail scimEmail : scimEmails) {
-            if (scimEmail.primary()) {
-                return scimEmail.value();
-            }
-        }
-
-        ScimEmail scimEmail = scimEmails.getFirst();
-
-        return scimEmail.value();
+        return scimEmails.stream()
+            .filter(scimEmail -> StringUtils.isNotBlank(scimEmail.value()))
+            .min(Comparator.comparing(scimEmail -> !scimEmail.primary()))
+            .map(ScimEmail::value)
+            .orElse(scimUser.userName());
     }
 }
