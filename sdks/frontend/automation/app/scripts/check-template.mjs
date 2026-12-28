@@ -50,6 +50,20 @@ function Leak() {
 
 export const Route = createFileRoute('/leak')({component: Leak});
 `;
+const FILES_MODULE = 'src/server/files.ts';
+const FILE_TABLE_PATH = '/api/app/v1/tables/contacts';
+const MAY_READ_CANARY = 'may-read-canary-7f3a';
+const UPLOADS_PATH = '/api/files/uploads';
+const UPLOAD_PATH = `${UPLOADS_PATH}?key=contacts&column=document`;
+const CONTENT_PATH = '/api/files/content';
+const FILE_COLUMN = "column: 'document', rows: 'all', tableKey: 'contacts'";
+const FILE_COLUMN_FOR_PEOPLE = `{${FILE_COLUMN}, mayRead: ({rowId}) => rowId === '42' || rowId === '${MAY_READ_CANARY}', upload: true}`;
+const FILE_COLUMN_FOR_VISITORS = `{${FILE_COLUMN}, mayRead: everyRow, visitors: true}`;
+const FILE_COLUMN_WITHOUT_MAY_READ = `{${FILE_COLUMN}}`;
+const HOST_LIMIT_BYTES = 4 * 1024 * 1024;
+const BYTECHEF_LIMIT_BYTES = 7 * 1024 * 1024;
+const HTML_FILE = Buffer.from('<!doctype html><script>document.title = "ran"</script>\u0000\u00ff', 'latin1');
+const HTML_FILE_NAME = 'Pričuva 100%.png';
 const AI_PROVIDER_STUB =
     "declare module '@ai-sdk/anthropic' {\n    export function anthropic(model: string): any;\n}\n";
 const RUN_TIMEOUT_MS = 15 * 60_000;
@@ -250,6 +264,10 @@ async function requestsSeen(mockUrl) {
     return (await fetch(`${mockUrl}/__requests`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})).json();
 }
 
+async function uploadsSeen(mockUrl) {
+    return (await fetch(`${mockUrl}/__uploads`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})).json();
+}
+
 async function issuedTokens(mockUrl) {
     return (await fetch(`${mockUrl}/__issued`, {signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)})).json();
 }
@@ -298,6 +316,125 @@ async function startProductionApp(mockUrl, extraEnv = {}) {
         portEnv: (port) => ({HOST: '127.0.0.1', PORT: String(port)}),
         timeoutMs: 60_000,
     });
+}
+
+async function createSession(appUrl) {
+    const {callbackUrl, pendingCookie} = await startSignIn(appUrl, '/');
+    const sessionCookie = cookieNamed(
+        await fetchManually(callbackUrl, {headers: {cookie: pendingCookie}}),
+        'bytechef_session'
+    );
+
+    assert(sessionCookie, 'the sign-in for the file routes sets a session cookie');
+
+    return sessionCookie;
+}
+
+function openFileColumn(fileColumn) {
+    const path = join(appDir, FILES_MODULE);
+    const closed = readFileSync(path, 'utf8');
+    const open = closed.replace('columns: []', `columns: [${fileColumn}]`);
+
+    assert(open !== closed, `${FILES_MODULE} has an empty list of columns`);
+
+    writeFileSync(
+        path,
+        fileColumn.includes('everyRow') ? `import {everyRow} from '@bytechef/app/tanstack-start';\n${open}` : open
+    );
+
+    return () => writeFileSync(path, closed);
+}
+
+function requestHeaders(headers, cookie) {
+    return cookie === undefined ? headers : {...headers, cookie};
+}
+
+function sendFile(appUrl, {body = HTML_FILE, cookie, origin = appUrl} = {}) {
+    return fetchManually(`${appUrl}${UPLOAD_PATH}`, {
+        body,
+        headers: requestHeaders(
+            {
+                'content-type': 'application/octet-stream',
+                origin,
+                'x-bytechef-file-name': encodeURIComponent(HTML_FILE_NAME),
+            },
+            cookie
+        ),
+        method: 'POST',
+    });
+}
+
+function readFile(appUrl, {cookie, origin = appUrl, rowId = '42'} = {}) {
+    return fetchManually(`${appUrl}${CONTENT_PATH}`, {
+        body: JSON.stringify({column: 'document', key: 'contacts', purpose: 'SAVE', rowId}),
+        headers: requestHeaders({'content-type': 'application/json', origin}, cookie),
+        method: 'POST',
+    });
+}
+
+async function assertRefused(response, status, code, message) {
+    const text = await response.text();
+
+    assert(
+        response.status === status && text.startsWith('{') && JSON.parse(text).code === code,
+        `${message}: expected ${status} ${code}, got ${response.status} ${text.slice(0, 200)}`
+    );
+}
+
+async function assertFile(response, bytes, name, message) {
+    const {headers, status} = response;
+    const received = Buffer.from(await response.arrayBuffer());
+
+    assert(
+        status === 200 && received.equals(bytes),
+        `${message}: 200 and the same bytes, got ${status} ${received.toString('utf8').slice(0, 200)}`
+    );
+
+    for (const [header, expected] of [
+        ['cache-control', 'no-store'],
+        ['content-disposition', `attachment; filename*=UTF-8''${encodeURIComponent(name)}`],
+        ['content-security-policy', "default-src 'none'; sandbox"],
+        ['content-type', 'application/octet-stream'],
+        ['cross-origin-resource-policy', 'same-origin'],
+        ['x-content-type-options', 'nosniff'],
+    ]) {
+        assert(headers.get(header) === expected, `${message}: ${header} is ${expected}, got ${headers.get(header)}`);
+    }
+}
+
+async function assertFileRoutesClosed(appUrl, cookie) {
+    const limit = await fetchManually(`${appUrl}${UPLOADS_PATH}`, {headers: requestHeaders({}, cookie)});
+
+    await assertRefused(limit, 404, 'APP_FILE_NOT_FOUND', 'a new app gives no limit');
+    await assertRefused(await sendFile(appUrl, {cookie}), 404, 'APP_FILE_NOT_FOUND', 'a new app takes no file');
+    await assertRefused(await readFile(appUrl, {cookie}), 404, 'APP_FILE_NOT_FOUND', 'a new app gives out no file');
+}
+
+async function assertFileRoutesNeedSession(appUrl) {
+    const limit = await fetchManually(`${appUrl}${UPLOADS_PATH}`);
+
+    assert(
+        limit.status === 302 && limit.headers.get('location') === '/auth/login?returnTo=%2Fapi%2Ffiles%2Fuploads',
+        `the limit without a session is a redirect: ${limit.status} ${limit.headers.get('location')}`
+    );
+    await assertRefused(await sendFile(appUrl), 401, 'APP_USER_REQUIRED', 'an upload without a session');
+    await assertRefused(await readFile(appUrl), 401, 'APP_USER_REQUIRED', 'a read without a session');
+}
+
+async function assertNoFileCalls(mockUrl, message) {
+    const calls = (await requestsSeen(mockUrl)).filter((request) => request.url.startsWith(FILE_TABLE_PATH));
+
+    assert(calls.length === 0, `${message}: ${calls.map(({method, url}) => `${method} ${url}`)}`);
+}
+
+async function assertLimit(appUrl, cookie, expected) {
+    const limit = await fetchManually(`${appUrl}${UPLOADS_PATH}`, {headers: requestHeaders({}, cookie)});
+    const text = await limit.text();
+
+    assert(
+        limit.status === 200 && text === JSON.stringify(expected),
+        `the limit is ${JSON.stringify(expected)}, got ${limit.status} ${text}`
+    );
 }
 
 function pack(dir, destination) {
@@ -751,11 +888,12 @@ try {
     assert(!html.includes('id="sign-in"') && !html.includes('id="signed-in-user"'), 'no sign-in control with NONE');
     assert(!/createContact|hubspot|binding-crm/.test(html), 'no fixture data in production');
     assert(!html.includes(CANARY), 'no app key in the production page');
+    await assertFileRoutesClosed(app.url);
     assert(
         (await requestsSeen(mock.url)).every(
             (request) => request.url === '/api/app/v1/context' && request.userToken === null
         ),
-        'the production page only read the sign-in mode'
+        'the production page and the closed file routes only read the sign-in mode'
     );
     await stop(app);
     app = undefined;
@@ -774,9 +912,10 @@ try {
             optionalHtml.includes('href="/auth/login?returnTo=%2F"'),
         'OPTIONAL shows the page and a sign-in link'
     );
+    await assertFileRoutesClosed(app.url);
     assert(
-        !(await requestsSeen(mock.url)).some((request) => request.url === '/api/app/v1/me'),
-        'no /me without a session'
+        (await requestsSeen(mock.url)).every((request) => request.url === '/api/app/v1/context'),
+        'without a session the page and the closed file routes only read the sign-in mode'
     );
     await stop(app);
     app = undefined;
@@ -805,6 +944,8 @@ try {
         anonymous.status === 302 && anonymous.headers.get('location') === '/auth/login?returnTo=%2F',
         `an unauthenticated page request is redirected to sign-in: ${anonymous.status} ${anonymous.headers.get('location')}`
     );
+
+    await assertFileRoutesNeedSession(app.url);
 
     const forged = await startSignIn(app.url, '/');
 
@@ -861,6 +1002,9 @@ try {
         '/me was called with the user token'
     );
 
+    await assertFileRoutesClosed(app.url, sessionCookie);
+    await assertNoFileCalls(mock.url, 'the closed file routes never reach ByteChef');
+
     const foreignLogout = await fetchManually(`${app.url}/auth/logout`, {
         headers: {cookie: sessionCookie, origin: 'https://evil.example'},
         method: 'POST',
@@ -880,6 +1024,152 @@ try {
     await stop(app);
     app = undefined;
     await stop(mock);
+
+    step('a File column for signed-in people');
+    const closeForPeople = openFileColumn(FILE_COLUMN_FOR_PEOPLE);
+
+    run('npm', ['run', 'check'], {
+        cwd: appDir,
+        env: {BYTECHEF_APP_KEY: CANARY, BYTECHEF_URL: 'https://example.invalid'},
+        label: 'check with a File column',
+    });
+    assert(
+        filesUnder(join(appDir, '.output/server')).some((file) => readFileSync(file).includes(MAY_READ_CANARY)) &&
+            !filesUnder(join(appDir, '.output/public')).some((file) => readFileSync(file).includes(MAY_READ_CANARY)),
+        'mayRead is in the server bundle only'
+    );
+
+    mock = await startMock(['--user-auth-mode=REQUIRED']);
+    app = await startProductionApp(mock.url, {BYTECHEF_SESSION_SECRET: SESSION_CANARY});
+    await assertFileRoutesNeedSession(app.url);
+
+    const fileCookie = await createSession(app.url);
+
+    await assertLimit(app.url, fileCookie, {maxFileSizeBytes: BYTECHEF_LIMIT_BYTES, uploadStatus: 'ALLOWED'});
+
+    for (const call of [sendFile, readFile]) {
+        await assertRefused(
+            await call(app.url, {cookie: fileCookie, origin: 'https://evil.example'}),
+            403,
+            'ORIGIN_NOT_ALLOWED',
+            'a file request from another origin'
+        );
+    }
+
+    await assertRefused(
+        await readFile(app.url, {cookie: fileCookie, rowId: '43'}),
+        404,
+        'APP_FILE_NOT_FOUND',
+        'a row that mayRead refuses'
+    );
+    await assertNoFileCalls(mock.url, 'a refused file request never reaches ByteChef');
+
+    const uploaded = await sendFile(app.url, {cookie: fileCookie});
+    const uploadedText = await uploaded.text();
+
+    assert(
+        uploaded.status === 201 && JSON.parse(uploadedText).uploadId === 'mock-upload-1',
+        `an upload answers 201 and the upload of ByteChef: ${uploaded.status} ${uploadedText}`
+    );
+
+    const [accessToken] = await issuedTokens(mock.url);
+
+    assert(
+        JSON.stringify(await uploadsSeen(mock.url)) ===
+            JSON.stringify([
+                {
+                    authorization: `Bearer ${CANARY}`,
+                    bytes: HTML_FILE.toString('base64'),
+                    contentType: 'application/octet-stream',
+                    name: HTML_FILE_NAME,
+                    url: `${FILE_TABLE_PATH}/uploads?column=document&rows=ALL`,
+                    userToken: accessToken,
+                },
+            ]),
+        `ByteChef got the bytes, the name, the key and the token: ${(await uploadsSeen(mock.url)).map(({name, url}) => `${name} ${url}`)}`
+    );
+
+    const requestsBefore = await requestsSeen(mock.url);
+
+    await assertFile(
+        await readFile(app.url, {cookie: fileCookie}),
+        HTML_FILE,
+        HTML_FILE_NAME,
+        'a stored web page is given out as a download'
+    );
+
+    const readRequests = (await requestsSeen(mock.url)).slice(requestsBefore.length);
+
+    assert(
+        readRequests.filter((request) => request.url === '/api/app/v1/me').length === 1,
+        `a file route signs the person in once: ${readRequests.map((request) => request.url)}`
+    );
+    await stop(app);
+    app = undefined;
+    await stop(mock);
+
+    step('files above 4 MB are refused on Vercel');
+    mock = await startMock(['--user-auth-mode=REQUIRED']);
+    app = await startProductionApp(mock.url, {BYTECHEF_SESSION_SECRET: SESSION_CANARY, VERCEL: '1'});
+
+    const vercelCookie = await createSession(app.url);
+
+    await assertLimit(app.url, vercelCookie, {maxFileSizeBytes: HOST_LIMIT_BYTES, uploadStatus: 'ALLOWED'});
+    await assertRefused(
+        await sendFile(app.url, {body: Buffer.alloc(HOST_LIMIT_BYTES + 1), cookie: vercelCookie}),
+        413,
+        'APP_FILE_TOO_LARGE',
+        'a file above 4 MB on Vercel'
+    );
+    await assertNoFileCalls(mock.url, 'a file above 4 MB on Vercel never reaches ByteChef');
+    await stop(app);
+    app = undefined;
+    await stop(mock);
+
+    step('an app without a sign-in takes no file and gives out files to visitors only when the column says so');
+    mock = await startMock();
+    app = await startProductionApp(mock.url);
+    await assertRefused(await sendFile(app.url), 401, 'NO_SIGN_IN', 'an upload without a sign-in');
+    await assertRefused(await readFile(app.url), 401, 'NO_SIGN_IN', 'a read without a sign-in');
+    await assertNoFileCalls(mock.url, 'a file request without a sign-in never reaches ByteChef');
+    await stop(app);
+    app = undefined;
+    closeForPeople();
+
+    const closeForVisitors = openFileColumn(FILE_COLUMN_FOR_VISITORS);
+
+    run('npx', ['vite', 'build'], {cwd: appDir, label: 'build with a File column for visitors'});
+    app = await startProductionApp(mock.url, {APP_URL: 'https://app.example.com'});
+    await assertRefused(
+        await readFile(app.url),
+        403,
+        'ORIGIN_NOT_ALLOWED',
+        'a read from an origin that is not APP_URL'
+    );
+    await assertFile(
+        await readFile(app.url, {origin: 'https://app.example.com'}),
+        Buffer.from('<!doctype html><script>alert(1)</script>'),
+        'stored.png',
+        'a visitor reads a file'
+    );
+    await stop(app);
+    app = undefined;
+    await stop(mock);
+    closeForVisitors();
+
+    step('a File column for all rows without mayRead fails the typecheck');
+    const closeWithoutMayRead = openFileColumn(FILE_COLUMN_WITHOUT_MAY_READ);
+    const untyped = run('npx', ['tsc', '--noEmit'], {
+        cwd: appDir,
+        expectStatus: 2,
+        label: 'typecheck a File column without mayRead',
+    });
+
+    assert(
+        untyped.stdout.includes(FILES_MODULE) && untyped.stdout.includes("Property 'mayRead' is missing"),
+        `the typecheck names mayRead: ${untyped.stdout}`
+    );
+    closeWithoutMayRead();
     mock = await startMock();
 
     step('development server renders the overview');
