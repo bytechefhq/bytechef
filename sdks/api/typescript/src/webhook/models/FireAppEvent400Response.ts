@@ -24,9 +24,9 @@ import {
 /**
  * 
  * @export
- * @interface ExecuteWorkflows400Response
+ * @interface FireAppEvent400Response
  */
-export interface ExecuteWorkflows400Response {
+export interface FireAppEvent400Response {
     /**
      * 
      */
@@ -34,17 +34,17 @@ export interface ExecuteWorkflows400Response {
 }
 
 /**
- * Check if a given object implements the ExecuteWorkflows400Response interface.
+ * Check if a given object implements the FireAppEvent400Response interface.
  */
-export function instanceOfExecuteWorkflows400Response(value: object): value is ExecuteWorkflows400Response {
+export function instanceOfFireAppEvent400Response(value: object): value is FireAppEvent400Response {
     return true;
 }
 
-export function ExecuteWorkflows400ResponseFromJSON(json: any): ExecuteWorkflows400Response {
-    return ExecuteWorkflows400ResponseFromJSONTyped(json, false);
+export function FireAppEvent400ResponseFromJSON(json: any): FireAppEvent400Response {
+    return FireAppEvent400ResponseFromJSONTyped(json, false);
 }
 
-export function ExecuteWorkflows400ResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): ExecuteWorkflows400Response {
+export function FireAppEvent400ResponseFromJSONTyped(json: any, ignoreDiscriminator: boolean): FireAppEvent400Response {
     if (json == null) {
         return json;
     }
@@ -54,11 +54,11 @@ export function ExecuteWorkflows400ResponseFromJSONTyped(json: any, ignoreDiscri
     };
 }
 
-export function ExecuteWorkflows400ResponseToJSON(json: any): ExecuteWorkflows400Response {
-    return ExecuteWorkflows400ResponseToJSONTyped(json, false);
+export function FireAppEvent400ResponseToJSON(json: any): FireAppEvent400Response {
+    return FireAppEvent400ResponseToJSONTyped(json, false);
 }
 
-export function ExecuteWorkflows400ResponseToJSONTyped(value?: ExecuteWorkflows400Response | null, ignoreDiscriminator: boolean = false): any {
+export function FireAppEvent400ResponseToJSONTyped(value?: FireAppEvent400Response | null, ignoreDiscriminator: boolean = false): any {
     if (value == null) {
         return value;
     }

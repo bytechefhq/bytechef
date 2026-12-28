@@ -19,27 +19,56 @@ import {
     EnvironmentToJSON,
 } from '../models/Environment.js';
 import {
-    type ExecuteWorkflows400Response,
-    ExecuteWorkflows400ResponseFromJSON,
-    ExecuteWorkflows400ResponseToJSON,
-} from '../models/ExecuteWorkflows400Response.js';
+    type FireAppEvent400Response,
+    FireAppEvent400ResponseFromJSON,
+    FireAppEvent400ResponseToJSON,
+} from '../models/FireAppEvent400Response.js';
+import {
+    type FireAppEvent500Response,
+    FireAppEvent500ResponseFromJSON,
+    FireAppEvent500ResponseToJSON,
+} from '../models/FireAppEvent500Response.js';
 
-export interface ExecuteFrontendWorkflowsRequest {
-    /**
-     * The environment.
-     */
-    xEnvironment?: Environment;
-}
-
-export interface ExecuteWorkflowsRequest {
+export interface FireAppEventRequest {
     /**
      * The external user id.
      */
     externalUserId: string;
     /**
-     * The environment.
+     * The name of the App Event, case-sensitive.
+     */
+    eventName: string;
+    /**
+     * Identifies this occurrence of the event, for example by an order id. Send the same key when you repeat a request and a new key for a new occurrence. A key belongs to one connected user, one environment and one event. Using it again with a different payload gives a 409.
+     */
+    idempotencyKey: string;
+    /**
+     * The environment in which the event fires. Without it, the event fires in PRODUCTION.
      */
     xEnvironment?: Environment;
+    /**
+     * The payload of the event.
+     */
+    body?: any | null;
+}
+
+export interface FireFrontendAppEventRequest {
+    /**
+     * The name of the App Event, case-sensitive.
+     */
+    eventName: string;
+    /**
+     * Identifies this occurrence of the event, for example by an order id. Send the same key when you repeat a request and a new key for a new occurrence. A key belongs to one connected user, one environment and one event. Using it again with a different payload gives a 409.
+     */
+    idempotencyKey: string;
+    /**
+     * The environment in which the event fires. Without it, the event fires in PRODUCTION.
+     */
+    xEnvironment?: Environment;
+    /**
+     * The payload of the event.
+     */
+    body?: any | null;
 }
 
 /**
@@ -48,69 +77,39 @@ export interface ExecuteWorkflowsRequest {
 export class AppEventTriggerApi extends runtime.BaseAPI {
 
     /**
-     * Creates request options for executeFrontendWorkflows without sending the request
+     * Creates request options for fireAppEvent without sending the request
      */
-    async executeFrontendWorkflowsRequestOpts(requestParameters: ExecuteFrontendWorkflowsRequest): Promise<runtime.RequestOpts> {
-        const queryParameters: any = {};
-
-        const headerParameters: runtime.HTTPHeaders = {};
-
-        if (requestParameters['xEnvironment'] != null) {
-            headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
-        }
-
-        if (this.configuration && this.configuration.accessToken) {
-            const token = this.configuration.accessToken;
-            const tokenString = await token("jwtBearerAuth", []);
-
-            if (tokenString) {
-                headerParameters["Authorization"] = `Bearer ${tokenString}`;
-            }
-        }
-
-        let urlPath = `/app-events`;
-
-        return {
-            path: urlPath,
-            method: 'POST',
-            headers: headerParameters,
-            query: queryParameters,
-        };
-    }
-
-    /**
-     * Fires an App Event for the connected user, starting every one of their enabled workflows that has an App Event trigger. Returns no body; inspect the runs through the workflow executions endpoints. The request body is read once and delivered to every matching workflow. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the uuids of the workflows that were not started.
-     * Trigger all subscribed workflows
-     */
-    async executeFrontendWorkflowsRaw(requestParameters: ExecuteFrontendWorkflowsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
-        const requestOptions = await this.executeFrontendWorkflowsRequestOpts(requestParameters);
-        const response = await this.request(requestOptions, initOverrides);
-
-        return new runtime.VoidApiResponse(response);
-    }
-
-    /**
-     * Fires an App Event for the connected user, starting every one of their enabled workflows that has an App Event trigger. Returns no body; inspect the runs through the workflow executions endpoints. The request body is read once and delivered to every matching workflow. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the uuids of the workflows that were not started.
-     * Trigger all subscribed workflows
-     */
-    async executeFrontendWorkflows(requestParameters: ExecuteFrontendWorkflowsRequest = {}, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.executeFrontendWorkflowsRaw(requestParameters, initOverrides);
-    }
-
-    /**
-     * Creates request options for executeWorkflows without sending the request
-     */
-    async executeWorkflowsRequestOpts(requestParameters: ExecuteWorkflowsRequest): Promise<runtime.RequestOpts> {
+    async fireAppEventRequestOpts(requestParameters: FireAppEventRequest): Promise<runtime.RequestOpts> {
         if (requestParameters['externalUserId'] == null) {
             throw new runtime.RequiredError(
                 'externalUserId',
-                'Required parameter "externalUserId" was null or undefined when calling executeWorkflows().'
+                'Required parameter "externalUserId" was null or undefined when calling fireAppEvent().'
+            );
+        }
+
+        if (requestParameters['eventName'] == null) {
+            throw new runtime.RequiredError(
+                'eventName',
+                'Required parameter "eventName" was null or undefined when calling fireAppEvent().'
+            );
+        }
+
+        if (requestParameters['idempotencyKey'] == null) {
+            throw new runtime.RequiredError(
+                'idempotencyKey',
+                'Required parameter "idempotencyKey" was null or undefined when calling fireAppEvent().'
             );
         }
 
         const queryParameters: any = {};
 
         const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (requestParameters['idempotencyKey'] != null) {
+            headerParameters['Idempotency-Key'] = String(requestParameters['idempotencyKey']);
+        }
 
         if (requestParameters['xEnvironment'] != null) {
             headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
@@ -125,34 +124,108 @@ export class AppEventTriggerApi extends runtime.BaseAPI {
             }
         }
 
-        let urlPath = `/{externalUserId}/app-events`;
+        let urlPath = `/{externalUserId}/app-events/{eventName}`;
         urlPath = urlPath.replace('{externalUserId}', encodeURIComponent(String(requestParameters['externalUserId'])));
+        urlPath = urlPath.replace('{eventName}', encodeURIComponent(String(requestParameters['eventName'])));
 
         return {
             path: urlPath,
             method: 'POST',
             headers: headerParameters,
             query: queryParameters,
+            body: requestParameters['body'] as any,
         };
     }
 
     /**
-     * Fires an App Event for the connected user identified by external user id, starting every one of their enabled workflows that has an App Event trigger. Returns no body; inspect the runs through the workflow executions endpoints. The request body is read once and delivered to every matching workflow. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the uuids of the workflows that were not started.
-     * Trigger all subscribed workflows
+     * Fires an App Event for the connected user identified by external user id, starting every one of their enabled workflows that has an App Event trigger with this event selected. The request body is the payload of the event, any JSON value; an empty body counts as an empty object. Returns no body when every one of these workflows has a recorded run, and also when there is none; inspect the runs through the workflow executions endpoints. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the workflows that were not started. After a 500, or when no response arrives, repeat the request with the same Idempotency-Key and the same payload: a workflow that this key already started is not started again. If the 500 does not go away, look at the workflows in failedWorkflows. A key is kept for at least 24 hours after its last use by default; after that, the same key starts the workflows again.
+     * Fire an App Event
      */
-    async executeWorkflowsRaw(requestParameters: ExecuteWorkflowsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
-        const requestOptions = await this.executeWorkflowsRequestOpts(requestParameters);
+    async fireAppEventRaw(requestParameters: FireAppEventRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.fireAppEventRequestOpts(requestParameters);
         const response = await this.request(requestOptions, initOverrides);
 
         return new runtime.VoidApiResponse(response);
     }
 
     /**
-     * Fires an App Event for the connected user identified by external user id, starting every one of their enabled workflows that has an App Event trigger. Returns no body; inspect the runs through the workflow executions endpoints. The request body is read once and delivered to every matching workflow. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the uuids of the workflows that were not started.
-     * Trigger all subscribed workflows
+     * Fires an App Event for the connected user identified by external user id, starting every one of their enabled workflows that has an App Event trigger with this event selected. The request body is the payload of the event, any JSON value; an empty body counts as an empty object. Returns no body when every one of these workflows has a recorded run, and also when there is none; inspect the runs through the workflow executions endpoints. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the workflows that were not started. After a 500, or when no response arrives, repeat the request with the same Idempotency-Key and the same payload: a workflow that this key already started is not started again. If the 500 does not go away, look at the workflows in failedWorkflows. A key is kept for at least 24 hours after its last use by default; after that, the same key starts the workflows again.
+     * Fire an App Event
      */
-    async executeWorkflows(requestParameters: ExecuteWorkflowsRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
-        await this.executeWorkflowsRaw(requestParameters, initOverrides);
+    async fireAppEvent(requestParameters: FireAppEventRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.fireAppEventRaw(requestParameters, initOverrides);
+    }
+
+    /**
+     * Creates request options for fireFrontendAppEvent without sending the request
+     */
+    async fireFrontendAppEventRequestOpts(requestParameters: FireFrontendAppEventRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['eventName'] == null) {
+            throw new runtime.RequiredError(
+                'eventName',
+                'Required parameter "eventName" was null or undefined when calling fireFrontendAppEvent().'
+            );
+        }
+
+        if (requestParameters['idempotencyKey'] == null) {
+            throw new runtime.RequiredError(
+                'idempotencyKey',
+                'Required parameter "idempotencyKey" was null or undefined when calling fireFrontendAppEvent().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        headerParameters['Content-Type'] = 'application/json';
+
+        if (requestParameters['idempotencyKey'] != null) {
+            headerParameters['Idempotency-Key'] = String(requestParameters['idempotencyKey']);
+        }
+
+        if (requestParameters['xEnvironment'] != null) {
+            headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
+        }
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("jwtBearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/app-events/{eventName}`;
+        urlPath = urlPath.replace('{eventName}', encodeURIComponent(String(requestParameters['eventName'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+            body: requestParameters['body'] as any,
+        };
+    }
+
+    /**
+     * Fires an App Event for the connected user, starting every one of their enabled workflows that has an App Event trigger with this event selected. The request body is the payload of the event, any JSON value; an empty body counts as an empty object. Returns no body when every one of these workflows has a recorded run, and also when there is none; inspect the runs through the workflow executions endpoints. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the workflows that were not started. After a 500, or when no response arrives, repeat the request with the same Idempotency-Key and the same payload: a workflow that this key already started is not started again. If the 500 does not go away, look at the workflows in failedWorkflows. A key is kept for at least 24 hours after its last use by default; after that, the same key starts the workflows again.
+     * Fire an App Event
+     */
+    async fireFrontendAppEventRaw(requestParameters: FireFrontendAppEventRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.fireFrontendAppEventRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Fires an App Event for the connected user, starting every one of their enabled workflows that has an App Event trigger with this event selected. The request body is the payload of the event, any JSON value; an empty body counts as an empty object. Returns no body when every one of these workflows has a recorded run, and also when there is none; inspect the runs through the workflow executions endpoints. If one or more workflows could not be started, the others still run and the response is a 500 problem detail whose failedWorkflows property lists the workflows that were not started. After a 500, or when no response arrives, repeat the request with the same Idempotency-Key and the same payload: a workflow that this key already started is not started again. If the 500 does not go away, look at the workflows in failedWorkflows. A key is kept for at least 24 hours after its last use by default; after that, the same key starts the workflows again.
+     * Fire an App Event
+     */
+    async fireFrontendAppEvent(requestParameters: FireFrontendAppEventRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.fireFrontendAppEventRaw(requestParameters, initOverrides);
     }
 
 }
