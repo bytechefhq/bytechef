@@ -1,11 +1,11 @@
 import {isName, isRowId} from '../shared/callChecks';
 import {PictureError, UNOPENED_MESSAGE, preparePicture} from '../shared/preparePicture';
 import {UNREADABLE_MESSAGE, readPictureFile} from '../shared/readPictureFile';
+import {runWithTimeLimit} from '../shared/timeLimit';
 import {PROTOCOL_VERSION} from '../worker/protocol';
 import {CallError, SessionEndedError} from './callSender';
 import {FileError} from './fileErrors';
 import {type FilePlaceI, type LoadedPictureI, createFileReader} from './fileReader';
-import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 import {type UploadI, checkFile, createUploadSender} from './uploadSender';
 

@@ -99,6 +99,7 @@ describe('createFileReader', () => {
 
         document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT';
 
+        vi.restoreAllMocks();
         vi.unstubAllGlobals();
         vi.useRealTimers();
     });
@@ -793,6 +794,40 @@ describe('createFileReader', () => {
             expect(outcome.error).toMatchObject({canRetry: false, message: detail});
             expect(nextOutcome.error).toMatchObject({canRetry: false, message: detail});
             expect(sentReads).toHaveLength(1);
+        });
+
+        it('says once in the console why it could not be loaded, also when it is asked for again', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+            for (let count = 0; count < 3; count++) {
+                loadIcon();
+
+                sentReads[count].answer(new Response('', {status: 401}));
+
+                await settle();
+            }
+
+            expect(warn).toHaveBeenCalledExactlyOnceWith(
+                'The icon of the app could not be loaded: Your session has ended. Sign in again.'
+            );
+        });
+
+        it('says nothing in the console when those who asked are gone or the reader stops', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+            const outcome = loadIcon();
+
+            abortControllers[0].abort();
+
+            await settle();
+
+            expect(outcome.error).toBeDefined();
+
+            reader.stop();
+
+            await settle();
+
+            expect(warn).not.toHaveBeenCalled();
         });
 
         it('is asked for again after the session has ended', async () => {

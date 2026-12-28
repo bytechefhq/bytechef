@@ -1,6 +1,6 @@
 import {PictureError, preparePicture} from '@/app-runtime/shared/preparePicture';
 import {createBrands, createExif, createJpeg, createPng, toBytes} from '@/app-runtime/shared/tests/pictureTestFiles';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {prepareAppIcon} from '../appIcon';
 
@@ -30,6 +30,10 @@ describe('prepareAppIcon', () => {
         vi.mocked(preparePicture).mockClear();
     });
 
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
     it('redraws a turned photo with at most 512 pixels, then 256', async () => {
         const redrawnFile = createLargeFile(ICON_BYTES);
 
@@ -43,7 +47,7 @@ describe('prepareAppIcon', () => {
             file,
             {height: 4032, orientation: 6, type: 'image/jpeg', width: 3024},
             ICON_BYTES,
-            abortController.signal,
+            expect.any(AbortSignal),
             [
                 {maximumSide: 512, quality: 0.9},
                 {maximumSide: 256, quality: 0.9},
@@ -61,7 +65,7 @@ describe('prepareAppIcon', () => {
         vi.mocked(preparePicture).mockResolvedValueOnce(createLargeFile(ICON_BYTES + 1));
 
         await expect(prepareAppIcon(photo, abortController.signal)).rejects.toThrow(
-            'The icon cannot be larger than 256 KB.'
+            'This picture is still too large for an icon. Choose a simpler one.'
         );
     });
 
@@ -153,5 +157,35 @@ describe('prepareAppIcon', () => {
         await expect(preparation).rejects.toBe(reason);
 
         expect(preparePicture).not.toHaveBeenCalled();
+    });
+
+    it.each(['read', 'redrawn'])('gives up after 60 seconds when the file is never %s', async (step) => {
+        vi.useFakeTimers();
+
+        const file = createFile(createPng(3, 2));
+
+        if (step === 'read') {
+            vi.spyOn(file, 'slice').mockReturnValue({arrayBuffer: () => new Promise(() => {})} as unknown as Blob);
+        } else {
+            vi.mocked(preparePicture).mockReturnValueOnce(new Promise(() => {}));
+        }
+
+        const onRefused = vi.fn();
+
+        prepareAppIcon(file, abortController.signal).catch(onRefused);
+
+        await vi.advanceTimersByTimeAsync(59_999);
+
+        expect(onRefused).not.toHaveBeenCalled();
+
+        await vi.advanceTimersByTimeAsync(1);
+
+        expect(onRefused).toHaveBeenCalledExactlyOnceWith(
+            new PictureError('The file could not be read. Please choose it again.')
+        );
+
+        if (step === 'redrawn') {
+            expect(vi.mocked(preparePicture).mock.calls[0][3].aborted).toBe(true);
+        }
     });
 });

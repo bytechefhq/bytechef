@@ -1,9 +1,9 @@
 import {MAXIMUM_SHOWN_BYTES, type PictureHeaderI, isShownPicture, readPictureHeader} from '../shared/pictureHeader';
+import {runWithTimeLimit} from '../shared/timeLimit';
 import {getInstanceUrl, getRetryTime, postJson, repeatWhileBusy} from './callSender';
 import {DEFAULT_NAME, type DownloadFileI} from './downloadFile';
 import {FileError, NOT_RECEIVED_MESSAGE, readFileError} from './fileErrors';
 import {createStartWindow} from './startWindow';
-import {runWithTimeLimit} from './timeLimit';
 import {createTurns} from './turns';
 
 export interface FilePlaceI {
@@ -68,6 +68,7 @@ export function createFileReader(instanceId: string): FileReaderI {
 
     let failureCount = 0;
     let icon: Promise<LoadedPictureI> | undefined;
+    let isIconFailureLogged = false;
     let isStopped = false;
     let pauseCount = 0;
     let pauseEndTime = 0;
@@ -258,6 +259,14 @@ export function createFileReader(instanceId: string): FileReaderI {
         );
 
         requestedIcon.catch((error: unknown) => {
+            if (!iconAbortController.signal.aborted && !isIconFailureLogged) {
+                isIconFailureLogged = true;
+
+                console.warn(
+                    `The icon of the app could not be loaded: ${error instanceof Error ? error.message : 'unknown'}`
+                );
+            }
+
             if (!(error instanceof FileError) || error.canRetry) {
                 icon = undefined;
             }
