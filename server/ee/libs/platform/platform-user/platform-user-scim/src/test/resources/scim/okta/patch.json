@@ -1,0 +1,255 @@
+{
+  "source": "https://developer.okta.com/docs/api/openapi/okta-scim/guides/scim-20/",
+  "steps": [ {
+    "name": "Connection test, users",
+    "method": "GET",
+    "path": "/Users?startIndex=1&count=2",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Connection test, groups",
+    "method": "GET",
+    "path": "/Groups?startIndex=1&count=100",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Find the new user",
+    "method": "GET",
+    "path": "/Users?filter=userName eq \"new.user@example.com\"&startIndex=1&count=100",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Create the new user",
+    "method": "POST",
+    "path": "/Users",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:schemas:core:2.0:User" ],
+      "userName": "new.user@example.com",
+      "name": {
+        "givenName": "Given",
+        "familyName": "New"
+      },
+      "emails": [ {
+        "primary": true,
+        "value": "new.user@example.com",
+        "type": "work"
+      } ],
+      "displayName": "Given New",
+      "locale": "en-US",
+      "externalId": "okta-new",
+      "groups": [ ],
+      "password": "unused",
+      "active": true
+    },
+    "status": 201,
+    "repeatedStatus": 409,
+    "saved": {
+      "newUserId": "$.id"
+    }
+  }, {
+    "name": "Find the existing account",
+    "method": "GET",
+    "path": "/Users?filter=userName eq \"adopted.user@example.com\"&startIndex=1&count=100",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Take the existing account over",
+    "method": "POST",
+    "path": "/Users",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:schemas:core:2.0:User" ],
+      "userName": "adopted.user@example.com",
+      "name": {
+        "givenName": "Given",
+        "familyName": "Adopted"
+      },
+      "emails": [ {
+        "primary": true,
+        "value": "adopted.user@example.com",
+        "type": "work"
+      } ],
+      "displayName": "Given Adopted",
+      "locale": "en-US",
+      "externalId": "okta-adopted",
+      "groups": [ ],
+      "password": "unused",
+      "active": true
+    },
+    "status": 201,
+    "repeatedStatus": 409,
+    "saved": {
+      "adoptedUserId": "$.id"
+    },
+    "signIn": true
+  }, {
+    "name": "Read the adopted user",
+    "method": "GET",
+    "path": "/Users/{adoptedUserId}",
+    "status": 200,
+    "expected": {
+      "$.userName": "adopted.user@example.com"
+    }
+  }, {
+    "name": "Create the group",
+    "method": "POST",
+    "path": "/Groups",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:schemas:core:2.0:Group" ],
+      "displayName": "Finance",
+      "members": [ ]
+    },
+    "status": 201,
+    "repeatedStatus": 409,
+    "saved": {
+      "groupId": "$.id"
+    },
+    "members": [ ]
+  }, {
+    "name": "Import the groups",
+    "method": "GET",
+    "path": "/Groups?startIndex=1&count=100",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 1,
+      "$.Resources[0].displayName": "Finance"
+    }
+  }, {
+    "name": "Add both users",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "add",
+        "path": "members",
+        "value": [ {
+          "value": "{newUserId}",
+          "display": "new.user@example.com"
+        }, {
+          "value": "{adoptedUserId}",
+          "display": "adopted.user@example.com"
+        } ]
+      } ]
+    },
+    "status": 204,
+    "members": [ "adopted.user@example.com", "new.user@example.com" ]
+  }, {
+    "name": "Read the group",
+    "method": "GET",
+    "path": "/Groups/{groupId}",
+    "status": 200,
+    "expected": {
+      "$.members.length()": 2
+    }
+  }, {
+    "name": "Rename the group",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "value": {
+          "id": "{groupId}",
+          "displayName": "Accounting"
+        }
+      } ]
+    },
+    "status": 204,
+    "groupName": "Accounting",
+    "members": [ "adopted.user@example.com", "new.user@example.com" ]
+  }, {
+    "name": "Remove one user and add another in one request",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "remove",
+        "path": "members[value eq \"{newUserId}\"]"
+      }, {
+        "op": "add",
+        "path": "members",
+        "value": [ {
+          "value": "{adoptedUserId}",
+          "display": "adopted.user@example.com"
+        } ]
+      } ]
+    },
+    "status": 204,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Replace the members",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "path": "members",
+        "value": [ {
+          "value": "{adoptedUserId}",
+          "display": "adopted.user@example.com"
+        } ]
+      } ]
+    },
+    "status": 204,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Deactivate the adopted user",
+    "method": "PATCH",
+    "path": "/Users/{adoptedUserId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "value": {
+          "active": false
+        }
+      } ]
+    },
+    "status": 200,
+    "expected": {
+      "$.active": false
+    },
+    "signIn": false,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Reactivate the adopted user",
+    "method": "PATCH",
+    "path": "/Users/{adoptedUserId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "value": {
+          "active": true
+        }
+      } ]
+    },
+    "status": 200,
+    "expected": {
+      "$.active": true
+    },
+    "signIn": true,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Delete the group",
+    "method": "DELETE",
+    "path": "/Groups/{groupId}",
+    "status": 204,
+    "repeatedStatus": 404
+  } ]
+}
