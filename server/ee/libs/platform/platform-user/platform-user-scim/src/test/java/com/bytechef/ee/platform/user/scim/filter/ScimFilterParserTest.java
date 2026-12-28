@@ -42,7 +42,8 @@ class ScimFilterParserTest {
         "emails[type eq \"work\"].value eq \"john@example.com\" | EMAIL | john@example.com",
         "Emails[Type Eq \"Work\"].Value Eq \"john@example.com\" | EMAIL | john@example.com",
         "`   userName    eq    \"john\"   ` | USER_NAME | john",
-        "userName eq \"\" | USER_NAME | ``"
+        "userName eq \"\" | USER_NAME | ``",
+        "externalId eq \"DOMAIN\\\\User \\\"A\\\"\" | EXTERNAL_ID | `DOMAIN\\User \"A\"`"
     })
     void testParseACondition(String filterExpression, Attribute attribute, String value) {
         assertThat(ScimFilterParser.parse(filterExpression))
@@ -83,5 +84,33 @@ class ScimFilterParserTest {
     })
     void testParseReturnsNullForUnsupportedExpressions(String filterExpression) {
         assertThat(ScimFilterParser.parse(filterExpression)).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', nullValues = "NULL", value = {
+        "displayName eq \"Finance and Legal\" | Finance and Legal | NULL",
+        "DISPLAYNAME EQ \"Finance\" | Finance | NULL",
+        "externalId eq \"abc\" | NULL | abc",
+        "displayName eq \"Finance\" and externalId eq \"abc\" | Finance | abc",
+        "externalId eq \"abc\" AND displayName eq \"Finance\" | Finance | abc",
+        "displayName eq \"DOMAIN\\Finance\" | `DOMAIN\\Finance` | NULL",
+        "displayName eq \"DOMAIN\\\\Finance\" | `DOMAIN\\Finance` | NULL",
+        "displayName eq \"The \\\"A\\\" team\" | `The \"A\" team` | NULL"
+    })
+    void testParseAGroupFilter(String filterExpression, String displayName, String externalId) {
+        assertThat(ScimFilterParser.parseGroupFilter(filterExpression))
+            .isEqualTo(new ScimGroupFilter(displayName, externalId));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {
+        "", "displayName", "displayName co \"Fin\"", "displayName eq Finance", "displayName eq \"Finance",
+        "displayName eq \"Fin\"ance\"", "userName eq \"john\"", "members eq \"1\"",
+        "displayName eq \"Finance\" and displayName eq \"Legal\"", "displayName eq \"Finance\" or externalId eq \"1\"",
+        "externalId eq \"1\" and externalId eq \"2\"", "displayName eq \"Finance\" and"
+    })
+    void testParseGroupFilterReturnsNullForUnsupportedExpressions(String filterExpression) {
+        assertThat(ScimFilterParser.parseGroupFilter(filterExpression)).isNull();
     }
 }
