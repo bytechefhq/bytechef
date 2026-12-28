@@ -2,6 +2,8 @@ import MemoryDialogs from '@/pages/automation/ai/memories/dialogs/MemoryDialogs'
 import useMemoryDialogTargets from '@/pages/automation/ai/memories/hooks/useMemoryDialogTargets';
 import {
     type MemoryOwnerType,
+    type MemoryTypeFilterValueType,
+    getMemoryTypeFilterOptions,
     useOwnedAiAutoMemories,
 } from '@/pages/automation/ai/memories/hooks/useOwnedAiAutoMemories';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -14,15 +16,10 @@ import MemoriesPageLayout from './components/MemoriesPageLayout';
 import MemoriesTableRow from './components/MemoriesTableRow';
 import {filterMemoriesBySearchTerm} from './components/memoriesTableUtils';
 import {
-    AI_AUTO_MEMORY_TYPES,
-    AI_AUTO_MEMORY_TYPE_META,
     AiAutoMemoryPrincipalI,
-    AiAutoMemoryTypeType,
     useAiAutoMemoriesQuery,
     useAiAutoMemoryPrincipalsQuery,
 } from './hooks/useAiAutoMemories';
-
-type FilterValueType = AiAutoMemoryTypeType | 'ALL';
 
 const AGENTS_EMPTY_STATE_DESCRIPTION =
     'AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory.';
@@ -36,21 +33,13 @@ function principalKey(principal: AiAutoMemoryPrincipalI): string {
     return `${principal.principalType}:${principal.principalId}`;
 }
 
-const FILTER_ITEMS: {label: string; value: FilterValueType}[] = [
-    {label: 'All', value: 'ALL'},
-    ...AI_AUTO_MEMORY_TYPES.map((memoryType) => ({
-        label: AI_AUTO_MEMORY_TYPE_META[memoryType].label,
-        value: memoryType,
-    })),
-];
-
 interface MemoriesProps {
     owner?: MemoryOwnerType;
     tabbed?: boolean;
 }
 
 const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
-    const [activeFilter, setActiveFilter] = useState<FilterValueType>('ALL');
+    const [activeFilter, setActiveFilter] = useState<MemoryTypeFilterValueType>('ALL');
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedPrincipalKey, setSelectedPrincipalKey] = useState<string | null>(null);
 
@@ -111,13 +100,13 @@ const Memories = ({owner = 'all', tabbed}: MemoriesProps) => {
             allValue: 'ALL',
             key: 'type',
             label: 'Type',
-            onChange: (value) => setActiveFilter(value as FilterValueType),
-            options: FILTER_ITEMS,
+            onChange: (value) => setActiveFilter(value as MemoryTypeFilterValueType),
+            options: getMemoryTypeFilterOptions(owner),
             value: activeFilter,
         });
 
         return groups;
-    }, [activeFilter, principals, selectedPrincipal]);
+    }, [activeFilter, owner, principals, selectedPrincipal]);
 
     const filteredMemories = useMemo(() => filterMemoriesBySearchTerm(memories, searchTerm), [memories, searchTerm]);
 

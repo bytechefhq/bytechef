@@ -116,7 +116,7 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
 
     const toolbar = (
         <>
-            <FilterMenu groups={filterGroups} title="Filter Memories" />
+            {(items.length > 0 || filtersActive) && <FilterMenu groups={filterGroups} title="Filter Memories" />}
 
             {showList && (
                 <ListToolbar
