@@ -711,6 +711,32 @@ describe('the origin', () => {
         expect(consoleError.mock.calls).toEqual([[ORIGIN_WARNING]]);
     });
 
+    it('says once in the log that appUrl is not the address people use', async () => {
+        const app = new App();
+        const options = {...own(), appUrl: 'https://old.example'};
+        const headers = uploadHeaders({origin: APP});
+
+        expect((await app.upload(options, {headers, login: 'ada'})).status).toBe(403);
+        expect((await app.upload(options, {headers, login: 'ada'})).status).toBe(403);
+        expect(consoleError.mock.calls).toEqual([
+            [
+                'A file request was refused because appUrl is not the address people use. Set appUrl in the options of the file handlers to the public URL of the app.',
+            ],
+        ]);
+    });
+
+    it.each([
+        ['another site', {origin: 'https://evil.example', 'sec-fetch-site': 'cross-site'}],
+        ['a script that names only an origin', {origin: 'https://evil.example'}],
+        ['the app without a readable origin', {origin: 'null', 'sec-fetch-site': 'same-origin'}],
+    ])('does not blame appUrl for a request of %s', async (_label, origin) => {
+        const headers = {...without(uploadHeaders(), 'sec-fetch-site'), ...origin};
+        const response = await new App().upload({...own(), appUrl: APP}, {headers, login: 'ada'});
+
+        expect(response.status).toBe(403);
+        expect(consoleError).not.toHaveBeenCalled();
+    });
+
     it('takes the origin of appUrl behind a proxy, and no other', async () => {
         const app = new App();
         const options = {...own(), appUrl: 'https://public.example'};
@@ -719,8 +745,8 @@ describe('the origin', () => {
             (await app.upload(options, {headers: uploadHeaders({origin: 'https://public.example'}), login: 'ada'}))
                 .status
         ).toBe(201);
-        expect((await app.upload(options, {headers: uploadHeaders({origin: APP}), login: 'ada'})).status).toBe(403);
         expect(consoleError).not.toHaveBeenCalled();
+        expect((await app.upload(options, {headers: uploadHeaders({origin: APP}), login: 'ada'})).status).toBe(403);
     });
 });
 

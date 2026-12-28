@@ -96,6 +96,12 @@ class FileRefusal extends Error {
     }
 }
 
+const APP_URL_HELP = 'Set appUrl in the options of the file handlers to the public URL of the app.';
+
+const APP_URL_MISSING_WARNING = `A file request was refused because its origin is not the address of this app. ${APP_URL_HELP}`;
+
+const APP_URL_WRONG_WARNING = `A file request was refused because appUrl is not the address people use. ${APP_URL_HELP}`;
+
 const BUSY_RETRY_SECONDS = 2;
 
 const BYTES_PER_MEGABYTE = 1024 * 1024;
@@ -119,9 +125,6 @@ const MAX_HINTS = 100;
 const MAX_HINT_NAME_LENGTH = 100;
 
 const MAX_QUERY_BYTES = 1024;
-
-const ORIGIN_WARNING =
-    'A file request was refused because its origin is not the address of this app. Set appUrl in the options of the file handlers to the public URL of the app.';
 
 const PASSED_CODES: readonly string[] = [
     'APP_CALL_LIMIT_EXCEEDED',
@@ -332,15 +335,28 @@ function createFileHandler(
     };
 }
 
+function getOriginWarning(request: Request, appUrl: string | undefined): string | undefined {
+    if (appUrl === undefined) {
+        return isCrossSite(request, appUrl) ? APP_URL_MISSING_WARNING : undefined;
+    }
+
+    const {headers} = request;
+    const isSentByApp = headers.get('sec-fetch-site') === 'same-origin' && URL.canParse(headers.get('origin') ?? '');
+
+    return isSentByApp ? APP_URL_WRONG_WARNING : undefined;
+}
+
 function requireOwnOrigin(request: Request, appUrl: string | undefined): void {
     if (isOwnOrigin(request, appUrl)) {
         return;
     }
 
-    if (appUrl === undefined && !hasWarnedAboutOrigin && isCrossSite(request, appUrl)) {
+    const warning = getOriginWarning(request, appUrl);
+
+    if (warning !== undefined && !hasWarnedAboutOrigin) {
         hasWarnedAboutOrigin = true;
 
-        console.error(ORIGIN_WARNING);
+        console.error(warning);
     }
 
     throw new FileRefusal(403, 'ORIGIN_NOT_ALLOWED', 'Files can be sent and read from the app itself only.');
