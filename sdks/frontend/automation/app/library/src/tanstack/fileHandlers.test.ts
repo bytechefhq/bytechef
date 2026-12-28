@@ -274,15 +274,21 @@ describe('who may do what', () => {
         const app = new App();
 
         await app.upload(own(), {login: 'ada'});
-        await app.read(all(), {login: 'bob'});
+        await app.upload(all(), {login: 'bob'});
+        await app.read(own(), {login: 'cleo'});
+        await app.read(all(), {login: 'dora'});
 
         expect(app.fileCalls.map(({url}) => `${url.pathname}${url.search}`)).toEqual([
             '/api/app/v1/tables/requests/uploads?column=photo&rows=OWN',
+            '/api/app/v1/tables/requests/uploads?column=photo&rows=ALL',
+            '/api/app/v1/tables/requests/files?rows=OWN',
             '/api/app/v1/tables/requests/files?rows=ALL',
         ]);
         expect(app.fileCalls.map(({init}) => new Headers(init!.headers).get('x-bytechef-user-token'))).toEqual([
             'ada',
             'bob',
+            'cleo',
+            'dora',
         ]);
     });
 
@@ -449,6 +455,28 @@ describe('the list of columns', () => {
             purpose: 'SAVE',
             rowId: '5',
         });
+    });
+
+    it.each([
+        ['a visitor', 'SAVE', undefined],
+        ['a visitor', 'SHOW', undefined],
+        ['a signed-in person', 'SAVE', 'ada'],
+        ['a signed-in person', 'SHOW', 'ada'],
+    ])('gives %s only the row that mayRead allows with the purpose %s', async (_label, purpose, login) => {
+        const mayRead = vi.fn(async ({rowId}: FileReadI) => rowId === '5');
+        const options = all({mayRead, visitors: true} as Partial<FileColumnI>);
+        const app = new App();
+
+        expect((await app.read(options, {login}, {purpose, rowId: '5'})).status).toBe(200);
+        expect(app.fileCalls).toHaveLength(1);
+
+        await expectRefusal(await app.read(options, {login}, {purpose, rowId: '6'}), 404, NOT_FOUND);
+
+        expect(app.fileCalls).toHaveLength(1);
+        expect(mayRead.mock.calls.map(([{context, rowId}]) => [context.user?.login, rowId])).toEqual([
+            [login, '5'],
+            [login, '6'],
+        ]);
     });
 
     it.each([
