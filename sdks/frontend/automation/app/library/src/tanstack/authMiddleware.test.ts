@@ -899,6 +899,46 @@ describe('bytechefAuthMiddleware and files', () => {
         expect(response.headers.getSetCookie()).toHaveLength(0);
     });
 
+    it('does not undo a sign-out by a late answer that ByteChef could not be reached', async () => {
+        const anHourAgo = -3600;
+
+        vi.setSystemTime(NOW + anHourAgo * 1000);
+
+        const held = heldHandler();
+        const fake = fakeBytechef({
+            answer: async ({url, userToken}) => {
+                if (!url.endsWith('/me') || userToken !== 'access-2') {
+                    return undefined;
+                }
+
+                await held.handler();
+
+                return new Response('down', {status: 502});
+            },
+            mode: 'REQUIRED',
+            token: rotatingTokens(),
+            users: {'access-1': ADA, 'access-2': ADA},
+        });
+        const browser = await browserWith(fake, anHourAgo + 100);
+        const late = browser.answerOf({headers: UPLOAD_HEADERS});
+
+        await held.reached;
+
+        await logoutHandler({sessionSecret: SESSION_SECRET})({
+            request: new Request(`${APP}/auth/logout`, {
+                headers: {cookie: browser.cookie, 'sec-fetch-site': 'same-origin'},
+                method: 'POST',
+            }),
+        });
+
+        held.release();
+
+        const {response} = await late;
+
+        expect(response.status).toBe(503);
+        expect(response.headers.getSetCookie()).toHaveLength(0);
+    });
+
     it('still renews the session of another browser after a sign-out', async () => {
         const fake = signedInFake();
 
