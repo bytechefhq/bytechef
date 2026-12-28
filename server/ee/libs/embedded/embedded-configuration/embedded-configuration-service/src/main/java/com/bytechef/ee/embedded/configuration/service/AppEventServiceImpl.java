@@ -18,6 +18,8 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.Validate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -34,6 +36,7 @@ import org.springframework.util.Assert;
 @ConditionalOnEEVersion
 public class AppEventServiceImpl implements AppEventService {
 
+    private static final Logger log = LoggerFactory.getLogger(AppEventServiceImpl.class);
     private static final int MAX_NAME_LENGTH = 256;
     private static final Pattern NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*");
 
@@ -107,9 +110,12 @@ public class AppEventServiceImpl implements AppEventService {
         try {
             return appEventRepository.save(appEvent);
         } catch (DuplicateKeyException duplicateKeyException) {
+            // The conflict is logged and not passed on as the cause, because the API shows the message of the deepest
+            // cause.
+            log.warn("An app event name was used by two requests at the same time", duplicateKeyException);
+
             throw new ConfigurationException(
-                getNameAlreadyUsedMessage(appEvent.getName()), duplicateKeyException,
-                AppEventErrorType.NAME_ALREADY_USED);
+                getNameAlreadyUsedMessage(appEvent.getName()), AppEventErrorType.NAME_ALREADY_USED);
         }
     }
 
@@ -118,8 +124,8 @@ public class AppEventServiceImpl implements AppEventService {
 
         if (name.length() > MAX_NAME_LENGTH || !matcher.matches()) {
             throw new ConfigurationException(
-                ("App event name '%s' must start with a letter or a digit, contain only letters, digits, '.', '_' " +
-                    "and '-', and be at most %d characters long").formatted(name, MAX_NAME_LENGTH),
+                ("App event name must start with a letter or a digit, contain only letters, digits, '.', '_' and " +
+                    "'-', and be at most %d characters long").formatted(MAX_NAME_LENGTH),
                 AppEventErrorType.INVALID_NAME);
         }
 
