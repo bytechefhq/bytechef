@@ -63,4 +63,10 @@ describe('the entry point for the browser', () => {
             'uploadFile',
         ]);
     });
+
+    it('writes the size of a file for a person', async () => {
+        const {formatFileSize} = await import('./files');
+
+        expect(formatFileSize(81_234)).toBe('79 KB');
+    });
 });

@@ -1,5 +1,6 @@
 import {
     type FileError,
+    formatFileSize,
     getBusyFileMessage,
     getFailedFileMessage,
     type TableFile,
@@ -45,8 +46,6 @@ interface UploadStateI {
     state: 'failed' | 'free' | 'preparing' | 'sending';
 }
 
-const BYTES_PER_UNIT = 1024;
-
 const FREE_STATE: UploadStateI = {
     attemptCount: 0,
     canRetry: false,
@@ -60,7 +59,6 @@ const FREE_STATE: UploadStateI = {
 const MAXIMUM_ATTEMPTS = 5;
 const PICTURE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const SIGN_IN_ADDRESS = '/auth/login?returnTo=/';
-const SIZE_UNITS = ['B', 'KB', 'MB', 'GB'];
 
 export function FileInput(props: FileInputProps) {
     return <FileInputField {...props} key={JSON.stringify([props.tableKey, props.column])} />;
@@ -341,7 +339,7 @@ function FileInputField({
 
                 {(isBusy || value) && <span dir="auto">{isBusy ? file?.name : value?.name}</span>}
 
-                {!isBusy && value && `, ${formatSize(value.size)}`}
+                {!isBusy && value && `, ${formatFileSize(value.size)}`}
 
                 {isStopped && (
                     <span className="block">
@@ -406,18 +404,6 @@ function FileInputField({
             )}
         </fieldset>
     );
-}
-
-function formatSize(size: number) {
-    let amount = size;
-    let unitIndex = 0;
-
-    while (amount >= BYTES_PER_UNIT && unitIndex < SIZE_UNITS.length - 1) {
-        amount /= BYTES_PER_UNIT;
-        unitIndex++;
-    }
-
-    return `${amount.toFixed(unitIndex === 0 || amount >= 10 ? 0 : 1)} ${SIZE_UNITS[unitIndex]}`;
 }
 
 function getUploadId(file: TableFile | TableFileUpload) {
