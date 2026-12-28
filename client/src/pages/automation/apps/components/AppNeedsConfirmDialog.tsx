@@ -6,8 +6,13 @@ import {APP_NEED_LIST_ERRORS} from '@/pages/automation/apps/constants';
 import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListScopes';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {MissingAppNeedType, describeMissingAppNeed, toRecord} from '@/pages/automation/apps/utils/appDeployedNeeds';
-import {toEnvironmentName} from '@/shared/constants';
-import {AppNeedKind, useConfirmAppNeedsMutation, useDataTablesQuery} from '@/shared/middleware/graphql';
+import {DEVELOPMENT_ENVIRONMENT, toEnvironmentName} from '@/shared/constants';
+import {
+    AppNeedKind,
+    DataTablesQuery,
+    useConfirmAppNeedsMutation,
+    useDataTablesQuery,
+} from '@/shared/middleware/graphql';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
@@ -51,6 +56,22 @@ interface NeedChoiceI {
 
 const sameName = (first: string | undefined, second: string | undefined) =>
     !!first && !!second && first.toLowerCase() === second.toLowerCase();
+
+const hasNeededColumns = (dataTable: DataTablesQuery['dataTables'][number], neededColumns: unknown) =>
+    Object.entries(toRecord(neededColumns)).every(([name, type]) =>
+        dataTable.columns.some((column) => sameName(column.name, name) && column.type === type)
+    );
+
+const describeNoFittingTable = (environmentId: number) => {
+    const environmentName = toEnvironmentName(environmentId);
+
+    const advice =
+        environmentId === DEVELOPMENT_ENVIRONMENT
+            ? 'Create it there first.'
+            : `Promote the table to ${environmentName} first, or create it there.`;
+
+    return `No data table in ${environmentName} has the columns this app needs. ${advice}`;
+};
 
 const suggestByName = (items: AppNeedChoiceItemI[], name: unknown) =>
     typeof name === 'string' ? items.find((item) => sameName(item.label, name))?.label : undefined;
@@ -197,6 +218,19 @@ const AppNeedsConfirmDialog = ({
                         value: dataTable.id,
                     }));
 
+                    const hasFittingTable = dataTablesData.dataTables.some((dataTable) =>
+                        hasNeededColumns(dataTable, need.columns)
+                    );
+
+                    if (!hasFittingTable) {
+                        return {
+                            ...base,
+                            items,
+                            note: describeNoFittingTable(Number(appInstance.environmentId)),
+                            status: 'pick',
+                        };
+                    }
+
                     return {...base, items, status: 'pick', suggestion: suggestByName(items, need.tableName)};
                 }
 
@@ -242,6 +276,7 @@ const AppNeedsConfirmDialog = ({
         [
             apiCollections,
             apiCollectionsError,
+            appInstance.environmentId,
             connections,
             connectionsError,
             dataTablesData,
@@ -312,12 +347,17 @@ const AppNeedsConfirmDialog = ({
 
                                       {needChoice.status === 'pick' && (
                                           <>
-                                              <AppNeedChoiceField
-                                                  items={needChoice.items}
-                                                  label={needChoice.label}
-                                                  onChange={(id) => setChoice(needChoice.kind, needChoice.key, id)}
-                                                  value={choices[KIND_CHOICE_GROUPS[needChoice.kind]][needChoice.key]}
-                                              />
+                                              {(needChoice.kind !== AppNeedKind.Table ||
+                                                  needChoice.items.length > 0) && (
+                                                  <AppNeedChoiceField
+                                                      items={needChoice.items}
+                                                      label={needChoice.label}
+                                                      onChange={(id) => setChoice(needChoice.kind, needChoice.key, id)}
+                                                      value={
+                                                          choices[KIND_CHOICE_GROUPS[needChoice.kind]][needChoice.key]
+                                                      }
+                                                  />
+                                              )}
 
                                               {needChoice.suggestion && (
                                                   <p className="text-xs text-content-neutral-secondary">

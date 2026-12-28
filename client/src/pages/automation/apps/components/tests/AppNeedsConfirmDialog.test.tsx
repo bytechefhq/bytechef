@@ -13,6 +13,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import AppNeedsConfirmDialog from '../AppNeedsConfirmDialog';
 
 const hoisted = vi.hoisted(() => ({
+    dataTables: [] as {baseName: string; columns: {name: string; type: string}[]; id: string}[],
     failing: false,
     listScopes: {apiCollections: true, connections: true, projectDeployments: true, projects: true, tables: true},
 }));
@@ -42,16 +43,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
     })),
     useConfirmAppNeedsMutation: vi.fn(),
     useDataTablesQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
-        data:
-            options?.enabled === false || hoisted.failing
-                ? undefined
-                : {
-                      dataTables: [
-                          {baseName: 'orders', columns: [], id: '41'},
-                          {baseName: 'Inventory', columns: [], id: '40'},
-                          {baseName: 'stock', columns: [], id: '42'},
-                      ],
-                  },
+        data: options?.enabled === false || hoisted.failing ? undefined : {dataTables: hoisted.dataTables},
         isError: hoisted.failing,
     })),
 }));
@@ -141,11 +133,12 @@ const FIRST_NEEDS = [
 
 const renderDialog = (
     canManage: boolean,
-    missingNeeds: ComponentProps<typeof AppNeedsConfirmDialog>['missingNeeds'] = FIRST_NEEDS
+    missingNeeds: ComponentProps<typeof AppNeedsConfirmDialog>['missingNeeds'] = FIRST_NEEDS,
+    dialogAppInstance = appInstance
 ) =>
     render(
         <AppNeedsConfirmDialog
-            appInstance={appInstance}
+            appInstance={dialogAppInstance}
             canManage={canManage}
             missingNeeds={missingNeeds}
             onOpenChange={vi.fn()}
@@ -165,6 +158,11 @@ describe('AppNeedsConfirmDialog', () => {
         windowResizeObserver();
         mockScrollIntoView();
 
+        hoisted.dataTables = [
+            {baseName: 'orders', columns: [], id: '41'},
+            {baseName: 'Inventory', columns: [], id: '40'},
+            {baseName: 'stock', columns: [], id: '42'},
+        ];
         hoisted.failing = false;
         hoisted.listScopes = {
             apiCollections: true,
@@ -279,6 +277,58 @@ describe('AppNeedsConfirmDialog', () => {
             expect.anything(),
             expect.objectContaining({enabled: false})
         );
+    });
+
+    it('says what to do when the environment has no data table', () => {
+        hoisted.dataTables = [];
+
+        renderDialog(true, [TABLE_NEED]);
+
+        const tableNeed = screen.getByRole('listitem', {name: 'table "stock"'});
+
+        expect(
+            within(tableNeed).getByText(
+                'No data table in Production has the columns this app needs. Promote the table to Production first, or create it there.'
+            )
+        ).toBeInTheDocument();
+        expect(within(tableNeed).queryByRole('combobox')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+    });
+
+    it.each([
+        ['the name', [{name: 'amount', type: 'STRING'}]],
+        ['the type', [{name: 'quantity', type: 'STRING'}]],
+    ])('says what to do when no data table has the needed column by %s', (_difference, columns) => {
+        hoisted.dataTables = [{baseName: 'Inventory', columns, id: '40'}];
+
+        renderDialog(true, [{...TABLE_NEED, need: {...TABLE_NEED.need, columns: {quantity: 'NUMBER'}}}]);
+
+        const tableNeed = screen.getByRole('listitem', {name: 'table "stock"'});
+
+        expect(within(tableNeed).getByText(/^No data table in Production has the columns/)).toBeInTheDocument();
+        expect(within(tableNeed).getByRole('combobox', {name: 'Data table for "stock"'})).toBeInTheDocument();
+        expect(within(tableNeed).queryByText(/Suggested:/)).not.toBeInTheDocument();
+    });
+
+    it('offers the data tables without a note when one has the needed columns, whatever the case of their names', () => {
+        hoisted.dataTables = [{baseName: 'Inventory', columns: [{name: 'Quantity', type: 'NUMBER'}], id: '40'}];
+
+        renderDialog(true, [{...TABLE_NEED, need: {...TABLE_NEED.need, columns: {quantity: 'NUMBER'}}}]);
+
+        const tableNeed = screen.getByRole('listitem', {name: 'table "stock"'});
+
+        expect(within(tableNeed).queryByText(/^No data table in/)).not.toBeInTheDocument();
+        expect(within(tableNeed).getByText('Suggested: Inventory')).toBeInTheDocument();
+    });
+
+    it('does not speak of a promotion in Development, where tables start', () => {
+        hoisted.dataTables = [];
+
+        renderDialog(true, [TABLE_NEED], {...appInstance, environmentId: '0'});
+
+        expect(
+            screen.getByText('No data table in Development has the columns this app needs. Create it there first.')
+        ).toBeInTheDocument();
     });
 
     it('says which lists could not be loaded instead of loading forever or offering an empty picker', () => {
