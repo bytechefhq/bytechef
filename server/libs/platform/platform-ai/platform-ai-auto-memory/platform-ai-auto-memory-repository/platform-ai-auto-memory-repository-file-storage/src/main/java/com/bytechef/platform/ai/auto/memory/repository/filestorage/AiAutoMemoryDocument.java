@@ -30,7 +30,8 @@ import org.jspecify.annotations.Nullable;
 public record AiAutoMemoryDocument(
     long id, long workspaceId, long principalId, int principalType, @Nullable String name, @Nullable String title,
     @Nullable String description, int memoryType, int environment, @Nullable String content,
-    @Nullable String createdAt, @Nullable String updatedAt, @Nullable Long version) {
+    @Nullable String createdAt, @Nullable String updatedAt, @Nullable Long version,
+    @Nullable String workflowUuid) {
 
     private static final int LEGACY_MEMORY_TYPE = 2;
 
@@ -44,7 +45,8 @@ public record AiAutoMemoryDocument(
             id, aiAutoMemory.getWorkspaceId(), aiAutoMemory.getPrincipalId(), principalType.ordinal(),
             aiAutoMemory.getName(), aiAutoMemory.getTitle(), aiAutoMemory.getDescription(), LEGACY_MEMORY_TYPE,
             aiAutoMemory.getEnvironmentOrdinal(), aiAutoMemory.getContent(),
-            createdAt == null ? null : createdAt.toString(), updatedAt == null ? null : updatedAt.toString(), version);
+            createdAt == null ? null : createdAt.toString(), updatedAt == null ? null : updatedAt.toString(), version,
+            aiAutoMemory.getWorkflowUuid());
     }
 
     public AiAutoMemory toDomain() {
@@ -56,7 +58,8 @@ public record AiAutoMemoryDocument(
             owner, id, Objects.requireNonNull(name, "name"), Objects.requireNonNull(title, "title"), description,
             Objects.requireNonNull(content, "content"),
             createdAt == null ? null : LocalDateTime.parse(createdAt),
-            updatedAt == null ? null : LocalDateTime.parse(updatedAt), Objects.requireNonNullElse(version, 0L));
+            updatedAt == null ? null : LocalDateTime.parse(updatedAt), Objects.requireNonNullElse(version, 0L),
+            workflowUuid);
     }
 
     private static AiAutoMemoryPrincipalType toPrincipalType(int ordinal) {

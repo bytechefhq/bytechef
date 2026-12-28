@@ -85,7 +85,7 @@ class AiAutoMemoryServiceIntTest {
     void testCreatePersistsWithTimestamps() {
         AiAutoMemory created = aiAutoMemoryService.create(
             OWNER, "user_profile", "User Profile", "User preferences",
-            "Alice prefers concise replies");
+            "Alice prefers concise replies", "0b5a5f0e-0000-0000-0000-000000000001");
 
         assertThat(created.getId()).isNotNull();
 
@@ -98,6 +98,7 @@ class AiAutoMemoryServiceIntTest {
         assertThat(persisted.getCreatedAt()).isEqualTo(NOW);
         assertThat(persisted.getUpdatedAt()).isEqualTo(NOW);
         assertThat(persisted.getOwner()).isEqualTo(OWNER);
+        assertThat(persisted.getWorkflowUuid()).isEqualTo("0b5a5f0e-0000-0000-0000-000000000001");
     }
 
     @Test
@@ -105,7 +106,7 @@ class AiAutoMemoryServiceIntTest {
         AiAutoMemory existing = saveMemory(OWNER, "dup", NOW);
 
         assertThatThrownBy(
-            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, "content"))
+            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, "content", null))
                 .isInstanceOf(DuplicateAiAutoMemoryNameException.class);
 
         assertThat(aiAutoMemoryRepository.findAllByOwnerAndName(OWNER, "dup"))
@@ -118,7 +119,7 @@ class AiAutoMemoryServiceIntTest {
     void testCreateTranslatesConcurrentDuplicateInsert() throws InterruptedException {
         Throwable failure = failureOfCallBlockedByConcurrentTransaction(
             () -> saveMemory(OWNER, "dup", NOW),
-            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, "content"));
+            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, "content", null));
 
         assertThat(failure)
             .isInstanceOf(DuplicateAiAutoMemoryNameException.class)
@@ -131,11 +132,11 @@ class AiAutoMemoryServiceIntTest {
         String tooLongName = "a".repeat(65);
 
         assertThatThrownBy(
-            () -> aiAutoMemoryService.create(OWNER, tooLongName, "title", null, "content"))
+            () -> aiAutoMemoryService.create(OWNER, tooLongName, "title", null, "content", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("1-64 characters");
         assertThatThrownBy(
-            () -> aiAutoMemoryService.create(OWNER, "notes/today", "title", null, "content"))
+            () -> aiAutoMemoryService.create(OWNER, "notes/today", "title", null, "content", null))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(countRows()).isZero();
@@ -147,9 +148,9 @@ class AiAutoMemoryServiceIntTest {
             WORKSPACE_ID, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, PRINCIPAL_ID, ENVIRONMENT);
 
         AiAutoMemory userMemory = aiAutoMemoryService.create(
-            OWNER, "notes", "t", null, "user-body");
+            OWNER, "notes", "t", null, "user-body", null);
         AiAutoMemory deploymentMemory = aiAutoMemoryService.create(
-            deploymentOwner, "notes", "t", null, "deployment-body");
+            deploymentOwner, "notes", "t", null, "deployment-body", null);
 
         assertThat(userMemory.getOwner()).isEqualTo(OWNER);
         assertThat(deploymentMemory.getOwner()).isEqualTo(deploymentOwner);
@@ -447,10 +448,10 @@ class AiAutoMemoryServiceIntTest {
         saveMemory(OWNER, "note", NOW);
 
         // A name that already exists: a lookup before validation would surface DuplicateAiAutoMemoryNameException.
-        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", " ", null, "content"))
+        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", " ", null, "content", null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("title");
-        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", "Title", null, "\n"))
+        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", "Title", null, "\n", null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("content");
 

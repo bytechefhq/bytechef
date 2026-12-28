@@ -26,6 +26,7 @@ import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsAppendFilesToAiSkillAction;
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsCreateAiSkillAction;
@@ -93,6 +94,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         ClusterElementDefinitionService clusterElementDefinitionService, AiAutoMemoryService aiAutoMemoryService,
         JobService jobService,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService,
         List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         ApplicationProperties.Ai.AgentUtils agentUtils = applicationProperties.getAi()
@@ -102,7 +104,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AgentWorkspaceResolver agentWorkspaceResolver = createAgentWorkspaceResolver(agentUtils);
 
         AiAgentUtilsAutoMemoryTool agentUtilsAutoMemoryTool = new AiAgentUtilsAutoMemoryTool(
-            aiAutoMemoryService, projectDeploymentService, projectService);
+            aiAutoMemoryService, projectDeploymentService, projectService, projectWorkflowService);
         AiAgentUtilsSmartWebFetchTool agentUtilsSmartWebFetchTool = new AiAgentUtilsSmartWebFetchTool(
             clusterElementDefinitionService, allowedPrivateHosts);
         AiAgentUtilsTaskTool agentUtilsTaskTool = new AiAgentUtilsTaskTool(

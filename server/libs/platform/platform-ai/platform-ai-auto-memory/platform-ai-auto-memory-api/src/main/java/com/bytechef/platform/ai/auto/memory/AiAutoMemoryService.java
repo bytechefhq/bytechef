@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
 public interface AiAutoMemoryService {
 
     AiAutoMemory create(
-        AiAutoMemoryOwner owner, String name, String title, @Nullable String description,
-        String content);
+        AiAutoMemoryOwner owner, String name, String title, @Nullable String description, String content,
+        @Nullable String workflowUuid);
 
     Optional<AiAutoMemory> read(AiAutoMemoryOwner owner, String name);
 

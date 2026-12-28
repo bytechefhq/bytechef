@@ -53,6 +53,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -97,7 +98,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
 
     private static final List<String> ALL_MEMORY_FIELDS = List.of(
         "id", "workspaceId", "principalType", "principalId", "name", "title", "description", "content",
-        "environmentId", "version", "createdAt", "updatedAt");
+        "environmentId", "version", "workflowUuid", "createdAt", "updatedAt");
 
     private static final String LIST_WITHOUT_PRINCIPAL = """
         query {
@@ -159,6 +160,8 @@ class AiAutoMemoryGraphQlControllerIntTest {
         workspace.setId(1L);
 
         when(workspaceFacade.getUserWorkspaces(CURRENT_USER_ID)).thenReturn(List.of(workspace));
+
+        authenticateWith("ROLE_USER");
     }
 
     @AfterEach
@@ -198,7 +201,8 @@ class AiAutoMemoryGraphQlControllerIntTest {
 
         AiAutoMemory memory = AiAutoMemory.restore(
             owner, 3L, "user_profile", "Profile", "How the user likes replies",
-            "Prefers concise replies.", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 5), 4L);
+            "Prefers concise replies.", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 5), 4L,
+            "87721b29-514c-494b-b2fa-6454e18d0e28");
 
         when(aiAutoMemoryService.list(owner)).thenReturn(List.of(memory));
 
@@ -219,6 +223,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
                             content
                             environmentId
                             version
+                            workflowUuid
                             createdAt
                             updatedAt
                         }
@@ -256,6 +261,9 @@ class AiAutoMemoryGraphQlControllerIntTest {
         response.path("aiAutoMemories[0].version")
             .entity(Long.class)
             .isEqualTo(4L);
+        response.path("aiAutoMemories[0].workflowUuid")
+            .entity(String.class)
+            .isEqualTo("87721b29-514c-494b-b2fa-6454e18d0e28");
         response.path("aiAutoMemories[0].createdAt")
             .entity(Long.class)
             .isEqualTo(1767268800000L);
@@ -541,21 +549,126 @@ class AiAutoMemoryGraphQlControllerIntTest {
     }
 
     @Test
-    void testAnAdminCannotAddressAnotherUsersMemory() {
+    void testAnAdminReadsAnotherUsersMemories() {
         authenticateWith("ROLE_ADMIN");
 
-        listWithPrincipal("USER", 99L)
+        when(aiAutoMemoryService.list(any())).thenReturn(List.of());
+
+        listWithPrincipal("USER", 99L).execute()
+            .errors()
+            .verify();
+
+        verify(aiAutoMemoryService).list(
+            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.USER, 99L, Environment.DEVELOPMENT));
+    }
+
+    @Test
+    void testAnAdminOpensAnotherUsersMemory() {
+        authenticateWith("ROLE_ADMIN");
+
+        when(
+            aiAutoMemoryService.findById(
+                new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.USER, 99L, Environment.DEVELOPMENT), 3L))
+                    .thenReturn(Optional.of(newMemory(AiAutoMemoryPrincipalType.USER, 99L)));
+
+        graphQlTester.document(
+            """
+                query {
+                    aiAutoMemory(
+                        workspaceId: "1", id: "3", environment: 0,
+                        principal: {principalType: USER, principalId: 99}
+                    ) {
+                        content
+                    }
+                }
+                """)
             .execute()
-            .path("aiAutoMemories")
-            .entityList(Object.class)
-            .hasSize(0);
+            .path("aiAutoMemory.content")
+            .entity(String.class)
+            .isEqualTo("body");
+    }
+
+    @Test
+    void testAnAdminDeletesAnotherUsersMemory() {
+        authenticateWith("ROLE_ADMIN");
+
+        graphQlTester.document(deleteWithPrincipal("USER", 99L))
+            .execute()
+            .errors()
+            .verify();
+
+        verify(aiAutoMemoryService).deleteById(
+            new AiAutoMemoryOwner(1L, AiAutoMemoryPrincipalType.USER, 99L, Environment.PRODUCTION), 3L);
+    }
+
+    @Test
+    void testAnAdminCannotUpdateAnotherUsersMemory() {
+        authenticateWith("ROLE_ADMIN");
 
         assertSingleError(updateWithPrincipal("USER", 99L), ErrorType.NOT_FOUND, "Memory not found");
-        assertSingleError(deleteWithPrincipal("USER", 99L), ErrorType.NOT_FOUND, "Memory not found");
 
-        verify(aiAutoMemoryService, never()).list(any());
         verify(aiAutoMemoryService, never()).updateById(any(), anyLong(), anyLong(), any());
-        verify(aiAutoMemoryService, never()).deleteById(any(), anyLong());
+    }
+
+    @Test
+    void testAnAdminListsTheMemoriesOfEveryUser() {
+        authenticateWith("ROLE_ADMIN");
+
+        givenPrincipalCounts(
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 1),
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, 99L, 1));
+
+        when(aiAutoMemoryService.listAllOwners(1L, Environment.DEVELOPMENT))
+            .thenReturn(
+                List.of(
+                    newMemory(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 3L),
+                    newMemory(AiAutoMemoryPrincipalType.USER, 99L, 4L)));
+
+        assertListedMemoryIds(LIST_WITHOUT_PRINCIPAL, "3", "4");
+    }
+
+    @Test
+    void testPrincipalsNameEveryUserForAnAdmin() {
+        authenticateWith("ROLE_ADMIN");
+
+        User user = new User();
+
+        user.setId(99L);
+        user.setFirstName("Ana");
+        user.setLastName("Novak");
+        user.setLogin("ana@localhost.com");
+
+        User firstNameOnlyUser = new User();
+
+        firstNameOnlyUser.setId(101L);
+        firstNameOnlyUser.setFirstName("Iva");
+        firstNameOnlyUser.setLastName(" ");
+        firstNameOnlyUser.setLogin("iva@localhost.com");
+
+        User loginOnlyUser = new User();
+
+        loginOnlyUser.setId(102L);
+        loginOnlyUser.setLogin("marko@localhost.com");
+
+        when(userService.fetchUser(99L)).thenReturn(Optional.of(user));
+        when(userService.fetchUser(100L)).thenReturn(Optional.empty());
+        when(userService.fetchUser(101L)).thenReturn(Optional.of(firstNameOnlyUser));
+        when(userService.fetchUser(102L)).thenReturn(Optional.of(loginOnlyUser));
+
+        givenPrincipalCounts(
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, CURRENT_USER_ID, 2),
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, 99L, 5),
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, 100L, 1),
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, 101L, 1),
+            new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.USER, 102L, 1));
+
+        graphQlTester.document(PRINCIPALS_QUERY)
+            .execute()
+            .path("aiAutoMemoryPrincipals[*].label")
+            .entityList(String.class)
+            .containsExactly(
+                "My memories", "Ana Novak (ana@localhost.com)", "User 100", "Iva (iva@localhost.com)",
+                "marko@localhost.com");
     }
 
     @Test
@@ -943,7 +1056,7 @@ class AiAutoMemoryGraphQlControllerIntTest {
         return AiAutoMemory.restore(
             new AiAutoMemoryOwner(1L, principalType, principalId, Environment.DEVELOPMENT), id, "notes", "Notes", null,
             "body", LocalDateTime.of(2026, 1, 1, 12, 0), LocalDateTime.of(2026, 1, 1, 12, 0),
-            4L);
+            4L, null);
     }
 
     private GraphQlTester.Request<?> listWithPrincipal(String principalType, long principalId) {

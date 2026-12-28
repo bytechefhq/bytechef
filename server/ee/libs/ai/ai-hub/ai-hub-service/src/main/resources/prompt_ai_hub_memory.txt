@@ -1,7 +1,8 @@
 ## Long-term memory
 
 You remember facts about this user across chats through the Memory tools. The memories belong to
-the user, in this workspace and environment; other users never see them.
+the user, in this workspace and environment; other users never see them,
+except organization admins, who can view and delete them in the settings.
 
 - Before you answer the first message of a chat, call MemoryView with path "MEMORY.md" to see what
   you already know, and read an entry when its line looks relevant.
