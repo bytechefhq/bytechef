@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
-import {act, type FormEvent, Fragment, type MouseEvent, type ReactNode, StrictMode, useState} from 'react';
+import {
+    act,
+    type FormEvent,
+    Fragment,
+    type MouseEvent,
+    type ReactNode,
+    StrictMode,
+    useLayoutEffect,
+    useState,
+} from 'react';
 import {createPortal} from 'react-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -638,6 +647,28 @@ describe('FileInput', () => {
             expect(uploads).toHaveLength(0);
             expect(input.files).toHaveLength(0);
         });
+
+        it('sends nothing when the saved file comes with the first drawing', async () => {
+            function Page() {
+                const [value, setValue] = useState<FileInputProps['value']>(null);
+
+                useLayoutEffect(() => setValue(ROW_FILE), []);
+
+                return <FileInput column="photo" label="Photo" onChange={vi.fn()} tableKey="requests" value={value} />;
+            }
+
+            const {container, hydrate} = renderOnServer(<Page />);
+
+            const input = container.querySelector('input')!;
+
+            putFiles(input, new File(['bytes'], 'cat.jpg'));
+
+            await hydrate();
+
+            expect(uploads).toHaveLength(0);
+            expect(input.files).toHaveLength(0);
+            expect(container.querySelector('[role=status]')!.textContent).toBe('old.png, 2.5 MB');
+        });
     });
 
     describe('held form', () => {
@@ -845,6 +876,36 @@ describe('FileInput', () => {
 
             expect(onFirstSubmit).toHaveBeenCalledTimes(1);
             expect(onSecondSubmit).toHaveBeenCalledTimes(1);
+        });
+
+        it('lets a button of its own close a dialog, but holds a form that only closes it', async () => {
+            const onSubmit = vi.fn((event?: FormEvent) => event?.preventDefault());
+
+            const createPage = (method: 'dialog' | 'post') => (
+                <dialog open>
+                    <form method={method} noValidate onSubmit={onSubmit}>
+                        <FileInput column="photo" label="Photo" onChange={vi.fn()} tableKey="requests" value={null} />
+                        <button formMethod="dialog">Close</button>
+                        <button>Save</button>
+                    </form>
+                </dialog>
+            );
+
+            const {show} = await render(createPage('post'));
+
+            await chooseFile(document.querySelector('input')!, new File(['bytes'], 'cat.jpg'));
+            await click(getButton('Save')!);
+
+            expect(onSubmit).not.toHaveBeenCalled();
+
+            await click(getButton('Close')!);
+
+            expect(onSubmit).toHaveBeenCalledTimes(1);
+
+            await show(createPage('dialog'));
+            await click(getButton('Save')!);
+
+            expect(onSubmit).toHaveBeenCalledTimes(1);
         });
 
         it('waits for both of two fields', async () => {

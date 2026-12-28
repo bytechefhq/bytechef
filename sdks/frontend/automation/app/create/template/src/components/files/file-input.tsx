@@ -292,7 +292,11 @@ function FileInputField({
         }
 
         const holdForm = (event: Event) => {
-            if (event.target !== input.form) {
+            const {submitter} = event as SubmitEvent;
+
+            const submitMethod = submitter?.getAttribute('formmethod') ?? '';
+
+            if (event.target !== input.form || submitMethod.toLowerCase() === 'dialog') {
                 return;
             }
 
@@ -332,7 +336,7 @@ function FileInputField({
 
         queueMicrotask(() => {
             if (isMounted && input) {
-                sendChosenFile(input, !disabled && !value);
+                sendChosenFile(input, !disabled && !valueRef.current);
             }
         });
 
