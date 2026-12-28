@@ -743,7 +743,9 @@ describe('AppDialog', () => {
 
         fireEvent.error(screen.getByRole('img', {name: 'Current icon'}));
 
-        expect(screen.getByRole('alert')).toHaveTextContent(/^The current icon could not be loaded. Upload it again.$/);
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            /^The current icon could not be loaded. Open this dialog again, or upload the icon again.$/
+        );
         expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
 
         chooseIcon();

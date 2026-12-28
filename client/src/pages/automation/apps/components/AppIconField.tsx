@@ -23,7 +23,7 @@ interface AppIconFieldProps {
 
 const getIconProblem = (isFailed: boolean, isOversized: boolean) => {
     if (isFailed) {
-        return 'The current icon could not be loaded. Upload it again.';
+        return 'The current icon could not be loaded. Open this dialog again, or upload the icon again.';
     }
 
     return isOversized ? 'This icon is too large to be shown in the app. Upload it again.' : undefined;
