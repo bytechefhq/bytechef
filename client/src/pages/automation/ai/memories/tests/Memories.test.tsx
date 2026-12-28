@@ -33,7 +33,7 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 
 const {authenticationState} = vi.hoisted(() => ({
     authenticationState: {
-        account: undefined as {authorities?: string[]} | undefined,
+        account: undefined as {authorities?: string[]; id?: number} | undefined,
         authenticated: false,
     },
 }));
@@ -42,6 +42,13 @@ vi.mock('@/shared/stores/useAuthenticationStore', () => ({
     useAuthenticationStore: vi.fn((selector: (state: typeof authenticationState) => unknown) =>
         selector(authenticationState)
     ),
+}));
+
+const {agentsQuery} = vi.hoisted(() => ({agentsQuery: vi.fn()}));
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useAiAgentsQuery: agentsQuery,
 }));
 
 vi.mock('sonner', () => ({
@@ -150,6 +157,7 @@ beforeEach(() => {
     mockUsePrincipalsQuery.mockReturnValue(makeQueryResult({data: []}));
     mockUseDeleteMutation.mockReturnValue(makeMutation());
     mockUseUpdateMutation.mockReturnValue(makeMutation());
+    agentsQuery.mockReturnValue(makeQueryResult({data: {aiAgents: []}}));
 
     authenticationState.account = undefined;
     authenticationState.authenticated = false;
@@ -210,7 +218,7 @@ describe('Memories page', () => {
         expect(screen.queryByRole('heading', {name: /could not load memories/i})).toBeNull();
     });
 
-    it('reports an owners load failure inline with a Retry button rather than silently dropping the Owner filter', async () => {
+    it('reports an owners load failure inline with a Retry button rather than silently dropping the Project Deployment filter', async () => {
         const refetch = vi.fn();
 
         mockUsePrincipalsQuery.mockReturnValue(
@@ -451,6 +459,58 @@ describe('Memories page', () => {
         expect(screen.getByRole('menuitem', {name: /delete/i})).toBeInTheDocument();
     });
 
+    it('shows an admin whose memory each row is, with only Delete on the memories of others', async () => {
+        authenticationState.account = {authorities: ['ROLE_ADMIN'], id: 42};
+        authenticationState.authenticated = true;
+
+        mockUseMemoriesQuery.mockReturnValue(
+            makeQueryResult({data: [makeMemory({principalId: 43, title: 'Ana profile'})]})
+        );
+        mockUsePrincipalsQuery.mockReturnValue(
+            makeQueryResult({data: [makePrincipal({label: 'Ana Novak', principalId: 43})]})
+        );
+
+        wrap(<Memories owner="user" />);
+
+        expect(screen.getByRole('columnheader', {name: 'User'})).toBeInTheDocument();
+        expect(screen.getByRole('cell', {name: 'Ana Novak'})).toBeInTheDocument();
+
+        await openRowMenu('Ana profile');
+
+        expect(await screen.findByRole('menuitem', {name: /delete/i})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: /edit/i})).toBeNull();
+    });
+
+    it('narrows the rows to the picked agent', async () => {
+        agentsQuery.mockReturnValue(
+            makeQueryResult({
+                data: {aiAgents: [{name: 'sales', projectWorkflowUuid: 'sales-uuid', title: 'Sales agent'}]},
+            })
+        );
+        mockUseMemoriesQuery.mockReturnValue(
+            makeQueryResult({
+                data: [
+                    makeMemory({
+                        id: 1,
+                        principalType: 'PROJECT_DEPLOYMENT',
+                        title: 'Sales memory',
+                        workflowUuid: 'sales-uuid',
+                    }),
+                    makeMemory({id: 2, principalType: 'PROJECT_DEPLOYMENT', title: 'Other memory'}),
+                ],
+            })
+        );
+
+        wrap(<Memories />);
+
+        await openFilterMenu();
+
+        await userEvent.click(await screen.findByRole('menuitem', {name: 'Sales agent'}));
+
+        expect(screen.getByText('Sales memory')).toBeInTheDocument();
+        expect(screen.queryByText('Other memory')).toBeNull();
+    });
+
     it('does not treat a stale ROLE_ADMIN account as admin while unauthenticated', async () => {
         authenticationState.account = {authorities: ['ROLE_ADMIN']};
         authenticationState.authenticated = false;
@@ -522,7 +582,7 @@ describe('Memories page', () => {
         expect(screen.getByText('Project Deployment: Support triage deployment')).toBeInTheDocument();
     });
 
-    it('omits the Owner filter and both principal arguments while no owner has been picked', () => {
+    it('omits the Project Deployment filter and both principal arguments while no owner has been picked', () => {
         mockUsePrincipalsQuery.mockReturnValue(makeQueryResult({data: []}));
 
         wrap(<Memories />);
@@ -535,7 +595,7 @@ describe('Memories page', () => {
         expect(lastCall?.[3]).toBeUndefined();
     });
 
-    it('renders the server-resolved owner labels verbatim in the Owner filter', async () => {
+    it('renders the server-resolved owner labels verbatim in the Project Deployment filter', async () => {
         mockUsePrincipalsQuery.mockReturnValue(
             makeQueryResult({
                 data: [

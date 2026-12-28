@@ -77,6 +77,12 @@ export const MEMORY_ROW_GRID_CLASS_NAME = [
     '@4xl/list2:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_7rem_2.25rem] @4xl/list2:[grid-template-areas:"name_description_date_menu"]',
 ].join(' ');
 
+export const USER_MEMORY_ROW_GRID_CLASS_NAME = [
+    'grid grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-x-3 gap-y-1 px-3',
+    '[grid-template-areas:"name_date_menu"_"user_user_."_"description_description_."]',
+    '@4xl/list2:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.5fr)_7rem_2.25rem] @4xl/list2:[grid-template-areas:"name_user_description_date_menu"]',
+].join(' ');
+
 export const EMBEDDED_MEMORY_ROW_GRID_CLASS_NAME = [
     'grid grid-cols-[minmax(0,1fr)_auto_2.25rem] items-center gap-x-3 gap-y-1 px-3',
     '[grid-template-areas:"name_date_menu"_"user_user_."_"source_source_."]',

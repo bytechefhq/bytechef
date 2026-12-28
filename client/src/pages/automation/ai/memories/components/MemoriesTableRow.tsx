@@ -14,8 +14,9 @@ import {formatRelative} from './memoriesTableUtils';
 
 interface MemoriesTableRowPropsI<MemoryType extends AiAutoMemoryI> {
     children: ReactNode;
+    deletable: boolean;
+    editable: boolean;
     memory: MemoryType;
-    mutable: boolean;
     onDelete: (memory: MemoryType) => void;
     onEdit: (memory: MemoryType) => void;
     onView: (memory: MemoryType) => void;
@@ -23,8 +24,9 @@ interface MemoriesTableRowPropsI<MemoryType extends AiAutoMemoryI> {
 
 const MemoriesTableRow = <MemoryType extends AiAutoMemoryI>({
     children,
+    deletable,
+    editable,
     memory,
-    mutable,
     onDelete,
     onEdit,
     onView,
@@ -57,7 +59,7 @@ const MemoriesTableRow = <MemoryType extends AiAutoMemoryI>({
             <td className="px-4 py-2 text-sm text-muted-foreground">{relativeTime}</td>
 
             <td className="w-px px-4 py-2 text-right">
-                {mutable && (
+                {(deletable || editable) && (
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild onClick={(event) => event.stopPropagation()}>
                             <Button
@@ -69,16 +71,20 @@ const MemoriesTableRow = <MemoryType extends AiAutoMemoryI>({
                         </DropdownMenuTrigger>
 
                         <DropdownMenuContent align="end" onClick={(event) => event.stopPropagation()}>
-                            <DropdownMenuItem icon={<PencilIcon />} label="Edit" onClick={() => onEdit(memory)} />
+                            {editable && (
+                                <DropdownMenuItem icon={<PencilIcon />} label="Edit" onClick={() => onEdit(memory)} />
+                            )}
 
-                            <DropdownMenuSeparator />
+                            {deletable && editable && <DropdownMenuSeparator />}
 
-                            <DropdownMenuItem
-                                icon={<Trash2Icon />}
-                                label="Delete"
-                                onClick={() => onDelete(memory)}
-                                variant="destructive"
-                            />
+                            {deletable && (
+                                <DropdownMenuItem
+                                    icon={<Trash2Icon />}
+                                    label="Delete"
+                                    onClick={() => onDelete(memory)}
+                                    variant="destructive"
+                                />
+                            )}
                         </DropdownMenuContent>
                     </DropdownMenu>
                 )}

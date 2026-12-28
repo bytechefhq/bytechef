@@ -61,6 +61,7 @@ const GRAPHQL_MEMORY = {
     title: 'User profile',
     updatedAt: null,
     version: '3',
+    workflowUuid: 'sales-uuid',
     workspaceId: '7',
 };
 
@@ -75,6 +76,7 @@ const MAPPED_MEMORY = {
     title: 'User profile',
     updatedAt: '',
     version: 3,
+    workflowUuid: 'sales-uuid',
     workspaceId: 7,
 };
 

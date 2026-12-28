@@ -32,6 +32,7 @@ export interface AiAutoMemoryI {
     title: string;
     updatedAt: string;
     version: number;
+    workflowUuid?: string | null;
     workspaceId: number;
 }
 
@@ -60,6 +61,7 @@ function toMemory(memory: GraphQlMemoryType): AiAutoMemoryI {
         title: memory.title,
         updatedAt: memory.updatedAt != null ? new Date(Number(memory.updatedAt)).toISOString() : '',
         version: Number(memory.version),
+        workflowUuid: memory.workflowUuid ?? null,
         workspaceId: Number(memory.workspaceId),
     };
 }

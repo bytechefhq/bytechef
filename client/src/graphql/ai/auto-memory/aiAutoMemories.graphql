@@ -1,13 +1,5 @@
-query aiAutoMemories(
-    $workspaceId: ID!
-    $environment: Int!
-    $principal: AiAutoMemoryPrincipalInput
-) {
-    aiAutoMemories(
-        workspaceId: $workspaceId
-        environment: $environment
-        principal: $principal
-    ) {
+query aiAutoMemories($workspaceId: ID!, $environment: Int!, $principal: AiAutoMemoryPrincipalInput) {
+    aiAutoMemories(workspaceId: $workspaceId, environment: $environment, principal: $principal) {
         id
         workspaceId
         principalType
@@ -19,5 +11,6 @@ query aiAutoMemories(
         createdAt
         updatedAt
         version
+        workflowUuid
     }
 }

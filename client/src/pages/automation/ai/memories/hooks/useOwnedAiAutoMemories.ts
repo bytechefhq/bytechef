@@ -18,8 +18,7 @@ export const useOwnedAiAutoMemories = (
     useMemo(
         () => ({
             memories: memories?.filter((memory) => isOwnedBy(memory.principalType, owner)),
-            principals:
-                owner === 'user' ? [] : principals?.filter((principal) => isOwnedBy(principal.principalType, owner)),
+            principals: principals?.filter((principal) => isOwnedBy(principal.principalType, owner)),
         }),
         [memories, owner, principals]
     );
