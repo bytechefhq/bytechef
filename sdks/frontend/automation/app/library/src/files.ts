@@ -1,4 +1,4 @@
-export type {RowId, TableFileUpload} from './core/types';
+export type {RowId, TableFile, TableFileUpload} from './core/types';
 export {FileError} from './files/fileErrors';
 export {loadPicture} from './files/pictures';
 export type {FileRequestI} from './files/requests';
