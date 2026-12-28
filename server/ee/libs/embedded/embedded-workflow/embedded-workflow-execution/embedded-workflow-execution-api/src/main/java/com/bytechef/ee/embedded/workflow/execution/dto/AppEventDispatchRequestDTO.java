@@ -12,7 +12,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * @param payload              the parsed JSON payload of the event
+ * @param payload              the JSON payload of the event, parsed to plain values (maps, lists, text, numbers,
+ *                             booleans) and never to a JsonNode, so that its hash does not depend on the key order
  * @param workflowExecutionIds the subscribed triggers
  *
  * @version ee
