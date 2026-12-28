@@ -18,6 +18,8 @@ const FILE_NAMES = [
     'readPictureFile.ts',
     'timeLimit.ts',
 ];
+const LIST_MESSAGE =
+    'FILES in generate-pictures.mjs changed. Change FILE_NAMES here and in client/src/app-runtime/shared/tests/sdkCopies.test.ts too.';
 const SCRIPT = fileURLToPath(new URL('../scripts/generate-pictures.mjs', import.meta.url));
 const SHARED_FOLDER = fileURLToPath(new URL('../../../../../../client/src/app-runtime/shared', import.meta.url));
 
@@ -51,10 +53,10 @@ describe('generate-pictures', () => {
         rmSync(folder, {force: true, recursive: true});
     });
 
-    it('copies the eight files byte for byte, which the check accepts', () => {
+    it('copies the files of the list byte for byte, which the check accepts', () => {
         expect(run()).toEqual({status: 0, stderr: ''});
 
-        expect(readdirSync(target).sort()).toEqual(FILE_NAMES);
+        expect(readdirSync(target).sort(), LIST_MESSAGE).toEqual(FILE_NAMES);
 
         for (const fileName of FILE_NAMES) {
             expect(readFileSync(join(target, fileName)).equals(readFileSync(join(source, fileName)))).toBe(true);

@@ -17,6 +17,8 @@ const FILE_NAMES = [
     'readPictureFile.ts',
     'timeLimit.ts',
 ];
+const LIST_MESSAGE =
+    'The App SDK holds other files than FILE_NAMES in this test. If FILES in its generate-pictures.mjs changed, change FILE_NAMES here too, otherwise run "npm run generate:pictures" in sdks/frontend/automation/app/library.';
 const REPAIR_MESSAGE =
     'The App SDK has a copy of this file. Run "npm run generate:pictures" in sdks/frontend/automation/app/library.';
 const SHARED_FOLDER = path.join(import.meta.dirname, '..');
@@ -25,7 +27,7 @@ describe('the copies in the App SDK', () => {
     it('are the files of the list', () => {
         const copiedNames = existsSync(COPIES_FOLDER) ? readdirSync(COPIES_FOLDER) : [];
 
-        expect(copiedNames.sort(), REPAIR_MESSAGE).toEqual(FILE_NAMES);
+        expect(copiedNames.sort(), LIST_MESSAGE).toEqual(FILE_NAMES);
     });
 
     it.each(FILE_NAMES)('hold %s as it is here', (fileName) => {
