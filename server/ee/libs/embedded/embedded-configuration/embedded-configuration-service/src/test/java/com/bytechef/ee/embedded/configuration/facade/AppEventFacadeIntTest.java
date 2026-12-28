@@ -9,10 +9,13 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.ee.embedded.configuration.config.IntegrationIntTestConfiguration;
@@ -21,15 +24,15 @@ import com.bytechef.ee.embedded.configuration.domain.AppEvent;
 import com.bytechef.ee.embedded.configuration.exception.AppEventErrorType;
 import com.bytechef.ee.embedded.configuration.repository.AppEventRepository;
 import com.bytechef.ee.embedded.configuration.service.AppEventService;
+import com.bytechef.ee.embedded.configuration.service.AppEventServiceImpl;
 import com.bytechef.ee.embedded.security.web.authentication.EmbeddedApiKeyAuthenticationToken;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
-import java.time.Duration;
+import com.bytechef.test.util.PostgreSQLLockUtils;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -41,12 +44,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -253,6 +258,12 @@ class AppEventFacadeIntTest {
 
     @Test
     void testTwoRequestsForTheSameNameGiveOneEventAndOneRefusal() throws Exception {
+        Logger logger = (Logger) LoggerFactory.getLogger(AppEventServiceImpl.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+
         CountDownLatch firstAppEventInserted = new CountDownLatch(1);
         ExecutorService executorService = Executors.newFixedThreadPool(2);
 
@@ -265,7 +276,7 @@ class AppEventFacadeIntTest {
 
                     firstAppEventInserted.countDown();
 
-                    awaitBlockedInsert();
+                    PostgreSQLLockUtils.awaitBlockedTransaction(jdbcTemplate, "app_event");
                 });
             });
 
@@ -283,26 +294,26 @@ class AppEventFacadeIntTest {
                 .cause()
                 .isInstanceOfSatisfying(
                     ConfigurationException.class,
-                    configurationException -> assertThat(configurationException.getErrorKey())
-                        .isEqualTo(AppEventErrorType.NAME_ALREADY_USED.getErrorKey()));
+                    configurationException -> {
+                        assertThat(configurationException.getErrorKey())
+                            .isEqualTo(AppEventErrorType.NAME_ALREADY_USED.getErrorKey());
+                        assertThat(configurationException)
+                            .hasMessage("App event name 'order.placed' is already used")
+                            .hasNoCause();
+                    });
         } finally {
             executorService.shutdownNow();
+            logger.detachAppender(listAppender);
         }
+
+        assertThat(listAppender.list)
+            .singleElement()
+            .extracting(loggingEvent -> ((ThrowableProxy) loggingEvent.getThrowableProxy()).getThrowable())
+            .isInstanceOf(DuplicateKeyException.class);
 
         assertThat(appEventRepository.findAll())
             .extracting(AppEvent::getName)
             .containsExactly("order.placed");
-    }
-
-    private void awaitBlockedInsert() {
-        await()
-            .atMost(Duration.ofSeconds(30))
-            .until(() -> {
-                Integer blockedCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'", Integer.class);
-
-                return Objects.requireNonNull(blockedCount) > 0;
-            });
     }
 
     private static void assertThatErrorType(ThrowingCallable throwingCallable, AppEventErrorType appEventErrorType) {
