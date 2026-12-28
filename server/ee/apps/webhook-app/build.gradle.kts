@@ -75,6 +75,7 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-security-web:embedded-security-web-impl"))
     implementation(project(":server:ee:libs:embedded:embedded-webhook:embedded-webhook-public-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-coordinator"))
+    implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-configuration:platform-configuration-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-connection:platform-connection-remote-client"))
@@ -98,5 +99,6 @@ dependencies {
     testImplementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-api"))
     testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
+    testImplementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

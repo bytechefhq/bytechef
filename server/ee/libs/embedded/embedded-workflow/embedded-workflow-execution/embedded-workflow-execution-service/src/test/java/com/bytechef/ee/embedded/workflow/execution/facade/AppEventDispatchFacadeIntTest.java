@@ -39,6 +39,7 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.instance.accessor.IntegrationJobPrincipalAccessor;
@@ -52,8 +53,13 @@ import com.bytechef.ee.embedded.workflow.execution.domain.AppEventRequest;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchRequestDTO;
 import com.bytechef.ee.embedded.workflow.execution.dto.AppEventDispatchResultDTO;
 import com.bytechef.ee.embedded.workflow.execution.job.AppEventDispatchJob;
+import com.bytechef.ee.embedded.workflow.execution.remote.client.facade.RemoteAppEventDispatchFacadeClient;
+import com.bytechef.ee.embedded.workflow.execution.remote.grpc.AppEventDispatchProtoMapper;
+import com.bytechef.ee.embedded.workflow.execution.remote.grpc.AppEventDispatchRemoteServiceGrpcServer;
 import com.bytechef.ee.embedded.workflow.execution.service.AppEventDispatchService;
 import com.bytechef.ee.embedded.workflow.execution.service.AppEventRequestService;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.ee.remote.grpc.InProcessGrpc;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.constant.JobInputConstants;
@@ -99,6 +105,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @version ee
@@ -154,6 +161,9 @@ class AppEventDispatchFacadeIntTest {
 
     @Autowired
     private JobService jobService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
 
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
@@ -510,6 +520,52 @@ class AppEventDispatchFacadeIntTest {
         assertThat(dispatch(KEY, payload, workflowExecutionId)).isEqualTo(SUCCESS);
         assertThat(dispatch(KEY, reorderedPayload, workflowExecutionId)).isEqualTo(SUCCESS);
         assertThat(fixture.getJobIds(workflowExecutionId)).hasSize(1);
+    }
+
+    @Test
+    void testDispatchOverGrpcAcceptsPayloadOfDirectDispatch() throws Exception {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+
+        String json = """
+            {"orderId":17,"customerId":9007199254740993,"reference":123456789012345678901234567890,\
+            "total":10.50,"whole":1.0,"small":1e-7,"note":null,"options":{},"items":[{"sku":"b","count":2},null]}""";
+
+        assertThat(dispatch(KEY, JsonUtils.read(json), workflowExecutionId)).isEqualTo(SUCCESS);
+
+        try (InProcessGrpc inProcessGrpc = new InProcessGrpc(
+            new AppEventDispatchRemoteServiceGrpcServer(
+                appEventDispatchFacade, new AppEventDispatchProtoMapper(objectMapper)),
+            List.of(), List.of())) {
+
+            RemoteAppEventDispatchFacadeClient remoteAppEventDispatchFacadeClient =
+                new RemoteAppEventDispatchFacadeClient(
+                    new ApplicationProperties(), new FixedGrpcChannels(inProcessGrpc.channel()), objectMapper);
+
+            AppEventDispatchRequestDTO appEventDispatchRequestDTO = new AppEventDispatchRequestDTO(
+                CONNECTED_USER_ID, APP_EVENT_ID, KEY, JsonUtils.read(json), List.of(workflowExecutionId));
+
+            assertThat(remoteAppEventDispatchFacadeClient.dispatch(appEventDispatchRequestDTO)).isEqualTo(SUCCESS);
+            assertThat(fixture.getJobIds(workflowExecutionId)).hasSize(1);
+
+            AppEventDispatchRequestDTO otherAppEventDispatchRequestDTO = new AppEventDispatchRequestDTO(
+                CONNECTED_USER_ID, APP_EVENT_ID, KEY, JsonUtils.read(json.replace("1.0", "1")),
+                List.of(workflowExecutionId));
+
+            assertThat(remoteAppEventDispatchFacadeClient.dispatch(otherAppEventDispatchRequestDTO))
+                .isEqualTo(PAYLOAD_CONFLICT);
+        }
+    }
+
+    @Test
+    void testDispatchRefusesNullPayload() {
+        WorkflowExecutionId workflowExecutionId = fixture.createSubscriber();
+
+        assertThatThrownBy(() -> dispatch(KEY, null, workflowExecutionId))
+            .isInstanceOf(NullPointerException.class)
+            .hasMessage("payload");
+
+        assertThat(fixture.countRows("app_event_request")).isZero();
+        assertThat(fixture.countRows("job")).isZero();
     }
 
     @Test

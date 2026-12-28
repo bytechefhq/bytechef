@@ -9,6 +9,7 @@ package com.bytechef.ee.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacade;
 import com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
@@ -16,6 +17,8 @@ import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.RabbitMqContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
+import java.util.Collection;
+import java.util.Map;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.support.AopUtils;
@@ -48,6 +51,21 @@ public class WebhookApplicationIntTest {
 
     @Autowired
     private Environment environment;
+
+    @Test
+    void testAppEventsAreDispatchedByExecutionApp() {
+        Map<String, AppEventDispatchFacade> appEventDispatchFacadeMap = applicationContext.getBeansOfType(
+            AppEventDispatchFacade.class);
+
+        Collection<AppEventDispatchFacade> appEventDispatchFacades = appEventDispatchFacadeMap.values();
+
+        assertThat(appEventDispatchFacades)
+            .extracting(appEventDispatchFacade -> AopUtils.getTargetClass(appEventDispatchFacade)
+                .getName())
+            .containsExactly(
+                "com.bytechef.ee.embedded.workflow.execution.remote.client.facade.RemoteAppEventDispatchFacadeClient");
+        assertThat(environment.getProperty("spring.datasource.url")).isNull();
+    }
 
     @Test
     void testApprovalLinksCanBeSigned() {
