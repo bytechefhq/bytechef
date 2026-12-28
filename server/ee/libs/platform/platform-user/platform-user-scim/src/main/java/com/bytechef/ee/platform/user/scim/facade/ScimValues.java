@@ -19,8 +19,6 @@ final class ScimValues {
 
     static final int EXTERNAL_ID_MAX_LENGTH = 255;
 
-    static final int GROUP_NAME_MAX_LENGTH = 50;
-
     static final int NAME_MAX_LENGTH = 50;
 
     private ScimValues() {
