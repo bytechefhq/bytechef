@@ -5,7 +5,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import McpComponentDialog from '../McpComponentDialog';
 
 const hoisted = vi.hoisted(() => ({
-    enabledFeatureFlags: ['ff-6383'],
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
@@ -14,10 +13,6 @@ const hoisted = vi.hoisted(() => ({
         isSavePending: false,
         selectedTools: [] as unknown[],
     },
-}));
-
-vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
-    useFeatureFlagsStore: () => (featureFlag: string) => hoisted.enabledFeatureFlags.includes(featureFlag),
 }));
 
 vi.mock('../hooks/useMcpComponentDialog', () => ({
@@ -63,7 +58,6 @@ beforeEach(() => {
     hoisted.state.currentStep = 'components';
     hoisted.state.isSavePending = false;
     hoisted.state.selectedTools = [];
-    hoisted.enabledFeatureFlags = ['ff-6383'];
 });
 
 afterEach(() => {
@@ -114,14 +108,6 @@ describe('McpComponentDialog', () => {
             render(<McpComponentDialog mcpServerId="1" open />);
 
             expect(screen.getByLabelText('Required Authorities')).toHaveTextContent('Select authorities');
-        });
-
-        it('should hide the required authorities field while ff-6383 is off', () => {
-            hoisted.enabledFeatureFlags = [];
-
-            render(<McpComponentDialog mcpServerId="1" open />);
-
-            expect(screen.queryByText('Required Authorities')).not.toBeInTheDocument();
         });
 
         it('should offer Back when adding a new component', () => {
