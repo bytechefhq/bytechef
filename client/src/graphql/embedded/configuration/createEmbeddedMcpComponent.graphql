@@ -1,4 +1,4 @@
-mutation createEmbeddedMcpComponent($input: McpComponentWithToolsInput!, $integrationId: ID!) {
+mutation createEmbeddedMcpComponent($input: EmbeddedMcpComponentWithToolsInput!, $integrationId: ID!) {
     createEmbeddedMcpComponent(input: $input, integrationId: $integrationId) {
         id
         componentName

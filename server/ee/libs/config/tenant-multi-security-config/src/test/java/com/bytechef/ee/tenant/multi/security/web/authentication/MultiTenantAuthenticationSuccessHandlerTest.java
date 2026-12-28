@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.security.web.authentication.TenantUser;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
@@ -141,6 +142,21 @@ class MultiTenantAuthenticationSuccessHandlerTest {
 
         assertThat(request.getSession()
             .getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo("000003");
+    }
+
+    @Test
+    void testTwoFactorAuthenticationIsCheckedInTheTenantOfTheUser() {
+        when(tenantService.getTenantIdsByUserLogin("jane")).thenReturn(List.of("000003"));
+        when(twoFactorAuthenticationCustomizerProvider.getIfAvailable()).thenReturn(
+            authentication -> "000003".equals(TenantContext.getCurrentTenantId()));
+
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        multiTenantAuthenticationSuccessHandler.onAuthenticationSuccess(
+            createLoginRequest("jane"), response, createAuthentication("jane"));
+
+        assertThat(response.getStatus()).isEqualTo(202);
+        assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
     }
 
     @Test

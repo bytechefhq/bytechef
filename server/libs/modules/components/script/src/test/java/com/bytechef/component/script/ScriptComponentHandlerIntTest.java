@@ -200,7 +200,7 @@ public class ScriptComponentHandlerIntTest {
             ToolCallingManager toolCallingManager) {
 
             return new AiAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of(), List.of());
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), List.of());
         }
 
         @Bean

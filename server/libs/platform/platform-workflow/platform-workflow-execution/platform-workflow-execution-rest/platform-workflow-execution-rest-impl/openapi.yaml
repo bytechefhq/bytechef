@@ -425,6 +425,7 @@ components:
             - "FAILED"
             - "COMPLETED"
             - "PAYMENT_REQUIRED"
+            - "WAITING"
           readOnly: true
         taskExecutions:
           type: "array"
@@ -504,6 +505,7 @@ components:
             - "FAILED"
             - "COMPLETED"
             - "PAYMENT_REQUIRED"
+            - "WAITING"
           readOnly: true
         workflowId:
           type: "string"

@@ -1589,6 +1589,7 @@ components:
             - "STOPPED"
             - "CANCELLED"
             - "PAYMENT_REQUIRED"
+            - "WAITING"
         lastModifiedBy:
           description: "The last modified by."
           type: "string"

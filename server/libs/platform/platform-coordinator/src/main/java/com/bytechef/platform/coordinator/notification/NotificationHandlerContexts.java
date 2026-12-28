@@ -166,7 +166,7 @@ public class NotificationHandlerContexts {
         Instant startDate = job.getStartDate();
         Instant endDate = null;
 
-        if (status != Job.Status.CREATED && status != Job.Status.STARTED) {
+        if (status != Job.Status.CREATED && status != Job.Status.STARTED && status != Job.Status.WAITING) {
             endDate = job.getEndDate();
         }
 

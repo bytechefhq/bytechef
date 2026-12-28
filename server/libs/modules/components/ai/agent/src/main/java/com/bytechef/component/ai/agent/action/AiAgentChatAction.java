@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.ToolExecutionEvent;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
@@ -48,7 +49,6 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
-import org.springframework.ai.model.tool.ToolCallingManager;
 
 /**
  * @author Ivica Cardic
@@ -57,22 +57,24 @@ public class AiAgentChatAction extends AbstractAiAgentChatAction {
 
     public static ChatActionDefinitionWrapper of(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
 
         return new AiAgentChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers,
+            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
             workspaceSystemPromptAdvisorProviders)
                 .build();
     }
 
     private AiAgentChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
         List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
 
-        super(aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers,
-            workspaceSystemPromptAdvisorProviders);
+        super(aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
+            componentRuleEnforcers, workspaceSystemPromptAdvisorProviders);
     }
 
     private ChatActionDefinitionWrapper build() {

@@ -34,8 +34,9 @@ public class JobStatusApplicationEventListener implements ApplicationEventListen
     private static final int EXIT_CODE_FAILURE = 1;
     private static final int EXIT_CODE_SUCCESS = 0;
 
-    private static final Set<Job.Status> TERMINAL_STATUSES =
-        EnumSet.of(Job.Status.COMPLETED, Job.Status.FAILED, Job.Status.STOPPED, Job.Status.PAYMENT_REQUIRED);
+    // This app runs one job and exits, so nothing here can end a wait: WAITING is as far as the job gets.
+    private static final Set<Job.Status> TERMINAL_STATUSES = EnumSet.of(
+        Job.Status.COMPLETED, Job.Status.FAILED, Job.Status.STOPPED, Job.Status.PAYMENT_REQUIRED, Job.Status.WAITING);
 
     private static final Logger log = LoggerFactory.getLogger(JobStatusApplicationEventListener.class);
 

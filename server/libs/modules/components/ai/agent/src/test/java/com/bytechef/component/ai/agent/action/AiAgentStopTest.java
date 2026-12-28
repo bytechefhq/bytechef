@@ -17,7 +17,7 @@
 package com.bytechef.component.ai.agent.action;
 
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createActionContext;
-import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManager;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManagerFactory;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.textResponse;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toolCallResponse;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -100,10 +100,12 @@ class AiAgentStopTest {
         ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService();
 
         chatActionDefinition = AiAgentChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of(),
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of(),
             List.of());
         streamChatActionDefinition = AiAgentStreamChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of(),
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of(),
             List.of());
     }
 

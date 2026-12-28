@@ -2188,7 +2188,7 @@ export type CreateAutomationProjectConfigurationMutationVariables = Exact<{
 export type CreateAutomationProjectConfigurationMutation = { createAutomationProjectConfiguration: string };
 
 export type CreateEmbeddedMcpComponentMutationVariables = Exact<{
-  input: Types.McpComponentWithToolsInput;
+  input: Types.EmbeddedMcpComponentWithToolsInput;
   integrationId: string | number;
 }>;
 
@@ -2323,7 +2323,7 @@ export type EmbeddedMcpComponentsByServerIdQueryVariables = Exact<{
 }>;
 
 
-export type EmbeddedMcpComponentsByServerIdQuery = { embeddedMcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, integrationId: string | null, lastModifiedDate: any, mcpServerId: string, requiredAuthorities: Array<string>, version: number | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
+export type EmbeddedMcpComponentsByServerIdQuery = { embeddedMcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, integrationId: string | null, lastModifiedDate: any, mcpServerId: string, version: number | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
 
 export type EmbeddedMcpServerTagsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -2787,7 +2787,7 @@ export type UpdateAutomationProjectConfigurationWorkflowMutation = { updateAutom
 
 export type UpdateEmbeddedMcpComponentMutationVariables = Exact<{
   id: string | number;
-  input: Types.McpComponentWithToolsInput;
+  input: Types.EmbeddedMcpComponentWithToolsInput;
   integrationId?: string | number | null | undefined;
 }>;
 
@@ -2796,7 +2796,7 @@ export type UpdateEmbeddedMcpComponentMutation = { updateEmbeddedMcpComponent: {
 
 export type UpdateEmbeddedMcpServerMutationVariables = Exact<{
   id: string | number;
-  input: Types.McpServerUpdateInput;
+  input: Types.EmbeddedMcpServerUpdateInput;
 }>;
 
 
@@ -11731,7 +11731,7 @@ export const useCreateAutomationProjectConfigurationMutation = <
     )};
 
 export const CreateEmbeddedMcpComponentDocument = new TypedDocumentString(`
-    mutation createEmbeddedMcpComponent($input: McpComponentWithToolsInput!, $integrationId: ID!) {
+    mutation createEmbeddedMcpComponent($input: EmbeddedMcpComponentWithToolsInput!, $integrationId: ID!) {
   createEmbeddedMcpComponent(input: $input, integrationId: $integrationId) {
     id
     componentName
@@ -12182,7 +12182,6 @@ export const EmbeddedMcpComponentsByServerIdDocument = new TypedDocumentString(`
       title
       version
     }
-    requiredAuthorities
     version
   }
 }
@@ -13905,7 +13904,7 @@ export const useUpdateAutomationProjectConfigurationWorkflowMutation = <
     )};
 
 export const UpdateEmbeddedMcpComponentDocument = new TypedDocumentString(`
-    mutation updateEmbeddedMcpComponent($id: ID!, $input: McpComponentWithToolsInput!, $integrationId: ID) {
+    mutation updateEmbeddedMcpComponent($id: ID!, $input: EmbeddedMcpComponentWithToolsInput!, $integrationId: ID) {
   updateEmbeddedMcpComponent(
     id: $id
     input: $input
@@ -13941,7 +13940,7 @@ export const useUpdateEmbeddedMcpComponentMutation = <
     )};
 
 export const UpdateEmbeddedMcpServerDocument = new TypedDocumentString(`
-    mutation updateEmbeddedMcpServer($id: ID!, $input: McpServerUpdateInput!) {
+    mutation updateEmbeddedMcpServer($id: ID!, $input: EmbeddedMcpServerUpdateInput!) {
   updateEmbeddedMcpServer(id: $id, input: $input) {
     id
     name

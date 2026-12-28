@@ -28,6 +28,7 @@ import com.bytechef.platform.coordinator.event.listener.ExecutionDataJobCompleti
 import com.bytechef.platform.coordinator.event.listener.ExecutionDataJobDeletionListener;
 import com.bytechef.platform.coordinator.event.listener.NotificationJobStatusApplicationEventListener;
 import com.bytechef.platform.coordinator.event.listener.SseStreamApplicationEventListener;
+import com.bytechef.platform.coordinator.event.listener.StoppedWaitApplicationEventListener;
 import com.bytechef.platform.coordinator.event.listener.SuspendedTaskStateJobDeletionListener;
 import com.bytechef.platform.coordinator.event.listener.WebhookJobStatusApplicationEventListener;
 import com.bytechef.platform.coordinator.event.listener.WebhookTaskStartedApplicationEventListener;
@@ -158,5 +159,14 @@ public class PlatformCoordinatorConfiguration {
         TaskFileStorage taskFileStorage) {
 
         return new SseStreamApplicationEventListener(jobService, messageBroker, taskExecutionService, taskFileStorage);
+    }
+
+    @Bean
+    StoppedWaitApplicationEventListener stoppedWaitApplicationEventListener(
+        ApplicationEventPublisher eventPublisher, JobService jobService,
+        ObjectProvider<TaskStateFacade> taskStateFacadeObjectProvider) {
+
+        return new StoppedWaitApplicationEventListener(
+            eventPublisher, jobService, taskStateFacadeObjectProvider.getIfAvailable());
     }
 }

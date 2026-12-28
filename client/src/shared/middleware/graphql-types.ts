@@ -2029,12 +2029,27 @@ export type EmbeddedGettingStartedFailedCall = {
   status: Scalars['String']['output'];
 };
 
+export type EmbeddedMcpComponentWithToolsInput = {
+  componentName: Scalars['String']['input'];
+  componentVersion: Scalars['Int']['input'];
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  mcpServerId: Scalars['ID']['input'];
+  tools: Array<McpToolInputForComponent>;
+  version?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type EmbeddedMcpServerSearchResult = EmbeddedSearchResult & {
   __typename?: 'EmbeddedMcpServerSearchResult';
   description?: Maybe<Scalars['String']['output']>;
   id: Scalars['ID']['output'];
   name: Scalars['String']['output'];
   type: EmbeddedSearchAssetType;
+};
+
+export type EmbeddedMcpServerUpdateInput = {
+  authenticationRequired?: InputMaybe<Scalars['Boolean']['input']>;
+  enabled?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
 };
 
 export enum EmbeddedSearchAssetType {
@@ -3528,7 +3543,7 @@ export type MutationCreateDataTableArgs = {
 
 
 export type MutationCreateEmbeddedMcpComponentArgs = {
-  input: McpComponentWithToolsInput;
+  input: EmbeddedMcpComponentWithToolsInput;
   integrationId: Scalars['ID']['input'];
 };
 
@@ -4643,14 +4658,14 @@ export type MutationUpdateEmbeddedAiAutoMemoryArgs = {
 
 export type MutationUpdateEmbeddedMcpComponentArgs = {
   id: Scalars['ID']['input'];
-  input: McpComponentWithToolsInput;
+  input: EmbeddedMcpComponentWithToolsInput;
   integrationId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 
 export type MutationUpdateEmbeddedMcpServerArgs = {
   id: Scalars['ID']['input'];
-  input: McpServerUpdateInput;
+  input: EmbeddedMcpServerUpdateInput;
 };
 
 

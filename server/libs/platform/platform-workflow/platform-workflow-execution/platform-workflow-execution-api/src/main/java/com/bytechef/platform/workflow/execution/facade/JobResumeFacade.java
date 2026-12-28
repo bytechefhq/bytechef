@@ -33,26 +33,26 @@ public interface JobResumeFacade {
     }
 
     /**
-     * Cancels a run of the current tenant that is stopped waiting on an approval: the run becomes
-     * {@link com.bytechef.atlas.execution.domain.Job.Status#CANCELLED} and its approval links stop working.
+     * Stops a run of the current tenant that waits on an approval: the run becomes
+     * {@link com.bytechef.atlas.execution.domain.Job.Status#STOPPED} and its approval links stop working.
      *
      * @param jobId the id of the run
-     * @return {@code true} when the run waited on an approval and was cancelled, {@code false} when it does not wait on
+     * @return {@code true} when the run waited on an approval and was stopped, {@code false} when it does not wait on
      *         one
      */
     boolean cancelApproval(long jobId);
 
     /**
-     * Cancels a job waiting on a sub-workflow and stops that sub-workflow.
+     * Stops a job waiting on a sub-workflow and stops that sub-workflow.
      *
      * @return {@code false} when the job does not wait on a sub-workflow
      */
     boolean cancelSubflowWait(long jobId);
 
     /**
-     * Cancels a job stopped on any suspend whose resume id is unspent.
+     * Stops a waiting job, whatever it waits for, and ends its wait.
      *
-     * @return {@code false} when the job is not stopped on such a suspend
+     * @return {@code false} when the job does not wait
      */
     boolean cancelSuspendedJob(long jobId);
 
@@ -68,8 +68,8 @@ public interface JobResumeFacade {
     void restartJob(long jobId, @Nullable String restartedBy);
 
     /**
-     * Resumes a job whose suspend deadline passed, without resume data. Does nothing unless the job is still stopped on
-     * the suspend this resume id belongs to, so a deadline that outlived its suspend (answered, failed or stopped job)
+     * Resumes a job whose suspend deadline passed, without resume data. Does nothing unless the job still waits on the
+     * suspend this resume id belongs to, so a deadline that outlived its suspend (answered, failed or stopped job)
      * cannot restart the job. Returns {@link JobResumeOutcome#NOT_YET_SUSPENDED} while the job has not reached the
      * suspend yet, which a deadline that passes before the suspend is stored can hit; the caller retries later. On
      * success the resume id is consumed, so a later answer gets {@link JobResumeOutcome#GONE}. A suspend that waits for

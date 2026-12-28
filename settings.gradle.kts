@@ -620,6 +620,7 @@ include("server:libs:modules:components:zoho:zoho-invoice")
 include("server:libs:modules:components:zoom")
 include("server:libs:modules:components:zoominfo")
 
+include("server:libs:modules:task-dispatchers:agent-subflow")
 include("server:libs:modules:task-dispatchers:approval")
 include("server:libs:modules:task-dispatchers:branch")
 include("server:libs:modules:task-dispatchers:call-ai-agent")
