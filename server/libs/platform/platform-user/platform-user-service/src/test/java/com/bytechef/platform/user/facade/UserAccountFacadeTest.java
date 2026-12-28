@@ -119,6 +119,23 @@ class UserAccountFacadeTest {
     }
 
     @Test
+    void testUpdateAccountOfAMissingUser() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(EMAIL);
+
+        when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+            .isInstanceOfSatisfying(
+                AccountResourceException.class,
+                exception -> assertThat(exception.getErrorKey())
+                    .isEqualTo(AccountErrorType.USER_NOT_FOUND.getErrorKey()));
+
+        verify(userService, never()).update(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void testUpdateAccountWithAnEmailOfAnotherTenant() {
         AdminUserDTO userDTO = new AdminUserDTO();
 
@@ -131,6 +148,8 @@ class UserAccountFacadeTest {
             () -> userAccountFacade.updateAccount(userDTO)).isInstanceOf(EmailAlreadyUsedException.class));
 
         verify(userService, never()).update(any(), any(), any(), any(), any());
+
+        when(userService.getUser(1L)).thenReturn(user);
 
         TenantContext.runWithTenantId("000002", () -> userAccountFacade.updateAccount(userDTO));
 
