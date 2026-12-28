@@ -36,6 +36,7 @@ import org.springframework.security.oauth2.core.OAuth2Error;
 public final class SocialUserResolver {
 
     private static final String ACCOUNT_NOT_PROVISIONED_ERROR_CODE = "account_not_provisioned";
+    private static final String SIGN_IN_FAILED_ERROR_CODE = "sign_in_failed";
 
     private SocialUserResolver() {
     }
@@ -72,6 +73,9 @@ public final class SocialUserResolver {
             throw new OAuth2AuthenticationException(
                 new OAuth2Error(ACCOUNT_NOT_PROVISIONED_ERROR_CODE, "No ByteChef account exists for " + email, null),
                 illegalStateException);
+        } catch (RuntimeException runtimeException) {
+            throw new OAuth2AuthenticationException(
+                new OAuth2Error(SIGN_IN_FAILED_ERROR_CODE), "The sign-in failed", runtimeException);
         }
     }
 }

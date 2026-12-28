@@ -27,6 +27,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -39,6 +40,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 /**
  * @author Ivica Cardic
  */
+@SuppressFBWarnings("VA_FORMAT_STRING_USES_NEWLINE")
 final class TestSocialProviderServer implements AutoCloseable {
 
     static final String CLIENT_ID = "client-id";
