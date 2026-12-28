@@ -1,5 +1,5 @@
 import {downloadFile, type FileError, type RowId} from '@bytechef/app/files';
-import {type ComponentProps, type MouseEvent, type ReactNode, useRef, useState} from 'react';
+import {Children, type ComponentProps, type MouseEvent, type ReactNode, useRef, useState} from 'react';
 
 import {Button} from '@/components/ui/button';
 
@@ -23,6 +23,10 @@ function DownloadButton({children, column, disabled, rowId, tableKey, variant = 
     const [isDownloading, setIsDownloading] = useState(false);
 
     const isDownloadingRef = useRef(false);
+
+    const parts = joinTexts(children);
+
+    const title = parts.filter((part) => typeof part === 'string').join(' ');
 
     const handleClick = async (event: MouseEvent) => {
         event.stopPropagation();
@@ -52,13 +56,22 @@ function DownloadButton({children, column, disabled, rowId, tableKey, variant = 
             <Button
                 aria-busy={isDownloading || undefined}
                 aria-disabled={isDownloading || undefined}
-                className="aria-disabled:opacity-50"
+                className="max-w-full min-w-0 shrink overflow-hidden aria-disabled:opacity-50"
                 disabled={disabled}
                 onClick={handleClick}
+                title={title || undefined}
                 type="button"
                 variant={variant}
             >
-                {children}
+                {parts.map((part, index) =>
+                    typeof part === 'string' ? (
+                        <span className="truncate" key={index}>
+                            {part}
+                        </span>
+                    ) : (
+                        part
+                    )
+                )}
             </Button>
 
             {failure && (
@@ -83,4 +96,22 @@ function DownloadButton({children, column, disabled, rowId, tableKey, variant = 
             )}
         </>
     );
+}
+
+function joinTexts(children: ReactNode) {
+    const parts: ReturnType<typeof Children.toArray> = [];
+
+    for (const child of Children.toArray(children)) {
+        const previousPart = parts.at(-1);
+
+        if (typeof child !== 'string' && typeof child !== 'number') {
+            parts.push(child);
+        } else if (typeof previousPart === 'string') {
+            parts[parts.length - 1] = previousPart + child;
+        } else {
+            parts.push(String(child));
+        }
+    }
+
+    return parts;
 }

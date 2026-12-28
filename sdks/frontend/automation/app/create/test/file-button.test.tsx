@@ -83,6 +83,30 @@ describe('FileButton', () => {
         };
     };
 
+    it('is never wider than its place, cuts its text and has the whole text in its name and title', async () => {
+        const name = `${'long'.repeat(50)}.pdf`;
+
+        const {change, getButton: getOwnButton} = await startButton({children: ['Save ', name]});
+
+        const button = getOwnButton();
+
+        expect(button.className.split(' ')).toEqual(expect.arrayContaining(['max-w-full', 'min-w-0', 'shrink']));
+        expect(button.textContent).toBe(`Save ${name}`);
+        expect(button.title).toBe(`Save ${name}`);
+        expect(button.children).toHaveLength(1);
+        expect(button.children[0]!.className).toBe('truncate');
+
+        await change({children: [<svg key="icon" />, 'Save ', name]});
+
+        expect(button.children).toHaveLength(2);
+        expect(button.children[0]!.tagName).toBe('svg');
+        expect(button.children[1]!.textContent).toBe(`Save ${name}`);
+
+        await change({children: <svg />});
+
+        expect(button.hasAttribute('title')).toBe(false);
+    });
+
     it('downloads once for a double click and is busy meanwhile, without losing the focus', async () => {
         const {getAlert, getButton: getOwnButton, onRowClick, onSubmit} = await startButton();
 
