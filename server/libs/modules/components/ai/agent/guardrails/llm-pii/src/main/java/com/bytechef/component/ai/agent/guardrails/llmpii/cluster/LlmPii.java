@@ -27,7 +27,7 @@ import static com.bytechef.platform.component.definition.ai.agent.guardrails.Gua
 import com.bytechef.component.ai.agent.guardrails.MissingModelChildException;
 import com.bytechef.component.ai.agent.guardrails.util.LlmPiiDetectorUtils;
 import com.bytechef.component.ai.agent.guardrails.util.MaskEntityMapUtils;
-import com.bytechef.component.ai.agent.guardrails.util.PiiDetectorUtils;
+import com.bytechef.component.ai.agent.guardrails.util.PiiEntityOptions;
 import com.bytechef.component.ai.agent.guardrails.util.RegexParserUtils;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -122,7 +122,7 @@ public final class LlmPii {
                 .label("Entities")
                 .description("PII entity types the LLM should look for.")
                 .items(string())
-                .options(PiiDetectorUtils.getPiiDetectionOptions())
+                .options(PiiEntityOptions.getPiiDetectionOptions())
         };
     }
 
