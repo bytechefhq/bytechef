@@ -239,8 +239,10 @@ public class ScimUserFacade {
 
                 user.setExternalId(scimUser.externalId());
 
-                if (scimUser.active() != null) {
-                    user.setActivated(scimUser.active());
+                Boolean active = scimUser.active();
+
+                if (active != null) {
+                    user.setActivated(active);
                 }
 
                 if (user.getLangKey() == null) {
@@ -262,8 +264,15 @@ public class ScimUserFacade {
     }
 
     private static void applyName(User user, @Nullable ScimName scimName) {
-        user.setFirstName(scimName == null ? null : scimName.givenName());
-        user.setLastName(scimName == null ? null : scimName.familyName());
+        if (scimName == null) {
+            user.setFirstName(null);
+            user.setLastName(null);
+
+            return;
+        }
+
+        user.setFirstName(scimName.givenName());
+        user.setLastName(scimName.familyName());
     }
 
     private void checkChangedValue(User user, String attributeName, String value) {
