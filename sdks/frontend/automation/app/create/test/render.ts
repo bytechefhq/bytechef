@@ -36,7 +36,17 @@ export async function click(element: HTMLElement) {
 }
 
 export async function chooseFile(input: HTMLInputElement, ...files: File[]) {
-    Object.defineProperty(input, 'files', {configurable: true, value: files});
+    let chosenFiles = files;
+
+    Object.defineProperties(input, {
+        files: {configurable: true, get: () => chosenFiles},
+        value: {
+            configurable: true,
+            set: () => {
+                chosenFiles = [];
+            },
+        },
+    });
 
     await act(async () => {
         input.dispatchEvent(new Event('change', {bubbles: true}));
