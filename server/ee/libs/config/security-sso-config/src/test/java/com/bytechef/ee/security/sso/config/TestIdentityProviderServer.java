@@ -39,6 +39,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.zip.Inflater;
 import java.util.zip.InflaterInputStream;
@@ -74,6 +76,7 @@ import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo;
 import org.bouncycastle.asn1.x509.TBSCertificate;
 import org.bouncycastle.asn1.x509.Time;
 import org.bouncycastle.asn1.x509.V3TBSCertificateGenerator;
+import org.jspecify.annotations.Nullable;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 
@@ -88,6 +91,7 @@ final class TestIdentityProviderServer implements AutoCloseable {
     static final String CLIENT_ID = "bytechef";
 
     private static final String EMAIL_CLAIM = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress";
+    private static final String GIVEN_NAME_CLAIM = "http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname";
 
     private final X509Certificate certificate;
     private final HttpServer httpServer;
@@ -117,6 +121,30 @@ final class TestIdentityProviderServer implements AutoCloseable {
     }
 
     String createSamlResponse(String samlRequest, String nameId, String email) throws Exception {
+        return createSamlResponse(samlRequest, new SamlAssertion(nameId, email, "Given", null));
+    }
+
+    String createSamlResponse(String samlRequest, SamlAssertion samlAssertion) throws Exception {
+        return encode(sign(parse(createSamlResponseXml(samlRequest, samlAssertion))));
+    }
+
+    String createTamperedSamlResponse(String samlRequest, SamlAssertion samlAssertion, String tamperedEmail)
+        throws Exception {
+
+        String samlResponse = new String(
+            sign(parse(createSamlResponseXml(samlRequest, samlAssertion))), StandardCharsets.UTF_8);
+
+        String tamperedSamlResponse = samlResponse.replace(
+            Objects.requireNonNull(samlAssertion.email()), tamperedEmail);
+
+        return encode(tamperedSamlResponse.getBytes(StandardCharsets.UTF_8));
+    }
+
+    String createUnsignedSamlResponse(String samlRequest, SamlAssertion samlAssertion) throws Exception {
+        return encode(createSamlResponseXml(samlRequest, samlAssertion));
+    }
+
+    private byte[] createSamlResponseXml(String samlRequest, SamlAssertion samlAssertion) throws Exception {
         Element authnRequestElement = parse(inflate(samlRequest)).getDocumentElement();
 
         Element issuerElement = (Element) authnRequestElement.getElementsByTagNameNS("*", "Issuer")
@@ -127,6 +155,14 @@ final class TestIdentityProviderServer implements AutoCloseable {
 
         String assertionConsumerServiceUrl = authnRequestElement.getAttribute("AssertionConsumerServiceURL");
         String requestId = authnRequestElement.getAttribute("ID");
+
+        String audience = samlAssertion.audience() == null
+            ? issuerElement.getTextContent() : samlAssertion.audience();
+        String attributes = createSamlAttribute(GIVEN_NAME_CLAIM, samlAssertion.givenName());
+
+        if (samlAssertion.email() != null) {
+            attributes += createSamlAttribute(EMAIL_CLAIM, samlAssertion.email());
+        }
 
         String responseXml = """
             <samlp:Response xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol"
@@ -141,18 +177,15 @@ final class TestIdentityProviderServer implements AutoCloseable {
                 ><saml:AudienceRestriction><saml:Audience>%10$s</saml:Audience></saml:AudienceRestriction
                 ></saml:Conditions><saml:AuthnStatement AuthnInstant="%2$s"><saml:AuthnContext
                 ><saml:AuthnContextClassRef>urn:oasis:names:tc:SAML:2.0:ac:classes:Password</saml:AuthnContextClassRef
-                ></saml:AuthnContext></saml:AuthnStatement><saml:AttributeStatement><saml:Attribute Name="%11$s"
-                ><saml:AttributeValue>%12$s</saml:AttributeValue></saml:Attribute></saml:AttributeStatement
+                ></saml:AuthnContext></saml:AuthnStatement><saml:AttributeStatement>%11$s</saml:AttributeStatement
                 ></saml:Assertion></samlp:Response>
             """
             .formatted(
                 "_" + UUID.randomUUID(), now, assertionConsumerServiceUrl, requestId, getIssuer(),
-                "_" + UUID.randomUUID(), nameId, now.plusSeconds(300), now.minusSeconds(300),
-                issuerElement.getTextContent(), EMAIL_CLAIM, email);
+                "_" + UUID.randomUUID(), samlAssertion.nameId(), now.plusSeconds(300), now.minusSeconds(300), audience,
+                attributes);
 
-        Base64.Encoder encoder = Base64.getEncoder();
-
-        return encoder.encodeToString(sign(parse(responseXml.getBytes(StandardCharsets.UTF_8))));
+        return responseXml.getBytes(StandardCharsets.UTF_8);
     }
 
     String getIssuer() {
@@ -166,26 +199,43 @@ final class TestIdentityProviderServer implements AutoCloseable {
     }
 
     void issueIdToken(String nonce, String subject, String email) throws JOSEException {
+        issueIdToken(nonce, subject, email, Map.of());
+    }
+
+    void issueIdToken(String nonce, String subject, String email, Map<String, Object> claims) throws JOSEException {
         Instant now = Instant.now();
 
-        JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
+        JWTClaimsSet.Builder claimsSetBuilder = new JWTClaimsSet.Builder()
             .audience(CLIENT_ID)
             .claim("email", email)
             .claim("nonce", nonce)
             .expirationTime(Date.from(now.plusSeconds(300)))
             .issueTime(Date.from(now))
             .issuer(getIssuer())
-            .subject(subject)
-            .build();
+            .subject(subject);
+
+        claims.forEach(claimsSetBuilder::claim);
 
         SignedJWT signedJwt = new SignedJWT(
             new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("key")
                 .build(),
-            claimsSet);
+            claimsSetBuilder.build());
 
         signedJwt.sign(new RSASSASigner(keyPair.getPrivate()));
 
         this.idToken = signedJwt.serialize();
+    }
+
+    private static String createSamlAttribute(String name, String value) {
+        return """
+            <saml:Attribute Name="%s"><saml:AttributeValue>%s</saml:AttributeValue></saml:Attribute>"""
+            .formatted(name, value);
+    }
+
+    private static String encode(byte[] samlResponse) {
+        Base64.Encoder encoder = Base64.getEncoder();
+
+        return encoder.encodeToString(samlResponse);
     }
 
     private static X509Certificate createCertificate(KeyPair keyPair) throws GeneralSecurityException, IOException {
@@ -354,5 +404,9 @@ final class TestIdentityProviderServer implements AutoCloseable {
         transformer.transform(new DOMSource(document), new StreamResult(outputStream));
 
         return outputStream.toByteArray();
+    }
+
+    record SamlAssertion(
+        String nameId, @Nullable String email, String givenName, @Nullable String audience) {
     }
 }

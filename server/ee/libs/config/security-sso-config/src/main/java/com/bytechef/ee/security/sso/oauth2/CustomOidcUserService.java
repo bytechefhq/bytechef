@@ -9,6 +9,7 @@ package com.bytechef.ee.security.sso.oauth2;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
+import com.bytechef.ee.security.sso.SsoEmailPolicy;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.Authority;
@@ -19,12 +20,16 @@ import com.bytechef.security.web.oauth2.CustomOidcUser;
 import com.bytechef.security.web.oauth2.SocialUserResolver;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
 
@@ -42,6 +47,8 @@ import org.springframework.stereotype.Service;
 @ConditionalOnProperty(prefix = "bytechef.security.sso", name = "enabled", havingValue = "true")
 public class CustomOidcUserService extends OidcUserService {
 
+    private static final String EMAIL_NOT_ACCEPTED_ERROR_CODE = "email_not_accepted";
+    private static final String SIGN_IN_FAILED_ERROR_CODE = "sign_in_failed";
     private static final String SSO_PREFIX = "sso-";
 
     private final AuthorityService authorityService;
@@ -74,7 +81,25 @@ public class CustomOidcUserService extends OidcUserService {
         String registrationId = userRequest.getClientRegistration()
             .getRegistrationId();
 
-        String authProvider = registrationId.startsWith(SSO_PREFIX) ? "SSO" : registrationId.toUpperCase();
+        try {
+            return resolveUser(oidcUser, email, registrationId);
+        } catch (AuthenticationException authenticationException) {
+            throw authenticationException;
+        } catch (RuntimeException runtimeException) {
+            throw new OAuth2AuthenticationException(
+                new OAuth2Error(SIGN_IN_FAILED_ERROR_CODE), "OIDC sign-in failed", runtimeException);
+        }
+    }
+
+    private static boolean isEmailUnverified(OidcUser oidcUser) {
+        Object emailVerified = oidcUser.getClaims()
+            .get(StandardClaimNames.EMAIL_VERIFIED);
+
+        return emailVerified != null && "false".equalsIgnoreCase(emailVerified.toString());
+    }
+
+    private OidcUser resolveUser(OidcUser oidcUser, String email, String registrationId) {
+        String authProvider = registrationId.toUpperCase(Locale.ROOT);
 
         boolean autoProvision = false;
         String defaultAuthority = AuthorityConstants.USER;
@@ -83,6 +108,12 @@ public class CustomOidcUserService extends OidcUserService {
             long identityProviderId = Long.parseLong(registrationId.substring(SSO_PREFIX.length()));
 
             IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+
+            if (isEmailUnverified(oidcUser) || !SsoEmailPolicy.isAccepted(identityProvider, email)) {
+                throw new OAuth2AuthenticationException(
+                    new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE),
+                    "The email is not verified or outside the domains of identity provider " + identityProviderId);
+            }
 
             autoProvision = identityProvider.isAutoProvision();
             defaultAuthority = identityProvider.getDefaultAuthority();

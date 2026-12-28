@@ -18,13 +18,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.util.Objects;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.core.oidc.user.OidcUser;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
 
@@ -35,9 +34,12 @@ import org.springframework.security.web.authentication.RememberMeServices;
  */
 public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
+    private static final Logger log = LoggerFactory.getLogger(SsoOAuth2AuthenticationSuccessHandler.class);
+
     private final RememberMeServices rememberMeServices;
     private final SsoTenantUserResolver ssoTenantUserResolver;
     private final TenantService tenantService;
+    private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public SsoOAuth2AuthenticationSuccessHandler(
@@ -47,6 +49,7 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
         this.rememberMeServices = rememberMeServices;
         this.ssoTenantUserResolver = new SsoTenantUserResolver(authorityService, tenantService, userService);
         this.tenantService = tenantService;
+        this.userService = userService;
     }
 
     @Override
@@ -54,42 +57,23 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
         HttpServletRequest request, HttpServletResponse response, Authentication authentication)
         throws IOException {
 
-        OAuth2User oAuth2User = (OAuth2User) Objects.requireNonNull(authentication.getPrincipal(), "principal");
+        boolean signedIn;
 
-        Optional<TenantUser> optionalTenantUser = ssoTenantUserResolver.resolveTenantUser(
-            getIdentifier(oAuth2User), authentication.getAuthorities());
+        try {
+            signedIn = signIn(request, response, authentication);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Refusing an SSO sign-in because of {}", runtimeException.getClass());
 
-        if (optionalTenantUser.isEmpty()) {
+            log.debug("SSO sign-in failed", runtimeException);
+
+            signedIn = false;
+        }
+
+        if (signedIn) {
+            response.sendRedirect("/oauth2/redirect");
+        } else {
             rejectSignIn(request, response);
-
-            return;
         }
-
-        TenantUser tenantUser = optionalTenantUser.get();
-
-        if (tenantService.isMultiTenantEnabled()) {
-            HttpSession session = request.getSession();
-
-            session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantUser.getTenantId());
-        }
-
-        rememberMeServices.loginSuccess(
-            request, response,
-            UsernamePasswordAuthenticationToken.authenticated(tenantUser, null, authentication.getAuthorities()));
-
-        response.sendRedirect("/oauth2/redirect");
-    }
-
-    private static String getIdentifier(OAuth2User oAuth2User) {
-        if (oAuth2User instanceof OidcUser oidcUser && oidcUser.getEmail() != null) {
-            return oidcUser.getEmail();
-        }
-
-        if (oAuth2User.getAttribute("email") instanceof String email) {
-            return email;
-        }
-
-        return oAuth2User.getName();
     }
 
     private void rejectSignIn(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -104,5 +88,28 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
         }
 
         response.sendRedirect("/login?error=oauth2");
+    }
+
+    private boolean signIn(HttpServletRequest request, HttpServletResponse response, Authentication authentication) {
+        Optional<TenantUser> optionalTenantUser = userService.fetchUserByLogin(authentication.getName())
+            .flatMap(ssoTenantUserResolver::resolveTenantUser);
+
+        if (optionalTenantUser.isEmpty()) {
+            return false;
+        }
+
+        TenantUser tenantUser = optionalTenantUser.get();
+
+        if (tenantService.isMultiTenantEnabled()) {
+            HttpSession session = request.getSession();
+
+            session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantUser.getTenantId());
+        }
+
+        rememberMeServices.loginSuccess(
+            request, response,
+            UsernamePasswordAuthenticationToken.authenticated(tenantUser, null, tenantUser.getAuthorities()));
+
+        return true;
     }
 }

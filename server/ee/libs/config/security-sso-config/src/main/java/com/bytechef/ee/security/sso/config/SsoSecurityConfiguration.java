@@ -7,11 +7,13 @@
 
 package com.bytechef.ee.security.sso.config;
 
+import com.bytechef.cache.SharedCaches;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.security.sso.oauth2.CustomOidcUserService;
 import com.bytechef.ee.security.sso.oauth2.SsoOAuth2AuthenticationFailureHandler;
 import com.bytechef.ee.security.sso.oauth2.SsoOAuth2AuthenticationSuccessHandler;
 import com.bytechef.ee.security.sso.saml2.DynamicRelyingPartyRegistrationRepository;
+import com.bytechef.ee.security.sso.saml2.SharedCacheSaml2AuthenticationRequestRepository;
 import com.bytechef.ee.security.sso.saml2.SsoSaml2AuthenticationFailureHandler;
 import com.bytechef.ee.security.sso.saml2.SsoSaml2AuthenticationSuccessHandler;
 import com.bytechef.ee.security.sso.web.configurer.SsoEnforcementHttpConfigurer;
@@ -28,16 +30,21 @@ import com.bytechef.security.web.oauth2.CustomOAuth2UserService;
 import com.bytechef.tenant.service.TenantService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Duration;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.HttpSecurityBuilder;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.saml2.provider.service.web.authentication.Saml2WebSsoAuthenticationFilter;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.saml2.provider.service.authentication.AbstractSaml2AuthenticationRequest;
+import org.springframework.security.saml2.provider.service.web.Saml2AuthenticationRequestRepository;
+import org.springframework.security.web.authentication.AbstractAuthenticationProcessingFilter;
 import org.springframework.security.web.authentication.RememberMeServices;
 
 /**
@@ -52,6 +59,8 @@ import org.springframework.security.web.authentication.RememberMeServices;
 @ConditionalOnEEVersion
 @ConditionalOnProperty(prefix = "bytechef.security.sso", name = "enabled", havingValue = "true")
 class SsoSecurityConfiguration {
+
+    private static final Duration SAML2_AUTHENTICATION_REQUEST_TIME_TO_LIVE = Duration.ofMinutes(30);
 
     @Bean
     AuthorizeHttpRequestContributor saml2MetadataAuthorizeHttpRequestContributor() {
@@ -70,6 +79,21 @@ class SsoSecurityConfiguration {
     }
 
     @Bean
+    Saml2AuthenticationRequestRepository<AbstractSaml2AuthenticationRequest> saml2AuthenticationRequestRepository(
+        CacheManager cacheManager) {
+
+        return new SharedCacheSaml2AuthenticationRequestRepository(cacheManager);
+    }
+
+    @Bean
+    SharedCaches saml2AuthenticationRequestSharedCaches() {
+        String cacheName = SharedCacheSaml2AuthenticationRequestRepository.AUTHENTICATION_REQUESTS_CACHE;
+
+        return SharedCaches.of(cacheName)
+            .withTimeToLive(cacheName, SAML2_AUTHENTICATION_REQUEST_TIME_TO_LIVE);
+    }
+
+    @Bean
     OAuth2LoginCustomizer ssoOAuth2LoginCustomizer(
         AuthorityService authorityService, CustomOAuth2UserService customOAuth2UserService,
         CustomOidcUserService customOidcUserService, RememberMeServices rememberMeServices,
@@ -82,7 +106,9 @@ class SsoSecurityConfiguration {
             .successHandler(
                 new SsoOAuth2AuthenticationSuccessHandler(
                     authorityService, rememberMeServices, tenantService, userService))
-            .failureHandler(new SsoOAuth2AuthenticationFailureHandler()));
+            .failureHandler(new SsoOAuth2AuthenticationFailureHandler())
+            .withObjectPostProcessor(new AuthorizationRequestFailureObjectPostProcessor())
+            .withObjectPostProcessor(new RememberMeObjectPostProcessor(rememberMeServices)));
     }
 
     @Bean
@@ -98,7 +124,7 @@ class SsoSecurityConfiguration {
                 new SsoSaml2AuthenticationSuccessHandler(
                     authorityService, identityProviderService, rememberMeServices, tenantService, userService))
             .failureHandler(new SsoSaml2AuthenticationFailureHandler())
-            .withObjectPostProcessor(new Saml2RememberMeObjectPostProcessor(rememberMeServices)));
+            .withObjectPostProcessor(new RememberMeObjectPostProcessor(rememberMeServices)));
     }
 
     @Bean
@@ -117,21 +143,32 @@ class SsoSecurityConfiguration {
         };
     }
 
-    private static final class Saml2RememberMeObjectPostProcessor
-        implements ObjectPostProcessor<Saml2WebSsoAuthenticationFilter> {
+    private static final class AuthorizationRequestFailureObjectPostProcessor
+        implements ObjectPostProcessor<OAuth2AuthorizationRequestRedirectFilter> {
+
+        @Override
+        public <O extends OAuth2AuthorizationRequestRedirectFilter> O postProcess(O authorizationRequestFilter) {
+            authorizationRequestFilter.setAuthenticationFailureHandler(new SsoOAuth2AuthenticationFailureHandler());
+
+            return authorizationRequestFilter;
+        }
+    }
+
+    private static final class RememberMeObjectPostProcessor
+        implements ObjectPostProcessor<AbstractAuthenticationProcessingFilter> {
 
         private final RememberMeServices rememberMeServices;
 
-        private Saml2RememberMeObjectPostProcessor(RememberMeServices rememberMeServices) {
+        private RememberMeObjectPostProcessor(RememberMeServices rememberMeServices) {
             this.rememberMeServices = rememberMeServices;
         }
 
         @Override
-        public <O extends Saml2WebSsoAuthenticationFilter> O postProcess(O saml2WebSsoAuthenticationFilter) {
-            saml2WebSsoAuthenticationFilter.setRememberMeServices(
+        public <O extends AbstractAuthenticationProcessingFilter> O postProcess(O authenticationProcessingFilter) {
+            authenticationProcessingFilter.setRememberMeServices(
                 new HandlerIssuedRememberMeServices(rememberMeServices));
 
-            return saml2WebSsoAuthenticationFilter;
+            return authenticationProcessingFilter;
         }
     }
 

@@ -19,9 +19,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
-import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -146,7 +147,6 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
 
         when(tenantService.isMultiTenantEnabled()).thenReturn(false);
         when(tenantService.getTenantIdsByUserEmail(anyString())).thenThrow(new UnsupportedOperationException());
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(createUser()));
         when(request.getSession()).thenReturn(session);
 
         handler().onAuthenticationSuccess(request, response, authentication());
@@ -161,13 +161,12 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
     void testProvisioningFollowsTheSettingsOfTheIdentityProvider() throws IOException {
         stubProvisioning();
 
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(createUser()));
         when(request.getSession()).thenReturn(session);
 
         handler().onAuthenticationSuccess(request, response, authentication());
 
         verify(userService).findOrCreateSocialUser(
-            EMAIL, null, null, null, UserConstants.AUTH_PROVIDER_SAML, "saml-name-id", false,
+            EMAIL, null, null, null, "SAML-7", "saml-name-id", false,
             AuthorityConstants.USER);
     }
 
@@ -185,13 +184,12 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
 
     @Test
     void testDeactivatedUserIsRejected() throws IOException {
-        stubProvisioning();
-
         User user = createUser();
 
         user.setActivated(false);
 
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(user));
+        stubProvisioning(user);
+
         when(request.getSession(false)).thenReturn(session);
 
         handler().onAuthenticationSuccess(request, response, authentication());
@@ -232,11 +230,15 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
     }
 
     private void stubProvisioning() {
+        stubProvisioning(createUser());
+    }
+
+    private void stubProvisioning(User user) {
         when(
             userService.findOrCreateSocialUser(
                 anyString(), nullable(String.class), nullable(String.class), nullable(String.class), anyString(),
                 anyString(), anyBoolean(), anyString()))
-                    .thenReturn(new User());
+                    .thenReturn(user);
     }
 
     private Authentication authentication() {
@@ -248,6 +250,8 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
 
         identityProvider.setAutoProvision(false);
         identityProvider.setDefaultAuthority(AuthorityConstants.USER);
+        identityProvider.setDomains(Set.of(new IdentityProviderDomain("example.com")));
+        identityProvider.setId(7L);
 
         when(identityProviderService.getIdentityProvider(7)).thenReturn(identityProvider);
 
