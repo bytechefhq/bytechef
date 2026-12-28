@@ -42,6 +42,8 @@ class EmbeddedTenantAdminGateScanTest {
         "copies a configuration into another environment, and no embedded scope is defined for promotion yet";
     private static final String TRIGGER_SUBSCRIPTION_REASON =
         "manages the tenant's trigger subscriptions and webhook settings, and no embedded scope is defined for them yet";
+    private static final String TRUSTED_LOGIN_REASON =
+        "decides which identity providers may sign connected users in, which is a tenant-level security setting";
 
     private static final Map<String, String> TENANT_LEVEL_OPERATIONS = Map.ofEntries(
         Map.entry(
@@ -78,7 +80,17 @@ class EmbeddedTenantAdminGateScanTest {
         Map.entry(
             "TriggerSubscriptionFacadeImpl#sendTestEvent", TRIGGER_SUBSCRIPTION_REASON),
         Map.entry(
-            "TriggerSubscriptionFacadeImpl#updateWebhookUrl", TRIGGER_SUBSCRIPTION_REASON));
+            "TriggerSubscriptionFacadeImpl#updateWebhookUrl", TRIGGER_SUBSCRIPTION_REASON),
+        Map.entry(
+            "TrustedLoginFacadeImpl#create", TRUSTED_LOGIN_REASON),
+        Map.entry(
+            "TrustedLoginFacadeImpl#delete", TRUSTED_LOGIN_REASON),
+        Map.entry(
+            "TrustedLoginFacadeImpl#getTrustedLogin", TRUSTED_LOGIN_REASON),
+        Map.entry(
+            "TrustedLoginFacadeImpl#getTrustedLogins", TRUSTED_LOGIN_REASON),
+        Map.entry(
+            "TrustedLoginFacadeImpl#update", TRUSTED_LOGIN_REASON));
 
     private static Map<String, String> tenantAdminOnlyGates;
     private static int embeddedGuardCount;
