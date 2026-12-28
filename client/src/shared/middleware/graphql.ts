@@ -441,12 +441,11 @@ export type ResolveAiHubToolApprovalMutation = { resolveAiHubToolApproval: { run
 export type AiAutoMemoriesQueryVariables = Exact<{
   workspaceId: string | number;
   environment: number;
-  memoryType?: Types.AiAutoMemoryType | null | undefined;
   principal?: Types.AiAutoMemoryPrincipalInput | null | undefined;
 }>;
 
 
-export type AiAutoMemoriesQuery = { aiAutoMemories: Array<{ id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, environmentId: any, createdAt: any, updatedAt: any, version: any }> };
+export type AiAutoMemoriesQuery = { aiAutoMemories: Array<{ id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, environmentId: any, createdAt: any, updatedAt: any, version: any }> };
 
 export type AiAutoMemoryQueryVariables = Exact<{
   workspaceId: string | number;
@@ -456,7 +455,7 @@ export type AiAutoMemoryQueryVariables = Exact<{
 }>;
 
 
-export type AiAutoMemoryQuery = { aiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } | null };
+export type AiAutoMemoryQuery = { aiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } | null };
 
 export type AiAutoMemoryPrincipalsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -481,7 +480,7 @@ export type UpdateAiAutoMemoryMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } };
+export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } };
 
 export type AiSkillQueryVariables = Exact<{
   id: string | number;
@@ -1840,11 +1839,10 @@ export type DeleteEmbeddedAiAutoMemoryMutation = { deleteEmbeddedAiAutoMemory: b
 export type EmbeddedAiAutoMemoriesQueryVariables = Exact<{
   environment: number;
   connectedUserId?: string | number | null | undefined;
-  memoryType?: Types.AiAutoMemoryType | null | undefined;
 }>;
 
 
-export type EmbeddedAiAutoMemoriesQuery = { embeddedAiAutoMemories: Array<{ id: string, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, content: string, environmentId: any, version: any, createdAt: any, updatedAt: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, connectedUser: { id: string, name: string | null, email: string | null, externalId: string } | null, integration: { id: string, name: string | null, componentName: string | null } | null, automation: { id: string, name: string | null } | null }> };
+export type EmbeddedAiAutoMemoriesQuery = { embeddedAiAutoMemories: Array<{ id: string, name: string, title: string, description: string | null, content: string, environmentId: any, version: any, createdAt: any, updatedAt: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, connectedUser: { id: string, name: string | null, email: string | null, externalId: string } | null, integration: { id: string, name: string | null, componentName: string | null } | null, automation: { id: string, name: string | null } | null }> };
 
 export type EmbeddedAiAutoMemoryConnectedUsersQueryVariables = Exact<{
   environment: number;
@@ -5472,11 +5470,10 @@ export const useResolveAiHubToolApprovalMutation = <
     )};
 
 export const AiAutoMemoriesDocument = new TypedDocumentString(`
-    query aiAutoMemories($workspaceId: ID!, $environment: Int!, $memoryType: AiAutoMemoryType, $principal: AiAutoMemoryPrincipalInput) {
+    query aiAutoMemories($workspaceId: ID!, $environment: Int!, $principal: AiAutoMemoryPrincipalInput) {
   aiAutoMemories(
     workspaceId: $workspaceId
     environment: $environment
-    memoryType: $memoryType
     principal: $principal
   ) {
     id
@@ -5486,7 +5483,6 @@ export const AiAutoMemoriesDocument = new TypedDocumentString(`
     name
     title
     description
-    memoryType
     environmentId
     createdAt
     updatedAt
@@ -5526,7 +5522,6 @@ export const AiAutoMemoryDocument = new TypedDocumentString(`
     name
     title
     description
-    memoryType
     content
     environmentId
     createdAt
@@ -5613,7 +5608,6 @@ export const UpdateAiAutoMemoryDocument = new TypedDocumentString(`
     name
     title
     description
-    memoryType
     content
     environmentId
     createdAt
@@ -10375,17 +10369,15 @@ export const useDeleteEmbeddedAiAutoMemoryMutation = <
     )};
 
 export const EmbeddedAiAutoMemoriesDocument = new TypedDocumentString(`
-    query embeddedAiAutoMemories($environment: Int!, $connectedUserId: ID, $memoryType: AiAutoMemoryType) {
+    query embeddedAiAutoMemories($environment: Int!, $connectedUserId: ID) {
   embeddedAiAutoMemories(
     environment: $environment
     connectedUserId: $connectedUserId
-    memoryType: $memoryType
   ) {
     id
     name
     title
     description
-    memoryType
     content
     environmentId
     version
