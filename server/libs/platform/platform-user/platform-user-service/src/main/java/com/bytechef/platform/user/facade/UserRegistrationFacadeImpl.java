@@ -149,6 +149,7 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
         String tenantId = tenantService.createTenant();
 
         user.setId(null);
+        user.setVersion(null);
 
         try {
             TenantContext.runWithTenantId(tenantId, () -> userService.save(user));

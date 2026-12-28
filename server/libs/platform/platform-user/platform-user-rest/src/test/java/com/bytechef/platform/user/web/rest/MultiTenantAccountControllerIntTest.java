@@ -766,7 +766,7 @@ class MultiTenantAccountControllerIntTest {
             .andExpect(status().isOk());
 
         TenantContext.runWithTenantId("000001", () -> {
-            User updatedUser = userRepository.findByLogin(user.getLogin())
+            User updatedUser = userRepository.findByLogin(userDTO.getEmail())
                 .orElse(null);
 
             assertThat(updatedUser.getFirstName()).isEqualTo(userDTO.getFirstName());
