@@ -697,7 +697,9 @@ List it in the route, because the handlers need the types of its `context`: the 
 without the types of `src/start.ts`, and the route then does not compile without it.
 
 - **`columns` opens the routes.** Everything that is not in the list answers 404, and so does everything while the list is
-  empty. Outside of production the log of the app says once which column took no upload. `rows` is `own` or `all`, as in `tables.own` and `tables.all`. `upload: true` lets signed-in people add a file.
+  empty. Outside of production the log of the app says once which column took no upload, and which one was read without
+  being in the list. `rows` is `own` or `all`, as in `tables.own` and `tables.all`. `upload: true` lets signed-in people add
+  a file.
 - **With `rows: 'all'` you say who may read the file of a row.** ByteChef opens every row the app may read, and row ids
   are easy to guess. So `mayRead({context, rowId})` must return `true` only for a row that this person sees in the app;
   otherwise the answer is the 404 of a missing file. `everyRow` as `mayRead` opens the files of all rows. With

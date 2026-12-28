@@ -1,7 +1,13 @@
 import {BytechefAppError, isSignInRequired} from '../core/errors';
 import {untilAborted} from '../core/request';
 import type {AppUserAuthMode} from '../core/types';
-import {BUSY_MESSAGE, NO_SIGN_IN_MESSAGE, SERVICE_FAILED_MESSAGE, SIGN_IN_MESSAGE} from '../files/fileTexts';
+import {
+    BUSY_MESSAGE,
+    HOST_SIZE_MESSAGE,
+    NO_SIGN_IN_MESSAGE,
+    SERVICE_FAILED_MESSAGE,
+    SIGN_IN_MESSAGE,
+} from '../files/fileTexts';
 import {
     EMPTY_MESSAGE,
     NOT_RECEIVED_MESSAGE,
@@ -126,6 +132,8 @@ const MAX_HINT_NAME_LENGTH = 100;
 
 const MAX_QUERY_BYTES = 1024;
 
+const NO_COLUMNS_HINT = 'The columns of the file handlers are empty, so no file can be uploaded or read.';
+
 const PASSED_CODES: readonly string[] = [
     'APP_CALL_LIMIT_EXCEEDED',
     'APP_FILE_EMPTY',
@@ -231,8 +239,10 @@ function giveHint(hint: string): void {
     console.error(hint);
 }
 
-function toHintName(name: string | null): string {
-    return JSON.stringify((name ?? '').slice(0, MAX_HINT_NAME_LENGTH));
+function toHintName(name: unknown): string {
+    const text = typeof name === 'string' ? name : '';
+
+    return JSON.stringify(text.slice(0, MAX_HINT_NAME_LENGTH));
 }
 
 function notFound(): FileRefusal {
@@ -416,10 +426,7 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
         return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
-    const message =
-        error.cause === undefined
-            ? getTooLargeMessage(maxFileSizeBytes)
-            : 'The host of this app does not accept a file of this size.';
+    const message = error.cause === undefined ? getTooLargeMessage(maxFileSizeBytes) : HOST_SIZE_MESSAGE;
 
     return new FileRefusal(413, 'APP_FILE_TOO_LARGE', message);
 }
@@ -525,7 +532,7 @@ function isShownPicture(bytes: Uint8Array): boolean {
 export function fileLimitHandler(options: FileRouteOptionsI): FileRouteHandler {
     return createFileHandler(options, async ({context}) => {
         if (options.columns.length === 0) {
-            giveHint('The columns of the file handlers are empty, so no file can be uploaded or read.');
+            giveHint(NO_COLUMNS_HINT);
 
             throw notFound();
         }
@@ -620,6 +627,8 @@ export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
         requireOwnOrigin(request, options.appUrl);
 
         if (options.columns.length === 0) {
+            giveHint(NO_COLUMNS_HINT);
+
             throw notFound();
         }
 
@@ -629,6 +638,10 @@ export function readFileHandler(options: FileRouteOptionsI): FileRouteHandler {
         const fileColumn = findFileColumn(key, columnName);
 
         if (fileColumn === undefined) {
+            giveHint(
+                `The File column ${toHintName(columnName)} of ${toHintName(key)} is not in the columns of the file handlers, so a read was refused.`
+            );
+
             throw notFound();
         }
 

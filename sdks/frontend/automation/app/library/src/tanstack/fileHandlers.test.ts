@@ -362,6 +362,33 @@ describe('the list of columns', () => {
         ]);
     });
 
+    it('tells the author once per column that a read was refused because it is not listed', async () => {
+        const app = new App();
+        const hint = 'is not in the columns of the file handlers, so a read was refused.';
+
+        await app.read(own(), {login: 'ada'}, {column: 'other'});
+        await app.read(own(), {login: 'ada'}, {column: 'other', rowId: '6'});
+        await app.read(own(), {}, {key: 'orders'});
+        await app.read(own({mayRead: () => false}), {login: 'ada'});
+        await app.read(own({upload: false}), {login: 'ada'});
+
+        expect(consoleError.mock.calls).toEqual([
+            [`The File column "other" of "requests" ${hint}`],
+            [`The File column "photo" of "orders" ${hint}`],
+        ]);
+    });
+
+    it('tells the author once that no column is open, when the browser reads a file', async () => {
+        const app = new App();
+
+        await app.read({columns: []}, {login: 'ada'});
+        await app.read({columns: []});
+
+        expect(consoleError.mock.calls).toEqual([
+            ['The columns of the file handlers are empty, so no file can be uploaded or read.'],
+        ]);
+    });
+
     it('tells the author once that no column is open, when the browser asks for the limit', async () => {
         const app = new App();
 
@@ -403,6 +430,8 @@ describe('the list of columns', () => {
 
         await app.upload({columns: []}, {login: 'ada'});
         await app.limit({columns: []}, {login: 'ada'});
+        await app.read({columns: []}, {login: 'ada'});
+        await app.read(own(), {login: 'ada'}, {column: 'other'});
 
         expect(consoleError).not.toHaveBeenCalled();
     });
@@ -445,7 +474,6 @@ describe('the list of columns', () => {
 
         expect(seen[0]![0]).toBe(404);
         expect(app.fileCalls).toHaveLength(0);
-        expect(consoleError).not.toHaveBeenCalled();
     });
 
     it('tells mayRead who asks for which row', async () => {
