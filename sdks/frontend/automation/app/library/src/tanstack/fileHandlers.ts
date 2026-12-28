@@ -92,7 +92,7 @@ interface FileQueryI {
 class FileRefusal extends Error {
     constructor(
         readonly status: number,
-        readonly code: string,
+        readonly code: string | undefined,
         message: string,
         readonly retryAfterSeconds?: number
     ) {
@@ -428,9 +428,9 @@ function toBodyRefusal(error: unknown, maxFileSizeBytes: number): unknown {
         return new FileRefusal(408, 'APP_FILE_NOT_RECEIVED', NOT_RECEIVED_MESSAGE);
     }
 
-    const message = error.cause === undefined ? getTooLargeMessage(maxFileSizeBytes) : HOST_SIZE_MESSAGE;
-
-    return new FileRefusal(413, 'APP_FILE_TOO_LARGE', message);
+    return error.cause === undefined
+        ? new FileRefusal(413, 'APP_FILE_TOO_LARGE', getTooLargeMessage(maxFileSizeBytes))
+        : new FileRefusal(413, undefined, HOST_SIZE_MESSAGE);
 }
 
 async function readBody(request: Request, maxBytes: number, fileColumn?: FileColumnI): Promise<Blob> {

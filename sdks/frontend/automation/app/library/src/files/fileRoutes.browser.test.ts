@@ -4,6 +4,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import type * as Config from '../core/config';
 import type {AppUserAuthMode} from '../core/types';
 import type * as Files from '../files';
+import type * as PreparePicture from '../generated/pictures/preparePicture';
 import type {BytechefAuthContextI} from '../tanstack/authMiddleware';
 import type * as AuthMiddleware from '../tanstack/authMiddleware';
 import type {FileColumnI} from '../tanstack/fileHandlers';
@@ -20,7 +21,7 @@ import {
 } from '../test/authServer';
 import {installBrowser, type SentRequestI} from '../test/fakeBrowser';
 import {jsonResponse} from '../test/mockFetch';
-import {HTML, PDF, pngBytes, SVG} from '../test/pictureFiles';
+import {HTML, jpegBytes, PDF, pngBytes, SVG} from '../test/pictureFiles';
 
 vi.mock('../core/config', async (importOriginal) => {
     const original = await importOriginal<typeof Config>();
@@ -42,7 +43,16 @@ vi.mock('../core/config', async (importOriginal) => {
     };
 });
 
+vi.mock('../generated/pictures/preparePicture', async (importOriginal) => ({
+    ...(await importOriginal<typeof PreparePicture>()),
+    preparePicture: vi.fn(
+        async (_file: File, _header: unknown, maxFileSizeBytes: number) =>
+            new File([new Uint8Array(maxFileSizeBytes)], 'photo.jpg')
+    ),
+}));
+
 const APP = 'https://crm.example.com';
+const MEGABYTE = 1024 * 1024;
 const COLUMN = {column: 'photo', tableKey: 'requests'};
 const SIGN_IN = 'You are not signed in. Sign in, then try again.';
 const UPLOAD = {isPicture: false, name: 'plan.pdf', size: 16, type: 'application/pdf', uploadId: 'u-1'};
@@ -51,9 +61,22 @@ interface AppOptionsI {
     columns?: FileColumnI[];
     expiresIn?: number;
     hasAccess?: boolean;
+    hostMaxBytes?: number;
     isSignedIn?: boolean;
     maxFileSizeBytes?: number;
     mode?: AppUserAuthMode;
+}
+
+function limitBody(bytes: ArrayBuffer, maxBytes: number): ArrayBuffer | ReadableStream<Uint8Array> {
+    if (bytes.byteLength <= maxBytes) {
+        return bytes;
+    }
+
+    return new ReadableStream<Uint8Array>({
+        pull() {
+            throw Object.assign(new Error('Request body exceeds the maximum'), {status: 413});
+        },
+    });
 }
 
 describe('the browser part with the handlers of the app', () => {
@@ -69,6 +92,7 @@ describe('the browser part with the handlers of the app', () => {
         columns = [{column: 'photo', rows: 'own', tableKey: 'requests', upload: true}],
         expiresIn = 300_000,
         hasAccess = true,
+        hostMaxBytes = Infinity,
         isSignedIn = true,
         maxFileSizeBytes,
         mode = 'OPTIONAL',
@@ -130,11 +154,12 @@ describe('the browser part with the handlers of the app', () => {
                 pathname === '/api/files/content' ? readHandler : method === 'GET' ? limitHandler : uploadHandler;
 
             const request = new Request(`${APP}${url}`, {
-                body: body instanceof Blob ? await body.arrayBuffer() : (body as string | undefined),
+                body: body instanceof Blob ? limitBody(await body.arrayBuffer(), hostMaxBytes) : (body as string),
+                duplex: 'half',
                 headers: {...headers, ...(cookie && {cookie}), 'sec-fetch-site': 'same-origin'},
                 method,
                 signal,
-            });
+            } as RequestInit);
 
             const next = async ({context}: {context: BytechefAuthContextI}) => ({
                 response: await handler({context, request}),
@@ -203,6 +228,31 @@ describe('the browser part with the handlers of the app', () => {
         expect(requests.find(({method}) => method === 'POST')!.headers['X-ByteChef-File-Name']).toBe(
             'plan%20%C5%BE.pdf'
         );
+    });
+
+    it('prepares a photo for 4 MB and sends it once more when the server of the host stops its body', async () => {
+        await startApp({hostMaxBytes: 6 * MEGABYTE});
+
+        expect(await files.uploadFile({...COLUMN, file: new File([jpegBytes()], 'photo.jpg')})).toEqual(UPLOAD);
+
+        const sizes = requests.filter(({method}) => method === 'POST').map(({body}) => (body as Blob).size);
+
+        expect(sizes).toEqual([10 * MEGABYTE, 4 * MEGABYTE]);
+        expect(tableCalls.map(({body}) => body.length)).toEqual([4 * MEGABYTE]);
+    });
+
+    it('sends a PDF once that the server of the host stops, and says so', async () => {
+        await startApp({hostMaxBytes: 6 * MEGABYTE});
+
+        const file = new File([PDF, new Uint8Array(7 * MEGABYTE)], 'plan.pdf');
+
+        await expect(files.uploadFile({...COLUMN, file})).rejects.toMatchObject({
+            canRetry: false,
+            message: 'The host of this app does not accept a file of this size.',
+        });
+
+        expect(requests.filter(({method}) => method === 'POST')).toHaveLength(1);
+        expect(tableCalls).toEqual([]);
     });
 
     it('renews a token with two minutes left in the short request, not in the upload', async () => {

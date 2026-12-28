@@ -957,7 +957,6 @@ describe('uploadFileHandler', () => {
         const body = () => failingBody(Object.assign(new Error('too large'), {status: 413}));
 
         await expectRefusal(await app.upload(own(), {body: body(), login: 'ada'}), 413, {
-            code: 'APP_FILE_TOO_LARGE',
             message: 'The host of this app does not accept a file of this size.',
         });
         await expectRefusal(await app.read(own(), {body: body(), login: 'ada'}), 413, {
