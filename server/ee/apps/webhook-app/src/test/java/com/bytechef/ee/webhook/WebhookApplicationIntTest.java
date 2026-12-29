@@ -16,6 +16,7 @@ import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TelegramTypedAnswerHandler;
+import com.bytechef.platform.webhook.web.rest.handler.WhatsAppTypedAnswerHandler;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.RabbitMqContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
@@ -111,6 +112,11 @@ public class WebhookApplicationIntTest {
     @Test
     public void testTypedTelegramAnswersAreHandled() {
         assertThat(applicationContext.getBeansOfType(TelegramTypedAnswerHandler.class)).hasSize(1);
+    }
+
+    @Test
+    public void testTypedWhatsAppAnswersAreHandled() {
+        assertThat(applicationContext.getBeansOfType(WhatsAppTypedAnswerHandler.class)).hasSize(1);
     }
 
     @Nested

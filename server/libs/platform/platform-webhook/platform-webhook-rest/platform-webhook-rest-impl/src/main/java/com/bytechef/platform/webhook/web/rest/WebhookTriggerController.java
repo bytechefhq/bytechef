@@ -34,6 +34,7 @@ import com.bytechef.platform.webhook.web.rest.handler.TelegramInteractivityHandl
 import com.bytechef.platform.webhook.web.rest.handler.TelegramTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.WhatsAppTypedAnswerHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -85,6 +86,8 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     private static final String SLACK_TIMESTAMP_HEADER = "X-Slack-Request-Timestamp";
     private static final String TELEGRAM_SECRET_TOKEN_HEADER = "X-Telegram-Bot-Api-Secret-Token";
     private static final WorkflowNodeType TELEGRAM_TRIGGER_TYPE = new WorkflowNodeType("telegram", 1, "newMessage");
+    private static final WorkflowNodeType WHATS_APP_TRIGGER_TYPE =
+        new WorkflowNodeType("whatsApp", 1, "messageReceived");
 
     private final ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider;
     private final ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider;
@@ -92,6 +95,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     private final ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider;
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
     private final ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider;
+    private final ObjectProvider<WhatsAppTypedAnswerHandler> whatsAppTypedAnswerHandlerObjectProvider;
 
     @SuppressFBWarnings("EI")
     public WebhookTriggerController(
@@ -101,7 +105,8 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider,
         ObjectProvider<TelegramInteractivityHandler> telegramInteractivityHandlerObjectProvider,
         ObjectProvider<TelegramTypedAnswerHandler> telegramTypedAnswerHandlerObjectProvider,
-        ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider) {
+        ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider,
+        ObjectProvider<WhatsAppTypedAnswerHandler> whatsAppTypedAnswerHandlerObjectProvider) {
 
         super(applicationProperties.getPublicUrl(), tempFileStorage, webhookWorkflowExecutor);
 
@@ -111,6 +116,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
         this.telegramTypedAnswerHandlerObjectProvider = telegramTypedAnswerHandlerObjectProvider;
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
         this.whatsAppInteractivityHandlerObjectProvider = whatsAppInteractivityHandlerObjectProvider;
+        this.whatsAppTypedAnswerHandlerObjectProvider = whatsAppTypedAnswerHandlerObjectProvider;
     }
 
     /**
@@ -159,6 +165,14 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
                 if (result.isFinal()) {
                     return ResponseEntity.status(result.getStatus())
+                        .build();
+                }
+
+                TypedAnswerResolver.Result typedAnswerResult = resolveWhatsAppTypedAnswer(
+                    workflowExecutionId, signedWebhookRequest, signature);
+
+                if (typedAnswerResult.isFinal()) {
+                    return ResponseEntity.status(typedAnswerResult.getStatus())
                         .build();
                 }
             }
@@ -439,6 +453,24 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
         return result == TelegramInteractivityHandler.Result.UNAVAILABLE
             ? HttpStatus.SERVICE_UNAVAILABLE : HttpStatus.OK;
+    }
+
+    private TypedAnswerResolver.Result resolveWhatsAppTypedAnswer(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, String signature) {
+
+        WhatsAppTypedAnswerHandler whatsAppTypedAnswerHandler =
+            whatsAppTypedAnswerHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (whatsAppTypedAnswerHandler == null || rawContent == null ||
+            !WHATS_APP_TRIGGER_TYPE.equals(webhookWorkflowExecutor.getTriggerType(workflowExecutionId))) {
+
+            return TypedAnswerResolver.Result.PASSED_ON;
+        }
+
+        return whatsAppTypedAnswerHandler.handle(rawContent, signature);
     }
 
     private TypedAnswerResolver.Result resolveTelegramTypedAnswer(WebhookRequest webhookRequest, String secretToken) {
