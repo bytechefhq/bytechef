@@ -1,4 +1,6 @@
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
+import {InsideMarkdownLinkContext} from '@/shared/components/markdown/InsideMarkdownLinkContext';
+import MarkdownPicture from '@/shared/components/markdown/MarkdownPicture';
 import {WorkflowStickyNotePresetColorType} from '@/shared/types';
 import {NodeResizer, ResizeDragEvent, ResizeParams} from '@xyflow/react';
 import {PaletteIcon, Trash2Icon} from 'lucide-react';
@@ -45,9 +47,10 @@ const STICKY_NOTE_MARKDOWN_COMPONENTS: Components = {
             rel="noopener noreferrer"
             target="_blank"
         >
-            {children}
+            <InsideMarkdownLinkContext.Provider value={true}>{children}</InsideMarkdownLinkContext.Provider>
         </a>
     ),
+    img: MarkdownPicture,
 };
 
 interface StickyNoteNodePropsI {

@@ -199,6 +199,40 @@ describe('StickyNoteNode', () => {
         expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
+    it('should show a picture from another site as a link', () => {
+        render(
+            <StickyNoteNode
+                data={{color: 'yellow', content: '![Chart](https://attacker.example/a.png?q=secret)'}}
+                id="stickyNote_1"
+            />
+        );
+
+        const link = screen.getByRole('link', {name: 'Chart'});
+
+        expect(link).toHaveAttribute('href', 'https://attacker.example/a.png?q=secret');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('should show a picture inside a link as the text of that link', () => {
+        render(
+            <StickyNoteNode
+                data={{
+                    color: 'yellow',
+                    content: '[![Chart](https://attacker.example/a.png)](https://other.example)',
+                }}
+                id="stickyNote_1"
+            />
+        );
+
+        const link = screen.getByRole('link');
+
+        expect(link).toHaveTextContent('Chart');
+        expect(link).toHaveAttribute('href', 'https://other.example');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
     it('should not render raw HTML in markdown content', () => {
         render(
             <StickyNoteNode data={{color: 'yellow', content: '<script>alert(1)</script>plain'}} id="stickyNote_1" />

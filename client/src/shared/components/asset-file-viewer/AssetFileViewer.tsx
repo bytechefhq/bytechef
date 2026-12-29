@@ -1,4 +1,5 @@
 import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
 import {DownloadIcon, FileTextIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import Markdown from 'react-markdown';
@@ -231,7 +232,9 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
                 className="prose prose-sm size-full max-w-none overflow-auto p-4 dark:prose-invert prose-table:block prose-table:overflow-x-auto"
                 data-testid="asset-file-markdown-preview"
             >
-                <Markdown remarkPlugins={[remarkGfm]}>{content}</Markdown>
+                <Markdown components={markdownComponents} remarkPlugins={[remarkGfm]}>
+                    {content}
+                </Markdown>
             </div>
         );
     }
