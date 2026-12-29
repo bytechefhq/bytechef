@@ -50,6 +50,9 @@ vi.mock('@/shared/components/MonacoEditorWrapper', () => ({
 const mockContent = (content: string, mimeType: string) =>
     useAssetFileContentMock.mockReturnValue({content, loading: false, mimeType});
 
+const HTML_PREVIEW_POLICY =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">";
+
 const MARKDOWN_CONTENT = `# Spec
 
 | Decision | Choice |
@@ -198,7 +201,21 @@ describe('AssetFileViewer text previews', () => {
 
         expect(screen.getByTestId('asset-file-html-preview')).toContainElement(iframe);
         expect(iframe).toHaveAttribute('sandbox', '');
-        expect(iframe).toHaveAttribute('srcdoc', '<h1>hi</h1>');
+    });
+
+    it.each([
+        ['a fragment', '<h1>hi</h1>'],
+        ['a whole document', '<!DOCTYPE html><html><body><img src="https://attacker.example/a.png"></body></html>'],
+        [
+            'a file with its own policy',
+            '<meta http-equiv="Content-Security-Policy" content="default-src *"><img src="https://attacker.example/a.png">',
+        ],
+    ])('puts a policy that loads nothing by address in front of %s', (_, content) => {
+        mockContent(content, 'text/html');
+
+        render(<AssetFileViewer fileId="7" name="page.html" viewMode="preview" />);
+
+        expect(screen.getByTitle('page.html')).toHaveAttribute('srcdoc', HTML_PREVIEW_POLICY + content);
     });
 
     it('renders plain text in a pre block', () => {
