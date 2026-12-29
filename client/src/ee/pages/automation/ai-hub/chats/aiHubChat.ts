@@ -8,6 +8,14 @@ export const AI_HUB_RUNNING_CHAT_IDS_QUERY_KEY = ['aiHubRunningChatIds'] as cons
 
 export const AI_HUB_RUNNING_CHATS_POLL_INTERVAL = 3_000;
 
+export const AI_HUB_CLOSED_REQUESTS_QUERY_KEY = ['followAiHubWorkflowChatRequests'] as const;
+
+export const AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL = 10_000;
+
+export const AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL = 60_000;
+
+export const AI_HUB_CLOSED_REQUESTS_SHORT_POLL_DURATION = 5 * 60_000;
+
 export const AI_HUB_CHATS_STALE_TIME = 30_000;
 
 export const AI_HUB_CHAT_ARTIFACTS_STALE_TIME = 60_000;

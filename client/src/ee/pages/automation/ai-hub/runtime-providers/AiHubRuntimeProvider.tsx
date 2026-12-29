@@ -3,6 +3,7 @@ import {
     AI_HUB_CHAT_ARTIFACTS_QUERY_KEY,
     isWebhookBridgedChat,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useFollowWorkflowChatRequests} from '@/ee/pages/automation/ai-hub/chats/hooks/useFollowWorkflowChatRequests';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
 import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
 import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
@@ -1522,6 +1523,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         },
         [queryClient]
     );
+
+    useFollowWorkflowChatRequests({onChanged: reloadEndedRunTranscript});
 
     const attachToContinuation = useCallback(
         (threadId: string, {onNothingReceived, runId}: ContinuationAttachOptionsI) => {

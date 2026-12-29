@@ -1,0 +1,123 @@
+import {
+    AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL,
+    AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL,
+    AI_HUB_CLOSED_REQUESTS_QUERY_KEY,
+    AI_HUB_CLOSED_REQUESTS_SHORT_POLL_DURATION,
+    isWebhookBridgedChat,
+} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
+import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {aiHubChatsStore, useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {
+    getUndecidedWorkflowApprovalIds,
+    hasOpenWorkflowApproval,
+} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
+import {
+    aiHubRunStateStore,
+    isChatRunning,
+    useAiHubRunStateStore,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {aiHubStore, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {
+    FollowAiHubWorkflowChatRequestsDocument,
+    FollowAiHubWorkflowChatRequestsMutation,
+    FollowAiHubWorkflowChatRequestsMutationVariables,
+} from '@/shared/middleware/graphql';
+import {fetcher} from '@/shared/middleware/graphqlFetcher';
+import {useQuery} from '@tanstack/react-query';
+import {useEffect, useRef} from 'react';
+import {useShallow} from 'zustand/react/shallow';
+
+interface UseFollowWorkflowChatRequestsProps {
+    onChanged: (threadId: string) => void;
+}
+
+export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChatRequestsProps): void {
+    const openedAtRef = useRef<number | null>(null);
+    const reloadedResumeIdsRef = useRef(new Set<string>());
+
+    const threadId = useAiHubStore((state) => state.chatId);
+    const messagesLoading = useAiHubStore((state) => state.messagesLoading);
+    const undecidedResumeIds = useAiHubStore(useShallow((state) => getUndecidedWorkflowApprovalIds(state.messages)));
+    const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
+    const running = useAiHubRunStateStore((state) => isChatRunning(state, threadId));
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const currentChat = useCurrentAiHubChat();
+
+    const {data, dataUpdatedAt} = useQuery({
+        enabled:
+            isWorkspaceIdKnown(currentWorkspaceId) &&
+            isWebhookBridgedChat(currentChat?.kind) &&
+            currentChat?.threadId === threadId &&
+            !messagesLoading &&
+            !running &&
+            undecidedResumeIds.length > 0,
+        gcTime: 0,
+        queryFn: async () => {
+            const {followAiHubWorkflowChatRequests} = await fetcher<
+                FollowAiHubWorkflowChatRequestsMutation,
+                FollowAiHubWorkflowChatRequestsMutationVariables
+            >(FollowAiHubWorkflowChatRequestsDocument, {
+                id: String(currentChatId),
+                workspaceId: String(currentWorkspaceId),
+            })();
+
+            return {...followAiHubWorkflowChatRequests, threadId};
+        },
+        queryKey: [...AI_HUB_CLOSED_REQUESTS_QUERY_KEY, currentWorkspaceId, currentChatId, undecidedResumeIds],
+        refetchInterval: ({state}) => {
+            if (state.data && !state.data.openResumeIds.length && !state.data.workingResumeIds.length) {
+                return false;
+            }
+
+            const openDuration = openedAtRef.current == null ? 0 : Date.now() - openedAtRef.current;
+
+            return openDuration < AI_HUB_CLOSED_REQUESTS_SHORT_POLL_DURATION
+                ? AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL
+                : AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL;
+        },
+        retry: false,
+    });
+
+    useEffect(() => {
+        openedAtRef.current = Date.now();
+    }, [currentChatId]);
+
+    useEffect(() => {
+        const {chatId, markWorkflowApprovalDecided, messages} = aiHubStore.getState();
+
+        if (!data?.threadId || data.threadId !== chatId || isChatRunning(aiHubRunStateStore.getState(), chatId)) {
+            return;
+        }
+
+        const shownResumeIds = getUndecidedWorkflowApprovalIds(messages);
+
+        const closedResumeIds = data.closedResumeIds.filter(
+            (resumeId) => shownResumeIds.includes(resumeId) && !reloadedResumeIdsRef.current.has(resumeId)
+        );
+
+        if (closedResumeIds.length > 0) {
+            closedResumeIds.forEach((resumeId) => reloadedResumeIdsRef.current.add(resumeId));
+
+            aiHubChatsStore.getState().clearActivityState(chatId);
+
+            onChanged(chatId);
+
+            return;
+        }
+
+        const workingResumeIds = data.workingResumeIds.filter((resumeId) => shownResumeIds.includes(resumeId));
+
+        if (workingResumeIds.length === 0) {
+            return;
+        }
+
+        workingResumeIds.forEach((resumeId) => markWorkflowApprovalDecided({resumeId, working: true}));
+
+        if (!hasOpenWorkflowApproval(aiHubStore.getState().messages, Date.now())) {
+            aiHubChatsStore.getState().clearActivityState(chatId);
+        }
+    }, [data, dataUpdatedAt, onChanged]);
+}
