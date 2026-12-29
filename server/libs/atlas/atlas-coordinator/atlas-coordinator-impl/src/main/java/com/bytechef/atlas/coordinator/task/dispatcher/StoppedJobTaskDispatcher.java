@@ -18,7 +18,6 @@ package com.bytechef.atlas.coordinator.task.dispatcher;
 
 import com.bytechef.atlas.configuration.domain.Task;
 import com.bytechef.atlas.execution.domain.Job;
-import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -62,6 +61,6 @@ public class StoppedJobTaskDispatcher implements TaskDispatcher<TaskExecution>, 
 
         Job job = jobService.getJob(taskExecution.getJobId());
 
-        return SuspendedJobs.isStoppedByUser(job) ? this : null;
+        return job.getStatus() == Job.Status.STOPPED ? this : null;
     }
 }

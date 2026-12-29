@@ -164,7 +164,7 @@ public class LoopTaskCompletionHandler implements TaskCompletionHandler {
 
         Map<String, Object> workflowTaskNameMap = new HashMap<>();
 
-        if (!items.isEmpty()) {
+        if (index < items.size()) {
             workflowTaskNameMap.put(ITEM, items.get(index));
         }
 

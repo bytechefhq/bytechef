@@ -11,6 +11,7 @@ import {MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AiAutoMemoryDetailI, AiAutoMemoryPrincipalI} from '../../memories/hooks/useAiAutoMemories';
+import {type MemoryOwnerType} from '../../memories/hooks/useOwnedAiAutoMemories';
 import Memories2 from '../Memories2';
 
 vi.mock('@/pages/automation/ai/memories/hooks/useAiAutoMemories', async (importOriginal) => ({
@@ -37,7 +38,7 @@ vi.mock('@/shared/stores/useEnvironmentStore', () => ({
 
 const {authenticationState} = vi.hoisted(() => ({
     authenticationState: {
-        account: undefined as {authorities?: string[]} | undefined,
+        account: undefined as {authorities?: string[]; id?: number} | undefined,
         authenticated: false,
     },
 }));
@@ -46,6 +47,13 @@ vi.mock('@/shared/stores/useAuthenticationStore', () => ({
     useAuthenticationStore: vi.fn((selector: (state: typeof authenticationState) => unknown) =>
         selector(authenticationState)
     ),
+}));
+
+const {agentsQuery} = vi.hoisted(() => ({agentsQuery: vi.fn()}));
+
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+    useAiAgentsQuery: agentsQuery,
 }));
 
 vi.mock('sonner', () => ({
@@ -83,7 +91,6 @@ const makeMemory = (overrides: Partial<AiAutoMemoryDetailI> = {}): AiAutoMemoryD
     description: 'Default description',
     environmentId: 0,
     id: 1,
-    memoryType: 'USER',
     name: 'default_name',
     principalId: 42,
     principalType: 'USER',
@@ -111,12 +118,12 @@ const makeMutation = (): any => ({
     reset: vi.fn(),
 });
 
-const renderPage = (initialEntry = '/automation/settings/ai/memories2') =>
+const renderPage = (owner?: MemoryOwnerType) =>
     render(
-        <MemoryRouter initialEntries={[initialEntry]}>
+        <MemoryRouter initialEntries={['/automation/settings/ai/memories2']}>
             <QueryClientProvider client={new QueryClient({defaultOptions: {queries: {retry: false}}})}>
                 <TooltipProvider>
-                    <Memories2 />
+                    <Memories2 owner={owner} />
                 </TooltipProvider>
             </QueryClientProvider>
         </MemoryRouter>
@@ -145,6 +152,9 @@ const openRowMenu = async (title: string) => {
 };
 
 beforeEach(() => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.scrollIntoView = vi.fn();
+
     mockMemories([]);
     mockUseMemoryDetailQuery.mockImplementation(((memory: AiAutoMemoryDetailI | null) =>
         makeQueryResult({
@@ -154,6 +164,7 @@ beforeEach(() => {
     mockUsePrincipalsQuery.mockReturnValue(makeQueryResult({data: []}));
     mockUseDeleteMutation.mockReturnValue(makeMutation());
     mockUseUpdateMutation.mockReturnValue(makeMutation());
+    agentsQuery.mockReturnValue(makeQueryResult({data: {aiAgents: []}}));
 
     authenticationState.account = undefined;
     authenticationState.authenticated = false;
@@ -165,6 +176,35 @@ describe('Memories2', () => {
 
         expect(screen.getByRole('heading', {name: /no memories yet/i})).toBeInTheDocument();
         expect(screen.queryByRole('button', {name: /^Sort by/})).toBeNull();
+        expect(screen.queryByRole('button', {name: /^Filter Memories/})).toBeNull();
+    });
+
+    it('offers no filter menu for AI Hub memories', () => {
+        mockMemories([makeMemory()]);
+
+        renderPage('user');
+
+        expect(screen.getByText('Default title')).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /^Filter Memories/})).toBeNull();
+    });
+
+    it('shows an admin whose memory each row is, with only Delete on the memories of others', async () => {
+        authenticationState.account = {authorities: ['ROLE_ADMIN'], id: 42};
+        authenticationState.authenticated = true;
+
+        mockMemories([makeMemory({principalId: 43, title: 'Ana profile'})]);
+        mockUsePrincipalsQuery.mockReturnValue(
+            makeQueryResult({data: [makePrincipal({label: 'Ana Novak', principalId: 43})]})
+        );
+
+        renderPage('user');
+
+        expect(screen.getByText('Ana Novak')).toBeInTheDocument();
+
+        await openRowMenu('Ana profile');
+
+        expect(await screen.findByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Edit'})).toBeNull();
     });
 
     it('shows a skeleton while the memories load', () => {
@@ -207,10 +247,10 @@ describe('Memories2', () => {
         expect(refetch).toHaveBeenCalledTimes(1);
     });
 
-    it('lists memories with a counted title, type badges and the sort and search toolbar', () => {
+    it('lists memories with a counted title and the sort and search toolbar', () => {
         mockMemories([
-            makeMemory({id: 1, memoryType: 'USER', name: 'alice_profile', title: 'Alice profile'}),
-            makeMemory({id: 2, memoryType: 'FEEDBACK', name: 'concise_replies', title: 'Concise replies'}),
+            makeMemory({id: 1, name: 'alice_profile', title: 'Alice profile'}),
+            makeMemory({id: 2, name: 'concise_replies', title: 'Concise replies'}),
         ]);
 
         renderPage();
@@ -219,11 +259,9 @@ describe('Memories2', () => {
         expect(screen.getByLabelText('2 memories')).toBeInTheDocument();
         expect(screen.getByText('Facts agents stored while working in this workspace.')).toBeInTheDocument();
         expect(screen.getByText('alice_profile')).toBeInTheDocument();
-        expect(screen.getByText('User')).toBeInTheDocument();
-        expect(screen.getByText('Feedback')).toBeInTheDocument();
+        expect(screen.queryByText('Type')).toBeNull();
         expect(screen.getByRole('button', {name: /^Sort by Updated, Newest first/})).toBeInTheDocument();
         expect(screen.getByRole('searchbox', {name: 'Search memories'})).toBeInTheDocument();
-        expect(screen.getByRole('button', {name: 'Filter Memories'})).toBeInTheDocument();
         expect(screen.getAllByText('Apr 10, 2026')).toHaveLength(2);
     });
 
@@ -320,33 +358,74 @@ describe('Memories2', () => {
         expect(screen.getByRole('button', {name: /more actions for my memory/i})).toBeInTheDocument();
     });
 
-    it('offers Edit and Delete on a deployment-owned row to a tenant admin', () => {
-        authenticationState.account = {authorities: ['ROLE_ADMIN']};
+    it('offers Edit and Delete on a deployment-owned row to a tenant admin', async () => {
+        authenticationState.account = {authorities: ['ROLE_ADMIN'], id: 42};
         authenticationState.authenticated = true;
 
         mockMemories([makeMemory({id: 1, principalType: 'PROJECT_DEPLOYMENT', title: 'Deployment memory'})]);
 
         renderPage();
 
-        expect(screen.getByRole('button', {name: /more actions for deployment memory/i})).toBeInTheDocument();
+        await openRowMenu('Deployment memory');
+
+        expect(await screen.findByRole('menuitem', {name: 'Edit'})).toBeInTheDocument();
+        expect(screen.getByRole('menuitem', {name: 'Delete'})).toBeInTheDocument();
+    });
+
+    it('narrows the rows to the picked agent', async () => {
+        agentsQuery.mockReturnValue(
+            makeQueryResult({
+                data: {aiAgents: [{name: 'sales', projectWorkflowUuid: 'sales-uuid', title: 'Sales agent'}]},
+            })
+        );
+        mockMemories([
+            makeMemory({id: 1, principalType: 'PROJECT_DEPLOYMENT', title: 'Sales memory', workflowUuid: 'sales-uuid'}),
+            makeMemory({id: 2, principalType: 'PROJECT_DEPLOYMENT', title: 'Other memory'}),
+        ]);
+
+        renderPage();
+
+        await pickFilterOption('Sales agent');
+
+        expect(screen.getByText('Sales memory')).toBeInTheDocument();
+        expect(screen.queryByText('Other memory')).toBeNull();
     });
 
     it('says no memory matches the filters and clears them on request', async () => {
+        mockUseMemoriesQuery.mockImplementation((_workspaceId, _environmentId, principalType) =>
+            makeQueryResult({data: principalType === 'PROJECT_DEPLOYMENT' ? [] : [makeMemory()]})
+        );
+
+        mockUsePrincipalsQuery.mockReturnValue(
+            makeQueryResult({
+                data: [
+                    makePrincipal({
+                        label: 'Support triage deployment',
+                        principalId: 9,
+                        principalType: 'PROJECT_DEPLOYMENT',
+                    }),
+                ],
+            })
+        );
+
         renderPage();
 
-        await pickFilterOption('Feedback');
+        await pickFilterOption('Support triage deployment');
 
         expect(screen.getByText('No memories match the selected filters.')).toBeInTheDocument();
-        expect(screen.getByText('Type: Feedback')).toBeInTheDocument();
-        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBe('FEEDBACK');
+        expect(screen.getByText('Project Deployment: Support triage deployment')).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /^Filter Memories/})).toBeInTheDocument();
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBe('PROJECT_DEPLOYMENT');
 
         await userEvent.click(screen.getByRole('button', {name: 'Clear filters'}));
 
-        expect(screen.getByRole('heading', {name: /no memories yet/i})).toBeInTheDocument();
+        expect(getRowTitles()).toEqual(['Default title']);
         expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
     });
 
     it('queries the picked owner principal pair', async () => {
+        mockMemories([makeMemory()]);
+
         mockUsePrincipalsQuery.mockReturnValue(
             makeQueryResult({
                 data: [
@@ -362,13 +441,13 @@ describe('Memories2', () => {
 
         renderPage();
 
-        expect(mockUseMemoriesQuery.mock.lastCall?.[3]).toBeUndefined();
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBeUndefined();
 
         await pickFilterOption('Support triage deployment');
 
         expect(mockUsePrincipalsQuery).toHaveBeenLastCalledWith(7, 0);
-        expect(mockUseMemoriesQuery.mock.lastCall?.[3]).toBe('PROJECT_DEPLOYMENT');
-        expect(mockUseMemoriesQuery.mock.lastCall?.[4]).toBe(9);
+        expect(mockUseMemoriesQuery.mock.lastCall?.[2]).toBe('PROJECT_DEPLOYMENT');
+        expect(mockUseMemoriesQuery.mock.lastCall?.[3]).toBe(9);
     });
 
     it('moves its toolbar and count to the tab row and drops its own page header inside a tab', () => {
@@ -395,7 +474,7 @@ describe('Memories2', () => {
         const tabRow = within(screen.getByTestId('tab-row'));
 
         expect(tabRow.getByLabelText('2 memories')).toBeInTheDocument();
-        expect(tabRow.getByRole('button', {name: /^Filter Memories/})).toBeInTheDocument();
+        expect(tabRow.getByRole('searchbox', {name: 'Search memories'})).toBeInTheDocument();
         expect(screen.queryByRole('heading', {level: 1})).not.toBeInTheDocument();
         expect(getRowTitles()).toEqual(expect.arrayContaining(['Default title', 'Second title']));
     });

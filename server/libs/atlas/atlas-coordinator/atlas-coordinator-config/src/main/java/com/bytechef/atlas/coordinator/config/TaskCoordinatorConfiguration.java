@@ -25,10 +25,12 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.ErrorEventListener;
 import com.bytechef.atlas.coordinator.event.listener.LogTaskApplicationEventListener;
+import com.bytechef.atlas.coordinator.event.listener.StoppedJobApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskExecutionErrorEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskProgressedApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.TaskStartedApplicationEventListener;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
+import com.bytechef.atlas.coordinator.task.UnfinishedTaskExecutionCanceller;
 import com.bytechef.atlas.coordinator.task.completion.DefaultTaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerChain;
@@ -172,6 +174,12 @@ public class TaskCoordinatorConfiguration {
     @Bean
     StoppedJobTaskDispatcher stoppedJobTaskDispatcher() {
         return new StoppedJobTaskDispatcher(jobService, taskExecutionService);
+    }
+
+    @Bean
+    StoppedJobApplicationEventListener stoppedJobApplicationEventListener() {
+        return new StoppedJobApplicationEventListener(
+            jobService, new UnfinishedTaskExecutionCanceller(taskDispatcher(), taskExecutionService));
     }
 
     @Bean

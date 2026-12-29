@@ -20,6 +20,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_URL;
 import static com.bytechef.platform.ai.constant.AiAgentSseEventType.APPROVAL_REQUEST;
@@ -70,6 +71,12 @@ public final class ApprovalRequestEvents {
 
         if (expiresAt != null) {
             eventData.put(EXPIRES_AT, expiresAt);
+        }
+
+        String requestKind = inputParameters.getString(REQUEST_KIND);
+
+        if (requestKind != null) {
+            eventData.put(REQUEST_KIND, requestKind);
         }
 
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());

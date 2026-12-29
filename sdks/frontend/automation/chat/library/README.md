@@ -166,6 +166,12 @@ function CustomChat() {
 }
 ```
 
+## Pictures in Replies
+
+A picture in a reply appears as a picture only when it is served by ByteChef, which means the server of `webhookUrl`.
+A picture from any other site, including the site that embeds the widget, appears as a link, because loading a picture
+can send data from the conversation to that site. Images that people attach to a message appear as pictures.
+
 ## Styling
 
 The SDK uses TailwindCSS and CSS variables for theming. Its JavaScript imports its own stylesheet, so a bundler that

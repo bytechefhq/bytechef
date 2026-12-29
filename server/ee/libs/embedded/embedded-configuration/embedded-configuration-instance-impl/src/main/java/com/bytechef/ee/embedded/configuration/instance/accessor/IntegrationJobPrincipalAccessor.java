@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.instance.accessor;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
@@ -49,6 +50,7 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
 
     private static final Logger log = LoggerFactory.getLogger(IntegrationJobPrincipalAccessor.class);
 
+    private final boolean embeddedEnabled;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
     private final IntegrationInstanceService integrationInstanceService;
@@ -59,12 +61,16 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
 
     @SuppressFBWarnings("EI")
     public IntegrationJobPrincipalAccessor(
+        ApplicationProperties applicationProperties,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
         IntegrationInstanceService integrationInstanceService,
         IntegrationInstanceWorkflowService integrationInstanceWorkflowService, IntegrationService integrationService,
         IntegrationWorkflowService integrationWorkflowService, WorkflowService workflowService) {
 
+        ApplicationProperties.Embedded embedded = applicationProperties.getEmbedded();
+
+        this.embeddedEnabled = embedded.isEnabled();
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
         this.integrationInstanceService = integrationInstanceService;
@@ -100,6 +106,10 @@ public class IntegrationJobPrincipalAccessor implements JobPrincipalAccessor {
 
     @Override
     public boolean isWorkflowEnabled(long jobPrincipalId, String workflowUuid) {
+        if (!embeddedEnabled) {
+            return false;
+        }
+
         IntegrationInstance integrationInstance = integrationInstanceService.getIntegrationInstance(jobPrincipalId);
 
         long integrationInstanceConfigurationId = integrationInstance.getIntegrationInstanceConfigurationId();

@@ -8,13 +8,17 @@
 package com.bytechef.ee.embedded.configuration.search;
 
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 /**
  * @version ee
@@ -22,7 +26,6 @@ import org.springframework.transaction.annotation.Transactional;
  * @author Ivica Cardic
  */
 @Service
-@Transactional(readOnly = true)
 @ConditionalOnEEVersion
 class EmbeddedSearchFacadeImpl implements EmbeddedSearchFacade {
 
@@ -38,11 +41,39 @@ class EmbeddedSearchFacadeImpl implements EmbeddedSearchFacade {
     public List<EmbeddedSearchResult> search(
         String query, int limit, Set<EmbeddedSearchAssetType> types, @Nullable Long environmentId) {
 
-        return embeddedSearchAssetProviders.stream()
-            .filter(embeddedSearchAssetProvider -> types.contains(embeddedSearchAssetProvider.getAssetType()))
-            .flatMap(embeddedSearchAssetProvider -> embeddedSearchAssetProvider.search(query, limit, environmentId)
-                .stream())
-            .map(EmbeddedSearchResult.class::cast)
-            .toList();
+        String currentTenantId = TenantContext.getCurrentTenantId();
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        List<CompletableFuture<List<? extends EmbeddedSearchResult>>> futures = new ArrayList<>();
+
+        for (EmbeddedSearchAssetProvider embeddedSearchAssetProvider : embeddedSearchAssetProviders) {
+            if (!types.contains(embeddedSearchAssetProvider.getAssetType())) {
+                continue;
+            }
+
+            futures.add(
+                CompletableFuture.supplyAsync(() -> {
+                    SecurityContextHolder.setContext(securityContext);
+
+                    try {
+                        return TenantContext.callWithTenantId(
+                            currentTenantId, () -> embeddedSearchAssetProvider.search(query, limit, environmentId));
+                    } finally {
+                        SecurityContextHolder.clearContext();
+                    }
+                }));
+        }
+
+        CompletableFuture<Void> allFutures = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
+
+        allFutures.join();
+
+        List<EmbeddedSearchResult> results = new ArrayList<>();
+
+        for (CompletableFuture<List<? extends EmbeddedSearchResult>> future : futures) {
+            results.addAll(future.join());
+        }
+
+        return results;
     }
 }

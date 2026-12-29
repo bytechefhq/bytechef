@@ -93,7 +93,7 @@ class TaskStartedApplicationEventListenerIntTest {
     @Test
     void testTaskOfSuspendedJobKeepsRunning() {
         TaskExecution taskExecution = startTask(
-            TaskExecution.Status.CREATED, Job.Status.STOPPED, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
+            TaskExecution.Status.CREATED, Job.Status.WAITING, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
         assertThat(taskExecution.getStatus()).isEqualTo(TaskExecution.Status.STARTED);
 
@@ -102,7 +102,8 @@ class TaskStartedApplicationEventListenerIntTest {
 
     @Test
     void testTaskOfStoppedJobIsCancelled() {
-        TaskExecution taskExecution = startTask(TaskExecution.Status.CREATED, Job.Status.STOPPED, Map.of());
+        TaskExecution taskExecution = startTask(
+            TaskExecution.Status.CREATED, Job.Status.STOPPED, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
         assertThat(taskExecution.getStatus()).isEqualTo(TaskExecution.Status.CREATED);
 
@@ -112,7 +113,7 @@ class TaskStartedApplicationEventListenerIntTest {
     @Test
     void testCancelledTaskOfSuspendedJobIsCancelled() {
         startTask(
-            TaskExecution.Status.CANCELLED, Job.Status.STOPPED, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
+            TaskExecution.Status.CANCELLED, Job.Status.WAITING, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
         verify(taskDispatcher).dispatch(isA(CancelControlTask.class));
     }

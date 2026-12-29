@@ -22,6 +22,7 @@ import ConnectionDialog from '@/shared/components/connection/ConnectionDialog';
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
 import {useInitialLoadComplete} from '@/shared/hooks/useInitialLoadComplete';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -146,11 +147,13 @@ export const Connections = () => {
 
     const connectedUserReady = connectedUser !== undefined && !connectedUserInOtherEnvironment;
 
-    const visibleConnections = connectedUserView
-        ? connectedUserReady
-            ? filteredConnectedUserConnections
-            : []
-        : connections;
+    const visibleConnections = useMemo(() => {
+        if (!connectedUserView) {
+            return connections;
+        }
+
+        return connectedUserReady ? filteredConnectedUserConnections : [];
+    }, [connectedUserReady, connectedUserView, connections, filteredConnectedUserConnections]);
 
     const sidebarConnections = connectedUserView
         ? connectedUserReady
@@ -166,6 +169,19 @@ export const Connections = () => {
         connectionsIsLoading ||
         unfilteredConnectionsIsLoading ||
         connectedUserConnectionsIsLoading;
+
+    const listIsLoading = componentRowsAreLoading || tagsIsLoading;
+
+    const visibleConnectionIds = useMemo(
+        () => (listIsLoading ? undefined : visibleConnections?.map((visibleConnection) => visibleConnection.id)),
+        [listIsLoading, visibleConnections]
+    );
+
+    const {arrivedId: arrivedConnectionId} = useListArrival({
+        itemIds: visibleConnectionIds,
+        itemName: 'connection',
+        paramName: 'connectionId',
+    });
 
     const isFirstRun = !hasActiveFilter && connections?.length === 0;
 
@@ -266,11 +282,12 @@ export const Connections = () => {
                     connectedUserError,
                     connectedUserConnectionsError,
                 ]}
-                loading={componentRowsAreLoading || tagsIsLoading}
+                loading={listIsLoading}
             >
                 {componentDefinitions && visibleConnections && visibleConnections.length > 0 ? (
                     tags && (
                         <ConnectionList
+                            arrivedConnectionId={arrivedConnectionId}
                             componentDefinitions={componentDefinitions}
                             connectedUserId={connectedUserId}
                             connectedUserIntegrationInstances={connectedUser?.integrationInstances}

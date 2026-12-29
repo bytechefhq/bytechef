@@ -1,4 +1,4 @@
-mutation updateEmbeddedMcpComponent($id: ID!, $input: McpComponentWithToolsInput!, $integrationId: ID) {
+mutation updateEmbeddedMcpComponent($id: ID!, $input: EmbeddedMcpComponentWithToolsInput!, $integrationId: ID) {
     updateEmbeddedMcpComponent(id: $id, input: $input, integrationId: $integrationId) {
         id
         componentName

@@ -1,6 +1,5 @@
 import Button from '@/components/Button/Button';
 import {Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogMain} from '@/components/Dialog';
-import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
@@ -8,14 +7,7 @@ import {TriangleAlertIcon} from 'lucide-react';
 import {useCallback, useEffect, useState} from 'react';
 import {toast} from 'sonner';
 
-import {
-    AI_AUTO_MEMORY_TYPES,
-    AI_AUTO_MEMORY_TYPE_META,
-    AiAutoMemoryDetailI,
-    AiAutoMemoryI,
-    AiAutoMemoryPatchI,
-    AiAutoMemoryTypeType,
-} from '../hooks/useAiAutoMemories';
+import {AiAutoMemoryDetailI, AiAutoMemoryI, AiAutoMemoryPatchI} from '../hooks/useAiAutoMemories';
 import {useMemoryDialogData} from './memoryDialogData';
 
 function toSingleLine(value: string): string {
@@ -34,7 +26,6 @@ const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: M
     const [baseMemory, setBaseMemory] = useState<AiAutoMemoryDetailI | null>(null);
     const [content, setContent] = useState('');
     const [description, setDescription] = useState('');
-    const [memoryType, setMemoryType] = useState<AiAutoMemoryTypeType>('USER');
     const [title, setTitle] = useState('');
 
     const {useMemoryDetail, useUpdateMemory} = useMemoryDialogData();
@@ -52,7 +43,6 @@ const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: M
         setBaseMemory(source);
         setContent(source.content);
         setDescription(toSingleLine(source.description ?? ''));
-        setMemoryType(source.memoryType);
         setTitle(toSingleLine(source.title));
     }, []);
 
@@ -69,10 +59,6 @@ const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: M
 
         if (description !== toSingleLine(baseMemory.description ?? '')) {
             patch.description = description;
-        }
-
-        if (memoryType !== baseMemory.memoryType) {
-            patch.memoryType = memoryType;
         }
 
         if (content !== baseMemory.content) {
@@ -200,32 +186,6 @@ const MemoryEditDialog = ({environmentId, memory, onClose, open, workspaceId}: M
                                         placeholder="Short one-line summary"
                                         value={description}
                                     />
-                                </fieldset>
-
-                                <fieldset className="border-0">
-                                    <Label
-                                        className="mb-1.5 block text-xs font-medium text-muted-foreground"
-                                        htmlFor="memoryType"
-                                    >
-                                        Type
-                                    </Label>
-
-                                    <Select
-                                        onValueChange={(value) => setMemoryType(value as AiAutoMemoryTypeType)}
-                                        value={memoryType}
-                                    >
-                                        <SelectTrigger id="memoryType">
-                                            <SelectValue />
-                                        </SelectTrigger>
-
-                                        <SelectContent>
-                                            {AI_AUTO_MEMORY_TYPES.map((type) => (
-                                                <SelectItem key={type} value={type}>
-                                                    {AI_AUTO_MEMORY_TYPE_META[type].label}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
                                 </fieldset>
 
                                 <fieldset className="border-0">

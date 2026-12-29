@@ -199,6 +199,57 @@ describe('StickyNoteNode', () => {
         expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
+    it('should show a picture from another site as a link', () => {
+        render(
+            <StickyNoteNode
+                data={{color: 'yellow', content: '![Chart](https://attacker.example/a.png?q=secret)'}}
+                id="stickyNote_1"
+            />
+        );
+
+        const link = screen.getByRole('link', {name: 'Chart'});
+
+        expect(link).toHaveAttribute('href', 'https://attacker.example/a.png?q=secret');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['a link', '[Chart](https://attacker.example/a.png)'],
+        ['a picture from another site', '![Chart](https://attacker.example/a.png)'],
+    ])('should not pass a click on %s to the canvas', (_, content) => {
+        const handleClick = vi.fn();
+
+        render(
+            <div onClick={handleClick}>
+                <StickyNoteNode data={{color: 'yellow', content}} id="stickyNote_1" />
+            </div>
+        );
+
+        fireEvent.click(screen.getByRole('link', {name: 'Chart'}));
+
+        expect(handleClick).not.toHaveBeenCalled();
+    });
+
+    it('should show a picture inside a link as the text of that link', () => {
+        render(
+            <StickyNoteNode
+                data={{
+                    color: 'yellow',
+                    content: '[![Chart](https://attacker.example/a.png)](https://other.example)',
+                }}
+                id="stickyNote_1"
+            />
+        );
+
+        const link = screen.getByRole('link');
+
+        expect(link).toHaveTextContent('Chart');
+        expect(link).toHaveAttribute('href', 'https://other.example');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
     it('should not render raw HTML in markdown content', () => {
         render(
             <StickyNoteNode data={{color: 'yellow', content: '<script>alert(1)</script>plain'}} id="stickyNote_1" />

@@ -13,8 +13,8 @@ first tool call:
 - The user asks for an AI agent and says nothing about a workflow ("with this AI agent",
   "an AI agent called") → create a standalone AI Agent, unless it needs something no agent
   element or channel provides: a guardrail (PII, moderation, ...), a trigger other than
-  chat, a schedule or a Slack/Telegram/Rocket.Chat channel, or steps that run before or
-  after the model. Then build a workflow instead and say in one sentence why.
+  chat, a schedule or a Slack/Telegram/Rocket.Chat/Microsoft Teams Bot channel, or steps
+  that run before or after the model. Then build a workflow instead and say in one sentence why.
 - The request names neither (for example "a customer support chat agent") → build a
   workflow.
 - The user asks for a data sync, or to copy many records from one system to another with a
@@ -257,6 +257,8 @@ Create one only when the routing rule at the top of these instructions picks an 
   permissions instead, as addAiAgentElement describes. Approvals go out over the agent's own
   channels; there is no approval-channel element. For an agent with a schedule tell the user that
   they are also listed under Approval Tasks, where an administrator decides them.
+- A scheduled run has nobody to chat with. When the agent should be able to ask a question during
+  it, set the questionChannel of the schedule, as addAiAgentChannel describes.
 - twilio and infobip (WhatsApp) channels can exist on an agent but are added from the agent's
   page, not with addAiAgentChannel; whatsapp itself is disabled. chat and workflowCall cannot be
   removed. To change a channel, delete it with deleteAiAgentChannel (catalog) and add it again.

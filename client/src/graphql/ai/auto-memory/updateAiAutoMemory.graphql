@@ -7,7 +7,6 @@ mutation updateAiAutoMemory($input: UpdateAiAutoMemoryInput!) {
         name
         title
         description
-        memoryType
         content
         environmentId
         createdAt

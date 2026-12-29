@@ -18,7 +18,7 @@ forms:
 - **Spain, Poland, Singapore, Australia, India, Finland**: regional national-ID and passport
   formats
 
-Run `PiiDetector.getPiiDetectionOptions()` in code or open the `Entities` dropdown in the editor
+Run `PiiEntityOptions.getPiiDetectionOptions()` in code or open the `Entities` dropdown in the editor
 for the live list — new entities are added behind the same property key without a cluster-element
 version bump.
 
@@ -87,24 +87,26 @@ Scan only EU-relevant identifiers, mask in place:
 - **Phone numbers**: the phone regex matches the common `NNN-NNN-NNNN` shape, with an optional
   country code (`+1`), optional parentheses around the area code, and dots, dashes, or
   whitespace as separators. Order numbers and tracking IDs that happen to fit that shape will
-  match; free-form digit runs that do not fit the 3-3-{4-6} grouping will not. If your domain
-  has structured non-PII numbers that match the shape, pair PII with a Custom Regex allowlist.
+  match; digit runs without separators (`5551234567`) match when a word like "phone" or "call" is
+  nearby. If your domain has structured non-PII numbers that match the shape, pair PII with a
+  Custom Regex allowlist.
+
+## How sure a match has to be
+
+Each pattern has a confidence score, and some patterns look for related words within 40 characters:
+
+- **Distinctive shapes** (`EMAIL_ADDRESS`, `IBAN_CODE`, `US_SSN` with dashes, `UK_NINO` and similar) match on their own.
+- **Credit cards** must also pass the card checksum, so `4111-1111-1111-1112` does not match.
+- **Shapes that look like any other number or code** need a related word nearby when `type = ALL`. These are
+  `MEDICAL_LICENSE`, `US_BANK_NUMBER`, `US_DRIVER_LICENSE`, `US_PASSPORT`, `IT_DRIVER_LICENSE`, `IT_PASSPORT`,
+  `IT_IDENTITY_CARD`, `PL_PESEL`, `AU_TFN`, `IN_VOTER`, `IN_PASSPORT`, and `US_SSN` or `PHONE_NUMBER` written without
+  separators. `bank account 12345678901` matches, `order 12345678901` does not.
+
+With `type = SELECTED`, every shape you select matches with or without a related word, because you asked for it.
 
 ## Known false positives
 
-The PII detector is intentionally configured for maximum recall, so the following inputs match
-even though no actual PII is present:
-
-- Bare numeric runs (`123456789`) match `US_BANK_NUMBER`, `AU_TFN`, and `US_SSN` (the
-  no-dash 9-digit form). Page references, order IDs, and version-string components frequently
-  trip these.
 - IPv4-shaped dotted quads (`1.2.3.4`, `0.0.0.0`) match `IP_ADDRESS` regardless of whether
   they are actually IPs or, for example, version-string segments.
-- `[A-Z]\d{7}` and `[A-Z]\d{8}` shapes are shared by US_DRIVER_LICENSE, IT_PASSPORT, ES_NIF,
-  ES_NIE, SG_NRIC_FIN, US_PASSPORT, and others. An order ID like `D1234567` will fire as
-  `US_DRIVER_LICENSE`.
-
-If your workflow processes prose with structured numeric IDs that genuinely are not PII, use
-`TYPE='SELECTED'` (with an explicit `entities` list) to disable the broad numeric detectors
-that misfire, or combine PII with a Custom Regex allowlist that re-permits known-good shapes
-before the PII pass runs.
+- With `type = SELECTED`, bare numeric runs match `US_BANK_NUMBER`, `PHONE_NUMBER` (10 to 12 digits), `PL_PESEL`
+  (11 digits), `US_SSN` and `AU_TFN` (9 digits), and an order ID like `D1234567` matches `US_DRIVER_LICENSE`. Leave those types out if your text contains such IDs.

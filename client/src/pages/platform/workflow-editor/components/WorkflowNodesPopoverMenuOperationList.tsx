@@ -34,6 +34,7 @@ import handleComponentAddedSuccess, {
     openNodeDetailsPanelForNewNode,
 } from '../utils/handleComponentAddedSuccess';
 import handleTaskDispatcherSubtaskOperationClick from '../utils/handleTaskDispatcherSubtaskOperationClick';
+import isClusterRootOperation from '../utils/isClusterRootOperation';
 import {resolveClusterRootId} from '../utils/resolveClusterRootId';
 import saveWorkflowDefinition from '../utils/saveWorkflowDefinition';
 
@@ -129,7 +130,7 @@ const WorkflowNodesPopoverMenuOperationList = ({
 
     const queryClient = useQueryClient();
 
-    const {actions, clusterElements, clusterRoot, icon, name, title, triggers, version} = componentDefinition;
+    const {actions, clusterElements, icon, name, title, triggers, version} = componentDefinition;
 
     const clusterElementOperations = useMemo(() => {
         if (!clusterElementType) {
@@ -172,7 +173,7 @@ const WorkflowNodesPopoverMenuOperationList = ({
             const {componentLabel, componentName, icon, operationName, version} = operation;
 
             return {
-                ...(clusterRoot
+                ...(isClusterRootOperation(componentDefinition, operationName)
                     ? {
                           clusterElements: {},
                       }
@@ -203,7 +204,7 @@ const WorkflowNodesPopoverMenuOperationList = ({
                     : getFormattedName(componentName),
             };
         },
-        [clusterRoot, sourceNodeName, trigger]
+        [componentDefinition, sourceNodeName, trigger]
     );
 
     const saveNodeToWorkflow = useCallback(
@@ -383,7 +384,7 @@ const WorkflowNodesPopoverMenuOperationList = ({
 
                     if (taskDispatcherContext?.taskDispatcherId) {
                         handleTaskDispatcherSubtaskOperationClick({
-                            clusterRoot,
+                            clusterRoot: isClusterRootOperation(componentDefinition, operationName),
                             operation: clickedOperation,
                             operationDefinition: clickedComponentActionDefinition,
                             queryClient,
@@ -409,7 +410,7 @@ const WorkflowNodesPopoverMenuOperationList = ({
 
                     if (taskDispatcherContext?.taskDispatcherId) {
                         handleTaskDispatcherSubtaskOperationClick({
-                            clusterRoot,
+                            clusterRoot: isClusterRootOperation(componentDefinition, operationName),
                             operation: clickedOperation,
                             operationDefinition: clickedComponentActionDefinition,
                             placeholderId: sourceNodeId,
@@ -455,7 +456,6 @@ const WorkflowNodesPopoverMenuOperationList = ({
             }
         },
         [
-            clusterRoot,
             componentDefinition,
             loadingOperationName,
             setLatestComponentDefinition,

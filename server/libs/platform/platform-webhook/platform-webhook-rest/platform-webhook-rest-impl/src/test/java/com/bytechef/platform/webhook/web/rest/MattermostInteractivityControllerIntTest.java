@@ -33,8 +33,10 @@ import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokensImpl;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -169,7 +171,23 @@ class MattermostInteractivityControllerIntTest {
             .andExpect(status().isOk())
             .andExpect(
                 content().json(
-                    "{\"ephemeral_text\":\"Still preparing — try again in a moment.\"}", JsonCompareMode.STRICT));
+                    "{\"ephemeral_text\":\"Still preparing. Try again in a moment.\"}", JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void testDecisionTheRequestCannotTakeKeepsTheMessage() throws Exception {
+        String signedToken = signedToken();
+
+        when(jobResumeFacade.resumeJob(eq(signedToken), eq(Map.of("approved", true))))
+            .thenThrow(new ApprovalInputException(List.of("Answer at least one question")));
+
+        perform(signedToken, true)
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    "{\"ephemeral_text\":\"This request cannot be approved or discarded here. Open it on the page "
+                        + "instead.\"}",
+                    JsonCompareMode.STRICT));
     }
 
     @Test
@@ -188,6 +206,21 @@ class MattermostInteractivityControllerIntTest {
     }
 
     @Test
+    void testRestrictedApprovalIsRefused() throws Exception {
+        String signedToken = signedToken();
+
+        when(jobResumeFacade.resumeJob(signedToken, Map.of("approved", true)))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        perform(signedToken, true)
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    "{\"ephemeral_text\":\"You can't answer this. Ask the person who set it up for access.\"}",
+                    JsonCompareMode.STRICT));
+    }
+
+    @Test
     void testQueuedApprovalKeepsTheMessage() throws Exception {
         String queuedJobResumeId = String.valueOf(JobResumeId.of(TENANT_ID, JOB_ID));
 
@@ -200,7 +233,7 @@ class MattermostInteractivityControllerIntTest {
                 MetadataConstants.JOB_RESUME_ID, String.valueOf(JobResumeId.of(TENANT_ID, JOB_ID)),
                 MetadataConstants.QUEUED_SUSPENDS,
                 List.of(Map.of(MetadataConstants.JOB_RESUME_ID, queuedJobResumeId))));
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
         when(jobResumeFacade.resumeJob(eq(signedToken), eq(Map.of("approved", true))))
@@ -232,7 +265,7 @@ class MattermostInteractivityControllerIntTest {
                     "{\"update\":{\"message\":\"This approval is no longer available.\"}}", JsonCompareMode.STRICT));
 
         verify(jobResumeFacade, never()).resumeJob(anyString(), anyMap());
-        verify(jobResumeFacade, never()).resumeJob(anyString(), any(), any());
+        verify(jobResumeFacade, never()).resumeJob(anyString(), any(), any(Responder.class));
     }
 
     @Test

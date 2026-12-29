@@ -1,0 +1,12 @@
+#### Where the message goes
+
+Use the `serviceUrl` and the `conversationId` of the **New Message** trigger. In a channel, this `conversationId` names the thread, so the message goes to the thread. To reply to one message, also set **Reply To ID** to its `activityId`.
+
+#### How to write first
+
+The bot can also write without a new message, for example a reminder or a daily report:
+
+- Store the `serviceUrl` and the `conversationId` of an earlier message. You can use them later, also in another workflow with a connection to the same bot.
+- In a channel, the stored `conversationId` adds the message to the same thread. To start a new post, use the `channelId` of the trigger as **Conversation ID**.
+- The action cannot open a chat with a person who never wrote to the bot. That person must write to the bot first.
+- The app with the bot must still be installed in the chat or the team.

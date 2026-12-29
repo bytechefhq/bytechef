@@ -86,7 +86,7 @@ Existing local accounts are matched by email. After SSO works for your users, se
     Social login is on the upcoming release track and is not yet available in the latest released version of ByteChef.
 </Callout>
 
-In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Social login is separate from the IdP federation above and is available in Community Edition.
+In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Only people who already have a ByteChef account with the same email address can sign in this way; anyone else is refused. Social login is separate from the IdP federation above and is available in Community Edition.
 
 ## Two-factor authentication
 
@@ -94,4 +94,4 @@ In addition to local email and password, users can sign in with **Google** or **
     Two-factor authentication is on the upcoming release track and is not yet available in the latest released version of ByteChef.
 </Callout>
 
-For local accounts, ByteChef can require a time-based one-time password (TOTP) as a second factor at sign-in, enabled with `bytechef.security.two-factor-authentication.enabled` (`BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_ENABLED`). Users register an authenticator app and enter the rotating code after their password.
+For local accounts, ByteChef can require a time-based one-time password (TOTP) as a second factor at sign-in, enabled with `bytechef.security.two-factor-authentication.enabled` (`BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_ENABLED`). Users register an authenticator app and enter the rotating code after their password. After 5 wrong codes in a row, verification is locked for 15 minutes, and correct codes are refused too. After that, one more wrong code locks it again until a correct code is entered. Wrong codes entered when turning two-factor authentication on or off on the Profile page count too. Change the limits with `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_MAX_FAILED_ATTEMPTS` and `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_LOCKOUT_DURATION`.

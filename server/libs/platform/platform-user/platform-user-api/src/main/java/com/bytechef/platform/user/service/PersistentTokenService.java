@@ -34,5 +34,7 @@ public interface PersistentTokenService {
      */
     List<PersistentToken> getUserPersistentTokens(long userId);
 
+    boolean refresh(PersistentToken token);
+
     PersistentToken save(PersistentToken token);
 }

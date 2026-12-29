@@ -29,9 +29,9 @@ const TAB_PATHS: Record<AgentsTabType, string> = {
     rules: WORKSPACE_AGENT_RULES_SETTINGS_PATH,
 };
 
-const TABS: {beta?: boolean; label: string; value: AgentsTabType}[] = [
+const TABS: {label: string; value: AgentsTabType}[] = [
     {label: 'Memories', value: 'memories'},
-    {beta: true, label: 'Agent Rules', value: 'rules'},
+    {label: 'Agent Rules', value: 'rules'},
 ];
 
 interface AgentsProps {
@@ -57,7 +57,19 @@ const Agents = ({tab}: AgentsProps) => {
 
     return (
         <LayoutContainer
-            header={<Header centerTitle description={DESCRIPTIONS[tab]} position="main" title="Agents" />}
+            header={
+                <Header
+                    centerTitle
+                    description={DESCRIPTIONS[tab]}
+                    position="main"
+                    title={
+                        <span className="flex items-center gap-2">
+                            Agents
+                            <BetaBadge />
+                        </span>
+                    }
+                />
+            }
             leftSidebarOpen={false}
         >
             <Tabs
@@ -68,11 +80,9 @@ const Agents = ({tab}: AgentsProps) => {
                 <ComponentsTabToolbarProvider>
                     <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 3xl:mx-auto 3xl:w-4/5">
                         <TabsList>
-                            {TABS.map(({beta, label, value}) => (
+                            {TABS.map(({label, value}) => (
                                 <TabsTrigger key={value} value={value}>
                                     {label}
-
-                                    {beta && <BetaBadge className="ml-2" />}
 
                                     {value === tab && <ComponentsTabCountSlot />}
                                 </TabsTrigger>

@@ -54,6 +54,7 @@ class AccountResponseEntityExceptionHandlerTest {
             Arguments.of(AccountErrorType.PROVIDER_UNLINK_NOT_ALLOWED, HttpStatus.BAD_REQUEST),
             Arguments.of(AccountErrorType.INVALID_TOTP_CODE, HttpStatus.BAD_REQUEST),
             Arguments.of(AccountErrorType.INVALID_PASSWORD, HttpStatus.BAD_REQUEST),
-            Arguments.of(AccountErrorType.QR_CODE_GENERATION_FAILED, HttpStatus.INTERNAL_SERVER_ERROR));
+            Arguments.of(AccountErrorType.QR_CODE_GENERATION_FAILED, HttpStatus.INTERNAL_SERVER_ERROR),
+            Arguments.of(AccountErrorType.TOTP_LOCKED, HttpStatus.TOO_MANY_REQUESTS));
     }
 }

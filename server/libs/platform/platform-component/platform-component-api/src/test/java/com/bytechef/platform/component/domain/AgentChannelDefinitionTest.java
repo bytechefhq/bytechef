@@ -20,9 +20,11 @@ import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.agentChannelRequest;
 import static com.bytechef.component.definition.ComponentDsl.agentRequest;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
+import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.trigger;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.component.definition.AgentRequestDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import java.util.LinkedHashMap;
@@ -57,5 +59,25 @@ class AgentChannelDefinitionTest {
         Map<String, Object> triggerParameters = agentChannelDefinition.getTriggerParameters();
 
         assertThat(List.copyOf(triggerParameters.keySet())).isEqualTo(declaredNames);
+    }
+
+    @Test
+    void testCarriesThePersonPath() {
+        AgentChannelDefinition agentChannelDefinition = createAgentChannelDefinition(
+            agentRequest().personId("userId"));
+        AgentChannelDefinition personlessAgentChannelDefinition = createAgentChannelDefinition(agentRequest());
+
+        assertThat(agentChannelDefinition.getPersonIdPath()).isEqualTo("userId");
+        assertThat(personlessAgentChannelDefinition.getPersonIdPath()).isNull();
+        assertThat(agentChannelDefinition).isNotEqualTo(personlessAgentChannelDefinition);
+    }
+
+    private static AgentChannelDefinition createAgentChannelDefinition(AgentRequestDefinition agentRequestDefinition) {
+        ModifiableTriggerDefinition triggerDefinition = trigger("newMessage")
+            .type(TriggerType.STATIC_WEBHOOK)
+            .output(outputSchema(agentChannelRequest(string("userId"))))
+            .agentRequest(agentRequestDefinition);
+
+        return new AgentChannelDefinition(agentChannel("slack", triggerDefinition), "slack", 1);
     }
 }

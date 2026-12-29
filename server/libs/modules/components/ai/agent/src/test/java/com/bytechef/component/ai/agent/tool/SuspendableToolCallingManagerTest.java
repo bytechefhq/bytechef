@@ -53,6 +53,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -63,13 +64,18 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.DefaultToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallLimitExceededException;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.function.FunctionToolCallback;
 
 class SuspendableToolCallingManagerTest {
 
@@ -962,6 +968,117 @@ class SuspendableToolCallingManagerTest {
         } finally {
             recorder.drain(taskExecutionId);
         }
+    }
+
+    @Test
+    void testParallelToolCallsOfOneRoundCountTowardsTheLimit() {
+        List<String> executedToolNames = new ArrayList<>();
+        ActionContextAware context = mockSuspendableContext(new AtomicReference<>());
+
+        SuspendableToolCallingManager suspendableToolCallingManager = new SuspendableToolCallingManager(
+            limitedToolCallingManager(2), context);
+
+        Prompt toolPrompt = createToolPrompt(List.of(new UserMessage("go")), executedToolNames, () -> "done");
+
+        ChatResponse roundResponse = toolCallResponse(
+            toolCall("call_a", "lookUp"), toolCall("call_b", "lookUp"), toolCall("call_c", "lookUp"));
+
+        ToolCallLimitExceededException exception = assertThrows(
+            ToolCallLimitExceededException.class,
+            () -> suspendableToolCallingManager.executeToolCalls(toolPrompt, roundResponse));
+
+        assertEquals(2, exception.getLimit());
+        assertEquals(2, executedToolNames.size());
+    }
+
+    @Test
+    void testToolCallsThatWereNotExecutedDoNotCountTowardsTheLimit() {
+        List<String> executedToolNames = new ArrayList<>();
+        ActionContextAware context = mockSuspendableContext(new AtomicReference<>());
+
+        List<Message> instructions = List.of(
+            new UserMessage("go"),
+            AssistantMessage.builder()
+                .content("")
+                .toolCalls(
+                    List.of(
+                        toolCall("call_a", "lookUp"), toolCall("call_b", "lookUp"), toolCall("call_c", "lookUp")))
+                .build(),
+            ToolResponseMessage.builder()
+                .responses(
+                    List.of(
+                        new ToolResponseMessage.ToolResponse("call_a", "lookUp", "done"),
+                        new ToolResponseMessage.ToolResponse(
+                            "call_b", "lookUp", SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT),
+                        new ToolResponseMessage.ToolResponse(
+                            "call_c", "lookUp", DeferredToolCallReplay.DEFERRED_TOOL_RESULT)))
+                .build());
+
+        ToolExecutionResult result = new SuspendableToolCallingManager(limitedToolCallingManager(2), context)
+            .executeToolCalls(
+                createToolPrompt(instructions, executedToolNames, () -> "done"),
+                toolCallResponse(toolCall("call_d", "lookUp")));
+
+        List<Message> conversation = result.conversationHistory();
+
+        assertEquals(1, executedToolNames.size());
+        assertEquals(5, conversation.size());
+        assertEquals(instructions, conversation.subList(0, 3));
+    }
+
+    @Test
+    void testAToolCallOverTheLimitAfterASuspendIsDeferredAndKeepsTheSuspend() {
+        List<String> executedToolNames = new ArrayList<>();
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+        ActionContextAware context = mockSuspendableContext(suspendReference);
+
+        Prompt toolPrompt = createToolPrompt(
+            List.of(new UserMessage("go")), executedToolNames,
+            () -> registerSubflow(suspendReference, null, null, true));
+
+        new SuspendableToolCallingManager(limitedToolCallingManager(1), context)
+            .executeToolCalls(
+                toolPrompt, toolCallResponse(toolCall("call_a", "lookUp"), toolCall("call_b", "lookUp")));
+
+        AgentToolSuspension agentToolSuspension = captureAgentToolSuspension(context);
+
+        PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+        assertEquals("call_a", pendingToolCall.toolCallId());
+        assertEquals(1, executedToolNames.size());
+
+        List<ToolResponseMessage.ToolResponse> toolResponses = lastToolResponses(agentToolSuspension);
+
+        ToolResponseMessage.ToolResponse deferredToolResponse = toolResponses.getLast();
+
+        assertEquals("call_b", deferredToolResponse.id());
+        assertEquals(
+            SuspendableToolCallingManager.NOT_EXECUTED_TOOL_RESULT, deferredToolResponse.responseData());
+    }
+
+    private static ToolCallingManager limitedToolCallingManager(int maxTotalToolCalls) {
+        return DefaultToolCallingManager.builder()
+            .maxTotalToolCalls(maxTotalToolCalls)
+            .build();
+    }
+
+    private static Prompt createToolPrompt(
+        List<Message> instructions, List<String> executedToolNames, Supplier<String> toolResultSupplier) {
+
+        ToolCallback toolCallback = FunctionToolCallback.builder("lookUp", (Map<String, Object> _) -> {
+            executedToolNames.add("lookUp");
+
+            return toolResultSupplier.get();
+        })
+            .inputType(Map.class)
+            .toolCallResultConverter((result, _) -> String.valueOf(result))
+            .build();
+
+        return new Prompt(
+            instructions,
+            ToolCallingChatOptions.builder()
+                .toolCallbacks(toolCallback)
+                .build());
     }
 
     private static AgentToolSuspension captureAgentToolSuspension(ActionContextAware context) {

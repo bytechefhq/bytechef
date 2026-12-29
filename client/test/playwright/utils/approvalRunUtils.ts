@@ -36,7 +36,7 @@ export async function startApprovalRun({
 }): Promise<ApprovalRunI> {
     const startedJob = await deployer.triggerWebhookAndWaitForJob(deployedProject, body, workflowLabel);
 
-    const job = await waitForJobStatus(page, startedJob.id, 'STOPPED');
+    const job = await waitForJobStatus(page, startedJob.id, 'WAITING');
 
     const token = await getApprovalTokenForJob(page, job.id);
 

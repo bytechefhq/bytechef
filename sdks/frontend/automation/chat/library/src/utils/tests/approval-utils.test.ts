@@ -5,6 +5,7 @@ import {
     formatApprovalRequest,
     formatAskUserQuestion,
     getApprovalResumeUrl,
+    getSafeFormUrl,
     isAcceptedResumeResponse,
     isEventStreamResponse,
     toApprovalResumeError,
@@ -110,6 +111,12 @@ describe('formatApprovalRequest', () => {
         );
     });
 
+    it('names a form and its link without calling it an approval', () => {
+        expect(
+            formatApprovalRequest({formUrl: 'https://forms.example.com/abc', requestKind: 'FORM', resumeId: 'abc'})
+        ).toBe('**Form**\n\n[Open the form](https://forms.example.com/abc)');
+    });
+
     it('falls back to a default title', () => {
         expect(formatApprovalRequest({resumeId: 'abc'})).toBe('**Approval requested**');
     });
@@ -138,6 +145,22 @@ describe('formatAskUserQuestion', () => {
             })
         ).toBe('**Color**: Which color?\n  1. **Blue** — A calm color\n  2. **Red** — A warm color\n\nAnything else?');
     });
+});
+
+describe('getSafeFormUrl', () => {
+    it('keeps a web address', () => {
+        expect(getSafeFormUrl('https://bytechef.example.com/resume/abc')).toBe(
+            'https://bytechef.example.com/resume/abc'
+        );
+        expect(getSafeFormUrl('http://localhost:3000/resume/abc')).toBe('http://localhost:3000/resume/abc');
+    });
+
+    it.each([undefined, '', 'javascript:alert(1)', ' JavaScript:alert(1)', 'data:text/html,x', 'resume/abc'])(
+        'drops %s',
+        (formUrl) => {
+            expect(getSafeFormUrl(formUrl)).toBeNull();
+        }
+    );
 });
 
 describe('toApprovalResumeError', () => {
@@ -174,6 +197,27 @@ describe('toApprovalResumeError', () => {
         expect((await toApprovalResumeError(new Response(null, {status: 403}))).userMessage).toContain(
             'identified approver'
         );
+    });
+
+    it('recognizes a person who is not allowed to answer without pointing to a form', async () => {
+        const response = new Response(JSON.stringify({title: 'Not allowed'}), {
+            headers: {'Content-Type': 'application/problem+json'},
+            status: 403,
+        });
+
+        const error = await toApprovalResumeError(response);
+
+        expect(error.notAllowed).toBe(true);
+        expect(error.userMessage).toBe("You can't answer this. Ask the person who set it up for access.");
+    });
+
+    it('keeps the approver message for another refusal', async () => {
+        const response = new Response(JSON.stringify({title: 'Reviewer required'}), {status: 403});
+
+        const error = await toApprovalResumeError(response);
+
+        expect(error.notAllowed).toBe(false);
+        expect(error.userMessage).toContain('identified approver');
     });
 
     it('has no user message for other statuses', async () => {

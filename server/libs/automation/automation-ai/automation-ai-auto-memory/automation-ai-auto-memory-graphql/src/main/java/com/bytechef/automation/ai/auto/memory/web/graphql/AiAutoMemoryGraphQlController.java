@@ -23,7 +23,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryConcurrentModificationException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import graphql.ErrorClassification;
@@ -64,10 +63,10 @@ public class AiAutoMemoryGraphQlController {
 
     @QueryMapping
     public List<AiAutoMemory> aiAutoMemories(
-        @Argument long workspaceId, @Argument int environment, @Argument @Nullable AiAutoMemoryType memoryType,
+        @Argument long workspaceId, @Argument int environment,
         @Argument @Nullable AiAutoMemoryPrincipalKey principal) {
 
-        return aiAutoMemoryFacade.getAiAutoMemories(workspaceId, toEnvironment(environment), memoryType, principal);
+        return aiAutoMemoryFacade.getAiAutoMemories(workspaceId, toEnvironment(environment), principal);
     }
 
     @QueryMapping
@@ -89,8 +88,7 @@ public class AiAutoMemoryGraphQlController {
 
     @MutationMapping
     public AiAutoMemory updateAiAutoMemory(@Argument UpdateAiAutoMemoryInput input) {
-        AiAutoMemoryPatch patch = new AiAutoMemoryPatch(
-            input.title(), input.description(), input.memoryType(), input.content());
+        AiAutoMemoryPatch patch = new AiAutoMemoryPatch(input.title(), input.description(), input.content());
 
         return aiAutoMemoryFacade.updateAiAutoMemory(
             input.workspaceId(), toEnvironment(input.environment()), input.id(), input.expectedVersion(), patch,
@@ -115,12 +113,6 @@ public class AiAutoMemoryGraphQlController {
     @SchemaMapping(typeName = "AiAutoMemory", field = "principalType")
     public String principalType(AiAutoMemory memory) {
         return memory.getPrincipalType()
-            .name();
-    }
-
-    @SchemaMapping(typeName = "AiAutoMemory", field = "memoryType")
-    public String memoryType(AiAutoMemory memory) {
-        return memory.getMemoryType()
             .name();
     }
 
@@ -203,7 +195,7 @@ public class AiAutoMemoryGraphQlController {
 
     public record UpdateAiAutoMemoryInput(
         long id, long workspaceId, int environment, long expectedVersion, @Nullable String title,
-        @Nullable String description, @Nullable AiAutoMemoryType memoryType, @Nullable String content,
+        @Nullable String description, @Nullable String content,
         @Nullable AiAutoMemoryPrincipalKey principal) {
     }
 }
