@@ -1463,6 +1463,15 @@ describe('RespondentsField', () => {
             expect(screen.queryByText(/^To add people from/)).not.toBeInTheDocument();
         });
 
+        it('offers every place and does not warn for a tool that is not in the agent of the definition', async () => {
+            setAgentStep('requestApproval_9', {respondents: [{id: '42', place: 'TELEGRAM'}]});
+
+            renderProperty();
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(allPlaces);
+            expect(screen.queryByText(/channel, so this person/)).not.toBeInTheDocument();
+        });
+
         it.each(['twilio/v1/whatsApp', 'infobip/v1/whatsApp'])(
             'does not count %s as the WhatsApp channel',
             async (type) => {
