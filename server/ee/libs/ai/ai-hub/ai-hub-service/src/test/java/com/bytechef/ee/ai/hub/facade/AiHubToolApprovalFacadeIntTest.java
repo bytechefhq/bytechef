@@ -51,6 +51,9 @@ import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -526,6 +529,31 @@ public class AiHubToolApprovalFacadeIntTest {
         assertThat(toolContext.get(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY))
             .isEqualTo(WORKSPACE_ID);
         assertThat(toolContext.get(AiHubApprovalGateToolCallback.TOOL_CONTEXT_MODE_KEY)).isEqualTo("BUILD");
+    }
+
+    @Test
+    public void testApprovedExecutionBindsTheAiUsageContextOfTheChat() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        List<AiUsageContext> observedAiUsageContexts = new ArrayList<>();
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(invocation -> {
+            observedAiUsageContexts.add(AiUsageContextHolder.fetchCurrent());
+
+            return "{\"deleted\":true}";
+        });
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(observedAiUsageContexts).hasSize(1);
+
+        AiUsageContext aiUsageContext = observedAiUsageContexts.getFirst();
+
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.AI_HUB);
+        assertThat(aiUsageContext.conversationId()).isEqualTo(THREAD_ID);
+        assertThat(aiUsageContext.userId()).isEqualTo(CHAT_OWNER_ID);
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
     }
 
     @Test

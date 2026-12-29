@@ -33,6 +33,9 @@ import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.user.domain.User;
@@ -298,8 +301,17 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
             NonEmptyToolCallback.wrap(resolvedCallback), securityContextRehydrator);
         ToolContext toolContext = new ToolContext(toolContextFor(aiHubToolApproval, aiHubChat, workspaceId));
 
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        AiUsageContext aiUsageContext = builder.conversationId(aiHubChat.getThreadId())
+            .environmentId((long) aiHubChat.getEnvironmentId())
+            .userId(aiHubToolApproval.getRequestedByUserId())
+            .workspaceId(workspaceId)
+            .build();
+
         try {
-            return callback.call(aiHubToolApproval.getArguments(), toolContext);
+            return AiUsageContextHolder.callWith(
+                aiUsageContext, () -> callback.call(aiHubToolApproval.getArguments(), toolContext));
         } catch (RuntimeException exception) {
             aiHubToolApproval.setStatus(AiHubToolApproval.Status.FAILED);
             aiHubToolApproval.setExecutionError(

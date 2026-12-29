@@ -26,6 +26,10 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.ai.guardrails.GuardrailsRun;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -175,6 +179,47 @@ class WorkspaceScopedSubAgentToolCallbackTest {
             .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 42L)
             .containsEntry(AgentToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 42L);
         assertThat(delegate.capturedInput).contains("list servers");
+    }
+
+    @Test
+    void testDelegateRunsInAUsageContextOfTheResolvedWorkspaceWhenNoneIsBound() {
+        toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"STAGING\"}");
+
+        AiUsageContext aiUsageContext = delegate.capturedAiUsageContext;
+
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.COPILOT);
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(42L);
+        assertThat(aiUsageContext.environmentId()).isEqualTo(1);
+        assertThat(aiUsageContext.agentId()).isEqualTo(CoreAgentType.UNKNOWN.key());
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+    }
+
+    @Test
+    void testDelegateKeepsTheUsageContextOfTheSameWorkspace() {
+        AiUsageContext aiUsageContext = createAiUsageContext(42L);
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext,
+            () -> toolCallback.call(
+                "{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"STAGING\"}"));
+
+        assertThat(delegate.capturedAiUsageContext).isSameAs(aiUsageContext);
+    }
+
+    @Test
+    void testDelegateForAnotherWorkspaceRunsInAChildOfTheGuardrailsRun() {
+        AiUsageContext aiUsageContext = createAiUsageContext(42L);
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext,
+            () -> toolCallback.call(
+                "{\"request\": \"list servers\", \"workspaceId\": 43, \"environment\": \"STAGING\"}"));
+
+        GuardrailsRun guardrailsRun = delegate.capturedAiUsageContext.guardrailsRun();
+
+        assertThat(guardrailsRun.getParent()).isSameAs(aiUsageContext.guardrailsRun());
+        assertThat(guardrailsRun.getWorkspaceId()).isEqualTo(43L);
+        assertThat(delegate.capturedAiUsageContext).isEqualTo(aiUsageContext);
     }
 
     @Test
@@ -353,6 +398,13 @@ class WorkspaceScopedSubAgentToolCallbackTest {
             .doesNotContain("secret");
     }
 
+    private static AiUsageContext createAiUsageContext(long workspaceId) {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        return builder.workspaceId(workspaceId)
+            .build();
+    }
+
     private static final class FailingDelegate implements ToolCallback {
 
         private final RuntimeException failure;
@@ -383,6 +435,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
 
     private static final class ContextCapturingDelegate implements ToolCallback {
 
+        private AiUsageContext capturedAiUsageContext;
         private Map<String, Object> capturedContext;
         private Environment capturedEnvironment;
         private String capturedInput;
@@ -404,6 +457,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
+            capturedAiUsageContext = AiUsageContextHolder.fetchCurrent();
             capturedInput = toolInput;
             capturedContext = toolContext == null ? null : toolContext.getContext();
             capturedEnvironment = EnvironmentContext.fetchCurrentEnvironment();

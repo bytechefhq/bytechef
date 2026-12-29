@@ -88,8 +88,13 @@ public class EnvironmentScopedToolCallback implements ToolCallback {
             Map<String, Object> forwardedContext = ToolEnvironmentContext.withEnvironment(
                 toolContext, environmentId);
 
+            ToolDefinition toolDefinition = delegate.getToolDefinition();
+
             return ToolEnvironmentContext.callInEnvironment(
-                environmentId, () -> delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext)));
+                environmentId,
+                () -> SubAgentAiUsageContext.callInInstallation(
+                    toolDefinition.name(),
+                    () -> delegate.call(JsonUtils.write(inputNode), new ToolContext(forwardedContext))));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (RuntimeException exception) {

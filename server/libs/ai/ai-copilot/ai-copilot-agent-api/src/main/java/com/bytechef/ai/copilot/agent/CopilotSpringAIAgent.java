@@ -40,6 +40,7 @@ import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.guardrails.GuardrailsRun;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
@@ -376,6 +377,10 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
             builder.userId(NumberUtils.asLong(state.get(CopilotConstants.STATE_AUTHENTICATED_USER_ID)))
                 .workflowId(StringUtils.asString(state.get("workflowId")))
                 .workspaceId(NumberUtils.asLong(state.get(CopilotConstants.STATE_WORKSPACE_ID)));
+
+            if (Boolean.TRUE.equals(state.get(CopilotConstants.STATE_EMBEDDED))) {
+                builder.guardrailsRun(GuardrailsRun.ofInstallation());
+            }
         }
 
         return builder.build();

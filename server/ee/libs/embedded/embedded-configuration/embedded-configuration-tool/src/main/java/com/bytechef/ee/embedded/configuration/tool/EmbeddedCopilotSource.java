@@ -45,6 +45,11 @@ public enum EmbeddedCopilotSource implements Source {
     }
 
     @Override
+    public boolean isEmbedded() {
+        return true;
+    }
+
+    @Override
     public WorkflowOwner workflowOwner() {
         return workflowOwner;
     }

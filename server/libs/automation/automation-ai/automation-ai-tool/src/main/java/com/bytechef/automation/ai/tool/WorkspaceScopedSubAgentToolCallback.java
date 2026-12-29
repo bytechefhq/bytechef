@@ -18,6 +18,7 @@ package com.bytechef.automation.ai.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.tool.DelegateToolErrors;
+import com.bytechef.ai.tool.SubAgentAiUsageContext;
 import com.bytechef.ai.tool.exception.UnknownEnvironmentException;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
@@ -133,8 +134,13 @@ public class WorkspaceScopedSubAgentToolCallback implements ToolCallback {
             Map<String, Object> forwardedContext = AutomationToolInvocationContext.toForwardedContext(
                 toolContext, workspaceId, environmentId);
 
+            ToolDefinition toolDefinition = delegate.getToolDefinition();
+
             return AutomationToolInvocationContext.callInEnvironment(
-                environmentId, () -> delegate.call(JsonUtils.write(delegateInput), new ToolContext(forwardedContext)));
+                environmentId,
+                () -> SubAgentAiUsageContext.callInWorkspace(
+                    toolDefinition.name(), workspaceId,
+                    () -> delegate.call(JsonUtils.write(delegateInput), new ToolContext(forwardedContext))));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (RuntimeException exception) {

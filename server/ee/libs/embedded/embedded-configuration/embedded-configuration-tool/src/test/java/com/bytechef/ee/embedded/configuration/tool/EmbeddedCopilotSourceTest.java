@@ -31,6 +31,11 @@ class EmbeddedCopilotSourceTest {
     }
 
     @Test
+    void testEverySourceIsEmbedded() {
+        assertThat(EmbeddedCopilotSource.values()).allMatch(EmbeddedCopilotSource::isEmbedded);
+    }
+
+    @Test
     void testEmbeddedAutomationSourceRunsTheWorkflowEditorAgents() {
         EmbeddedCopilotSource source = EmbeddedCopilotSource.WORKFLOW_EDITOR_EMBEDDED_AUTOMATION;
 

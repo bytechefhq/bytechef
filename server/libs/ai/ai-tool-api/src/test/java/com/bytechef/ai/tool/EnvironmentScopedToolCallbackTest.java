@@ -22,6 +22,9 @@ import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ai.tool.context.ScopedToolContextKeys;
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -98,6 +101,33 @@ class EnvironmentScopedToolCallbackTest {
     }
 
     @Test
+    void testRunsInAnInstallationScopedUsageContextWhenNoneIsBound() {
+        toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"STAGING\"}");
+
+        AiUsageContext aiUsageContext = delegate.capturedAiUsageContext;
+
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.COPILOT);
+        assertThat(aiUsageContext.agentId()).isEqualTo("getWorkflow");
+        assertThat(aiUsageContext.environmentId()).isEqualTo(1);
+        assertThat(aiUsageContext.guardrailsRun()
+            .isInstallationScoped()).isTrue();
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+    }
+
+    @Test
+    void testKeepsTheUsageContextOfTheRun() {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        AiUsageContext aiUsageContext = builder.workspaceId(3L)
+            .build();
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext, () -> toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"STAGING\"}"));
+
+        assertThat(delegate.capturedAiUsageContext).isSameAs(aiUsageContext);
+    }
+
+    @Test
     void testRejectsAnUnknownEnvironment() {
         String result = toolCallback.call("{\"workflowId\":\"w\",\"environment\":\"prod\"}");
 
@@ -150,6 +180,7 @@ class EnvironmentScopedToolCallbackTest {
 
     private static final class CapturingDelegate implements ToolCallback {
 
+        private AiUsageContext capturedAiUsageContext;
         private Map<String, Object> capturedContext;
         private String capturedInput;
         private RuntimeException failure;
@@ -170,6 +201,7 @@ class EnvironmentScopedToolCallbackTest {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
+            capturedAiUsageContext = AiUsageContextHolder.fetchCurrent();
             capturedInput = toolInput;
             capturedContext = toolContext == null ? null : toolContext.getContext();
 

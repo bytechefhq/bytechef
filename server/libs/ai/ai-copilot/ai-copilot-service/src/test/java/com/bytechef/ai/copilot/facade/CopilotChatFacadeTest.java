@@ -147,6 +147,39 @@ class CopilotChatFacadeTest {
     }
 
     @Test
+    void testChatDropsAClientSuppliedEmbeddedMarker() {
+        LocalAgent agent = localAgent("workflow_editor_ask");
+        CopilotChatFacadeImpl facade = facadeWith(agent);
+
+        AgUiParameters parameters = parameters(
+            Map.<String, Object>of(CopilotConstants.STATE_EMBEDDED, true, "mode", "ASK"));
+
+        when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
+
+        facade.chat("workflow_editor", parameters);
+
+        State state = parameters.getState();
+
+        assertThat(state.getState()).doesNotContainKey(CopilotConstants.STATE_EMBEDDED);
+    }
+
+    @Test
+    void testChatMarksARunOfAnEmbeddedSource() {
+        LocalAgent agent = localAgent("workflow_editor_embedded_ask");
+        CopilotChatFacadeImpl facade = facadeWith(agent);
+
+        AgUiParameters parameters = parameters(Map.<String, Object>of("mode", "ASK"));
+
+        when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
+
+        facade.chat("workflow_editor_embedded", parameters);
+
+        State state = parameters.getState();
+
+        assertThat(state.getState()).containsEntry(CopilotConstants.STATE_EMBEDDED, true);
+    }
+
+    @Test
     void testChatScopesTheSameThreadToEachSignedInUser() {
         LocalAgent agent = localAgent("workflow_editor_ask");
         CopilotChatFacadeImpl facade = facadeWith(agent);
@@ -1093,6 +1126,11 @@ class CopilotChatFacadeTest {
         @Override
         public boolean isBuildOnly() {
             return buildOnly;
+        }
+
+        @Override
+        public boolean isEmbedded() {
+            return workflowOwner != WorkflowOwner.DEFAULT;
         }
 
         @Override

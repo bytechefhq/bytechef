@@ -12,6 +12,7 @@ import com.bytechef.commons.util.PrivateAddressGuardedHttpClient;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.apiconnector.configuration.exception.ApiConnectorErrorType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.guardrails.GuardrailsRun;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
@@ -97,6 +98,7 @@ public class ApiConnectorAiServiceImpl implements ApiConnectorAiService {
         AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
 
         AiUsageContext aiUsageContext = builder.agentId("api_connector")
+            .guardrailsRun(GuardrailsRun.ofInstallation())
             .userLogin(SecurityUtils.fetchCurrentUserLogin()
                 .orElse(null))
             .build();

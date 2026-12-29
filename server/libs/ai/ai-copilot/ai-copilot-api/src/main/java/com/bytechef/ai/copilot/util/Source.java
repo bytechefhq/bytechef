@@ -38,6 +38,10 @@ public interface Source {
         return false;
     }
 
+    default boolean isEmbedded() {
+        return false;
+    }
+
     default String id() {
         return idOf(name());
     }

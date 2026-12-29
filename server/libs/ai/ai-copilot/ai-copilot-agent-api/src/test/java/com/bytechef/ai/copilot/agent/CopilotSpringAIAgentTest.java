@@ -472,6 +472,23 @@ class CopilotSpringAIAgentTest {
         }
 
         @Test
+        void testRunOfAnEmbeddedSourceIsInstallationScoped() throws AGUIException {
+            State state = stateWithTenantId(CALLER_TENANT_ID);
+
+            state.set(CopilotConstants.STATE_EMBEDDED, true);
+            state.set("workflowId", "workflow-1");
+
+            TenantCapturingAgent agent = newTenantCapturingAgent();
+
+            agent.run(newInput(state), new AgentSubscriber() {});
+
+            AiUsageContext aiUsageContext = agent.capturedAiUsageContext.get();
+
+            assertThat(aiUsageContext.guardrailsRun()
+                .isInstallationScoped()).isTrue();
+        }
+
+        @Test
         void testRunLeavesTheWorkerThreadOnItsPreviousTenant() throws AGUIException {
             TenantCapturingAgent agent = newTenantCapturingAgent();
 

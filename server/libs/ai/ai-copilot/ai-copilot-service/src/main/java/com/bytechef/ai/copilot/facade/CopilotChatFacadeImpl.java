@@ -122,11 +122,15 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
         stateMap.remove(CopilotConstants.STATE_AUTHENTICATED_USER_ID);
         stateMap.remove(CopilotConstants.STATE_CONVERSATION_SCOPE);
-        stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
+        stateMap.remove(CopilotConstants.STATE_EMBEDDED);
         stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
 
         if (workflowAccessScope.projectId() != null) {
             stateMap.put(CopilotConstants.STATE_SCOPED_PROJECT_ID, workflowAccessScope.projectId());
+        }
+
+        if (source.isEmbedded()) {
+            stateMap.put(CopilotConstants.STATE_EMBEDDED, true);
         }
 
         String login = SecurityUtils.fetchCurrentUserLogin()

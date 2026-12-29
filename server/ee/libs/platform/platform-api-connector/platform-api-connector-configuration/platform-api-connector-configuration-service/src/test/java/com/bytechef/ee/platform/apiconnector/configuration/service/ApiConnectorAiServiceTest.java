@@ -9,10 +9,14 @@ package com.bytechef.ee.platform.apiconnector.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -20,10 +24,15 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
 
 /**
  * @version ee
@@ -80,7 +89,36 @@ class ApiConnectorAiServiceTest {
         assertThat(apiConnectorAiService.fetchDocumentation(documentationUrl)).isEqualTo("GET /pets lists the pets");
     }
 
+    @Test
+    void testGenerateOpenApiSpecificationRunsInAnInstallationScopedUsageContext() {
+        AtomicReference<AiUsageContext> capturedAiUsageContext = new AtomicReference<>();
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(chatModel.call(any(Prompt.class))).thenAnswer(invocation -> {
+            capturedAiUsageContext.set(AiUsageContextHolder.fetchCurrent());
+
+            return new ChatResponse(List.of(new Generation(new AssistantMessage("openapi: \"3.0.0\""))));
+        });
+
+        ApiConnectorAiService apiConnectorAiService = createApiConnectorAiService(List.of(), chatModel);
+
+        String specification = apiConnectorAiService.generateOpenApiSpecificationFromContent("GET /pets", null);
+
+        assertThat(specification).isEqualTo("openapi: \"3.0.0\"");
+
+        AiUsageContext aiUsageContext = capturedAiUsageContext.get();
+
+        assertThat(aiUsageContext.guardrailsRun()
+            .isInstallationScoped()).isTrue();
+    }
+
     private static ApiConnectorAiService createApiConnectorAiService(List<String> allowedPrivateHosts) {
+        return createApiConnectorAiService(allowedPrivateHosts, mock(ChatModel.class));
+    }
+
+    private static ApiConnectorAiService createApiConnectorAiService(
+        List<String> allowedPrivateHosts, ChatModel chatModel) {
+
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         ApplicationProperties.Ai ai = applicationProperties.getAi();
@@ -89,6 +127,6 @@ class ApiConnectorAiServiceTest {
 
         agentUtils.setAllowedPrivateHosts(allowedPrivateHosts);
 
-        return new ApiConnectorAiServiceImpl(applicationProperties, mock(ChatModel.class));
+        return new ApiConnectorAiServiceImpl(applicationProperties, chatModel);
     }
 }
