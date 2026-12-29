@@ -17,6 +17,9 @@
 package com.bytechef.platform.ai.skill.repository;
 
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.stereotype.Repository;
 
@@ -27,4 +30,9 @@ import org.springframework.stereotype.Repository;
 public interface AiSkillRepository extends ListCrudRepository<AiSkill, Long> {
 
     boolean existsByName(String name);
+
+    List<AiSkill> findAllByDeletedFalse();
+
+    @Query("SELECT id FROM ai_skill WHERE id = :id FOR UPDATE")
+    Optional<Long> findIdForUpdate(long id);
 }

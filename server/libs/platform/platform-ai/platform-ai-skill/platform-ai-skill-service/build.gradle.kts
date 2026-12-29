@@ -8,6 +8,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.data:spring-data-jdbc")
 
+    testImplementation("com.h2database:h2")
     testImplementation("org.springframework.security:spring-security-core")
     testImplementation(project(":server:libs:core:commons:commons-data"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-filesystem-impl"))
