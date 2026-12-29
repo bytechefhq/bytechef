@@ -26,6 +26,8 @@ import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.connection.tool.WorkspaceAgentConnectionLister;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
@@ -35,6 +37,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.constant.PlatformType;
@@ -161,6 +164,23 @@ class ClusterElementToolCallbackTest {
 
         assertThat(result).isEqualTo("{\"ok\":true}");
         verify(componentRuleEnforcer).recordAfterCall(any(), eq(Map.of("ok", true)));
+    }
+
+    @Test
+    void testADisabledToolTellsTheModelThatAnAdministratorDisabledIt() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        when(workspaceConnectionFacade.getConnections(WORKSPACE_ID, "slack", null, ENVIRONMENT_ID, null))
+            .thenReturn(List.of(connection(11L, "Team Slack")));
+        when(clusterElementDefinitionFacade.executeTool(
+            anyString(), anyInt(), anyString(), anyMap(), any(), anyLong(), any()))
+                .thenThrow(componentDisabledException);
+
+        String result = clusterElementToolCallback.call("{}", toolContext(WORKSPACE_ID));
+
+        assertThat(JsonUtils.readMap(result)).isEqualTo(Map.of("error", message));
     }
 
     @Test

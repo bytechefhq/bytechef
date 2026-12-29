@@ -142,6 +142,22 @@ class AiAgentChatToolTest {
             .isNotInstanceOf(JobContextAware.class);
     }
 
+    @Test
+    void testTheToolNamesTheActionItRuns() {
+        ActionDefinition actionDefinition = mock(ActionDefinition.class);
+        MultipleConnectionsPerformFunction performFunction = (
+            inputParameters, componentConnections, extensions, actionContext) -> null;
+
+        doReturn(Optional.of(performFunction)).when(actionDefinition)
+            .getPerform();
+        when(actionDefinition.getName()).thenReturn("chat");
+
+        MultipleConnectionsToolFunction toolFunction = AiAgentChatTool.of(actionDefinition)
+            .getElement();
+
+        assertThat(toolFunction.actionName()).isEqualTo("chat");
+    }
+
     private void performWith(ClusterElementContext context) throws Exception {
         ActionDefinition actionDefinition = mock(ActionDefinition.class);
         MultipleConnectionsPerformFunction performFunction = (
