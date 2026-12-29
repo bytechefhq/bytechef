@@ -106,7 +106,7 @@ message UpdateAiSkillTagsRequest {
 
 message UpdateAiSkillWithFilesRequest {
   int64 id = 1;
-  string name = 2;
+  optional string name = 2;
   optional string description = 3;
   map<string, string> files = 4;
 }

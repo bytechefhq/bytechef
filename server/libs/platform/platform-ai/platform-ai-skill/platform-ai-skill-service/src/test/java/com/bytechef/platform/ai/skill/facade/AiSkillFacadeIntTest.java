@@ -835,12 +835,80 @@ class AiSkillFacadeIntTest {
     }
 
     @Test
+    void testUpdateWithOnlyFilesKeepsTheSuppliedSkillMd() {
+        AiSkill aiSkill = aiSkillFacade.createAiSkillFromInstructions("kept", "First", "Do things.");
+
+        String skillMdContent = "---\nname: kept\ndescription: Another\n---\nDo other things.";
+
+        AiSkill result = aiSkillFacade.updateAiSkill(
+            aiSkill.getId(), null, null, Map.of("SKILL.md", skillMdContent, "a.txt", "A"));
+
+        assertThat(result.getName()).isEqualTo("kept");
+
+        AiSkill persistedAiSkill = findPersisted(aiSkill);
+
+        assertThat(persistedAiSkill.getName()).isEqualTo("kept");
+        assertThat(persistedAiSkill.getDescription()).isEqualTo("First");
+        assertThat(readStoredZipEntries(persistedAiSkill))
+            .containsOnly(Map.entry("SKILL.md", skillMdContent), Map.entry("a.txt", "A"));
+        assertThat(findVersionNumbers(aiSkill)).containsExactly(2, 1);
+    }
+
+    @Test
+    void testUpdateWithOnlyFilesAfterARenameKeepsTheNewName() {
+        AiSkill aiSkill = aiSkillFacade.createAiSkillFromInstructions("before", "First", "Do things.");
+
+        aiSkillFacade.updateAiSkill(aiSkill.getId(), "after", "Second");
+        aiSkillFacade.updateAiSkill(aiSkill.getId(), null, null, Map.of("a.txt", "A"));
+
+        AiSkill persistedAiSkill = findPersisted(aiSkill);
+
+        assertThat(persistedAiSkill.getName()).isEqualTo("after");
+        assertThat(persistedAiSkill.getDescription()).isEqualTo("Second");
+
+        AiSkillVersion aiSkillVersion = findVersions(aiSkill).getFirst();
+
+        assertThat(aiSkillVersion.getVersion()).isEqualTo(3);
+        assertThat(aiSkillVersion.getName()).isEqualTo("after");
+        assertThat(aiSkillVersion.getDescription()).isEqualTo("Second");
+    }
+
+    @Test
+    void testUpdateWithOnlyADescriptionKeepsTheName() {
+        AiSkill aiSkill = aiSkillFacade.createAiSkillFromInstructions("kept", "First", "Do things.");
+
+        aiSkillFacade.updateAiSkill(aiSkill.getId(), null, "Second", Map.of());
+
+        AiSkill persistedAiSkill = findPersisted(aiSkill);
+
+        assertThat(persistedAiSkill.getName()).isEqualTo("kept");
+        assertThat(persistedAiSkill.getDescription()).isEqualTo("Second");
+        assertThat(readStoredZipEntries(persistedAiSkill).get("SKILL.md"))
+            .contains("name: \"kept\"", "description: \"Second\"");
+        assertThat(findVersionNumbers(aiSkill)).containsExactly(2, 1);
+    }
+
+    @Test
+    void testUpdateWithoutAnyInputCreatesNoVersion() {
+        AiSkill aiSkill = aiSkillFacade.createAiSkillFromInstructions("kept", "First", "Do things.");
+
+        AiSkill result = aiSkillFacade.updateAiSkill(aiSkill.getId(), null, null, Map.of());
+
+        assertThat(result.getName()).isEqualTo("kept");
+        assertThat(result.getDescription()).isEqualTo("First");
+        assertThat(result.getSkillFile()).isEqualTo(aiSkill.getSkillFile());
+        assertThat(findVersionNumbers(aiSkill)).containsExactly(1);
+    }
+
+    @Test
     void testUpdateWithFilesRejectsInvalidInput() {
         AiSkill aiSkill = aiSkillFacade.createAiSkillFromInstructions("guarded", null, "Do things.");
 
         long id = aiSkill.getId();
 
         assertThatThrownBy(() -> aiSkillFacade.updateAiSkill(id, "not@valid", null, Map.of("a.txt", "A")))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> aiSkillFacade.updateAiSkill(id, "", null, Map.of("a.txt", "A")))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> aiSkillFacade.updateAiSkill(id, "guarded", "d".repeat(1025), Map.of("a.txt", "A")))
             .isInstanceOf(IllegalArgumentException.class);

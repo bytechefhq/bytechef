@@ -108,16 +108,14 @@ public class AiAgentUtilsUpdateAiSkillAction {
         String description = inputParameters.getString(DESCRIPTION);
         List<?> files = inputParameters.getList(FILES);
 
-        AiSkill aiSkill = aiSkillFacade.getAiSkill(id);
+        Map<String, String> fileContents = getFileContents(id, name, description, files, aiSkillFacade);
 
-        String resolvedName = name != null ? name : aiSkill.getName();
-        String resolvedDescription =
-            name != null || description != null ? description : aiSkill.getDescription();
+        AiSkill aiSkill;
 
-        Map<String, String> fileContents = getFileContents(files, resolvedName, resolvedDescription);
-
-        if (name != null || description != null || !fileContents.isEmpty()) {
-            aiSkill = aiSkillFacade.updateAiSkill(id, resolvedName, resolvedDescription, fileContents);
+        if (name == null && description == null && fileContents.isEmpty()) {
+            aiSkill = aiSkillFacade.getAiSkill(id);
+        } else {
+            aiSkill = aiSkillFacade.updateAiSkill(id, name, description, fileContents);
         }
 
         return Map.of(
@@ -126,7 +124,9 @@ public class AiAgentUtilsUpdateAiSkillAction {
             DESCRIPTION, aiSkill.getDescription() != null ? aiSkill.getDescription() : "");
     }
 
-    private static Map<String, String> getFileContents(List<?> files, String name, String description) {
+    private static Map<String, String> getFileContents(
+        long id, String name, String description, List<?> files, AiSkillFacade aiSkillFacade) {
+
         Map<String, String> fileContents = new LinkedHashMap<>();
 
         if (files == null) {
@@ -145,7 +145,7 @@ public class AiAgentUtilsUpdateAiSkillAction {
                 String resolvedPath = (path != null && !path.isBlank()) ? path : "SKILL.md";
 
                 if ((resolvedPath.endsWith(".md") || resolvedPath.endsWith(".mdx")) && !content.startsWith("---")) {
-                    content = buildSkillMdFrontmatter(name, description) + content;
+                    content = buildSkillMdFrontmatter(id, name, description, aiSkillFacade) + content;
                 }
 
                 fileContents.put(resolvedPath, content);
@@ -153,6 +153,19 @@ public class AiAgentUtilsUpdateAiSkillAction {
         }
 
         return fileContents;
+    }
+
+    private static String buildSkillMdFrontmatter(
+        long id, String name, String description, AiSkillFacade aiSkillFacade) {
+
+        if (name != null) {
+            return buildSkillMdFrontmatter(name, description);
+        }
+
+        AiSkill aiSkill = aiSkillFacade.getAiSkill(id);
+
+        return buildSkillMdFrontmatter(
+            aiSkill.getName(), description != null ? description : aiSkill.getDescription());
     }
 
     private static String buildSkillMdFrontmatter(String name, String description) {

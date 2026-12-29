@@ -202,6 +202,24 @@ class RemoteAiSkillFacadeClientIntTest {
     }
 
     @Test
+    void testUpdateWithoutANameKeepsTheName() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
+            "kept", "First", "Do things.", null);
+
+        long id = aiSkill.getId();
+
+        AiSkill updatedAiSkill = remoteAiSkillFacadeClient.updateAiSkill(id, null, null, Map.of("a.txt", "A"));
+
+        assertThat(updatedAiSkill.getName()).isEqualTo("kept");
+        assertThat(updatedAiSkill.getDescription()).isEqualTo("First");
+
+        updatedAiSkill = remoteAiSkillFacadeClient.updateAiSkill(id, null, "Second", Map.of());
+
+        assertThat(updatedAiSkill.getName()).isEqualTo("kept");
+        assertThat(updatedAiSkill.getDescription()).isEqualTo("Second");
+    }
+
+    @Test
     void testDownloadsReturnTheArchive() throws IOException {
         AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
             "downloadable", null, "Download me.", null);

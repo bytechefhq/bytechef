@@ -189,8 +189,8 @@ public class AiSkillFacadeRemoteServiceGrpcServer
 
         reply(
             aiSkillFacade.updateAiSkill(
-                request.getId(), request.getName(), request.hasDescription() ? request.getDescription() : null,
-                request.getFilesMap()),
+                request.getId(), request.hasName() ? request.getName() : null,
+                request.hasDescription() ? request.getDescription() : null, request.getFilesMap()),
             responseObserver);
     }
 

@@ -174,12 +174,15 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
 
     @Override
     public AiSkill updateAiSkill(
-        long id, String name, @Nullable String description, Map<String, String> files) {
+        long id, @Nullable String name, @Nullable String description, Map<String, String> files) {
 
         UpdateAiSkillWithFilesRequest.Builder builder = UpdateAiSkillWithFilesRequest.newBuilder()
             .setId(id)
-            .setName(name)
             .putAllFiles(files);
+
+        if (name != null) {
+            builder.setName(name);
+        }
 
         if (description != null) {
             builder.setDescription(description);

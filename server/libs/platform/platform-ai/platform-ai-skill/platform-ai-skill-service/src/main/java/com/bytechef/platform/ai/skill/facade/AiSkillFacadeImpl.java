@@ -424,17 +424,21 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     @Override
     public AiSkill updateAiSkill(long id, String name, @Nullable String description) {
+        Assert.hasText(name, "Skill name must not be blank");
+
         return updateAiSkill(id, name, description, Map.of());
     }
 
     @Override
     public AiSkill updateAiSkill(
-        long id, String name, @Nullable String description, Map<String, String> files) {
+        long id, @Nullable String name, @Nullable String description, Map<String, String> files) {
 
-        Assert.hasText(name, "Skill name must not be blank");
         Assert.notNull(files, "files must not be null");
 
-        validateSkillName(name);
+        if (name != null) {
+            validateSkillName(name);
+        }
+
         validateSkillDescription(description);
         validateAdditionalFilePaths(files);
 
@@ -449,11 +453,19 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         Map<String, byte[]> contents = toContentBytes(files);
 
         return changeAiSkill(id, (aiSkill, entries) -> {
-            aiSkill.setName(name);
+            putEntries(entries, contents);
+
+            if (name == null && description == null) {
+                return;
+            }
+
+            if (name != null) {
+                aiSkill.setName(name);
+            }
+
             aiSkill.setDescription(description);
 
-            putEntries(entries, contents);
-            syncSkillMdFrontmatter(entries, name, description);
+            syncSkillMdFrontmatter(entries, aiSkill.getName(), description);
         });
     }
 

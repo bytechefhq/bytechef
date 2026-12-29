@@ -44,7 +44,11 @@ class AiAgentUtilsUpdateAiSkillActionTest {
     void beforeEach() {
         when(aiSkillFacade.getAiSkill(1L)).thenReturn(newAiSkill("old-name", "Old description"));
         when(aiSkillFacade.updateAiSkill(anyLong(), any(), any(), any()))
-            .thenAnswer(invocation -> newAiSkill(invocation.getArgument(1), invocation.getArgument(2)));
+            .thenAnswer(invocation -> {
+                String name = invocation.getArgument(1);
+
+                return newAiSkill(name == null ? "old-name" : name, invocation.getArgument(2));
+            });
     }
 
     @Test
@@ -60,7 +64,6 @@ class AiAgentUtilsUpdateAiSkillActionTest {
 
         assertThat(result).isEqualTo(Map.of("id", 1L, "name", "new-name", "description", "New description"));
 
-        verify(aiSkillFacade).getAiSkill(1L);
         verify(aiSkillFacade).updateAiSkill(
             1L, "new-name", "New description",
             Map.of(
@@ -70,13 +73,36 @@ class AiAgentUtilsUpdateAiSkillActionTest {
     }
 
     @Test
-    void testPerformKeepsNameAndDescriptionWhenOnlyFilesAreGiven() {
+    void testPerformPassesNullsWhenOnlyFilesAreGiven() {
         Parameters inputParameters = MockParametersFactory.create(
             Map.of("id", 1L, "files", List.of(Map.of("path", "a.txt", "content", "A"))));
 
         AiAgentUtilsUpdateAiSkillAction.perform(inputParameters, aiSkillFacade);
 
-        verify(aiSkillFacade).updateAiSkill(1L, "old-name", "Old description", Map.of("a.txt", "A"));
+        verify(aiSkillFacade).updateAiSkill(1L, null, null, Map.of("a.txt", "A"));
+        verifyNoMoreInteractions(aiSkillFacade);
+    }
+
+    @Test
+    void testPerformPassesANullNameWhenOnlyTheDescriptionIsGiven() {
+        Parameters inputParameters = MockParametersFactory.create(Map.of("id", 1L, "description", "New description"));
+
+        AiAgentUtilsUpdateAiSkillAction.perform(inputParameters, aiSkillFacade);
+
+        verify(aiSkillFacade).updateAiSkill(1L, null, "New description", Map.of());
+        verifyNoMoreInteractions(aiSkillFacade);
+    }
+
+    @Test
+    void testPerformBuildsFrontmatterFromTheCurrentSkillWhenOnlyFilesAreGiven() {
+        Parameters inputParameters = MockParametersFactory.create(
+            Map.of("id", 1L, "files", List.of(Map.of("path", "SKILL.md", "content", "Do things."))));
+
+        AiAgentUtilsUpdateAiSkillAction.perform(inputParameters, aiSkillFacade);
+
+        verify(aiSkillFacade).updateAiSkill(
+            1L, null, null,
+            Map.of("SKILL.md", "---\nname: old-name\ndescription: Old description\n---\nDo things."));
     }
 
     @Test
