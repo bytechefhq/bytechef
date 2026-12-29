@@ -1321,8 +1321,8 @@ describe('RespondentsField', () => {
             expect(await getOfferedPlaces(user, 1)).toEqual(['ByteChef']);
             expect(
                 screen.getByText(
-                    'To add people from Slack, Telegram, Discord, WhatsApp or Microsoft Teams Bot, add that channel ' +
-                        'to the step first.'
+                    'To add people from Slack, Telegram, Discord, WhatsApp (Meta) or Microsoft Teams Bot, add that ' +
+                        'channel to the step first.'
                 )
             ).toBeInTheDocument();
         });
@@ -1461,6 +1461,109 @@ describe('RespondentsField', () => {
             expect(await getOfferedPlaces(user, 1)).toEqual(allPlaces);
             expect(screen.queryByText(/channel, so this person/)).not.toBeInTheDocument();
             expect(screen.queryByText(/^To add people from/)).not.toBeInTheDocument();
+        });
+
+        it.each(['twilio/v1/whatsApp', 'infobip/v1/whatsApp'])(
+            'does not count %s as the WhatsApp channel',
+            async (type) => {
+                setStep({
+                    channels: [{name: 'whatsApp_1', type}],
+                    parameters: {respondents: [{id: '491701234567', place: 'WHATSAPP'}]},
+                });
+
+                renderProperty();
+
+                await user.click(screen.getByRole('button', {name: 'Add person'}));
+
+                expect(await getOfferedPlaces(user, 1)).toEqual(['WhatsApp', 'ByteChef']);
+                expect(await getOfferedPlaces(user, 2)).toEqual(['ByteChef']);
+                expect(
+                    within(getRow(1)).getByText(
+                        "This step has no WhatsApp (Meta) channel, so this person won't be asked. Add one under Channels."
+                    )
+                ).toBeInTheDocument();
+            }
+        );
+
+        it.each([
+            ['with its type', 'tools'],
+            ['without its type', undefined],
+        ])('finds the channels of a tool under a sub-agent %s', async (_description, clusterElementType) => {
+            setAgentStep('requestApproval_2');
+
+            useWorkflowDataStore.setState((state) => ({
+                workflow: {
+                    ...state.workflow,
+                    definition: JSON.stringify({
+                        tasks: [
+                            {
+                                clusterElements: {
+                                    approvalChannels: [slackChannel],
+                                    tools: [
+                                        {
+                                            clusterElements: {
+                                                tools: [
+                                                    {
+                                                        clusterElements: {approvalChannels: [telegramChannel]},
+                                                        name: 'requestApproval_2',
+                                                        type: 'approval/v1/requestApproval',
+                                                    },
+                                                ],
+                                            },
+                                            name: 'subagentTool_1',
+                                            type: 'aiAgentUtils/v1/subagentTool',
+                                        },
+                                    ],
+                                },
+                                name: 'aiAgent_1',
+                                type: 'aiAgent/v1/chat',
+                            },
+                        ],
+                    }),
+                },
+            }));
+
+            useWorkflowNodeDetailsPanelStore.setState((state) => ({
+                currentNode: {
+                    ...state.currentNode!,
+                    clusterElementType,
+                    parentClusterRootId: 'subagentTool_1',
+                    topLevelClusterRootId: 'aiAgent_1',
+                } as typeof state.currentNode,
+            }));
+
+            renderProperty();
+
+            await user.click(screen.getByRole('button', {name: 'Add person'}));
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(['Telegram', 'ByteChef']);
+        });
+
+        it.each([
+            ['loop', (task: object) => ({iteratee: [task]})],
+            ['condition', (task: object) => ({caseFalse: [task], caseTrue: []})],
+        ])('finds the channels of a step inside a %s', async (dispatcher, toParameters) => {
+            setStep({parameters: {respondents: [{id: '42', place: 'TELEGRAM'}]}});
+
+            const task = {
+                clusterElements: {approvalChannels: [discordChannel]},
+                name: 'approval_1',
+                type: 'approval/v1/requestApproval',
+            };
+
+            useWorkflowDataStore.setState((state) => ({
+                workflow: {
+                    ...state.workflow,
+                    definition: JSON.stringify({
+                        tasks: [{name: `${dispatcher}_1`, parameters: toParameters(task), type: `${dispatcher}/v1`}],
+                    }),
+                },
+            }));
+
+            renderProperty();
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(['Telegram', 'Discord', 'ByteChef']);
+            expect(within(getRow(1)).getByText(/^This step has no Telegram channel/)).toBeInTheDocument();
         });
 
         it('does not judge an expression as place', () => {

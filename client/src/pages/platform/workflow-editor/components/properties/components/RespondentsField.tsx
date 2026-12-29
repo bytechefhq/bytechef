@@ -36,6 +36,8 @@ import {useDebouncedCallback} from 'use-debounce';
 export const ANYONE_CAN_ANSWER_TEXT = 'Anyone who gets the request can answer.';
 export const SAVED_LIST_STAYS_TEXT = 'The saved list stays in use until you enter an expression.';
 
+const WHATSAPP_CHANNEL_LABEL = 'WhatsApp (Meta)';
+
 const IMPOSSIBLE_ID_TEXTS: Record<string, string> = {
     BYTECHEF: 'A ByteChef ID is an email address.',
     DISCORD: 'A Discord ID is a number.',
@@ -100,6 +102,8 @@ const getPlaceOptions = (property: PropertyAllType): Array<PlaceOptionI> => {
         value: String(option.value),
     }));
 };
+
+const getChannelLabel = ({label, value}: PlaceOptionI) => (value === 'WHATSAPP' ? WHATSAPP_CHANNEL_LABEL : label);
 
 const getIdPlaceholder = (place: string, searchable: boolean) => {
     if (place === 'BYTECHEF') {
@@ -291,7 +295,7 @@ const RespondentRow = ({
 
                 {channelMissing && (
                     <p className="text-xs text-content-warning-primary" id={channelWarningId} role="status">
-                        {`This ${channelOwner} has no ${placeOption.label} channel, so this person won't be asked. Add one under Channels.`}
+                        {`This ${channelOwner} has no ${getChannelLabel(placeOption)} channel, so this person won't be asked. Add one under Channels.`}
                     </p>
                 )}
             </fieldset>
@@ -338,7 +342,7 @@ const RespondentsField = ({onHasItemsChange, path, property}: RespondentsFieldPr
 
     const missingPlaceLabels = placeOptions
         .filter(({value}) => placesWithoutChannel.includes(value))
-        .map(({label}) => label);
+        .map(getChannelLabel);
 
     const channelOwner = currentNode?.clusterElementType ? 'tool' : 'step';
     const hasRows = rows.length > 0;
