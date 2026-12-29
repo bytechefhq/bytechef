@@ -179,19 +179,24 @@ public class AiHubSessionMemory implements AutoCloseable {
         return !storedEvent.isArchived() && storedEvent.getMessageType() == MessageType.USER
             && Objects.equals(storedEvent.getMessage()
                 .getText(), message.getText())
-            && isSameAuthor(request, storedEvent);
+            && canResend(request, storedEvent);
     }
 
-    private static boolean isSameAuthor(ChatClientRequest request, SessionEvent storedEvent) {
+    private static boolean canResend(ChatClientRequest request, SessionEvent storedEvent) {
         Map<String, Object> context = request.context();
 
+        Object chatOwnerUserId = context.get(CHAT_OWNER_USER_ID_PARAM);
         Object senderUserId = context.get(USER_MESSAGE_AUTHOR_USER_ID_PARAM);
 
         Long storedUserId = isSystemMessage(storedEvent)
             ? getRequestedByUserId(storedEvent) : getAuthorUserId(storedEvent);
 
-        return Objects.equals(
-            senderUserId, storedUserId == null ? context.get(CHAT_OWNER_USER_ID_PARAM) : storedUserId);
+        if (storedUserId == null) {
+            return Objects.equals(senderUserId, chatOwnerUserId);
+        }
+
+        return senderUserId != null
+            && (senderUserId.equals(storedUserId) || senderUserId.equals(chatOwnerUserId));
     }
 
     private static @Nullable Long getUserId(SessionEvent event, String metadataKey) {

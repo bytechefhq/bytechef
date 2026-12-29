@@ -164,6 +164,31 @@ class AiHubSessionMemoryTest {
     }
 
     @Test
+    void testChatOwnerResendsAMessageOfAnotherAuthorWithoutTakingItOver() {
+        for (boolean systemMessage : List.of(false, true)) {
+            String text = "Message " + systemMessage;
+            String userMessageId = UUID.randomUUID()
+                .toString();
+
+            append(
+                aiHubSessionMemory.requestEventId(
+                    authorRequest(userMessageId, 2L, systemMessage), new UserMessage(text)),
+                new UserMessage(text));
+
+            ChatClientRequest ownerRequest = authorRequest(userMessageId, 1L, false);
+
+            assertThat(aiHubSessionMemory.isResentUserMessage(ownerRequest, new UserMessage(text))).isTrue();
+            assertThat(aiHubSessionMemory.requestEventId(ownerRequest, new UserMessage(text)))
+                .isEqualTo(userMessageId);
+        }
+
+        assertThat(storedEvents()).extracting(AiHubSessionMemory::getAuthorUserId)
+            .containsExactly(2L, null);
+        assertThat(storedEvents()).extracting(AiHubSessionMemory::getRequestedByUserId)
+            .containsExactly(null, 2L);
+    }
+
+    @Test
     void testMessageWithoutAnAuthorBelongsToTheChatOwner() {
         append(new UserMessage("Same text"), false);
 
@@ -174,9 +199,13 @@ class AiHubSessionMemoryTest {
     }
 
     private static ChatClientRequest authorRequest(long authorUserId, boolean systemMessage) {
+        return authorRequest(USER_MESSAGE_ID, authorUserId, systemMessage);
+    }
+
+    private static ChatClientRequest authorRequest(String userMessageId, long authorUserId, boolean systemMessage) {
         return request(
             Map.of(
-                ChatMemory.CONVERSATION_ID, SESSION_ID, AiHubSessionMemory.USER_MESSAGE_ID_PARAM, USER_MESSAGE_ID,
+                ChatMemory.CONVERSATION_ID, SESSION_ID, AiHubSessionMemory.USER_MESSAGE_ID_PARAM, userMessageId,
                 AiHubSessionMemory.USER_MESSAGE_AUTHOR_USER_ID_PARAM, authorUserId,
                 AiHubSessionMemory.CHAT_OWNER_USER_ID_PARAM, 1L, AiHubSessionMemory.SYSTEM_MESSAGE_PARAM,
                 systemMessage));
