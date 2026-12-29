@@ -373,6 +373,18 @@ Tasks inbox section). Load-bearing pieces:
     which sign-ins count, as on the hosted form: a SAML session does not, and then the answer goes on without a person.
     A typed message never carries a person. The Chats page and `@bytechef/chat` resume without a person, so a restricted
     request is refused there. An approval that a component rule raised is refused with `REVIEWER_REQUIRED` in every chat.
+  - A request of an AI Hub workflow chat can be answered elsewhere: on the form page, in a channel, or in Approval
+    Tasks. An open chat with an undecided request asks for a look through `followAiHubWorkflowChatRequests`
+    (`useFollowWorkflowChatRequests`), every 10 seconds and once a minute after five minutes.
+    `WorkflowChatRequestFollower` compares each such request with its run. When the run used the request or ended, the
+    look stores a decision with `closed` in place of `approved` or `answered`, and then the run's answer or its next
+    request.
+    The run records that a request was used, not what the person decided, so the card never says yes or no.
+    `closedRun` tells why no answer follows: `ENDED` or `FINISHED`. While the run still works nothing is stored, and
+    the look names the request as working.
+    The look takes the lock of a turn (`InFlightAiHubRunRegistry.tryStart(threadId, null)`) only when it has something
+    to store. It has no run id, so no page attaches to it. While a turn runs, storing waits for a later look.
+    A question that the chat shows as a message (`data-ask-user-question`) is not followed.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):
