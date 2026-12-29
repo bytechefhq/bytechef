@@ -65,7 +65,7 @@ public class DiscordApprovalChannel {
                     .label("Guild ID")
                     .description("ID of the guild (server) containing the channel.")
                     .options((OptionsFunction<String>) DiscordUtils::getGuildIdOptions)
-                    .required(true),
+                    .required(false),
                 string(CHANNEL_ID)
                     .label("Channel ID")
                     .description("ID of the channel where to send the approval request.")
