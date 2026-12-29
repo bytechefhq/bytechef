@@ -1,6 +1,7 @@
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {extractStreamChunk} from '../../util/stream-utils';
 import {SSERequestType, useSSE} from '../useSSE';
 
 const encoder = new TextEncoder();
@@ -212,6 +213,35 @@ describe('useSSE', () => {
 
         await waitFor(() => expect(onStream).toHaveBeenCalledWith('line1\nline2'));
         await waitFor(() => expect(onStream).toHaveBeenCalledWith('line3'));
+    });
+
+    it.each([
+        ['numbers', ['The year ', '2026', ' costs ', '1.50', ' end.'], 'The year 2026 costs 1.50 end.'],
+        ['empty quotes', ['const name = ', '""', ';'], 'const name = "";'],
+        ['an escaped line break', ['join(', '"\\n"', ')'], 'join("\\n")'],
+        ['a quoted word', ['Answer ', '"yes"', '.'], 'Answer "yes".'],
+        ['an answer that is JSON text', ['{"text":"Hello"}'], '{"text":"Hello"}'],
+        ['an answer that is nested JSON text', ['{"message":{"id":1}}'], '{"message":{"id":1}}'],
+        ['pieces of JSON text', ['{"text"', ':', '"Hello"', '}'], '{"text":"Hello"}'],
+    ])('keeps %s in streamed text', async (_, pieces, expected) => {
+        const wire = pieces.map((piece) => `event:stream\ndata:${JSON.stringify(piece)}\n\n`).join('');
+
+        global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(wire, {status: 200}));
+
+        let text = '';
+
+        const request: SSERequestType = {init: {method: 'GET'}, url: '/sse'};
+        const eventHandlers = {
+            stream: (data: unknown) => {
+                text += extractStreamChunk(data);
+            },
+        };
+
+        const {result} = renderHook(() => useSSE(request, {eventHandlers}));
+
+        await waitFor(() => expect(result.current.connectionState).toBe('CLOSED'));
+
+        expect(text).toBe(expected);
     });
 
     it('calls onClose after the server ends the stream', async () => {
