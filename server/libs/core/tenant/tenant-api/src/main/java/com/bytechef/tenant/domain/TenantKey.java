@@ -19,6 +19,7 @@ package com.bytechef.tenant.domain;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.RandomUtils;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.TenantIdValidator;
 
 public class TenantKey {
 
@@ -48,7 +49,7 @@ public class TenantKey {
 
         String[] items = tenantKeyString.split(":");
 
-        return new TenantKey(tenantKeyString, items[0]);
+        return new TenantKey(tenantKeyString, TenantIdValidator.validate(items.length == 0 ? null : items[0]));
     }
 
     public String getKey() {

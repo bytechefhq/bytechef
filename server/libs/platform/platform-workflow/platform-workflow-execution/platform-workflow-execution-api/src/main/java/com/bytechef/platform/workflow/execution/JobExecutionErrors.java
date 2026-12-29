@@ -111,6 +111,8 @@ public final class JobExecutionErrors {
 
         if (status == Job.Status.STOPPED) {
             message = "Workflow run " + job.getId() + " was stopped before it completed.";
+        } else if (status == Job.Status.WAITING) {
+            message = "Workflow run " + job.getId() + " is waiting and has not completed.";
         } else if (status == Job.Status.PAYMENT_REQUIRED) {
             message = getPaymentRequiredMessage(job);
         } else {

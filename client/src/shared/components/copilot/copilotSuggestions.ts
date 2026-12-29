@@ -366,9 +366,9 @@ export const COPILOT_SUGGESTIONS: Partial<Record<Source, CopilotSuggestionType[]
             title: 'Add workflows',
         },
         {
-            label: 'before it calls a tool',
-            prompt: 'Require users to authorize each tool before it is called.',
-            title: 'Require tool authorization',
+            label: 'from users of this MCP server',
+            prompt: 'Require MCP clients to authenticate as a connected user.',
+            title: 'Require authentication',
         },
     ],
     [Source.PROJECT]: [

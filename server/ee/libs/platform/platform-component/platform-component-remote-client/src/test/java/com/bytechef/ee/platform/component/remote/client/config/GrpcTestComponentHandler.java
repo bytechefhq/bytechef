@@ -480,7 +480,8 @@ public class GrpcTestComponentHandler implements ComponentHandler {
             .agentRequest(
                 agentRequest()
                     .conversationId("channelId")
-                    .message("text"));
+                    .message("text")
+                    .personId("userId"));
     }
 
     private static class GrpcTestComponentDefinition extends AbstractComponentDefinitionWrapper

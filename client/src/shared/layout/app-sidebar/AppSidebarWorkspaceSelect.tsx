@@ -25,6 +25,9 @@ import {AppSidebarLogo, AppSidebarModeSelect} from './AppSidebarModeSelect';
 export function AppSidebarWorkspaceSelect() {
     const account = useAuthenticationStore((state) => state.account);
     const application = useApplicationInfoStore((state) => state.application);
+    const showModes = useApplicationInfoStore(
+        ({platformType}) => platformType.automationEnabled && platformType.embeddedEnabled
+    );
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentType = usePlatformTypeStore((state) => state.currentType);
     const {currentWorkspaceId, setCurrentWorkspaceId} = useWorkspaceStore(
@@ -98,7 +101,7 @@ export function AppSidebarWorkspaceSelect() {
     if (currentMode === PlatformType.EMBEDDED || !workspaces?.length) {
         return (
             <div className="flex min-w-0 flex-1 items-center gap-1 group-data-[collapsible=icon]:flex-none">
-                <AppSidebarModeSelect currentMode={currentMode} />
+                <AppSidebarModeSelect currentMode={currentMode} showModes={showModes} />
 
                 <span className="truncate px-2 text-base font-medium group-data-[collapsible=icon]:hidden">
                     {currentMode === PlatformType.EMBEDDED ? 'Embedded' : 'Automation'}
@@ -109,7 +112,7 @@ export function AppSidebarWorkspaceSelect() {
 
     return (
         <div className="flex min-w-0 flex-1 items-center gap-1 group-data-[collapsible=icon]:flex-none">
-            <AppSidebarModeSelect currentMode={currentMode} />
+            <AppSidebarModeSelect currentMode={currentMode} showModes={showModes} />
 
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>

@@ -135,7 +135,9 @@ class AssetFileRestControllerIntTest {
 
                     return csrfRequest;
                 }))
-            .andExpect(status().isForbidden());
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.errorCode").value("ACCESS_DENIED"))
+            .andExpect(jsonPath("$.detail").value("Workspace is not accessible to the current user"));
 
         verify(assetFileFacade).createFromUpload(
             eq(FOREIGN_WORKSPACE_ID), anyInt(), eq(filename), eq(contentType), any(InputStream.class));

@@ -110,23 +110,23 @@ class SuspendTaskDispatcherPreSendProcessorTest {
     }
 
     @Test
-    void testCanProcessReturnsTrueForTheSuspendedTaskWhileTheJobIsStopped() {
-        assertTrue(preSendProcessor.canProcess(createTaskExecutionOfStoppedJob(Job.Status.STOPPED, 7L)));
+    void testCanProcessReturnsTrueForTheSuspendedTaskWhileTheJobWaits() {
+        assertTrue(preSendProcessor.canProcess(createTaskExecutionOfSuspendedJob(Job.Status.WAITING, 7L)));
     }
 
     @Test
-    void testCanProcessReturnsFalseForASiblingTaskWhileTheJobIsStopped() {
-        assertFalse(preSendProcessor.canProcess(createTaskExecutionOfStoppedJob(Job.Status.STOPPED, 8L)));
+    void testCanProcessReturnsFalseForASiblingTaskWhileTheJobWaits() {
+        assertFalse(preSendProcessor.canProcess(createTaskExecutionOfSuspendedJob(Job.Status.WAITING, 8L)));
     }
 
     @Test
     void testCanProcessReturnsTrueForTheSuspendedTaskOnceItsResumeClaimedTheJob() {
-        assertTrue(preSendProcessor.canProcess(createTaskExecutionOfStoppedJob(Job.Status.STARTED, 7L)));
+        assertTrue(preSendProcessor.canProcess(createTaskExecutionOfSuspendedJob(Job.Status.STARTED, 7L)));
     }
 
     @Test
     void testCanProcessReturnsFalseForASiblingTaskOnceTheResumeClaimedTheJob() {
-        assertFalse(preSendProcessor.canProcess(createTaskExecutionOfStoppedJob(Job.Status.STARTED, 8L)));
+        assertFalse(preSendProcessor.canProcess(createTaskExecutionOfSuspendedJob(Job.Status.STARTED, 8L)));
     }
 
     @Test
@@ -161,7 +161,36 @@ class SuspendTaskDispatcherPreSendProcessorTest {
     }
 
     @Test
-    void testProcessStopsTheJobOnTheQueuedSuspendOnceTheSuspendItWaitedOnResumes() {
+    void testProcessDropsTheDataOfAnEarlierResumeWhenTheSuspendExpired() {
+        TaskExecution taskExecution = createSuspendedTaskExecution(new Suspend(Map.of(), null));
+
+        taskExecution.putMetadata(MetadataConstants.RESUME_DATA, Map.of("question_0", "option_0"));
+
+        TaskExecution result = preSendProcessor.process(taskExecution);
+
+        assertFalse(result.getMetadata()
+            .containsKey(MetadataConstants.RESUME_DATA));
+    }
+
+    @Test
+    void testProcessKeepsTheOtherMetadataWhenItDropsTheDataOfAnEarlierResume() {
+        TaskExecution taskExecution = createSuspendedTaskExecution(new Suspend(Map.of(), null));
+
+        taskExecution.putMetadata(MetadataConstants.CONNECTION_IDS, Map.of("model_1", 5L));
+        taskExecution.putMetadata(MetadataConstants.RESUME_DATA, Map.of("question_0", "option_0"));
+
+        TaskExecution result = preSendProcessor.process(taskExecution);
+
+        assertFalse(result.getMetadata()
+            .containsKey(MetadataConstants.RESUME_DATA));
+        assertEquals(Map.of("model_1", 5L), result.getMetadata()
+            .get(MetadataConstants.CONNECTION_IDS));
+        assertNotNull(result.getMetadata()
+            .get(MetadataConstants.SUSPEND));
+    }
+
+    @Test
+    void testProcessMakesTheJobWaitOnTheQueuedSuspendOnceTheSuspendItWaitedOnResumes() {
         String firstJobResumeIdString = createJobResumeIdString(100L);
         String secondJobResumeIdString = createJobResumeIdString(100L);
 
@@ -203,7 +232,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
 
         verify(taskStateFacade).delete(JobResumeId.parse(firstJobResumeIdString));
         verify(taskStateFacade, never()).delete(JobResumeId.parse(secondJobResumeIdString));
-        assertEquals(Job.Status.STOPPED, job.getStatus());
+        assertEquals(Job.Status.WAITING, job.getStatus());
 
         ArgumentCaptor<JobStatusApplicationEvent> eventCaptor = ArgumentCaptor.forClass(
             JobStatusApplicationEvent.class);
@@ -310,7 +339,7 @@ class SuspendTaskDispatcherPreSendProcessorTest {
         verify(triggerScheduler).cancelOneTimeTask(100L);
     }
 
-    private TaskExecution createTaskExecutionOfStoppedJob(Job.Status jobStatus, long taskExecutionId) {
+    private TaskExecution createTaskExecutionOfSuspendedJob(Job.Status jobStatus, long taskExecutionId) {
         TaskExecution taskExecution = TaskExecution.builder()
             .build();
 

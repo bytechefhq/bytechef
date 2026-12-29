@@ -34,7 +34,6 @@ const makeMemory = (overrides: Partial<AiAutoMemoryDetailI> = {}): AiAutoMemoryD
     description: 'User profile',
     environmentId: 0,
     id: 1,
-    memoryType: 'USER',
     name: 'user_profile',
     principalId: 42,
     principalType: 'USER',
@@ -100,21 +99,6 @@ describe('MemoryEditDialog', () => {
         expect(screen.getByLabelText(/content/i)).toHaveValue('Alice prefers concise replies.');
     });
 
-    it('labels the Type select with the memory type label rather than the raw enum value', () => {
-        wrap(
-            <MemoryEditDialog
-                environmentId={0}
-                memory={makeMemory({memoryType: 'FEEDBACK'})}
-                onClose={vi.fn()}
-                open={true}
-                workspaceId={1}
-            />
-        );
-
-        expect(screen.getByRole('combobox', {name: 'Type'})).toHaveTextContent('Feedback');
-        expect(screen.queryByText('FEEDBACK')).toBeNull();
-    });
-
     it('invokes the mutation with only changed fields and closes on success', async () => {
         const mutate = makeSucceedingMutate();
         const onClose = vi.fn();
@@ -141,7 +125,6 @@ describe('MemoryEditDialog', () => {
                         environment: 2,
                         expectedVersion: 3,
                         id: '1',
-                        memoryType: undefined,
                         principal: {principalId: 42, principalType: 'USER'},
                         title: 'Updated',
                         workspaceId: '7',

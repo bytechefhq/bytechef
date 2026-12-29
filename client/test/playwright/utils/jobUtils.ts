@@ -4,7 +4,7 @@ import {AUTOMATION_API_PATH, apiFetch, apiJson} from './apiUtils';
 
 export const JOB_TIMEOUT = 60000;
 
-export type JobStatusType = 'CANCELLED' | 'COMPLETED' | 'CREATED' | 'FAILED' | 'STARTED' | 'STOPPED';
+export type JobStatusType = 'CANCELLED' | 'COMPLETED' | 'CREATED' | 'FAILED' | 'STARTED' | 'STOPPED' | 'WAITING';
 
 export interface TaskExecutionI {
     children?: TaskExecutionI[];

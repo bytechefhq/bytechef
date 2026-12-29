@@ -237,13 +237,13 @@ class RemoteJobServiceClientIntTest {
     }
 
     @Test
-    void testResumeToStatusStarted() {
+    void testRestartToStatusStarted() {
         long jobId = saveJob("workflow-1", Job.Status.STOPPED);
 
-        Job resumedJob = remoteJobServiceClient.resumeToStatusStarted(jobId);
+        Job restartedJob = remoteJobServiceClient.restartToStatusStarted(jobId);
 
-        assertThat(resumedJob.getStatus()).isEqualTo(Job.Status.STARTED);
-        assertThat(resumedJob.getEndDate()).isNull();
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getEndDate()).isNull();
         assertThat(jobService.getJob(jobId)
             .getStatus()).isEqualTo(Job.Status.STARTED);
     }
@@ -306,21 +306,21 @@ class RemoteJobServiceClientIntTest {
 
     @Test
     void testGetStaleJobsReturnsJobsOfTheStatusModifiedBeforeTheCutoff() {
-        long stoppedJobId = saveJob("workflow-1", Job.Status.STOPPED);
+        long waitingJobId = saveJob("workflow-1", Job.Status.WAITING);
 
         saveJob("workflow-1", Job.Status.STARTED);
 
-        assertThat(remoteJobServiceClient.getStaleJobs(Job.Status.STOPPED, Instant.now()
+        assertThat(remoteJobServiceClient.getStaleJobs(Job.Status.WAITING, Instant.now()
             .plusSeconds(60)))
                 .extracting(Job::getId)
-                .containsExactly(stoppedJobId);
-        assertThat(remoteJobServiceClient.getStaleJobs(Job.Status.STOPPED, Instant.now()
+                .containsExactly(waitingJobId);
+        assertThat(remoteJobServiceClient.getStaleJobs(Job.Status.WAITING, Instant.now()
             .minusSeconds(3600))).isEmpty();
     }
 
     @Test
-    void testTryClaimResumeClaimsAStoppedJobOnlyOnce() {
-        long jobId = saveJob("workflow-1", Job.Status.STOPPED);
+    void testTryClaimResumeClaimsAWaitingJobOnlyOnce() {
+        long jobId = saveJob("workflow-1", Job.Status.WAITING);
 
         Job job = jobService.getJob(jobId);
 

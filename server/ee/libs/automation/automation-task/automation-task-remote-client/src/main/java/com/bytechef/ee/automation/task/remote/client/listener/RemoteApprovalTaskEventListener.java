@@ -44,6 +44,7 @@ public class RemoteApprovalTaskEventListener {
         try {
             getStub().recordJobApprovalClosed(
                 JobApprovalClosedRequest.newBuilder()
+                    .addAllJobResumeIds(jobApprovalClosedEvent.jobResumeIds())
                     .setJobId(jobApprovalClosedEvent.jobId())
                     .build());
         } catch (RuntimeException exception) {

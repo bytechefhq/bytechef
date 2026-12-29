@@ -42,7 +42,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.Collection;
 import java.util.List;
@@ -131,7 +130,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
 
     @Test
     void testGetMemoriesKeepsIntegrationInstanceRows() {
-        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     memory(1L, AiAutoMemoryPrincipalType.USER, 5L, Environment.DEVELOPMENT),
@@ -141,7 +140,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
                     memory(3L, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, INSTANCE_ID, Environment.DEVELOPMENT)));
 
         List<EmbeddedAiAutoMemory> embeddedAiAutoMemories = embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(
-            Environment.DEVELOPMENT, null, null);
+            Environment.DEVELOPMENT, null);
 
         assertThat(embeddedAiAutoMemories).hasSize(1);
 
@@ -162,7 +161,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
 
     @Test
     void testGetMemoriesListsEmbeddedAutomationRowsWithTheirConnectedUser() {
-        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     memory(
@@ -176,7 +175,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
                         Environment.DEVELOPMENT)));
 
         List<EmbeddedAiAutoMemory> embeddedAiAutoMemories = embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(
-            Environment.DEVELOPMENT, null, null);
+            Environment.DEVELOPMENT, null);
 
         assertThat(embeddedAiAutoMemories).hasSize(2);
 
@@ -199,7 +198,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
     @Test
     void testGetMemoriesFiltersByConnectedUser() {
         when(aiAutoMemoryService.listAllOwners(
-            Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, AiAutoMemoryType.USER))
+            Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT))
                 .thenReturn(
                     List.of(
                         memory(
@@ -209,7 +208,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
                             Environment.DEVELOPMENT)));
 
         List<EmbeddedAiAutoMemory> embeddedAiAutoMemories = embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(
-            Environment.DEVELOPMENT, OTHER_CONNECTED_USER_ID, AiAutoMemoryType.USER);
+            Environment.DEVELOPMENT, OTHER_CONNECTED_USER_ID);
 
         assertThat(embeddedAiAutoMemories)
             .extracting(EmbeddedAiAutoMemory::connectedUserId)
@@ -219,13 +218,13 @@ class EmbeddedAiAutoMemoryFacadeTest {
     @Test
     void testGetMemoriesListsAnInstanceWhoseConnectedUserIsGone() {
         when(integrationInstanceService.getIntegrationInstances(any())).thenReturn(List.of());
-        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     memory(3L, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, INSTANCE_ID, Environment.DEVELOPMENT)));
 
         List<EmbeddedAiAutoMemory> embeddedAiAutoMemories = embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(
-            Environment.DEVELOPMENT, null, null);
+            Environment.DEVELOPMENT, null);
 
         assertThat(embeddedAiAutoMemories).hasSize(1);
 
@@ -237,7 +236,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
 
     @Test
     void testGetConnectedUsersCountsMemoriesPerUser() {
-        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT, null))
+        when(aiAutoMemoryService.listAllOwners(Workspace.DEFAULT_WORKSPACE_ID, Environment.DEVELOPMENT))
             .thenReturn(
                 List.of(
                     memory(3L, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, INSTANCE_ID, Environment.DEVELOPMENT),
@@ -262,7 +261,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
     void testUpdateAddressesTheIntegrationInstanceOwnerWithoutListingTheWorkspace() {
         AiAutoMemory aiAutoMemory = memory(
             3L, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, INSTANCE_ID, Environment.DEVELOPMENT);
-        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null, null);
+        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null);
 
         when(aiAutoMemoryService.updateById(INSTANCE_OWNER, 3L, 7L, aiAutoMemoryPatch))
             .thenReturn(aiAutoMemory);
@@ -274,12 +273,12 @@ class EmbeddedAiAutoMemoryFacadeTest {
         assertThat(embeddedAiAutoMemory.connectedUserId()).isEqualTo(CONNECTED_USER_ID);
 
         verify(aiAutoMemoryService).updateById(INSTANCE_OWNER, 3L, 7L, aiAutoMemoryPatch);
-        verify(aiAutoMemoryService, never()).listAllOwners(anyLong(), any(), any());
+        verify(aiAutoMemoryService, never()).listAllOwners(anyLong(), any());
     }
 
     @Test
     void testUpdatePropagatesAMemoryTheOwnerDoesNotHold() {
-        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null, null);
+        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null);
 
         when(aiAutoMemoryService.updateById(INSTANCE_OWNER, 3L, 7L, aiAutoMemoryPatch))
             .thenThrow(new AiAutoMemoryNotFoundException("Memory not found"));
@@ -296,7 +295,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
             AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, INSTANCE_ID, 3L);
 
         verify(aiAutoMemoryService).deleteById(INSTANCE_OWNER, 3L);
-        verify(aiAutoMemoryService, never()).listAllOwners(anyLong(), any(), any());
+        verify(aiAutoMemoryService, never()).listAllOwners(anyLong(), any());
     }
 
     @Test
@@ -314,7 +313,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
     void testUpdateAddressesAnEmbeddedDeploymentOwner() {
         AiAutoMemory aiAutoMemory = memory(
             8L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, REFERENCE_DEPLOYMENT_ID, Environment.DEVELOPMENT);
-        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null, null);
+        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null);
 
         when(aiAutoMemoryService.updateById(REFERENCE_DEPLOYMENT_OWNER, 8L, 7L, aiAutoMemoryPatch))
             .thenReturn(aiAutoMemory);
@@ -328,7 +327,7 @@ class EmbeddedAiAutoMemoryFacadeTest {
 
     @Test
     void testUpdateRejectsADeploymentEmbeddedDoesNotOwn() {
-        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null, null);
+        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch("New title", null, null);
 
         assertThatExceptionOfType(AiAutoMemoryNotFoundException.class)
             .isThrownBy(() -> embeddedAiAutoMemoryFacade.updateEmbeddedAiAutoMemory(
@@ -413,6 +412,6 @@ class EmbeddedAiAutoMemoryFacadeTest {
             Workspace.DEFAULT_WORKSPACE_ID, principalType, principalId, environment);
 
         return AiAutoMemory.restore(
-            aiAutoMemoryOwner, id, "note_" + id, "Note " + id, null, AiAutoMemoryType.USER, "content", null, null, 7L);
+            aiAutoMemoryOwner, id, "note_" + id, "Note " + id, null, "content", null, null, 7L, null);
     }
 }

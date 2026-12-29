@@ -56,12 +56,14 @@ import com.bytechef.platform.user.web.rest.webhook.SignUpWebhook;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.time.SystemTimeProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -73,6 +75,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -90,7 +93,12 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @AutoConfigureMockMvc
-@SpringBootTest(classes = UserIntTestConfiguration.class, properties = "bytechef.tenant.mode=single")
+@SpringBootTest(
+    classes = UserIntTestConfiguration.class,
+    properties = {
+        "bytechef.security.two-factor-authentication.lockout-duration=15m",
+        "bytechef.security.two-factor-authentication.max-failed-attempts=3", "bytechef.tenant.mode=single"
+    })
 @UserIntTestConfigurationSharedMocks
 @SuppressFBWarnings("HARD_CODE_PASSWORD")
 class AccountControllerIntTest {
@@ -102,6 +110,9 @@ class AccountControllerIntTest {
 
     @Autowired
     private AuthorityRepository authorityRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private MailService mailService;
@@ -1101,6 +1112,84 @@ class AccountControllerIntTest {
 
     @Test
     @Transactional
+    @WithMockUser("mfa-locked-user")
+    void testEnableMfaWhileTotpIsLockedIsTooManyRequests() throws Exception {
+        User user = new User();
+
+        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
+        user.setActivated(true);
+        user.setLogin("mfa-locked-user");
+        user.setEmail("mfa-locked-user@example.com");
+        user.setLangKey("en");
+        user.setTotpSecret("ABCDEFGHIJKLMNOP");
+
+        User savedUser = userRepository.save(user);
+
+        Instant totpLockoutUntil = Instant.now()
+            .plusSeconds(600);
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET totp_lockout_until = ? WHERE id = ?", Timestamp.from(totpLockoutUntil),
+            savedUser.getId());
+
+        restAccountMockMvc
+            .perform(
+                post("/api/account/mfa/enable")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"code\":\"123456\"}")
+                    .with(csrf()))
+            .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    @WithMockUser("mfa-disable-user")
+    void testDisableMfaLocksAfterRepeatedWrongCodes() throws Exception {
+        String password = "correct-password";
+        User user = new User();
+
+        user.setPassword(passwordEncoder.encode(password));
+        user.setActivated(true);
+        user.setLogin("mfa-disable-user");
+        user.setEmail("mfa-disable-user@example.com");
+        user.setLangKey("en");
+        user.setTotpEnabled(true);
+        user.setTotpSecret("ABCDEFGHIJKLMNOP");
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        try {
+            for (int attempt = 0; attempt < 3; attempt++) {
+                disableMfa("wrong", password).andExpect(status().isBadRequest());
+            }
+
+            DefaultCodeGenerator defaultCodeGenerator = new DefaultCodeGenerator();
+            SystemTimeProvider systemTimeProvider = new SystemTimeProvider();
+
+            String validCode = defaultCodeGenerator.generate("ABCDEFGHIJKLMNOP", systemTimeProvider.getTime() / 30);
+
+            disableMfa(validCode, password).andExpect(status().isTooManyRequests());
+
+            User lockedUser = userRepository.findById(userId)
+                .orElseThrow();
+
+            assertThat(lockedUser.isTotpEnabled()).isTrue();
+        } finally {
+            userService.delete("mfa-disable-user");
+        }
+    }
+
+    private ResultActions disableMfa(String code, String password) throws Exception {
+        return restAccountMockMvc.perform(
+            post("/api/account/mfa/disable")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"code\":\"" + code + "\",\"password\":\"" + password + "\"}")
+                .with(csrf()));
+    }
+
+    @Test
+    @Transactional
     void testRequestPasswordReset() throws Exception {
         User user = new User();
 
@@ -1316,9 +1405,7 @@ class AccountControllerIntTest {
             .perform(
                 post("/api/send-activation-email").content("send-activation-email-unknown@example.com")
                     .with(csrf()))
-            .andExpect(status().isBadRequest())
-            .andExpect(jsonPath("$.entityClass").value("User"))
-            .andExpect(jsonPath("$.errorKey").value(UserErrorType.USER_NOT_FOUND.getErrorKey()));
+            .andExpect(status().isNoContent());
 
         verify(mailService, never()).sendActivationEmail(any());
     }

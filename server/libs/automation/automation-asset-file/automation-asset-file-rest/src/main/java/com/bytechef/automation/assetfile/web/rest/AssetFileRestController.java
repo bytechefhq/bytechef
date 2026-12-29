@@ -32,6 +32,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -159,9 +160,13 @@ public class AssetFileRestController {
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<Map<String, String>> handleAccessDenied(AccessDeniedException exception) {
+    public ResponseEntity<ProblemDetail> handleAccessDenied(AccessDeniedException exception) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, exception.getMessage());
+
+        problemDetail.setProperty("errorCode", "ACCESS_DENIED");
+
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-            .body(Map.of("error", exception.getMessage()));
+            .body(problemDetail);
     }
 
     public record ErrorResponse(String code, String message, long attempted, long limit) {

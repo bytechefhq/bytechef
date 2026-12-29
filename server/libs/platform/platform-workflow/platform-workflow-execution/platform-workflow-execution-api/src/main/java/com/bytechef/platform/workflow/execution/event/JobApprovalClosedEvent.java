@@ -16,11 +16,25 @@
 
 package com.bytechef.platform.workflow.execution.event;
 
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.platform.workflow.execution.JobSuspends;
+import java.util.Objects;
+import java.util.Set;
+
 /**
- * Published when a run waiting on an approval ends without a decision, because the approval expired or the run was
- * stopped.
+ * Published when a run waiting on an approval or a question ends without a decision or an answer, because the approval
+ * expired or the run was stopped. It names the closed waits, because the run may have been restarted since and wait on
+ * a new approval or question.
  *
  * @author Ivica Cardic
  */
-public record JobApprovalClosedEvent(long jobId) {
+public record JobApprovalClosedEvent(long jobId, Set<String> jobResumeIds) {
+
+    public JobApprovalClosedEvent {
+        jobResumeIds = Set.copyOf(jobResumeIds);
+    }
+
+    public static JobApprovalClosedEvent of(Job job) {
+        return new JobApprovalClosedEvent(Objects.requireNonNull(job.getId(), "id"), JobSuspends.getJobResumeIds(job));
+    }
 }

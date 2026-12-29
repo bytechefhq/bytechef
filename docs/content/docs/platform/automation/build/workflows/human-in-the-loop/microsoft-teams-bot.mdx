@@ -1,0 +1,158 @@
+---
+title: "Set Up a Microsoft Teams Bot"
+description: "Create your own Azure Bot, add it to Microsoft Teams and connect it to ByteChef, so people can answer approvals, questions and forms in Teams and chat with an agent."
+---
+
+With your own bot in Microsoft Teams, people can do two things:
+
+- Answer approvals, questions and forms with the buttons of a card, in a channel or in a private chat.
+- Write to an [AI agent](/platform/automation/build/ai-agents), or start a workflow, from a chat or a channel.
+
+If a link in a message is enough, you do not need a bot. The [Microsoft Teams](/reference/components/microsoft-teams_v1#approval-channel) channel posts a message with links from your own account.
+
+## Before you start
+
+You need:
+
+- An Azure subscription.
+- Permission to add an app to your Microsoft Teams organization.
+- A ByteChef server that Microsoft can reach from the internet over HTTPS, with its public URL set in `BYTECHEF_PUBLIC_URL`.
+
+ByteChef supports only single-tenant bots. The US government clouds of Teams (GCC, GCC High and DoD) are not supported.
+
+### One bot serves one agent or one workflow
+
+Microsoft sends everything that people write to a bot to one address. So only one agent, or one workflow that starts with the **New Message** trigger, can listen to a bot. This counts across all environments: if an agent runs in Development and in Production, register one bot for each.
+
+When you deploy a second agent on the same bot, ByteChef refuses it with this message: *"The Microsoft Teams bot of this connection already serves agent 'Name'. One bot serves one agent: register another bot for this agent."* For a workflow, the message says *"One bot serves one workflow or agent"*. If you may not see the other agent or workflow, the message does not name it.
+
+ByteChef makes this check when a deployment is enabled, and when an enabled deployment is changed. It does not notice these cases, so avoid them yourself:
+
+- A bot used by an integration of [ByteChef Embedded](/platform/embedded/get-started).
+- New credentials entered in a connection that is already in use.
+- Two Microsoft Teams triggers in the same agent or workflow.
+
+Sending is not limited. Any number of workflows can send requests and messages with the same bot.
+
+## Create the bot
+
+### Create the Azure Bot
+
+1. Open the [Azure portal](https://portal.azure.com/) and select **Create a resource**.
+2. Search for `bot`, select the **Azure Bot** card and select **Create**.
+3. Fill in the required fields. Under **Microsoft App ID**, choose the single-tenant app type and let Azure create a new app ID.
+4. Select **Review + create**, and then **Create**.
+5. When the deployment is complete, select **Go to resource**.
+6. Open **Configuration**. Note the **Microsoft App ID** and the **App Tenant ID**.
+
+### Create the client secret
+
+1. In **Configuration** of the Azure Bot, select **Manage** next to **Microsoft App ID**. The **Certificates + secrets** page opens.
+2. Create a new client secret.
+3. Copy the value of the secret, not its ID.
+
+The secret expires on the date you choose there. Create a new one before that date and enter it in the connection.
+
+### Create the connection in ByteChef
+
+Create a connection for **Microsoft Teams Bot** and fill in three fields:
+
+| Field in ByteChef | Value from Azure |
+|---|---|
+| **Tenant ID** | **App Tenant ID** |
+| **App ID** | **Microsoft App ID** |
+| **Client Secret** | The value of the client secret |
+
+### Set the messaging endpoint
+
+The messaging endpoint is the address that receives the messages and the button presses of your bot. Which address you need depends on what the bot does:
+
+| The bot | Messaging endpoint |
+|---|---|
+| Is a channel of an agent | The webhook URL of the deployed agent |
+| Starts a workflow with the **New Message** trigger | The webhook URL of the deployed workflow |
+| Only sends approvals, questions, forms or messages | `<public-url>/microsoft-teams/interactivity`, where `<public-url>` is the public address of your ByteChef server |
+
+The webhook URL receives the button presses, too. A bot that serves an agent does not need the second address.
+
+1. For an agent or a workflow, deploy it first, with the connection of the bot. Then find its deployment and copy the webhook URL. On an agent, use the copy button on the **Microsoft Teams Bot** channel. To add the channel to an agent, see [Use the bot as a channel of an agent](#use-the-bot-as-a-channel-of-an-agent).
+2. In the Azure portal, open **Configuration** of the Azure Bot.
+3. Enter the address in **Messaging endpoint** and select **Apply**.
+
+With `/microsoft-teams/interactivity`, ByteChef handles only the presses on cards. Text that people write to the bot starts nothing.
+
+### Enable Microsoft Teams for the bot
+
+1. In the Azure portal, open **Channels** of the Azure Bot and select **Microsoft Teams**.
+2. Read and agree to the terms of service.
+3. On the **Messaging** tab, select the cloud environment of your organization and select **Apply**. Do not select a government environment.
+
+## Add the bot to Microsoft Teams
+
+People reach the bot through a Teams app. You build the app from three small files.
+
+### Create the app package
+
+1. Download the three files into an empty folder: <a href="/downloads/microsoft-teams-bot-app/manifest.json" download="manifest.json">manifest.json</a>, <a href="/downloads/microsoft-teams-bot-app/color.png" download="color.png">color.png</a> and <a href="/downloads/microsoft-teams-bot-app/outline.png" download="outline.png">outline.png</a>.
+2. Open `manifest.json` in a text editor and replace the placeholders everywhere:
+
+   | Placeholder | Value |
+   |---|---|
+   | `{{APP_ID}}` | The **Microsoft App ID** of the Azure Bot. |
+   | `{{BOT_NAME}}` | The name that people see in Teams, up to 30 characters. |
+   | `{{PUBLIC_HOST}}` | The host name of your ByteChef server without `https://`, for example `bytechef.example.com`. |
+
+3. Optional: change `privacyUrl` and `termsOfUseUrl` to the pages of your company, and change `developer.name`.
+4. Optional: replace the icons. `color.png` is a square of 192 x 192 pixels. `outline.png` is 32 x 32 pixels, white on a transparent background.
+5. Put the three files into a .zip file. They must be at the top level of the .zip file, not in a folder inside it.
+
+The `scopes` in the manifest say where people can use the bot: `personal` is a private chat, `team` is the channels of a team, and `groupChat` is a group chat. Remove the scopes that you do not need. The bot needs no other permissions in the manifest.
+
+When you change the manifest later, also raise its `version`, and upload the package again.
+
+### Upload and install the app
+
+1. In Teams, select **Apps**, then **Manage your apps**, and then **Upload an app**.
+2. Select **Upload a custom app** and choose the .zip file. If this option is missing, ask your Teams administrator to allow custom apps or to upload the package.
+3. Select **Add**. The app is now installed for you, so the bot can write to you in a private chat.
+4. To use the bot in a team or a group chat, select the channel or the chat from the list in the next dialog, and then select **Go**.
+
+The bot can write only to people who have the app, and to channels of teams that have the app. So every person who should get a request in a private chat needs the app, too. A Teams administrator can install it for many people at once in the Teams admin center.
+
+## Use the bot
+
+### Send approvals, questions and forms
+
+1. Add **Microsoft Teams Bot** under **Channels** of the step: a **Request Approval** step, an [Ask and Wait](/platform/automation/build/workflows/human-in-the-loop#ask-and-wait) step, an approval gate or an **Ask User Question Tool**.
+2. Select the connection of the bot.
+3. Choose the **Destination**:
+   - **Channel**: paste the link to the channel in **Channel Link**. In Teams, open the menu of the channel and copy its link. Links to a message, a chat or a team do not work, and Microsoft does not let bots post in private channels.
+   - **Person**: enter the Entra object ID of the person in **User ID**. An email address does not work. An administrator finds the object ID in the [Microsoft Entra admin center](https://entra.microsoft.com), on the page of the user.
+
+The card has the buttons or the fields for the answer, and a link to the page with the request. Some requests do not fit on a card. Then the card has only the link: see [which requests have only a link](/reference/components/microsoft-teams-bot_v1#approvals-questions-and-forms).
+
+After an answer, the buttons are replaced by the result, for example *"Approved by Ana"* or *"Answered by Ana"*.
+
+To let only certain people answer, use [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer).
+
+### Use the bot as a channel of an agent
+
+On the **Agent** tab of the agent, choose **Add channel**, select **Microsoft Teams Bot** and the connection. Deploy the agent and [set the messaging endpoint](#set-the-messaging-endpoint).
+
+How the bot receives messages and where it answers is described in [How the bot works in Teams](/reference/components/microsoft-teams-bot_v1#messages).
+
+## Troubleshooting
+
+| Problem | What to check |
+|---|---|
+| The bot never answers, and the buttons do nothing. | The messaging endpoint is the address described in [Set the messaging endpoint](#set-the-messaging-endpoint), and it can be reached from the internet. The **App ID** of the connection is the **Microsoft App ID** of the Azure Bot. |
+| *"The bot cannot write to this person. The app is not installed for them in Teams yet, or they blocked it."* | Install the app for this person. If the person blocked the bot, they have to unblock it. |
+| *"Enter the person's Entra object ID; an email address does not work here."* | Enter the object ID in **User ID**, not the email address. |
+| *"This is not a link to a Microsoft Teams channel. In Teams, open the menu of the channel and copy its link."* | Copy the link from the menu of the channel, not from a message, a chat or a team. |
+| The bot does not react in a channel. | Mention the bot in the message, and check that the app is installed in the team. |
+| The bot works in Development but not in Production. | Each environment needs its own bot. |
+
+## Related
+
+- [Human-in-the-Loop](/platform/automation/build/workflows/human-in-the-loop) - approvals, forms and questions.
+- [Microsoft Teams Bot](/reference/components/microsoft-teams-bot_v1) - the component with its trigger and its action.

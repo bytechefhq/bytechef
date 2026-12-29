@@ -52,7 +52,6 @@ const makeGraphQlMemory = (overrides: Partial<GraphQlMemoryType> = {}): GraphQlM
     environmentId: 2,
     id: '3',
     integration: {componentName: 'memoryDemo', id: '31', name: 'Memory Demo'},
-    memoryType: 'USER' as GraphQlMemoryType['memoryType'],
     name: 'customer_plan',
     principalId: 11,
     principalType: 'INTEGRATION_INSTANCE' as GraphQlMemoryType['principalType'],
@@ -151,7 +150,6 @@ describe('EmbeddedMemories', () => {
         expect(within(row).getByText('ext-ada')).toBeInTheDocument();
         expect(within(row).getByText('Memory Demo')).toBeInTheDocument();
         expect(within(row).getByText('Integration')).toBeInTheDocument();
-        expect(within(row).getByText('User')).toBeInTheDocument();
     });
 
     it('titles the source column Source', () => {
@@ -208,7 +206,7 @@ describe('EmbeddedMemories', () => {
         renderPage();
 
         expect(mockUseMemoriesQuery).toHaveBeenLastCalledWith(
-            {connectedUserId: undefined, environment: 2, memoryType: undefined},
+            {connectedUserId: undefined, environment: 2},
             expect.anything()
         );
         expect(mockUseConnectedUsersQuery).toHaveBeenLastCalledWith({environment: 2}, expect.anything());
@@ -220,7 +218,7 @@ describe('EmbeddedMemories', () => {
         await pickFilterOption('ext-bob');
 
         expect(mockUseMemoriesQuery).toHaveBeenLastCalledWith(
-            {connectedUserId: '22', environment: 2, memoryType: undefined},
+            {connectedUserId: '22', environment: 2},
             expect.anything()
         );
     });
@@ -256,21 +254,10 @@ describe('EmbeddedMemories', () => {
         );
 
         expect(mockUseMemoriesQuery).toHaveBeenLastCalledWith(
-            {connectedUserId: '22', environment: 2, memoryType: undefined},
+            {connectedUserId: '22', environment: 2},
             expect.anything()
         );
         expect(screen.getByText('No memories match the selected filters.')).toBeInTheDocument();
-    });
-
-    it('passes the memory type picked in the Type filter', async () => {
-        renderPage();
-
-        await pickFilterOption('Feedback');
-
-        expect(mockUseMemoriesQuery).toHaveBeenLastCalledWith(
-            {connectedUserId: undefined, environment: 2, memoryType: 'FEEDBACK'},
-            expect.anything()
-        );
     });
 
     it('shows the memory content when a row is opened', async () => {
@@ -303,7 +290,6 @@ describe('EmbeddedMemories', () => {
                     environment: 2,
                     expectedVersion: 4,
                     id: '3',
-                    memoryType: undefined,
                     principalId: '11',
                     principalType: 'INTEGRATION_INSTANCE',
                     title: 'Subscription plan',

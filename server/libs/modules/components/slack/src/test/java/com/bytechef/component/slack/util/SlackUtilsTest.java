@@ -180,6 +180,38 @@ class SlackUtilsTest {
     }
 
     @Test
+    void testGetPersonIdOptions() {
+        when(mockedHttp.get(stringArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedExecutor.queryParameters(objectsArgumentCaptor.capture()))
+            .thenReturn(mockedExecutor);
+        when(mockedResponse.getBody(any(TypeReference.class)))
+            .thenReturn(
+                Map.of(
+                    OK, true,
+                    "members", List.of(
+                        Map.of(NAME, "ana", ID, "U1", "real_name", "Ana Horvat", "deleted", false, "is_bot", false),
+                        Map.of(NAME, "eva", ID, "U2", "profile", Map.of("real_name", "Eva Novak")),
+                        Map.of(
+                            NAME, "ivo", ID, "U3", "real_name", "", "profile",
+                            Map.of("real_name", "", "display_name", "Ivo")),
+                        Map.of(NAME, "handle.only", ID, "U4"),
+                        Map.of(NAME, "gone", ID, "U5", "real_name", "Gone", "deleted", true),
+                        Map.of(NAME, "robot", ID, "U6", "real_name", "Robot", "is_bot", true),
+                        Map.of(NAME, "slackbot", ID, "USLACKBOT", "real_name", "Slackbot", "is_bot", false))));
+
+        List<Option<String>> result = SlackUtils.getPersonIdOptions(
+            mockedParameters, null, null, null, mockedActionContext);
+
+        assertEquals(
+            List.of(
+                option("Ana Horvat (@ana)", "U1"), option("Eva Novak (@eva)", "U2"), option("Ivo (@ivo)", "U3"),
+                option("@handle.only", "U4")),
+            result);
+        assertEquals("/users.list", stringArgumentCaptor.getValue());
+    }
+
+    @Test
     void testGetSlackTimeZone() {
         when(mockedHttp.get(stringArgumentCaptor.capture()))
             .thenReturn(mockedExecutor);

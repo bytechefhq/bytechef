@@ -135,12 +135,16 @@ and the nonce fencing are independent layers; both run.
 
 ## Authorship
 
-The detector library (`PiiDetectorUtils`, `SecretKeyDetectorUtils`, `UrlDetectorUtils`,
+The detector library (`PiiEntityOptions`, `SecretKeyDetectorUtils`, `UrlDetectorUtils`,
 `KeywordMatcherUtils`, `RegexParserUtils`, `MaskEntityMapUtils`, `LlmPiiDetectorUtils`,
 `LlmClassifierUtils`) is shared between cluster elements. `RegexParserUtils.bounded(...)` enforces
 a per-match character budget so a pathological user regex can't hang the matcher; the budget is
 also hit by JDK's catastrophic-backtracking patterns on long inputs, and the resulting
 `RegexExecutionLimitException` is treated as a configuration error (always fail-closed).
+
+The personal-data and provider-token patterns come from the shared `platform-ai-sensitive-data` module
+(`PiiPatternCatalog`, `SecretPatternCatalog`). PII detection runs through a strict `SensitiveDataRedactor`: a detector
+that throws, overflows the stack or runs longer than two seconds fails the check instead of reporting no matches.
 
 ## Composing in a workflow
 

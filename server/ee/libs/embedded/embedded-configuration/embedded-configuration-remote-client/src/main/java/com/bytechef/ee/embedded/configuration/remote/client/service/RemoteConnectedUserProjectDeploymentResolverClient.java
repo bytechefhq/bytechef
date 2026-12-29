@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.remote.client.service;
 
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserIdsResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserProjectDeploymentResolverRemoteServiceGrpc;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
@@ -67,5 +68,19 @@ public class RemoteConnectedUserProjectDeploymentResolverClient implements Conne
                 .build());
 
         return idsResponse.getIdsList();
+    }
+
+    @Override
+    public boolean isConnectedUserProjectDeployment(long projectDeploymentId) {
+        ConnectedUserProjectDeploymentResolverRemoteServiceGrpc.ConnectedUserProjectDeploymentResolverRemoteServiceBlockingStub stub =
+            ConnectedUserProjectDeploymentResolverRemoteServiceGrpc.newBlockingStub(
+                grpcChannels.getChannel(CONFIGURATION_APP));
+
+        BoolResponse boolResponse = stub.isConnectedUserProjectDeployment(
+            IdRequest.newBuilder()
+                .setId(projectDeploymentId)
+                .build());
+
+        return boolResponse.getValue();
     }
 }

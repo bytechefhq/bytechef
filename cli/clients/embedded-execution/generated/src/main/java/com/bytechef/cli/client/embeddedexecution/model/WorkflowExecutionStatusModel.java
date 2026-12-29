@@ -39,7 +39,9 @@ public enum WorkflowExecutionStatusModel {
   
   COMPLETED("COMPLETED"),
   
-  PAYMENT_REQUIRED("PAYMENT_REQUIRED");
+  PAYMENT_REQUIRED("PAYMENT_REQUIRED"),
+  
+  WAITING("WAITING");
 
   private String value;
 

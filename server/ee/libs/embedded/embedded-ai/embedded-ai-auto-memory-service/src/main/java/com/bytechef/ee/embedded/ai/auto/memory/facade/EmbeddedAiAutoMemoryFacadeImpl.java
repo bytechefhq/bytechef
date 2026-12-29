@@ -32,7 +32,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
@@ -112,9 +111,9 @@ public class EmbeddedAiAutoMemoryFacadeImpl implements EmbeddedAiAutoMemoryFacad
     @Override
     @PreAuthorize("isTenantAdmin()")
     public List<EmbeddedAiAutoMemory> getEmbeddedAiAutoMemories(
-        Environment environment, @Nullable Long connectedUserId, @Nullable AiAutoMemoryType memoryType) {
+        Environment environment, @Nullable Long connectedUserId) {
 
-        List<AiAutoMemory> aiAutoMemories = listEmbeddedMemories(environment, memoryType);
+        List<AiAutoMemory> aiAutoMemories = listEmbeddedMemories(environment);
 
         return toEmbeddedAiAutoMemories(aiAutoMemories)
             .stream()
@@ -127,7 +126,7 @@ public class EmbeddedAiAutoMemoryFacadeImpl implements EmbeddedAiAutoMemoryFacad
     @PreAuthorize("isTenantAdmin()")
     public List<EmbeddedAiAutoMemoryConnectedUser> getEmbeddedAiAutoMemoryConnectedUsers(Environment environment) {
         List<EmbeddedAiAutoMemory> embeddedAiAutoMemories = toEmbeddedAiAutoMemories(
-            listEmbeddedMemories(environment, null));
+            listEmbeddedMemories(environment));
 
         Map<Long, EmbeddedAiAutoMemoryConnectedUser> connectedUsers = new LinkedHashMap<>();
 
@@ -178,9 +177,9 @@ public class EmbeddedAiAutoMemoryFacadeImpl implements EmbeddedAiAutoMemoryFacad
             projectDeploymentIds, ProjectDeploymentOwner.EMBEDDED);
     }
 
-    private List<AiAutoMemory> listEmbeddedMemories(Environment environment, @Nullable AiAutoMemoryType memoryType) {
+    private List<AiAutoMemory> listEmbeddedMemories(Environment environment) {
         List<AiAutoMemory> aiAutoMemories = aiAutoMemoryService.listAllOwners(
-            Workspace.DEFAULT_WORKSPACE_ID, environment, memoryType);
+            Workspace.DEFAULT_WORKSPACE_ID, environment);
 
         Set<Long> embeddedProjectDeploymentIds = getEmbeddedProjectDeploymentIds(
             aiAutoMemories.stream()

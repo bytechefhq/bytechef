@@ -28,4 +28,10 @@ public interface ConnectedUserProjectDeploymentResolver {
     Map<Long, Long> getConnectedUserIds(Collection<Long> projectDeploymentIds);
 
     List<Long> getProjectDeploymentIds(long connectedUserId);
+
+    /**
+     * Whether a connected user owns the project deployment. Unlike {@link #getConnectedUserIds}, which covers the
+     * workflows a connected user runs, this includes the deployments behind trigger subscriptions.
+     */
+    boolean isConnectedUserProjectDeployment(long projectDeploymentId);
 }

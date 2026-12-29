@@ -32,6 +32,7 @@ const {CLUSTER_ELEMENT_DEFINITION_RESULT, EMPTY_LIST_RESULT, EMPTY_RESULT, mutab
     EMPTY_RESULT: {data: undefined, isLoading: false},
     mutable: {
         clusterElementContextValue: {} as Record<string, unknown>,
+        clusterElementResult: undefined as unknown as Record<string, unknown>,
         componentDefinitionResult: {data: undefined, isLoading: false} as Record<string, unknown>,
         connectionsResult: {
             data: [] as {connectionParameters?: {url: string}; id: number; name: string}[],
@@ -101,7 +102,7 @@ vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useClusterElementDefinitionQuery: () => CLUSTER_ELEMENT_DEFINITION_RESULT,
+    useClusterElementDefinitionQuery: () => mutable.clusterElementResult,
 }));
 
 vi.mock('@/shared/mutations/automation/connections.mutations', () => ({
@@ -140,18 +141,20 @@ const TARGET: ComponentConfigDialogTargetI = {
     componentVersion: 1,
 };
 
-const wrap = (ui: ReactNode) => {
-    const queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
+let queryClient = new QueryClient();
 
-    return render(
-        <QueryClientProvider client={queryClient}>
-            <TooltipProvider>{ui}</TooltipProvider>
-        </QueryClientProvider>
-    );
-};
+const wrapElement = (ui: ReactNode) => (
+    <QueryClientProvider client={queryClient}>
+        <TooltipProvider>{ui}</TooltipProvider>
+    </QueryClientProvider>
+);
+
+const wrap = (ui: ReactNode) => render(wrapElement(ui));
 
 describe('ComponentConfigDialog', () => {
     beforeEach(() => {
+        queryClient = new QueryClient({defaultOptions: {mutations: {retry: false}, queries: {retry: false}}});
+        mutable.clusterElementResult = CLUSTER_ELEMENT_DEFINITION_RESULT;
         mutable.clusterElementContextValue = {};
         mutable.componentDefinitionResult = {data: undefined, isLoading: false};
         mutable.connectionsResult = {data: [], isLoading: false};
@@ -209,6 +212,31 @@ describe('ComponentConfigDialog', () => {
 
         expect(screen.queryByText('property:model')).not.toBeInTheDocument();
         expect(screen.getByText('property:temperature')).toBeInTheDocument();
+    });
+
+    it('leaves out a hidden property without a default value and keeps a hidden one with a default value', async () => {
+        mutable.clusterElementResult = {
+            data: {
+                clusterElementDefinition: {
+                    properties: [
+                        {name: 'channel', type: 'STRING'},
+                        {hidden: true, name: 'respondentSearch', type: 'STRING'},
+                        {defaultValue: 'v2', hidden: true, name: 'apiVersion', type: 'STRING'},
+                    ],
+                },
+            },
+            isLoading: false,
+        };
+
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />);
+
+        await user.click(screen.getByRole('tab', {name: 'Properties'}));
+
+        expect(screen.getByText('property:channel')).toBeInTheDocument();
+        expect(screen.getByText('property:apiVersion')).toBeInTheDocument();
+        expect(screen.queryByText('property:respondentSearch')).not.toBeInTheDocument();
     });
 
     it('keeps an excluded property out of the submitted parameters, seeded or inherited', async () => {
@@ -427,6 +455,52 @@ describe('ComponentConfigDialog', () => {
                 parameters: {headers: {accept: null, host: 'api'}, model: null, temperature: 0.7},
             });
         });
+    });
+
+    it('keeps Save disabled while the definition loads and enables it once it has loaded', () => {
+        mutable.clusterElementResult = {data: undefined, isLoading: true};
+
+        const {rerender} = wrap(
+            <ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />
+        );
+
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+
+        mutable.clusterElementResult = CLUSTER_ELEMENT_DEFINITION_RESULT;
+
+        rerender(
+            wrapElement(
+                <ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />
+            )
+        );
+
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('keeps Save disabled while the connections load', () => {
+        mutable.componentDefinitionResult = {data: {connection: {}}, isLoading: false};
+        mutable.connectionsResult = {data: [], isLoading: true};
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />);
+
+        expect(screen.getByRole('button', {name: 'Save'})).toBeDisabled();
+    });
+
+    it('does not wait for connections of a component that defines none', () => {
+        mutable.componentDefinitionResult = {data: {name: 'mathHelper'}, isLoading: false};
+        mutable.connectionsResult = {data: [], isLoading: true};
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />);
+
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
+    });
+
+    it('enables Save again after the definition query failed', () => {
+        mutable.clusterElementResult = {data: undefined, isLoading: false};
+
+        wrap(<ComponentConfigDialog onClose={vi.fn()} onSubmit={vi.fn()} open target={TARGET} workspaceId={7} />);
+
+        expect(screen.getByRole('button', {name: 'Save'})).toBeEnabled();
     });
 
     it('asks for a selection and submits nothing while the picker has no target', () => {

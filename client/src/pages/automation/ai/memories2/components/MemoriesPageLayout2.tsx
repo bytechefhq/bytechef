@@ -54,6 +54,34 @@ interface MemoriesPageLayout2Props<MemoryType extends AiAutoMemoryI> {
 
 const NO_MEMORIES: AiAutoMemoryI[] = [];
 
+const getCountLabel = (count: number) => (count === 1 ? 'memory' : 'memories');
+
+const MemoriesNotices = ({
+    filterGroups,
+    filterLoadError,
+}: Pick<MemoriesPageLayout2Props<AiAutoMemoryI>, 'filterGroups' | 'filterLoadError'>) => (
+    <>
+        {hasActiveFilters(filterGroups) && (
+            <div className="flex flex-wrap items-center gap-2">
+                <FilterBadges groups={filterGroups} />
+            </div>
+        )}
+
+        {filterLoadError && (
+            <div
+                className="flex items-center gap-3 rounded-md border border-stroke-neutral-secondary px-4 py-2 text-sm text-content-neutral-secondary"
+                role="alert"
+            >
+                <TriangleAlertIcon className="size-4 shrink-0" />
+
+                <span className="flex-1">{filterLoadError.message}</span>
+
+                <Button label="Retry" onClick={filterLoadError.onRetry} size="sm" variant="outline" />
+            </div>
+        )}
+    </>
+);
+
 const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
     children,
     columns,
@@ -92,31 +120,14 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
     const showList = !isLoading && !loadError && items.length > 0;
 
     const notices = (filtersActive || filterLoadError) && (
-        <>
-            {filtersActive && (
-                <div className="flex flex-wrap items-center gap-2">
-                    <FilterBadges groups={filterGroups} />
-                </div>
-            )}
-
-            {filterLoadError && (
-                <div
-                    className="flex items-center gap-3 rounded-md border border-stroke-neutral-secondary px-4 py-2 text-sm text-content-neutral-secondary"
-                    role="alert"
-                >
-                    <TriangleAlertIcon className="size-4 shrink-0" />
-
-                    <span className="flex-1">{filterLoadError.message}</span>
-
-                    <Button label="Retry" onClick={filterLoadError.onRetry} size="sm" variant="outline" />
-                </div>
-            )}
-        </>
+        <MemoriesNotices filterGroups={filterGroups} filterLoadError={filterLoadError} />
     );
 
     const toolbar = (
         <>
-            <FilterMenu groups={filterGroups} title="Filter Memories" />
+            {filterGroups.length > 0 && (items.length > 0 || filtersActive) && (
+                <FilterMenu groups={filterGroups} title="Filter Memories" />
+            )}
 
             {showList && (
                 <ListToolbar
@@ -217,7 +228,7 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
 
     const body = (
         <>
-            <div className="flex w-full flex-col">
+            <div className="flex w-full flex-1 flex-col">
                 {!showList && !isLoading && notices && (
                     <div className={twMerge(LIST_CONTAINER_CLASS_NAME, LIST_BODY_CLASS_NAME, 'pb-0')}>{notices}</div>
                 )}
@@ -238,7 +249,7 @@ const MemoriesPageLayout2 = <MemoryType extends AiAutoMemoryI>({
             <>
                 <ComponentsTabToolbar
                     count={showList ? items.length : undefined}
-                    countLabel={items.length === 1 ? 'memory' : 'memories'}
+                    countLabel={getCountLabel(items.length)}
                 >
                     {!isLoading && toolbar}
                 </ComponentsTabToolbar>

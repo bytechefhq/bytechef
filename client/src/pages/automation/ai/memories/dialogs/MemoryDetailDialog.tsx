@@ -1,10 +1,10 @@
-import Badge from '@/components/Badge/Badge';
 import {Dialog, DialogBody, DialogContent, DialogHeader, DialogMain} from '@/components/Dialog';
+import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
 import {format} from 'date-fns';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
-import {AiAutoMemoryI, getAiAutoMemoryTypeLabel} from '../hooks/useAiAutoMemories';
+import {AiAutoMemoryI} from '../hooks/useAiAutoMemories';
 import {useMemoryDialogData} from './memoryDialogData';
 
 interface MemoryDetailDialogProps {
@@ -44,14 +44,6 @@ const MemoryDetailDialog = ({memory, onClose, open, workspaceId}: MemoryDetailDi
                                 {memory && ` - Updated ${formatTimestamp(memory.updatedAt)}`}
                             </>
                         }
-                        endContent={
-                            memory && (
-                                <Badge
-                                    label={getAiAutoMemoryTypeLabel(memory.memoryType)}
-                                    styleType="secondary-outline"
-                                />
-                            )
-                        }
                         title={memory?.title || 'Memory'}
                     />
 
@@ -64,7 +56,9 @@ const MemoryDetailDialog = ({memory, onClose, open, workspaceId}: MemoryDetailDi
 
                                 <div className="prose prose-sm max-w-none rounded-md border bg-muted/30 p-4 dark:prose-invert prose-table:block prose-table:overflow-x-auto">
                                     {memoryDetail ? (
-                                        <Markdown remarkPlugins={[remarkGfm]}>{memoryDetail.content}</Markdown>
+                                        <Markdown components={markdownComponents} remarkPlugins={[remarkGfm]}>
+                                            {memoryDetail.content}
+                                        </Markdown>
                                     ) : (
                                         <p className="text-sm text-muted-foreground">
                                             {isPending

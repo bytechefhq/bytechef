@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.microsoft.outlook.constant.MicrosoftOutlook365Constants.ADDRESS;
 import static com.bytechef.component.microsoft.outlook.constant.MicrosoftOutlook365Constants.BODY;
 import static com.bytechef.component.microsoft.outlook.constant.MicrosoftOutlook365Constants.CONTENT;
@@ -42,6 +43,7 @@ import com.bytechef.component.definition.Property.ControlType;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.microsoft.outlook.constant.ContentType;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import com.bytechef.microsoft.commons.MicrosoftUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -109,7 +111,9 @@ public class MicrosoftOutlook365ApprovalChannel {
                 .append("</p>");
         }
 
-        if (inputs.isEmpty()) {
+        if (inputs.isEmpty() && !ApprovalMessageUtils.isRestricted(inputParameters)
+            && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
+
             builder.append("<p><a href=\"")
                 .append((String) context.escaper(escaper -> escaper.escapeHtml(formUrl + "?approved=true")))
                 .append("\">Approve</a> | ")
@@ -119,10 +123,13 @@ public class MicrosoftOutlook365ApprovalChannel {
         } else {
             String safeUrl = context.escaper(escaper -> escaper.escapeHtml(formUrl == null ? "#" : formUrl));
 
-            builder.append("<p>Please review and respond using the link below:</p>")
-                .append("<p><a href=\"")
+            builder.append("<p>")
+                .append(ApprovalMessageUtils.linkIntroText(inputParameters.getString(REQUEST_KIND)))
+                .append("</p><p><a href=\"")
                 .append(safeUrl)
-                .append("\">Open Approval Form</a></p>");
+                .append("\">")
+                .append(ApprovalMessageUtils.formLinkLabel(inputParameters.getString(REQUEST_KIND)))
+                .append("</a></p>");
         }
 
         String body = builder.toString();

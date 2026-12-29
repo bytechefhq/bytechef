@@ -25,6 +25,7 @@ import {
 import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automation/connections.queries';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
+import getLatestComponentDefinition from '@/shared/util/getLatestComponentDefinition';
 import {useQueryClient} from '@tanstack/react-query';
 import {EditIcon, EllipsisVerticalIcon, KeyRoundIcon, Link2OffIcon, Trash2Icon} from 'lucide-react';
 import {memo, useEffect, useMemo, useState} from 'react';
@@ -215,13 +216,7 @@ const ConnectionRow = memo(
         });
 
         const componentDefinition = useMemo(
-            () =>
-                componentDefinitions
-                    .filter((definition) => definition.name === connection.componentName)
-                    .reduce<ComponentDefinitionBasic | undefined>(
-                        (latest, definition) => (!latest || definition.version > latest.version ? definition : latest),
-                        undefined
-                    ),
+            () => getLatestComponentDefinition(componentDefinitions, connection.componentName),
             [componentDefinitions, connection.componentName]
         );
 
