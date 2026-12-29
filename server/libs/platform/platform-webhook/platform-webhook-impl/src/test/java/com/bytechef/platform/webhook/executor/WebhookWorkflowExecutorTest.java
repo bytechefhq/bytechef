@@ -309,11 +309,31 @@ public class WebhookWorkflowExecutorTest {
     public void testStreamOfADisabledWorkflowReportsAnErrorWithoutRunningTheTrigger() {
         SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
 
-        givenTrigger(Map.of());
-
         when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString())).thenReturn(false);
 
         webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, sseStreamBridge);
+
+        ArgumentCaptor<Throwable> throwableArgumentCaptor = ArgumentCaptor.forClass(Throwable.class);
+
+        verify(sseStreamBridge).onError(throwableArgumentCaptor.capture());
+
+        assertThat(throwableArgumentCaptor.getValue()).hasMessage("Workflow is disabled.");
+
+        verifyNoInteractions(webhookWorkflowSyncExecutor, principalJobFacade);
+    }
+
+    @Test
+    public void testStreamOfADisabledWorkflowWithAMissingTriggerReportsThatTheWorkflowIsDisabled() {
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        givenTrigger("trigger_2", "webhook/v1/autoRespondWithHTTP200", false);
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString())).thenReturn(false);
+
+        CompletableFuture<Void> future = webhookWorkflowExecutor.stream(
+            workflowExecutionId, webhookRequest, sseStreamBridge);
+
+        assertThat(future).isCompleted();
 
         ArgumentCaptor<Throwable> throwableArgumentCaptor = ArgumentCaptor.forClass(Throwable.class);
 

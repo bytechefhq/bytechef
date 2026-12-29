@@ -259,16 +259,16 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     public CompletableFuture<Void> stream(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge) {
 
-        try {
-            checkTriggerCallable(workflowExecutionId);
-        } catch (ConfigurationException configurationException) {
-            sseStreamBridge.onError(configurationException);
+        if (isWorkflowDisabled(workflowExecutionId)) {
+            sseStreamBridge.onError(new IllegalStateException("Workflow is disabled."));
 
             return CompletableFuture.completedFuture(null);
         }
 
-        if (isWorkflowDisabled(workflowExecutionId)) {
-            sseStreamBridge.onError(new IllegalStateException("Workflow is disabled."));
+        try {
+            checkTriggerCallable(workflowExecutionId);
+        } catch (ConfigurationException configurationException) {
+            sseStreamBridge.onError(configurationException);
 
             return CompletableFuture.completedFuture(null);
         }
@@ -430,9 +430,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     private void checkTriggerCallable(WorkflowExecutionId workflowExecutionId) {
         WorkflowNodeType triggerType = getTriggerType(workflowExecutionId);
 
-        if (Objects.equals(triggerType.name(), AppEventComponentDefinition.APP_EVENT) &&
-            Objects.equals(triggerType.operation(), AppEventComponentDefinition.NEW_EVENT)) {
-
+        if (AppEventComponentDefinition.isAppEventTrigger(triggerType)) {
             throw new ConfigurationException(
                 TRIGGER_NOT_CALLABLE_MESSAGE.formatted(workflowExecutionId.getTriggerName()),
                 WebhookErrorType.TRIGGER_NOT_CALLABLE);

@@ -7,9 +7,6 @@
 
 package com.bytechef.ee.embedded.webhook.facade;
 
-import static com.bytechef.platform.component.definition.AppEventComponentDefinition.APP_EVENT;
-import static com.bytechef.platform.component.definition.AppEventComponentDefinition.NEW_EVENT;
-
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
@@ -37,6 +34,7 @@ import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacade
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.component.definition.AppEventComponentDefinition;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.constant.PlatformType;
@@ -48,7 +46,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -326,9 +323,7 @@ public class AppEventTriggerFacadeImpl implements AppEventTriggerFacade {
     private static boolean isSubscribed(WorkflowTrigger workflowTrigger, String workflowId, long appEventId) {
         WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
 
-        if (!Objects.equals(workflowNodeType.name(), APP_EVENT) ||
-            !Objects.equals(workflowNodeType.operation(), NEW_EVENT)) {
-
+        if (!AppEventComponentDefinition.isAppEventTrigger(workflowNodeType)) {
             return false;
         }
 
