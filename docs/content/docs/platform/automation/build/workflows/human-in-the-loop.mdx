@@ -373,6 +373,8 @@ If the request has a [Who Can Answer](#who-can-answer) list, you can decide it h
 
 When an agent rule raised the request, your decision is recorded under your own login. The person who started the run, or the last person to restart it, cannot approve it here; someone else has to. They can still discard it.
 
+Agent rules also apply to the tools of an agent that another agent uses as a tool. Such an agent cannot pause for an approval, so a rule that requires one refuses the call instead of sending a request. If the call needs an approval, give the tool to the main agent.
+
 If the rule also announces its requests in Slack, Telegram, Discord, WhatsApp or through a Microsoft Teams Bot, and that channel [resolves in place](#resolving-in-place), anyone who can press the buttons there can approve, whether or not they are an administrator. A rule has no [Who Can Answer](#who-can-answer) list. ByteChef knows them only by their name in that channel, so it cannot tell whether they started the run. Add only channels that your approvers alone can see. An approval sent through the hosted form, a link, the chat card, an MCP client or Mattermost does not count as the decision of an identified reviewer, also when the person is signed in to AI Hub. ByteChef refuses it and keeps the request open until an identified person decides or it expires. Discarding works from any of them.
 
 While a run has not paused for a request yet, for example because another approval of the same run comes first, the page says so and shows the form as soon as the run pauses.
