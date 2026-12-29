@@ -162,6 +162,7 @@ message RemoteAgentChannelDefinition {
   optional string trigger_name = 19;
   optional bytes trigger_parameters = 20;
   optional string typing_indicator_name = 21;
+  optional string person_id_path = 22;
 }
 
 message ComponentDefinitionResult {
