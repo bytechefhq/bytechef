@@ -2879,6 +2879,7 @@
     "properties": [ ],
     "title": "New Item in Feed",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

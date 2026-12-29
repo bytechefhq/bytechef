@@ -7918,6 +7918,7 @@
     "properties": [ ],
     "title": "New Post",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

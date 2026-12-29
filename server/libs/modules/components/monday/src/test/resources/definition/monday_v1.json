@@ -3823,6 +3823,7 @@
     } ],
     "title": "New Item in Board",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

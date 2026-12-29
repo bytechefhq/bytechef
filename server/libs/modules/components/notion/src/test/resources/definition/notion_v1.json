@@ -11300,6 +11300,7 @@
     } ],
     "title": "New Database Item",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

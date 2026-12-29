@@ -1664,6 +1664,7 @@
     } ],
     "title": "New Issue",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

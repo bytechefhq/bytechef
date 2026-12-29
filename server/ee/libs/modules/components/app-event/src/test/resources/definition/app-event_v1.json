@@ -59,6 +59,7 @@
     } ],
     "title": "New Event",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

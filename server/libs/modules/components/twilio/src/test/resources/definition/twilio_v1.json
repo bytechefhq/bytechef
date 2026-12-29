@@ -6308,6 +6308,7 @@
     } ],
     "title": "New WhatsApp Message",
     "type": "STATIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

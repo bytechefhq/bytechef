@@ -3822,6 +3822,7 @@
     } ],
     "title": "New Video",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

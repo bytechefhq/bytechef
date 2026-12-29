@@ -342,6 +342,7 @@
     } ],
     "title": "New Workflow Call",
     "type": "CALLABLE",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

@@ -274,6 +274,7 @@
     } ],
     "title": "New Message",
     "type": "LISTENER",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

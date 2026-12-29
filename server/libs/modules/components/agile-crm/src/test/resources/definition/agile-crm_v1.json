@@ -14138,6 +14138,7 @@
     "properties": [ ],
     "title": "New Task",
     "type": "POLLING",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,
