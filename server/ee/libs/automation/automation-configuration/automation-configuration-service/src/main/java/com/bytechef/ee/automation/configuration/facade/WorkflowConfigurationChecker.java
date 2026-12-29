@@ -53,7 +53,7 @@ class WorkflowConfigurationChecker {
         boolean triggerRequiresConnection = WorkflowTrigger.of(workflow)
             .stream()
             .flatMap(workflowTrigger -> CollectionUtils.stream(
-                componentConnectionFacade.getComponentConnections(workflowTrigger)))
+                componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger)))
             .anyMatch(componentConnection -> isUnsetRequiredConnection(componentConnection, connections));
 
         if (triggerRequiresConnection) {
@@ -63,7 +63,8 @@ class WorkflowConfigurationChecker {
         return workflow.getTasks(true)
             .stream()
             .flatMap(
-                workflowTask -> CollectionUtils.stream(componentConnectionFacade.getComponentConnections(workflowTask)))
+                workflowTask -> CollectionUtils.stream(
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask)))
             .anyMatch(componentConnection -> isUnsetRequiredConnection(componentConnection, connections));
     }
 

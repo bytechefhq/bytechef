@@ -1668,7 +1668,8 @@ class ConnectedUserProjectFacadeIntTest {
             .getConnections(anyLong(), eq("slack"), eq(List.of()));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);
         when(connectionService.getConnection(connectionId)).thenReturn(connection);
@@ -2831,7 +2832,7 @@ class ConnectedUserProjectFacadeIntTest {
                 .thenReturn(new ComponentDefinition("slack"));
             doCallRealMethod().when(componentConnectionFacade)
                 .getRequiredComponentConnections(any());
-            when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+            when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
                 .thenReturn(List.of(slot));
             when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
                 .thenReturn(slot);

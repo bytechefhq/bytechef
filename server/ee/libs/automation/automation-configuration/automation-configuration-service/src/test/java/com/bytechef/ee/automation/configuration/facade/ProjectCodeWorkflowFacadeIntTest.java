@@ -473,7 +473,7 @@ class ProjectCodeWorkflowFacadeIntTest {
                     Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
 
         projectCodeWorkflowFacade.save(WORKSPACE_ID, projectBytes(), Language.JAVASCRIPT, Environment.STAGING, true);
@@ -554,7 +554,7 @@ class ProjectCodeWorkflowFacadeIntTest {
                     Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
 
         projectCodeWorkflowFacade.save(WORKSPACE_ID, projectBytes(), Language.JAVASCRIPT, Environment.STAGING, true);
@@ -623,7 +623,7 @@ class ProjectCodeWorkflowFacadeIntTest {
                     Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_1", "slack", true)));
 
         projectCodeWorkflowFacade.save(WORKSPACE_ID, projectBytes(), Language.JAVASCRIPT, Environment.STAGING, true);
@@ -650,7 +650,7 @@ class ProjectCodeWorkflowFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection("wf-1", "slack_1", "slack"))
             .thenReturn(componentConnection);

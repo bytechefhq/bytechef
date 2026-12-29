@@ -1243,8 +1243,8 @@ class ConnectedUserReferenceRolloutManagerIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
-            .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(0)
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(1)
                 .getName()) {
                 case "postMessage1" -> List.of(new ComponentConnection("slack", 1, "postMessage1", "slack", true));
                 case "createIssue1" -> List.of(new ComponentConnection("jira", 1, "createIssue1", "jira", true));
@@ -3738,7 +3738,7 @@ class ConnectedUserReferenceRolloutManagerIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(triggerSlot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("newMessage1"), eq("slack")))
             .thenReturn(triggerSlot);
@@ -4353,7 +4353,8 @@ class ConnectedUserReferenceRolloutManagerIntTest {
             .thenReturn(List.of(connectionDTO));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);
         when(connectionService.getConnection(connectionId)).thenReturn(connection);

@@ -362,7 +362,8 @@ class ConnectedUserFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);
         when(componentDefinitionService.getComponentDefinition(anyString(), anyInt()))

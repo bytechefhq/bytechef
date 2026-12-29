@@ -119,7 +119,7 @@ class WorkflowComponentResolverTest {
                 ComponentDsl.component("slack")
                     .title("Slack")
                     .connection(ComponentDsl.connection()))));
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
 
         List<ConnectedUserWorkflowTemplateDTO.Component> components = workflowComponentResolver.getTaskComponents(

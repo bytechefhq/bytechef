@@ -1148,8 +1148,8 @@ class ConnectedUserReferenceDeploymentManagerIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
-            .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(0)
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(1)
                 .getName()) {
                 case "postMessage1" -> List.of(slackSlot);
                 case "createIssue1" -> List.of(jiraSlot);

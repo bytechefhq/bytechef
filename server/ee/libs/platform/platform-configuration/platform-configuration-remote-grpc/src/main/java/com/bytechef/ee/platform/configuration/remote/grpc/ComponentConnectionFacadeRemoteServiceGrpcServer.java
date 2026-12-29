@@ -17,6 +17,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
 import java.util.Map;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -44,7 +45,8 @@ public class ComponentConnectionFacadeRemoteServiceGrpcServer
 
         responseObserver.onNext(
             platformConfigurationProtoMapper.toRemoteComponentConnections(
-                componentConnectionFacade.getComponentConnections(new WorkflowTask(toNodeMap(request)))));
+                componentConnectionFacade.getComponentConnections(
+                    toWorkflowId(request), new WorkflowTask(toNodeMap(request)))));
         responseObserver.onCompleted();
     }
 
@@ -54,11 +56,16 @@ public class ComponentConnectionFacadeRemoteServiceGrpcServer
 
         responseObserver.onNext(
             platformConfigurationProtoMapper.toRemoteComponentConnections(
-                componentConnectionFacade.getComponentConnections(new WorkflowTrigger(toNodeMap(request)))));
+                componentConnectionFacade.getComponentConnections(
+                    toWorkflowId(request), new WorkflowTrigger(toNodeMap(request)))));
         responseObserver.onCompleted();
     }
 
     private Map<String, Object> toNodeMap(WorkflowNodeRequest request) {
         return Objects.requireNonNullElse(platformConfigurationProtoMapper.toMap(request.getNode()), Map.of());
+    }
+
+    private static @Nullable String toWorkflowId(WorkflowNodeRequest request) {
+        return request.hasWorkflowId() ? request.getWorkflowId() : null;
     }
 }

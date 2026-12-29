@@ -23,6 +23,7 @@ import com.bytechef.platform.configuration.domain.ComponentConnection;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -38,9 +39,9 @@ public interface ComponentConnectionFacade {
 
     ComponentConnection getComponentConnection(String workflowId, String workflowNodeName, String key);
 
-    List<ComponentConnection> getComponentConnections(WorkflowTask workflowTask);
+    List<ComponentConnection> getComponentConnections(@Nullable String workflowId, WorkflowTask workflowTask);
 
-    List<ComponentConnection> getComponentConnections(WorkflowTrigger workflowTrigger);
+    List<ComponentConnection> getComponentConnections(@Nullable String workflowId, WorkflowTrigger workflowTrigger);
 
     default List<ComponentConnection> getComponentConnections(Workflow workflow) {
         return collectComponentConnections(this, workflow);
@@ -62,14 +63,16 @@ public interface ComponentConnectionFacade {
         List<ComponentConnection> componentConnections = new ArrayList<>();
 
         for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
-            componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTrigger));
+            componentConnections.addAll(
+                componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger));
         }
 
         List<String> disabledTaskNames = WorkflowTaskUtils.getDisabledTaskNames(workflow.getTasks());
 
         for (WorkflowTask workflowTask : workflow.getTasks(true)) {
             if (!disabledTaskNames.contains(workflowTask.getName())) {
-                componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTask));
+                componentConnections.addAll(
+                    componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask));
             }
         }
 

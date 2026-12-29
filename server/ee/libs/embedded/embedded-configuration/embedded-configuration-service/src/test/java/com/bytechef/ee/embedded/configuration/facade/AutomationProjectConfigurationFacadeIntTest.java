@@ -1095,8 +1095,8 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
-            .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(0)
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenAnswer(invocation -> switch (invocation.<WorkflowTask>getArgument(1)
                 .getName()) {
                 case "postMessage1" -> List.of(new ComponentConnection("slack", 1, "postMessage1", "slack", true));
                 case "createIssue1" -> List.of(new ComponentConnection("jira", 1, "createIssue1", "jira", true));
@@ -2477,7 +2477,7 @@ class AutomationProjectConfigurationFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postMessage1", "slack", true)));
 
         long configurationId = automationProjectConfigurationFacade.createConfiguration(
@@ -2489,7 +2489,7 @@ class AutomationProjectConfigurationFacadeIntTest {
     private void givenSlots(ComponentConnection... componentConnections) {
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(componentConnections));
     }
 

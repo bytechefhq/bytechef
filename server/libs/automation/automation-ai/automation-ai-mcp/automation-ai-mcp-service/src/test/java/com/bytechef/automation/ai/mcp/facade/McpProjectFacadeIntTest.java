@@ -1023,7 +1023,7 @@ class McpProjectFacadeIntTest {
         void testCreateMcpProjectAcceptsAWorkflowWithoutItsOptionalConnection() {
             doCallRealMethod().when(componentConnectionFacade)
                 .getRequiredComponentConnections(any());
-            when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
                 .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", false)));
 
             McpProject mcpProject = mcpProjectFacade.createMcpProject(
@@ -1296,7 +1296,7 @@ class McpProjectFacadeIntTest {
         private void stubRequiredSlackConnection() {
             doCallRealMethod().when(componentConnectionFacade)
                 .getRequiredComponentConnections(any());
-            when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
                 .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", true)));
         }
 

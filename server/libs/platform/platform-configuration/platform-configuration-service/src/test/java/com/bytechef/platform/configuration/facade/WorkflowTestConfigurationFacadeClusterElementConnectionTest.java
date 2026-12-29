@@ -18,6 +18,7 @@ package com.bytechef.platform.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -87,9 +88,9 @@ class WorkflowTestConfigurationFacadeClusterElementConnectionTest {
             workflowService, workflowTestConfigurationService);
 
         when(workflowService.getWorkflow("workflow1")).thenReturn(AGENT_WORKFLOW);
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(eq("workflow1"), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 return "aiAgent_1".equals(workflowTask.getName())
                     ? List.of(new ComponentConnection("anthropic", 1, "aiAgent_1", "model_1", true))

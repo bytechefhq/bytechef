@@ -373,7 +373,8 @@ class ConnectedUserReferenceAttentionResolverIntTest {
             .thenReturn(List.of(connectionDTO));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class))).thenReturn(List.of(slot));
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
+            .thenReturn(List.of(slot));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("postMessage1"), eq("slack")))
             .thenReturn(slot);
         when(connectionService.getConnection(SLACK_CONNECTION_ID)).thenReturn(connection);

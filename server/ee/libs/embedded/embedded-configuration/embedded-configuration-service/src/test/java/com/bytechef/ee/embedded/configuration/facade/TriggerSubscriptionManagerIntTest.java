@@ -1423,7 +1423,7 @@ class TriggerSubscriptionManagerIntTest {
     void testEnableAndDisablePassTheConnectionAndTheEnvironmentToTheTrigger() {
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(
                 List.of(
                     ComponentConnection.of(

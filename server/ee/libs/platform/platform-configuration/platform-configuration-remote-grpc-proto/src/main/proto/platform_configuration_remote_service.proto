@@ -64,6 +64,7 @@ message InputsResponse {
 
 message WorkflowNodeRequest {
   bytes node = 1;
+  optional string workflow_id = 2;
 }
 
 message RemoteWorkflow {

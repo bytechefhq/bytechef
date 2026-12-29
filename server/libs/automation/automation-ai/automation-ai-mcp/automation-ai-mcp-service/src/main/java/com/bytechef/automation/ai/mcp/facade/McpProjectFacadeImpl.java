@@ -459,11 +459,13 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
         List<ComponentConnection> componentConnections = new ArrayList<>();
 
         for (WorkflowTrigger workflowTrigger : WorkflowTrigger.of(workflow)) {
-            componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTrigger));
+            componentConnections.addAll(
+                componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTrigger));
         }
 
         for (WorkflowTask workflowTask : workflow.getTasks(true)) {
-            componentConnections.addAll(componentConnectionFacade.getComponentConnections(workflowTask));
+            componentConnections.addAll(
+                componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask));
         }
 
         return componentConnections;

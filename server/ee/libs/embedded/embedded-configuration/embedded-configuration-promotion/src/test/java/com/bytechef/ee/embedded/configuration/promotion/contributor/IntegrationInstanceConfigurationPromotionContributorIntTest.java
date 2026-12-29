@@ -538,7 +538,7 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
             .getComponentConnections(any(Workflow.class));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(
                 List.of(new ComponentConnection(requiredComponentName, 1, "summarize_1", requiredComponentName, true)));
 
@@ -612,7 +612,7 @@ class IntegrationInstanceConfigurationPromotionContributorIntTest {
             .getComponentConnections(any(Workflow.class));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(sourceWorkflowId, "summarize_1", "openAi"))
             .thenReturn(componentConnection);

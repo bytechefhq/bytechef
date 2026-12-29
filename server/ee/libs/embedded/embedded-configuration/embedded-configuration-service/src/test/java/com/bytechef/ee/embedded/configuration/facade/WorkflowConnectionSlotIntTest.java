@@ -10,6 +10,7 @@ package com.bytechef.ee.embedded.configuration.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -143,16 +144,16 @@ class WorkflowConnectionSlotIntTest {
     void testGetSlotsCoversTriggersAndTasksNestedInsideDispatchers() {
         Workflow workflow = workflowService.create(DEFINITION, Workflow.Format.JSON, Workflow.SourceType.JDBC);
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(eq(workflow.getId()), any(WorkflowTrigger.class)))
             .thenAnswer(invocation -> {
-                WorkflowTrigger workflowTrigger = invocation.getArgument(0);
+                WorkflowTrigger workflowTrigger = invocation.getArgument(1);
 
                 return List.of(
                     new ComponentConnection("slack", 1, workflowTrigger.getName(), "slack", true));
             });
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(eq(workflow.getId()), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 return workflowTask.getName()
                     .equals("createIssue1")
@@ -200,9 +201,9 @@ class WorkflowConnectionSlotIntTest {
                 """,
             Workflow.Format.JSON, Workflow.SourceType.JDBC);
 
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenAnswer(invocation -> {
-                WorkflowTask workflowTask = invocation.getArgument(0);
+                WorkflowTask workflowTask = invocation.getArgument(1);
 
                 String workflowTaskName = workflowTask.getName();
 

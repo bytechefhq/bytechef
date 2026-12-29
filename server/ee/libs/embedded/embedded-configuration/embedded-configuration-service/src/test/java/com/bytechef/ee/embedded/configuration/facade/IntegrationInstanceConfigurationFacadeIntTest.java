@@ -991,7 +991,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(componentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenReturn(componentConnection);
@@ -1473,7 +1473,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
 
         integrationInstanceConfigurationFacade.enableIntegrationInstanceConfigurationWorkflow(
@@ -1510,7 +1510,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(
                 List.of(
                     new ComponentConnection("airtable", 1, "dataStream_1", "source_1", true),
@@ -2490,7 +2490,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
         when(componentConnectionFacade.getComponentConnections(
-            argThat((WorkflowTrigger workflowTrigger) -> workflowTrigger != null &&
+            any(), argThat((WorkflowTrigger workflowTrigger) -> workflowTrigger != null &&
                 Objects.equals(workflowTrigger.getName(), "slack_trigger_1"))))
                     .thenReturn(List.of(new ComponentConnection("slack", 1, "slack_trigger_1", "slack", true)));
 
@@ -2793,7 +2793,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
             .thenReturn(List.of(scheduleComponentConnection));
         when(componentConnectionFacade.getComponentConnection(anyString(), eq("trigger_1"), eq("schedule")))
             .thenReturn(scheduleComponentConnection);
@@ -3514,7 +3514,7 @@ class IntegrationInstanceConfigurationFacadeIntTest {
                     Workflow.Format.JSON));
         doCallRealMethod().when(componentConnectionFacade)
             .getRequiredComponentConnections(any());
-        when(componentConnectionFacade.getComponentConnections(any(WorkflowTask.class)))
+        when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTask.class)))
             .thenReturn(List.of(new ComponentConnection("slack", 1, "postToSlack", "slack", true)));
     }
 

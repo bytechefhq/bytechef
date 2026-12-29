@@ -20,6 +20,7 @@ import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -27,6 +28,6 @@ import java.util.Map;
 public interface ComponentConnectionFactory {
 
     List<ComponentConnection> create(
-        String workflowNodeName, Map<String, ?> parameters, Map<String, ?> extensions,
+        @Nullable String workflowId, String workflowNodeName, Map<String, ?> parameters, Map<String, ?> extensions,
         ComponentDefinition componentDefinition);
 }

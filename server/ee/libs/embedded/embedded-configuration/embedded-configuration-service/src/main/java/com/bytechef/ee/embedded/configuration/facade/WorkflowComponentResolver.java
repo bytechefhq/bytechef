@@ -80,7 +80,7 @@ public class WorkflowComponentResolver {
             }
 
             for (ComponentConnection componentConnection : componentConnectionFacade.getComponentConnections(
-                workflowTask)) {
+                workflow.getId(), workflowTask)) {
 
                 workflowNodeTypesByName.putIfAbsent(
                     componentConnection.componentName(),

@@ -509,7 +509,7 @@ class AiAgentUtilsSkillsToolTest {
 
         Map<String, ComponentConnection> componentConnections = new HashMap<>();
 
-        skillComponentConnectionFactory.create("aiAgent_1", skillsClusterElement.getParameters())
+        skillComponentConnectionFactory.create(null, "aiAgent_1", skillsClusterElement.getParameters())
             .forEach(
                 componentConnection -> componentConnections.put(
                     componentConnection.key(),
@@ -534,8 +534,6 @@ class AiAgentUtilsSkillsToolTest {
                 skillName + "/SKILL.md", AiAgentUtilsTestUtils.createSkillMd(skillName, "Do the work."),
                 skillName + "/scripts/main.js", "function perform(input, context) {\n    " + statements + "\n}\n"));
 
-        lenient().when(aiSkillFacade.getAiSkillDownload(skillId))
-            .thenReturn(zipBytes);
         whenSkillVersion(skillId, zipBytes);
     }
 

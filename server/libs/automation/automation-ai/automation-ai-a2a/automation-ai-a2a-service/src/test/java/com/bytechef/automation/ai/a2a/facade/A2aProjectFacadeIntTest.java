@@ -1096,7 +1096,7 @@ class A2aProjectFacadeIntTest {
         private void stubSlackConnection(boolean required) {
             doCallRealMethod().when(componentConnectionFacade)
                 .getRequiredComponentConnections(any());
-            when(componentConnectionFacade.getComponentConnections(any(WorkflowTrigger.class)))
+            when(componentConnectionFacade.getComponentConnections(any(), any(WorkflowTrigger.class)))
                 .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", required)));
         }
 

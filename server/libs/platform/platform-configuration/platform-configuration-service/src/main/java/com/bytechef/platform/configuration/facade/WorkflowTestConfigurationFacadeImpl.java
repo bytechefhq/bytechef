@@ -90,9 +90,12 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
             workflowTestConfiguration.setInputs(getInputs(workflow, workflowTestConfiguration));
 
             List<ComponentConnection> taskComponentConnections = CollectionUtils.flatMap(
-                workflow.getTasks(true), componentConnectionFacade::getComponentConnections);
+                workflow.getTasks(true),
+                workflowTask -> componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask));
             List<ComponentConnection> triggerComponentConnections = CollectionUtils.flatMap(
-                WorkflowTrigger.of(workflow), componentConnectionFacade::getComponentConnections);
+                WorkflowTrigger.of(workflow),
+                workflowTrigger -> componentConnectionFacade.getComponentConnections(
+                    workflow.getId(), workflowTrigger));
 
             workflowTestConfiguration.setConnections(
                 getWorkflowTestConfigurationConnections(
@@ -178,7 +181,7 @@ public class WorkflowTestConfigurationFacadeImpl implements WorkflowTestConfigur
         }
 
         return workflowTasks.stream()
-            .flatMap(workflowTask -> componentConnectionFacade.getComponentConnections(workflowTask)
+            .flatMap(workflowTask -> componentConnectionFacade.getComponentConnections(workflow.getId(), workflowTask)
                 .stream())
             .filter(componentConnection -> workflowNodeName.equals(componentConnection.key()) &&
                 !workflowNodeName.equals(componentConnection.workflowNodeName()))
