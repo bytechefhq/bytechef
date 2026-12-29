@@ -214,6 +214,21 @@ class WorkflowChatHistoryTest {
     }
 
     @Test
+    void testAReplyToAMessageOfThePersonIsNotTheAnswer() {
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, "request-2", approvalRequest("request-2"), JOB_ID);
+        workflowChatHistory.persistApprovalDecision(THREAD_ID, "request-2", true);
+
+        append(new UserMessage("Something else"));
+        append(new AssistantMessage("The other task is also Done."));
+
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "Done.");
+
+        assertThat(getTexts()).last()
+            .isEqualTo("Answer to the earlier request: Done.");
+    }
+
+    @Test
     void testAReplyBeforeTheRunAskedAgainIsNotTheAnswer() {
         workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
         workflowChatHistory.appendRequest(THREAD_ID, "request-2", approvalRequest("request-2"), JOB_ID);

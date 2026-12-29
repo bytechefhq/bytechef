@@ -164,7 +164,6 @@ class WorkflowChatHistory {
         boolean alreadyInChat = false;
         boolean followedByMessages = false;
         boolean repliedInChat = false;
-        boolean requested = false;
         Set<String> resumeIds = new HashSet<>();
 
         for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.active())) {
@@ -181,13 +180,12 @@ class WorkflowChatHistory {
 
             if (requestedResumeIds.contains(resumeId)) {
                 followedByMessages = false;
-                requested = true;
             } else if (message instanceof UserMessage) {
                 followedByMessages = true;
                 repliedInChat = false;
             } else if (isDecidedInChat(message, resumeIds)) {
                 repliedInChat = true;
-            } else if (requested && repliedInChat && endsWith(message, strippedText)) {
+            } else if (repliedInChat && endsWith(message, strippedText)) {
                 alreadyInChat = true;
             }
         }
