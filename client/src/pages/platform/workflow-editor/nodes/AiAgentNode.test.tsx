@@ -1,5 +1,5 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {NodeDataType} from '@/shared/types';
+import {NodeDataType, UpdateWorkflowMutationType} from '@/shared/types';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -9,6 +9,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import useClusterElementsViewModeStore from '../stores/useClusterElementsViewModeStore';
 import useClusterFrameCollapsedStore from '../stores/useClusterFrameCollapsedStore';
 import useWorkflowDataStore from '../stores/useWorkflowDataStore';
+import useWorkflowEditorStore from '../stores/useWorkflowEditorStore';
+import {deleteWorkflowNode} from '../utils/nodeActions';
 import AiAgentNode from './AiAgentNode';
 
 const {handleDeleteTaskMock, handleDeleteTriggerMock, recordedMenuProps, testNodeStatesState} = vi.hoisted(() => ({
@@ -253,6 +255,8 @@ describe('AiAgentNode trigger cluster root', () => {
         recordedMenuProps.dropdownMenu = undefined;
         testNodeStatesState.value = {};
 
+        useWorkflowEditorStore.setState({pendingNodeDelete: undefined});
+
         setWorkflowTriggers([{name: 'trigger_1', type: 'browser/v1/voiceSession'}]);
 
         useClusterElementsViewModeStore.setState({clusterElementsViewMode: 'dialog'});
@@ -286,6 +290,17 @@ describe('AiAgentNode trigger cluster root', () => {
         expect(recordedMenuProps.contextMenu?.showDeleteAction).toBe(true);
 
         (recordedMenuProps.contextMenu?.onDelete as () => void)();
+
+        const {pendingNodeDelete} = useWorkflowEditorStore.getState();
+
+        expect(pendingNodeDelete?.nodeData).toMatchObject({name: 'trigger_1', trigger: true});
+
+        deleteWorkflowNode(pendingNodeDelete!.nodeData, {
+            cancelWorkflowQueries: vi.fn(),
+            invalidateWorkflowQueries: vi.fn(),
+            queryClient: new QueryClient(),
+            updateWorkflowMutation: {} as UpdateWorkflowMutationType,
+        });
 
         expect(handleDeleteTriggerMock).toHaveBeenCalledWith(expect.objectContaining({triggerName: 'trigger_1'}));
         expect(handleDeleteTaskMock).not.toHaveBeenCalled();
