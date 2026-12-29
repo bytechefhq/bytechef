@@ -101,3 +101,45 @@ describe('MarkdownText pictures', () => {
         expect(screen.queryByRole('link')).not.toBeInTheDocument();
     });
 });
+
+describe('MarkdownText links', () => {
+    it.each([
+        ['another site', '[Page](https://other.example/page)', 'https://other.example/page'],
+        ['a page of this site', '[Page](/automation/projects)', '/automation/projects'],
+        ['a site named by its address', 'https://other.example', 'https://other.example'],
+        [
+            'another site around a picture',
+            '[![Chart](https://attacker.example/a.png)](https://other.example)',
+            'https://other.example',
+        ],
+    ])('should open a link to %s in a new tab', async (_, content, address) => {
+        render(<TestThread content={content} />);
+
+        const link = await screen.findByRole('link');
+
+        expect(link).toHaveAttribute('href', address);
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    });
+
+    it.each([
+        ['a section', '[Section](#section)'],
+        ['an email address', '[Mail](mailto:ana@example.com)'],
+        ['a footnote', 'Text[^1]\n\n[^1]: Note'],
+    ])('should keep a link to %s in the same tab', async (_, content) => {
+        render(<TestThread content={content} />);
+
+        const links = await screen.findAllByRole('link');
+
+        links.forEach((link) => {
+            expect(link).not.toHaveAttribute('target');
+            expect(link).not.toHaveAttribute('rel');
+        });
+    });
+
+    it('should open a link in a new tab while the answer is still being received', async () => {
+        render(<TestThread content="See [Page](https://other.example/page) and" isRunning />);
+
+        expect(await screen.findByRole('link', {name: 'Page'})).toHaveAttribute('target', '_blank');
+    });
+});
