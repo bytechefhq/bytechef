@@ -73,7 +73,7 @@ In a chat (the workflow editor's test chat, the Chats page, AI Hub workflow chat
 |---|---|---|
 | `approved` | boolean | `true` if approved, `false` if discarded. |
 | `comment` | string | The approver's comment, on either outcome. Empty when none was given. A form field named `comment` takes precedence. |
-| `approvedBy` | string | The approver's identity, when the channel authenticated the user (an in-place resolution with a verified signature). Empty for the hosted form, which is anonymous, unless the step has a [Who Can Answer](#who-can-answer) list: then it is the login of the person who signed in. In a workflow chat of AI Hub, it is the login of the person who answered on the card, with or without a list. A value submitted in the form body is ignored. |
+| `approvedBy` | string | The approver's identity, when the channel authenticated the user (an in-place resolution with a verified signature). Empty for the hosted form, which is anonymous, unless the step has a [Who Can Answer](#who-can-answer) list: then it is the login of the person who signed in. In a workflow chat of AI Hub, it is the login of the person who answered on the card, with or without a list, but empty for a person who signed in through SAML. A value submitted in the form body is ignored. |
 | *field name* | per field type | One property per form field. |
 
 ## Request Approval properties
@@ -321,7 +321,7 @@ The list can also come from an expression. It must give a list of objects with `
 
 - **In the message.** Slack, Telegram, Discord, WhatsApp (Meta) and the Microsoft Teams Bot know who presses a button. They show the buttons when the list names someone in that place. The channel must be set up to [resolve in place](#resolving-in-place), otherwise the request is not sent there.
 - **On the page.** The page asks the person to sign in to ByteChef. After that, it shows the request only if the email of the account is on the list. For this, the list needs a **ByteChef** entry.
-- **In a workflow chat of AI Hub.** The person is already signed in, so a person with a **ByteChef** entry answers on the card. ByteChef records the login of the person as `approvedBy` for an approval and as `answeredBy` for a form or a question answered on a card. It does so for every request answered there, also without a list.
+- **In a workflow chat of AI Hub.** The person is already signed in, so a person with a **ByteChef** entry answers on the card. ByteChef records the login of the person as `approvedBy` for an approval and as `answeredBy` for a form or a question answered on a card. It does so for every request answered there, also without a list, except when the person signed in through SAML.
 
 All other channels cannot tell who answers, so they send only the link to the page, for example Mattermost, Rocket.Chat, Gmail, Microsoft Outlook 365, Email, Twilio, Infobip and Microsoft Teams. A channel also sends only the link when nobody on the list is from that place. In other chats, such as the Chats page and the `@bytechef/chat` widget, the card asks the person to open the form and sign in.
 
