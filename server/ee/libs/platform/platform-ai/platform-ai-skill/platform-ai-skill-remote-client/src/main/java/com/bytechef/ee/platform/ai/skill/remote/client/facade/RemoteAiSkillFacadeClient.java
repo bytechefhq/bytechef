@@ -20,6 +20,7 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.TagIdsRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillContentRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillTagsRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillWithFilesRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
@@ -169,6 +170,22 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
         }
 
         return toAiSkill(call(() -> getStub().updateAiSkill(builder.build())));
+    }
+
+    @Override
+    public AiSkill updateAiSkill(
+        long id, String name, @Nullable String description, Map<String, String> files) {
+
+        UpdateAiSkillWithFilesRequest.Builder builder = UpdateAiSkillWithFilesRequest.newBuilder()
+            .setId(id)
+            .setName(name)
+            .putAllFiles(files);
+
+        if (description != null) {
+            builder.setDescription(description);
+        }
+
+        return toAiSkill(call(() -> getStub().updateAiSkillWithFiles(builder.build())));
     }
 
     @Override

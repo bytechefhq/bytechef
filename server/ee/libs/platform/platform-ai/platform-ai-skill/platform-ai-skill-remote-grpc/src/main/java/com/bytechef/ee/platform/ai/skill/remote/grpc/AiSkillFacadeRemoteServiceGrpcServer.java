@@ -24,6 +24,7 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.TagsResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillContentRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillTagsRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillWithFilesRequest;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.google.protobuf.ByteString;
@@ -179,6 +180,17 @@ public class AiSkillFacadeRemoteServiceGrpcServer
     public void updateAiSkillTags(UpdateAiSkillTagsRequest request, StreamObserver<AiSkillResponse> responseObserver) {
         reply(
             aiSkillFacade.updateAiSkillTags(request.getId(), aiSkillProtoMapper.toTags(request.getTags())),
+            responseObserver);
+    }
+
+    @Override
+    public void updateAiSkillWithFiles(
+        UpdateAiSkillWithFilesRequest request, StreamObserver<AiSkillResponse> responseObserver) {
+
+        reply(
+            aiSkillFacade.updateAiSkill(
+                request.getId(), request.getName(), request.hasDescription() ? request.getDescription() : null,
+                request.getFilesMap()),
             responseObserver);
     }
 

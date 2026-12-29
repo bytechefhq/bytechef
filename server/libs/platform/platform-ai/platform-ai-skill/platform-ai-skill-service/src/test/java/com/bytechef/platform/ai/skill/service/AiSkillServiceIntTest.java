@@ -121,27 +121,24 @@ class AiSkillServiceIntTest {
     }
 
     @Test
-    void testUpdateAiSkillPreservesSkillFile() {
-        FileEntry originalFileEntry = new FileEntry("skill", "application/zip", "test.skill", "test-url");
+    void testUpdateAiSkill() {
+        AiSkill existingAiSkill = aiSkillRepository.save(newAiSkill("Original Name", "Original Description"));
 
-        AiSkill existingAiSkill = newAiSkill("Original Name", "Original Description");
+        FileEntry skillFile = new FileEntry("skill", "application/zip", "updated.skill", "updated-url");
 
-        existingAiSkill.setSkillFile(originalFileEntry);
-
-        existingAiSkill = aiSkillRepository.save(existingAiSkill);
-
-        AiSkill result = aiSkillService.updateAiSkill(existingAiSkill.getId(), "Updated Name", "Updated Description");
+        AiSkill result = aiSkillService.updateAiSkill(
+            existingAiSkill.getId(), "Updated Name", "Updated Description", skillFile);
 
         assertThat(result.getName()).isEqualTo("Updated Name");
         assertThat(result.getDescription()).isEqualTo("Updated Description");
-        assertThat(result.getSkillFile()).isEqualTo(originalFileEntry);
+        assertThat(result.getSkillFile()).isEqualTo(skillFile);
 
         AiSkill persistedAiSkill = aiSkillRepository.findById(existingAiSkill.getId())
             .orElseThrow();
 
         assertThat(persistedAiSkill.getName()).isEqualTo("Updated Name");
         assertThat(persistedAiSkill.getDescription()).isEqualTo("Updated Description");
-        assertThat(persistedAiSkill.getSkillFile()).isEqualTo(originalFileEntry);
+        assertThat(persistedAiSkill.getSkillFile()).isEqualTo(skillFile);
     }
 
     private static AiSkill newAiSkill(String name, String description) {

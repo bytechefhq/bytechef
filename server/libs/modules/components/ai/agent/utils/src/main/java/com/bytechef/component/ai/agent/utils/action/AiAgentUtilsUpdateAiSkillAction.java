@@ -37,6 +37,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -107,51 +108,51 @@ public class AiAgentUtilsUpdateAiSkillAction {
         String description = inputParameters.getString(DESCRIPTION);
         List<?> files = inputParameters.getList(FILES);
 
-        AiSkill aiSkill = null;
+        AiSkill aiSkill = aiSkillFacade.getAiSkill(id);
 
-        if (name != null || description != null) {
-            String resolvedName = name;
+        String resolvedName = name != null ? name : aiSkill.getName();
+        String resolvedDescription =
+            name != null || description != null ? description : aiSkill.getDescription();
 
-            if (resolvedName == null) {
-                resolvedName = aiSkillFacade.getAiSkill(id)
-                    .getName();
-            }
+        Map<String, String> fileContents = getFileContents(files, resolvedName, resolvedDescription);
 
-            aiSkill = aiSkillFacade.updateAiSkill(id, resolvedName, description);
-        }
-
-        if (files != null && !files.isEmpty()) {
-            for (Object entry : files) {
-                if (entry instanceof Map<?, ?> fileMap) {
-                    String path = (String) fileMap.get(PATH);
-                    String content = (String) fileMap.get(CONTENT);
-
-                    if (content != null) {
-                        String resolvedPath = (path != null && !path.isBlank()) ? path : "SKILL.md";
-
-                        if ((resolvedPath.endsWith(".md") || resolvedPath.endsWith(".mdx"))
-                            && !content.startsWith("---")) {
-                            if (aiSkill == null) {
-                                aiSkill = aiSkillFacade.getAiSkill(id);
-                            }
-
-                            content = buildSkillMdFrontmatter(aiSkill.getName(), aiSkill.getDescription()) + content;
-                        }
-
-                        aiSkill = aiSkillFacade.updateAiSkillContent(id, path, content);
-                    }
-                }
-            }
-        }
-
-        if (aiSkill == null) {
-            aiSkill = aiSkillFacade.getAiSkill(id);
+        if (name != null || description != null || !fileContents.isEmpty()) {
+            aiSkill = aiSkillFacade.updateAiSkill(id, resolvedName, resolvedDescription, fileContents);
         }
 
         return Map.of(
             ID, aiSkill.getId(),
             NAME, aiSkill.getName(),
             DESCRIPTION, aiSkill.getDescription() != null ? aiSkill.getDescription() : "");
+    }
+
+    private static Map<String, String> getFileContents(List<?> files, String name, String description) {
+        Map<String, String> fileContents = new LinkedHashMap<>();
+
+        if (files == null) {
+            return fileContents;
+        }
+
+        for (Object file : files) {
+            if (file instanceof Map<?, ?> fileMap) {
+                String path = (String) fileMap.get(PATH);
+                String content = (String) fileMap.get(CONTENT);
+
+                if (content == null) {
+                    continue;
+                }
+
+                String resolvedPath = (path != null && !path.isBlank()) ? path : "SKILL.md";
+
+                if ((resolvedPath.endsWith(".md") || resolvedPath.endsWith(".mdx")) && !content.startsWith("---")) {
+                    content = buildSkillMdFrontmatter(name, description) + content;
+                }
+
+                fileContents.put(resolvedPath, content);
+            }
+        }
+
+        return fileContents;
     }
 
     private static String buildSkillMdFrontmatter(String name, String description) {

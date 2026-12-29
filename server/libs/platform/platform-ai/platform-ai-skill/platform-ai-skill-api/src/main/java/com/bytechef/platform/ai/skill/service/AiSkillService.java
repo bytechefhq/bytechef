@@ -36,9 +36,7 @@ public interface AiSkillService {
 
     List<AiSkill> getAiSkills();
 
-    AiSkill updateAiSkill(long id, String name, @Nullable String description);
+    AiSkill updateAiSkill(long id, String name, @Nullable String description, FileEntry skillFile);
 
     AiSkill updateAiSkillTags(long id, List<Long> tagIds);
-
-    AiSkill updateAiSkillFile(long id, FileEntry fileEntry);
 }

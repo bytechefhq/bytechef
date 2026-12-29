@@ -21,8 +21,11 @@ import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRY
 
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
+import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
+import com.bytechef.platform.ai.skill.util.AiSkillContentHash;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -35,8 +38,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -74,13 +80,16 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     private final AiSkillFileStorage aiSkillFileStorage;
     private final AiSkillService aiSkillService;
+    private final AiSkillVersionService aiSkillVersionService;
     private final TagService tagService;
 
     AiSkillFacadeImpl(
-        AiSkillFileStorage aiSkillFileStorage, AiSkillService aiSkillService, TagService tagService) {
+        AiSkillFileStorage aiSkillFileStorage, AiSkillService aiSkillService,
+        AiSkillVersionService aiSkillVersionService, TagService tagService) {
 
         this.aiSkillFileStorage = aiSkillFileStorage;
         this.aiSkillService = aiSkillService;
+        this.aiSkillVersionService = aiSkillVersionService;
         this.tagService = tagService;
     }
 
@@ -122,22 +131,7 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
         String storageFilename = toSkillFilename(filename);
 
-        FileEntry fileEntry = aiSkillFileStorage.storeAiSkillFile(storageFilename, bytes);
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    try {
-                        aiSkillFileStorage.deleteAiSkillFile(fileEntry);
-                    } catch (RuntimeException exception) {
-                        log.error(
-                            "Failed to clean up skill file after rollback, fileEntry={}", fileEntry, exception);
-                    }
-                }
-            }
-        });
+        FileEntry fileEntry = storeSkillFile(storageFilename, bytes);
 
         AiSkill aiSkill = new AiSkill();
 
@@ -145,21 +139,13 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         aiSkill.setDescription(skillDescription);
         aiSkill.setSkillFile(fileEntry);
 
-        try {
-            return aiSkillService.createAiSkill(aiSkill);
-        } catch (DataIntegrityViolationException dataIntegrityViolationException) {
-            if (!isUniqueNameViolation(dataIntegrityViolationException)) {
-                throw dataIntegrityViolationException;
-            }
+        AiSkill createdAiSkill = saveNewAiSkill(aiSkill);
 
-            log.debug(
-                "Unique name conflict during save for '{}', retrying with new suffix",
-                aiSkill.getName());
+        aiSkillVersionService.createVersion(
+            createdAiSkill, fileEntry,
+            AiSkillContentHash.of(createdAiSkill.getName(), createdAiSkill.getDescription(), bytes), null);
 
-            aiSkill.setName(generateUniqueName(aiSkill.getName()));
-
-            return aiSkillService.createAiSkill(aiSkill);
-        }
+        return createdAiSkill;
     }
 
     @Override
@@ -208,11 +194,17 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     @Override
     public void deleteAiSkill(long id) {
-        AiSkill aiSkill = aiSkillService.getAiSkill(id);
+        AiSkill aiSkill = lockExistingAiSkill(id);
 
-        FileEntry fileEntry = aiSkill.getSkillFile();
+        Set<FileEntry> fileEntries = new LinkedHashSet<>();
 
-        log.debug("Deleting agent skill id={}, name='{}', fileEntry={}", id, aiSkill.getName(), fileEntry);
+        fileEntries.add(aiSkill.getSkillFile());
+
+        for (AiSkillVersion aiSkillVersion : aiSkillVersionService.getVersions(id)) {
+            fileEntries.add(aiSkillVersion.getSkillFile());
+        }
+
+        log.debug("Deleting agent skill id={}, name='{}', fileEntries={}", id, aiSkill.getName(), fileEntries);
 
         aiSkillService.deleteAiSkill(id);
 
@@ -220,10 +212,12 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
             @Override
             public void afterCommit() {
-                try {
-                    aiSkillFileStorage.deleteAiSkillFile(fileEntry);
-                } catch (RuntimeException exception) {
-                    log.error("Failed to delete skill file after DB commit, fileEntry={}", fileEntry, exception);
+                for (FileEntry fileEntry : fileEntries) {
+                    try {
+                        aiSkillFileStorage.deleteAiSkillFile(fileEntry);
+                    } catch (RuntimeException exception) {
+                        log.error("Failed to delete skill file after DB commit, fileEntry={}", fileEntry, exception);
+                    }
                 }
             }
         });
@@ -341,6 +335,8 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     @Override
     public AiSkill updateAiSkillTags(long id, List<Tag> tags) {
+        lockExistingAiSkill(id);
+
         List<Tag> tagsToCreate = tags.stream()
             .filter(tag -> tag.getId() == null)
             .toList();
@@ -391,48 +387,8 @@ class AiSkillFacadeImpl implements AiSkillFacade {
             validateSkillMdFrontmatter(content);
         }
 
-        AiSkill aiSkill = aiSkillService.getAiSkill(id);
-
-        FileEntry oldFileEntry = aiSkill.getSkillFile();
-
-        byte[] existingZipBytes = aiSkillFileStorage.readAiSkillFileBytes(oldFileEntry);
-        byte[] zipBytes = replaceZipEntry(existingZipBytes, targetPath, contentBytes);
-
-        if (zipBytes.length > MAX_SKILL_FILE_SIZE) {
-            throw new IllegalArgumentException(
-                "Updated skill archive exceeds maximum allowed size of "
-                    + (MAX_SKILL_FILE_SIZE / 1024 / 1024) + " MB");
-        }
-
-        FileEntry newFileEntry = aiSkillFileStorage.storeAiSkillFile(
-            toSkillFilename(aiSkill.getName()), zipBytes);
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCommit() {
-                try {
-                    aiSkillFileStorage.deleteAiSkillFile(oldFileEntry);
-                } catch (RuntimeException exception) {
-                    log.error(
-                        "Failed to delete old skill file after content update, fileEntry={}", oldFileEntry, exception);
-                }
-            }
-
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    try {
-                        aiSkillFileStorage.deleteAiSkillFile(newFileEntry);
-                    } catch (RuntimeException exception) {
-                        log.error(
-                            "Failed to clean up new skill file after rollback, fileEntry={}", newFileEntry, exception);
-                    }
-                }
-            }
-        });
-
-        return aiSkillService.updateAiSkillFile(id, newFileEntry);
+        return changeAiSkill(
+            id, (aiSkill, entries) -> entries.put(resolveEntryName(entries, targetPath), contentBytes));
     }
 
     @Override
@@ -441,59 +397,9 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
         validateAdditionalFilePaths(additionalFiles);
 
-        AiSkill aiSkill = aiSkillService.getAiSkill(id);
+        Map<String, byte[]> contents = toContentBytes(additionalFiles);
 
-        FileEntry oldFileEntry = aiSkill.getSkillFile();
-
-        byte[] zipBytes = aiSkillFileStorage.readAiSkillFileBytes(oldFileEntry);
-
-        for (Map.Entry<String, String> entry : additionalFiles.entrySet()) {
-            byte[] contentBytes = entry.getValue()
-                .getBytes(StandardCharsets.UTF_8);
-
-            if (contentBytes.length > MAX_ZIP_ENTRY_SIZE) {
-                throw new IllegalArgumentException(
-                    "File content exceeds maximum allowed size: " + entry.getKey());
-            }
-
-            zipBytes = replaceZipEntry(zipBytes, entry.getKey(), contentBytes);
-        }
-
-        if (zipBytes.length > MAX_SKILL_FILE_SIZE) {
-            throw new IllegalArgumentException(
-                "Updated skill archive exceeds maximum allowed size of "
-                    + (MAX_SKILL_FILE_SIZE / 1024 / 1024) + " MB");
-        }
-
-        FileEntry newFileEntry = aiSkillFileStorage.storeAiSkillFile(
-            toSkillFilename(aiSkill.getName()), zipBytes);
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCommit() {
-                try {
-                    aiSkillFileStorage.deleteAiSkillFile(oldFileEntry);
-                } catch (RuntimeException exception) {
-                    log.error(
-                        "Failed to delete old skill file after adding files, fileEntry={}", oldFileEntry, exception);
-                }
-            }
-
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    try {
-                        aiSkillFileStorage.deleteAiSkillFile(newFileEntry);
-                    } catch (RuntimeException exception) {
-                        log.error(
-                            "Failed to clean up new skill file after rollback, fileEntry={}", newFileEntry, exception);
-                    }
-                }
-            }
-        });
-
-        return aiSkillService.updateAiSkillFile(id, newFileEntry);
+        return changeAiSkill(id, (aiSkill, entries) -> putEntries(entries, contents));
     }
 
     @Override
@@ -509,57 +415,112 @@ class AiSkillFacadeImpl implements AiSkillFacade {
             throw new IllegalArgumentException("SKILL.md cannot be removed from a skill archive");
         }
 
-        AiSkill aiSkill = aiSkillService.getAiSkill(id);
-
-        FileEntry oldFileEntry = aiSkill.getSkillFile();
-
-        byte[] existingZipBytes = aiSkillFileStorage.readAiSkillFileBytes(oldFileEntry);
-        byte[] zipBytes = removeZipEntry(existingZipBytes, path);
-
-        FileEntry newFileEntry = aiSkillFileStorage.storeAiSkillFile(
-            toSkillFilename(aiSkill.getName()), zipBytes);
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCommit() {
-                try {
-                    aiSkillFileStorage.deleteAiSkillFile(oldFileEntry);
-                } catch (RuntimeException exception) {
-                    log.error(
-                        "Failed to delete old skill file after removing file, fileEntry={}", oldFileEntry,
-                        exception);
-                }
-            }
-
-            @Override
-            public void afterCompletion(int status) {
-                if (status == STATUS_ROLLED_BACK) {
-                    try {
-                        aiSkillFileStorage.deleteAiSkillFile(newFileEntry);
-                    } catch (RuntimeException exception) {
-                        log.error(
-                            "Failed to clean up new skill file after rollback, fileEntry={}", newFileEntry,
-                            exception);
-                    }
-                }
+        return changeAiSkill(id, (aiSkill, entries) -> {
+            if (entries.remove(path) == null) {
+                throw new IllegalArgumentException("File not found in skill archive: " + path);
             }
         });
-
-        return aiSkillService.updateAiSkillFile(id, newFileEntry);
     }
 
     @Override
     public AiSkill updateAiSkill(long id, String name, @Nullable String description) {
+        return updateAiSkill(id, name, description, Map.of());
+    }
+
+    @Override
+    public AiSkill updateAiSkill(
+        long id, String name, @Nullable String description, Map<String, String> files) {
+
         Assert.hasText(name, "Skill name must not be blank");
+        Assert.notNull(files, "files must not be null");
 
         validateSkillName(name);
         validateSkillDescription(description);
+        validateAdditionalFilePaths(files);
 
-        AiSkill updatedAiSkill;
+        for (Map.Entry<String, String> entry : files.entrySet()) {
+            Assert.hasText(entry.getValue(), "Content must not be blank");
+
+            if (SKILL_MD_FILENAME.equalsIgnoreCase(entry.getKey())) {
+                validateSkillMdFrontmatter(entry.getValue());
+            }
+        }
+
+        Map<String, byte[]> contents = toContentBytes(files);
+
+        return changeAiSkill(id, (aiSkill, entries) -> {
+            aiSkill.setName(name);
+            aiSkill.setDescription(description);
+
+            putEntries(entries, contents);
+            syncSkillMdFrontmatter(entries, name, description);
+        });
+    }
+
+    @SuppressFBWarnings(
+        value = "UNSAFE_HASH_EQUALS",
+        justification = "The content hash detects unchanged saves and is not a secret")
+    private AiSkill changeAiSkill(long id, BiConsumer<AiSkill, Map<String, byte[]>> changeConsumer) {
+        AiSkill aiSkill = lockExistingAiSkill(id);
+
+        byte[] latestZipBytes = aiSkillFileStorage.readAiSkillFileBytes(aiSkill.getSkillFile());
+
+        String latestContentHash = getLatestContentHash(aiSkill, latestZipBytes);
+
+        Map<String, byte[]> entries = readZipEntries(latestZipBytes);
+
+        changeConsumer.accept(aiSkill, entries);
+
+        if (entries.size() > MAX_ZIP_ENTRIES) {
+            throw new IllegalArgumentException(
+                "Skill archive exceeds maximum allowed number of entries (" + MAX_ZIP_ENTRIES + ")");
+        }
+
+        byte[] zipBytes = writeZipEntries(entries);
+
+        if (zipBytes.length > MAX_SKILL_FILE_SIZE) {
+            throw new IllegalArgumentException(
+                "Updated skill archive exceeds maximum allowed size of "
+                    + (MAX_SKILL_FILE_SIZE / 1024 / 1024) + " MB");
+        }
+
+        String contentHash = AiSkillContentHash.of(aiSkill.getName(), aiSkill.getDescription(), zipBytes);
+
+        if (contentHash.equals(latestContentHash)) {
+            return aiSkillService.getAiSkill(id);
+        }
+
+        FileEntry skillFile = storeSkillFile(toSkillFilename(aiSkill.getName()), zipBytes);
+
+        AiSkill updatedAiSkill = saveExistingAiSkill(
+            id, aiSkill.getName(), aiSkill.getDescription(), skillFile);
+
+        aiSkillVersionService.createVersion(updatedAiSkill, skillFile, contentHash, null);
+
+        return updatedAiSkill;
+    }
+
+    private String getLatestContentHash(AiSkill aiSkill, byte[] latestZipBytes) {
+        return aiSkillVersionService.fetchLatestVersion(aiSkill.getId())
+            .map(AiSkillVersion::getContentHash)
+            .orElseGet(() -> AiSkillContentHash.of(aiSkill.getName(), aiSkill.getDescription(), latestZipBytes));
+    }
+
+    private AiSkill lockExistingAiSkill(long id) {
+        AiSkill aiSkill = aiSkillVersionService.lockAiSkill(id);
+
+        if (aiSkill.isDeleted()) {
+            throw new IllegalArgumentException("AiSkill not found with id: " + id);
+        }
+
+        return aiSkill;
+    }
+
+    private AiSkill saveExistingAiSkill(
+        long id, String name, @Nullable String description, FileEntry skillFile) {
 
         try {
-            updatedAiSkill = aiSkillService.updateAiSkill(id, name, description);
+            return aiSkillService.updateAiSkill(id, name, description, skillFile);
         } catch (DataIntegrityViolationException dataIntegrityViolationException) {
             if (!isUniqueNameViolation(dataIntegrityViolationException)) {
                 throw dataIntegrityViolationException;
@@ -568,64 +529,162 @@ class AiSkillFacadeImpl implements AiSkillFacade {
             throw new IllegalArgumentException(
                 "A skill with the name '" + name + "' already exists", dataIntegrityViolationException);
         }
-
-        syncSkillMdFrontmatter(id, name, description);
-
-        return updatedAiSkill;
     }
 
-    private void syncSkillMdFrontmatter(long id, String name, @Nullable String description) {
+    private AiSkill saveNewAiSkill(AiSkill aiSkill) {
         try {
-            String currentContent = getAiSkillFileContent(id, SKILL_MD_FILENAME);
-            String updatedContent = applyFrontmatterFields(currentContent, name, description);
-
-            if (!updatedContent.equals(currentContent)) {
-                updateAiSkillContent(id, SKILL_MD_FILENAME, updatedContent);
+            return aiSkillService.createAiSkill(aiSkill);
+        } catch (DataIntegrityViolationException dataIntegrityViolationException) {
+            if (!isUniqueNameViolation(dataIntegrityViolationException)) {
+                throw dataIntegrityViolationException;
             }
-        } catch (RuntimeException exception) {
-            log.warn(
-                "Failed to sync SKILL.md frontmatter for skill id={} (name='{}'); the DB row was updated but the archive may now disagree with the spec",
-                id, name, exception);
+
+            log.debug(
+                "Unique name conflict during save for '{}', retrying with new suffix",
+                aiSkill.getName());
+
+            aiSkill.setName(generateUniqueName(aiSkill.getName()));
+
+            return aiSkillService.createAiSkill(aiSkill);
+        }
+    }
+
+    private FileEntry storeSkillFile(String filename, byte[] zipBytes) {
+        FileEntry fileEntry = aiSkillFileStorage.storeAiSkillFile(filename, zipBytes);
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_ROLLED_BACK) {
+                    try {
+                        aiSkillFileStorage.deleteAiSkillFile(fileEntry);
+                    } catch (RuntimeException exception) {
+                        log.error(
+                            "Failed to clean up skill file after rollback, fileEntry={}", fileEntry, exception);
+                    }
+                }
+            }
+        });
+
+        return fileEntry;
+    }
+
+    private void syncSkillMdFrontmatter(
+        Map<String, byte[]> entries, String name, @Nullable String description) {
+
+        String skillMdEntryName = findSkillMdEntryName(entries);
+
+        if (skillMdEntryName == null) {
+            return;
+        }
+
+        byte[] currentBytes = entries.get(skillMdEntryName);
+
+        validateEntrySize(skillMdEntryName, currentBytes);
+
+        String updatedContent = applyFrontmatterFields(
+            new String(currentBytes, StandardCharsets.UTF_8), name, description);
+
+        byte[] updatedBytes = updatedContent.getBytes(StandardCharsets.UTF_8);
+
+        validateEntrySize(skillMdEntryName, updatedBytes);
+
+        entries.put(skillMdEntryName, updatedBytes);
+    }
+
+    @Nullable
+    private String findSkillMdEntryName(Map<String, byte[]> entries) {
+        String skillMdEntryName = null;
+
+        for (String entryName : entries.keySet()) {
+            String filename = entryName.substring(entryName.lastIndexOf('/') + 1);
+
+            if (SKILL_MD_FILENAME.equalsIgnoreCase(filename) &&
+                (skillMdEntryName == null || entryName.length() < skillMdEntryName.length())) {
+
+                skillMdEntryName = entryName;
+            }
+        }
+
+        return skillMdEntryName;
+    }
+
+    private void putEntries(Map<String, byte[]> entries, Map<String, byte[]> contents) {
+        for (Map.Entry<String, byte[]> entry : contents.entrySet()) {
+            entries.put(resolveEntryName(entries, entry.getKey()), entry.getValue());
+        }
+    }
+
+    private Map<String, byte[]> toContentBytes(Map<String, String> files) {
+        Map<String, byte[]> contents = new LinkedHashMap<>();
+
+        for (Map.Entry<String, String> entry : files.entrySet()) {
+            String content = entry.getValue();
+
+            byte[] contentBytes = content.getBytes(StandardCharsets.UTF_8);
+
+            validateEntrySize(entry.getKey(), contentBytes);
+
+            contents.put(entry.getKey(), contentBytes);
+        }
+
+        return contents;
+    }
+
+    private void validateEntrySize(String path, byte[] contentBytes) {
+        if (contentBytes.length > MAX_ZIP_ENTRY_SIZE) {
+            throw new IllegalArgumentException("File content exceeds maximum allowed size: " + path);
         }
     }
 
     private String applyFrontmatterFields(String content, String name, @Nullable String description) {
-        String nameLine = "name: \"" + escapeYamlValue(name) + "\"";
-        String descLine = "description: \"" + escapeYamlValue(description != null ? description : "") + "\"";
+        String resolvedDescription = description != null ? description : "";
 
         Matcher frontmatterMatcher = FRONTMATTER_BLOCK_PATTERN.matcher(content);
 
         if (!frontmatterMatcher.find()) {
-            return "---\n" + nameLine + "\n" + descLine + "\n---\n\n" + content;
+            return "---\n" + toFrontmatterLine("name", name) + "\n" +
+                toFrontmatterLine("description", resolvedDescription) + "\n---\n\n" + content;
         }
 
         String frontmatterBlock = frontmatterMatcher.group(1);
         String body = frontmatterMatcher.group(2);
 
-        String updatedBlock = replaceOrAppendKey(frontmatterBlock, "name", nameLine);
+        String updatedBlock = replaceOrAppendKey(frontmatterBlock, "name", name);
 
-        updatedBlock = replaceOrAppendKey(updatedBlock, "description", descLine);
+        updatedBlock = replaceOrAppendKey(updatedBlock, "description", resolvedDescription);
+
+        if (updatedBlock.equals(frontmatterBlock)) {
+            return content;
+        }
 
         return "---\n" + updatedBlock + "\n---\n\n" + body.stripLeading();
     }
 
-    private String replaceOrAppendKey(String block, String key, String newLine) {
+    private String replaceOrAppendKey(String block, String key, String value) {
         Pattern keyPattern = Pattern.compile("^\\s*" + Pattern.quote(key) + "\\s*:.*$", Pattern.MULTILINE);
         Matcher matcher = keyPattern.matcher(block);
 
         if (matcher.find()) {
-            return matcher.replaceFirst(Matcher.quoteReplacement(newLine));
+            Map<String, String> currentFields = parseFrontmatterFields(matcher.group());
+
+            if (value.equals(currentFields.get(key))) {
+                return block;
+            }
+
+            return matcher.replaceFirst(Matcher.quoteReplacement(toFrontmatterLine(key, value)));
         }
 
-        return block + "\n" + newLine;
+        if (value.isEmpty()) {
+            return block;
+        }
+
+        return block + "\n" + toFrontmatterLine(key, value);
     }
 
-    private byte[] replaceZipEntry(byte[] existingZipBytes, String targetPath, byte[] newContentBytes) {
-        Map<String, byte[]> entries = readZipEntries(existingZipBytes);
-
-        entries.put(resolveEntryName(entries, targetPath), newContentBytes);
-
-        return writeZipEntries(entries);
+    private String toFrontmatterLine(String key, String value) {
+        return key + ": \"" + escapeYamlValue(value) + "\"";
     }
 
     private String resolveEntryName(Map<String, byte[]> entries, String targetPath) {
@@ -640,16 +699,6 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         }
 
         return targetPath;
-    }
-
-    private byte[] removeZipEntry(byte[] existingZipBytes, String targetPath) {
-        Map<String, byte[]> entries = readZipEntries(existingZipBytes);
-
-        if (entries.remove(targetPath) == null) {
-            throw new IllegalArgumentException("File not found in skill archive: " + targetPath);
-        }
-
-        return writeZipEntries(entries);
     }
 
     private Map<String, byte[]> readZipEntries(byte[] existingZipBytes) {

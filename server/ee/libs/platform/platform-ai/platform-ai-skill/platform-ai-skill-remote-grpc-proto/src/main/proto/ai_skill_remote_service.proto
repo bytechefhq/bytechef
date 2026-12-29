@@ -23,6 +23,7 @@ service AiSkillFacadeRemoteService {
   rpc UpdateAiSkill(UpdateAiSkillRequest) returns (AiSkillResponse);
   rpc UpdateAiSkillContent(UpdateAiSkillContentRequest) returns (AiSkillResponse);
   rpc UpdateAiSkillTags(UpdateAiSkillTagsRequest) returns (AiSkillResponse);
+  rpc UpdateAiSkillWithFiles(UpdateAiSkillWithFilesRequest) returns (AiSkillResponse);
 }
 
 message AiSkillDownloadResponse {
@@ -101,4 +102,11 @@ message UpdateAiSkillRequest {
 message UpdateAiSkillTagsRequest {
   int64 id = 1;
   bytes tags = 2;
+}
+
+message UpdateAiSkillWithFilesRequest {
+  int64 id = 1;
+  string name = 2;
+  optional string description = 3;
+  map<string, string> files = 4;
 }

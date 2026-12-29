@@ -20,10 +20,12 @@ import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorageImpl;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
+import com.bytechef.platform.ai.skill.repository.AiSkillVersionRepository;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -73,6 +75,9 @@ class RemoteAiSkillFacadeClientIntTest {
 
     @Autowired
     private AiSkillRepository aiSkillRepository;
+
+    @Autowired
+    private AiSkillVersionRepository aiSkillVersionRepository;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -175,6 +180,25 @@ class RemoteAiSkillFacadeClientIntTest {
                 assertThat(listedAiSkill.getName()).isEqualTo("after");
                 assertThat(listedAiSkill.getDescription()).isNull();
             });
+    }
+
+    @Test
+    void testUpdateWithSeveralFilesCreatesOneVersion() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
+            "before", "Old", "Do things.", null);
+
+        long id = aiSkill.getId();
+
+        AiSkill updatedAiSkill = remoteAiSkillFacadeClient.updateAiSkill(
+            id, "after", null, Map.of("a.txt", "A", "b.txt", "B"));
+
+        assertThat(updatedAiSkill.getName()).isEqualTo("after");
+        assertThat(updatedAiSkill.getDescription()).isNull();
+        assertThat(remoteAiSkillFacadeClient.getAiSkillFilePaths(id))
+            .containsExactlyInAnyOrder("SKILL.md", "a.txt", "b.txt");
+        assertThat(aiSkillVersionRepository.findAllByAiSkillIdOrderByVersionDesc(id))
+            .extracting(AiSkillVersion::getVersion)
+            .containsExactly(2, 1);
     }
 
     @Test

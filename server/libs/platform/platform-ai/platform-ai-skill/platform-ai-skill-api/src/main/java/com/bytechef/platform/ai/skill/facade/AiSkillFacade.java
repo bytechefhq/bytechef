@@ -92,6 +92,8 @@ public interface AiSkillFacade {
 
     AiSkill updateAiSkill(long id, String name, @Nullable String description);
 
+    AiSkill updateAiSkill(long id, String name, @Nullable String description, Map<String, String> files);
+
     /**
      * Replaces a skill's tags. Tags without an id are created (or reused by name) through the platform tag registry
      * before being linked.
