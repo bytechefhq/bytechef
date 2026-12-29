@@ -24,7 +24,7 @@ runs.
 | --- | --- |
 | **Instructions** | What the agent is for and how it should behave. Write them as you would brief a colleague. |
 | **Model** | The provider and model the agent runs on, and the connection it uses. An agent cannot run without one. |
-| **Channels** | Where the agent is reachable. Every agent has a chat and can be called from a workflow. **Add channel** adds Slack, Telegram, Rocket.Chat, WhatsApp or Microsoft Teams Bot, each with its own connection. A Microsoft Teams bot serves only one agent or workflow: see [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot). |
+| **Channels** | Where the agent is reachable. Every agent has a chat and can be called from a workflow. **Add channel** adds Slack, Discord, Telegram, Rocket.Chat, WhatsApp or Microsoft Teams Bot, each with its own connection. A Discord or Microsoft Teams bot serves only one agent or workflow: see [Talk to an agent in Discord](/reference/components/discord_v1#talk-to-an-agent-in-discord) and [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot). |
 | **Schedules** | Runs the agent on a schedule with a fixed prompt, such as a weekday summary at 9:00. **Ask questions in** chooses the channel where the agent asks its questions during a scheduled run. |
 | **Tools** | Actions the agent can take, such as posting to Slack, reading email or telling the current date. Turn on **Requires approval** for a tool that should wait for a person to approve each call, with **Tool approval** on in Settings. |
 | **Skills** | Reusable instructions from your [skills](/platform/settings/ai/skills) that the agent loads when it needs them. |
