@@ -39,6 +39,7 @@ public final class TestAgentChannels {
     public static final String WORKFLOW_CALL_OUTPUT_SCHEMA =
         "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}},\"required\":[\"message\"]}";
 
+    public static final String DISCORD = "discord";
     public static final String SLACK = "slack";
     public static final String TELEGRAM = "telegram";
     public static final String WHATSAPP = "whatsapp";
@@ -96,6 +97,16 @@ public final class TestAgentChannels {
                 false, Map.of(), Map.of("timezone", "UTC"), Set.of("expression", "timezone"), Set.of(),
                 new Binding(null, null, null, null, null, null, Map.of(), Map.of(), null, null, null, null), null,
                 null));
+
+        resolvedAgentChannels.put(
+            DISCORD,
+            new ResolvedAgentChannel(
+                DISCORD, "Discord", null, "path:assets/discord.svg", "discord/v1/newAgentMessage",
+                "discord/v1/sendAgentReply", true, Map.of(), Map.of("allowDirectMessages", true),
+                Set.of("guildId", "allowDirectMessages"), Set.of("channelId", "text"),
+                new Binding("conversationId", "message", "attachments", "text", "channelId", null, Map.of(), Map.of(),
+                    null, null, null, null),
+                new ApprovalDelivery(DISCORD, DISCORD, true, Set.of("guildId", "channelId")), null));
 
         resolvedAgentChannels.put(
             SLACK,

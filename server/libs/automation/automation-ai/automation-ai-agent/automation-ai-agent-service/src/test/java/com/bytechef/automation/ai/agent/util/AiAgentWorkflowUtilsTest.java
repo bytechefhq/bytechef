@@ -296,6 +296,25 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
+    void testDiscordChannelAnswersAndAsksForApprovalInTheConversation() {
+        AiAgentChannel discordChannel = createChannel(TestAgentChannels.DISCORD, 21L, 0, Map.of());
+
+        Map<String, Object> parsed = generateAndParse(createAgent(), List.of(discordChannel));
+
+        Map<String, Object> replyTask = replyTasks(caseByKey(parsed, "discord_1")).get(0);
+
+        assertThat(replyTask.get("type")).isEqualTo("discord/v1/sendAgentReply");
+        assertThat(parameters(replyTask)).containsEntry("channelId", "${branch_in.conversationId}")
+            .containsEntry("text", "${aiAgent_1}");
+
+        assertThat(approvalToolChannels(List.of(discordChannel)))
+            .filteredOn(approvalChannel -> "discord/v1/discord".equals(approvalChannel.get("type")))
+            .singleElement()
+            .extracting(approvalChannel -> approvalChannel.get("parameters"))
+            .isEqualTo(Map.of("channelId", "${discord_1.conversationId}"));
+    }
+
+    @Test
     void testChatReplyTaskReferencesAiAgentNodeOutputDirectly() {
         AiAgent agent = createAgent();
         List<AiAgentChannel> channels = twoChannelFixtureChannels();
