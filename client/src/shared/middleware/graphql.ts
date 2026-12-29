@@ -347,6 +347,14 @@ export type DeleteAiHubChatMutationVariables = Exact<{
 
 export type DeleteAiHubChatMutation = { deleteAiHubChat: boolean };
 
+export type FollowAiHubWorkflowChatRequestsMutationVariables = Exact<{
+  workspaceId: string | number;
+  id: string | number;
+}>;
+
+
+export type FollowAiHubWorkflowChatRequestsMutation = { followAiHubWorkflowChatRequests: { closedResumeIds: Array<string>, openResumeIds: Array<string>, workingResumeIds: Array<string> } };
+
 export type GenerateAiHubChatTitleMutationVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
@@ -5192,6 +5200,29 @@ export const useDeleteAiHubChatMutation = <
       {
     mutationKey: ['deleteAiHubChat'],
     mutationFn: (variables?: DeleteAiHubChatMutationVariables) => fetcher<DeleteAiHubChatMutation, DeleteAiHubChatMutationVariables>(DeleteAiHubChatDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const FollowAiHubWorkflowChatRequestsDocument = new TypedDocumentString(`
+    mutation followAiHubWorkflowChatRequests($workspaceId: ID!, $id: ID!) {
+  followAiHubWorkflowChatRequests(workspaceId: $workspaceId, id: $id) {
+    closedResumeIds
+    openResumeIds
+    workingResumeIds
+  }
+}
+    `);
+
+export const useFollowAiHubWorkflowChatRequestsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<FollowAiHubWorkflowChatRequestsMutation, TError, FollowAiHubWorkflowChatRequestsMutationVariables, TContext>) => {
+    
+    return useMutation<FollowAiHubWorkflowChatRequestsMutation, TError, FollowAiHubWorkflowChatRequestsMutationVariables, TContext>(
+      {
+    mutationKey: ['followAiHubWorkflowChatRequests'],
+    mutationFn: (variables?: FollowAiHubWorkflowChatRequestsMutationVariables) => fetcher<FollowAiHubWorkflowChatRequestsMutation, FollowAiHubWorkflowChatRequestsMutationVariables>(FollowAiHubWorkflowChatRequestsDocument, variables)(),
     ...options
   }
     )};
