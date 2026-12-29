@@ -29,11 +29,11 @@ import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
-import com.bytechef.platform.configuration.exception.WebhookTriggerTestErrorType;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.exception.DiscordBotErrorType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -269,7 +269,7 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
         if (DiscordBot.isDiscordBotTrigger(triggerWorkflowNodeType)) {
             throw new ConfigurationException(
                 "Publish the workflow to try this trigger",
-                WebhookTriggerTestErrorType.TRIGGER_WORKS_ONLY_WHEN_PUBLISHED);
+                DiscordBotErrorType.TRIGGER_WORKS_ONLY_WHEN_PUBLISHED);
         }
 
         TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(

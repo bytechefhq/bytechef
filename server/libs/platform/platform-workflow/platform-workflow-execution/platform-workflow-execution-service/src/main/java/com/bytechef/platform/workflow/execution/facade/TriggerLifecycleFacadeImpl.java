@@ -26,12 +26,12 @@ import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.exception.DiscordBotErrorType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
-import com.bytechef.platform.workflow.execution.exception.TriggerLifecycleErrorType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -125,7 +125,7 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
             DiscordBot.isDiscordBotTrigger(triggerWorkflowNodeType)) {
 
             throw new ConfigurationException(
-                "This trigger works only in Automation", TriggerLifecycleErrorType.TRIGGER_WORKS_ONLY_IN_AUTOMATION);
+                "This trigger works only in Automation", DiscordBotErrorType.TRIGGER_WORKS_ONLY_IN_AUTOMATION);
         }
 
         TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
