@@ -133,7 +133,7 @@ public class DataTableGetFileAction {
         DataTableFileContent dataTableFileContent = dataTableFileFacade
             .fetchFileContent(dataTableInfo.id(), environmentId, dataTableFileInfo)
             .orElseThrow(() -> new DataTableException(
-                ("The file in column '%s' of record %s was removed or replaced while it was read. Run the step again")
+                "The file in column '%s' of record %s was removed or replaced while it was read. Run the step again"
                     .formatted(fileColumnName, id),
                 DataTableErrorType.FILE_NOT_READ));
 
