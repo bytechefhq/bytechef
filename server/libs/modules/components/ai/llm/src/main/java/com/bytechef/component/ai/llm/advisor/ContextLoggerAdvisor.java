@@ -44,7 +44,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  */
 public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
 
-    private static final Logger logger = LoggerFactory.getLogger(ContextLoggerAdvisor.class);
+    private static final Logger log = LoggerFactory.getLogger(ContextLoggerAdvisor.class);
 
     private final ActionContext context;
 
@@ -74,9 +74,9 @@ public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
         try {
             String logEntry = JsonUtils.write(logEntrySupplier.get());
 
-            context.log(log -> log.debug(logEntry));
+            context.log(contextLog -> contextLog.debug(logEntry));
         } catch (RuntimeException exception) {
-            logger.warn("Could not log the model {}", entryName, exception);
+            log.warn("Could not log the model {}", entryName, exception);
         }
     }
 
