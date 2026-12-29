@@ -88,6 +88,33 @@ The wait is capped at 5 minutes. A **Timeout (ms)** above that, or no timeout at
 
 With **Auto Respond with HTTP 200 Status**, the response is always `200` with no body. Check the run in [Workflow Executions](/platform/embedded/monitor/workflow-executions).
 
+## Repeating a request
+
+With **Auto Respond with HTTP 200 Status**, you can send an `Idempotency-Key` header with up to 255
+characters. It works on both routes. Use a value that belongs to the occurrence, such as an order id, and
+send the same key when you repeat the request, for example after a timeout:
+
+```bash
+curl -X POST "https://your-bytechef-host.example.com/api/embedded/v1/$EXTERNAL_USER_ID/workflows/$WORKFLOW_UUID" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: order-1234" \
+  -d '{"orderId": "1234"}'
+```
+
+- A repeat gets the same answer as the first request and does not start the workflow again, also when the
+  first run failed. To run the workflow again, send a new key.
+- The body is not compared. A request with a used key starts nothing, even with a different body.
+- A key counts for one workflow of one connected user in one environment.
+- ByteChef remembers a key for 7 days by default. On a self-hosted server, change the time with
+  [`BYTECHEF_WEBHOOK_DELIVERY_ID_RETENTION`](/platform/use-bytechef/self-hosted/configuration/environment-variables#webhook-configuration).
+- The header is optional. Without it, or with an empty or longer value, every request starts the workflow.
+
+**Await Workflow and Respond** ignores the header: every request starts the workflow.
+
+Webhooks that other services send to a connected user's workflow are covered by
+[Repeated deliveries](/platform/automation/build/workflows/repeated-deliveries).
+
 ## Errors
 
 | Status | When |

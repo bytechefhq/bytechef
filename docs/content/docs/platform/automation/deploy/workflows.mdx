@@ -251,6 +251,10 @@ curl -X POST "https://your-bytechef-host.example.com/webhooks/<id>" \
 
 The run then appears in [Workflow Executions](/platform/automation/monitor/workflow-executions).
 
+A service that gets no answer in time may send the same call again. See
+[Repeated deliveries](/platform/automation/build/workflows/repeated-deliveries) for which triggers start the
+workflow only once.
+
 ![An expanded deployment; the workflow with a webhook trigger shows a clipboard icon](workflows/webhook-url.png)
 
 <Callout type="info">
