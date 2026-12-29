@@ -40,9 +40,10 @@ a minute when the chat has been open for more than five minutes. The card then c
 - When the run fails or is stopped, or an approval expires, the card says that the run ended without
   an answer. An expired form or question does not end the run, so its card changes as it does after
   an answer.
-- When the run asks for something else and sends that to the chat, a new card appears.
+- When the run asks for something else and sends that to the chat, a new card appears. After that card
+  closes, its title is "The workflow needs another answer".
 - When the run asks for something else but does not send it to the chat, for example only to a
-  manager in Slack, the chat gets no card. It shows the text "The workflow is waiting for a response
+  manager in Slack or as an approval task for an administrator, the chat gets no card. It shows the text "The workflow is waiting for a response
   before it can continue." From then on the chat does not follow this run, so the answer of the run
   does not appear in it.
 
