@@ -392,6 +392,13 @@ public class ExecutionApplicationIntTest {
         assertThat(openQuestionCleanupMonitor).isNotNull();
 
         assertThatCode(openQuestionCleanupMonitor::deleteExpiredOpenQuestions).doesNotThrowAnyException();
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.shedlock WHERE name = 'openQuestionCleanupMonitor'", Integer.class))
+                    .isEqualTo(1);
     }
 
     @Test
