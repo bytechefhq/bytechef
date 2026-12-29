@@ -35,7 +35,10 @@ import {
 } from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
 import {parseReferencedResourcesJson} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
 import {AI_HUB_RESOURCES, findResourceKindByArtifactType} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
-import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {
+    aiHubRunStateStore,
+    isChatRunning,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -734,6 +737,61 @@ async function fetchActiveRunId(chatId: number, workspaceId: number): Promise<st
     }
 }
 
+function loadChat(chat: Pick<AiHubChatI, 'id' | 'threadId'>, workspaceId: number, queryClient: QueryClient) {
+    return Promise.all([
+        loadChatTranscript({chatId: chat.id, queryClient, workspaceId}),
+        fetchActiveRunId(chat.id, workspaceId),
+    ]);
+}
+
+function showRunState(threadId: string, loadedMessages: ThreadMessageLike[], activeRunId: string | null) {
+    if (activeRunId) {
+        const aiHubRunState = aiHubRunStateStore.getState();
+
+        aiHubRunState.setChatRunId(threadId, activeRunId);
+        aiHubRunState.setChatRunning(threadId, true);
+    } else if (hasPendingToolApproval(loadedMessages) || hasOpenWorkflowApproval(loadedMessages, Date.now())) {
+        aiHubChatsStore.getState().setActivityState(threadId, 'paused');
+    }
+}
+
+export async function reloadChat(
+    chat: Pick<AiHubChatI, 'id' | 'threadId'>,
+    workspaceId: number,
+    queryClient: QueryClient
+): Promise<boolean> {
+    const shownMessages = aiHubStore.getState().messages;
+
+    try {
+        const [loadedMessages, activeRunId] = await loadChat(chat, workspaceId, queryClient);
+
+        const {chatId, messages} = aiHubStore.getState();
+
+        if (
+            chatId !== chat.threadId ||
+            messages !== shownMessages ||
+            isChatRunning(aiHubRunStateStore.getState(), chat.threadId)
+        ) {
+            return false;
+        }
+
+        aiHubChatsStore.getState().clearActivityState(chat.threadId);
+
+        showRunState(chat.threadId, loadedMessages, activeRunId);
+
+        aiChatToolCallStore.getState().resetForChat(chat.threadId);
+
+        aiHubStore.setState((state) => ({
+            messages: loadedMessages,
+            transcriptGeneration: state.transcriptGeneration + 1,
+        }));
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export async function showChat(
     chat: Pick<AiHubChatI, 'id' | 'threadId'>,
     workspaceId: number,
@@ -752,20 +810,10 @@ export async function showChat(
     onFocused?.();
 
     try {
-        const [loadedMessages, activeRunId] = await Promise.all([
-            loadChatTranscript({chatId: chat.id, queryClient, workspaceId}),
-            fetchActiveRunId(chat.id, workspaceId),
-        ]);
+        const [loadedMessages, activeRunId] = await loadChat(chat, workspaceId, queryClient);
 
         if (aiHubStore.getState().chatId === chat.threadId) {
-            if (activeRunId) {
-                const aiHubRunState = aiHubRunStateStore.getState();
-
-                aiHubRunState.setChatRunId(chat.threadId, activeRunId);
-                aiHubRunState.setChatRunning(chat.threadId, true);
-            } else if (hasPendingToolApproval(loadedMessages) || hasOpenWorkflowApproval(loadedMessages, Date.now())) {
-                aiHubChatsStore.getState().setActivityState(chat.threadId, 'paused');
-            }
+            showRunState(chat.threadId, loadedMessages, activeRunId);
 
             aiHubStore.setState((state) => ({
                 messages: [...loadedMessages, ...state.messages],

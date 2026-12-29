@@ -6,7 +6,7 @@ import {
 import {useFollowWorkflowChatRequests} from '@/ee/pages/automation/ai-hub/chats/hooks/useFollowWorkflowChatRequests';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
 import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
-import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
+import {reloadChat, showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {
     findToolApprovalToolName,
@@ -1524,7 +1524,21 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         [queryClient]
     );
 
-    useFollowWorkflowChatRequests({onChanged: reloadEndedRunTranscript});
+    const reloadFollowedChat = useCallback(
+        async (threadId: string) => {
+            const chatId = aiHubChatsStore.getState().currentChatId;
+            const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
+
+            if (chatId == null || !isWorkspaceIdKnown(workspaceId)) {
+                return false;
+            }
+
+            return reloadChat({id: chatId, threadId}, workspaceId, queryClient);
+        },
+        [queryClient]
+    );
+
+    useFollowWorkflowChatRequests({onChanged: reloadFollowedChat});
 
     const attachToContinuation = useCallback(
         (threadId: string, {onNothingReceived, runId}: ContinuationAttachOptionsI) => {
