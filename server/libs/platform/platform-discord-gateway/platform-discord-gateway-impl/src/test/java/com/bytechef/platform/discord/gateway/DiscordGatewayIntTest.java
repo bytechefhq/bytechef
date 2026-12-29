@@ -232,7 +232,7 @@ class DiscordGatewayIntTest {
     private FakeDiscord.Client identify() throws InterruptedException {
         FakeDiscord.Client client = fakeDiscord.takeClient();
 
-        client.sendHello(HEARTBEAT_INTERVAL);
+        client.sendHelloAndAnswerHeartbeats();
         client.takePayload(2);
         client.sendReady(1, "session-1");
 
