@@ -18,6 +18,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -31,7 +32,7 @@ import org.springframework.context.ApplicationEventPublisher;
  * job still waits on that suspend; while the job has not reached the suspend yet the listener fails, so SQS delivers
  * the message again. A message without a resume id, or one whose resume id cannot be checked because no local
  * {@link JobResumeFacade} is available, resumes the job unconditionally. The job is resumed in the tenant the message
- * carries, or else in the tenant of its resume id.
+ * carries, or else in the tenant of its resume id. A message of an inactive tenant is dropped.
  *
  * @version ee
  *
@@ -77,6 +78,12 @@ public class OneTimeTaskListener {
             TenantContext.setCurrentTenantId(getTenantId(parameters, jobResumeId));
 
             resumeJob(jobId, jobResumeId);
+        } catch (RuntimeException exception) {
+            if (!InactiveTenantException.isCauseOf(exception)) {
+                throw exception;
+            }
+
+            log.debug("Dropped the one-time task of job {} of an inactive tenant", jobId);
         } finally {
             TenantContext.setCurrentTenantId(currentTenantId);
         }
