@@ -76,6 +76,7 @@ import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.exception.ClusterElementDefinitionErrorType;
 import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.util.PropertyUtils;
@@ -134,6 +135,27 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         this.contextFactory = contextFactory;
         this.componentVisibilityProviders = componentVisibilityProviders;
         this.meterRegistryObjectProvider = meterRegistryObjectProvider;
+    }
+
+    @Override
+    public void checkToolEnabled(String componentName, int componentVersion, String clusterElementName) {
+        checkComponentVisible(componentName);
+
+        ComponentClusterElementDefinitionResult result = getComponentClusterElementDefinition(
+            componentName, componentVersion, clusterElementName);
+
+        String actionName = getToolActionName(result.clusterElementDefinition);
+
+        boolean visible = componentVisibilityProviders.stream()
+            .allMatch(
+                componentVisibilityProvider -> componentVisibilityProvider.isActionVisible(componentName, actionName));
+
+        if (!visible) {
+            throw new ComponentDisabledException(
+                "Action '%s' of component '%s' is disabled by an administrator and cannot be executed.".formatted(
+                    actionName, componentName),
+                ClusterElementDefinitionErrorType.ACTION_DISABLED);
+        }
     }
 
     @Override
@@ -280,7 +302,7 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection,
         @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment) {
 
-        checkComponentVisible(componentName);
+        checkToolEnabled(componentName, componentVersion, clusterElementName);
 
         ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
             componentName, componentVersion, clusterElementName, componentConnection, environmentId, type,
@@ -299,7 +321,7 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections, @Nullable Long environmentId,
         @Nullable PlatformType type, boolean editorEnvironment) {
 
-        checkComponentVisible(componentName);
+        checkToolEnabled(componentName, componentVersion, clusterElementName);
 
         ClusterElementContext clusterElementContext = contextFactory.createClusterElementContext(
             componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections),
@@ -319,6 +341,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection,
         ActionContextAware actionContext) {
 
+        checkToolEnabled(componentName, componentVersion, clusterElementName);
+
         ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
             componentName, componentVersion, clusterElementName, componentConnection);
 
@@ -334,6 +358,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         Map<String, ?> extensions, Map<String, ComponentConnection> componentConnections,
         ActionContextAware actionContext) {
+
+        checkToolEnabled(componentName, componentVersion, clusterElementName);
 
         ClusterElementContext clusterElementContext = actionContext.toClusterElementContext(
             componentName, componentVersion, clusterElementName, getFirstConnection(componentConnections));
@@ -351,6 +377,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         @ComponentNameParam String componentName, int componentVersion, String clusterElementName,
         Map<String, ?> inputParameters, @ConnectionParam @Nullable ComponentConnection componentConnection,
         ActionContextAware actionContext) {
+
+        checkComponentVisible(componentName);
 
         TypingIndicatorFunction typingIndicatorFunction = getClusterElement(
             componentName, componentVersion, clusterElementName);
@@ -814,6 +842,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameterMap,
         @Nullable ComponentConnection componentConnection, Function<McpToolsProvider, T> mcpToolsProviderFunction) {
 
+        checkToolEnabled(componentName, componentVersion, clusterElementName);
+
         Object clusterElement = getClusterElement(componentName, componentVersion, clusterElementName);
 
         if (!(clusterElement instanceof McpToolsProviderFunction mcpToolsProviderElement)) {
@@ -1159,6 +1189,21 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         }
     }
 
+    private static String getToolActionName(
+        com.bytechef.component.definition.ClusterElementDefinition<?> clusterElementDefinition) {
+
+        Object clusterElement = clusterElementDefinition.getElement();
+        String actionName = null;
+
+        if (clusterElement instanceof ActionToolFunction actionToolFunction) {
+            actionName = actionToolFunction.actionName();
+        } else if (clusterElement instanceof MultipleConnectionsToolFunction multipleConnectionsToolFunction) {
+            actionName = multipleConnectionsToolFunction.actionName();
+        }
+
+        return actionName == null ? clusterElementDefinition.getName() : actionName;
+    }
+
     private static @Nullable String getIcon(ComponentDefinition componentDefinition) {
         return componentDefinition.getIcon()
             .orElse(null);
@@ -1206,7 +1251,7 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             .allMatch(componentVisibilityProvider -> componentVisibilityProvider.isVisible(componentName));
 
         if (!visible) {
-            throw new ConfigurationException(
+            throw new ComponentDisabledException(
                 "Component '%s' is disabled by an administrator and cannot be executed.".formatted(componentName),
                 ClusterElementDefinitionErrorType.COMPONENT_DISABLED);
         }
