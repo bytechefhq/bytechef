@@ -42,6 +42,8 @@ import com.bytechef.platform.data.table.config.DataTableIntTestConfiguration;
 import com.bytechef.platform.data.table.config.DataTableIntTestUtils;
 import com.bytechef.platform.data.table.config.DisabledWorkflowJobPrincipalAccessor;
 import com.bytechef.platform.data.table.config.RecordingMessageBroker;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileState;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhook;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
@@ -92,6 +94,10 @@ class DataTableWebhookEventListenerIntTest {
 
     private static final long DEV_ENVIRONMENT_ID = 0;
     private static final long TEST_ENVIRONMENT_ID = 1;
+
+    private static final byte[] FILE_CONTENT = {
+        1, 2, 3
+    };
 
     private static final String CREATED_ID = workflowExecutionId("created");
     private static final String OTHER_CREATED_ID = workflowExecutionId("other_created");
@@ -482,6 +488,85 @@ class DataTableWebhookEventListenerIntTest {
         assertThat(jdbcTemplate.queryForList("SELECT state FROM data_table_file", Integer.class))
             .containsExactly(DataTableFileState.DELETED.ordinal());
         assertThat(capturedOutput).contains("TransactionSynchronization.afterCompletion threw exception");
+    }
+
+    @Test
+    void testBodyCarriesTheFileOfARowWithoutItsStorageAddress() {
+        dataTableService.addColumn(ordersId, new ColumnSpec("photo", ColumnType.FILE), DEV_ENVIRONMENT_ID);
+
+        register(ordersId, CREATED_ID, RECORD_CREATED, DEV_ENVIRONMENT_ID);
+        register(ordersId, UPDATED_ID, RECORD_UPDATED, DEV_ENVIRONMENT_ID);
+        register(ordersId, DELETED_ID, RECORD_DELETED, DEV_ENVIRONMENT_ID);
+
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(ordersId, DEV_ENVIRONMENT_ID, "photo", "cat.png", "image/png", true, 7, 9),
+            FILE_CONTENT);
+
+        DataTableRow dataTableRow = dataTableRowService.insertRow(
+            ordersId,
+            Map.of("name", "a", "photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), 7, 9)),
+            DEV_ENVIRONMENT_ID);
+
+        Map<String, Object> dataTableFile = jdbcTemplate.queryForMap(
+            "SELECT id, storage_name, storage_url FROM data_table_file WHERE upload_id = ?",
+            dataTableStoredUpload.uploadId());
+
+        long fileId = ((Number) dataTableFile.get("id")).longValue();
+        String storageName = (String) dataTableFile.get("storage_name");
+        String storageUrl = (String) dataTableFile.get("storage_url");
+
+        assertThat(storageName).isNotBlank();
+        assertThat(storageUrl).isNotBlank();
+
+        assertFileOfNextEvent(CREATED_ID, fileId, storageName, storageUrl);
+
+        dataTableRowService.updateRow(ordersId, dataTableRow.id(), row("b"), DEV_ENVIRONMENT_ID);
+
+        assertFileOfNextEvent(UPDATED_ID, fileId, storageName, storageUrl);
+
+        DataTableFileInfo dataTableFileInfo = new DataTableFileInfo(
+            fileId, "cat.png", "image/png", FILE_CONTENT.length, true);
+
+        assertThat(dataTableFileFacade.fetchFileContent(ordersId, DEV_ENVIRONMENT_ID, dataTableFileInfo))
+            .map(DataTableFileContent::content)
+            .contains(FILE_CONTENT);
+
+        assertThat(dataTableRowService.deleteRow(ordersId, dataTableRow.id(), DEV_ENVIRONMENT_ID)).isTrue();
+
+        assertFileOfNextEvent(DELETED_ID, fileId, storageName, storageUrl);
+        assertThat(dataTableFileFacade.fetchFileContent(ordersId, DEV_ENVIRONMENT_ID, dataTableFileInfo)).isEmpty();
+    }
+
+    private void assertFileOfNextEvent(
+        String workflowExecutionId, long fileId, String storageName, String storageUrl) {
+
+        List<TriggerWebhookEvent> triggerWebhookEvents = triggerEvents();
+
+        assertThat(triggerWebhookEvents).singleElement()
+            .extracting(event -> String.valueOf(event.getWorkflowExecutionId()))
+            .isEqualTo(workflowExecutionId);
+
+        messageBroker.clear();
+
+        TriggerWebhookEvent triggerWebhookEvent = triggerWebhookEvents.getFirst();
+
+        WebhookRequest webhookRequest = triggerWebhookEvent.getWebhookRequest();
+
+        WebhookRequest.WebhookBodyImpl webhookBody = webhookRequest.body();
+
+        String rawContent = webhookBody.getRawContent();
+
+        Map<String, ?> content = JsonUtils.readMap(rawContent);
+
+        assertThat(content).extracting("payload")
+            .extracting("values")
+            .extracting("photo")
+            .isEqualTo(
+                Map.of(
+                    "id", Math.toIntExact(fileId), "name", "cat.png", "size", FILE_CONTENT.length, "type", "image/png",
+                    "isPicture", true));
+        assertThat(rawContent).doesNotContain(storageName, storageUrl);
+        assertThat(String.valueOf(webhookRequest)).doesNotContain(storageName, storageUrl);
     }
 
     private long register(
