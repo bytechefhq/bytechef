@@ -87,6 +87,12 @@ public class ResourceGrantServiceImpl implements ResourceGrantService {
 
     @Override
     @Transactional(readOnly = true)
+    public Set<Long> getGrantedResourceIds(String resourceType, long userId) {
+        return Set.copyOf(resourceGrantRepository.findGrantedResourceIds(resourceType, userId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Set<Long> filterGrantedResourceIds(String resourceType, long userId, Collection<Long> resourceIds) {
         if (resourceIds.isEmpty()) {
             return Set.of();

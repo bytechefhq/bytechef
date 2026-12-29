@@ -41,6 +41,8 @@ public interface ResourceGrantService {
      */
     List<Long> getGrantedUserIds(String resourceType, long resourceId);
 
+    Set<Long> getGrantedResourceIds(String resourceType, long userId);
+
     /**
      * The subset of {@code resourceIds} that {@code userId} has been granted. One query for the whole candidate set
      * rather than one per resource; returns empty without touching the database when the candidate set is empty.
