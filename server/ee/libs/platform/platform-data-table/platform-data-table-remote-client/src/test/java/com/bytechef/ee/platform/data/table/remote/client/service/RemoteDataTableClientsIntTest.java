@@ -31,6 +31,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
+import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
@@ -63,6 +64,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
 import java.time.Duration;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -506,11 +508,18 @@ class RemoteDataTableClientsIntTest {
 
         assertThat(storageNames).hasSize(1);
 
-        String storageName = String.join("", storageNames);
+        Iterator<String> iterator = storageNames.iterator();
+
+        String storageName = iterator.next();
 
         when(dataTableFileStorage.readFile(anyString(), anyString())).thenThrow(
             new IllegalStateException("Cannot read " + storageName));
 
+        assertThatThrownBy(
+            () -> dataTableFileFacade.fetchFileContent(picturesId, ENVIRONMENT_ID, dataTableFileInfo))
+                .isInstanceOf(DataTableException.class)
+                .hasMessage("The file could not be read")
+                .hasNoCause();
         assertThatThrownBy(
             () -> remoteDataTableFileFacadeClient.fetchFileContent(picturesId, ENVIRONMENT_ID, dataTableFileInfo))
                 .hasMessageContaining("DataTableException: The file could not be read")
@@ -628,8 +637,8 @@ class RemoteDataTableClientsIntTest {
         return (Map<?, ?>) Objects.requireNonNull(values.get("photo"));
     }
 
-    private DataTableFileInfo getRemoteFileInfo(long dataTableId, long rowId) {
-        Map<?, ?> fileValue = getRemoteFileValue(dataTableId, rowId);
+    private DataTableFileInfo getRemoteFileInfo(long fileDataTableId, long rowId) {
+        Map<?, ?> fileValue = getRemoteFileValue(fileDataTableId, rowId);
 
         Number id = (Number) Objects.requireNonNull(fileValue.get("id"));
         Number size = (Number) Objects.requireNonNull(fileValue.get("size"));
@@ -639,19 +648,19 @@ class RemoteDataTableClientsIntTest {
             (Boolean) fileValue.get("isPicture"));
     }
 
-    private Map<?, ?> getRemoteFileValue(long dataTableId, long rowId) {
+    private Map<?, ?> getRemoteFileValue(long fileDataTableId, long rowId) {
         return getFileValue(
-            Objects.requireNonNull(remoteDataTableRowServiceClient.getRow(dataTableId, rowId, ENVIRONMENT_ID)));
+            Objects.requireNonNull(remoteDataTableRowServiceClient.getRow(fileDataTableId, rowId, ENVIRONMENT_ID)));
     }
 
-    private DataTableRow insertRowWithFile(long dataTableId) {
+    private DataTableRow insertRowWithFile(long fileDataTableId) {
         DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
             new NewDataTableFile(
-                dataTableId, ENVIRONMENT_ID, "photo", "cat.png", "image/png", true, UPLOADED_BY, APP_INSTANCE_ID),
+                fileDataTableId, ENVIRONMENT_ID, "photo", "cat.png", "image/png", true, UPLOADED_BY, APP_INSTANCE_ID),
             CONTENT);
 
         return dataTableRowFacade.insertRow(
-            dataTableId,
+            fileDataTableId,
             Map.of(
                 "photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), UPLOADED_BY, APP_INSTANCE_ID)),
             ENVIRONMENT_ID);
