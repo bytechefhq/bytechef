@@ -23,6 +23,7 @@ import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.voice.VoiceAgentToolset;
 import com.bytechef.platform.component.definition.voice.VoiceAgentToolsetFactory;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
@@ -41,10 +42,11 @@ public final class VoiceAgentToolsetFactoryImpl implements VoiceAgentToolsetFact
     private final ClusterElementToolCallbacks clusterElementToolCallbacks;
 
     public VoiceAgentToolsetFactoryImpl(
-        AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService) {
+        AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         this.clusterElementToolCallbacks = new ClusterElementToolCallbacks(
-            aiAgentToolFacade, clusterElementDefinitionService);
+            aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
     }
 
     @Override
@@ -56,7 +58,7 @@ public final class VoiceAgentToolsetFactoryImpl implements VoiceAgentToolsetFact
 
         for (ClusterElement toolClusterElement : clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)) {
             toolCallbacks.addAll(
-                clusterElementToolCallbacks.build(toolClusterElement, connections, context));
+                clusterElementToolCallbacks.buildNonSuspending(toolClusterElement, connections, context));
         }
 
         return toolCallbacks.isEmpty() ? VoiceAgentToolset.EMPTY : new ToolCallbackVoiceAgentToolset(toolCallbacks);
