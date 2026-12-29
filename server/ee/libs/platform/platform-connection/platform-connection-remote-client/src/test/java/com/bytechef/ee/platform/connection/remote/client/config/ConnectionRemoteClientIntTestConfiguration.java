@@ -14,6 +14,7 @@ import static com.bytechef.component.definition.ComponentDsl.string;
 
 import com.bytechef.automation.configuration.instance.accessor.ProjectDeploymentJobPrincipalAccessor;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentWorkflowRepository;
+import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -187,11 +188,14 @@ public class ConnectionRemoteClientIntTestConfiguration {
 
     @Bean
     JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry(
+        ApplicationProperties applicationProperties,
+        ObjectProvider<ConnectedUserProjectDeploymentResolver> connectedUserProjectDeploymentResolverProvider,
         ProjectDeploymentWorkflowRepository projectDeploymentWorkflowRepository) {
 
         return new JobPrincipalAccessorRegistry(
             List.of(
                 new ProjectDeploymentJobPrincipalAccessor(
+                    applicationProperties, connectedUserProjectDeploymentResolverProvider,
                     Mockito.mock(ProjectDeploymentService.class),
                     new ProjectDeploymentWorkflowServiceImpl(projectDeploymentWorkflowRepository),
                     Mockito.mock(ProjectService.class), Mockito.mock(ProjectWorkflowService.class))));

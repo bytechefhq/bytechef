@@ -25,6 +25,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,9 +75,25 @@ public class MailService {
         return StringUtils.isNotBlank(mail.getHost());
     }
 
+    /**
+     * Sends an email in the background. A failure is logged and completes the returned future exceptionally.
+     */
     @Async
-    public void sendEmail(String to, String subject, String content, boolean isMultipart, boolean isHtml) {
-        this.sendEmailSync(to, subject, content, isMultipart, isHtml);
+    public CompletableFuture<Void> sendEmail(
+        String to, String subject, String content, boolean isMultipart, boolean isHtml) {
+
+        log.debug(
+            "Send email[multipart '{}' and html '{}'] to '{}' with subject '{}'", isMultipart, isHtml, to, subject);
+
+        try {
+            deliverEmail(to, subject, content, isMultipart, isHtml);
+        } catch (MailException | MessagingException exception) {
+            log.error("Email could not be sent to user '{}'", to, exception);
+
+            return CompletableFuture.failedFuture(exception);
+        }
+
+        return CompletableFuture.completedFuture(null);
     }
 
     /**
@@ -149,7 +166,7 @@ public class MailService {
         String content = templateEngine.process("mail/workspaceMembershipEmail", context);
         String subject = messageSource.getMessage("email.workspace.membership.title", null, locale);
 
-        this.sendEmailSync(user.getEmail(), subject, content, false, true);
+        this.sendEmail(user.getEmail(), subject, content, false, true);
     }
 
     @Async
@@ -189,18 +206,6 @@ public class MailService {
             deliverEmail(user.getEmail(), subject, content, false, true);
         } catch (MessagingException messagingException) {
             throw new MailPreparationException(messagingException);
-        }
-    }
-
-    private void sendEmailSync(String recipient, String subject, String content, boolean isMultipart, boolean isHtml) {
-        log.debug(
-            "Send email[multipart '{}' and html '{}'] to '{}' with subject '{}'",
-            isMultipart, isHtml, recipient, subject);
-
-        try {
-            deliverEmail(recipient, subject, content, isMultipart, isHtml);
-        } catch (MailException | MessagingException e) {
-            log.error("Email could not be sent to user '{}'", recipient, e);
         }
     }
 

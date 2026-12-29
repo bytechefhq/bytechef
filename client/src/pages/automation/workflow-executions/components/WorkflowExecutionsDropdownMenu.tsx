@@ -17,6 +17,7 @@ import {toast} from 'sonner';
 import useWorkflowExecutionSheetStore from '../stores/useWorkflowExecutionSheetStore';
 
 const RESTARTABLE_JOB_STATUSES = new Set<string>(['FAILED', 'PAYMENT_REQUIRED', 'STOPPED']);
+const STOPPABLE_JOB_STATUSES = new Set<string>(['STARTED', 'WAITING']);
 
 const WorkflowExecutionsDropdownMenu = ({execution}: {execution: WorkflowExecution}) => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -47,7 +48,7 @@ const WorkflowExecutionsDropdownMenu = ({execution}: {execution: WorkflowExecuti
 
     const restartDisabled =
         !RESTARTABLE_JOB_STATUSES.has(execution.job?.status ?? '') || execution.job?.parentTaskExecutionId != null;
-    const stopDisabled = execution.job?.status !== 'STARTED';
+    const stopDisabled = !STOPPABLE_JOB_STATUSES.has(execution.job?.status ?? '');
 
     const handleViewClick = () => {
         const id = execution.id;

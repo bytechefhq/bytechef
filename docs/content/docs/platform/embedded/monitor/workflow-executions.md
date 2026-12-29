@@ -43,7 +43,7 @@ Every source shows **Status**, **Workflow**, **Duration**, **Execution date** an
 | Filter | Source | Description |
 |---|---|---|
 | **Source** | All | **Any** (default), **Integrations** or **Automations**. |
-| **Status** | All | `STARTED`, `COMPLETED`, `CREATED`, `STOPPED` or `FAILED`. **Any** shows every status. |
+| **Status** | All | `STARTED`, `COMPLETED`, `CREATED`, `WAITING`, `STOPPED`, `FAILED` or `PAYMENT_REQUIRED`. **Any** shows every status. A `WAITING` run is paused and continues by itself; see [Waiting and stopped runs](/platform/automation/monitor/workflow-executions#waiting-and-stopped-runs). |
 | **Start date** | All | Executions that started on or after this date. |
 | **End date** | All | Executions that started on or before this date. |
 | **Integration** | Integrations | One integration. |

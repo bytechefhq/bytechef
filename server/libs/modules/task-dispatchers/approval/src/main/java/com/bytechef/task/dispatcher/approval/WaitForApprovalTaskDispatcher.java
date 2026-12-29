@@ -36,6 +36,8 @@ import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.util.Assert;
 
 /**
  * @author Ivica Cardic
@@ -44,6 +46,8 @@ import org.springframework.context.ApplicationEventPublisher;
 public class WaitForApprovalTaskDispatcher implements TaskDispatcher<TaskExecution>, TaskDispatcherResolver {
 
     private static final Logger log = LoggerFactory.getLogger(WaitForApprovalTaskDispatcher.class);
+
+    private static final int MAX_JOB_SAVE_ATTEMPTS = 5;
 
     private final ApplicationEventPublisher eventPublisher;
     private final JobService jobService;
@@ -65,23 +69,51 @@ public class WaitForApprovalTaskDispatcher implements TaskDispatcher<TaskExecuti
 
         taskExecution = taskExecutionService.update(taskExecution);
 
-        Job job = jobService.getJob(Objects.requireNonNull(taskExecution.getJobId()));
+        long jobId = Objects.requireNonNull(taskExecution.getJobId());
 
-        Map<String, Object> metadata = new HashMap<>(job.getMetadata());
+        if (!startWaiting(jobId)) {
+            log.debug("Job id={} was stopped before it could wait for an approval", jobId);
 
-        metadata.put(SuspendedJobs.WAIT_FOR_APPROVAL, true);
+            return;
+        }
 
-        job.setMetadata(metadata);
-
-        jobService.update(job);
-
-        job = jobService.setStatusToStopped(Objects.requireNonNull(job.getId()));
-
-        eventPublisher.publishEvent(
-            new JobStatusApplicationEvent(Objects.requireNonNull(job.getId()), job.getStatus()));
+        eventPublisher.publishEvent(JobStatusApplicationEvent.suspended(jobId));
 
         if (log.isDebugEnabled()) {
             log.debug("Wait for Approval task execution completed: {}", taskExecution);
+        }
+    }
+
+    private boolean startWaiting(long jobId) {
+        for (int attempt = 1;; attempt++) {
+            Job job = jobService.getJob(jobId);
+
+            if (job.getStatus() == Job.Status.STOPPED || job.getStatus() == Job.Status.CANCELLED) {
+                return false;
+            }
+
+            Assert.isTrue(
+                job.getStatus() == Job.Status.STARTED,
+                "Job id=" + jobId + " can not wait for an approval as it is " + job.getStatus());
+
+            Map<String, Object> metadata = new HashMap<>(job.getMetadata());
+
+            metadata.put(SuspendedJobs.WAIT_FOR_APPROVAL, true);
+
+            job.setMetadata(metadata);
+            job.setStatus(Job.Status.WAITING);
+
+            try {
+                jobService.update(job);
+
+                return true;
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_JOB_SAVE_ATTEMPTS) {
+                    throw exception;
+                }
+
+                log.debug("Job id={} was updated concurrently, making it wait again", jobId);
+            }
         }
     }
 

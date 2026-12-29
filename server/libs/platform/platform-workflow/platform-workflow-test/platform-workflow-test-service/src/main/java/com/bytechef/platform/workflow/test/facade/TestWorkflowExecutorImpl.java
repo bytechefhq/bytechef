@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.workflow.test.facade;
 
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_FORM;
 import static com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO.buildHierarchy;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -47,6 +49,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ApprovalFormInputs;
+import com.bytechef.platform.component.definition.QuestionFormInputs;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCall;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -110,6 +113,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -366,15 +370,34 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
             return resumeData;
         }
 
-        ApprovalFormInputs.Resolution resolution = ApprovalFormInputs.resolve(
-            interaction.get(ApprovalFormInputs.INPUTS), resumeData, Boolean.TRUE.equals(resumeData.get(APPROVED)),
-            (name, content) -> editorTempFileStorage.storeFileContent(name, new ByteArrayInputStream(content)));
+        boolean form = REQUEST_KIND_FORM.equals(interaction.get(REQUEST_KIND));
+        Object inputs = interaction.get(ApprovalFormInputs.INPUTS);
+        BiFunction<String, byte[], ?> fileStorer = (name, content) -> editorTempFileStorage.storeFileContent(
+            name, new ByteArrayInputStream(content));
+
+        ApprovalFormInputs.Resolution resolution = form
+            ? QuestionFormInputs.resolveForm(inputs, resumeData, fileStorer)
+            : ApprovalFormInputs.resolve(
+                inputs, resumeData, Boolean.TRUE.equals(resumeData.get(APPROVED)), fileStorer);
 
         if (!resolution.isValid()) {
             throw new ApprovalInputException(resolution.errors());
         }
 
-        return resolution.data();
+        if (!form) {
+            return resolution.data();
+        }
+
+        if (QuestionFormInputs.isDecision(inputs, resumeData)) {
+            throw new ApprovalInputException(List.of("Send the form to answer it"));
+        }
+
+        Map<String, Object> answeredData = new HashMap<>(resolution.data());
+
+        answeredData.remove(QuestionFormInputs.ANSWERED_BY);
+        answeredData.put(QuestionFormInputs.ANSWERED, true);
+
+        return answeredData;
     }
 
     private @Nullable CompletableFuture<WorkflowTestExecutionDTO> resumePausedTestRun(
@@ -699,7 +722,7 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     }
 
     private static boolean isPausedPausableRun(Job job) {
-        return SuspendedJobs.isSuspended(job) && !JobSuspends.isSuspendedForSubflow(job) &&
+        return JobSuspends.isWaitingOnSuspend(job) && !JobSuspends.isSuspendedForSubflow(job) &&
             Boolean.TRUE.equals(job.getMetadata(MetadataConstants.PAUSABLE_TEST_RUN));
     }
 
@@ -1064,10 +1087,6 @@ public class TestWorkflowExecutorImpl implements TestWorkflowExecutor {
     private JobDTO toJobDTO(Job job, @Nullable Object webhookResponse) {
         if (webhookResponse != null) {
             storeWebhookResponse(job, webhookResponse);
-        }
-
-        if (job.getStatus() == Job.Status.CANCELLED && JobSuspends.isSuspendedForSubflow(job)) {
-            job.setStatus(Job.Status.STOPPED);
         }
 
         return new JobDTO(job, getOutputs(job), getJobTaskExecutions(Validate.notNull(job.getId(), "id")));

@@ -17,14 +17,13 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record EmbeddedMcpServerInfo(
-    @Nullable Long id, String name, String environment, boolean enabled, boolean enforceToolAuthorization,
-    boolean authenticationRequired) {
+    @Nullable Long id, String name, String environment, boolean enabled, boolean authenticationRequired) {
 
     static EmbeddedMcpServerInfo of(McpServer mcpServer) {
         Environment environment = mcpServer.getEnvironment();
 
         return new EmbeddedMcpServerInfo(
             mcpServer.getId(), mcpServer.getName(), environment.name(), mcpServer.isEnabled(),
-            mcpServer.isEnforceToolAuthorization(), mcpServer.isAuthenticationRequired());
+            mcpServer.isAuthenticationRequired());
     }
 }

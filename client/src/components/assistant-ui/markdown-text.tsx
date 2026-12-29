@@ -13,7 +13,10 @@ import { type FC, memo, useState } from "react";
 import { CheckIcon, CopyIcon } from "lucide-react";
 
 import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button";
+import { InsideMarkdownLinkContext } from "@/shared/components/markdown/InsideMarkdownLinkContext";
+import MarkdownPicture from "@/shared/components/markdown/MarkdownPicture";
 import { cn } from "@/shared/util/cn-utils";
+import { getLinkTarget } from "@/shared/util/markdown-link-utils";
 
 const MarkdownTextImpl = () => {
   return (
@@ -140,15 +143,22 @@ const defaultComponents = memoizeMarkdownComponents({
       {...props}
     />
   ),
-  a: ({ className, ...props }) => (
+  a: ({ children, className, ...props }) => (
     <a
       className={cn(
         "aui-md-a text-primary hover:text-primary/80 underline underline-offset-2",
         className,
       )}
       {...props}
-    />
+      href={props.href || undefined}
+      {...getLinkTarget(props.href, document.baseURI)}
+    >
+      <InsideMarkdownLinkContext.Provider value={true}>
+        {children}
+      </InsideMarkdownLinkContext.Provider>
+    </a>
   ),
+  img: MarkdownPicture,
   blockquote: ({ className, ...props }) => (
     <blockquote
       className={cn(

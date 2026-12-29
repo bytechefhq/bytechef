@@ -28,6 +28,7 @@ dependencies {
     testImplementation(project(":server:libs:core:commons:commons-util"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-api"))
+    testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-service"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-token-service"))
     testImplementation(project(":server:libs:test:test-int-support"))

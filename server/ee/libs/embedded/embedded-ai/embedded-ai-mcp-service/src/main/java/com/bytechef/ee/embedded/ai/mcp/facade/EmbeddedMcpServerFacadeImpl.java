@@ -231,8 +231,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
     @Override
     @PreAuthorize("hasPermission(#mcpComponent.id, 'McpComponent', 'MCP_EDIT')")
     public McpComponent updateEmbeddedMcpComponent(
-        McpComponent mcpComponent, @Nullable Long integrationId, @Nullable Set<String> requiredAuthorities,
-        List<McpTool> mcpTools) {
+        McpComponent mcpComponent, @Nullable Long integrationId, List<McpTool> mcpTools) {
 
         checkEmbeddedMcpComponent(mcpComponent.getId());
         getEmbeddedMcpServer(mcpComponent.getMcpServerId());
@@ -271,7 +270,7 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
 
         checkMcpToolsUsableByConnectedUsers(mcpComponent, mcpTools, addedMcpToolNames);
 
-        McpComponent updatedMcpComponent = mcpComponentService.update(mcpComponent, requiredAuthorities, mcpTools);
+        McpComponent updatedMcpComponent = mcpComponentService.update(mcpComponent, null, mcpTools);
 
         mcpIntegrationInstanceRowFacade.addMissingRowsForConnectedUsers(mcpComponent.getMcpServerId());
 
@@ -281,21 +280,15 @@ class EmbeddedMcpServerFacadeImpl implements EmbeddedMcpServerFacade {
     @Override
     @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_EDIT')")
     public McpServer updateEmbeddedMcpServer(
-        long mcpServerId, String name, Boolean enabled, Boolean enforceToolAuthorization,
-        Boolean authenticationRequired) {
+        long mcpServerId, String name, Boolean enabled, Boolean authenticationRequired) {
 
         getEmbeddedMcpServer(mcpServerId);
 
         McpServer mcpServer = mcpServerService.update(mcpServerId, name, enabled);
 
-        if (enforceToolAuthorization != null || authenticationRequired != null) {
-            if (enforceToolAuthorization != null) {
-                mcpServer.setEnforceToolAuthorization(enforceToolAuthorization);
-            }
-
-            if (authenticationRequired != null) {
-                mcpServer.setAuthenticationRequired(authenticationRequired);
-            }
+        if (authenticationRequired != null) {
+            mcpServer.setAuthenticationRequired(authenticationRequired);
+            mcpServer.setEnforceToolAuthorization(false);
 
             mcpServer = mcpServerService.update(mcpServer);
         }

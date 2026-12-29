@@ -61,7 +61,8 @@ class AiAgentFacadeAuthorizationTest {
     private static final String ELEMENT_AGENT_VIEW =
         "hasPermission(#elementId, 'AiAgentElement', 'AGENT_VIEW')";
 
-    private static final Set<String> UNGATED_METHOD_NAMES = Set.of("getAgentChannelDefinitions");
+    private static final Set<String> UNGATED_METHOD_NAMES =
+        Set.of("isAgentChannelConnectionRequired", "getAgentChannelDefinitions");
 
     @Test
     void testCreateAgentRequiresWorkspaceAgentCreator() {
@@ -240,6 +241,12 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     @Test
+    void testIsAgentChannelConnectionRequiredStaysAuthenticatedOnly() {
+        assertExpression("isAuthenticated()", "isAgentChannelConnectionRequired", String.class, int.class,
+            String.class);
+    }
+
+    @Test
     void testEveryFacadeMethodIsGated() {
         List<Method> facadeMethods = Arrays.stream(AiAgentFacade.class.getDeclaredMethods())
             .filter(method -> !method.isSynthetic())
@@ -248,7 +255,7 @@ class AiAgentFacadeAuthorizationTest {
 
         assertThat(facadeMethods)
             .as("methods of AiAgentFacade (empty here means the discovery filter is broken, not that all is well)")
-            .hasSize(29);
+            .hasSize(30);
 
         assertThat(
             facadeMethods.stream()

@@ -20,6 +20,7 @@ import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -134,6 +135,8 @@ public interface WebhookWorkflowExecutor {
      * async dispatch on the HTTP path.
      */
     WebhookTriggerFlags getWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId);
+
+    WorkflowNodeType getTriggerType(WorkflowExecutionId workflowExecutionId);
 
     /**
      * Returns the trigger flags of a webhook trigger whose enabling is still in progress, so the workflow version that

@@ -24,8 +24,7 @@ Read:
 - `listEmbeddedMcpServerEligibleWorkflows` - the workflows of one configuration that can become tools.
 
 Change:
-- `updateEmbeddedMcpServer` - rename the server, turn it on or off, or change enforceToolAuthorization and
-  authenticationRequired.
+- `updateEmbeddedMcpServer` - rename the server, turn it on or off, or change authenticationRequired.
 - `updateEmbeddedMcpToolEnabled` - turn one tool on or off: a component tool, or a workflow tool of a linked
   configuration.
 - `setEmbeddedMcpAutomationProjectConfigurationWorkflows` - link an automation project configuration, or replace
@@ -48,7 +47,6 @@ mappings. Tell the user to do those in the panel.
   Workflows must be enabled in their configuration before they can be added.
 - Ask before unlinking a configuration, turning the server off, or turning off authenticationRequired: these
   change what connected users can reach.
-- enforceToolAuthorization only works when authenticationRequired is on.
 - If a tool answers that the server was not found in the environment, tell the user the server belongs to another
   environment or was deleted; do not look for it elsewhere.
 - Never invent ids. Every id you pass must come from a tool result or the conversation. If the request is unclear,

@@ -5,9 +5,9 @@ description: View, edit, and delete the durable facts your AI agents remember ac
 
 The **Memories** page manages **Auto Memory**: the long-term facts an AI agent decides to keep and reuses in later conversations. The [Auto Memory tool](/platform/automation/build/workflows/ai/agent/agent-utils#auto-memory) lets an agent write memories at runtime. This page lets you read, correct, and delete them.
 
-Agents create memory entries. This page has no button to create one. Use it to review what an agent has stored, correct an outdated fact, change an entry's type, or delete an entry the agent should no longer use.
+Agents create memory entries. This page has no button to create one. Use it to review what an agent has stored, correct an outdated fact, or delete an entry the agent should no longer use.
 
-{/* TODO screenshot: Settings > AI > Memories page showing the "AI Memories" header with the search box and the "Filter Memories" button, above the memories table with Title, Type, Description, Updated, and Actions columns (a ⋮ menu button on each row) */}
+{/* TODO screenshot: Settings > AI > Memories page showing the "AI Memories" header with the search box and the "Filter Memories" button, above the memories table with Title, Description, Updated, and Actions columns (a ⋮ menu button on each row) */}
 
 ---
 
@@ -20,13 +20,13 @@ Agents create memory entries. This page has no button to create one. Use it to r
 
 Auto Memory complements chat memory: chat memory replays the *current* conversation, while Auto Memory persists facts across *all* future conversations of the same scope. See [Chat memory vs Auto Memory](/platform/automation/build/workflows/ai/agent#chat-memory-vs-auto-memory) for the distinction.
 
-The agent sets each entry's name when it first stores the memory, and the name cannot be changed on this page. The title, description, type, and content are editable. To rename an entry, ask an agent that uses the Auto Memory tool to rename it (its `MemoryRename` tool).
+The agent sets each entry's name when it first stores the memory, and the name cannot be changed on this page. The title, description, and content are editable. To rename an entry, ask an agent that uses the Auto Memory tool to rename it (its `MemoryRename` tool).
 
 ---
 
 ## Where the AI Hub assistant's memories are
 
-The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, the **Type** filter, search, and the edit and delete dialogs work the same way in both places. The Hub section has no **Owner** filter, because it only ever shows your own memories.
+The [AI Hub](/platform/automation/build/hub) assistant saves facts per user, not per deployment. While AI Hub is on (Enterprise Edition), those memories are on the **Memories** tab of **Settings → Current Workspace → AI → Hub**, and this page lists only the memories of project deployments. The table, search, and the edit and delete dialogs work the same way in both places. There you see only your own memories. Organization admins (`ROLE_ADMIN`) see the memories of every user in the workspace, with a **User** column and a **User** filter. The assistant itself only ever uses the memories of the user it is talking to.
 
 ---
 
@@ -37,74 +37,59 @@ Memories live in the Automation settings under **Settings → Current Workspace 
 The page has no left sidebar of its own. Admins of the Enterprise Edition see two tabs on it, **Memories** and **Agent Rules**; everyone else sees only the memories. It offers:
 
 - A **Search by title or description...** box (see [Searching](#searching)).
-- A **Filter Memories** button that opens a dropdown with two filter groups, **Owner** and **Type** (see [Filtering](#filtering)).
+- A **Filter Memories** button that opens a dropdown with the **Project Deployment** filter and, once an existing agent has created one of the listed memories, the **Agent** filter (see [Filtering](#filtering)). The button is shown once at least one owner holds memories.
 
 When a filter other than **All** is active, its selection is shown as a badge above the table.
 
-{/* TODO screenshot: The open "Filter Memories" dropdown showing the Owner group (All, My memories, deployment names) and the Type group (All, User, Feedback, Project, Reference) */}
+{/* TODO screenshot: The open "Filter Memories" dropdown showing the Project Deployment group (All, deployment names) and the Agent group (All, agent names, No agent) */}
 
 ### Selecting an environment
 
-Memories are **environment-scoped**: facts stored in one environment (for example DEVELOPMENT) are not used in another (for example PRODUCTION). The page has no environment control of its own: it follows the environment chosen in the **environment selector** at the top of the main navigation sidebar, next to the ByteChef logo (shown in the Enterprise Edition). Switching environments there reloads the table and the Owner filter with the memories stored for that environment.
-
----
-
-## Memory types
-
-Every memory carries a **type** that classifies the kind of fact it holds. The type is shown next to each entry in the agent's memory index and lets you [filter](#filtering) this page. It does not limit which memories the agent sees: the agent's index lists entries of every type.
-
-| Type | What it holds |
-|---|---|
-| **User** | User profile and preferences, such as role, tone, and default choices. |
-| **Feedback** | Corrections or confirmed approaches the user asked the agent to apply in future turns. |
-| **Project** | Decisions, deadlines, or domain constraints of the ongoing work. |
-| **Reference** | Pointers to external systems, such as dashboards, boards, and external documents. |
+Memories are **environment-scoped**: facts stored in one environment (for example DEVELOPMENT) are not used in another (for example PRODUCTION). The page has no environment control of its own: it follows the environment chosen in the **environment selector** at the top of the main navigation sidebar, next to the ByteChef logo (shown in the Enterprise Edition). Switching environments there reloads the table and the Project Deployment filter with the memories stored for that environment.
 
 ---
 
 ## Viewing the memories table
 
-With the Owner filter on **All**, the table lists the memories you can address in the current workspace and environment: the memories of the workspace's project deployments, plus your own memories while AI Hub is off (deployments of embedded connected-user projects are excluded). Memories are ordered by most recently updated, and the list can be narrowed with the [filters](#filtering) and [search](#searching). Each row shows:
+With the Project Deployment filter on **All**, the table lists the memories you can address in the current workspace and environment: the memories of the workspace's project deployments, plus, while AI Hub is off, your own memories (for organization admins, those of every user). Deployments of embedded connected-user projects are excluded. Memories are ordered by most recently updated, and the list can be narrowed with the [filters](#filtering) and [search](#searching). Each row shows:
 
 | Column | Description |
 |---|---|
 | **Title** | The memory's human-readable title, with the immutable **name** shown beneath it in smaller text. |
-| **Type** | A badge showing the memory type (**User**, **Feedback**, **Project**, or **Reference**). |
+| **User** | Whose memory it is. Shown only to organization admins, while AI Hub is off and memories of other users are listed. |
 | **Description** | The short one-line summary, truncated to two lines. |
 | **Updated** | When the memory was last changed, shown as a relative time (for example, "3 days ago"). |
-| **Actions** | A **⋮** menu with **Edit** and **Delete**, shown only on rows you can change. |
+| **Actions** | A **⋮** menu with the actions you can take: **Edit** and **Delete**, or only **Delete** on another user's memory. Not shown on rows you cannot change. |
 
 ### Who can edit and delete
 
-Your own memories can always be edited and deleted. Memories owned by a project deployment change how a live agent behaves on its next run, so only administrators (`ROLE_ADMIN`) see the **⋮** menu on those rows. Other users can open the row to view the memory.
+Your own memories can always be edited and deleted. Organization admins can view and delete the AI Hub memories of other users, but not edit them. Memories owned by a project deployment change how a live agent behaves on its next run, so only administrators (`ROLE_ADMIN`) see the **⋮** menu on those rows. Other users can open the row to view the memory.
 
 ### Empty states
 
 - When no memories exist for the current workspace and environment and no filter is active, the page shows **No memories yet**: "AI agents that use the Auto Memory tool store what is worth keeping here, such as user preferences and project decisions. You can inspect, edit or delete each memory."
 - When a filter is active and nothing matches, the page shows "No memories match the selected filters."
-- If the memories cannot be loaded, the page shows **Could not load memories** with a **Retry** button. If only the owner list fails to load, a notice reads "Could not load memory owners, so the Owner filter is unavailable." with its own **Retry** button.
+- If the memories cannot be loaded, the page shows **Could not load memories** with a **Retry** button. If only the owner list fails to load, a notice reads "Could not load memory owners, so the Project Deployment filter is unavailable." with its own **Retry** button. For organization admins while AI Hub is off, the notice also says that user names and the **User** filter are unavailable. A similar notice names the **Agent** filter when the agents fail to load.
 
 ---
 
 ## Filtering
 
-Open the **Filter Memories** dropdown in the header. Owner and Type are independent, so you can pick one value in each group at the same time. Both filters are applied on the server, so changing either one reloads the table.
+Open the **Filter Memories** dropdown in the header and pick a value.
 
-### Owner
+### Project Deployment
 
-1. **All** (default) - the memories of the workspace's project deployments, plus your own memories while AI Hub is off.
-2. **My memories** - only your own memories. Shown while AI Hub is off.
+1. **All** (default) - the memories of the workspace's project deployments, plus, while AI Hub is off, your own memories (for organization admins, those of every user).
+2. **My memories** - only your own memories. Shown while AI Hub is off. Organization admins find it in a separate **User** filter, together with the other users.
 3. One entry per project deployment that holds memories in this environment, labelled with the deployment's name (or `Deployment <id>` if the deployment was deleted while its memories remain).
 
-Only owners that actually hold memories in the current environment are listed. The Owner group is not shown at all when no owner holds any memories.
+Only owners that actually hold memories in the current environment are listed. The filter button is not shown at all when no owner holds any memories.
 
-### Type
+### Agent
 
-1. **All** (default) - show every memory type.
-2. **User**
-3. **Feedback**
-4. **Project**
-5. **Reference**
+Lists the agents that created at least one of the memories shown. The agents of one project deployment share their memories, so this filter shows who created a memory, not who can use it: every agent in the deployment that uses the Auto Memory tool can read, change, and delete it. Editing or renaming a memory does not change its agent.
+
+**No agent** selects the rest: memories created before ByteChef recorded the agent, by an agent step in an ordinary workflow, or by an agent that was deleted or could not be determined. The filter is not shown while every listed memory falls under **No agent**.
 
 ---
 
@@ -118,13 +103,13 @@ Type into the **Search by title or description...** box in the header to filter 
 
 1. Click the memory's row (or focus it and press Enter).
 2. The detail dialog opens, showing:
-   - The memory **title** and its **type** badge in the header.
+   - The memory **title** in the header.
    - The line **Name: ... - Updated ...** beneath the title.
    - The **description** (if set).
    - The full **content**, rendered from Markdown.
 3. Close the dialog with the close button or Esc.
 
-{/* TODO screenshot: Memory detail dialog (opened by clicking a row) showing the title, type badge, "Name: ... - Updated ..." line, description, and rendered Markdown content */}
+{/* TODO screenshot: Memory detail dialog (opened by clicking a row) showing the title, "Name: ... - Updated ..." line, description, and rendered Markdown content */}
 
 ---
 
@@ -139,7 +124,6 @@ Type into the **Search by title or description...** box in the header to filter 
    | **Name** | No | Immutable here. To rename a memory, ask an agent that uses the Auto Memory tool to rename it (`MemoryRename`). Shown disabled for reference. |
    | **Title** | Yes | Required. **Save** stays disabled while the title is empty. Single line, up to 255 characters. |
    | **Description** | Yes | Optional one-line summary. Up to 1024 characters. |
-   | **Type** | Yes | Choose **User**, **Feedback**, **Project**, or **Reference**. |
    | **Content (Markdown)** | Yes | The full memory body, edited as Markdown in a monospace text area. Up to 65,536 characters. |
 
 4. Click **Save** to persist your changes, or **Cancel** to discard them. If you made no changes, the dialog closes without saving.
@@ -148,7 +132,7 @@ On success a "Memory updated" confirmation appears and the table refreshes.
 
 If an agent changes the memory while the dialog is open, the dialog shows "This memory was changed since you opened it", disables **Save**, and offers a **Reload** button that loads the newer version and discards your unsaved changes. If the memory is deleted while the dialog is open, the dialog stays open and says your changes cannot be saved.
 
-{/* TODO screenshot: Edit memory dialog (opened from the row's ⋮ menu > Edit) showing the disabled Name field, the editable Title, Description, Type select, and Content (Markdown) text area, with Cancel and Save buttons */}
+{/* TODO screenshot: Edit memory dialog (opened from the row's ⋮ menu > Edit) showing the disabled Name field, the editable Title, Description, and Content (Markdown) text area, with Cancel and Save buttons */}
 
 ---
 
@@ -201,19 +185,19 @@ Memories are written by agents. An agent stores a fact by calling the [Auto Memo
 
 <Accordion title="Why don't I see any memories?">
 
-Memories are scoped to a workspace **and** an environment. Confirm you have the right environment selected in the environment selector at the top of the main navigation sidebar, and reset the Owner and Type filters to **All** and clear the search box. During editor test runs the Auto Memory tool is still offered to the agent, but every call returns an error explaining that memory works only once the workflow is deployed. Nothing is written until the workflow runs in a deployment. Memories of embedded connected-user projects are not shown on this page.
+Memories are scoped to a workspace **and** an environment. Confirm you have the right environment selected in the environment selector at the top of the main navigation sidebar, and reset the filters to **All** and clear the search box. During editor test runs the Auto Memory tool is still offered to the agent, but every call returns an error explaining that memory works only once the workflow is deployed. Nothing is written until the workflow runs in a deployment. Memories of embedded connected-user projects are not shown on this page.
 
 </Accordion>
 
 <Accordion title="Why is the Name field greyed out when I edit?">
 
-The name is the stable identifier the agent assigned when it first stored the memory, so it stays fixed on this page. To change a name, ask an agent that uses the Auto Memory tool to rename it (`MemoryRename`); the title, description, type, and content remain fully editable here.
+The name is the stable identifier the agent assigned when it first stored the memory, so it stays fixed on this page. To change a name, ask an agent that uses the Auto Memory tool to rename it (`MemoryRename`); the title, description, and content remain fully editable here.
 
 </Accordion>
 
 <Accordion title="Why can't I edit or delete some memories?">
 
-Memories owned by a project deployment can be edited or deleted only by administrators, because a change alters how a live agent behaves on its next run. Other users can only open those rows to view them. Your own memories are always editable.
+Memories owned by a project deployment can be edited or deleted only by administrators, because a change alters how a live agent behaves on its next run. Other users can only open those rows to view them. Your own memories are always editable. The AI Hub memories of other users, which only organization admins see, can be deleted but not edited.
 
 </Accordion>
 

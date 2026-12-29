@@ -1,4 +1,4 @@
-mutation updateEmbeddedMcpServer($id: ID!, $input: McpServerUpdateInput!) {
+mutation updateEmbeddedMcpServer($id: ID!, $input: EmbeddedMcpServerUpdateInput!) {
     updateEmbeddedMcpServer(id: $id, input: $input) {
         id
         name

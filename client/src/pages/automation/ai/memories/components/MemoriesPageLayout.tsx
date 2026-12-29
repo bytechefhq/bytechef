@@ -11,13 +11,13 @@ import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {BrainIcon, SearchIcon, TriangleAlertIcon} from 'lucide-react';
 import {ReactNode} from 'react';
+import {twMerge} from 'tailwind-merge';
 
 const COLUMN_HEADER_CLASS_NAME = 'px-4 py-2 text-xs font-semibold tracking-wide text-muted-foreground uppercase';
 
 interface MemoriesPageLayoutPropsI {
     /** The memory dialogs. */
     children: ReactNode;
-    /** The page's own column titles, rendered between Type and Updated, matching the cells its rows render. */
     columnTitles: string[];
     description: string;
     emptyStateDescription: string;
@@ -66,14 +66,14 @@ const MemoriesPageLayout = ({
                 />
             </div>
 
-            <FilterMenu groups={filterGroups} title="Filter Memories" />
+            {filterGroups.length > 0 && <FilterMenu groups={filterGroups} title="Filter Memories" />}
         </div>
     );
 
     const content = (
         <>
             <PageLoader className="min-h-full" loading={isLoading}>
-                <div className="flex w-full flex-col p-4 pt-0 3xl:mx-auto 3xl:w-4/5">
+                <div className={twMerge('flex w-full flex-col p-4 pt-0 3xl:mx-auto 3xl:w-4/5', tabbed && 'flex-1')}>
                     {filtersActive && (
                         <div className="flex flex-wrap items-center gap-2 pb-4">
                             <FilterBadges groups={filterGroups} />
@@ -133,7 +133,7 @@ const MemoriesPageLayout = ({
                                     <table className="w-full">
                                         <thead>
                                             <tr className="border-b bg-muted/50 text-left">
-                                                {['Title', 'Type', ...columnTitles, 'Updated'].map((columnTitle) => (
+                                                {['Title', ...columnTitles, 'Updated'].map((columnTitle) => (
                                                     <th className={COLUMN_HEADER_CLASS_NAME} key={columnTitle}>
                                                         {columnTitle}
                                                     </th>

@@ -17,6 +17,7 @@ import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploym
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRemoteServiceGrpc.ProjectDeploymentWorkflowRemoteServiceBlockingStub;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowResult;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import java.util.List;
@@ -78,6 +79,22 @@ public class RemoteProjectDeploymentWorkflowServiceClient implements ProjectDepl
             IdRequest.newBuilder()
                 .setId(connectionId)
                 .build());
+    }
+
+    @Override
+    public Optional<ProjectDeploymentWorkflow> fetchDeployedProjectDeploymentWorkflow(
+        long projectDeploymentId, String workflowId) {
+
+        ProjectDeploymentWorkflowResult projectDeploymentWorkflowResult =
+            getStub().fetchDeployedProjectDeploymentWorkflow(toRequest(projectDeploymentId, workflowId));
+
+        if (!projectDeploymentWorkflowResult.hasProjectDeploymentWorkflow()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            automationConfigurationProtoMapper.toProjectDeploymentWorkflow(
+                projectDeploymentWorkflowResult.getProjectDeploymentWorkflow()));
     }
 
     @Override

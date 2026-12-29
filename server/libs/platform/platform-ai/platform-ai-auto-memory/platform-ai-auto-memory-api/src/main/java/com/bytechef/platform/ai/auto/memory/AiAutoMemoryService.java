@@ -27,8 +27,8 @@ import org.jspecify.annotations.Nullable;
 public interface AiAutoMemoryService {
 
     AiAutoMemory create(
-        AiAutoMemoryOwner owner, String name, String title, @Nullable String description,
-        AiAutoMemoryType memoryType, String content);
+        AiAutoMemoryOwner owner, String name, String title, @Nullable String description, String content,
+        @Nullable String workflowUuid);
 
     Optional<AiAutoMemory> read(AiAutoMemoryOwner owner, String name);
 
@@ -44,9 +44,9 @@ public interface AiAutoMemoryService {
 
     AiAutoMemory rename(AiAutoMemoryOwner owner, String oldName, String newName);
 
-    List<AiAutoMemory> list(AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType);
+    List<AiAutoMemory> list(AiAutoMemoryOwner owner);
 
-    List<AiAutoMemory> listAllOwners(long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType);
+    List<AiAutoMemory> listAllOwners(long workspaceId, Environment environment);
 
     Optional<AiAutoMemory> findById(AiAutoMemoryOwner owner, long memoryId);
 

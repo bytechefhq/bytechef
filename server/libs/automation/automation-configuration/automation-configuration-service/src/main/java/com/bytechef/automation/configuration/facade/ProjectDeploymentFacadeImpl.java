@@ -139,6 +139,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private final PrincipalJobService principalJobService;
     private final JobFacade jobFacade;
     private final JobService jobService;
+    private final MicrosoftTeamsBotGuard microsoftTeamsBotGuard;
     private final List<ProjectDeploymentDeleteEventListener> projectDeploymentDeleteEventListeners;
     private final PermissionService permissionService;
     private final ProjectDeploymentService projectDeploymentService;
@@ -162,7 +163,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
         Evaluator evaluator, EnvironmentService environmentService,
         PrincipalJobFacade principalJobFacade, PrincipalJobService principalJobService, JobFacade jobFacade,
-        JobService jobService, ProjectDeploymentService projectDeploymentService,
+        JobService jobService, MicrosoftTeamsBotGuard microsoftTeamsBotGuard,
+        ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, TagService tagService,
@@ -182,6 +184,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         this.principalJobService = principalJobService;
         this.jobFacade = jobFacade;
         this.jobService = jobService;
+        this.microsoftTeamsBotGuard = microsoftTeamsBotGuard;
         this.projectDeploymentDeleteEventListeners = projectDeploymentDeleteEventListeners;
         this.permissionService = permissionService;
         this.projectDeploymentService = projectDeploymentService;
@@ -537,6 +540,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         if (enable) {
             ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
 
+            microsoftTeamsBotGuard.checkBotsNotInUse(projectDeploymentId, projectDeploymentWorkflows);
+
             enableWorkflowTriggers(projectDeploymentWorkflows, !projectDeployment.isEnabled());
         } else {
             for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
@@ -561,8 +566,15 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         ProjectDeploymentWorkflow projectDeploymentWorkflow =
             projectDeploymentWorkflowService.getProjectDeploymentWorkflow(projectDeploymentId, workflowId);
 
-        doEnableProjectDeploymentWorkflow(
-            projectDeploymentId, workflowId, enable, !projectDeploymentWorkflow.isEnabled());
+        boolean wasEnabled = projectDeploymentWorkflow.isEnabled();
+
+        if (enable) {
+            projectDeploymentWorkflow.setEnabled(true);
+
+            microsoftTeamsBotGuard.checkBotNotInUse(projectDeploymentWorkflow);
+        }
+
+        doEnableProjectDeploymentWorkflow(projectDeploymentId, workflowId, enable, !wasEnabled);
 
         projectDeploymentWorkflowService.updateEnabled(projectDeploymentWorkflow.getId(), enable);
     }
@@ -788,7 +800,9 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         }
 
         validateWorkflowIds(
-            projectDeploymentWorkflows, projectWorkflowService.getProjectWorkflowIds(projectId), projectId);
+            projectDeploymentWorkflows,
+            projectWorkflowService.getProjectWorkflowIds(projectId, projectDeployment.getProjectVersion()),
+            projectId);
 
         checkConnectionAccess(
             projectId, projectDeploymentWorkflows, storedProjectDeployment.getEnvironmentId(),
@@ -1029,6 +1043,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
         validateProjectDeploymentWorkflow(projectDeployment, projectDeploymentWorkflow);
 
+        microsoftTeamsBotGuard.checkBotNotInUse(projectDeploymentWorkflow);
+
         ProjectDeploymentWorkflow updatedProjectDeploymentWorkflow = projectDeploymentWorkflowService.update(
             projectDeploymentWorkflow);
 
@@ -1245,6 +1261,10 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private void checkProjectDeploymentWorkflows(
         ProjectDeployment projectDeployment, int oldProjectVersion,
         List<ProjectDeploymentWorkflow> projectDeploymentWorkflows, List<ProjectWorkflow> allProjectWorkflows) {
+
+        if (projectDeployment.isEnabled()) {
+            microsoftTeamsBotGuard.checkBotsNotInUse(projectDeployment.getId(), projectDeploymentWorkflows);
+        }
 
         List<ProjectDeploymentWorkflow> oldProjectDeploymentWorkflows = List.of();
 

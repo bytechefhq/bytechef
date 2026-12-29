@@ -25,7 +25,12 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
     EditionType: {CE: 'CE', EE: 'EE'},
-    useApplicationInfoStore: () => false,
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({
+            ai: {hub: {enabled: false}},
+            application: {edition: 'EE'},
+            billing: {enabled: false},
+        }),
 }));
 
 const hoisted = vi.hoisted(() => ({enabledFlags: [] as string[]}));

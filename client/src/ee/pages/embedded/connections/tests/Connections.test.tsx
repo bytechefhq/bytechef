@@ -15,6 +15,7 @@ const hoisted = vi.hoisted(() => ({
     connectedUserConnections: [] as Connection[],
     connectedUserConnectionsError: null as Error | null,
     connectedUserIsLoading: false,
+    connectionsIsLoading: false,
     grants: {} as Record<number, string[]>,
     useGetAllConnectedUserConnectionsQuery: vi.fn(),
     useGetConnectionsQuery: vi.fn(),
@@ -52,7 +53,11 @@ vi.mock('@/ee/shared/queries/embedded/connections.queries', () => ({
     useGetConnectionsQuery: (filters: unknown, enabled?: boolean) => {
         hoisted.useGetConnectionsQuery(filters, enabled);
 
-        return {data: enabled === false ? undefined : hoisted.adminConnections, error: null, isLoading: false};
+        return {
+            data: enabled === false || hoisted.connectionsIsLoading ? undefined : hoisted.adminConnections,
+            error: null,
+            isLoading: hoisted.connectionsIsLoading,
+        };
     },
 }));
 
@@ -114,7 +119,11 @@ vi.mock('../components/connection-list/ConnectionList', async (importOriginal) =
             hoisted.useRealConnectionList ? (
                 <ActualConnectionList {...props} />
             ) : (
-                <ul data-connected-user-id={props.connectedUserId ?? ''} data-testid="connection-list">
+                <ul
+                    data-arrived-connection-id={props.arrivedConnectionId}
+                    data-connected-user-id={props.connectedUserId ?? ''}
+                    data-testid="connection-list"
+                >
                     {props.connections.map((connection) => (
                         <li key={connection.id}>{connection.name}</li>
                     ))}
@@ -171,6 +180,7 @@ describe('Connections', () => {
         hoisted.adminConnections = [createConnection(1, 'slack')];
         hoisted.connectedUser = {environmentId: 1, externalId: 'acme-1', id: 42, name: 'Acme Corp'};
         hoisted.connectedUserIsLoading = false;
+        hoisted.connectionsIsLoading = false;
         hoisted.connectedUserConnectionsError = null;
         hoisted.connectedUserConnections = [
             createConnection(10, 'gmail', [3]),
@@ -189,6 +199,22 @@ describe('Connections', () => {
 
         expect(screen.getByTestId('connection-list')).toHaveTextContent('Connection 1');
         expect(hoisted.useGetAllConnectedUserConnectionsQuery).toHaveBeenLastCalledWith(0, false);
+    });
+
+    it('marks the connection picked in the Command Bar and drops it from the address', async () => {
+        renderPage('/?connectionId=1');
+
+        expect(screen.getByTestId('connection-list')).toHaveAttribute('data-arrived-connection-id', '1');
+
+        await waitFor(() => expect(screen.getByTestId('location-search')).toBeEmptyDOMElement());
+    });
+
+    it('keeps the connection picked in the Command Bar in the address until the list has loaded', () => {
+        hoisted.connectionsIsLoading = true;
+
+        renderPage('/?connectionId=1');
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?connectionId=1');
     });
 
     it('lists only the connected user connections of the selected component', () => {

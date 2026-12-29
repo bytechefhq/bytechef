@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.user.remote.client.config;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.user.callback.UserCallback;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -67,8 +68,9 @@ public class PlatformUserRemoteClientIntTestConfiguration {
         ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
 
         return new UserServiceImpl(
-            authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, transactionManager,
-            userRepository, workspaceMembershipAssignerProvider);
+            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
+            transactionManager, userRepository,
+            workspaceMembershipAssignerProvider);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

@@ -21,6 +21,7 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.agent.action.event.listener.ToolExecutionListener;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.util.ModelUtils;
@@ -66,7 +67,6 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import reactor.core.publisher.Flux;
@@ -80,18 +80,21 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
 
     public static ActionDefinition of(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         return new AiAgentStreamChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers)
+            aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers)
                 .build();
     }
 
     private AiAgentStreamChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
-        ToolCallingManager toolCallingManager, List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        AgentToolCallingManagerFactory agentToolCallingManagerFactory,
+        List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
-        super(aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, componentRuleEnforcers);
+        super(aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
+            componentRuleEnforcers);
     }
 
     private ChatActionDefinitionWrapper build() {

@@ -21,7 +21,7 @@ import {useState} from 'react';
 
 interface McpComponentListItemDropDownProps {
     embedded?: boolean;
-    mcpComponent: McpComponent;
+    mcpComponent: Pick<McpComponent, 'id'>;
     onEditClick: () => void;
 }
 

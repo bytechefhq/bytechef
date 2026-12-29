@@ -608,6 +608,10 @@ class ConnectedUserAccessDeciderIntTest {
             }
 
             private static Object createCollaborator(Class<?> type) {
+                if (type == ApplicationProperties.class) {
+                    return new ApplicationProperties();
+                }
+
                 return type == List.class ? List.of() : mock(type);
             }
         }
@@ -1001,6 +1005,10 @@ class ConnectedUserAccessDeciderIntTest {
             }
 
             private static Object createCollaborator(Class<?> type) {
+                if (type == ApplicationProperties.class) {
+                    return new ApplicationProperties();
+                }
+
                 return type == List.class ? List.of() : mock(type);
             }
         }

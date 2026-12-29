@@ -182,7 +182,17 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                     return;
                 }
 
-                const {channels, expiresAt, formDescription, formTitle, inputs, jobId, resumeId, workflowLabel} = data;
+                const {
+                    channels,
+                    expiresAt,
+                    formDescription,
+                    formTitle,
+                    inputs,
+                    jobId,
+                    requestKind,
+                    resumeId,
+                    workflowLabel,
+                } = data;
 
                 pausedJobIdRef.current = jobId;
 
@@ -199,6 +209,7 @@ export function useTestRunInteractions(props: UseTestRunInteractionsPropsI): Use
                             inputs,
                             jobId,
                             kind: 'approval-request',
+                            requestKind,
                             resumeId,
                             workflowLabel,
                         },

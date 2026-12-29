@@ -1,24 +1,35 @@
 /**
  * Extracts text chunk from streaming data.
- * Handles various streaming payload formats by attempting to extract text from common field names.
+ * Text is returned unchanged. For an object the text is taken from the common field names.
  *
- * @param data - The incoming streaming data (can be a plain string or JSON object)
+ * @param data - The incoming streaming data (can be a plain string, a primitive or an object)
  * @returns Extracted text chunk as a string
  */
 export function extractStreamChunk(data: unknown): string {
-    let chunk: string;
-
-    try {
-        const obj = typeof data === 'string' ? JSON.parse(data) : data;
-
-        const extracted =
-            obj?.text ?? obj?.delta ?? obj?.token ?? obj?.message ?? obj?.content?.[0]?.text ?? obj?.content ?? '';
-
-        chunk = typeof extracted === 'string' ? extracted : String(extracted ?? '');
-    } catch {
-        // Not JSON, treat as raw string
-        chunk = String(data ?? '');
+    if (typeof data === 'string') {
+        return data;
     }
 
-    return chunk;
+    if (typeof data === 'number' || typeof data === 'boolean') {
+        return String(data);
+    }
+
+    const record = data as {
+        content?: unknown;
+        delta?: unknown;
+        message?: unknown;
+        text?: unknown;
+        token?: unknown;
+    } | null;
+
+    const value =
+        record?.text ??
+        record?.delta ??
+        record?.token ??
+        record?.message ??
+        (record?.content as Array<{text?: unknown}> | undefined)?.[0]?.text ??
+        record?.content ??
+        '';
+
+    return typeof value === 'string' ? value : String(value ?? '');
 }

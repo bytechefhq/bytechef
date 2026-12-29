@@ -200,6 +200,26 @@ public class LoopTaskDispatcherIntTest {
         Assertions.assertTrue(status.isTerminated(), "Loop parent must be in a terminated state");
     }
 
+    @Test
+    @Timeout(30)
+    void testLoopForeverContinuesWithoutItemAfterTheEndOfItems() {
+        taskDispatcherJobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("loop_v1_forever_items"), this::getTaskCompletionHandlerFactories,
+            this::getTaskDispatcherResolverFactories, getTaskHandlerMap());
+
+        assertNoTaskErrors(taskDispatcherJobExecution);
+
+        Job job = taskDispatcherJobExecution.job();
+
+        Assertions.assertEquals(Job.Status.COMPLETED, job.getStatus());
+        Assertions.assertEquals(List.of(0, 1, 2, 3), testVarTaskHandler.get("indexVar"));
+        Assertions.assertEquals(
+            List.of(
+                Map.of("index", 0, "item", "a"), Map.of("index", 1, "item", "b"), Map.of("index", 2),
+                Map.of("index", 3)),
+            testVarTaskHandler.get("loopVar"));
+    }
+
     @RepeatedTest(10)
     void testLoopEmptyItemsParentCompletesImmediately() {
         taskDispatcherJobExecution = taskDispatcherJobTestExecutor.execute(

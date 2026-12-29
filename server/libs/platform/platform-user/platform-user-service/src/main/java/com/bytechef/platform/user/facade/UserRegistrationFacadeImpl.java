@@ -24,7 +24,6 @@ import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
-import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.validator.PasswordValidator;
 import com.bytechef.tenant.TenantContext;
@@ -113,10 +112,8 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
     @Override
     public void sendActivationEmail(String email) {
-        User user = userService.fetchUserByEmail(email)
-            .orElseThrow(UserNotFoundException::new);
-
-        mailService.sendActivationEmail(user);
+        userService.fetchUserByEmail(email)
+            .ifPresent(mailService::sendActivationEmail);
     }
 
     private Optional<User> activateUser(String key) {

@@ -80,9 +80,12 @@ export function buildSearchResultActions(
 }
 
 export interface EmbeddedSearchResultRouteInputI {
+    codeWorkflow?: boolean;
     id: string;
     integrationId?: string;
+    projectId?: string;
     type: EmbeddedSearchAssetType;
+    workflowUuid?: string;
 }
 
 export const buildEmbeddedSearchResultRoute = (
@@ -94,8 +97,20 @@ export const buildEmbeddedSearchResultRoute = (
     const type = result.type;
 
     switch (type) {
+        case EmbeddedSearchAssetType.AutomationProject:
+            return `${listPath('/embedded/automations')}?projectId=${result.id}`;
+        case EmbeddedSearchAssetType.AutomationProjectConfiguration:
+            return developmentEnvironment
+                ? `${listPath('/embedded/automations')}?projectId=${result.projectId}&tab=configurations`
+                : `/embedded/automation-configurations?projectId=${result.projectId}`;
+        case EmbeddedSearchAssetType.AutomationWorkflow:
+            return result.codeWorkflow
+                ? `${listPath('/embedded/automations')}?projectId=${result.projectId}`
+                : `/embedded/automations/${result.workflowUuid}/editor`;
         case EmbeddedSearchAssetType.ConnectedUser:
             return `${listPath('/embedded/connected-users')}?connectedUserId=${result.id}`;
+        case EmbeddedSearchAssetType.Connection:
+            return `${listPath('/embedded/connections')}?connectionId=${result.id}`;
         case EmbeddedSearchAssetType.Integration:
             return `${listPath('/embedded/integrations')}?integrationId=${result.id}`;
         case EmbeddedSearchAssetType.IntegrationInstanceConfiguration:
@@ -104,6 +119,10 @@ export const buildEmbeddedSearchResultRoute = (
             }
 
             return `${listPath('/embedded/configurations')}?integrationInstanceConfigurationId=${result.id}`;
+        case EmbeddedSearchAssetType.IntegrationWorkflow:
+            return result.codeWorkflow
+                ? `${listPath('/embedded/integrations')}?integrationId=${result.integrationId}`
+                : `/embedded/integrations/${result.integrationId}/integration-workflows/${result.id}`;
         case EmbeddedSearchAssetType.McpServer:
             return `${listPath('/embedded/mcp-servers')}?mcpServerId=${result.id}`;
         default: {

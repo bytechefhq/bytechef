@@ -213,7 +213,7 @@ class JobResumeFacadeAuditIntTest {
     private long saveJob(boolean approval) {
         Job job = new Job();
 
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
         job.setWorkflowId("workflow-1");
 
         job = jobRepository.save(job);

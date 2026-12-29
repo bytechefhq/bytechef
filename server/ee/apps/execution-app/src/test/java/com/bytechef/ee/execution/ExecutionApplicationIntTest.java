@@ -17,16 +17,24 @@ import com.bytechef.atlas.coordinator.message.route.TaskCoordinatorMessageRoute;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.ee.platform.audit.job.AuditEventRetentionJob;
+import com.bytechef.ee.platform.connection.remote.client.service.RemoteConnectionServiceClient;
 import com.bytechef.ee.platform.external.invocation.log.domain.ExternalInvocationLog;
 import com.bytechef.ee.platform.external.invocation.log.job.ExternalInvocationLogRetentionJob;
 import com.bytechef.ee.platform.external.invocation.log.service.ExternalInvocationLogService;
+import com.bytechef.ee.platform.openquestion.remote.grpc.OpenQuestionRemoteServiceGrpcServer;
 import com.bytechef.message.broker.memory.MemoryMessageBroker;
+import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.external.invocation.ExternalInvocationEvent;
 import com.bytechef.platform.external.invocation.ExternalInvocationKind;
 import com.bytechef.platform.external.invocation.ExternalInvocationRecorder;
 import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
+import com.bytechef.platform.openquestion.domain.OpenQuestion;
+import com.bytechef.platform.openquestion.listener.OpenQuestionCloseListener;
+import com.bytechef.platform.openquestion.monitor.OpenQuestionCleanupMonitor;
+import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobModel;
@@ -34,6 +42,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import io.grpc.BindableService;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -104,6 +113,21 @@ public class ExecutionApplicationIntTest {
 
     @Autowired
     private ExternalInvocationLogService externalInvocationLogService;
+
+    @Autowired
+    private ObjectProvider<OpenQuestionCleanupMonitor> openQuestionCleanupMonitorProvider;
+
+    @Autowired
+    private ObjectProvider<OpenQuestionCloseListener> openQuestionCloseListenerProvider;
+
+    @Autowired
+    private OpenQuestionRepository openQuestionRepository;
+
+    @Autowired
+    private ObjectProvider<OpenQuestionService> openQuestionServiceProvider;
+
+    @Autowired
+    private ObjectProvider<OpenQuestionRemoteServiceGrpcServer> openQuestionRemoteServiceGrpcServerProvider;
 
     @Test
     void testApprovalLinksCanBeSigned() {
@@ -241,6 +265,14 @@ public class ExecutionApplicationIntTest {
     }
 
     @Test
+    void testConnectionServiceIsCalledRemotely() {
+        assertThat(applicationContext.getBeansOfType(ConnectionService.class)
+            .values())
+                .singleElement()
+                .isInstanceOf(RemoteConnectionServiceClient.class);
+    }
+
+    @Test
     void testJobConvertsToTheJobRestModels() {
         Job job = new Job(7L);
 
@@ -332,5 +364,55 @@ public class ExecutionApplicationIntTest {
                     null, null, 0))
                         .extracting(ExternalInvocationLog::getInvocationName, ExternalInvocationLog::getStatus)
                         .contains(tuple(toolName, ExternalInvocationStatus.SUCCESS)));
+    }
+
+    @Test
+    void testOpenQuestionIsStoredWithItsCreatedDate() {
+        OpenQuestionService openQuestionService = openQuestionServiceProvider.getObject();
+        OpenQuestion openQuestion = new OpenQuestion();
+
+        openQuestion.setComponentName("slack");
+        openQuestion.setConnectionId(1);
+        openQuestion.setConversationId("C1");
+        openQuestion.setExpiresAt(Instant.parse("2100-01-01T00:00:00Z"));
+        openQuestion.setJobId(4);
+        openQuestion.setMessageId("question1");
+        openQuestion.setResumeId("resume1");
+
+        OpenQuestion createdOpenQuestion = openQuestionService.create(openQuestion);
+
+        Long openQuestionId = createdOpenQuestion.getId();
+
+        try {
+            assertThat(openQuestionService.getJobOpenQuestions(4))
+                .filteredOn(jobOpenQuestion -> openQuestionId.equals(jobOpenQuestion.getId()))
+                .singleElement()
+                .extracting(OpenQuestion::getCreatedDate)
+                .isNotNull();
+        } finally {
+            openQuestionRepository.deleteById(openQuestionId);
+        }
+    }
+
+    @Test
+    void testOpenQuestionsAreClosedAndDeletedHere() {
+        OpenQuestionCleanupMonitor openQuestionCleanupMonitor = openQuestionCleanupMonitorProvider.getIfAvailable();
+
+        assertThat(openQuestionCloseListenerProvider.getIfAvailable()).isNotNull();
+        assertThat(openQuestionCleanupMonitor).isNotNull();
+
+        assertThatCode(openQuestionCleanupMonitor::deleteExpiredOpenQuestions).doesNotThrowAnyException();
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM public.shedlock WHERE name = 'openQuestionCleanupMonitor'", Integer.class))
+                    .isEqualTo(1);
+    }
+
+    @Test
+    void testOpenQuestionsAreReachableFromTheOtherApps() {
+        assertThat(openQuestionRemoteServiceGrpcServerProvider.getIfAvailable()).isNotNull();
     }
 }

@@ -5,9 +5,11 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import {AppSidebarWorkspaceSelect} from '../AppSidebarWorkspaceSelect';
 
 const hoisted = vi.hoisted(() => ({
+    automationEnabled: true,
     currentType: 0 as number | undefined,
     currentWorkspaceId: 1 as number | undefined,
     edition: 'EE',
+    embeddedEnabled: true,
     isTenantAdmin: true,
     setCurrentTypeMock: vi.fn(),
     setCurrentWorkspaceIdMock: vi.fn(),
@@ -23,8 +25,20 @@ vi.mock('@/shared/queries/automation/workspaces.queries', () => ({
 }));
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
-    useApplicationInfoStore: vi.fn((selector: (state: {application: {edition: string} | null}) => unknown) =>
-        selector({application: {edition: hoisted.edition}})
+    useApplicationInfoStore: vi.fn(
+        (
+            selector: (state: {
+                application: {edition: string} | null;
+                platformType: {automationEnabled: boolean; embeddedEnabled: boolean};
+            }) => unknown
+        ) =>
+            selector({
+                application: {edition: hoisted.edition},
+                platformType: {
+                    automationEnabled: hoisted.automationEnabled,
+                    embeddedEnabled: hoisted.embeddedEnabled,
+                },
+            })
     ),
 }));
 
@@ -77,9 +91,11 @@ describe('AppSidebarWorkspaceSelect', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        hoisted.automationEnabled = true;
         hoisted.currentType = 0;
         hoisted.currentWorkspaceId = 1;
         hoisted.edition = 'EE';
+        hoisted.embeddedEnabled = true;
         hoisted.isTenantAdmin = true;
         hoisted.workspaces = [
             {id: 1, name: 'Default'},
@@ -125,6 +141,26 @@ describe('AppSidebarWorkspaceSelect', () => {
         renderWorkspaceSelect();
 
         expect(screen.queryByRole('button', {name: 'Switch mode'})).not.toBeInTheDocument();
+    });
+
+    it('does not offer the mode switcher when Embedded is disabled', () => {
+        hoisted.embeddedEnabled = false;
+
+        renderWorkspaceSelect();
+
+        expect(screen.queryByRole('button', {name: 'Switch mode'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'ByteChef menu'})).toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Workspace menu'})).toBeInTheDocument();
+    });
+
+    it('shows no logo menu when Automation is disabled', () => {
+        hoisted.automationEnabled = false;
+        hoisted.currentType = 1;
+
+        renderWorkspaceSelect('/embedded/integrations');
+
+        expect(screen.queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.getByText('Embedded')).toBeInTheDocument();
     });
 
     it('switches to embedded mode from the logo menu', async () => {

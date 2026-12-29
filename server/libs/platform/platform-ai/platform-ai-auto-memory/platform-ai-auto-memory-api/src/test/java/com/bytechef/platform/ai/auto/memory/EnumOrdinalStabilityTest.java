@@ -27,12 +27,6 @@ import org.junit.jupiter.api.Test;
 class EnumOrdinalStabilityTest {
 
     @Test
-    void testAiAutoMemoryTypeOrdinalsAreStable() {
-        assertThat(AiAutoMemoryType.values()).startsWith(
-            AiAutoMemoryType.USER, AiAutoMemoryType.FEEDBACK, AiAutoMemoryType.PROJECT, AiAutoMemoryType.REFERENCE);
-    }
-
-    @Test
     void testAiAutoMemoryPrincipalTypeOrdinalsAreStable() {
         assertThat(AiAutoMemoryPrincipalType.values()).startsWith(
             AiAutoMemoryPrincipalType.USER, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT,

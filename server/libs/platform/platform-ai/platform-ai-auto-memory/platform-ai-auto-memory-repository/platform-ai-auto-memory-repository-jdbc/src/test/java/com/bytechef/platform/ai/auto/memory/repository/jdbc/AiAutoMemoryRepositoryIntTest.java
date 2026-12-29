@@ -24,7 +24,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.repository.AiAutoMemoryRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -73,7 +72,7 @@ class AiAutoMemoryRepositoryIntTest {
 
     @Test
     void testSaveAndFindByName() {
-        long memoryId = saveMemoryInWorkspace(1L, 10L, "user_profile", AiAutoMemoryType.USER, DEV);
+        long memoryId = saveMemoryInWorkspace(1L, 10L, "user_profile", DEV);
 
         assertThat(memoryId).isPositive();
 
@@ -83,24 +82,22 @@ class AiAutoMemoryRepositoryIntTest {
         assertThat(found).hasSize(1);
         assertThat(found.get(0)
             .getTitle()).isEqualTo("Title: user_profile");
-        assertThat(found.get(0)
-            .getMemoryType()).isEqualTo(AiAutoMemoryType.USER);
     }
 
     @Test
     void testSaveRejectsDuplicateNameForSameOwner() {
-        saveMemoryInWorkspace(1L, 10L, "user_profile", AiAutoMemoryType.USER, DEV);
+        saveMemoryInWorkspace(1L, 10L, "user_profile", DEV);
 
-        assertThatThrownBy(() -> saveMemoryInWorkspace(1L, 10L, "user_profile", AiAutoMemoryType.FEEDBACK, DEV))
+        assertThatThrownBy(() -> saveMemoryInWorkspace(1L, 10L, "user_profile", DEV))
             .isInstanceOf(DuplicateKeyException.class);
     }
 
     @Test
     void testSaveAllowsSameNameForDifferentOwnerWorkspaceOrEnvironment() {
-        saveMemoryInWorkspace(1L, 10L, "user_profile", AiAutoMemoryType.USER, DEV);
-        saveMemoryInWorkspace(1L, 11L, "user_profile", AiAutoMemoryType.USER, DEV);
-        saveMemoryInWorkspace(2L, 10L, "user_profile", AiAutoMemoryType.USER, DEV);
-        saveMemoryInWorkspace(1L, 10L, "user_profile", AiAutoMemoryType.USER, STAGING);
+        saveMemoryInWorkspace(1L, 10L, "user_profile", DEV);
+        saveMemoryInWorkspace(1L, 11L, "user_profile", DEV);
+        saveMemoryInWorkspace(2L, 10L, "user_profile", DEV);
+        saveMemoryInWorkspace(1L, 10L, "user_profile", STAGING);
 
         assertThat(
             aiMemoryRepository.findAllByOwnerAndName(
@@ -118,12 +115,12 @@ class AiAutoMemoryRepositoryIntTest {
 
     @Test
     void testFindByWorkspaceIdAndPrincipalIdOrderByUpdatedAtDesc() {
-        AiAutoMemory older = buildMemory(1L, 10L, "older", AiAutoMemoryType.USER, Environment.DEVELOPMENT);
+        AiAutoMemory older = buildMemory(1L, 10L, "older", Environment.DEVELOPMENT);
 
         older.setUpdatedAt(LocalDateTime.now()
             .minusMinutes(10));
 
-        AiAutoMemory newer = buildMemory(1L, 10L, "newer", AiAutoMemoryType.FEEDBACK, Environment.DEVELOPMENT);
+        AiAutoMemory newer = buildMemory(1L, 10L, "newer", Environment.DEVELOPMENT);
 
         newer.setUpdatedAt(LocalDateTime.now());
 
@@ -131,28 +128,13 @@ class AiAutoMemoryRepositoryIntTest {
         aiMemoryRepository.save(newer);
 
         List<AiAutoMemory> all = aiMemoryRepository
-            .findByOwner(owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT), null);
+            .findByOwner(owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT));
 
         assertThat(all).hasSize(2);
         assertThat(all.get(0)
             .getName()).isEqualTo("newer");
         assertThat(all.get(1)
             .getName()).isEqualTo("older");
-    }
-
-    @Test
-    void testFindByMemoryTypeFiltersCorrectly() {
-        saveMemoryInWorkspace(1L, 10L, "a", AiAutoMemoryType.USER, DEV);
-        saveMemoryInWorkspace(1L, 10L, "b", AiAutoMemoryType.FEEDBACK, DEV);
-        saveMemoryInWorkspace(1L, 10L, "c", AiAutoMemoryType.USER, DEV);
-
-        List<AiAutoMemory> userTyped = aiMemoryRepository.findByOwner(
-            owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT), AiAutoMemoryType.USER);
-
-        assertThat(userTyped).hasSize(2);
-        assertThat(userTyped)
-            .extracting(AiAutoMemory::getName)
-            .containsExactlyInAnyOrder("a", "c");
     }
 
     @Test
@@ -179,8 +161,8 @@ class AiAutoMemoryRepositoryIntTest {
 
     @Test
     void testSameNameAcrossEnvironmentsIsAllowed() {
-        AiAutoMemory dev = buildMemory(1L, 10L, "shared", AiAutoMemoryType.USER, Environment.DEVELOPMENT);
-        AiAutoMemory staging = buildMemory(1L, 10L, "shared", AiAutoMemoryType.USER, Environment.STAGING);
+        AiAutoMemory dev = buildMemory(1L, 10L, "shared", Environment.DEVELOPMENT);
+        AiAutoMemory staging = buildMemory(1L, 10L, "shared", Environment.STAGING);
 
         aiMemoryRepository.save(dev);
         aiMemoryRepository.save(staging);
@@ -199,11 +181,11 @@ class AiAutoMemoryRepositoryIntTest {
 
     @Test
     void testFindByWorkspaceIdAndPrincipalIdFiltersOtherPrincipals() {
-        saveMemoryInWorkspace(1L, 10L, "alice_profile", AiAutoMemoryType.USER, DEV);
-        saveMemoryInWorkspace(1L, 20L, "bob_profile", AiAutoMemoryType.USER, DEV);
+        saveMemoryInWorkspace(1L, 10L, "alice_profile", DEV);
+        saveMemoryInWorkspace(1L, 20L, "bob_profile", DEV);
 
         List<AiAutoMemory> aliceMemories = aiMemoryRepository
-            .findByOwner(owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT), null);
+            .findByOwner(owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT));
 
         assertThat(aliceMemories).hasSize(1);
         assertThat(aliceMemories.get(0)
@@ -212,7 +194,7 @@ class AiAutoMemoryRepositoryIntTest {
 
     @Test
     void testDeleteRemovesTheRowFromItsWorkspace() {
-        long memoryId = saveMemoryInWorkspace(1L, 10L, "to-delete", AiAutoMemoryType.USER, DEV);
+        long memoryId = saveMemoryInWorkspace(1L, 10L, "to-delete", DEV);
 
         AiAutoMemoryOwner owner = owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT);
 
@@ -221,7 +203,7 @@ class AiAutoMemoryRepositoryIntTest {
 
         assertThat(aiMemoryRepository.findOwnedById(owner, memoryId)).isEmpty();
         assertThat(aiMemoryRepository
-            .findByOwner(owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT), null))
+            .findByOwner(owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT)))
                 .isEmpty();
     }
 
@@ -233,7 +215,6 @@ class AiAutoMemoryRepositoryIntTest {
         userRow.setName("shared-name");
         userRow.setTitle("u");
         userRow.setContent("user-content");
-        userRow.setMemoryType(AiAutoMemoryType.USER);
         userRow.setCreatedAt(LocalDateTime.now());
         userRow.setUpdatedAt(LocalDateTime.now());
 
@@ -245,7 +226,6 @@ class AiAutoMemoryRepositoryIntTest {
         deploymentRow.setName("shared-name");
         deploymentRow.setTitle("d");
         deploymentRow.setContent("deployment-content");
-        deploymentRow.setMemoryType(AiAutoMemoryType.USER);
         deploymentRow.setCreatedAt(LocalDateTime.now());
         deploymentRow.setUpdatedAt(LocalDateTime.now());
 
@@ -263,24 +243,19 @@ class AiAutoMemoryRepositoryIntTest {
     void testRowsWithAnOrdinalThisBuildDoesNotKnowAreSkipped() {
         AiAutoMemoryOwner owner = owner(1L, AiAutoMemoryPrincipalType.USER, 10L, Environment.DEVELOPMENT);
 
-        long knownMemoryId = saveMemoryInWorkspace(1L, 10L, "known", AiAutoMemoryType.USER, DEV);
+        long knownMemoryId = saveMemoryInWorkspace(1L, 10L, "known", DEV);
 
-        insertRaw(1L, 10L, AiAutoMemoryPrincipalType.USER.ordinal(), "future_type", 99);
-        insertRaw(1L, 20L, 99, "future_principal", AiAutoMemoryType.USER.ordinal());
+        insertRaw(1L, 20L, 99, "future_principal");
 
-        long futureTypeMemoryId = Objects.requireNonNull(
+        long futurePrincipalMemoryId = Objects.requireNonNull(
             namedParameterJdbcOperations.getJdbcOperations()
-                .queryForObject("SELECT id FROM ai_auto_memory WHERE name = 'future_type'", Long.class));
+                .queryForObject("SELECT id FROM ai_auto_memory WHERE name = 'future_principal'", Long.class));
 
-        assertThat(aiMemoryRepository.findByOwner(owner, null))
+        assertThat(aiMemoryRepository.findByOwner(owner))
             .extracting(AiAutoMemory::getId)
             .containsExactly(knownMemoryId);
-        assertThat(aiMemoryRepository.findAllByOwnerAndName(owner, "future_type")).isEmpty();
-        assertThat(aiMemoryRepository.findOwnedById(owner, futureTypeMemoryId)).isEmpty();
-        assertThat(aiMemoryRepository.findByWorkspace(1L, Environment.DEVELOPMENT, null))
-            .extracting(AiAutoMemory::getId)
-            .containsExactly(knownMemoryId);
-        assertThat(aiMemoryRepository.findByWorkspace(1L, Environment.DEVELOPMENT, AiAutoMemoryType.USER))
+        assertThat(aiMemoryRepository.findOwnedById(owner, futurePrincipalMemoryId)).isEmpty();
+        assertThat(aiMemoryRepository.findByWorkspace(1L, Environment.DEVELOPMENT))
             .extracting(AiAutoMemory::getId)
             .containsExactly(knownMemoryId);
         assertThat(aiMemoryRepository.listPrincipals(1L, Environment.DEVELOPMENT))
@@ -288,10 +263,10 @@ class AiAutoMemoryRepositoryIntTest {
     }
 
     private long saveMemoryInWorkspace(
-        long workspaceId, long principalId, String name, AiAutoMemoryType memoryType, int environmentOrdinal) {
+        long workspaceId, long principalId, String name, int environmentOrdinal) {
 
         AiAutoMemory memory = buildMemory(
-            workspaceId, principalId, name, memoryType, Environment.values()[environmentOrdinal]);
+            workspaceId, principalId, name, Environment.values()[environmentOrdinal]);
 
         AiAutoMemory saved = aiMemoryRepository.save(memory);
 
@@ -303,23 +278,18 @@ class AiAutoMemoryRepositoryIntTest {
     }
 
     private void insertRaw(Long workspaceId, long principalId, int principalType, String name) {
-        insertRaw(workspaceId, principalId, principalType, name, AiAutoMemoryType.USER.ordinal());
-    }
-
-    private void insertRaw(Long workspaceId, long principalId, int principalType, String name, int memoryType) {
         MapSqlParameterSource parameters = new MapSqlParameterSource();
 
         parameters.addValue("workspaceId", workspaceId, Types.BIGINT);
         parameters.addValue("principalId", principalId);
         parameters.addValue("principalType", principalType);
         parameters.addValue("name", name);
-        parameters.addValue("memoryType", memoryType);
         parameters.addValue("now", LocalDateTime.now());
 
         namedParameterJdbcOperations.update(
-            "INSERT INTO ai_auto_memory (workspace_id, principal_id, principal_type, name, title, memory_type, "
+            "INSERT INTO ai_auto_memory (workspace_id, principal_id, principal_type, name, title, "
                 + "content, environment, created_at, updated_at) VALUES (:workspaceId, :principalId, :principalType, "
-                + ":name, 'Title', :memoryType, 'content', 0, :now, :now)",
+                + ":name, 'Title', 'content', 0, :now, :now)",
             parameters);
     }
 
@@ -330,7 +300,7 @@ class AiAutoMemoryRepositoryIntTest {
     }
 
     private static AiAutoMemory buildMemory(
-        long workspaceId, long principalId, String name, AiAutoMemoryType memoryType, Environment environment) {
+        long workspaceId, long principalId, String name, Environment environment) {
 
         AiAutoMemory memory = new AiAutoMemory(
             new AiAutoMemoryOwner(workspaceId, AiAutoMemoryPrincipalType.USER, principalId, environment));
@@ -338,7 +308,6 @@ class AiAutoMemoryRepositoryIntTest {
         memory.setName(name);
         memory.setTitle("Title: " + name);
         memory.setDescription("Description for " + name);
-        memory.setMemoryType(memoryType);
         memory.setContent("Body content for " + name);
         memory.setCreatedAt(LocalDateTime.now());
         memory.setUpdatedAt(LocalDateTime.now());

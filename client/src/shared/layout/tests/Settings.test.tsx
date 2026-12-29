@@ -400,6 +400,46 @@ describe('Settings', () => {
         expect(screen.queryAllByRole('link', {name: 'Agent Rules'})).toHaveLength(visible ? 2 : 0);
     });
 
+    it.each([
+        ['EE' as const, true, true],
+        ['EE' as const, false, false],
+        ['CE' as const, true, false],
+    ])('on edition %s with an administrator %s shows the Embedded pages: %s', (edition, tenantAdmin, visible) => {
+        const organizationTitles = tenantAdmin ? ['Users'] : [];
+
+        hoisted.edition = edition;
+        hoisted.isTenantAdmin = tenantAdmin;
+
+        renderSettings(
+            [
+                {href: '/embedded/settings/signing-keys', title: 'Signing Keys'},
+                {href: '/embedded/settings/api-keys2', title: 'API Keys'},
+                {href: '/embedded/settings/trigger-events', title: 'Trigger Events'},
+                {items: [{href: '/embedded/settings/ai/memories', title: 'Memories'}], title: 'AI'},
+                {href: '/embedded/settings/trusted-logins', title: 'Trusted Logins'},
+                {title: 'Organization'},
+                {href: '/settings/users', title: 'Users'},
+            ],
+            '/embedded/settings/ai/memories'
+        );
+
+        const embeddedTitles = ['Signing Keys', 'API Keys', 'Trigger Events', 'Memories', 'Trusted Logins'];
+
+        const linkTitles = screen.queryAllByRole('link').map((link) => link.textContent);
+
+        expect(linkTitles).toEqual(visible ? [...embeddedTitles, ...organizationTitles] : organizationTitles);
+        expect(screen.queryAllByRole('button', {name: 'AI'})).toHaveLength(visible ? 1 : 0);
+    });
+
+    it('keeps the workspace Memories page visible without the Enterprise Edition or an administrator', () => {
+        hoisted.edition = 'CE';
+        hoisted.isTenantAdmin = false;
+
+        renderSettings([{href: '/automation/settings/ai/memories', title: 'Memories'}]);
+
+        expect(screen.getByRole('link', {name: 'Memories'})).toBeInTheDocument();
+    });
+
     it('shows the badge of an entry inside a group', () => {
         renderSettings(
             [{items: [{badge: 'Beta', href: '/settings/ai/rules', title: 'Agent Rules'}], title: 'AI'}],

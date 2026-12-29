@@ -56,7 +56,7 @@ Most records you create:
   Development is a different record, with different keys, from the one in Production.
 - **Project deployments** - a deployment binds a published project version to one environment. See
   [Deploy Workflows](/platform/automation/deploy/workflows).
-- **Data tables** - the table definition is workspace-wide, but its **rows** are per environment.
+- **Data tables** - a table belongs to the workspace, but its **columns** and **rows** are per environment.
   Development data is not visible in Production.
 - **Knowledge bases**.
 - **API keys** - a key is issued for one environment and only authenticates requests for it.
@@ -79,7 +79,14 @@ draft  ──publish──▶  version 3  ──deploy──▶  Development
                           │
                           ├──deploy──▶  Staging
                           └──deploy──▶  Production
+
+Development  ──promote──▶  Staging  ──promote──▶  Production
 ```
+
+There are two ways to bring work to another environment: deploy a published version there, or promote
+what already runs in one environment to the next.
+
+### Deploy a version
 
 Editing always happens on the draft. Publishing freezes it as a version, and deploying binds that
 version to an environment. The same version can back deployments in all three environments at once,
@@ -89,6 +96,16 @@ difference in behavior comes from configuration.
 A deployment is created in the environment that is selected when you open the **New Deployment**
 dialog; the dialog shows it as a read-only **Environment** badge. To deploy to Staging or Production,
 switch the environment selector first.
+
+### Promote to another environment
+
+Promotion copies a project deployment from one environment to another, or updates the copy that is already
+there. It shows every change before it is made, and lets you choose the connections the target uses. It also
+covers resources that have no published version of their own, such as MCP servers, A2A servers, API
+collections, data tables, and knowledge bases. See
+[Promote between environments](/platform/automation/deploy/promotion).
+
+### Triggers and webhooks
 
 Triggers are enabled per deployment, so a schedule or a webhook fires only for the deployments where
 it is enabled. A cron trigger in a Development deployment does not fire in Production. Webhook URLs are
@@ -117,6 +134,7 @@ and lose the shared version history that makes a rollback a single version chang
 
 ## Related
 
+- [Promote between environments](/platform/automation/deploy/promotion)
 - [Deploy workflows](/platform/automation/deploy/workflows)
 - [Workspaces](/platform/automation/settings/workspaces)
 - [API keys](/platform/automation/settings/api-keys)

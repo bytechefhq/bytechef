@@ -347,8 +347,9 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
         ObjectProvider<WorkspaceMembershipAssigner> workspaceMembershipAssignerProvider) {
 
         return new UserServiceImpl(
-            authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, transactionManager,
-            userRepository, workspaceMembershipAssignerProvider);
+            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
+            transactionManager, userRepository,
+            workspaceMembershipAssignerProvider);
     }
 
     @Bean(destroyMethod = "shutdownNow")

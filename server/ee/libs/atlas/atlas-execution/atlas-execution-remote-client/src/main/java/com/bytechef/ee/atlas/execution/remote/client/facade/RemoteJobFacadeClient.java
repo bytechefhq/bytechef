@@ -96,13 +96,8 @@ public class RemoteJobFacadeClient implements JobFacade {
     }
 
     @Override
-    public void resumeJob(long id) {
-        getStub().resumeJob(atlasExecutionProtoMapper.toResumeJobRequest(id, null, null));
-    }
-
-    @Override
-    public void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data) {
-        getStub().resumeJob(atlasExecutionProtoMapper.toResumeJobRequest(id, taskExecutionId, data));
+    public void restartJob(long id) {
+        getStub().restartJob(toIdRequest(id));
     }
 
     @Override

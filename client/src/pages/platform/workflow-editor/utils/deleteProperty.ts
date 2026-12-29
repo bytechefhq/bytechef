@@ -29,7 +29,8 @@ export default function deleteProperty(
         Error,
         DeleteClusterElementParameterOperationRequest,
         unknown
-    >
+    >,
+    errorCallback?: () => void
 ) {
     if (isWorkflowEditorReadOnly()) {
         return;
@@ -80,6 +81,8 @@ export default function deleteProperty(
                 {
                     onError: (error) => {
                         console.error('Failed to delete cluster element parameter:', error);
+
+                        errorCallback?.();
                     },
                     onSuccess: (response) => {
                         const {setCurrentNode} = useWorkflowNodeDetailsPanelStore.getState();
@@ -124,6 +127,8 @@ export default function deleteProperty(
             {
                 onError: (error) => {
                     console.error('Failed to delete workflow node parameter:', error);
+
+                    errorCallback?.();
                 },
                 onSuccess: (response) => {
                     const {setCurrentNode} = useWorkflowNodeDetailsPanelStore.getState();

@@ -17,13 +17,13 @@ import java.util.List;
  */
 public interface ApiClientFacade {
 
-    String createApiClient(ApiClient apiClient);
+    String create(ApiClient apiClient);
 
-    void deleteApiClient(long id);
+    void delete(long id);
 
     ApiClient getApiClient(long id);
 
     List<ApiClient> getApiClients();
 
-    ApiClient updateApiClient(ApiClient apiClient);
+    ApiClient update(ApiClient apiClient);
 }

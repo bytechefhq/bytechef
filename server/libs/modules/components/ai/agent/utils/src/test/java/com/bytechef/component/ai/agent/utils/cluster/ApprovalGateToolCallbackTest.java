@@ -39,9 +39,13 @@ import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -53,6 +57,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -71,6 +76,13 @@ class ApprovalGateToolCallbackTest {
 
     private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
         "https://example.com", "abc123", "https://example.com/job/resume/abc123", "https://example.com/resume/abc123");
+
+    private static final String LINK_ONLY_MESSAGE =
+        "The people on the Who Can Answer list cannot answer this request in a Slack message. Add a ByteChef account, "
+            +
+            "which can answer on the page.";
+    private static final List<Respondent> RESPONDENTS = List.of(
+        new Respondent(Place.SLACK, "U1ABC", "Ana"), new Respondent(Place.BYTECHEF, "ana@example.com", null));
 
     private final ToolCallback delegate = mock(ToolCallback.class);
     private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
@@ -321,6 +333,204 @@ class ApprovalGateToolCallbackTest {
         verify(clusterElementDefinitionService).executeApprovalChannel(
             eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
         assertThat(suspendReference.get()).isNotNull();
+    }
+
+    @Test
+    void testListIsStoredWithThePausedRun() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        createSlackGate(RESPONDENTS, Map.of()).call("{}", null);
+
+        Map<String, ?> continueParameters = suspendReference.get()
+            .continueParameters();
+
+        assertThat(Respondents.fromContinueParameters(continueParameters)).contains(RESPONDENTS);
+        assertThat(continueParameters.get(MetadataConstants.RESPONDENT_CONNECTION_IDS)).isEqualTo(List.of(10L));
+        assertThat(continueParameters.get(MetadataConstants.APPROVAL_RESUME)).isEqualTo(true);
+        assertThat(String.valueOf(continueParameters.get(MetadataConstants.APPROVAL_FORM_PARAMETERS)))
+            .doesNotContain("U1ABC")
+            .doesNotContain("respondents", "respondentConnectionIds");
+    }
+
+    @Test
+    void testRestrictedFlagReachesTheChannel() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        createSlackGate(
+            RESPONDENTS, Map.of("respondentPlaces", List.of("TELEGRAM"), "respondentsRestricted", false))
+                .call("{}", null);
+
+        assertThat(captureChannelInputParameters("slack"))
+            .containsEntry(ApprovalChannelFunction.RESPONDENT_PLACES, List.of("SLACK", "BYTECHEF"))
+            .containsEntry(ApprovalChannelFunction.RESPONDENTS_RESTRICTED, true)
+            .doesNotContainKeys(MetadataConstants.RESPONDENTS, MetadataConstants.RESPONDENT_CONNECTION_IDS);
+    }
+
+    @Test
+    void testRestrictedFlagReachesTheDefaultChatChannel() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        List<Respondent> respondents = List.of(new Respondent(Place.BYTECHEF, "ana@example.com", null));
+
+        ApprovalGateToolCallback gate = new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, List.of(), Map.of(), clusterElementDefinitionService,
+            actionContext, null, respondents);
+
+        gate.call("{}", null);
+
+        assertThat(captureChannelInputParameters("chat"))
+            .containsEntry(ApprovalChannelFunction.RESPONDENTS_RESTRICTED, true)
+            .doesNotContainKeys(MetadataConstants.RESPONDENTS, MetadataConstants.RESPONDENT_CONNECTION_IDS);
+    }
+
+    @Test
+    void testNoListBehavesAsBefore() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        createSlackGate(null, Map.of()).call("{}", null);
+
+        assertThat(captureChannelInputParameters("slack"))
+            .doesNotContainKeys(
+                MetadataConstants.RESPONDENTS, ApprovalChannelFunction.RESPONDENT_PLACES,
+                ApprovalChannelFunction.RESPONDENTS_RESTRICTED);
+        assertThat(
+            suspendReference.get()
+                .continueParameters()
+                .containsKey(MetadataConstants.RESPONDENTS)).isFalse();
+        assertThat(
+            suspendReference.get()
+                .continueParameters()
+                .containsKey(MetadataConstants.RESPONDENT_CONNECTION_IDS)).isFalse();
+    }
+
+    @Test
+    void testEmptyListFailsBeforeAsking() {
+        assertFailsBeforeAsking(List.of(), "Who Can Answer lists nobody, so nobody could answer.");
+    }
+
+    @Test
+    void testUnreachableListFailsBeforeAsking() {
+        assertFailsBeforeAsking(
+            List.of(new Respondent(Place.TELEGRAM, "42", null)),
+            "Nobody on the Who Can Answer list can answer through the chosen channels. Add a channel for one of " +
+                "them, or a ByteChef account, which can answer on the page.");
+    }
+
+    @Test
+    void testALinkThatNobodyOnTheListCanAnswerFailsTheAgent() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        refuseALinkWithoutAByteChefAccount();
+
+        List<Respondent> slackRespondents = List.of(new Respondent(Place.SLACK, "U1", null));
+
+        ApprovalGateToolCallback gate = createSlackGate(slackRespondents, Map.of());
+
+        assertThatThrownBy(() -> gate.call("{}", null))
+            .isInstanceOf(ToolSuspensionException.class)
+            .hasRootCauseMessage(LINK_ONLY_MESSAGE);
+
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(any(), any());
+
+        ApprovalGateToolCallback reachableGate = createSlackGate(RESPONDENTS, Map.of());
+
+        String result = reachableGate.call("{}", null);
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+    }
+
+    @Test
+    void testOnlyAChannelNobodyOnTheListAnswersThroughDeliveringFailsTheAgent() {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        RuntimeException slackException = new RuntimeException("channel_not_found");
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                .thenThrow(slackException);
+
+        List<ClusterElement> approvalChannels = List.of(
+            new ClusterElement(null, null, Map.of(), null, "slack/v1/slack", Map.of(), "slack_1"),
+            new ClusterElement(null, null, Map.of(), null, "email/v1/email", Map.of(), "email_1"));
+
+        ApprovalGateToolCallback gate = new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, approvalChannels, Map.of(), clusterElementDefinitionService,
+            actionContext, null, List.of(new Respondent(Place.SLACK, "U1", null)));
+
+        assertThatThrownBy(() -> gate.call("{}", null))
+            .isInstanceOf(ToolSuspensionException.class)
+            .hasMessageContaining("nobody on the Who Can Answer list can answer")
+            .hasCauseInstanceOf(IllegalStateException.class)
+            .hasRootCause(slackException);
+
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(any(), any());
+
+        ApprovalGateToolCallback reachableGate = new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, approvalChannels, Map.of(), clusterElementDefinitionService,
+            actionContext, null, RESPONDENTS);
+
+        String result = reachableGate.call("{}", null);
+
+        assertThat(ToolSuspension.isSuspendedToolResult(result, suspendReference.get())).isTrue();
+    }
+
+    private void assertFailsBeforeAsking(List<Respondent> respondents, String message) {
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+
+        ApprovalGateToolCallback gate = createSlackGate(respondents, Map.of());
+
+        assertThatThrownBy(() -> gate.call("{}", null))
+            .isInstanceOf(ToolSuspensionException.class)
+            .hasMessage(message)
+            .hasCauseInstanceOf(IllegalArgumentException.class);
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            any(), anyInt(), any(), any(), any(), any(), any());
+        verify(actionContext, never()).getApprovalLinks(any());
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(any(), any());
+    }
+
+    private Map<String, Object> captureChannelInputParameters(String componentName) {
+        ArgumentCaptor<Map<String, Object>> channelInputParametersArgumentCaptor = ArgumentCaptor.captor();
+
+        verify(clusterElementDefinitionService).executeApprovalChannel(
+            eq(componentName), anyInt(), anyString(), channelInputParametersArgumentCaptor.capture(), anyString(),
+            any(), any());
+
+        return channelInputParametersArgumentCaptor.getValue();
+    }
+
+    private void refuseALinkWithoutAByteChefAccount() {
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), any(), any(), any(), any(), any()))
+                .thenAnswer(invocation -> {
+                    Map<String, ?> channelInputParameters = invocation.getArgument(3);
+
+                    List<?> places = (List<?>) channelInputParameters.get(ApprovalChannelFunction.RESPONDENT_PLACES);
+
+                    if (places != null && !places.contains("BYTECHEF")) {
+                        throw new IllegalStateException(LINK_ONLY_MESSAGE);
+                    }
+
+                    return null;
+                });
+    }
+
+    private ApprovalGateToolCallback createSlackGate(
+        @Nullable List<Respondent> respondents, Map<String, ?> channelParameters) {
+
+        List<ClusterElement> approvalChannels = List.of(
+            new ClusterElement(null, null, Map.of(), null, "slack/v1/slack", channelParameters, "slack_1"));
+
+        return new ApprovalGateToolCallback(
+            delegate, GATED_TOOL_CLUSTER_ELEMENT, null, approvalChannels,
+            Map.of(
+                "slack_1", new ComponentConnection("slack", 1, 10L, Map.of(), null), "slack_2",
+                new ComponentConnection("slack", 1, 20L, Map.of(), null)),
+            clusterElementDefinitionService, actionContext, null, respondents);
     }
 
     private ApprovalGateToolCallback createGateWithFallback() {

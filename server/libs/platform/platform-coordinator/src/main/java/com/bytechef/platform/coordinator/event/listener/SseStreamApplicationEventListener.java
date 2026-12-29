@@ -94,10 +94,11 @@ public class SseStreamApplicationEventListener implements ApplicationEventListen
                     sseStreamEvent.putMetadata(SseStreamEvent.METADATA_ERROR_MESSAGE, errorMessage);
                 }
             } else if (status == Job.Status.STOPPED) {
-                sseStreamEvent.putMetadata(
-                    SseStreamEvent.METADATA_SUSPENDED, jobStatusApplicationEvent.isSuspended());
+                sseStreamEvent.putMetadata(SseStreamEvent.METADATA_SUSPENDED, false);
+            } else if (status == Job.Status.WAITING) {
+                sseStreamEvent.putMetadata(SseStreamEvent.METADATA_SUSPENDED, true);
 
-                if (jobStatusApplicationEvent.isSuspended() && isAwaitingSubflow(jobId)) {
+                if (isAwaitingSubflow(jobId)) {
                     sseStreamEvent.putMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW, true);
                 }
             }

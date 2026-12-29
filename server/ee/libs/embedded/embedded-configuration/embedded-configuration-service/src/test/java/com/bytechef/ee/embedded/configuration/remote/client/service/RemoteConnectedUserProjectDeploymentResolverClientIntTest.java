@@ -117,6 +117,19 @@ class RemoteConnectedUserProjectDeploymentResolverClientIntTest {
             .isEmpty();
     }
 
+    @Test
+    void testIsConnectedUserProjectDeployment() {
+        ConnectedUser connectedUser = createConnectedUser();
+
+        long projectDeploymentId = createPublishedProjectDeployment(connectedUser);
+
+        assertThat(
+            remoteConnectedUserProjectDeploymentResolverClient.isConnectedUserProjectDeployment(projectDeploymentId))
+                .isTrue();
+        assertThat(remoteConnectedUserProjectDeploymentResolverClient.isConnectedUserProjectDeployment(Long.MAX_VALUE))
+            .isFalse();
+    }
+
     private ConnectedUser createConnectedUser() {
         return connectedUserService.createConnectedUser(
             "remote-deployment-resolver-user-" + UUID.randomUUID(), Environment.PRODUCTION);

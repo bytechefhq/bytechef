@@ -30,6 +30,7 @@ import {useNewConnectionDialog} from '@/pages/automation/connections2/hooks/useN
 import ConnectionsLeftSidebarNav from '@/shared/components/connection/ConnectionsLeftSidebarNav';
 import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import {useEnvironmentScopeNote} from '@/shared/hooks/useEnvironmentScopeNote';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -163,6 +164,7 @@ export const Connections2 = () => {
     const {
         getConnectionOpenChoice,
         groupByApp,
+        handleClearSearch,
         handleConnectionOpenChange,
         handleGroupByAppChange,
         handleSearchTextChange,
@@ -192,6 +194,18 @@ export const Connections2 = () => {
         connectionsIsLoading ||
         unfilteredConnectionsIsLoading ||
         connectedUserConnectionsIsLoading;
+
+    const listConnectionIds = useMemo(
+        () => (listIsLoading ? undefined : listConnections?.map((listConnection) => listConnection.id)),
+        [listConnections, listIsLoading]
+    );
+
+    const {arrivedId: arrivedConnectionId} = useListArrival({
+        itemIds: listConnectionIds,
+        itemName: 'connection',
+        onArrive: handleClearSearch,
+        paramName: 'connectionId',
+    });
 
     const isFirstRun = !hasSidebarFilter && connections?.length === 0;
 
@@ -233,6 +247,7 @@ export const Connections2 = () => {
 
     const renderConnectionRow = (connection: Connection, nested = false) => (
         <ConnectionRow
+            arrived={connection.id !== undefined && String(connection.id) === arrivedConnectionId}
             componentDefinitions={componentDefinitions!}
             connectedUserId={connectedUserId}
             connection={connection}

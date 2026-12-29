@@ -90,7 +90,6 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -638,6 +637,12 @@ public class JobSyncExecutor {
             return;
         }
 
+        if (isWaitThatCannotEndHere(event)) {
+            stopUnfinishedJob(((JobStatusApplicationEvent) event).getJobId());
+
+            return;
+        }
+
         boolean subflowSuspended = isSubflowSuspended(event);
 
         stopRunOfEndedPausedJob(event);
@@ -655,13 +660,15 @@ public class JobSyncExecutor {
 
             Job.Status status = jobStatusEvent.getStatus();
 
-            if (isTerminal(status)) {
+            boolean ended = isTerminal(status) || jobStatusEvent.isSuspended();
+
+            if (ended) {
                 awaitPendingTaskStartedEvents(jobId);
             }
 
             notifyJobStatusListeners(jobId, jobStatusEvent);
 
-            if (isTerminal(status)) {
+            if (ended) {
                 jobSyncAsyncTaskExecutor.clearCounter(jobId);
 
                 invalidateListeners(jobId);
@@ -679,6 +686,20 @@ public class JobSyncExecutor {
         }
     }
 
+    /**
+     * Only a pausable test run is resumed here, and only from a suspend. Any other run that waits would never end.
+     */
+    private boolean isWaitThatCannotEndHere(Object event) {
+        if (!(event instanceof JobStatusApplicationEvent jobStatusEvent) || !jobStatusEvent.isSuspended()) {
+            return false;
+        }
+
+        return jobService.fetchJob(jobStatusEvent.getJobId())
+            .filter(SuspendedJobs::isSuspended)
+            .filter(job -> !isPausable(job) || !JobSuspends.isWaitingOnSuspend(job))
+            .isPresent();
+    }
+
     private boolean isSubflowSuspended(Object event) {
         if (!(event instanceof JobStatusApplicationEvent jobStatusEvent) || !jobStatusEvent.isSuspended()) {
             return false;
@@ -690,7 +711,7 @@ public class JobSyncExecutor {
     }
 
     private void stopRunOfEndedPausedJob(Object event) {
-        if (!(event instanceof JobStatusApplicationEvent jobStatusEvent) || jobStatusEvent.isSuspended() ||
+        if (!(event instanceof JobStatusApplicationEvent jobStatusEvent) ||
             !isTerminal(jobStatusEvent.getStatus())) {
 
             return;
@@ -781,7 +802,7 @@ public class JobSyncExecutor {
     private boolean isStoppedAndDeleted(Object event) {
         if (!(event instanceof JobStatusApplicationEvent jobStatusEvent) ||
             (jobStatusEvent.getStatus() != Job.Status.STOPPED &&
-                jobStatusEvent.getStatus() != Job.Status.CANCELLED)) {
+                jobStatusEvent.getStatus() != Job.Status.CANCELLED && !jobStatusEvent.isSuspended())) {
 
             return false;
         }
@@ -954,7 +975,7 @@ public class JobSyncExecutor {
 
         Job job = jobOptional.get();
 
-        if (job.getStatus() != Job.Status.STARTED && !isAwaitingSubflow(job)) {
+        if (!SuspendedJobs.canRunTasks(job)) {
             if (log.isDebugEnabled()) {
                 log.debug("Skipping stop event for job id={} as it is in status {}", jobId, job.getStatus());
             }
@@ -996,17 +1017,10 @@ public class JobSyncExecutor {
 
         Job job = jobOptional.get();
 
-        if (isAwaitingSubflow(job)) {
-            stopJobAwaitingSubflow(job);
+        if (SuspendedJobs.isSuspended(job)) {
+            stopWaitingJob(jobId);
 
             return;
-        }
-
-        if (isUnfinished(job) && JobSuspends.isSuspendedForSubflow(job) && !isResumeIdSpent(job)) {
-            // Otherwise the end of a called workflow resumes the job once it is stopped.
-            JobSuspends.closeCancelledSubflowWait(job);
-
-            job = jobService.update(job);
         }
 
         stopCalledWorkflows(job);
@@ -1014,33 +1028,27 @@ public class JobSyncExecutor {
         if (isUnfinished(job)) {
             stopJobIfUnfinished(jobId);
             stopCalledWorkflows(job);
-        } else if (isPausedPausableRun(job)) {
-            unfinishedTaskExecutionCanceller.cancel(jobId);
         }
     }
 
-    private void stopJobAwaitingSubflow(Job job) {
-        long jobId = Validate.notNull(job.getId(), "id");
-
-        JobSuspends.closeCancelledSubflowWait(job);
-
-        job.setEndDate(Instant.now());
-        job.setStatus(Job.Status.CANCELLED);
-
-        jobService.update(job);
+    /**
+     * Stops the job before the workflows it called, so their end cannot resume it, and tells about it once all stopped.
+     */
+    private void stopWaitingJob(long jobId) {
+        Job job = jobService.setStatusToStopped(jobId);
 
         try {
             unfinishedTaskExecutionCanceller.cancel(jobId);
 
             stopCalledWorkflows(job);
         } finally {
-            coordinatorEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, Job.Status.CANCELLED));
+            coordinatorEventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
         }
     }
 
     private boolean isStopped(long jobId) {
         return jobService.fetchJob(jobId)
-            .filter(job -> job.getStatus() == Job.Status.STOPPED && !SuspendedJobs.isSuspended(job))
+            .filter(job -> job.getStatus() == Job.Status.STOPPED)
             .isPresent();
     }
 
@@ -1052,25 +1060,7 @@ public class JobSyncExecutor {
             return;
         }
 
-        Job unfinishedJob = unfinishedJobOptional.get();
-
-        if (isClaimedFromSubflowSuspend(unfinishedJob)) {
-            stopJobAwaitingSubflow(unfinishedJob);
-
-            return;
-        }
-
         taskCoordinator.onStopJobEvent(new StopJobEvent(jobId));
-
-        boolean waitingForResume = jobService.fetchJob(jobId)
-            .map(JobSyncExecutor::isPausedPausableRun)
-            .orElse(false);
-
-        if (waitingForResume) {
-            CountDownLatch suspendedEventLatch = getSuspendedEventLatch(jobId);
-
-            suspendedEventLatch.countDown();
-        }
     }
 
     private void stopCalledWorkflows(Job job) {
@@ -1100,14 +1090,8 @@ public class JobSyncExecutor {
         }
     }
 
-    private static boolean isResumeIdSpent(Job job) {
-        return Objects.equals(
-            job.getMetadata(MetadataConstants.JOB_RESUME_ID),
-            job.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
-    }
-
     private static boolean isUnfinished(Job job) {
-        return job.getStatus() == Job.Status.CREATED || job.getStatus() == Job.Status.STARTED;
+        return job.getStatus() == Job.Status.CREATED || SuspendedJobs.canRunTasks(job);
     }
 
     private boolean takeStopRequest(long jobId) {
@@ -1418,7 +1402,7 @@ public class JobSyncExecutor {
 
             Job childJob = childJobOptional.get();
 
-            if (isTerminal(childJob) && !SuspendedJobs.isSuspended(childJob)) {
+            if (isTerminal(childJob)) {
                 continue;
             }
 
@@ -1438,20 +1422,15 @@ public class JobSyncExecutor {
     }
 
     private static boolean isPausedPausableRun(Job job) {
-        return SuspendedJobs.isSuspended(job) && isPausable(job) && !JobSuspends.isSuspendedForSubflow(job);
+        return JobSuspends.isWaitingOnSuspend(job) && isPausable(job) && !JobSuspends.isSuspendedForSubflow(job);
     }
 
     private static boolean isAwaitingSubflow(Job job) {
         return isPausable(job) && JobSuspends.isAwaitingSubflow(job);
     }
 
-    private static boolean isClaimedFromSubflowSuspend(Job job) {
-        return isPausable(job) && job.getStatus() == Job.Status.STARTED && JobSuspends.isSuspendedForSubflow(job) &&
-            job.getMetadata(MetadataConstants.JOB_RESUME_ID) != null;
-    }
-
     private static boolean isEnded(Job job) {
-        return isTerminal(job) && !isAwaitingSubflow(job);
+        return isTerminal(job) || isPausedPausableRun(job);
     }
 
     private static long getDeadline(long timeoutMillis) {

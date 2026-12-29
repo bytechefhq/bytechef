@@ -5,24 +5,11 @@ import {
     useEmbeddedAiAutoMemoriesQuery,
     useEmbeddedAiAutoMemoryConnectedUsersQuery,
 } from '@/ee/pages/settings/embedded/memories/hooks/useEmbeddedAiAutoMemories';
-import {
-    AI_AUTO_MEMORY_TYPES,
-    AI_AUTO_MEMORY_TYPE_META,
-    AiAutoMemoryTypeType,
-} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import {type FilterGroupI} from '@/shared/components/filters/FilterMenu';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useMemo, useState} from 'react';
 
 const ALL = 'ALL';
-
-const TYPE_FILTER_OPTIONS = [
-    {label: 'All', value: ALL},
-    ...AI_AUTO_MEMORY_TYPES.map((memoryType) => ({
-        label: AI_AUTO_MEMORY_TYPE_META[memoryType].label,
-        value: memoryType,
-    })),
-];
 
 interface EmbeddedMemoryLoadErrorI {
     message: string;
@@ -40,7 +27,6 @@ interface UseEmbeddedMemoryFiltersI {
 
 export default function useEmbeddedMemoryFilters(): UseEmbeddedMemoryFiltersI {
     const [selectedConnectedUser, setSelectedConnectedUser] = useState<EmbeddedAiAutoMemoryConnectedUserI | null>(null);
-    const [selectedMemoryType, setSelectedMemoryType] = useState<AiAutoMemoryTypeType | null>(null);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -56,11 +42,7 @@ export default function useEmbeddedMemoryFilters(): UseEmbeddedMemoryFiltersI {
         isError: isMemoriesError,
         isLoading,
         refetch: refetchMemories,
-    } = useEmbeddedAiAutoMemoriesQuery(
-        currentEnvironmentId,
-        selectedConnectedUser?.id,
-        selectedMemoryType || undefined
-    );
+    } = useEmbeddedAiAutoMemoriesQuery(currentEnvironmentId, selectedConnectedUser?.id);
 
     const connectedUserOptions = useMemo(() => {
         const listedConnectedUsers = connectedUsers || [];
@@ -98,17 +80,8 @@ export default function useEmbeddedMemoryFilters(): UseEmbeddedMemoryFiltersI {
             });
         }
 
-        groups.push({
-            allValue: ALL,
-            key: 'type',
-            label: 'Type',
-            onChange: (value) => setSelectedMemoryType(value === ALL ? null : (value as AiAutoMemoryTypeType)),
-            options: TYPE_FILTER_OPTIONS,
-            value: selectedMemoryType || ALL,
-        });
-
         return groups;
-    }, [connectedUserOptions, selectedConnectedUser, selectedMemoryType]);
+    }, [connectedUserOptions, selectedConnectedUser]);
 
     const filterLoadError = isConnectedUsersError
         ? {

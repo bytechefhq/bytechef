@@ -20,8 +20,12 @@ import {useNavigate} from 'react-router-dom';
 
 export type AiHubSettingsTabType = 'memories' | 'tool-approvals' | 'tools';
 
+const ADMIN_MEMORIES_DESCRIPTION =
+    'What the AI Hub assistant remembers about each user in this workspace. You can delete the memories of other users, but not edit them.';
+
 const DESCRIPTIONS: Record<AiHubSettingsTabType, string> = {
-    memories: 'What the AI Hub assistant remembers about you in this workspace. Only you can see it.',
+    memories:
+        'What the AI Hub assistant remembers about you in this workspace. You and organization admins can see it.',
     'tool-approvals': 'Choose which AI Hub tools ask for approval before they run in this workspace.',
     tools: 'Choose which connected components the AI Hub assistant can use in your chats. Other users are not affected.',
 };
@@ -47,17 +51,24 @@ const AiHubSettings = ({tab}: AiHubSettingsProps) => {
 
     const navigate = useNavigate();
 
-    const description =
-        tab === 'tool-approvals' && !tenantAdmin
-            ? `${DESCRIPTIONS[tab]} Only admins can change this.`
-            : DESCRIPTIONS[tab];
+    const getDescription = () => {
+        if (tab === 'memories' && tenantAdmin) {
+            return ADMIN_MEMORIES_DESCRIPTION;
+        }
+
+        if (tab === 'tool-approvals' && !tenantAdmin) {
+            return `${DESCRIPTIONS[tab]} Only admins can change this.`;
+        }
+
+        return DESCRIPTIONS[tab];
+    };
 
     return (
         <LayoutContainer
             header={
                 <Header
                     centerTitle
-                    description={description}
+                    description={getDescription()}
                     position="main"
                     title={
                         <span className="flex items-center gap-2">

@@ -21,6 +21,7 @@ import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.platform.ai.tool.FromAi;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 
 /**
  * @author Ivica Cardic
@@ -29,8 +30,9 @@ import org.springframework.context.annotation.Configuration;
 class EvaluatorConfiguration {
 
     @Bean
-    Evaluator evaluator() {
+    Evaluator evaluator(Environment environment) {
         return SpelEvaluator.builder()
+            .environment(environment)
             .methodExecutor("fromAi", new FromAi())
             .build();
     }

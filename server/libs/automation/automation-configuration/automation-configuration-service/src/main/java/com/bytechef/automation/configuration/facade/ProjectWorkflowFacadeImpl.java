@@ -82,7 +82,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -109,6 +108,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
 
     private static final YAMLMapper YAML_MAPPER = new YAMLMapper();
 
+    private final BoundedZipReader boundedZipReader;
     private final ComponentDefinitionHelper componentDefinitionHelper;
     private final EnvironmentService environmentService;
     private final PreBuiltTemplateService preBuiltTemplateService;
@@ -148,6 +148,7 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
         ProjectWorkflowCreator projectWorkflowCreator,
         List<ProjectContentContributor> projectContentContributors, List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
+        this.boundedZipReader = BoundedZipReader.of(applicationProperties);
         this.componentDefinitionHelper = componentDefinitionHelper;
         this.preBuiltTemplateService = preBuiltTemplateService;
         this.projectContentContributors = projectContentContributors;
@@ -768,21 +769,18 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
     }
 
     private TemplateFiles readTemplate(byte[] data) {
-        try (ZipInputStream zipInputStream = new ZipInputStream(new ByteArrayInputStream(data))) {
+        try {
             String templateJson = null;
             String workflowJson = null;
-            ZipEntry zipEntry;
 
-            while ((zipEntry = zipInputStream.getNextEntry()) != null) {
-                String name = zipEntry.getName();
+            for (BoundedZipReader.Entry entry : boundedZipReader.read(data)) {
+                String name = entry.name();
 
                 if ("template.json".equals(name)) {
-                    templateJson = new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8);
+                    templateJson = new String(entry.data(), StandardCharsets.UTF_8);
                 } else if (name.startsWith("workflow-") && name.endsWith(".json")) {
-                    workflowJson = new String(zipInputStream.readAllBytes(), StandardCharsets.UTF_8);
+                    workflowJson = new String(entry.data(), StandardCharsets.UTF_8);
                 }
-
-                zipInputStream.closeEntry();
             }
 
             if (templateJson == null || workflowJson == null) {
@@ -792,6 +790,8 @@ public class ProjectWorkflowFacadeImpl implements ProjectWorkflowFacade {
             return new TemplateFiles(templateJson, workflowJson);
         } catch (IOException e) {
             throw new RuntimeException("Failed to import shared workflow", e);
+        } catch (IllegalArgumentException e) {
+            throw new ConfigurationException(e.getMessage(), e, ProjectErrorType.INVALID_PROJECT_FILE);
         }
     }
 

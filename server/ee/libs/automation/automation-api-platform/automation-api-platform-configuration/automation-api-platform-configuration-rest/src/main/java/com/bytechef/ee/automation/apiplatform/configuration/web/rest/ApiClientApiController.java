@@ -38,7 +38,9 @@ public class ApiClientApiController implements ApiClientApi {
     private final ConversionService conversionService;
 
     @SuppressFBWarnings("EI")
-    public ApiClientApiController(ApiClientFacade apiClientFacade, ConversionService conversionService) {
+    public ApiClientApiController(
+        ApiClientFacade apiClientFacade, ConversionService conversionService) {
+
         this.apiClientFacade = apiClientFacade;
         this.conversionService = conversionService;
     }
@@ -47,12 +49,12 @@ public class ApiClientApiController implements ApiClientApi {
     public ResponseEntity<CreateApiClient200ResponseModel> createApiClient(ApiClientModel apiClientModel) {
         return ResponseEntity.ok(
             new CreateApiClient200ResponseModel().secretKey(
-                apiClientFacade.createApiClient(conversionService.convert(apiClientModel, ApiClient.class))));
+                apiClientFacade.create(conversionService.convert(apiClientModel, ApiClient.class))));
     }
 
     @Override
     public ResponseEntity<Void> deleteApiClient(Long id) {
-        apiClientFacade.deleteApiClient(id);
+        apiClientFacade.delete(id);
 
         return ResponseEntity.ok()
             .build();
@@ -81,7 +83,7 @@ public class ApiClientApiController implements ApiClientApi {
 
     @Override
     public ResponseEntity<Void> updateApiClient(Long id, ApiClientModel apiClientModel) {
-        apiClientFacade.updateApiClient(conversionService.convert(apiClientModel.id(id), ApiClient.class));
+        apiClientFacade.update(conversionService.convert(apiClientModel.id(id), ApiClient.class));
 
         return ResponseEntity.noContent()
             .build();

@@ -40,9 +40,10 @@ Authentication failures are rejected before a controller runs. They return `401`
 |---|---|
 | **400** | The request was not valid: a required input is missing, a value is not accepted, or a ByteChef domain rule rejected it. |
 | **401** | The credential was rejected: an unknown API Key, an API Key from another environment, a JWT that is expired, signed with the wrong key or carries an unknown `kid`, a JWT whose `sub` does not match the path, or a disabled connected user. |
-| **403** | The credential authenticated but is not allowed to do this, for example an admin operation by a user who is not a tenant admin. |
+| **402** | Billing refused to [restart a failed run](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run). The run stays `FAILED`. |
+| **403** | The credential authenticated but is not allowed to do this, for example an admin operation by a user who is not a tenant admin, or a workflow execution of another connected user. |
 | **404** | The integration, instance or workflow does not exist in the environment the request resolved to, or the connected user is not allowed to see the integration. A missing or wrong `X-Environment` header is the most common cause. |
-| **409** | The request conflicts with a concurrent change. Reload and retry. |
+| **409** | The request conflicts with a concurrent change. Reload and retry. When you [restart a failed run](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run), a `reason` field says why the run cannot be restarted. |
 | **500** | A ByteChef-side failure. Log the request and the response and send them to support. |
 
 ## Authentication problems

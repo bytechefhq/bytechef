@@ -52,6 +52,10 @@ public class AccountResponseEntityExceptionHandler extends AbstractResponseEntit
     }
 
     private static HttpStatus getStatus(AccountResourceException exception) {
+        if (exception.getErrorKey() == AccountErrorType.TOTP_LOCKED.getErrorKey()) {
+            return HttpStatus.TOO_MANY_REQUESTS;
+        }
+
         return BAD_REQUEST_ERROR_KEYS.contains(exception.getErrorKey())
             ? HttpStatus.BAD_REQUEST : HttpStatus.INTERNAL_SERVER_ERROR;
     }

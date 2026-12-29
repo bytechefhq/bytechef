@@ -91,7 +91,6 @@ vi.mock('@/shared/components/connection/ConnectionDialog', () => ({
 
 vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
     ComponentDefinitionKeys: {componentDefinitions: ['componentDefinitions']},
-    useGetConnectionComponentDefinitionQuery: () => ({data: {icon: '<svg />', name: 'slack'}}),
 }));
 
 const connection: Connection = {
@@ -208,6 +207,19 @@ describe('ConnectionListItem', () => {
 
         expect(screen.getByTestId('connection-list-item-workflow-count')).toHaveTextContent('Used by 5 workflows');
         expect(screen.queryByTestId('connection-workflows-list')).not.toBeInTheDocument();
+    });
+
+    it('marks the connection picked in the Command Bar and opens its workflows, without its component definition', () => {
+        render(
+            <TooltipProvider>
+                <ul>
+                    <ConnectionListItem arrived componentDefinitions={[]} connection={connection} />
+                </ul>
+            </TooltipProvider>
+        );
+
+        expect(screen.getByText('My Slack').closest('[data-list-arrival]')).toBeInTheDocument();
+        expect(screen.getByTestId('connection-workflows-list')).toBeInTheDocument();
     });
 
     it('does not offer to expand a connection that no workflow uses', () => {

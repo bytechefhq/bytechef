@@ -15,7 +15,6 @@ import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.tag.domain.Tag;
 import java.util.List;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,12 +50,10 @@ public interface EmbeddedMcpServerFacade {
     List<Integration> getMcpComponentIntegrations();
 
     McpComponent updateEmbeddedMcpComponent(
-        McpComponent mcpComponent, @Nullable Long integrationId, @Nullable Set<String> requiredAuthorities,
-        List<McpTool> mcpTools);
+        McpComponent mcpComponent, @Nullable Long integrationId, List<McpTool> mcpTools);
 
     McpServer updateEmbeddedMcpServer(
-        long mcpServerId, String name, Boolean enabled, Boolean enforceToolAuthorization,
-        Boolean authenticationRequired);
+        long mcpServerId, String name, Boolean enabled, Boolean authenticationRequired);
 
     McpServer updateEmbeddedMcpServerSecretKey(long mcpServerId);
 

@@ -43,6 +43,7 @@ export type WorkspaceScopeType =
     | 'API_KEY_CREATE'
     | 'API_KEY_DELETE'
     | 'API_KEY_VIEW'
+    | 'ASSET_FILE_CREATE'
     | 'WORKSPACE_MANAGE'
     | 'WORKSPACE_MEMBER_MANAGE';
 

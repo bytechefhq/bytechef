@@ -223,7 +223,7 @@ public class JobFacadeImpl implements JobFacade {
     public void resumeApproval(long jobId, String uuid, boolean approved) {
         Job job = jobService.getJob(jobId);
 
-        if (job.getStatus() != Job.Status.STOPPED) {
+        if (job.getStatus() != Job.Status.WAITING) {
             throw new IllegalStateException("Job %s is not waiting for an approval".formatted(jobId));
         }
 
@@ -272,23 +272,18 @@ public class JobFacadeImpl implements JobFacade {
     }
 
     private Optional<TaskExecution> findWaitingApprovalTaskExecution(long jobId) {
-        List<TaskExecution> taskExecutions = taskExecutionService.getJobTaskExecutions(jobId);
+        // Other branches of the job keep running while it waits, so the waiting step need not be the last one.
+        return taskExecutionService.getJobTaskExecutions(jobId)
+            .stream()
+            .filter(JobFacadeImpl::isWaitingForApproval)
+            .reduce((firstTaskExecution, secondTaskExecution) -> secondTaskExecution);
+    }
 
-        if (taskExecutions.isEmpty()) {
-            return Optional.empty();
-        }
+    private static boolean isWaitingForApproval(TaskExecution taskExecution) {
+        String type = taskExecution.getType();
 
-        TaskExecution lastTaskExecution = taskExecutions.getLast();
-
-        String type = lastTaskExecution.getType();
-
-        if (lastTaskExecution.getStatus() != TaskExecution.Status.STARTED || type == null ||
-            !type.startsWith(WAIT_FOR_APPROVAL_TYPE_PREFIX)) {
-
-            return Optional.empty();
-        }
-
-        return Optional.of(lastTaskExecution);
+        return taskExecution.getStatus() == TaskExecution.Status.STARTED && type != null &&
+            type.startsWith(WAIT_FOR_APPROVAL_TYPE_PREFIX);
     }
 
     @Override
@@ -312,15 +307,10 @@ public class JobFacadeImpl implements JobFacade {
 
     @Override
     @PreAuthorize("hasPermission(#id, 'Job', 'DEPLOYMENT_EDIT')")
-    public void resumeJob(long id) {
-        jobService.resumeToStatusStarted(id);
+    public void restartJob(long id) {
+        jobService.restartToStatusStarted(id);
 
         eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(id));
-    }
-
-    @Override
-    public void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data) {
-        eventPublisher.publishEvent(new ResumeJobEvent(id, taskExecutionId, data));
     }
 
     @Override

@@ -607,7 +607,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "requestApproval_1", "type", "approval/v1/requestApproval")));
 
-        Job job = job(Job.Status.STOPPED);
+        Job job = job(Job.Status.WAITING);
 
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
@@ -662,7 +662,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "delay_1", "type", "delay/v1/delay")));
 
-        Job job = job(Job.Status.STOPPED);
+        Job job = job(Job.Status.WAITING);
 
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
@@ -683,6 +683,36 @@ class EmbeddedMcpToolFacadeIntTest {
                 assertThat(externalInvocationEvent.errorMessage()).isNull();
                 assertThat(externalInvocationEvent.jobId()).isEqualTo(5L);
             });
+    }
+
+    @Test
+    void testRunWaitingOnAQuestionSaysSo() {
+        ToolCallback toolCallback = getConnectedWorkflowToolCallback(
+            List.of(Map.of("name", "agent_1", "type", "aiAgent/v1/agent")));
+
+        Job job = job(Job.Status.WAITING);
+
+        job.setMetadata(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.QUESTION_RESUME, true,
+                MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
+
+        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
+        when(taskExecutionService.getTaskExecution(11L))
+            .thenReturn(taskExecution("agent_1", "aiAgent/v1/agent", TaskExecution.Status.STARTED));
+
+        Map<String, Object> result = readResult(toolCallback.call("{}"));
+
+        assertThat(result)
+            .containsEntry("status", "suspended")
+            .containsEntry(
+                "message",
+                "The workflow run is paused until a person answers a question. It continues on its own after the " +
+                    "answer, or when the question expires.");
+        assertThat(getExternalInvocationEvents()).singleElement()
+            .satisfies(externalInvocationEvent -> assertThat(externalInvocationEvent.status())
+                .isEqualTo(ExternalInvocationStatus.SUSPENDED));
     }
 
     @Test

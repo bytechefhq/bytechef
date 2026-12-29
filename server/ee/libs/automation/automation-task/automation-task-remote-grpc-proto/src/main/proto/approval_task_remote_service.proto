@@ -29,6 +29,7 @@ message PendingApprovalsResponse {
 
 message JobApprovalClosedRequest {
   int64 job_id = 1;
+  repeated string job_resume_ids = 2;
 }
 
 message JobResumedRequest {

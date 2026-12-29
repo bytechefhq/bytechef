@@ -123,7 +123,7 @@ The switch applies to the whole server, for every connected user. When you edit 
 When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the panel that opens when you click a server has a Copilot button in its header. Copilot works on that server with your own permissions:
 
 - **Ask** mode lists the server's components, tools and linked configurations, and the automation and integration instance configurations of its environment that you could link.
-- **Build** mode changes the server's name and its enabled, authentication and tool authorization settings, switches a tool on or off, links a configuration or changes which of its workflows are tools, and unlinks a configuration.
+- **Build** mode changes the server's name and its enabled and authentication settings, switches a tool on or off, links a configuration or changes which of its workflows are tools, and unlinks a configuration.
 
 Copilot cannot create or delete a server, add or remove components, change a tool's parameters, or see the secret key.
 
@@ -142,7 +142,7 @@ Each server has a **Require authentication** setting (`authenticationRequired`),
 
 A disabled server answers a request carrying a valid JWT (or any request, when authentication is off) with `403` and the JSON body `{"error": "server_disabled", "message": "…"}`, and no sign-in challenge. A request without a valid JWT to a server that requires one still gets `401`.
 
-Servers created before this setting existed default to off, so they keep working unchanged. Servers that already had **Enforce tool authorization** (`enforceToolAuthorization`) on default to on. The server rejects **Enforce tool authorization** without **Require authentication**, because an anonymous caller has no identity to authorize.
+Servers created before this setting existed default to off, so they keep working unchanged.
 
 ### Example: connecting from your agent
 

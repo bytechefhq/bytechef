@@ -29,7 +29,7 @@ import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.cr
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createExtensions;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParametersWithoutResponse;
-import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManager;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManagerFactory;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.findLastToolResponseMessage;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.mockJson;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.textResponse;
@@ -1093,7 +1093,7 @@ class AiAgentStreamChatActionTest {
                         prompts,
                         callNumber -> callNumber == 1 ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID) : finalAnswer()),
                     chatMemoryResult),
-                createToolCallingManager(), List.of());
+                createToolCallingManagerFactory(), List.of());
 
             SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
                 createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -1161,7 +1161,7 @@ class AiAgentStreamChatActionTest {
                             ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID)
                             : callNumber == 2 ? suspendingToolCallResponse(SECOND_TOOL_CALL_ID) : finalAnswer()),
                     chatMemoryResult),
-                createToolCallingManager(), List.of());
+                createToolCallingManagerFactory(), List.of());
 
             SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
                 createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -1228,7 +1228,7 @@ class AiAgentStreamChatActionTest {
             return AiAgentStreamChatAction.of(
                 mock(AiAgentToolFacade.class),
                 createClusterElementDefinitionService(createChatModel(prompts, responseFunction), null),
-                createToolCallingManager(), List.of());
+                createToolCallingManagerFactory(), List.of());
         }
 
         private static MultipleConnectionsStreamPerformFunction getPerformFunction(ActionDefinition actionDefinition) {

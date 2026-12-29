@@ -412,9 +412,10 @@ const ProjectDeploymentDialogBasicStep = ({
 
                                     <FormControl>
                                         <ProjectDeploymentDialogBasicStepProjectVersionsSelect
+                                            disabled={!selectedDeploymentId}
                                             onChange={handleProjectVersionChange}
                                             projectId={currentProjectId}
-                                            projectVersion={currentProjectVersion}
+                                            projectVersion={selectedDeploymentId ? currentProjectVersion : undefined}
                                         />
                                     </FormControl>
 
