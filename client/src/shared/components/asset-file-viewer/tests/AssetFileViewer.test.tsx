@@ -101,6 +101,18 @@ describe('AssetFileViewer markdown preview', () => {
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
     });
 
+    it('opens a link to a site in a new tab and a link to a section in the same tab', () => {
+        mockContent('[Site](https://other.example) and [Section](#section)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const siteLink = screen.getByRole('link', {name: 'Site'});
+
+        expect(siteLink).toHaveAttribute('target', '_blank');
+        expect(siteLink).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.getByRole('link', {name: 'Section'})).not.toHaveAttribute('target');
+    });
+
     it('shows a picture inside a link as the text of that link', () => {
         mockContent('[![Chart](https://attacker.example/a.png)](https://other.example)', 'text/markdown');
 
