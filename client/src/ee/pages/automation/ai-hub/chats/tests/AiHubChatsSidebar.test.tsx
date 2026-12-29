@@ -51,6 +51,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 
     return {
         ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
+        useAiHubChatGrantsQuery: () => ({data: undefined, isLoading: false}),
         useAiHubChatsQuery: (variables: unknown) => {
             useAiHubChatsQueryMock(variables);
 
@@ -67,6 +68,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
         useGenerateAiHubChatTitleMutation: (options: object) =>
             useMutation({mutationFn: generateAiHubChatTitleMock, ...options}),
         useUpdateAiHubChatMutation: () => ({mutate: updateChatMock}),
+        useWorkspaceUsersQuery: () => ({data: undefined}),
     };
 });
 
@@ -377,6 +379,32 @@ describe('AiHubChatsSidebar', () => {
         expect(updateChatMock).toHaveBeenCalledWith({
             input: {id: '5', status: AiHubChatStatus.Archived, workspaceId: '1'},
         });
+    });
+
+    it('opens the share dialog of a chat from the row menu', async () => {
+        const user = userEvent.setup();
+
+        mockChatsDataRef.current = [buildChat({id: 5, title: 'Row'})];
+
+        renderSidebar();
+
+        await user.click(screen.getByRole('button', {name: 'Chat actions'}));
+        await user.click(await screen.findByRole('menuitem', {name: 'Share'}));
+
+        expect(screen.getByRole('dialog', {name: 'Share chat'})).toBeInTheDocument();
+    });
+
+    it('does not offer sharing for a workflow chat', async () => {
+        const user = userEvent.setup();
+
+        mockChatsDataRef.current = [buildChat({id: 5, kind: AiHubChatKind.WorkflowChat, title: 'Row'})];
+
+        renderSidebar();
+
+        await user.click(screen.getByRole('button', {name: 'Chat actions'}));
+
+        expect(await screen.findByRole('menuitem', {name: 'Rename'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Share'})).not.toBeInTheDocument();
     });
 
     it('offers unarchive for an archived chat', async () => {

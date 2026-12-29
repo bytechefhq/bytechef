@@ -40,6 +40,7 @@ import {
     MoreVerticalIcon,
     PencilIcon,
     RotateCcwIcon,
+    Share2Icon,
     Trash2Icon,
     WorkflowIcon,
 } from 'lucide-react';
@@ -48,6 +49,7 @@ import {Link, useLocation} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import AiHubChatActionDialogs from './AiHubChatActionDialogs';
+import AiHubChatShareDialog from './AiHubChatShareDialog';
 
 export const CHATS_PAGE_SIZE = 25;
 
@@ -102,6 +104,7 @@ interface ChatItemProps {
     onDelete: () => void;
     onRename: () => void;
     onSelect: () => void;
+    onShare: () => void;
     onUnarchive: () => void;
     workspaceId: number | undefined;
 }
@@ -114,6 +117,7 @@ const ChatItem = ({
     onDelete,
     onRename,
     onSelect,
+    onShare,
     onUnarchive,
     workspaceId,
 }: ChatItemProps) => {
@@ -227,6 +231,13 @@ const ChatItem = ({
                             Rename
                         </DropdownMenuItem>
 
+                        {!isWebhookBridgedChat(chat.kind) && (
+                            <DropdownMenuItem onClick={onShare}>
+                                <Share2Icon />
+                                Share
+                            </DropdownMenuItem>
+                        )}
+
                         {isArchived ? (
                             <DropdownMenuItem onClick={onUnarchive}>
                                 <ArchiveRestoreIcon />
@@ -253,6 +264,7 @@ const ChatItem = ({
 };
 
 const AiHubChatsSidebar = () => {
+    const [shareChatId, setShareChatId] = useState<number | null>(null);
     const [visibleCount, setVisibleCount] = useState(CHATS_PAGE_SIZE);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -298,6 +310,8 @@ const AiHubChatsSidebar = () => {
         () => getChatsPage(filteredChats, visibleCount),
         [filteredChats, visibleCount]
     );
+
+    const shareTarget = chats?.find((chat) => chat.id === shareChatId);
 
     const isOnNewChat = pathname === '/automation/ai-hub';
 
@@ -378,6 +392,7 @@ const AiHubChatsSidebar = () => {
                             onDelete={() => chatActions.requestDelete(chat)}
                             onRename={() => chatActions.requestRename(chat)}
                             onSelect={() => void switchChat(chat)}
+                            onShare={() => setShareChatId(chat.id)}
                             onUnarchive={() => chatActions.unarchiveChat(chat)}
                             workspaceId={currentWorkspaceId}
                         />
@@ -396,6 +411,14 @@ const AiHubChatsSidebar = () => {
             )}
 
             <AiHubChatActionDialogs {...chatActions} />
+
+            {shareTarget && isWorkspaceIdKnown(currentWorkspaceId) && (
+                <AiHubChatShareDialog
+                    chat={shareTarget}
+                    onClose={() => setShareChatId(null)}
+                    workspaceId={currentWorkspaceId}
+                />
+            )}
         </div>
     );
 };
