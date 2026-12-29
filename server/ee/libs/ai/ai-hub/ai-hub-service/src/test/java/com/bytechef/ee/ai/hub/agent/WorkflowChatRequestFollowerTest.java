@@ -58,6 +58,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -374,9 +375,11 @@ class WorkflowChatRequestFollowerTest {
         assertThat(getEvents()).hasSize(eventCount);
     }
 
-    @Test
-    void testWithoutAPublicUrlAnotherRequestLeavesTheCardWorking() {
-        workflowChatRequestFollower = createFollower(null);
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = " ")
+    void testWithoutAPublicUrlAnotherRequestLeavesTheCardWorking(@Nullable String publicUrl) {
+        workflowChatRequestFollower = createFollower(publicUrl);
 
         givenRequest(firstJobResumeId);
         givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), Instant.now());
