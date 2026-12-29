@@ -144,6 +144,17 @@ class AiSkillVersionRepositoryIntTest {
         }
 
         @Test
+        void testDeletingSkillRemovesItsVersions() {
+            AiSkill aiSkill = saveAiSkill("Removed Skill");
+
+            AiSkillVersion aiSkillVersion = saveAiSkillVersion(aiSkill, 1, false);
+
+            aiSkillRepository.deleteById(aiSkill.getId());
+
+            assertThat(aiSkillVersionRepository.findById(aiSkillVersion.getId())).isEmpty();
+        }
+
+        @Test
         void testFindIdForUpdate() {
             AiSkill aiSkill = saveAiSkill("Locked Skill");
 

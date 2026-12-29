@@ -9,7 +9,9 @@ dependencies {
     implementation("org.springframework.data:spring-data-jdbc")
 
     testImplementation("com.h2database:h2")
+    testImplementation("org.liquibase:liquibase-core")
     testImplementation("org.springframework.security:spring-security-core")
+    testImplementation("org.testcontainers:postgresql")
     testImplementation(project(":server:libs:core:commons:commons-data"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-filesystem-impl"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-file-storage:platform-ai-skill-file-storage-impl"))
