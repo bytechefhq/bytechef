@@ -186,14 +186,14 @@ const AgentDialog = ({
                         queryKey: ProjectKeys.filteredProjects({id: currentWorkspaceId!}),
                     });
 
+                    form.reset();
+
                     setOpen(false);
 
                     void navigate(createdRedirectPath ?? getAgentPath(data.createAiAgent));
                 },
             }
         );
-
-        form.reset({});
     };
 
     return (
