@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +44,7 @@ import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
@@ -123,13 +125,58 @@ class ContextLoggerAdvisorTest {
         assertThat(logMessages.getLast()).contains("Hi there");
     }
 
+    @Test
+    void testARequestThatCannotBeWrittenDoesNotStopTheCall() {
+        UserMessage userMessage = UserMessage.builder()
+            .text("Hello")
+            .metadata(Map.of("context", new UnreadableContext()))
+            .build();
+        ChatClientResponse chatClientResponse = createChatClientResponse(new AssistantMessage("Hi there"));
+
+        assertThat(adviseCall(new Prompt(userMessage), chatClientResponse, createActionContext()))
+            .isSameAs(chatClientResponse);
+        assertThat(logMessages).hasSize(1);
+        assertThat(logMessages.getFirst()).contains("Hi there");
+    }
+
+    @Test
+    void testAResponseThatCannotBeWrittenDoesNotStopTheCall() {
+        ChatClientResponse chatClientResponse = createChatClientResponse(
+            AssistantMessage.builder()
+                .content("Hi there")
+                .properties(Map.of("context", new UnreadableContext()))
+                .build());
+
+        assertThat(adviseCall(new Prompt("Hello"), chatClientResponse, createActionContext()))
+            .isSameAs(chatClientResponse);
+        assertThat(logMessages).hasSize(1);
+        assertThat(logMessages.getFirst()).contains("Hello");
+    }
+
+    @Test
+    void testALogThatFailsDoesNotStopTheCall() {
+        ActionContext actionContext = mock(ActionContext.class);
+
+        doThrow(new IllegalStateException("The log could not be stored")).when(actionContext)
+            .log(any());
+
+        ChatClientResponse chatClientResponse = createChatClientResponse(new AssistantMessage("Hi there"));
+
+        assertThat(adviseCall(new Prompt("Hello"), chatClientResponse, actionContext)).isSameAs(chatClientResponse);
+    }
+
     private void adviseCall(Prompt prompt) {
+        adviseCall(prompt, createChatClientResponse(new AssistantMessage("Hi there")), createActionContext());
+
+        assertThat(logMessages).hasSize(2);
+        assertThat(logMessages.getLast()).doesNotContain(MADE_UP_SECRET);
+    }
+
+    private static ChatClientResponse adviseCall(
+        Prompt prompt, ChatClientResponse chatClientResponse, ActionContext actionContext) {
+
         ChatClientRequest chatClientRequest = ChatClientRequest.builder()
             .prompt(prompt)
-            .context(Map.of("secret", MADE_UP_SECRET))
-            .build();
-        ChatClientResponse chatClientResponse = ChatClientResponse.builder()
-            .chatResponse(new ChatResponse(List.of(new Generation(new AssistantMessage("Hi there")))))
             .context(Map.of("secret", MADE_UP_SECRET))
             .build();
 
@@ -137,12 +184,16 @@ class ContextLoggerAdvisorTest {
 
         when(callAdvisorChain.nextCall(any())).thenReturn(chatClientResponse);
 
-        ContextLoggerAdvisor contextLoggerAdvisor = new ContextLoggerAdvisor(createActionContext());
+        ContextLoggerAdvisor contextLoggerAdvisor = new ContextLoggerAdvisor(actionContext);
 
-        contextLoggerAdvisor.adviseCall(chatClientRequest, callAdvisorChain);
+        return contextLoggerAdvisor.adviseCall(chatClientRequest, callAdvisorChain);
+    }
 
-        assertThat(logMessages).hasSize(2);
-        assertThat(logMessages.getLast()).doesNotContain(MADE_UP_SECRET);
+    private static ChatClientResponse createChatClientResponse(AssistantMessage assistantMessage) {
+        return ChatClientResponse.builder()
+            .chatResponse(new ChatResponse(List.of(new Generation(assistantMessage))))
+            .context(Map.of("secret", MADE_UP_SECRET))
+            .build();
     }
 
     private ActionContext createActionContext() {
