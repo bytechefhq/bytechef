@@ -50,7 +50,9 @@ const STICKY_NOTE_MARKDOWN_COMPONENTS: Components = {
             <InsideMarkdownLinkContext.Provider value={true}>{children}</InsideMarkdownLinkContext.Provider>
         </a>
     ),
-    img: MarkdownPicture,
+    img: ({alt, src, title}) => (
+        <MarkdownPicture alt={alt} onLinkClick={(event) => event.stopPropagation()} src={src} title={title} />
+    ),
 };
 
 interface StickyNoteNodePropsI {
