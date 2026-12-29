@@ -128,7 +128,7 @@ Afterwards, the instance's workflows are managed individually:
 | `PUT /api/embedded/v1/integration-instances/{id}/workflows/{workflowUuid}` | Set a workflow's `inputs`. |
 | `POST /api/embedded/v1/integration-instances/{id}/workflows/{workflowUuid}/enable` | Enable the workflow. |
 | `DELETE /api/embedded/v1/integration-instances/{id}/workflows/{workflowUuid}/enable` | Disable the workflow. |
-| `DELETE /api/embedded/v1/integration-instances/{id}` | Delete the instance. Its enabled workflows are disabled first. |
+| `DELETE /api/embedded/v1/integration-instances/{id}` | Delete the instance and its workflow executions. Its enabled workflows are disabled first. |
 
 For example, set a workflow's inputs and then enable it. Input names come from the workflow's `inputs` in the integration payload; both calls return `204`:
 
