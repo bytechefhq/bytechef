@@ -63,7 +63,8 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>
  * When a WebSocket connection is established with a callSid, the handler reads the websocket subflow definition from
- * the workflow trigger's extensions and executes it via the JobFacade.
+ * the workflow trigger's extensions and executes it via the JobFacade. A connection for a disabled workflow is answered
+ * with an error event and closed.
  * </p>
  *
  * <p>
@@ -171,6 +172,21 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
                         callSessionRegistry.removeSessionByCallSid(callSid);
                     }
                 }
+            }
+
+            if (webhookId != null && isWorkflowDisabled(webhookId)) {
+                log.info("Rejecting connection for a disabled workflow: callSid={}", callSid);
+
+                Map<String, Object> error = new LinkedHashMap<>();
+
+                error.put("event", "error");
+                error.put("message", "Workflow is disabled.");
+
+                sendMessage(session, error);
+
+                session.close(CloseStatus.SERVER_ERROR);
+
+                return;
             }
 
             CallSessionRegistry.CallMetadata metadata = new CallSessionRegistry.CallMetadata(
@@ -359,6 +375,27 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
         } catch (RuntimeException exception) {
             throw new IllegalArgumentException("workflowExecutionId is invalid", exception);
         }
+    }
+
+    /**
+     * Checks in the workflow's tenant whether the workflow or its trigger is disabled. An id that cannot be parsed
+     * names no workflow, so it is not reported as disabled: {@link #startWebsocketSubflow} logs it and starts nothing.
+     */
+    private boolean isWorkflowDisabled(String webhookIdString) {
+        WorkflowExecutionId workflowExecutionId;
+
+        try {
+            workflowExecutionId = WorkflowExecutionId.parse(webhookIdString);
+        } catch (RuntimeException exception) {
+            if (log.isDebugEnabled()) {
+                log.debug("Webhook id is not a workflow execution id: {}", webhookIdString, exception);
+            }
+
+            return false;
+        }
+
+        return TenantContext.callWithTenantId(
+            workflowExecutionId.getTenantId(), () -> webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId));
     }
 
     /**
