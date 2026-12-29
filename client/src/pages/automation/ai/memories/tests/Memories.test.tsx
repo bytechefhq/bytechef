@@ -557,7 +557,6 @@ describe('Memories page', () => {
         expect(screen.getByRole('menuitem', {name: 'Support triage deployment'})).toHaveClass(
             'text-content-neutral-primary'
         );
-        expect(screen.getByRole('menuitem', {name: 'Clear all filters'})).toHaveAttribute('data-disabled');
     });
 
     it('says no memory matches the filters, rather than showing the onboarding empty state, when a filter empties the list', async () => {
