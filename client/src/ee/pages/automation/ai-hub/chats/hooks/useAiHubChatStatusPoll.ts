@@ -55,7 +55,7 @@ const isBusyHere = (threadId: string): boolean => {
     return hasLocalOperation(runState, threadId) || (isChatRunning(runState, threadId) && isOwnRun(runState, threadId));
 };
 
-export function useAiHubChatStatusPoll(): void {
+export function useAiHubChatStatusPoll(): AiHubChatStatusI | undefined {
     const openedChatRef = useRef<OpenedChatI>({chatId: undefined, openedAt: 0});
     const postponedRefreshRef = useRef<PostponedRefreshI | null>(null);
     const refreshingRef = useRef(false);
@@ -271,4 +271,6 @@ export function useAiHubChatStatusPoll(): void {
             leaveUnavailableChat();
         }
     }, [applyStatus, chatStatus, dataUpdatedAt, isPolled, leaveUnavailableChat, threadId]);
+
+    return isPolled ? (chatStatus ?? undefined) : undefined;
 }

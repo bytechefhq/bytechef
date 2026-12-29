@@ -3,6 +3,7 @@ import Button from '@/components/Button/Button';
 import {isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
+import {useNotifyAiHubChatTyping} from '@/ee/pages/automation/ai-hub/chats/hooks/useNotifyAiHubChatTyping';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import AiHubComposer from '@/ee/pages/automation/ai-hub/composer/AiHubComposer';
@@ -136,6 +137,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
 
     const {isOwner} = useAiHubChatAccess();
     const currentChat = useCurrentAiHubChat();
+    const notifyTyping = useNotifyAiHubChatTyping();
     const removeContextTab = useRemoveContextTab();
 
     const aui = useAui();
@@ -233,8 +235,14 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     );
 
     const handleInputChange = useCallback(
-        (event: ChangeEvent<HTMLTextAreaElement>) => updateSkillQuery(event.currentTarget),
-        [updateSkillQuery]
+        (event: ChangeEvent<HTMLTextAreaElement>) => {
+            updateSkillQuery(event.currentTarget);
+
+            if (event.currentTarget.value.trim() !== '') {
+                notifyTyping();
+            }
+        },
+        [notifyTyping, updateSkillQuery]
     );
 
     const handleInputSelect = useCallback(

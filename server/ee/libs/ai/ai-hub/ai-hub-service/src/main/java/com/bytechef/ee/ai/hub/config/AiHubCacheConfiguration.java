@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.config;
 
 import com.bytechef.cache.SharedCaches;
+import com.bytechef.ee.ai.hub.agent.AiHubChatPresenceRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
@@ -27,10 +28,12 @@ class AiHubCacheConfiguration {
     @Bean
     SharedCaches aiHubSharedCaches() {
         return SharedCaches.of(
-            InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.LEASES_CACHE_NAME,
+            AiHubChatPresenceRegistry.CACHE_NAME, InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME,
+            InFlightAiHubRunRegistry.LEASES_CACHE_NAME,
             InFlightAiHubRunRegistry.PENDING_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.RETIRED_THREAD_IDS_CACHE_NAME,
             InFlightAiHubRunRegistry.RUN_ERRORS_CACHE_NAME, InFlightAiHubRunRegistry.STOPS_CACHE_NAME,
             WebhookResumeRegistry.CACHE_NAME, WorkflowChatGuard.LAST_TURN_CACHE_NAME)
+            .withTimeToLive(AiHubChatPresenceRegistry.CACHE_NAME, AiHubChatPresenceRegistry.PRESENCE_TTL)
             .withTimeToLive(
                 InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.CANCELLED_RUN_ID_TTL)
             .withTimeToLive(InFlightAiHubRunRegistry.LEASES_CACHE_NAME, InFlightAiHubRunRegistry.LEASE_TTL)
