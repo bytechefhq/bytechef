@@ -49,9 +49,10 @@ public class WorkflowChatRequestFollower {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowChatRequestFollower.class);
 
+    private static final String CHAT_COMPONENT_NAME = "chat";
     private static final String NEXT_REQUEST_TITLE = "The workflow needs another answer";
-    private static final Outcome OPEN = new Outcome(State.OPEN, null, null, null);
-    private static final Outcome WORKING = new Outcome(State.WORKING, null, null, null);
+    private static final Outcome OPEN = new Outcome(State.OPEN, null, null, null, null);
+    private static final Outcome WORKING = new Outcome(State.WORKING, null, null, null, null);
 
     private final ApprovalTokens approvalTokens;
     private final InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
@@ -137,24 +138,26 @@ public class WorkflowChatRequestFollower {
                     taskExecutions, openRequest.requestedAt(), taskFileStorage::readTaskExecutionOutput));
     }
 
-    private @Nullable Instant fetchExpiresAt(Job job) {
+    private Map<String, ?> fetchSuspendedMetadata(Job job) {
         Long taskExecutionId = MapUtils.getLong(job.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
 
         if (taskExecutionId == null) {
-            return null;
+            return Map.of();
         }
 
         TaskExecution taskExecution = taskExecutionService.getTaskExecution(taskExecutionId);
 
-        return SuspendUtils.extractSuspendExpiresAt(taskExecution.getMetadata());
+        return taskExecution.getMetadata();
     }
 
-    private Optional<Map<String, Object>> fetchNextRequest(Job job, String currentJobResumeId) {
+    private Optional<Map<String, Object>> fetchNextRequest(
+        Job job, String currentJobResumeId, Map<String, ?> suspendedMetadata) {
+
         if (publicUrl == null || publicUrl.isBlank()) {
             return Optional.empty();
         }
 
-        Instant expiresAt = fetchExpiresAt(job);
+        Instant expiresAt = SuspendUtils.extractSuspendExpiresAt(suspendedMetadata);
 
         return ApprovalFormUrls.buildResumeToken(currentJobResumeId, approvalTokens, expiresAt)
             .map(token -> toNextRequest(job, token, publicUrl, expiresAt));
@@ -162,7 +165,7 @@ public class WorkflowChatRequestFollower {
 
     private boolean isAlreadyInChat(String currentJobResumeId, List<OpenRequest> openRequests) {
         return openRequests.stream()
-            .map(openRequest -> approvalTokens.resolveJobResumeId(openRequest.token()))
+            .map(openRequest -> approvalTokens.resolveJobResumeIdForComparison(openRequest.token()))
             .flatMap(Optional::stream)
             .anyMatch(jobResumeId -> jobResumeId.matches(currentJobResumeId));
     }
@@ -208,31 +211,34 @@ public class WorkflowChatRequestFollower {
                 return;
             }
 
-            workflowChatHistory.closeRequest(threadId, resumeId, outcome.closedRun());
-
             String answer = outcome.answer();
 
             if (answer != null) {
-                workflowChatHistory.appendAnswer(threadId, resumeId, answer);
+                workflowChatHistory.appendAnswer(threadId, resumeId, jobId, answer);
             }
 
             Map<String, Object> nextRequest = outcome.nextRequest();
+            String nextRequestId = outcome.nextRequestId();
 
-            if (nextRequest != null) {
-                workflowChatHistory.appendRequest(threadId, nextRequest, jobId);
+            if (nextRequestId != null && nextRequest == null) {
+                workflowChatHistory.appendWaitingMessage(threadId, nextRequestId);
+            } else if (nextRequestId != null) {
+                workflowChatHistory.appendRequest(threadId, nextRequestId, nextRequest, jobId);
             }
+
+            workflowChatHistory.closeRequest(threadId, resumeId, outcome.closedRun());
         } catch (RuntimeException exception) {
             log.warn("Failed to close a workflow-chat request of run {} for threadId {}", jobId, threadId, exception);
         }
     }
 
     private static Outcome toClosed(@Nullable ClosedRun closedRun) {
-        return new Outcome(State.CLOSED, closedRun, null, null);
+        return new Outcome(State.CLOSED, closedRun, null, null, null);
     }
 
     private Outcome toFinished(long jobId, OpenRequest openRequest) {
         return fetchAnswer(jobId, openRequest)
-            .map(answer -> new Outcome(State.CLOSED, null, answer, null))
+            .map(answer -> new Outcome(State.CLOSED, null, answer, null, null))
             .orElseGet(() -> toClosed(ClosedRun.FINISHED));
     }
 
@@ -259,7 +265,8 @@ public class WorkflowChatRequestFollower {
     }
 
     private Outcome toUnfinished(Job job, OpenRequest openRequest, List<OpenRequest> openRequests) {
-        Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(openRequest.token());
+        Optional<JobResumeId> jobResumeIdOptional =
+            approvalTokens.resolveJobResumeIdForComparison(openRequest.token());
 
         if (jobResumeIdOptional.isEmpty()) {
             return OPEN;
@@ -281,8 +288,16 @@ public class WorkflowChatRequestFollower {
             return toClosed(null);
         }
 
-        return fetchNextRequest(job, currentJobResumeId)
-            .map(nextRequest -> new Outcome(State.CLOSED, null, null, nextRequest))
+        Map<String, ?> suspendedMetadata = fetchSuspendedMetadata(job);
+
+        List<String> deliveredChannels = SuspendUtils.extractDeliveredChannels(suspendedMetadata);
+
+        if (!deliveredChannels.contains(CHAT_COMPONENT_NAME)) {
+            return new Outcome(State.CLOSED, null, null, currentJobResumeId, null);
+        }
+
+        return fetchNextRequest(job, currentJobResumeId, suspendedMetadata)
+            .map(nextRequest -> new Outcome(State.CLOSED, null, null, currentJobResumeId, nextRequest))
             .orElse(WORKING);
     }
 
@@ -314,6 +329,6 @@ public class WorkflowChatRequestFollower {
 
     private record Outcome(
         State state, @Nullable ClosedRun closedRun, @Nullable String answer,
-        @Nullable Map<String, Object> nextRequest) {
+        @Nullable String nextRequestId, @Nullable Map<String, Object> nextRequest) {
     }
 }

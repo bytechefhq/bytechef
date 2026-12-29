@@ -45,7 +45,7 @@ public class AgUiStreamBridge implements SseStreamBridge {
 
     public static final String WORKFLOW_EVENT_NAME = "workflow-event";
 
-    private static final String WAITING_MESSAGE = "The workflow is waiting for a response before it can continue.";
+    static final String WAITING_MESSAGE = "The workflow is waiting for a response before it can continue.";
 
     private final AgentSubscriber subscriber;
     private final String messageId;

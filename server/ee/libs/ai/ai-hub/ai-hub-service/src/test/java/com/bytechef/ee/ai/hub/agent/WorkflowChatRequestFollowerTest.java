@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -36,15 +37,19 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,8 +57,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
@@ -71,21 +76,25 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
-@ExtendWith(OutputCaptureExtension.class)
+@ExtendWith({
+    ObjectMapperSetupExtension.class, OutputCaptureExtension.class
+})
 class WorkflowChatRequestFollowerTest {
 
     private static final long JOB_ID = 77L;
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder()
         .build();
     private static final String PUBLIC_URL = "https://bytechef.example.com";
+    private static final long TASK_EXECUTION_ID = 5L;
     private static final String TENANT_ID = "public";
     private static final String THREAD_ID = "00000000-0000-0000-0000-00000000004e";
+    private static final String WAITING_MESSAGE = "The workflow is waiting for a response before it can continue.";
 
     private final String firstJobResumeId = createJobResumeId();
     private final String secondJobResumeId = createJobResumeId();
     private final String thirdJobResumeId = createJobResumeId();
 
-    private final ApprovalTokens approvalTokens = new TestApprovalTokens();
+    private final TestApprovalTokens approvalTokens = new TestApprovalTokens();
     private final JobService jobService = mock(JobService.class);
     private final Map<String, Object> outputs = new HashMap<>();
     private final TaskExecutionService taskExecutionService = mock(TaskExecutionService.class);
@@ -243,7 +252,6 @@ class WorkflowChatRequestFollowerTest {
 
         assertThat(getToolResults("decideWorkflowApproval")).containsExactly(
             Map.of("closed", true, "kind", "approval-decision", "resumeId", toToken(firstJobResumeId)));
-        assertThat(lastMessage()).isInstanceOf(AssistantMessage.class);
         assertThat(getTexts()).containsExactly("The report is sent.");
     }
 
@@ -305,7 +313,7 @@ class WorkflowChatRequestFollowerTest {
 
         approvalRequest.put("expiresAt", "2020-01-01T00:00:00Z");
 
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest, JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, firstJobResumeId, approvalRequest, JOB_ID);
 
         givenJob(job(Job.Status.FAILED, Map.of()));
 
@@ -328,20 +336,14 @@ class WorkflowChatRequestFollowerTest {
         Instant expiresAt = Instant.now()
             .plus(Duration.ofDays(1));
 
-        TaskExecution taskExecution = new TaskExecution();
-
-        taskExecution.putMetadata(
-            MetadataConstants.SUSPEND, Map.of("continueParameters", Map.of(), "expiresAt", expiresAt.toString()));
-
-        when(taskExecutionService.getTaskExecution(5L)).thenReturn(taskExecution);
-
+        givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), expiresAt);
         givenJob(
             job(
                 Job.Status.WAITING,
                 Map.of(
                     question ? MetadataConstants.QUESTION_RESUME : MetadataConstants.APPROVAL_RESUME, true,
                     MetadataConstants.CONSUMED_JOB_RESUME_ID, firstJobResumeId, MetadataConstants.JOB_RESUME_ID,
-                    secondJobResumeId, MetadataConstants.TASK_EXECUTION_RESUME_ID, 5L)));
+                    secondJobResumeId, MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID)));
 
         assertUpdate(follow(), List.of(firstJobResumeId), List.of(secondJobResumeId), List.of());
 
@@ -377,10 +379,198 @@ class WorkflowChatRequestFollowerTest {
         workflowChatRequestFollower = createFollower(null);
 
         givenRequest(firstJobResumeId);
+        givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), Instant.now());
         givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
 
         assertUpdate(follow(), List.of(), List.of(), List.of(firstJobResumeId));
         assertNothingStored(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("continueParametersOfRequestsToTheChat")
+    void testARequestThatWasSentToTheChatGetsACard(Map<String, ?> continueParameters) {
+        givenRequest(firstJobResumeId);
+        givenSuspend(continueParameters, Instant.now());
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(secondJobResumeId), List.of());
+
+        assertThat(getTexts()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @MethodSource("continueParametersOfRequestsToOthers")
+    void testARequestThatWasNotSentToTheChatGetsNoCard(Map<String, ?> continueParameters) {
+        givenRequest(firstJobResumeId);
+        givenSuspend(continueParameters, Instant.now());
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        assertNoCardForTheNextRequest();
+    }
+
+    @Test
+    void testARequestOfAnUnknownStepGetsNoCard() {
+        givenRequest(firstJobResumeId);
+        givenJob(
+            job(
+                Job.Status.WAITING,
+                Map.of(
+                    MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.CONSUMED_JOB_RESUME_ID,
+                    firstJobResumeId, MetadataConstants.JOB_RESUME_ID, secondJobResumeId)));
+
+        assertNoCardForTheNextRequest();
+    }
+
+    private static Stream<Map<String, ?>> continueParametersOfRequestsToOthers() {
+        return Stream.of(
+            Map.of(), Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("slack")),
+            Map.of(
+                MetadataConstants.DELIVERED_CHANNELS, List.of("slack"), MetadataConstants.RESPONDENTS,
+                List.of(Map.of("id", "U1", "place", "SLACK"))),
+            Map.of(
+                MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true, MetadataConstants.DELIVERED_CHANNELS,
+                List.of("approvalTask", "slack")));
+    }
+
+    private static Stream<Map<String, ?>> continueParametersOfRequestsToTheChat() {
+        return Stream.of(
+            Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("slack", "chat")),
+            Map.of(
+                MetadataConstants.DELIVERED_CHANNELS, List.of("slack", "chat"), MetadataConstants.RESPONDENTS,
+                List.of(Map.of("id", "U1", "place", "SLACK"))),
+            Map.of(
+                MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true, MetadataConstants.DELIVERED_CHANNELS,
+                List.of("approvalTask", "chat")));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {
+        1, 2, 3
+    })
+    void testAnAnswerSurvivesAFailedWrite(int failingWrite) {
+        givenRequest(firstJobResumeId);
+        givenJob(job(Job.Status.COMPLETED, Map.of()));
+        givenTaskExecutions(taskExecution(1L, "aiAgent/v1/streamChat", "Streamed text"));
+        givenFailingWrite(failingWrite);
+
+        assertUpdate(follow(), List.of(), List.of(firstJobResumeId), List.of());
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+        assertThat(getTexts()).containsExactly("Streamed text");
+        assertThat(getEvents()).hasSize(5);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {
+        1, 2, 3, 4
+    })
+    void testTheNextCardSurvivesAFailedWrite(int failingWrite) {
+        givenRequest(firstJobResumeId);
+        givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), Instant.now());
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+        givenFailingWrite(failingWrite);
+
+        WorkflowChatRequestUpdate workflowChatRequestUpdate = follow();
+
+        assertThat(workflowChatRequestUpdate.closedResumeIds()).isEmpty();
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(secondJobResumeId), List.of());
+
+        assertThat(getToolResults("requestWorkflowApproval")).hasSize(2);
+        assertThat(getEvents()).hasSize(6);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {
+        1, 2, 3
+    })
+    void testTheWaitingTextIsStoredOnceDespiteAFailedWrite(int failingWrite) {
+        givenRequest(firstJobResumeId);
+        givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("slack")), Instant.now());
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+        givenFailingWrite(failingWrite);
+
+        WorkflowChatRequestUpdate workflowChatRequestUpdate = follow();
+
+        assertThat(workflowChatRequestUpdate.closedResumeIds()).isEmpty();
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+        assertThat(getTexts()).containsExactly(WAITING_MESSAGE);
+        assertThat(getEvents()).hasSize(5);
+    }
+
+    @Test
+    void testTheOtherRequestsAreClosedAfterOneFails() {
+        givenRequest(firstJobResumeId);
+        givenRequest(secondJobResumeId);
+        givenJob(job(Job.Status.FAILED, Map.of()));
+        givenFailingWrite(1);
+
+        assertUpdate(follow(), List.of(secondJobResumeId), List.of(firstJobResumeId), List.of());
+        assertUpdate(follow(), List.of(secondJobResumeId, firstJobResumeId), List.of(), List.of());
+    }
+
+    @Test
+    void testATextStreamedBeforeTheRequestIsNotItsAnswer() {
+        givenRequest(firstJobResumeId);
+        givenJob(job(Job.Status.COMPLETED, Map.of()));
+
+        TaskExecution taskExecution = taskExecution(1L, "aiAgent/v1/streamChat", "Streamed before");
+
+        Instant endDate = Objects.requireNonNull(taskExecution.getEndDate());
+
+        taskExecution.setEndDate(endDate.minusSeconds(2));
+
+        givenTaskExecutions(taskExecution);
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+        assertThat(getDecision()).containsEntry("closedRun", "FINISHED");
+        assertThat(getTexts()).isEmpty();
+    }
+
+    @Test
+    void testTheLockIsFreeWhenTheTranscriptCannotBeRead() {
+        givenRequest(firstJobResumeId);
+        givenJob(job(Job.Status.FAILED, Map.of()));
+
+        doAnswer(invocation -> {
+            if (inFlightAiHubRunRegistry.isInFlight(THREAD_ID)) {
+                throw new IllegalStateException("Not readable");
+            }
+
+            return invocation.callRealMethod();
+        }).when(sessionRepository)
+            .findEvents(anyString(), any());
+
+        assertThatThrownBy(this::follow).hasMessage("Not readable");
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
+
+    @Test
+    void testAnExpiredTokenStillTellsWhichRequestItWas() {
+        String token = TestApprovalTokens.EXPIRED_PREFIX + firstJobResumeId;
+
+        givenRequestWithToken(token);
+        givenJob(approvalJob(firstJobResumeId, null));
+
+        assertThat(follow().openResumeIds()).containsExactly(token);
+
+        givenJob(
+            job(
+                Job.Status.STARTED,
+                Map.of(
+                    MetadataConstants.EXPIRED_JOB_RESUME_ID, firstJobResumeId, MetadataConstants.JOB_RESUME_ID,
+                    firstJobResumeId)));
+
+        assertThat(follow().workingResumeIds()).containsExactly(token);
+
+        givenRequestWithToken(TestApprovalTokens.EXPIRED_PREFIX + secondJobResumeId);
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        assertThat(follow().closedResumeIds()).containsExactly(token);
+        assertThat(getToolResults("requestWorkflowApproval")).hasSize(2);
     }
 
     @Test
@@ -429,8 +619,7 @@ class WorkflowChatRequestFollowerTest {
     void testATokenThatCannotBeReadClosesOnlyWhenTheRunEnded() {
         String token = "signed.unreadable";
 
-        workflowChatHistory.appendRequest(
-            THREAD_ID, Map.of("resumeId", token, "resumeUrl", PUBLIC_URL + "/job/resume/" + token), JOB_ID);
+        givenRequestWithToken(token);
 
         givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
 
@@ -564,12 +753,28 @@ class WorkflowChatRequestFollowerTest {
 
         metadata.put(MetadataConstants.APPROVAL_RESUME, true);
         metadata.put(MetadataConstants.JOB_RESUME_ID, jobResumeId);
+        metadata.put(MetadataConstants.TASK_EXECUTION_RESUME_ID, TASK_EXECUTION_ID);
 
         if (consumedJobResumeId != null) {
             metadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, consumedJobResumeId);
         }
 
         return job(Job.Status.WAITING, metadata);
+    }
+
+    private void assertNoCardForTheNextRequest() {
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+        assertThat(getDecision()).doesNotContainKey("closedRun");
+        assertThat(getTexts()).containsExactly(WAITING_MESSAGE);
+        assertThat(getToolResults("requestWorkflowApproval")).hasSize(1);
+        assertThat(approvalTokens.createdTokenCount).isZero();
+
+        int eventCount = getEvents().size();
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+        assertThat(getEvents()).hasSize(eventCount);
     }
 
     private void assertNothingStored(int requestCount) {
@@ -641,12 +846,40 @@ class WorkflowChatRequestFollowerTest {
         return results;
     }
 
+    private void givenFailingWrite(int failingWrite) {
+        AtomicInteger writeCount = new AtomicInteger();
+
+        doAnswer(invocation -> {
+            if (writeCount.incrementAndGet() == failingWrite) {
+                throw new IllegalStateException("Not stored");
+            }
+
+            return invocation.callRealMethod();
+        }).when(sessionRepository)
+            .appendEvent(any());
+    }
+
     private void givenJob(Job job) {
         when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
     }
 
     private void givenRequest(String jobResumeId) {
-        workflowChatHistory.appendRequest(THREAD_ID, toApprovalRequest(jobResumeId), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, jobResumeId, toApprovalRequest(jobResumeId), JOB_ID);
+    }
+
+    private void givenRequestWithToken(String token) {
+        workflowChatHistory.appendRequest(
+            THREAD_ID, token, Map.of("resumeId", token, "resumeUrl", PUBLIC_URL + "/job/resume/" + token), JOB_ID);
+    }
+
+    private void givenSuspend(Map<String, ?> continueParameters, Instant expiresAt) {
+        TaskExecution taskExecution = new TaskExecution();
+
+        taskExecution.putMetadata(
+            MetadataConstants.SUSPEND,
+            Map.of("continueParameters", continueParameters, "expiresAt", expiresAt.toString()));
+
+        when(taskExecutionService.getTaskExecution(TASK_EXECUTION_ID)).thenReturn(taskExecution);
     }
 
     private void givenTaskExecutions(TaskExecution... taskExecutions) {
@@ -660,11 +893,6 @@ class WorkflowChatRequestFollowerTest {
         job.setStatus(status);
 
         return job;
-    }
-
-    private Message lastMessage() {
-        return getEvents().getLast()
-            .getMessage();
     }
 
     private TaskExecution taskExecution(long id, String type, Object output) {
@@ -711,7 +939,10 @@ class WorkflowChatRequestFollowerTest {
     private static final class TestApprovalTokens implements ApprovalTokens {
 
         private static final String SIGNED_PREFIX = "signed.";
+        private static final String EXPIRED_PREFIX = SIGNED_PREFIX + "expired.";
         private static final String VALID_PREFIX = SIGNED_PREFIX + "valid.";
+
+        private int createdTokenCount;
 
         @Override
         public boolean isSignedTokenRequired() {
@@ -735,18 +966,26 @@ class WorkflowChatRequestFollowerTest {
         }
 
         @Override
+        public Optional<String> parseSignedTokenIgnoringExpiry(String token) {
+            return token.startsWith(EXPIRED_PREFIX) ? Optional.of(token.substring(EXPIRED_PREFIX.length()))
+                : parseSignedToken(token);
+        }
+
+        @Override
         public Optional<String> toShortToken(String token) {
             return Optional.empty();
         }
 
         @Override
         public String toSignedToken(String innerToken, Duration ttl) {
+            createdTokenCount++;
+
             return VALID_PREFIX + innerToken;
         }
 
         @Override
         public Optional<String> toSignedTokenIfConfigured(String innerToken) {
-            return Optional.of(VALID_PREFIX + innerToken);
+            return Optional.of(toSignedToken(innerToken, Duration.ZERO));
         }
 
         @Override

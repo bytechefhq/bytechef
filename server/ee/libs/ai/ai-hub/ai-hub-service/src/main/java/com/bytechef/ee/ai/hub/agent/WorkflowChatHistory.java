@@ -8,9 +8,11 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -45,6 +47,7 @@ class WorkflowChatHistory {
     private static final String APPROVAL_DECISION_TOOL_NAME = "decideWorkflowApproval";
     private static final String APPROVAL_REQUEST_KIND = "approval-request";
     private static final String APPROVAL_REQUEST_TOOL_NAME = "requestWorkflowApproval";
+    private static final String CLOSED = "closed";
     private static final String HAS_INPUTS = "hasInputs";
     private static final String JOB_ID = "jobId";
     private static final String KIND = "kind";
@@ -154,45 +157,66 @@ class WorkflowChatHistory {
         return Optional.ofNullable(approvalRequest);
     }
 
-    void appendAnswer(String threadId, String resumeId, String text) {
+    void appendAnswer(String threadId, String resumeId, long jobId, String text) {
         SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
 
         String strippedText = text.strip();
+        boolean alreadyInChat = false;
         boolean followedByMessages = false;
+        boolean repliedInChat = false;
         boolean requested = false;
+        Set<String> resumeIds = new HashSet<>();
 
         for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.active())) {
             Message message = sessionEvent.getMessage();
 
-            if (isRequest(message, resumeId)) {
+            Set<String> requestedResumeIds = getRequestedResumeIds(message, jobId);
+
+            if (!requestedResumeIds.isEmpty()) {
+                resumeIds.addAll(requestedResumeIds);
+
+                alreadyInChat = false;
+                repliedInChat = false;
+            }
+
+            if (requestedResumeIds.contains(resumeId)) {
                 followedByMessages = false;
                 requested = true;
-            } else if (requested && message instanceof UserMessage) {
+            } else if (message instanceof UserMessage) {
                 followedByMessages = true;
-            } else if (requested && message instanceof AssistantMessage && endsWith(message, strippedText)) {
-                return;
+                repliedInChat = false;
+            } else if (isDecidedInChat(message, resumeIds)) {
+                repliedInChat = true;
+            } else if (requested && repliedInChat && endsWith(message, strippedText)) {
+                alreadyInChat = true;
             }
         }
 
-        sessionRepository.appendEvent(
-            SessionEvent.builder()
-                .sessionId(threadId)
-                .message(
-                    new AssistantMessage(
-                        followedByMessages ? ANSWER_TO_EARLIER_REQUEST_PREFIX + strippedText : strippedText))
-                .build());
+        if (alreadyInChat) {
+            return;
+        }
+
+        appendText(
+            sessionRepository, threadId, "answer:" + jobId,
+            followedByMessages ? ANSWER_TO_EARLIER_REQUEST_PREFIX + strippedText : strippedText);
     }
 
-    void appendRequest(String threadId, Map<String, Object> approvalRequest, long jobId) {
+    void appendRequest(String threadId, String requestId, Map<String, Object> approvalRequest, long jobId) {
         appendToolEvents(
-            aiHubSessionMemory.sessionRepository(), threadId, APPROVAL_REQUEST_TOOL_NAME,
-            toApprovalRequestResult(approvalRequest, jobId));
+            aiHubSessionMemory.sessionRepository(), threadId, toUuid(threadId, "request:" + requestId),
+            APPROVAL_REQUEST_TOOL_NAME, toApprovalRequestResult(approvalRequest, jobId));
+    }
+
+    void appendWaitingMessage(String threadId, String requestId) {
+        appendText(
+            aiHubSessionMemory.sessionRepository(), threadId, "waiting:" + requestId,
+            AgUiStreamBridge.WAITING_MESSAGE);
     }
 
     void closeRequest(String threadId, String resumeId, @Nullable ClosedRun closedRun) {
         Map<String, Object> result = new HashMap<>();
 
-        result.put("closed", true);
+        result.put(CLOSED, true);
         result.put(KIND, APPROVAL_DECISION_KIND);
         result.put(RESUME_ID, resumeId);
 
@@ -201,7 +225,8 @@ class WorkflowChatHistory {
         }
 
         appendToolEvents(
-            aiHubSessionMemory.sessionRepository(), threadId, APPROVAL_DECISION_TOOL_NAME, result);
+            aiHubSessionMemory.sessionRepository(), threadId, toUuid(threadId, "closed:" + resumeId),
+            APPROVAL_DECISION_TOOL_NAME, result);
     }
 
     Set<String> getClosedResumeIds(String threadId) {
@@ -267,10 +292,24 @@ class WorkflowChatHistory {
         return results;
     }
 
-    private boolean isRequest(Message message, String resumeId) {
-        return getToolResults(message, APPROVAL_REQUEST_TOOL_NAME)
+    private Set<String> getRequestedResumeIds(Message message, long jobId) {
+        Set<String> resumeIds = new HashSet<>();
+
+        for (Map<?, ?> result : getToolResults(message, APPROVAL_REQUEST_TOOL_NAME)) {
+            if (result.get(RESUME_ID) instanceof String resumeId && result.get(JOB_ID) instanceof Number jobIdNumber &&
+                jobIdNumber.longValue() == jobId) {
+
+                resumeIds.add(resumeId);
+            }
+        }
+
+        return resumeIds;
+    }
+
+    private boolean isDecidedInChat(Message message, Set<String> resumeIds) {
+        return getToolResults(message, APPROVAL_DECISION_TOOL_NAME)
             .stream()
-            .anyMatch(result -> resumeId.equals(result.get(RESUME_ID)));
+            .anyMatch(result -> !result.containsKey(CLOSED) && resumeIds.contains(result.get(RESUME_ID)));
     }
 
     private static OpenRequest toOpenRequest(String resumeId, Map<?, ?> result, Instant requestedAt) {
@@ -317,13 +356,35 @@ class WorkflowChatHistory {
         }
     }
 
-    private void appendToolEvents(
-        SessionRepository sessionRepository, String threadId, String toolName, Map<String, Object> result) {
+    private static void appendText(
+        SessionRepository sessionRepository, String threadId, String name, String text) {
 
-        String toolCallId = TOOL_CALL_ID_PREFIX + UUID.randomUUID();
+        UUID eventId = toUuid(threadId, name);
 
         sessionRepository.appendEvent(
             SessionEvent.builder()
+                .id(eventId.toString())
+                .sessionId(threadId)
+                .message(new AssistantMessage(text))
+                .build());
+    }
+
+    private void appendToolEvents(
+        SessionRepository sessionRepository, String threadId, String toolName, Map<String, Object> result) {
+
+        appendToolEvents(sessionRepository, threadId, UUID.randomUUID(), toolName, result);
+    }
+
+    private void appendToolEvents(
+        SessionRepository sessionRepository, String threadId, UUID callId, String toolName,
+        Map<String, Object> result) {
+
+        String toolCallId = TOOL_CALL_ID_PREFIX + callId;
+        UUID resultEventId = toUuid(callId.toString(), "result");
+
+        sessionRepository.appendEvent(
+            SessionEvent.builder()
+                .id(callId.toString())
                 .sessionId(threadId)
                 .message(AssistantMessage.builder()
                     .content("")
@@ -333,6 +394,7 @@ class WorkflowChatHistory {
 
         sessionRepository.appendEvent(
             SessionEvent.builder()
+                .id(resultEventId.toString())
                 .sessionId(threadId)
                 .message(ToolResponseMessage.builder()
                     .responses(List.of(
@@ -394,6 +456,12 @@ class WorkflowChatHistory {
         return sessionRepository.findEvents(threadId, EventFilter.all())
             .stream()
             .noneMatch(sessionEvent -> userMessageId.equals(sessionEvent.getId()));
+    }
+
+    private static UUID toUuid(String threadId, String name) {
+        String key = threadId + ":" + name;
+
+        return UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
     }
 
     private static boolean isUuid(String value) {
