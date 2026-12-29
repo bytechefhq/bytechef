@@ -11,6 +11,7 @@ import com.bytechef.platform.workflow.execution.facade.ConnectionLifecycleFacade
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -74,6 +75,15 @@ public class PlatformWorkflowExecutionGrpcServerConfiguration {
         PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper) {
 
         return new TaskStateRemoteServiceGrpcServer(taskStateFacade, platformWorkflowExecutionProtoMapper);
+    }
+
+    @Bean
+    TriggerDeliveryFacadeRemoteServiceGrpcServer triggerDeliveryFacadeRemoteServiceGrpcServer(
+        TriggerDeliveryFacade triggerDeliveryFacade,
+        PlatformWorkflowExecutionProtoMapper platformWorkflowExecutionProtoMapper) {
+
+        return new TriggerDeliveryFacadeRemoteServiceGrpcServer(triggerDeliveryFacade,
+            platformWorkflowExecutionProtoMapper);
     }
 
     @Bean
