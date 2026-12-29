@@ -12,17 +12,25 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentParameters;
+import com.agui.core.event.CustomEvent;
 import com.agui.core.state.State;
 import com.agui.core.tool.Tool;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -113,6 +121,57 @@ class AiHubChatStreamerTest {
             .onRunFinalized(null);
 
         assertThat(inFlightAiHubRunRegistry.isInFlight("thread-1")).isFalse();
+    }
+
+    @Test
+    void testABlockedViewerDelaysNeitherTheRunNorAnotherViewer() throws Exception {
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
+        ObjectMapper objectMapper = mock(ObjectMapper.class);
+        CountDownLatch blockedLatch = new CountDownLatch(1);
+        CountDownLatch releaseLatch = new CountDownLatch(1);
+        CountDownLatch otherViewerLatch = new CountDownLatch(2);
+        AtomicReference<Thread> blockedThread = new AtomicReference<>();
+
+        when(objectMapper.writeValueAsString(any())).thenAnswer(invocation -> {
+            if (blockedThread.compareAndSet(null, Thread.currentThread())) {
+                blockedLatch.countDown();
+
+                assertThat(releaseLatch.await(30, TimeUnit.SECONDS)).isTrue();
+            } else if (blockedThread.get() != Thread.currentThread()) {
+                otherViewerLatch.countDown();
+            }
+
+            return "{}";
+        });
+
+        AiHubChatStreamer aiHubChatStreamer = new AiHubChatStreamer(inFlightAiHubRunRegistry, objectMapper);
+
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart("thread-1", "run-1")
+            .orElseThrow();
+
+        aiHubChatStreamer.attach("thread-1", "run-1");
+
+        try {
+            CompletableFuture<Void> firstEmit = CompletableFuture.runAsync(() -> run.emit(customEvent("first")));
+
+            firstEmit.get(10, TimeUnit.SECONDS);
+
+            assertThat(blockedLatch.await(10, TimeUnit.SECONDS)).isTrue();
+
+            aiHubChatStreamer.attach("thread-1", "run-1");
+
+            CompletableFuture<Void> secondEmit = CompletableFuture.runAsync(() -> run.emit(customEvent("second")));
+
+            secondEmit.get(10, TimeUnit.SECONDS);
+
+            assertThat(otherViewerLatch.await(10, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            releaseLatch.countDown();
+        }
+    }
+
+    private static CustomEvent customEvent(String name) {
+        return new CustomEvent(name, Map.of());
     }
 
     private static AgUiParameters buildAgUiParameters() {
