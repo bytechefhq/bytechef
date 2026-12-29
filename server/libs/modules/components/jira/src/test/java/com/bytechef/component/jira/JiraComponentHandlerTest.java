@@ -16,7 +16,13 @@
 
 package com.bytechef.component.jira;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
+import com.bytechef.component.jira.trigger.JiraNewIssueTrigger;
+import com.bytechef.component.jira.trigger.JiraUpdatedIssueTrigger;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,5 +32,15 @@ class JiraComponentHandlerTest {
     @Test
     void testGetDefinition() {
         JsonFileAssert.assertEquals("definition/jira_v1.json", new JiraComponentHandler().getDefinition());
+    }
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("X-Atlassian-Webhook-Identifier")),
+            JiraNewIssueTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("X-Atlassian-Webhook-Identifier")),
+            JiraUpdatedIssueTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
     }
 }

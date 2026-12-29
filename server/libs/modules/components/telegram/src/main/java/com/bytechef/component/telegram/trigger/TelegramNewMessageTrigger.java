@@ -44,6 +44,7 @@ import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
@@ -116,6 +117,7 @@ public class TelegramNewMessageTrigger {
                 .message(MESSAGE + "." + TEXT)
                 .attachments(ATTACHMENTS)
                 .personId(MESSAGE + ".from." + ID))
+        .webhookDeliveryId(WebhookDeliveryId.bodyProperty("update_id"))
         .webhookEnable(TelegramNewMessageTrigger::webhookEnable)
         .webhookDisable(TelegramNewMessageTrigger::webhookDisable)
         .webhookRequest(TelegramNewMessageTrigger::webhookRequest)

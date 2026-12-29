@@ -26,6 +26,7 @@ import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.definition.TypeReference;
@@ -43,6 +44,7 @@ public class SlackAnyEventTrigger {
         .description("Triggers when any user subscribed event happens.")
         .type(TriggerType.STATIC_WEBHOOK)
         .output()
+        .webhookDeliveryId(WebhookDeliveryId.bodyProperty("event_id"))
         .webhookRequest(SlackAnyEventTrigger::webhookRequest)
         .webhookValidateOnEnable(SlackAnyEventTrigger::webhookValidateOnEnable)
         .webhookValidateWithConnection(SlackWebhookUtils::validate)

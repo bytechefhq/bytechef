@@ -29,6 +29,7 @@ import com.bytechef.component.definition.TriggerDefinition.HttpHeaders;
 import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.stripe.util.StripeUtils;
@@ -60,6 +61,7 @@ public class StripeNewInvoiceTrigger {
                             .description("Name of the customer who will be billed."),
                         string("description")
                             .description("Description of the invoice."))))
+        .webhookDeliveryId(WebhookDeliveryId.bodyProperty("id"))
         .webhookEnable(StripeNewInvoiceTrigger::webhookEnable)
         .webhookDisable(StripeNewInvoiceTrigger::webhookDisable)
         .webhookRequest(StripeNewInvoiceTrigger::webhookRequest);

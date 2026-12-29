@@ -34,6 +34,7 @@ import com.bytechef.component.definition.TriggerDefinition.HttpParameters;
 import com.bytechef.component.definition.TriggerDefinition.OptionsFunction;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TypeReference;
@@ -71,6 +72,7 @@ public class GitlabNewIssueTrigger {
                             .description("The ID of the project."),
                         string("title")
                             .description("The title of the issue."))))
+        .webhookDeliveryId(WebhookDeliveryId.header("webhook-id"))
         .webhookEnable(GitlabNewIssueTrigger::webhookEnable)
         .webhookDisable(GitlabNewIssueTrigger::webhookDisable)
         .webhookRequest(GitlabNewIssueTrigger::webhookRequest);

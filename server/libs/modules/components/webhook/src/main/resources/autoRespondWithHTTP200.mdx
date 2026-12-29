@@ -22,6 +22,15 @@ A `HEAD` request gets an empty `200 OK` and does not start the workflow. The tes
 
 Example: a "Rate this ticket" link in an email points to `<static workflow webhook trigger URL>?ticket=123&rating=4`. With **Response Type** set to **Redirect** and **Redirect URL** set to `https://www.example.com/thank-you`, the customer lands on the thank-you page at once, and the workflow reads `ticket` and `rating` from `parameters` in the trigger output.
 
+#### Repeated Deliveries
+
+A service that gets no answer in time can send the same request again. To stop the repeat from starting the workflow a second time, set **Delivery ID Header** to the name of the header that carries the id of a delivery, for example `webhook-id` or `Idempotency-Key`. The property is an advanced option.
+
+- The first request with an id starts the workflow. A later request with the same id gets the same response and does not start it.
+- ByteChef remembers an id for 7 days by default.
+- The id must be 1 to 255 characters long. A request without the header, or with an empty or longer value, starts the workflow as usual.
+- Leave the property empty to start the workflow for every request.
+
 <div style={{ position: 'relative', height:0, width: '100%', overflow: 'hidden', zindex: 49, boxSizing: 'border-box', paddingBottom: 'calc(50.05219207% + 32px)'}}>
     <iframe src="https://www.guidejar.com/embed/db326975-06b1-4c41-880e-484eb14bd33d?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0, border: 'none'}} allowFullScreen></iframe>
 </div>
@@ -47,6 +56,7 @@ ByteChef sends the response **before** the workflow runs. The response does not 
 |:---|:---|:---|
 | The request is received | `200 OK`, or the configured response | Empty, or the configured response. The workflow starts. |
 | The configured response can't be built | `500 Internal Server Error` | Empty. The workflow does not run. |
+| The request repeats a delivery id | `200 OK`, or the configured response | Empty, or the configured response. The workflow does not run again. See [Repeated Deliveries](#repeated-deliveries). |
 | The request uses `HEAD` | `200 OK` | Empty. The workflow does not run. |
 | The workflow is disabled | `410 Gone` | `{"detail": "Workflow is disabled."}`. The workflow does not run. |
 | A step of the workflow fails | The response above | The response was sent before the step ran. |

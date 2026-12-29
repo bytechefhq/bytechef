@@ -948,6 +948,18 @@ class RequestTriggerApiControllerIntTest {
             webhookWorkflowExecutor);
     }
 
+    @Test
+    @WithMockUser(username = "user-1")
+    void testRepeatedIdempotencyKeyReachesTheExecutorAndGetsTheSameAnswer() {
+        assertRepeatedIdempotencyKeyIsForwarded(WORKFLOW_PATH, "uuid-1");
+    }
+
+    @Test
+    @WithMockUser(username = "user-1")
+    void testRepeatedIdempotencyKeyForAnExternalUserIdReachesTheExecutorAndGetsTheSameAnswer() {
+        assertRepeatedIdempotencyKeyIsForwarded(EXTERNAL_USER_WORKFLOW_PATH, "user-1", "uuid-1");
+    }
+
     private static void assertIdenticalResponses(
         EntityExchangeResult<Void> firstResult, EntityExchangeResult<Void> secondResult) {
 
@@ -964,6 +976,41 @@ class RequestTriggerApiControllerIntTest {
             .doesNotContain("authorization", "cookie", "proxy-authorization", "x-api-key", "api-key")
             .contains("x-request-source");
         assertThat(headers.toString()).doesNotContain(CONNECTED_USER_JWT);
+    }
+
+    private void assertRepeatedIdempotencyKeyIsForwarded(String path, Object... uriVariables) {
+        stubConnectedUser("user-1", 1L);
+        stubIntegrationWorkflow();
+
+        EntityExchangeResult<byte[]> firstResult = postWithIdempotencyKey("order-42", path, uriVariables);
+        EntityExchangeResult<byte[]> repeatedResult = postWithIdempotencyKey("order-42", path, uriVariables);
+
+        assertThat(repeatedResult.getStatus()).isEqualTo(firstResult.getStatus());
+        assertThat(repeatedResult.getResponseBody()).isEqualTo(firstResult.getResponseBody());
+
+        ArgumentCaptor<WebhookRequest> webhookRequestArgumentCaptor = ArgumentCaptor.forClass(WebhookRequest.class);
+
+        verify(webhookWorkflowExecutor, times(2)).executeAsync(any(), webhookRequestArgumentCaptor.capture());
+
+        for (WebhookRequest webhookRequest : webhookRequestArgumentCaptor.getAllValues()) {
+            Map<String, List<String>> headers = webhookRequest.headers();
+
+            assertThat(headers).containsEntry("Idempotency-Key", List.of("order-42"));
+        }
+    }
+
+    private EntityExchangeResult<byte[]> postWithIdempotencyKey(
+        String idempotencyKey, String path, Object... uriVariables) {
+
+        return webTestClient
+            .post()
+            .uri(path, uriVariables)
+            .header("Idempotency-Key", idempotencyKey)
+            .exchange()
+            .expectStatus()
+            .isOk()
+            .expectBody()
+            .returnResult();
     }
 
     private WebTestClient.ResponseSpec postWithCredentialHeaders() {

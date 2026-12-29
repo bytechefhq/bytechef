@@ -16,8 +16,22 @@
 
 package com.bytechef.component.gitlab;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
+import com.bytechef.component.gitlab.trigger.GitlabNewIssueTrigger;
+import java.util.Optional;
+import org.junit.jupiter.api.Test;
+
 /**
  * @generated
  */
 public class GitlabComponentHandlerTest extends AbstractGitlabComponentHandlerTest {
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("webhook-id")),
+            GitlabNewIssueTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+    }
 }

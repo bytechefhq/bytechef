@@ -16,7 +16,14 @@
 
 package com.bytechef.component.shopify;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
+import com.bytechef.component.shopify.trigger.ShopifyNewCancelledOrderTrigger;
+import com.bytechef.component.shopify.trigger.ShopifyNewOrderTrigger;
+import com.bytechef.component.shopify.trigger.ShopifyNewPaidOrderTrigger;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -28,5 +35,18 @@ class ShopifyComponentHandlerTest {
     @Test
     void testGetComponentDefinition() {
         JsonFileAssert.assertEquals("definition/shopify_v1.json", new ShopifyComponentHandler().getDefinition());
+    }
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("X-Shopify-Webhook-Id")),
+            ShopifyNewOrderTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("X-Shopify-Webhook-Id")),
+            ShopifyNewCancelledOrderTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("X-Shopify-Webhook-Id")),
+            ShopifyNewPaidOrderTrigger.TRIGGER_DEFINITION.getWebhookDeliveryId());
     }
 }
