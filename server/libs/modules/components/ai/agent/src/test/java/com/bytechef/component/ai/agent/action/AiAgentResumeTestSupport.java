@@ -141,7 +141,9 @@ final class AiAgentResumeTestSupport {
     }
 
     private static List<ChatResponse> toChunks(ChatResponse chatResponse) {
-        Generation generation = chatResponse.getResult();
+        List<Generation> generations = chatResponse.getResults();
+
+        Generation generation = generations.getFirst();
 
         AssistantMessage assistantMessage = generation.getOutput();
 

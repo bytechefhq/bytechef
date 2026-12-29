@@ -119,7 +119,7 @@ public class WorkflowChatRequestFollower {
             return switch (job.getStatus()) {
                 case CANCELLED, FAILED, PAYMENT_REQUIRED, STOPPED -> toClosed(ClosedRun.ENDED);
                 case COMPLETED -> toFinished(jobId, openRequest);
-                case CREATED, STARTED, WAITING -> toUnfinished(job, jobId, openRequest, openRequests);
+                case CREATED, STARTED, WAITING -> toUnfinished(job, openRequest, openRequests);
             };
         } catch (RuntimeException exception) {
             log.warn("Failed to look at the run {} of an open workflow-chat request", jobId, exception);
@@ -210,12 +210,16 @@ public class WorkflowChatRequestFollower {
 
             workflowChatHistory.closeRequest(threadId, resumeId, outcome.closedRun());
 
-            if (outcome.answer() != null) {
-                workflowChatHistory.appendAnswer(threadId, resumeId, outcome.answer());
+            String answer = outcome.answer();
+
+            if (answer != null) {
+                workflowChatHistory.appendAnswer(threadId, resumeId, answer);
             }
 
-            if (outcome.nextRequest() != null) {
-                workflowChatHistory.appendRequest(threadId, outcome.nextRequest(), jobId);
+            Map<String, Object> nextRequest = outcome.nextRequest();
+
+            if (nextRequest != null) {
+                workflowChatHistory.appendRequest(threadId, nextRequest, jobId);
             }
         } catch (RuntimeException exception) {
             log.warn("Failed to close a workflow-chat request of run {} for threadId {}", jobId, threadId, exception);
@@ -254,7 +258,7 @@ public class WorkflowChatRequestFollower {
         return nextRequest;
     }
 
-    private Outcome toUnfinished(Job job, long jobId, OpenRequest openRequest, List<OpenRequest> openRequests) {
+    private Outcome toUnfinished(Job job, OpenRequest openRequest, List<OpenRequest> openRequests) {
         Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(openRequest.token());
 
         if (jobResumeIdOptional.isEmpty()) {
