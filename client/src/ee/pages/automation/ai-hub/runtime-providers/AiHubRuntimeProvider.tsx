@@ -1,6 +1,7 @@
 import {
     AI_HUB_CHATS_QUERY_KEY,
     AI_HUB_CHAT_ARTIFACTS_QUERY_KEY,
+    AI_HUB_CLOSED_REQUESTS_QUERY_KEY,
     isWebhookBridgedChat,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useFollowWorkflowChatRequests} from '@/ee/pages/automation/ai-hub/chats/hooks/useFollowWorkflowChatRequests';
@@ -1730,7 +1731,11 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     resumeId,
                     workspaceId: String(currentWorkspaceId),
                 })
-            );
+            ).catch((error: unknown) => {
+                void queryClient.invalidateQueries({queryKey: AI_HUB_CLOSED_REQUESTS_QUERY_KEY});
+
+                throw error;
+            });
 
             aiHubChatsStore.getState().clearActivityState(currentThreadId);
 
@@ -1744,7 +1749,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
             followContinuation(currentThreadId, runId);
         },
-        [currentWorkspaceId, decideWorkflowApprovalMutateAsync, followContinuation]
+        [currentWorkspaceId, decideWorkflowApprovalMutateAsync, followContinuation, queryClient]
     );
 
     const approvalResolution = useMemo(() => ({resolveApproval: resolveWorkflowApproval}), [resolveWorkflowApproval]);

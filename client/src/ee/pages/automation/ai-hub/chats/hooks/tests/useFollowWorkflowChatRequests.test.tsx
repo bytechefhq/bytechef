@@ -1,6 +1,7 @@
 import {
     AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL,
     AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL,
+    AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
@@ -195,15 +196,100 @@ describe('useFollowWorkflowChatRequests', () => {
         expect(hoisted.followMock).toHaveBeenCalledTimes(2);
     });
 
-    it('stops when no request can be followed', async () => {
+    it('goes on when the server does not know a new request yet', async () => {
+        hoisted.followMock
+            .mockResolvedValueOnce(toAnswer({}))
+            .mockResolvedValueOnce(toAnswer({open: ['token']}))
+            .mockResolvedValue(toAnswer({closed: ['token']}));
+
+        renderFollow();
+
+        await advance(0);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(1);
+
+        await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(2);
+        expect(onChanged).not.toHaveBeenCalled();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL + 1);
+
+        expect(onChanged).toHaveBeenCalledExactlyOnceWith('thread-5');
+    });
+
+    it('goes on for an unknown request when the only other one was closed', async () => {
+        showMessages(5, toRequestMessage({resumeId: 'token'}), toRequestMessage({resumeId: 'token-2'}));
+
+        hoisted.followMock.mockResolvedValue(toAnswer({closed: ['token']}));
+
+        renderFollow();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL * 2 + 1);
+
+        expect(onChanged).toHaveBeenCalledTimes(1);
+        expect(hoisted.followMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops after two minutes when the server never comes to know the request', async () => {
         hoisted.followMock.mockResolvedValue(toAnswer({}));
 
         renderFollow();
 
+        await advance(AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(13);
+
+        await advance(AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL * 5);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(13);
+        expect(onChanged).not.toHaveBeenCalled();
+    });
+
+    it('counts the two minutes from the first answer without the request', async () => {
+        renderFollow();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION);
+
+        hoisted.followMock.mockResolvedValue(toAnswer({}));
+        hoisted.followMock.mockClear();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION + AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(13);
+
         await advance(AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL * 2);
 
+        expect(hoisted.followMock).toHaveBeenCalledTimes(13);
+    });
+
+    it('counts the two minutes again when a request was known in between', async () => {
+        hoisted.followMock.mockResolvedValueOnce(toAnswer({}));
+
+        renderFollow();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION);
+
+        hoisted.followMock.mockResolvedValue(toAnswer({}));
+        hoisted.followMock.mockClear();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL * 3);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(3);
+    });
+
+    it('asks nothing about an unknown request while the tab is hidden', async () => {
+        hoisted.followMock.mockResolvedValue(toAnswer({}));
+
+        renderFollow();
+
+        await advance(0);
+
+        act(() => focusManager.setFocused(false));
+
+        await advance(AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL);
+
         expect(hoisted.followMock).toHaveBeenCalledTimes(1);
-        expect(onChanged).not.toHaveBeenCalled();
     });
 
     it('asks at once about a new request', async () => {
