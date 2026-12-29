@@ -23,12 +23,13 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -36,9 +37,9 @@ import org.jspecify.annotations.Nullable;
  */
 public final class JobReplies {
 
-    private static final String GUARDRAIL = "guardrail";
     private static final String RESPONSE = "response";
-    private static final String STREAM = "stream";
+    private static final Set<String> GUARDED_OUTPUT_KEYS = Set.of("guardrail", RESPONSE);
+    private static final Pattern STREAMED_TEXT_TYPE_PATTERN = Pattern.compile("[^/]+/v\\d+/(streamAsk|streamChat)");
 
     private JobReplies() {
     }
@@ -100,9 +101,9 @@ public final class JobReplies {
             return false;
         }
 
-        String lowerCaseType = type.toLowerCase(Locale.ROOT);
+        Matcher matcher = STREAMED_TEXT_TYPE_PATTERN.matcher(type);
 
-        return lowerCaseType.contains(STREAM) && endDate.isAfter(endedAfter);
+        return matcher.matches() && endDate.isAfter(endedAfter);
     }
 
     private static boolean isWebhookResponse(TaskExecution taskExecution) {
@@ -114,9 +115,7 @@ public final class JobReplies {
     private static @Nullable String toText(Object output) {
         Object response = output;
 
-        if (output instanceof Map<?, ?> outputMap && Set.of(RESPONSE, GUARDRAIL)
-            .equals(outputMap.keySet())) {
-
+        if (output instanceof Map<?, ?> outputMap && GUARDED_OUTPUT_KEYS.equals(outputMap.keySet())) {
             response = outputMap.get(RESPONSE);
         }
 
