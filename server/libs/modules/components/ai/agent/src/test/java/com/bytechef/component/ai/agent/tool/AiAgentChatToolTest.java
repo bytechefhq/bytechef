@@ -457,7 +457,7 @@ class AiAgentChatToolTest {
 
                     ActionContextAware pauseContext = pauseContexts.getFirst();
 
-                    assertThat(pauseContext.getJobId()).isNull();
+                    assertThat(pauseContext.getJobId()).isEqualTo(JOB_ID);
                     assertThat(pauseContext.getResumeUrl()).isNull();
                 }
             }

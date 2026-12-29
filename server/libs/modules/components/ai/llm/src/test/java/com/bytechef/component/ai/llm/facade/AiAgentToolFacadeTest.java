@@ -44,6 +44,7 @@ import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -498,6 +499,35 @@ class AiAgentToolFacadeTest {
 
         verify(clusterElementDefinitionService).executeTool(
             eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), anyMap(), anyMap(), same(parentRunContext));
+    }
+
+    @Test
+    void testAnAgentCalledByANestedAgentRunsInTheRunOfTheParent() {
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("aiAgent");
+        when(clusterElementDefinition.getName()).thenReturn("aiAgent");
+        when(clusterElementDefinitionService.getClusterElementDefinition("aiAgent", 1, "aiAgent"))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.getClusterElement("aiAgent", 1, "aiAgent"))
+            .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(((JobContextAware) nestedAgentContext).toActionContext(eq("aiAgent"), eq(1), eq("aiAgent"), any()))
+            .thenReturn(parentRunContext);
+
+        ClusterElement clusterElement = new ClusterElement(
+            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "An agent", Map.of(),
+            "AI Agent", "aiAgent/v1/aiAgent", Map.of(), "aiAgent_2");
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, nestedAgentContext);
+
+        toolCallback.call("{}");
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq("aiAgent"), eq(1), eq("aiAgent"), anyMap(), anyMap(), anyMap(), same(parentRunContext));
     }
 
     @Test
