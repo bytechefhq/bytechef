@@ -116,6 +116,28 @@ class SubagentProgressTextTest {
             .isEqualTo("Refresh the token every hour");
     }
 
+    @ParameterizedTest
+    @CsvSource(
+        delimiter = '|',
+        value = {
+            "Connect with db_password=hunter2 now | Connect with db_password=••• now",
+            "Connect with client_secret=abc123 now | Connect with client_secret=••• now",
+            "Connect with SLACK_TOKEN=xoxb-1234 now | Connect with SLACK_TOKEN=••• now",
+            "Connect with accessToken=abc now | Connect with accessToken=••• now",
+            "Send Authorization: Bearer abc123def now | Send Authorization: ••• now",
+            "Send the header Bearer abc123def now | Send the header Bearer ••• now",
+            "Use bearer authentication for the API | Use bearer authentication for the API"
+        })
+    void testMasksPrefixedAndHeaderCredentials(String request, String expected) {
+        assertThat(SubagentProgressText.describeRequest("{\"request\":\"" + request + "\"}")).isEqualTo(expected);
+    }
+
+    @Test
+    void testTreatsANullInputAsEmpty() {
+        assertThat(SubagentProgressText.describeRequest("null")).isEmpty();
+        assertThat(SubagentProgressText.describeStep("getTask", "null")).isEqualTo("Configuring a step");
+    }
+
     @Test
     void testLabelsNothingWithoutARequest() {
         assertThat(SubagentProgressText.describeRequest("{\"workflowId\":\"w-1\"}")).isEmpty();
