@@ -95,6 +95,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -786,6 +787,65 @@ class AiAgentStreamChatActionTest {
             assertThat(resumedToolResponseMessage).isNotNull();
             assertThat(resumedToolResponseMessage.getResponses()).containsExactly(
                 new ToolResponseMessage.ToolResponse(FIRST_TOOL_CALL_ID, SUSPENDING_TOOL_NAME, "{\"approved\":true}"));
+        }
+
+        @Test
+        void testAResumedStreamSetsItsAnswerAsTheOutput() throws Exception {
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                new CopyOnWriteArrayList<>(),
+                callNumber -> callNumber == 1 ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID) : finalAnswer());
+
+            SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
+                createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+                createActionContext(new AtomicReference<>()));
+
+            StreamResult performResult = driveHandlerToCompletion(performHandler);
+
+            assertThat(performResult.output()).isEqualTo("");
+
+            ActionContext.Suspend suspend = ((SuspendAwareSseEmitterHandler) performHandler).getSuspendOrThrow(1L);
+
+            StreamResult resumeResult = driveHandlerToCompletion(
+                resume(streamChatActionDefinition, suspend, new AtomicReference<>()));
+
+            assertThat(resumeResult.output()).isEqualTo(FINAL_ANSWER);
+        }
+
+        @Test
+        void testAResumedStreamKeepsOnlyTheTextAfterItsLastToolCall() throws Exception {
+            String firstText = "Let me check.";
+
+            ActionDefinition streamChatActionDefinition = createStreamChatActionDefinition(
+                new CopyOnWriteArrayList<>(), callNumber -> switch (callNumber) {
+                    case 1 -> suspendingToolCallResponse(FIRST_TOOL_CALL_ID);
+                    case 2 -> new ChatResponse(
+                        List.of(
+                            new Generation(
+                                AssistantMessage.builder()
+                                    .content(firstText)
+                                    .toolCalls(
+                                        List.of(
+                                            new AssistantMessage.ToolCall(
+                                                SECOND_TOOL_CALL_ID, "function", LOOK_UP_TOOL_NAME, "{}")))
+                                    .build())));
+                    default -> finalAnswer();
+                });
+
+            ActionContext.Suspend suspend = performUntilSuspended(streamChatActionDefinition);
+
+            StreamResult resumeResult = driveHandlerToCompletion(
+                resume(streamChatActionDefinition, suspend, new AtomicReference<>()));
+
+            assertThat(resumeResult.output()).isEqualTo(FINAL_ANSWER);
+
+            String streamedText = resumeResult.events()
+                .stream()
+                .filter(String.class::isInstance)
+                .map(String.class::cast)
+                .collect(Collectors.joining());
+
+            assertThat(streamedText).contains(firstText)
+                .contains(FINAL_ANSWER);
         }
 
         @Test

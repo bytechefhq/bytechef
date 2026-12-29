@@ -129,7 +129,7 @@ final class AiAgentResumeTestSupport {
             public Flux<ChatResponse> stream(Prompt prompt) {
                 prompts.add(prompt);
 
-                return Flux.just(responseFunction.apply(prompts.size()));
+                return Flux.fromIterable(toChunks(responseFunction.apply(prompts.size())));
             }
 
             @Override
@@ -138,6 +138,27 @@ final class AiAgentResumeTestSupport {
                     .build();
             }
         };
+    }
+
+    private static List<ChatResponse> toChunks(ChatResponse chatResponse) {
+        Generation generation = chatResponse.getResult();
+
+        AssistantMessage assistantMessage = generation.getOutput();
+
+        String text = assistantMessage.getText();
+
+        if (text == null || text.isEmpty() || !assistantMessage.hasToolCalls()) {
+            return List.of(chatResponse);
+        }
+
+        AssistantMessage toolCallMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(assistantMessage.getToolCalls())
+            .build();
+
+        return List.of(
+            new ChatResponse(List.of(new Generation(new AssistantMessage(text)))),
+            new ChatResponse(List.of(new Generation(toolCallMessage))));
     }
 
     @SuppressWarnings("PMD.SignatureDeclareThrowsException")
