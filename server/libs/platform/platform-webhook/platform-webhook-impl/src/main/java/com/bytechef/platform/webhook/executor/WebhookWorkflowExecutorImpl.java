@@ -27,12 +27,14 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.AppEventComponentDefinition;
+import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
@@ -63,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicReference;
@@ -131,10 +134,13 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @Override
     public void executeAsync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
-        checkTriggerCallable(workflowExecutionId);
+        WorkflowNodeType triggerType = checkTriggerCallable(workflowExecutionId);
+
+        String webhookDeliveryId = getWebhookDeliveryId(workflowExecutionId, triggerType, webhookRequest);
 
         eventPublisher.publishEvent(
-            new TriggerWebhookEvent(new WebhookParameters(workflowExecutionId, webhookRequest)));
+            new TriggerWebhookEvent(
+                new WebhookParameters(workflowExecutionId, webhookRequest, webhookDeliveryId)));
     }
 
     @Override
@@ -435,7 +441,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             .orElseGet(WebhookValidateResponse::badRequest);
     }
 
-    private void checkTriggerCallable(WorkflowExecutionId workflowExecutionId) {
+    private WorkflowNodeType checkTriggerCallable(WorkflowExecutionId workflowExecutionId) {
         WorkflowNodeType triggerType = getTriggerType(workflowExecutionId);
 
         if (AppEventComponentDefinition.isAppEventTrigger(triggerType)) {
@@ -443,6 +449,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
                 TRIGGER_NOT_CALLABLE_MESSAGE.formatted(workflowExecutionId.getTriggerName()),
                 WebhookErrorType.TRIGGER_NOT_CALLABLE);
         }
+
+        return triggerType;
     }
 
     private void collectWebhookResponse(
@@ -486,6 +494,41 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
         return jobPrincipalAccessor.getInputMap(
             workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
+    }
+
+    private Map<String, ?> getTriggerParameters(WorkflowExecutionId workflowExecutionId) {
+        WorkflowTrigger workflowTrigger = WorkflowTrigger.of(
+            workflowExecutionId.getTriggerName(), workflowService.getWorkflow(getWorkflowId(workflowExecutionId)));
+
+        return workflowTrigger.evaluateParameters(getInputMap(workflowExecutionId), evaluator, true);
+    }
+
+    private String getWebhookDeliveryId(
+        WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerType, WebhookRequest webhookRequest) {
+
+        try {
+            TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
+                triggerType.name(), triggerType.version(), triggerType.operation());
+
+            WebhookDeliveryId webhookDeliveryId = triggerDefinition.getWebhookDeliveryId();
+
+            if (webhookDeliveryId != null) {
+                Optional<String> declaredId = WebhookDeliveryIdResolver.resolve(
+                    webhookDeliveryId, webhookRequest, () -> getTriggerParameters(workflowExecutionId));
+
+                if (declaredId.isPresent()) {
+                    return declaredId.get();
+                }
+            }
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Delivery id of the webhook for workflowExecutionId={} could not be read; a random one is used",
+                workflowExecutionId, exception);
+        }
+
+        UUID randomId = UUID.randomUUID();
+
+        return randomId.toString();
     }
 
     private @Nullable Duration getTimeout(

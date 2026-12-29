@@ -168,6 +168,18 @@ class DataTableWebhookEventListenerIntTest {
     }
 
     @Test
+    void testEveryRowEventCarriesItsOwnDeliveryId() {
+        register(ordersId, CREATED_ID, RECORD_CREATED, DEV_ENVIRONMENT_ID);
+
+        dataTableRowService.insertRows(ordersId, List.of(row("a"), row("b")), DEV_ENVIRONMENT_ID);
+
+        assertThat(triggerEvents()).extracting(TriggerWebhookEvent::getWebhookDeliveryId)
+            .hasSize(2)
+            .doesNotContainNull()
+            .doesNotHaveDuplicates();
+    }
+
+    @Test
     void testRegistrationOfADisabledWorkflowReceivesNoEvents() {
         String disabledId = WorkflowExecutionId.of(PlatformType.AUTOMATION, 1, "disabled-workflow-uuid", "trigger_1")
             .toString();

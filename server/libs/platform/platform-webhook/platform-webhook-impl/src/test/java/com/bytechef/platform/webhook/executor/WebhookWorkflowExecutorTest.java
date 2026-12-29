@@ -20,9 +20,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.inOrder;
@@ -40,11 +42,13 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
@@ -70,6 +74,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongConsumer;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -774,6 +779,116 @@ public class WebhookWorkflowExecutorTest {
         verify(principalJobFacade).createJob(any(), anyLong(), any());
         verify(sseStreamBridge).onComplete();
         verify(sseStreamBridge, never()).onError(any());
+    }
+
+    @Nested
+    class DeliveryId {
+
+        private final WebhookRequest deliveryRequest = new WebhookRequest(
+            Map.of("webhook-id", List.of("delivery-1")), Map.of(), null, WebhookMethod.POST);
+
+        @BeforeEach
+        void beforeEach() {
+            givenTrigger("trigger_1", "webhook/v1/autoRespondWithHTTP200", false);
+        }
+
+        @Test
+        void testExecuteAsyncPublishesTheDeclaredId() {
+            givenDeclaredDeliveryId(WebhookDeliveryId.header("webhook-id"));
+
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+
+            assertThat(publishedDeliveryIds()).containsExactly("delivery-1");
+            verify(jobPrincipalAccessor, never()).getInputMap(anyLong(), anyString());
+        }
+
+        @Test
+        void testExecuteAsyncPublishesADifferentUuidPerCallWithoutDeclaration() {
+            givenDeclaredDeliveryId(null);
+
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+
+            assertDifferentUuids(publishedDeliveryIds());
+            verify(jobPrincipalAccessor, never()).getInputMap(anyLong(), anyString());
+        }
+
+        @Test
+        void testExecuteAsyncPublishesADifferentUuidPerCallWhenTheRequestHasNoId() {
+            givenDeclaredDeliveryId(WebhookDeliveryId.bodyProperty("id"));
+
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+
+            assertDifferentUuids(publishedDeliveryIds());
+            verify(jobPrincipalAccessor, never()).getInputMap(anyLong(), anyString());
+        }
+
+        @Test
+        void testExecuteAsyncReadsTheHeaderNamedByATriggerParameter() {
+            givenTrigger(Map.of("deliveryIdHeader", "webhook-id"));
+            givenDeclaredDeliveryId(WebhookDeliveryId.headerNamedBy("deliveryIdHeader"));
+
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+
+            assertThat(publishedDeliveryIds()).containsExactly("delivery-1");
+            verify(jobPrincipalAccessor).getInputMap(1L, "workflow-uuid");
+        }
+
+        @Test
+        void testExecuteAsyncPublishesAUuidWhenEvaluatingTheParametersFails() {
+            givenTrigger(Map.of("deliveryIdHeader", "webhook-id"));
+            givenDeclaredDeliveryId(WebhookDeliveryId.headerNamedBy("deliveryIdHeader"));
+
+            when(evaluator.evaluate(any(), any(), anyBoolean()))
+                .thenThrow(new IllegalArgumentException("Invalid expression"));
+
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+
+            List<String> deliveryIds = publishedDeliveryIds();
+
+            assertThat(deliveryIds).hasSize(1);
+            assertThat(UUID.fromString(deliveryIds.getFirst())).isNotNull();
+        }
+
+        @Test
+        void testExecuteAsyncPublishesAUuidWhenTheDefinitionCannotBeRead() {
+            when(triggerDefinitionService.getTriggerDefinition(anyString(), anyInt(), anyString()))
+                .thenThrow(new IllegalStateException("Component service unavailable"));
+
+            webhookWorkflowExecutor.executeAsync(workflowExecutionId, deliveryRequest);
+
+            List<String> deliveryIds = publishedDeliveryIds();
+
+            assertThat(deliveryIds).hasSize(1);
+            assertThat(UUID.fromString(deliveryIds.getFirst())).isNotNull();
+        }
+
+        private void assertDifferentUuids(List<String> deliveryIds) {
+            assertThat(deliveryIds).hasSize(2)
+                .doesNotHaveDuplicates()
+                .allSatisfy(deliveryId -> assertThat(UUID.fromString(deliveryId)).isNotNull());
+        }
+
+        private void givenDeclaredDeliveryId(WebhookDeliveryId webhookDeliveryId) {
+            TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+            when(triggerDefinition.getWebhookDeliveryId()).thenReturn(webhookDeliveryId);
+            when(triggerDefinitionService.getTriggerDefinition("webhook", 1, "autoRespondWithHTTP200"))
+                .thenReturn(triggerDefinition);
+        }
+
+        private List<String> publishedDeliveryIds() {
+            ArgumentCaptor<TriggerWebhookEvent> eventArgumentCaptor = ArgumentCaptor.forClass(
+                TriggerWebhookEvent.class);
+
+            verify(eventPublisher, atLeastOnce()).publishEvent(eventArgumentCaptor.capture());
+
+            return eventArgumentCaptor.getAllValues()
+                .stream()
+                .map(TriggerWebhookEvent::getWebhookDeliveryId)
+                .toList();
+        }
     }
 
     @Test

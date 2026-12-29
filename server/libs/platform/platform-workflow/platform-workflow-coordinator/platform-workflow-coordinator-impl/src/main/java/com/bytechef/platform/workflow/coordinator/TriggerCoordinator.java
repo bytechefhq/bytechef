@@ -22,6 +22,7 @@ import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
@@ -46,9 +47,11 @@ import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import org.apache.commons.lang3.Validate;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
@@ -267,8 +270,13 @@ public class TriggerCoordinator {
                 return;
             }
 
+            Map<String, Object> metadata = new HashMap<>();
+
+            metadata.put(WebhookRequest.WEBHOOK_REQUEST, triggerWebhookEvent.getWebhookRequest());
+            metadata.put(MetadataConstants.WEBHOOK_DELIVERY_ID, getWebhookDeliveryId(triggerWebhookEvent));
+
             TriggerExecution triggerExecution = TriggerExecution.builder()
-                .metadata(Map.of(WebhookRequest.WEBHOOK_REQUEST, triggerWebhookEvent.getWebhookRequest()))
+                .metadata(metadata)
                 .workflowExecutionId(workflowExecutionId)
                 .workflowTrigger(workflowTrigger)
                 .build();
@@ -344,6 +352,18 @@ public class TriggerCoordinator {
         triggerExecution.setStatus(TriggerExecution.Status.FAILED);
 
         eventPublisher.publishEvent(new TriggerExecutionErrorEvent(triggerExecution));
+    }
+
+    private String getWebhookDeliveryId(TriggerWebhookEvent triggerWebhookEvent) {
+        String webhookDeliveryId = triggerWebhookEvent.getWebhookDeliveryId();
+
+        if (webhookDeliveryId != null) {
+            return webhookDeliveryId;
+        }
+
+        UUID randomId = UUID.randomUUID();
+
+        return randomId.toString();
     }
 
     private WorkflowTrigger getWorkflowTrigger(WorkflowExecutionId workflowExecutionId) {
