@@ -41,7 +41,7 @@
       "description": "The Id of an app event.",
       "displayCondition": null,
       "exampleValue": null,
-      "expressionEnabled": true,
+      "expressionEnabled": false,
       "hidden": false,
       "label": "App Event Id",
       "maxValue": null,
@@ -54,7 +54,7 @@
         "optionsLookupDependsOn": [ ]
       },
       "placeholder": null,
-      "required": false,
+      "required": true,
       "type": "INTEGER"
     } ],
     "title": "New Event",
