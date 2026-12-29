@@ -36,7 +36,11 @@ import {
 } from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
 import {parseReferencedResourcesJson} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
 import {AI_HUB_RESOURCES, findResourceKindByArtifactType} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
-import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {
+    aiHubRunStateStore,
+    hasLocalOperation,
+    isChatRunning,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -789,6 +793,81 @@ export async function showChat(
 
         return false;
     }
+}
+
+function findTrailingRunError(messages: ThreadMessageLike[]): ThreadMessageLike | undefined {
+    const lastMessage = messages.at(-1);
+
+    return lastMessage?.role === 'assistant' &&
+        Array.isArray(lastMessage.content) &&
+        lastMessage.content.some((part) => part.type === 'data-run-error')
+        ? lastMessage
+        : undefined;
+}
+
+function findLastUserMessageId(messages: ThreadMessageLike[]): string | undefined {
+    return messages.findLast((message) => message.role === 'user')?.id;
+}
+
+export async function refreshChat({
+    activeRunId,
+    chat,
+    queryClient,
+    workspaceId,
+}: {
+    activeRunId?: string | null;
+    chat: Pick<AiHubChatI, 'id' | 'threadId'>;
+    queryClient: QueryClient;
+    workspaceId: number;
+}): Promise<boolean> {
+    const {transcriptGeneration} = aiHubStore.getState();
+
+    let loadedMessages: ThreadMessageLike[];
+
+    try {
+        await queryClient.invalidateQueries({queryKey: AI_HUB_CHAT_ARTIFACTS_QUERY_KEY, refetchType: 'none'});
+
+        loadedMessages = await loadChatTranscript({chatId: chat.id, queryClient, workspaceId});
+    } catch {
+        return false;
+    }
+
+    const aiHubState = aiHubStore.getState();
+    const aiHubRunState = aiHubRunStateStore.getState();
+
+    if (
+        aiHubState.chatId !== chat.threadId ||
+        aiHubState.transcriptGeneration !== transcriptGeneration ||
+        hasLocalOperation(aiHubRunState, chat.threadId) ||
+        isChatRunning(aiHubRunState, chat.threadId)
+    ) {
+        return false;
+    }
+
+    if (activeRunId) {
+        aiHubRunState.setChatRunId(chat.threadId, activeRunId);
+        aiHubRunState.setChatRunning(chat.threadId, true);
+        aiHubChatsStore.getState().clearActivityState(chat.threadId);
+    } else if (hasPendingToolApproval(loadedMessages)) {
+        aiHubChatsStore.getState().setActivityState(chat.threadId, 'paused');
+    } else {
+        aiHubChatsStore.getState().clearActivityState(chat.threadId);
+    }
+
+    const runError = findTrailingRunError(aiHubState.messages);
+    const keepsRunError =
+        runError !== undefined &&
+        findLastUserMessageId(aiHubState.messages) === findLastUserMessageId(loadedMessages) &&
+        findTrailingRunError(loadedMessages) === undefined;
+
+    aiChatToolCallStore.getState().resetForChat(chat.threadId);
+
+    aiHubStore.setState({
+        messages: keepsRunError ? [...loadedMessages, runError] : loadedMessages,
+        transcriptGeneration: transcriptGeneration + 1,
+    });
+
+    return true;
 }
 
 export function useSwitchChat() {

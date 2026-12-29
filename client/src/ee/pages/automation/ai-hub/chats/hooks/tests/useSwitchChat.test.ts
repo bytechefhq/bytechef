@@ -79,7 +79,7 @@ vi.mock('@/shared/middleware/graphqlFetcher', () => ({
     },
 }));
 
-const {useSwitchChat} = await import('../useSwitchChat');
+const {refreshChat, useSwitchChat} = await import('../useSwitchChat');
 
 const buildChat = (overrides: Partial<AiHubChatI> = {}): AiHubChatI => ({
     id: 7,
@@ -1496,5 +1496,86 @@ describe('useSwitchChat', () => {
                 {content: 'Opened.', createdAt: SENT_AT, id: 'event-opened', role: 'assistant'},
             ]);
         });
+    });
+});
+
+describe('refreshChat', () => {
+    const refresh = (activeRunId: string | null = null) =>
+        refreshChat({
+            activeRunId,
+            chat: {id: 7, threadId: 'thread-target'},
+            queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}}),
+            workspaceId: 99,
+        });
+
+    beforeEach(() => {
+        mockGetChatArtifacts.mockResolvedValue([]);
+        mockGetToolApprovals.mockResolvedValue([]);
+        mockGetChatMessages.mockResolvedValue([buildMessage({id: 'event-new'})]);
+
+        aiHubChatsStore.getState().reset();
+        aiHubRunStateStore.getState().reset();
+        aiHubStore.setState({
+            chatId: 'thread-target',
+            messages: [{content: 'hi', id: 'event-old', role: 'user'}],
+            messagesLoading: false,
+            transcriptGeneration: 1,
+        });
+    });
+
+    const messageIds = () => aiHubStore.getState().messages.map((message) => message.id);
+
+    it('replaces the transcript without showing the loading state', async () => {
+        const loadingStates: boolean[] = [];
+
+        const unsubscribe = aiHubStore.subscribe((state) => loadingStates.push(state.messagesLoading));
+
+        await expect(refresh()).resolves.toBe(true);
+
+        unsubscribe();
+
+        expect(messageIds()).toEqual(['event-new']);
+        expect(loadingStates).not.toContain(true);
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(false);
+    });
+
+    it('marks the run of another person as running, so the provider attaches to it', async () => {
+        await refresh('run-ana');
+
+        expect(aiHubRunStateStore.getState().runIdByChat['thread-target']).toBe('run-ana');
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(true);
+        expect(aiHubStore.getState().transcriptGeneration).toBe(2);
+    });
+
+    it('drops the result when a local turn started while it loaded', async () => {
+        const refreshing = refresh();
+
+        aiHubRunStateStore.getState().setChatRunning('thread-target', true);
+
+        await expect(refreshing).resolves.toBe(false);
+
+        expect(messageIds()).toEqual(['event-old']);
+    });
+
+    it('keeps the transcript when the load fails', async () => {
+        mockGetChatMessages.mockRejectedValue(new Error('offline'));
+
+        await expect(refresh()).resolves.toBe(false);
+
+        expect(messageIds()).toEqual(['event-old']);
+    });
+
+    it('keeps the error of the last turn', async () => {
+        const runError = {
+            content: [{data: {message: 'The model is unavailable'}, type: 'data-run-error' as const}],
+            id: 'run-error',
+            role: 'assistant' as const,
+        };
+
+        aiHubStore.setState({messages: [{content: 'hi', id: 'event-new', role: 'user'}, runError]});
+
+        await refresh();
+
+        expect(messageIds()).toEqual(['event-new', 'run-error']);
     });
 });

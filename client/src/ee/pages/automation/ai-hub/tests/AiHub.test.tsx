@@ -54,6 +54,7 @@ vi.mock('@/ee/pages/automation/ai-hub/AiHubResourcePanel', () => ({
 vi.mock('@/ee/pages/automation/ai-hub/runtime-providers/AiHubRuntimeProvider', () => ({
     AiHubRuntimeProvider: ({children}: {children: ReactNode}) => <>{children}</>,
 }));
+vi.mock('@/ee/pages/automation/ai-hub/chats/AiHubChatStatusPoller', () => ({default: () => null}));
 vi.mock('@/ee/pages/automation/ai-hub/chats/AiHubChatsSidebar', () => ({default: () => <div data-testid="sidebar" />}));
 vi.mock('@/ee/pages/automation/ai-hub/hooks/useResetAiHubOnScopeChange', () => ({
     useResetAiHubOnScopeChange: () => {},

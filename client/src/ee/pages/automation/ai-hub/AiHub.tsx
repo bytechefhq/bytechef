@@ -5,6 +5,7 @@ import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSide
 import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import AiHubPanel from '@/ee/pages/automation/ai-hub/AiHubPanel';
 import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
+import AiHubChatStatusPoller from '@/ee/pages/automation/ai-hub/chats/AiHubChatStatusPoller';
 import AiHubChatsSidebar from '@/ee/pages/automation/ai-hub/chats/AiHubChatsSidebar';
 import {AI_HUB_CHATS_STALE_TIME, toChats} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import useAiHubSharedChats from '@/ee/pages/automation/ai-hub/chats/hooks/useAiHubSharedChats';
@@ -333,6 +334,8 @@ const AiHub = () => {
         >
             <ErrorBoundary>
                 <AiHubRuntimeProvider>{mainBody}</AiHubRuntimeProvider>
+
+                <AiHubChatStatusPoller />
             </ErrorBoundary>
         </LayoutContainer>
     );

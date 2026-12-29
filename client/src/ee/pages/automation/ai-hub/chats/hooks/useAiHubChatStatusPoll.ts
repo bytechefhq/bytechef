@@ -1,0 +1,200 @@
+import {
+    AI_HUB_CHATS_QUERY_KEY,
+    AI_HUB_CHATS_STALE_TIME,
+    AI_HUB_SHARED_CHATS_QUERY_KEY,
+    isWebhookBridgedChat,
+} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {getAiHubChatAccess, useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
+import {type AiHubChatStatusI, fetchAiHubChatStatus} from '@/ee/pages/automation/ai-hub/chats/aiHubChatStatusClient';
+import useAiHubSharedChats from '@/ee/pages/automation/ai-hub/chats/hooks/useAiHubSharedChats';
+import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
+import {refreshChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
+import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {leaveCurrentChat} from '@/ee/pages/automation/ai-hub/chats/leaveCurrentChat';
+import {aiHubChatsStore, useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {
+    aiHubRunStateStore,
+    hasLocalOperation,
+    isChatRunning,
+    isOwnRun,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {aiHubStore, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
+import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {AiHubChatVisibility, useAiHubChatGrantsQuery} from '@/shared/middleware/graphql';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
+import {useCallback, useEffect, useRef} from 'react';
+import {toast} from 'sonner';
+
+export const AI_HUB_CHAT_STATUS_POLL_INTERVAL = 5_000;
+
+export const AI_HUB_SHARED_CHATS_POLL_INTERVAL = 15_000;
+
+interface ShownStatusI {
+    eventVersion: number;
+    pendingApproval: boolean;
+    threadId: string;
+}
+
+const isBusyHere = (threadId: string): boolean => {
+    const runState = aiHubRunStateStore.getState();
+
+    return hasLocalOperation(runState, threadId) || (isChatRunning(runState, threadId) && isOwnRun(runState, threadId));
+};
+
+export function useAiHubChatStatusPoll(): void {
+    const refreshingRef = useRef(false);
+    const shownStatusRef = useRef<ShownStatusI | null>(null);
+
+    const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
+    const setSharedChat = useAiHubChatsStore((state) => state.setSharedChat);
+    const threadId = useAiHubStore((state) => state.chatId);
+    const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const {isOwner} = useAiHubChatAccess();
+    const currentChat = useCurrentAiHubChat();
+
+    const queryClient = useQueryClient();
+
+    const {data: sharedChats} = useAiHubSharedChats(isOwner ? false : AI_HUB_SHARED_CHATS_POLL_INTERVAL);
+
+    const canBeShared = isOwner && currentChat != null && !isWebhookBridgedChat(currentChat.kind);
+
+    const {data: chatGrantsData} = useAiHubChatGrantsQuery(
+        {chatId: String(currentChatId), workspaceId: String(currentWorkspaceId)},
+        {
+            enabled:
+                canBeShared &&
+                currentChat.visibility === AiHubChatVisibility.Private &&
+                isWorkspaceIdKnown(currentWorkspaceId),
+            staleTime: AI_HUB_CHATS_STALE_TIME,
+        }
+    );
+
+    const isSharedByMe =
+        canBeShared &&
+        (currentChat.visibility === AiHubChatVisibility.Workspace ||
+            (currentChat.visibility === AiHubChatVisibility.Private &&
+                (chatGrantsData?.aiHubChatGrants ?? []).length > 0));
+
+    const isPolled =
+        currentChatId != null && threadId != null && currentChat?.threadId === threadId && (!isOwner || isSharedByMe);
+
+    const {data: chatStatus, dataUpdatedAt} = useQuery({
+        enabled: isPolled,
+        gcTime: 0,
+        queryFn: ({signal}) => fetchAiHubChatStatus(threadId!, signal),
+        queryKey: ['aiHubChatStatus', threadId],
+        refetchInterval: AI_HUB_CHAT_STATUS_POLL_INTERVAL,
+        refetchIntervalInBackground: false,
+        refetchOnWindowFocus: 'always',
+        retry: false,
+        staleTime: 0,
+    });
+
+    const leaveUnavailableChat = useCallback(() => {
+        toast.info(
+            getAiHubChatAccess().isOwner
+                ? 'This chat is no longer available.'
+                : 'This chat is no longer shared with you, or it was deleted.'
+        );
+
+        leaveCurrentChat();
+
+        void queryClient.invalidateQueries({queryKey: AI_HUB_CHATS_QUERY_KEY});
+        void queryClient.invalidateQueries({queryKey: AI_HUB_SHARED_CHATS_QUERY_KEY});
+    }, [queryClient]);
+
+    const applyStatus = useCallback(
+        async (nextStatus: AiHubChatStatusI) => {
+            const nextThreadId = nextStatus.threadId;
+            const chatId = aiHubChatsStore.getState().currentChatId;
+            const nextShownStatus = {
+                eventVersion: nextStatus.eventVersion,
+                pendingApproval: nextStatus.pendingApproval,
+                threadId: nextThreadId,
+            };
+
+            if (
+                nextStatus.activeRunId &&
+                nextStatus.activeRunUserId != null &&
+                nextStatus.activeRunUserId === authenticationStore.getState().account?.id
+            ) {
+                aiHubRunStateStore.getState().setOwnChatRunId(nextThreadId, nextStatus.activeRunId);
+            }
+
+            if (shownStatusRef.current?.threadId !== nextThreadId) {
+                shownStatusRef.current = nextShownStatus;
+            }
+
+            const runState = aiHubRunStateStore.getState();
+            const knownRunId = runState.runIdByChat[nextThreadId];
+
+            if (
+                chatId == null ||
+                !isWorkspaceIdKnown(currentWorkspaceId) ||
+                refreshingRef.current ||
+                aiHubStore.getState().messagesLoading ||
+                hasLocalOperation(runState, nextThreadId) ||
+                isChatRunning(runState, nextThreadId) ||
+                (nextStatus.activeRunId && nextStatus.activeRunId === knownRunId)
+            ) {
+                return;
+            }
+
+            const shownStatus = shownStatusRef.current;
+
+            if (
+                !nextStatus.activeRunId &&
+                shownStatus.eventVersion === nextStatus.eventVersion &&
+                shownStatus.pendingApproval === nextStatus.pendingApproval
+            ) {
+                return;
+            }
+
+            refreshingRef.current = true;
+
+            try {
+                const refreshed = await refreshChat({
+                    activeRunId: nextStatus.activeRunId,
+                    chat: {id: chatId, threadId: nextThreadId},
+                    queryClient,
+                    workspaceId: currentWorkspaceId,
+                });
+
+                if (refreshed && shownStatusRef.current?.threadId === nextThreadId) {
+                    shownStatusRef.current = nextShownStatus;
+                }
+            } finally {
+                refreshingRef.current = false;
+            }
+        },
+        [currentWorkspaceId, queryClient]
+    );
+
+    useEffect(() => {
+        const openSharedChat = sharedChats?.find((chat) => chat.id === currentChatId);
+
+        if (!isOwner && openSharedChat) {
+            setSharedChat(openSharedChat);
+        }
+    }, [currentChatId, isOwner, setSharedChat, sharedChats]);
+
+    useEffect(() => {
+        if (!isPolled) {
+            shownStatusRef.current = null;
+        }
+    }, [isPolled]);
+
+    useEffect(() => {
+        if (!isPolled || threadId == null || dataUpdatedAt === 0 || aiHubStore.getState().chatId !== threadId) {
+            return;
+        }
+
+        if (chatStatus) {
+            void applyStatus(chatStatus);
+        } else if (chatStatus === null && !isBusyHere(threadId)) {
+            leaveUnavailableChat();
+        }
+    }, [applyStatus, chatStatus, dataUpdatedAt, isPolled, leaveUnavailableChat, threadId]);
+}
