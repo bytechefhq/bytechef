@@ -805,6 +805,8 @@ class AiAgentStreamChatActionTest {
 
             ActionContext.Suspend suspend = ((SuspendAwareSseEmitterHandler) performHandler).getSuspendOrThrow(1L);
 
+            assertThat(suspend).isNotNull();
+
             StreamResult resumeResult = driveHandlerToCompletion(
                 resume(streamChatActionDefinition, suspend, new AtomicReference<>()));
 
