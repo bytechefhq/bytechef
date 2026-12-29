@@ -109,7 +109,7 @@ Then choose what they can do. This applies to everyone the chat is shared with:
 - **View only** - they read the chat and follow replies as they arrive, but cannot send messages.
 - **View and send messages** - they also take part in the chat.
 
-Only the owner can share, rename, archive or delete a chat. Workflow chats cannot be shared. Changing a chat from **Shared with workspace** to **Private** also removes the people you named earlier.
+Only the owner can share, rename, archive or delete a chat. Archiving a chat removes it from the lists of the people it is shared with, and closes it for those who have it open. An archived chat cannot be shared until you unarchive it. Workflow chats cannot be shared. Changing a chat from **Shared with workspace** to **Private** also removes the people you named earlier.
 
 <Callout title="Before you share" type="warn">
   Everyone who can open the chat sees all of it: earlier messages, and the results of every tool that ran, including the ones that ran with your access. The same is true for the people who take part. The results of their messages are visible to everyone who can open the chat, including what the assistant read from their private memories or connections.
@@ -120,9 +120,9 @@ In a chat that several people write in:
 - **Access** - a message runs with the access of the person who sent it, not with the owner's.
 - **Names** - a message from somebody else shows the name of its author once more than one person has written in the chat.
 - **Edit, Refresh and Stop** - you can edit your own message, or refresh the reply to it, as long as nobody else has written after it. You can stop only a reply to your own message. The owner can do this for every message.
-- **Approvals** - when a tool call waits for approval, everyone sees it, but only the owner or an admin can approve or reject it. Sending a new message withdraws the pending approval.
+- **Approvals** - when a tool call waits for approval, everyone sees it, but only the owner can approve or reject it. An admin who is not the owner cannot. Sending a new message withdraws the pending approval.
 
-An open shared chat updates by itself, usually within a few seconds. When the owner stops sharing a chat you have open, the AI Hub tells you and returns to the home view.
+An open shared chat updates by itself, usually within a few seconds. If you are answering a question or filling in a card, the update can wait until you are done. A new message from somebody else always appears. When somebody else's message makes the assistant open a workflow, an agent or another resource, it does not open in your resource panel. When the owner stops sharing or archives a chat you have open, the AI Hub tells you and returns to the home view.
 
 ## How the assistant's tools are wired
 
