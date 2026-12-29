@@ -241,7 +241,7 @@ class ClusterElementSubagentExecutorTest {
                         Map.of()))));
 
         AiAgentUtilsTaskTool aiAgentUtilsTaskTool = new AiAgentUtilsTaskTool(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of(), List.of());
 
         MultipleConnectionsToolCallbackProviderFunction taskToolFunction =
             aiAgentUtilsTaskTool.clusterElementDefinition.getElement();

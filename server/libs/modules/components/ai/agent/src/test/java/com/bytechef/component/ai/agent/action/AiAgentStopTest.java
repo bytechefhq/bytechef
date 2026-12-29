@@ -102,11 +102,11 @@ class AiAgentStopTest {
         chatActionDefinition = AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
             List.of(),
-            List.of());
+            List.of(), List.of());
         streamChatActionDefinition = AiAgentStreamChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
             List.of(),
-            List.of());
+            List.of(), List.of());
     }
 
     @AfterEach
@@ -308,7 +308,7 @@ class AiAgentStopTest {
         mockModel(clusterElementDefinitionService, "subagentModel", new SubagentChatModel());
 
         AiAgentUtilsTaskTool aiAgentUtilsTaskTool = new AiAgentUtilsTaskTool(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of(), List.of());
 
         when(clusterElementDefinitionService.<MultipleConnectionsToolCallbackProviderFunction>getClusterElement(
             "aiAgentUtils", 1, "taskTool")).thenReturn(aiAgentUtilsTaskTool.clusterElementDefinition.getElement());

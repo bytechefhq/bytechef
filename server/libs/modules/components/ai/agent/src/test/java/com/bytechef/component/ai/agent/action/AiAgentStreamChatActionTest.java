@@ -1053,7 +1053,7 @@ class AiAgentStreamChatActionTest {
                         prompts,
                         callNumber -> callNumber == 1 ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID) : finalAnswer()),
                     chatMemoryResult),
-                createToolCallingManagerFactory(), List.of(), List.of());
+                createToolCallingManagerFactory(), List.of(), List.of(), List.of());
 
             SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
                 createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -1121,7 +1121,7 @@ class AiAgentStreamChatActionTest {
                             ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID)
                             : callNumber == 2 ? suspendingToolCallResponse(SECOND_TOOL_CALL_ID) : finalAnswer()),
                     chatMemoryResult),
-                createToolCallingManagerFactory(), List.of(), List.of());
+                createToolCallingManagerFactory(), List.of(), List.of(), List.of());
 
             SseEmitterHandler performHandler = getPerformFunction(streamChatActionDefinition).apply(
                 createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -1188,7 +1188,7 @@ class AiAgentStreamChatActionTest {
             return AiAgentStreamChatAction.of(
                 mock(AiAgentToolFacade.class),
                 createClusterElementDefinitionService(createChatModel(prompts, responseFunction), null),
-                createToolCallingManagerFactory(), List.of(), List.of());
+                createToolCallingManagerFactory(), List.of(), List.of(), List.of());
         }
 
         private static MultipleConnectionsStreamPerformFunction getPerformFunction(ActionDefinition actionDefinition) {

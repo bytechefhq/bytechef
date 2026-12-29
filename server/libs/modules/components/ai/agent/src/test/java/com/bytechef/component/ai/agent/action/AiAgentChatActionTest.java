@@ -65,6 +65,9 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.tool.QuestionSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.workspaceprompt.WorkspaceSystemPromptAdvisorProvider;
@@ -119,8 +122,10 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.scheduler.Scheduler;
 
@@ -374,7 +379,7 @@ class AiAgentChatActionTest {
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
                 List.of(),
-                List.of()));
+                List.of(), List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -406,7 +411,7 @@ class AiAgentChatActionTest {
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
                 List.of(),
-                List.of()));
+                List.of(), List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false, false, true),
@@ -436,7 +441,7 @@ class AiAgentChatActionTest {
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
                 List.of(),
-                List.of()));
+                List.of(), List.of()));
         ActionContext actionContext = createRecordingActionContext(new AtomicReference<>());
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
@@ -466,7 +471,7 @@ class AiAgentChatActionTest {
             AiAgentChatAction.of(
                 mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
                 List.of(),
-                List.of()));
+                List.of(), List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
@@ -778,7 +783,7 @@ class AiAgentChatActionTest {
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
             List.of(),
-            List.of());
+            List.of(), List.of());
 
         AtomicReference<ActionContext.Suspend> firstTurnSuspend = new AtomicReference<>();
 
@@ -1331,7 +1336,7 @@ class AiAgentChatActionTest {
                         default -> finalAnswer();
                     }),
                 null),
-            createToolCallingManagerFactory(), List.of(), List.of(workspaceSystemPromptAdvisorProvider));
+            createToolCallingManagerFactory(), List.of(), List.of(workspaceSystemPromptAdvisorProvider), List.of());
 
         AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
 
@@ -1367,13 +1372,136 @@ class AiAgentChatActionTest {
             mock(AiAgentToolFacade.class),
             createClusterElementDefinitionService(
                 createChatModel(new ArrayList<>(), callNumber -> finalAnswer()), null),
-            createToolCallingManagerFactory(), List.of(), List.of(workspaceSystemPromptAdvisorProvider));
+            createToolCallingManagerFactory(), List.of(), List.of(workspaceSystemPromptAdvisorProvider), List.of());
 
         getPerformFunction(chatActionDefinition).apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
             mock(ActionContext.class));
 
         verifyNoInteractions(workspaceSystemPromptAdvisorProvider);
+    }
+
+    @Test
+    void testWorkspaceGuardrailsCoverEveryModelCallOfTheRun() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(PlatformType.AUTOMATION, 5L, "workflow1"))
+            .thenReturn(Optional.of(new MarkingWorkspaceGuardrails()));
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts,
+            callNumber -> switch (callNumber) {
+                case 1 -> lookUpToolCallResponse();
+                case 2 -> textResponse("{}");
+                case 3 -> suspendingToolCallResponse(FIRST_TOOL_CALL_ID);
+                default -> finalAnswer();
+            }, workspaceGuardrailsProvider);
+
+        Map<String, Object> inputParameterValues = new HashMap<>(createInputParameters("TEXT").toMap());
+
+        inputParameterValues.put(
+            TOOL_SIMULATIONS, Map.of(LOOK_UP_TOOL_NAME, Map.of(RESPONSE_PROMPT, "Return a customer")));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            MockParametersFactory.create(inputParameterValues), createConnectionParameters(), createExtensions(false),
+            createWorkflowActionContext(suspendReference));
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            toPersistedContinueParameters(suspendReference.get()),
+            MockParametersFactory.create(Map.of("approved", true)),
+            createWorkflowActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+        assertThat(prompts).hasSize(4)
+            .allSatisfy(
+                prompt -> assertThat(getTexts(prompt.getInstructions()))
+                    .filteredOn(MarkingWorkspaceGuardrails.MARKER::equals)
+                    .hasSize(1));
+    }
+
+    @Test
+    void testBlockedUserMessageNeverReachesTheModelAndIsNotAModelFailure() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> finalAnswer(),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(new BlockingWorkspaceGuardrails(USER_PROMPT)));
+
+        assertThatThrownBy(() -> getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createRecordingActionContext(new AtomicReference<>())))
+                .hasMessageContaining(BlockingWorkspaceGuardrails.MESSAGE);
+
+        assertThat(prompts).isEmpty();
+
+        ClusterElementCallDrain drain = ClusterElementCallRecorder.getInstance()
+            .drain(TASK_EXECUTION_ID);
+
+        assertThat(drain.records()).isEmpty();
+    }
+
+    @Test
+    void testAnswerToAQuestionIsCheckedButTheQuestionIsNot() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> callNumber == 1 ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID) : finalAnswer(),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(new BlockingWorkspaceGuardrails("falcon")));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createActionContext(suspendReference));
+
+        Map<String, Object> continueParameters = new HashMap<>(
+            toPersistedContinueParameters(suspendReference.get()).toMap());
+
+        QuestionSuspension questionSuspension = new QuestionSuspension(
+            List.of(new QuestionSuspension.Question("Which falcon?", List.of(), false)));
+
+        continueParameters.putAll(questionSuspension.toContinueParameters());
+
+        MultipleConnectionsResumePerformFunction resumePerformFunction = getResumePerformFunction(
+            chatActionDefinition);
+
+        assertThatThrownBy(() -> resumePerformFunction.apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            MockParametersFactory.create(continueParameters),
+            MockParametersFactory.create(Map.of("reply", "the falcon project")),
+            createActionContext(new AtomicReference<>())))
+                .hasMessageContaining(BlockingWorkspaceGuardrails.MESSAGE);
+
+        assertThat(prompts).hasSize(1);
+
+        Object resumeResult = resumePerformFunction.apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            MockParametersFactory.create(continueParameters),
+            MockParametersFactory.create(Map.of("reply", "the other one")),
+            createActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+    }
+
+    @Test
+    void testUnreadableWorkspaceGuardrailsFailTheRun() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> finalAnswer(),
+            (platformType, jobPrincipalId, workflowId) -> {
+                throw new IllegalStateException("settings unavailable");
+            });
+
+        assertThatThrownBy(() -> getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            mock(ActionContext.class))).hasMessageContaining("settings unavailable");
+
+        assertThat(prompts).isEmpty();
     }
 
     @Test
@@ -1412,7 +1540,7 @@ class AiAgentChatActionTest {
     private static AiAgentChatAction.ChatActionDefinitionWrapper createChatActionDefinition(
         List<Prompt> prompts, Function<Integer, ChatResponse> responseFunction) throws Exception {
 
-        return createChatActionDefinition(prompts, responseFunction, null);
+        return createChatActionDefinition(prompts, responseFunction, (ChatMemoryFunction.Result) null);
     }
 
     private static AiAgentChatAction.ChatActionDefinitionWrapper createChatActionDefinition(
@@ -1422,7 +1550,17 @@ class AiAgentChatActionTest {
         return AiAgentChatAction.of(
             mock(AiAgentToolFacade.class),
             createClusterElementDefinitionService(createChatModel(prompts, responseFunction), chatMemoryResult),
-            createToolCallingManagerFactory(), List.of(), List.of());
+            createToolCallingManagerFactory(), List.of(), List.of(), List.of());
+    }
+
+    private static AiAgentChatAction.ChatActionDefinitionWrapper createChatActionDefinition(
+        List<Prompt> prompts, Function<Integer, ChatResponse> responseFunction,
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider) throws Exception {
+
+        return AiAgentChatAction.of(
+            mock(AiAgentToolFacade.class),
+            createClusterElementDefinitionService(createChatModel(prompts, responseFunction), null),
+            createToolCallingManagerFactory(), List.of(), List.of(), List.of(workspaceGuardrailsProvider));
     }
 
     private static ActionContextAware createWorkflowActionContext(
@@ -1488,7 +1626,7 @@ class AiAgentChatActionTest {
         return AiAgentChatAction.of(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
             List.of(),
-            List.of());
+            List.of(), List.of());
     }
 
     private static MultipleConnectionsPerformFunction getPerformFunction(
@@ -1585,6 +1723,63 @@ class AiAgentChatActionTest {
         @Override
         public int getOrder() {
             return order;
+        }
+    }
+
+    private static final class BlockingWorkspaceGuardrails implements WorkspaceGuardrails {
+
+        private static final String MESSAGE = "The message contains a blocked term.";
+
+        private final String blockedTerm;
+
+        private BlockingWorkspaceGuardrails(String blockedTerm) {
+            this.blockedTerm = blockedTerm;
+        }
+
+        @Override
+        public List<Message> checkUserMessages(List<Message> messages) {
+            if (getTexts(messages).stream()
+                .anyMatch(text -> text.contains(blockedTerm))) {
+
+                throw new IllegalStateException(MESSAGE);
+            }
+
+            return messages;
+        }
+
+        @Override
+        public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
+            return chatModel;
+        }
+    }
+
+    private static final class MarkingWorkspaceGuardrails implements WorkspaceGuardrails {
+
+        private static final String MARKER = "guarded";
+
+        @Override
+        public List<Message> checkUserMessages(List<Message> messages) {
+            return messages;
+        }
+
+        @Override
+        public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
+            return new ChatModel() {
+
+                @Override
+                public ChatResponse call(Prompt prompt) {
+                    List<Message> messages = new ArrayList<>(prompt.getInstructions());
+
+                    messages.addFirst(new SystemMessage(MARKER));
+
+                    return chatModel.call(new Prompt(messages, prompt.getOptions()));
+                }
+
+                @Override
+                public ChatOptions getOptions() {
+                    return chatModel.getOptions();
+                }
+            };
         }
     }
 

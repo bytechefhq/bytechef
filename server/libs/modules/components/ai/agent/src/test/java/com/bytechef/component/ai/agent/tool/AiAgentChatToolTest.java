@@ -55,6 +55,7 @@ class AiAgentChatToolTest {
         ActionContext parentJobActionContext = mock(ActionContext.class);
 
         when(clusterElementContext.getEnvironmentId()).thenReturn(2L);
+        when(clusterElementContext.getWorkflowId()).thenReturn("workflow1");
         when(clusterElementContext.toActionContext("component", 1, "action", null))
             .thenReturn(parentJobActionContext);
 
@@ -65,6 +66,7 @@ class AiAgentChatToolTest {
         JobContextAware jobContextAware = (JobContextAware) performedContext.get();
 
         assertThat(jobContextAware.getEnvironmentId()).isEqualTo(2L);
+        assertThat(jobContextAware.getWorkflowId()).isEqualTo("workflow1");
         assertThat(jobContextAware.toActionContext("component", 1, "action", null)).isSameAs(parentJobActionContext);
     }
 

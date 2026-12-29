@@ -25,6 +25,8 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -37,6 +39,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
@@ -44,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -156,11 +160,40 @@ class AiAgentUtilsSmartWebFetchToolTest {
         assertThat(result).contains("Error fetching URL:");
     }
 
+    @Test
+    void testTheModelIsGuardedByTheWorkspacePolicy() throws Exception {
+        WorkspaceGuardrails workspaceGuardrails = new WorkspaceGuardrails() {
+
+            @Override
+            public List<Message> checkUserMessages(List<Message> messages) {
+                return messages;
+            }
+
+            @Override
+            public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
+                return prompt -> new ChatResponse(List.of(new Generation(new AssistantMessage("guarded"))));
+            }
+        };
+
+        String result = fetch(
+            "http://localhost:" + port + "/public", new EchoChatModel(),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails));
+
+        assertThat(result).contains("guarded")
+            .doesNotContain("public page");
+    }
+
     private String fetch(String url) throws Exception {
         return fetch(url, new EchoChatModel());
     }
 
     private String fetch(String url, ChatModel chatModel) throws Exception {
+        return fetch(url, chatModel, (platformType, jobPrincipalId, workflowId) -> Optional.empty());
+    }
+
+    private String fetch(
+        String url, ChatModel chatModel, WorkspaceGuardrailsProvider workspaceGuardrailsProvider) throws Exception {
+
         ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
 
         ModelFunction modelFunction =
@@ -176,7 +209,7 @@ class AiAgentUtilsSmartWebFetchToolTest {
 
         MultipleConnectionsToolCallbackProviderFunction toolCallbackProviderFunction =
             new AiAgentUtilsSmartWebFetchTool(clusterElementDefinitionService,
-                Set.of("localhost")).clusterElementDefinition.getElement();
+                Set.of("localhost"), List.of(workspaceGuardrailsProvider)).clusterElementDefinition.getElement();
 
         ToolCallback[] toolCallbacks = toolCallbackProviderFunction.apply(
             MockParametersFactory.create(Map.of(AiAgentUtilsSmartWebFetchTool.DOMAIN_SAFETY_CHECK, false)),

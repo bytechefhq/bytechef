@@ -28,6 +28,7 @@ import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ComponentCategory;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.workspaceprompt.WorkspaceSystemPromptAdvisorProvider;
 import com.bytechef.platform.component.definition.AbstractComponentDefinitionWrapper;
 import com.bytechef.platform.component.definition.AiAgentComponentDefinition;
@@ -48,11 +49,12 @@ public class AiAgentComponentHandler implements ComponentHandler {
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
         List<ComponentRuleEnforcer> componentRuleEnforcers,
-        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         final ActionDefinition aiAgentChatActionDefinition = AiAgentChatAction.of(
             aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory, componentRuleEnforcers,
-            workspaceSystemPromptAdvisorProviders);
+            workspaceSystemPromptAdvisorProviders, workspaceGuardrailsProviders);
 
         this.componentDefinition = new AiAgentComponentDefinitionImpl(
             component(AI_AGENT)
@@ -64,7 +66,7 @@ public class AiAgentComponentHandler implements ComponentHandler {
                     aiAgentChatActionDefinition,
                     AiAgentStreamChatAction.of(
                         aiAgentToolFacade, clusterElementDefinitionService, agentToolCallingManagerFactory,
-                        componentRuleEnforcers, workspaceSystemPromptAdvisorProviders))
+                        componentRuleEnforcers, workspaceSystemPromptAdvisorProviders, workspaceGuardrailsProviders))
                 .clusterElements(AiAgentChatTool.of(aiAgentChatActionDefinition)));
     }
 

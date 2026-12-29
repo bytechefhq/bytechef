@@ -34,6 +34,8 @@ import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -51,6 +53,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -58,11 +61,15 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.ToolCallback;
@@ -116,7 +123,7 @@ class AiAgentUtilsTaskToolTest {
 
         try {
             List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
-                aiAgentToolFacade, clusterElementDefinitionService, List.of())
+                aiAgentToolFacade, clusterElementDefinitionService, List.of(), List.of())
                     .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
 
             toolCallbacks.getFirst()
@@ -162,7 +169,7 @@ class AiAgentUtilsTaskToolTest {
             null, "aiAgentUtils/v1/subagentTool", Map.of("subagentName", "Analyst"), "subagent_1");
 
         List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of())
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of(), List.of())
                 .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), mock(ActionContextAware.class));
 
         assertThat(toolCallbacks).isEmpty();
@@ -197,7 +204,7 @@ class AiAgentUtilsTaskToolTest {
             null, "aiAgentUtils/v1/subagentTool", Map.of("subagentName", "Analyst"), "subagent_1");
 
         List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
-            aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer))
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer), List.of())
                 .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
 
         String result = toolCallbacks.getFirst()
@@ -264,7 +271,7 @@ class AiAgentUtilsTaskToolTest {
 
         try {
             List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
-                aiAgentToolFacade, clusterElementDefinitionService, List.of())
+                aiAgentToolFacade, clusterElementDefinitionService, List.of(), List.of())
                     .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
 
             toolCallbacks.getFirst()
@@ -308,7 +315,7 @@ class AiAgentUtilsTaskToolTest {
             Map.of("clusterElements", Map.of("subagent", List.of(subagentElementMap))));
 
         AiAgentUtilsTaskTool aiAgentUtilsTaskTool = new AiAgentUtilsTaskTool(
-            aiAgentToolFacade, clusterElementDefinitionService, List.of());
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(), List.of());
 
         MultipleConnectionsToolCallbackProviderFunction toolCallbackProviderFunction =
             aiAgentUtilsTaskTool.clusterElementDefinition.getElement();
@@ -344,6 +351,78 @@ class AiAgentUtilsTaskToolTest {
             .componentName()).isEqualTo("openAi");
         assertThat(modelRecords.getFirst()
             .parentId()).isEqualTo(taskCallRecord.id());
+    }
+
+    @Test
+    void testSubagentModelIsGuardedByTheWorkspacePolicy() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        ModelFunction modelFunction =
+            (inputParameters, connectionParameters, responseFormatRequired) -> new FailingChatModel();
+
+        when(clusterElementDefinitionService.<ModelFunction>getClusterElement(eq("openAi"), eq(1), eq("model")))
+            .thenReturn(modelFunction);
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        when(actionContext.getJobPrincipalId()).thenReturn(5L);
+        when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+        when(actionContext.getWorkflowId()).thenReturn("workflow1");
+
+        WorkspaceGuardrails workspaceGuardrails = new WorkspaceGuardrails() {
+
+            @Override
+            public List<Message> checkUserMessages(List<Message> messages) {
+                return messages;
+            }
+
+            @Override
+            public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
+                return prompt -> new ChatResponse(List.of(new Generation(new AssistantMessage("guarded"))));
+            }
+        };
+
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(PlatformType.AUTOMATION, 5L, "workflow1"))
+            .thenReturn(Optional.of(workspaceGuardrails));
+
+        Map<String, Object> modelElementMap = Map.of(
+            "name", "openAi_3", "type", "openAi/v1/model", "parameters", Map.of());
+
+        for (boolean ownModel : new boolean[] {
+            false, true
+        }) {
+            Map<String, Object> subagentElementMap = Map.of(
+                "name", "subagent_1", "type", "aiAgentUtils/v1/subagentTool", "parameters",
+                Map.of(
+                    "subagentName", "Analyst", "description", "Analyses things", "instructions", "Analyse carefully"),
+                "clusterElements", ownModel ? Map.of("model", modelElementMap) : Map.of());
+
+            Parameters extensions = MockParametersFactory.create(
+                Map.of(
+                    "clusterElements",
+                    ownModel
+                        ? Map.of("subagent", List.of(subagentElementMap))
+                        : Map.of("model", modelElementMap, "subagent", List.of(subagentElementMap))));
+
+            AiAgentUtilsTaskTool aiAgentUtilsTaskTool = new AiAgentUtilsTaskTool(
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of(),
+                List.of(workspaceGuardrailsProvider));
+
+            MultipleConnectionsToolCallbackProviderFunction toolCallbackProviderFunction =
+                aiAgentUtilsTaskTool.clusterElementDefinition.getElement();
+
+            ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+                MockParametersFactory.create(Map.of()), MockParametersFactory.create(Map.of()), extensions, Map.of(),
+                actionContext);
+
+            ToolCallback taskToolCallback = toolCallbackProvider.getToolCallbacks()[0];
+
+            assertThat(taskToolCallback.call(
+                "{\"description\":\"Analyse\",\"prompt\":\"Analyse the thing\",\"subagent_type\":\"Analyst\"}"))
+                    .contains("guarded");
+        }
     }
 
     private static ToolCallback namedToolCallback(String toolName) {

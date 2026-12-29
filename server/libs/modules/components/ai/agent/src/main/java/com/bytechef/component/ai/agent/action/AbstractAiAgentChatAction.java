@@ -63,6 +63,8 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
+import com.bytechef.platform.ai.guardrails.AgentGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
@@ -75,6 +77,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.QuestionFormInputs;
 import com.bytechef.platform.component.definition.ai.agent.AgentSubflowMessages;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -156,18 +159,21 @@ public abstract class AbstractAiAgentChatAction {
     private final ClusterElementDefinitionService clusterElementDefinitionService;
     private final ClusterElementToolCallbacks clusterElementToolCallbacks;
     private final AgentToolCallingManagerFactory agentToolCallingManagerFactory;
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
     private final List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders;
 
     protected AbstractAiAgentChatAction(
         AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
         AgentToolCallingManagerFactory agentToolCallingManagerFactory,
         List<ComponentRuleEnforcer> componentRuleEnforcers,
-        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders) {
+        List<WorkspaceSystemPromptAdvisorProvider> workspaceSystemPromptAdvisorProviders,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.clusterElementToolCallbacks = new ClusterElementToolCallbacks(
             aiAgentToolFacade, clusterElementDefinitionService, componentRuleEnforcers);
         this.agentToolCallingManagerFactory = agentToolCallingManagerFactory;
+        this.workspaceGuardrailsProviders = workspaceGuardrailsProviders;
         this.workspaceSystemPromptAdvisorProviders = workspaceSystemPromptAdvisorProviders;
     }
 
@@ -220,6 +226,17 @@ public abstract class AbstractAiAgentChatAction {
         }
     }
 
+    private ChatModel resolveSimulationChatModel(
+        Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
+        ClusterElementMap clusterElementMap, ActionContext context) {
+
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+
+        return agentGuardrails.guard(
+            resolveChatModel(inputParameters, connectionParameters, clusterElementMap, context),
+            isResponseFormatRequired(inputParameters));
+    }
+
     protected ChatClient.ChatClientRequestSpec getChatClientRequestSpec(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         @Nullable ToolExecutionListener toolExecutionListener, ActionContext context,
@@ -238,6 +255,10 @@ public abstract class AbstractAiAgentChatAction {
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+
+        List<Message> checkedMessages = resumedTurn ? messages : agentGuardrails.checkUserMessages(messages);
+
         ChatModel providerChatModel = resolveChatModel(
             inputParameters, connectionParameters, clusterElementMap, context);
 
@@ -252,6 +273,10 @@ public abstract class AbstractAiAgentChatAction {
                 providerChatModel, modelClusterElement.getWorkflowNodeName(), modelClusterElement.getComponentName(),
                 clusterElementCallTarget.get());
         }
+
+        boolean responseFormatRequired = isResponseFormatRequired(inputParameters);
+
+        chatModel = agentGuardrails.guard(chatModel, responseFormatRequired);
 
         String conversationId = clusterElementMap.fetchClusterElement(CHAT_MEMORY)
             .map(clusterElement -> resolveConversationId(inputParameters, clusterElement, context))
@@ -277,12 +302,13 @@ public abstract class AbstractAiAgentChatAction {
                         resumedTurn, inputParameters.getInteger(MAX_TOOL_CALLS)))
                 .advisors(getConversationAdvisor(conversationId))
                 .advisors(new TextGenerationFirstAdvisor())
-                .messages(messages)
+                .messages(checkedMessages)
                 .tools(
                     concatToolCallbacks(
                         getToolCallbacks(
                             clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
-                            connectionParameters, toolExecutionListener, toolSimulations, providerChatModel,
+                            connectionParameters, toolExecutionListener, toolSimulations,
+                            agentGuardrails.guard(providerChatModel, responseFormatRequired),
                             conversationId, context),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
@@ -577,7 +603,8 @@ public abstract class AbstractAiAgentChatAction {
             PendingToolCall pendingToolCall = agentToolSuspension.single();
 
             toolResults = Map.of(
-                pendingToolCall.toolCallId(), getQuestionToolResult(questionSuspensionOptional.get(), resumeData));
+                pendingToolCall.toolCallId(),
+                getQuestionToolResult(questionSuspensionOptional.get(), checkAnswers(resumeData, context)));
         } else {
             toolResults = getToolResults(agentToolSuspension, resumeData);
         }
@@ -607,6 +634,18 @@ public abstract class AbstractAiAgentChatAction {
         return getChatClientRequestSpec(
             inputParameters, connectionParameters, extensions, toolExecutionListener, context,
             deferredToolCallReplay.conversation(), true, deferredToolCallReplay);
+    }
+
+    private Map<String, ?> checkAnswers(Map<String, ?> resumeData, ActionContext context) {
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+
+        Map<String, Object> checkedResumeData = new HashMap<>(resumeData);
+
+        checkedResumeData.replaceAll(
+            (name, value) -> value instanceof String text && !QuestionFormInputs.ANSWERED_BY.equals(name)
+                ? agentGuardrails.checkUserText(text) : value);
+
+        return checkedResumeData;
     }
 
     private static String getQuestionToolResult(QuestionSuspension questionSuspension, Map<String, ?> resumeData) {
@@ -857,7 +896,8 @@ public abstract class AbstractAiAgentChatAction {
                 ? approvedToolCallback
                 : createSimulationAwareToolCallback(
                     approvedToolCallback, toolSimulations,
-                    resolveChatModel(inputParameters, connectionParameters, clusterElementMap, context), context),
+                    resolveSimulationChatModel(inputParameters, connectionParameters, clusterElementMap, context),
+                    context),
             approvedToolWorkflowNodeName, approvedToolComponentName, context);
 
         Map<String, Object> approvedResult = new HashMap<>();
