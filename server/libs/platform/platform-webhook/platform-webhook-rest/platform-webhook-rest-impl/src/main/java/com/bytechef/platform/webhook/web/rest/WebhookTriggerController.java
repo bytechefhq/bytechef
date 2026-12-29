@@ -16,16 +16,20 @@
 
 package com.bytechef.platform.webhook.web.rest;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.AbstractException;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.rest.AbstractWebhookTriggerController;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
@@ -34,11 +38,17 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import org.apache.commons.lang3.math.NumberUtils;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -50,6 +60,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
@@ -62,8 +73,16 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @ConditionalOnWebhook
 public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
+    private static final String BEARER_PREFIX = "Bearer ";
     private static final String HUB_SIGNATURE_HEADER = "X-Hub-Signature-256";
+    private static final WorkflowNodeType MICROSOFT_TEAMS_BOT_TRIGGER_TYPE = new WorkflowNodeType(
+        "microsoftTeamsBot", 1, "newMessage");
+    private static final String SLACK_RETRY_NUMBER_HEADER = "X-Slack-Retry-Num";
+    private static final String SLACK_SIGNATURE_HEADER = "X-Slack-Signature";
+    private static final String SLACK_TIMESTAMP_HEADER = "X-Slack-Request-Timestamp";
 
+    private final ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider;
+    private final ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider;
     private final WebhookWorkflowExecutor webhookWorkflowExecutor;
     private final ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider;
 
@@ -71,10 +90,14 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     public WebhookTriggerController(
         ApplicationProperties applicationProperties, TempFileStorage tempFileStorage,
         WebhookWorkflowExecutor webhookWorkflowExecutor,
+        ObjectProvider<MicrosoftTeamsBotInteractivityHandler> microsoftTeamsBotHandlerObjectProvider,
+        ObjectProvider<SlackTypedAnswerHandler> slackTypedAnswerHandlerObjectProvider,
         ObjectProvider<WhatsAppInteractivityHandler> whatsAppInteractivityHandlerObjectProvider) {
 
         super(applicationProperties.getPublicUrl(), tempFileStorage, webhookWorkflowExecutor);
 
+        this.microsoftTeamsBotHandlerObjectProvider = microsoftTeamsBotHandlerObjectProvider;
+        this.slackTypedAnswerHandlerObjectProvider = slackTypedAnswerHandlerObjectProvider;
         this.webhookWorkflowExecutor = webhookWorkflowExecutor;
         this.whatsAppInteractivityHandlerObjectProvider = whatsAppInteractivityHandlerObjectProvider;
     }
@@ -102,7 +125,7 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
     public ResponseEntity<?> executeWorkflow(
         @PathVariable String id, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) {
 
-        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(id);
+        WorkflowExecutionId workflowExecutionId = parseWorkflowExecutionId(id);
 
         return callWithTenantId(workflowExecutionId.getTenantId(), () -> {
             Optional<WebhookTriggerFlags> pendingWebhookTriggerFlags =
@@ -126,6 +149,41 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
                 if (result.isFinal()) {
                     return ResponseEntity.status(result.getStatus())
                         .build();
+                }
+            }
+
+            if (httpServletRequest.getHeader(SLACK_SIGNATURE_HEADER) != null &&
+                Objects.equals(httpServletRequest.getMethod(), RequestMethod.POST.name())) {
+
+                if (signedWebhookRequest == null) {
+                    signedWebhookRequest = getWebhookRequest(
+                        httpServletRequest, webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId));
+                }
+
+                SlackTypedAnswerHandler.Result result = resolveSlackTypedAnswer(
+                    signedWebhookRequest, httpServletRequest);
+
+                if (result.isFinal()) {
+                    return ResponseEntity.status(result.getStatus())
+                        .build();
+                }
+            }
+
+            String microsoftTeamsBotAuthorization = fetchMicrosoftTeamsBotAuthorization(
+                workflowExecutionId, httpServletRequest);
+
+            if (microsoftTeamsBotAuthorization != null) {
+                if (signedWebhookRequest == null) {
+                    signedWebhookRequest = getWebhookRequest(
+                        httpServletRequest, webhookWorkflowExecutor.getWebhookTriggerFlags(workflowExecutionId));
+                }
+
+                MicrosoftTeamsBotInteractivityHandler.Result result = resolveMicrosoftTeamsBotAnswer(
+                    signedWebhookRequest, microsoftTeamsBotAuthorization);
+
+                if (result != null && result.handled()) {
+                    return ResponseEntity.status(result.status())
+                        .body(result.body());
                 }
             }
 
@@ -169,7 +227,8 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
      *
      * @param id                 the unique identifier of the workflow execution, extracted from the path variable.
      * @param httpServletRequest the HTTP request object containing client request details and metadata.
-     * @return an {@link SseEmitter} object that streams events to the client.
+     * @return an {@link SseEmitter} object that streams events to the client, or {@code null} when the request was
+     *         answered without a run.
      */
     @SuppressFBWarnings("SPRING_CSRF_UNRESTRICTED_REQUEST_MAPPING")
     @RequestMapping(
@@ -177,11 +236,12 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
             RequestMethod.GET, RequestMethod.POST
         }, value = "/webhooks/{id}/sse",
         produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter sseStreamWorkflow(@PathVariable String id, HttpServletRequest httpServletRequest)
+    public @Nullable SseEmitter sseStreamWorkflow(
+        @PathVariable String id, HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse)
         throws Exception {
 
         SseEmitter emitter = new SseEmitter(TimeUnit.MINUTES.toMillis(30));
-        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(id);
+        WorkflowExecutionId workflowExecutionId = parseWorkflowExecutionId(id);
 
         return callWithTenantId(workflowExecutionId.getTenantId(), () -> {
             SseEmitterStreamBridge bridge = new SseEmitterStreamBridge(emitter);
@@ -189,6 +249,20 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
             WebhookTriggerFlags webhookTriggerFlags = webhookWorkflowExecutor.getWebhookTriggerFlags(
                 workflowExecutionId);
             WebhookRequest webhookRequest = getWebhookRequest(httpServletRequest, webhookTriggerFlags);
+
+            String microsoftTeamsBotAuthorization = fetchMicrosoftTeamsBotAuthorization(
+                workflowExecutionId, httpServletRequest);
+
+            if (microsoftTeamsBotAuthorization != null) {
+                MicrosoftTeamsBotInteractivityHandler.Result result = resolveMicrosoftTeamsBotAnswer(
+                    webhookRequest, microsoftTeamsBotAuthorization);
+
+                if (result != null && result.handled()) {
+                    writeResult(result, httpServletResponse);
+
+                    return null;
+                }
+            }
 
             webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, bridge);
 
@@ -205,6 +279,14 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
             }
 
             throw runtimeException;
+        }
+    }
+
+    private static WorkflowExecutionId parseWorkflowExecutionId(String id) {
+        try {
+            return WorkflowExecutionId.parse(id);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid webhook id", illegalArgumentException);
         }
     }
 
@@ -228,6 +310,83 @@ public class WebhookTriggerController extends AbstractWebhookTriggerController {
 
         return toValidationResponseEntity(
             webhookWorkflowExecutor.validatePendingEnable(workflowExecutionId, webhookRequest));
+    }
+
+    private @Nullable String fetchMicrosoftTeamsBotAuthorization(
+        WorkflowExecutionId workflowExecutionId, HttpServletRequest httpServletRequest) {
+
+        if (!Objects.equals(httpServletRequest.getMethod(), RequestMethod.POST.name())) {
+            return null;
+        }
+
+        List<String> authorizationHeaders = Collections.list(
+            httpServletRequest.getHeaders(HttpHeaders.AUTHORIZATION));
+
+        if (authorizationHeaders.size() != 1) {
+            return null;
+        }
+
+        String authorizationHeader = authorizationHeaders.getFirst();
+
+        if (!authorizationHeader.startsWith(BEARER_PREFIX)) {
+            return null;
+        }
+
+        return MICROSOFT_TEAMS_BOT_TRIGGER_TYPE.equals(webhookWorkflowExecutor.getTriggerType(workflowExecutionId))
+            ? authorizationHeader : null;
+    }
+
+    private MicrosoftTeamsBotInteractivityHandler.@Nullable Result resolveMicrosoftTeamsBotAnswer(
+        WebhookRequest webhookRequest, String authorization) {
+
+        MicrosoftTeamsBotInteractivityHandler microsoftTeamsBotInteractivityHandler =
+            microsoftTeamsBotHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (microsoftTeamsBotInteractivityHandler == null || rawContent == null) {
+            return null;
+        }
+
+        return microsoftTeamsBotInteractivityHandler.handle(rawContent, authorization);
+    }
+
+    private SlackTypedAnswerHandler.Result resolveSlackTypedAnswer(
+        WebhookRequest webhookRequest, HttpServletRequest httpServletRequest) {
+
+        SlackTypedAnswerHandler slackTypedAnswerHandler = slackTypedAnswerHandlerObjectProvider.getIfAvailable();
+        WebhookBody body = webhookRequest.body();
+
+        String rawContent = body == null ? null : body.getRawContent();
+
+        if (slackTypedAnswerHandler == null || rawContent == null) {
+            return SlackTypedAnswerHandler.Result.PASSED_ON;
+        }
+
+        return slackTypedAnswerHandler.handle(
+            rawContent, httpServletRequest.getHeader(SLACK_TIMESTAMP_HEADER),
+            httpServletRequest.getHeader(SLACK_SIGNATURE_HEADER),
+            NumberUtils.toInt(httpServletRequest.getHeader(SLACK_RETRY_NUMBER_HEADER), 0));
+    }
+
+    private static void writeResult(
+        MicrosoftTeamsBotInteractivityHandler.Result result, HttpServletResponse httpServletResponse)
+        throws IOException {
+
+        httpServletResponse.setStatus(result.status());
+
+        if (result.body() == null) {
+            return;
+        }
+
+        String json = JsonUtils.write(result.body());
+
+        httpServletResponse.setContentType(MediaType.APPLICATION_JSON_VALUE);
+
+        OutputStream outputStream = httpServletResponse.getOutputStream();
+
+        outputStream.write(json.getBytes(StandardCharsets.UTF_8));
     }
 
     private static ResponseEntity<?> toValidationResponseEntity(WebhookValidateResponse response) {

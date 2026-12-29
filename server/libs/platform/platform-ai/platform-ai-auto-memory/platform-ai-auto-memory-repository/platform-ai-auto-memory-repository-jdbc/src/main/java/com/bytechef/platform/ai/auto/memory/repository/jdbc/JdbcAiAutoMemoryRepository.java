@@ -20,12 +20,10 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.repository.AiAutoMemoryRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.stereotype.Repository;
 
@@ -44,17 +42,10 @@ public interface JdbcAiAutoMemoryRepository
     }
 
     @Override
-    default List<AiAutoMemory> findByOwner(AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType) {
-        if (memoryType == null) {
-            return UnmappableRows.skipUnmappable(
-                findOwnerRows(
-                    owner.workspaceId(), principalTypeOrdinal(owner), owner.principalId(), environmentOrdinal(owner)));
-        }
-
+    default List<AiAutoMemory> findByOwner(AiAutoMemoryOwner owner) {
         return UnmappableRows.skipUnmappable(
-            findOwnerRowsByMemoryType(
-                owner.workspaceId(), principalTypeOrdinal(owner), owner.principalId(), environmentOrdinal(owner),
-                memoryType.ordinal()));
+            findOwnerRows(
+                owner.workspaceId(), principalTypeOrdinal(owner), owner.principalId(), environmentOrdinal(owner)));
     }
 
     @Override
@@ -66,22 +57,14 @@ public interface JdbcAiAutoMemoryRepository
     }
 
     @Override
-    default List<AiAutoMemory> findByWorkspace(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType) {
-
-        if (memoryType == null) {
-            return UnmappableRows.skipUnmappable(findWorkspaceRows(workspaceId, environment.ordinal()));
-        }
-
-        return UnmappableRows.skipUnmappable(
-            findWorkspaceRowsByMemoryType(workspaceId, environment.ordinal(), memoryType.ordinal()));
+    default List<AiAutoMemory> findByWorkspace(long workspaceId, Environment environment) {
+        return UnmappableRows.skipUnmappable(findWorkspaceRows(workspaceId, environment.ordinal()));
     }
 
     @Override
     default List<AiAutoMemoryPrincipalCount> listPrincipals(long workspaceId, Environment environment) {
         List<AiAutoMemoryPrincipalCountRow> rows = findPrincipalCounts(
-            workspaceId, environment.ordinal(), AiAutoMemoryPrincipalType.values().length,
-            AiAutoMemoryType.values().length);
+            workspaceId, environment.ordinal(), AiAutoMemoryPrincipalType.values().length);
 
         return rows.stream()
             .map(AiAutoMemoryPrincipalCountRow::toAiAutoMemoryPrincipalCount)
@@ -115,18 +98,6 @@ public interface JdbcAiAutoMemoryRepository
           AND m.principal_type = :principalType
           AND m.principal_id = :principalId
           AND m.environment = :environment
-          AND m.memory_type = :memoryType
-        ORDER BY m.updated_at DESC
-        """)
-    List<AiAutoMemory> findOwnerRowsByMemoryType(
-        long workspaceId, int principalType, long principalId, int environment, int memoryType);
-
-    @Query("""
-        SELECT m.* FROM ai_auto_memory m
-        WHERE m.workspace_id = :workspaceId
-          AND m.principal_type = :principalType
-          AND m.principal_id = :principalId
-          AND m.environment = :environment
           AND m.name = :name
         """)
     List<AiAutoMemory> findOwnerRowsByName(
@@ -141,26 +112,15 @@ public interface JdbcAiAutoMemoryRepository
     List<AiAutoMemory> findWorkspaceRows(long workspaceId, int environment);
 
     @Query("""
-        SELECT m.* FROM ai_auto_memory m
-        WHERE m.workspace_id = :workspaceId
-          AND m.environment = :environment
-          AND m.memory_type = :memoryType
-        ORDER BY m.updated_at DESC
-        """)
-    List<AiAutoMemory> findWorkspaceRowsByMemoryType(long workspaceId, int environment, int memoryType);
-
-    @Query("""
         SELECT m.principal_type, m.principal_id, CAST(COUNT(*) AS INT) AS memory_count
         FROM ai_auto_memory m
         WHERE m.workspace_id = :workspaceId
           AND m.environment = :environment
           AND m.principal_type < :principalTypeCount
-          AND m.memory_type < :memoryTypeCount
         GROUP BY m.principal_type, m.principal_id
         ORDER BY m.principal_type, m.principal_id
         """)
-    List<AiAutoMemoryPrincipalCountRow> findPrincipalCounts(
-        long workspaceId, int environment, int principalTypeCount, int memoryTypeCount);
+    List<AiAutoMemoryPrincipalCountRow> findPrincipalCounts(long workspaceId, int environment, int principalTypeCount);
 
     private static int principalTypeOrdinal(AiAutoMemoryOwner owner) {
         AiAutoMemoryPrincipalType principalType = owner.principalType();

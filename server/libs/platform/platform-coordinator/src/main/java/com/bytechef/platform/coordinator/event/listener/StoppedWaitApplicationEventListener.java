@@ -79,7 +79,7 @@ public class StoppedWaitApplicationEventListener implements ApplicationEventList
 
         deleteTaskState(job);
 
-        if (JobSuspends.hasOpenApproval(job)) {
+        if (JobSuspends.hasOpenApproval(job) || JobSuspends.isSuspendedForQuestion(job)) {
             eventPublisher.publishEvent(JobApprovalClosedEvent.of(job));
         }
     }

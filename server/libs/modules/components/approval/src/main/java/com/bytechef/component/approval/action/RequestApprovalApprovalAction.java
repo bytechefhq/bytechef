@@ -16,43 +16,13 @@
 
 package com.bytechef.component.approval.action;
 
-import static com.bytechef.component.approval.constant.ApprovalConstants.DEFAULT_VALUE;
 import static com.bytechef.component.approval.constant.ApprovalConstants.EXPIRES_IN;
 import static com.bytechef.component.approval.constant.ApprovalConstants.EXPIRES_IN_UNIT;
 import static com.bytechef.component.approval.constant.ApprovalConstants.EXPIRES_IN_UNIT_DAYS;
 import static com.bytechef.component.approval.constant.ApprovalConstants.EXPIRES_IN_UNIT_HOURS;
-import static com.bytechef.component.approval.constant.ApprovalConstants.FIELD_DESCRIPTION;
-import static com.bytechef.component.approval.constant.ApprovalConstants.FIELD_LABEL;
-import static com.bytechef.component.approval.constant.ApprovalConstants.FIELD_NAME;
-import static com.bytechef.component.approval.constant.ApprovalConstants.FIELD_OPTIONS;
-import static com.bytechef.component.approval.constant.ApprovalConstants.FIELD_TYPE;
-import static com.bytechef.component.approval.constant.ApprovalConstants.MAX_SELECTION;
-import static com.bytechef.component.approval.constant.ApprovalConstants.MIN_SELECTION;
-import static com.bytechef.component.approval.constant.ApprovalConstants.MULTIPLE_CHOICE;
-import static com.bytechef.component.approval.constant.ApprovalConstants.PLACEHOLDER;
-import static com.bytechef.component.approval.constant.ApprovalConstants.REQUIRED;
-import static com.bytechef.component.approval.util.FieldType.CHECKBOX;
-import static com.bytechef.component.approval.util.FieldType.CUSTOM_HTML;
-import static com.bytechef.component.approval.util.FieldType.DATETIME_PICKER;
-import static com.bytechef.component.approval.util.FieldType.DATE_PICKER;
-import static com.bytechef.component.approval.util.FieldType.EMAIL_INPUT;
-import static com.bytechef.component.approval.util.FieldType.FILE_INPUT;
-import static com.bytechef.component.approval.util.FieldType.HIDDEN_FIELD;
-import static com.bytechef.component.approval.util.FieldType.INPUT;
-import static com.bytechef.component.approval.util.FieldType.NUMBER_INPUT;
-import static com.bytechef.component.approval.util.FieldType.PASSWORD_INPUT;
-import static com.bytechef.component.approval.util.FieldType.RADIO;
-import static com.bytechef.component.approval.util.FieldType.SELECT;
-import static com.bytechef.component.approval.util.FieldType.TEXTAREA;
-import static com.bytechef.component.approval.util.FieldType.fromValue;
 import static com.bytechef.component.definition.ComponentDsl.action;
-import static com.bytechef.component.definition.ComponentDsl.array;
 import static com.bytechef.component.definition.ComponentDsl.bool;
-import static com.bytechef.component.definition.ComponentDsl.date;
-import static com.bytechef.component.definition.ComponentDsl.dateTime;
-import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.integer;
-import static com.bytechef.component.definition.ComponentDsl.number;
 import static com.bytechef.component.definition.ComponentDsl.object;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
@@ -64,12 +34,12 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.PUBLIC_URL;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_URL;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 
 import com.bytechef.commons.util.MapUtils;
-import com.bytechef.component.approval.util.FieldType;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction.ResumeResponse;
@@ -86,7 +56,10 @@ import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.ApprovalFormInputs;
+import com.bytechef.platform.component.definition.ApprovalFormOutputs;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
@@ -97,6 +70,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -135,107 +110,7 @@ public class RequestApprovalApprovalAction {
                     .description("A description shown under the form title. Use \\n or <br> for line breaks.")
                     .controlType(TEXT_AREA)
                     .required(false),
-                array(INPUTS)
-                    .label("Form Inputs")
-                    .description("Define the form input fields for the approval request.")
-                    .items(
-                        object()
-                            .properties(
-                                integer(FIELD_TYPE)
-                                    .label("Field Type")
-                                    .description("The type of the form field.")
-                                    .options(
-                                        option("Checkbox", CHECKBOX.getValue()),
-                                        option("Custom HTML", CUSTOM_HTML.getValue()),
-                                        option("Date Picker", DATE_PICKER.getValue()),
-                                        option("Datetime Picker", DATETIME_PICKER.getValue()),
-                                        option("Email", EMAIL_INPUT.getValue()),
-                                        option("File", FILE_INPUT.getValue()),
-                                        option("Hidden Field", HIDDEN_FIELD.getValue()),
-                                        option("Input", INPUT.getValue()),
-                                        option("Number", NUMBER_INPUT.getValue()),
-                                        option("Password", PASSWORD_INPUT.getValue()),
-                                        option("Radio Button", RADIO.getValue()),
-                                        option("Select", SELECT.getValue()),
-                                        option("Textarea", TEXTAREA.getValue()))
-                                    .required(true),
-                                string(FIELD_LABEL)
-                                    .label("Field Label")
-                                    .description("The label of the form field."),
-                                string(FIELD_NAME)
-                                    .label("Field Name")
-                                    .description("The name of the form field.")
-                                    .displayCondition(
-                                        "inputs[index].fieldType != %s".formatted(CUSTOM_HTML.getValue()))
-                                    .required(true),
-                                string(FIELD_DESCRIPTION)
-                                    .label("Field Description")
-                                    .description("Description of the form field.")
-                                    .required(false),
-                                string(PLACEHOLDER)
-                                    .label("Placeholder")
-                                    .description("The placeholder text.")
-                                    .required(false)
-                                    .displayCondition(
-                                        "contains({%s,%s,%s,%s,%s}, inputs[index].fieldType)".formatted(
-                                            EMAIL_INPUT.getValue(), INPUT.getValue(), NUMBER_INPUT.getValue(),
-                                            PASSWORD_INPUT.getValue(), TEXTAREA.getValue())),
-                                string(DEFAULT_VALUE)
-                                    .label("Default value")
-                                    .description("Pre-filled or pre-selected value for compatible fields.")
-                                    .displayCondition(
-                                        "inputs[index].fieldType != %s".formatted(CUSTOM_HTML.getValue()))
-                                    .required(false),
-                                string(DEFAULT_VALUE)
-                                    .label("Default value")
-                                    .description("Pre-filled or pre-selected value for compatible fields.")
-                                    .controlType(TEXT_AREA)
-                                    .displayCondition(
-                                        "inputs[index].fieldType == %s".formatted(CUSTOM_HTML.getValue()))
-                                    .required(false),
-                                array(FIELD_OPTIONS)
-                                    .label("Field Options")
-                                    .description("The field label/value options.")
-                                    .items(
-                                        object()
-                                            .properties(
-                                                string("label")
-                                                    .label("Label")
-                                                    .required(true),
-                                                string("value")
-                                                    .label("Value")
-                                                    .required(true)))
-                                    .required(false)
-                                    .displayCondition(
-                                        "contains({%s,%s}, inputs[index].fieldType)".formatted(
-                                            RADIO.getValue(), SELECT.getValue())),
-                                bool(MULTIPLE_CHOICE)
-                                    .label("Multiple Choice")
-                                    .description("Allow multiple selections.")
-                                    .defaultValue(false)
-                                    .required(false)
-                                    .displayCondition(
-                                        "inputs[index].fieldType == %s".formatted(SELECT.getValue())),
-                                integer(MIN_SELECTION)
-                                    .label("Min selection")
-                                    .description("Minimum selections required.")
-                                    .required(false)
-                                    .displayCondition(
-                                        "inputs[index].fieldType == %s and inputs[index].multipleChoice == true"
-                                            .formatted(SELECT.getValue())),
-                                integer(MAX_SELECTION)
-                                    .label("Max selection")
-                                    .description("Maximum selections allowed.")
-                                    .required(false)
-                                    .displayCondition(
-                                        "inputs[index].fieldType == %s and inputs[index].multipleChoice == true"
-                                            .formatted(SELECT.getValue())),
-                                bool(REQUIRED)
-                                    .label("Required")
-                                    .description("Whether this field is required.")
-                                    .defaultValue(false)
-                                    .required(false)))
-                    .required(false),
+                ApprovalFormOutputs.inputsProperty(true),
                 integer(EXPIRES_IN)
                     .label("Expires In")
                     .description(
@@ -250,7 +125,8 @@ public class RequestApprovalApprovalAction {
                         option("Hours", EXPIRES_IN_UNIT_HOURS),
                         option("Days", EXPIRES_IN_UNIT_DAYS))
                     .defaultValue(EXPIRES_IN_UNIT_DAYS)
-                    .required(false))
+                    .required(false),
+                Respondents.property())
             .output(RequestApprovalApprovalAction::output)
             .help("", "https://docs.bytechef.io/reference/components/approval_v1#request-approval")
             .perform((MultipleConnectionsPerformFunction) requestApprovalApprovalAction::perform)
@@ -268,34 +144,7 @@ public class RequestApprovalApprovalAction {
         properties.add(string(COMMENT));
         properties.add(string(APPROVED_BY));
 
-        for (Map<String, ?> input : inputs) {
-            String fieldName = (String) input.get(FIELD_NAME);
-
-            if (fieldName == null) {
-                continue;
-            }
-
-            Integer fieldTypeInt = (Integer) input.get(FIELD_TYPE);
-
-            FieldType fieldType = fieldTypeInt != null ? fromValue(fieldTypeInt) : INPUT;
-
-            ModifiableValueProperty<?, ?> property = switch (fieldType) {
-                case CHECKBOX -> bool(fieldName);
-                case DATE_PICKER -> date(fieldName);
-                case DATETIME_PICKER -> dateTime(fieldName);
-                case FILE_INPUT -> fileEntry(fieldName);
-                case NUMBER_INPUT -> number(fieldName);
-                case SELECT -> {
-                    Boolean multipleChoice = (Boolean) input.get(MULTIPLE_CHOICE);
-
-                    yield Boolean.TRUE.equals(multipleChoice)
-                        ? array(fieldName).items(string()) : string(fieldName);
-                }
-                default -> string(fieldName);
-            };
-
-            properties.add(property);
-        }
+        properties.addAll(ApprovalFormOutputs.fieldProperties(inputs));
 
         return OutputResponse.of(object().properties(properties.toArray(new ModifiableValueProperty[0])));
     }
@@ -306,6 +155,16 @@ public class RequestApprovalApprovalAction {
         ActionContext context) throws Exception {
 
         ActionContextAware actionContextAware = (ActionContextAware) context;
+
+        List<ClusterElement> approvalChannels = getApprovalChannels(extensions);
+
+        Optional<List<Respondent>> respondents = Respondents.read(inputParameters);
+
+        respondents.ifPresent(
+            respondentList -> Respondents.checkBeforeAsking(
+                respondentList, approvalChannels.stream()
+                    .map(ClusterElement::getComponentName)
+                    .toList()));
 
         Instant expiresAt = getExpiresAt(inputParameters);
 
@@ -327,11 +186,19 @@ public class RequestApprovalApprovalAction {
 
         if (!actionContextAware.isEditorEnvironment()) {
             deliverToChannels(
-                getApprovalChannels(extensions), inputParameters, componentConnections, approvalLinks, expiresAt,
-                actionContextAware);
+                approvalChannels, inputParameters, componentConnections, approvalLinks, expiresAt,
+                respondents.orElse(null), actionContextAware);
         }
 
-        suspend(context, formUrl, expiresAt);
+        Map<String, Object> respondentsContinueParameters = respondents
+            .map(
+                respondentList -> Respondents.toContinueParameters(
+                    respondentList, approvalChannels.stream()
+                        .map(approvalChannel -> componentConnections.get(approvalChannel.getWorkflowNodeName()))
+                        .toList()))
+            .orElse(Map.of());
+
+        suspend(context, formUrl, expiresAt, respondentsContinueParameters);
 
         return null;
     }
@@ -369,13 +236,13 @@ public class RequestApprovalApprovalAction {
     private void deliverToChannels(
         List<ClusterElement> approvalChannels, Parameters inputParameters,
         Map<String, ComponentConnection> componentConnections, ApprovalLinks approvalLinks, Instant expiresAt,
-        ActionContextAware actionContextAware) {
+        @Nullable List<Respondent> respondents, ActionContextAware actionContextAware) {
 
         if (approvalChannels.isEmpty()) {
-            return;
+            throw new IllegalStateException("Add at least one channel to ask for approval through.");
         }
 
-        int deliveredCount = 0;
+        List<String> deliveredComponentNames = new ArrayList<>();
         List<String> failureMessages = new ArrayList<>();
         List<Exception> failureExceptions = new ArrayList<>();
 
@@ -384,7 +251,7 @@ public class RequestApprovalApprovalAction {
             .toList();
 
         for (ClusterElement approvalChannel : orderedApprovalChannels) {
-            if (isFallback(approvalChannel) && deliveredCount > 0) {
+            if (isFallback(approvalChannel) && !deliveredComponentNames.isEmpty()) {
                 continue;
             }
 
@@ -394,6 +261,10 @@ public class RequestApprovalApprovalAction {
             Map<String, Object> channelInputParameters = MapUtils.concat(
                 new HashMap<>(inputParameters.toMap()), new HashMap<>(approvalChannel.getParameters()));
 
+            Respondents.removeFrom(channelInputParameters);
+
+            channelInputParameters.remove(REQUEST_KIND);
+            channelInputParameters.putAll(Respondents.toRequestParameters(respondents));
             channelInputParameters.put(EXPIRES_AT, expiresAt.toString());
             channelInputParameters.put(PUBLIC_URL, approvalLinks.publicUrl());
             channelInputParameters.put(RESUME_ID, approvalLinks.resumeId());
@@ -411,7 +282,7 @@ public class RequestApprovalApprovalAction {
                     approvalChannel.getClusterElementName(), channelInputParameters, approvalLinks.formUrl(),
                     componentConnection, actionContextAware);
 
-                deliveredCount++;
+                deliveredComponentNames.add(approvalChannel.getComponentName());
             } catch (Exception exception) {
                 failureMessages.add(
                     approvalChannel.getComponentName() + "/" + approvalChannel.getClusterElementName() + ": " +
@@ -424,10 +295,14 @@ public class RequestApprovalApprovalAction {
             }
         }
 
-        if (deliveredCount == 0) {
+        if (!Respondents.canAnswerAfterDelivery(respondents, deliveredComponentNames)) {
+            String message = deliveredComponentNames.isEmpty()
+                ? "None of the " + approvalChannels.size() + " configured approval channels could deliver the " +
+                    "approval request."
+                : Respondents.NOBODY_REACHED_TEXT;
+
             IllegalStateException illegalStateException = new IllegalStateException(
-                "None of the " + approvalChannels.size() + " configured approval channels could deliver the " +
-                    "approval request. " + String.join("; ", failureMessages));
+                message + " " + String.join("; ", failureMessages));
 
             failureExceptions.forEach(illegalStateException::addSuppressed);
 
@@ -461,15 +336,18 @@ public class RequestApprovalApprovalAction {
         return message;
     }
 
-    private static void suspend(ActionContext context, String formUrl, Instant expiresAt) {
+    private static void suspend(
+        ActionContext context, String formUrl, Instant expiresAt, Map<String, Object> respondentsContinueParameters) {
+
         Instant raisedAt = Instant.now();
 
-        context.suspend(
-            new Suspend(
-                Map.of(
-                    FORM_URL, formUrl, MetadataConstants.APPROVAL_RAISED_AT, raisedAt.toString(),
-                    MetadataConstants.APPROVAL_RESUME, true),
-                expiresAt));
+        Map<String, Object> continueParameters = new HashMap<>(respondentsContinueParameters);
+
+        continueParameters.put(FORM_URL, formUrl);
+        continueParameters.put(MetadataConstants.APPROVAL_RAISED_AT, raisedAt.toString());
+        continueParameters.put(MetadataConstants.APPROVAL_RESUME, true);
+
+        context.suspend(new Suspend(continueParameters, expiresAt));
     }
 
     private static Instant getExpiresAt(Parameters inputParameters) {

@@ -42,6 +42,9 @@ public class MicrosoftTeamsConstants {
     public static final String CONTENT_TYPE = "contentType";
     public static final String CONTENT_URL = "contentUrl";
     public static final String DESCRIPTION = "description";
+    public static final String DESTINATION = "destination";
+    public static final String DESTINATION_CHANNEL = "CHANNEL";
+    public static final String DESTINATION_CHAT = "CHAT";
     public static final String DISPLAY_NAME = "displayName";
     public static final String E_TAG = "eTag";
     public static final String ID = "id";

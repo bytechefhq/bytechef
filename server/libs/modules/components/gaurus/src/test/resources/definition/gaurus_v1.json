@@ -1011,7 +1011,6 @@
         "sampleOutput": {
           "errors": [ ],
           "data": [ {
-            "oib": 1.2345678901E10,
             "mail": "pero@example.com",
             "name": "Pero Perić d.o.o.",
             "bankEntries": [ {
@@ -1019,7 +1018,8 @@
               "ibans": [ "HR1210010051863000160" ],
               "bankSlug": "erste"
             } ],
-            "id": 42
+            "id": 42,
+            "oib": 1.2345678901E10
           } ]
         }
       },
@@ -1178,7 +1178,6 @@
       "sampleOutput": {
         "errors": [ ],
         "data": [ {
-          "oib": 1.2345678901E10,
           "mail": "pero@example.com",
           "name": "Pero Perić d.o.o.",
           "bankEntries": [ {
@@ -1186,7 +1185,8 @@
             "ibans": [ "HR1210010051863000160" ],
             "bankSlug": "erste"
           } ],
-          "id": 42
+          "id": 42,
+          "oib": 1.2345678901E10
         } ]
       }
     },
@@ -1373,8 +1373,8 @@
         "sampleOutput": {
           "errors": [ ],
           "data": [ {
-            "existingMails": [ "existing@example.com" ],
-            "newMails": [ "new@example.com" ]
+            "newMails": [ "new@example.com" ],
+            "existingMails": [ "existing@example.com" ]
           } ]
         }
       },
@@ -1533,8 +1533,8 @@
       "sampleOutput": {
         "errors": [ ],
         "data": [ {
-          "existingMails": [ "existing@example.com" ],
-          "newMails": [ "new@example.com" ]
+          "newMails": [ "new@example.com" ],
+          "existingMails": [ "existing@example.com" ]
         } ]
       }
     },
@@ -1924,7 +1924,29 @@
     "baseUri": { },
     "help": null,
     "processErrorResponse": null,
-    "properties": [ ],
+    "properties": [ {
+      "advancedOption": false,
+      "controlType": "TEXT",
+      "defaultValue": "https://bankconnect.gaurus.hr/api/client",
+      "description": "The base URI of the BankConnect API, up to and including /api/client. Change it to use an environment other than production.",
+      "displayCondition": null,
+      "exampleValue": null,
+      "expressionEnabled": true,
+      "hidden": false,
+      "label": "Base URI",
+      "languageId": null,
+      "maxLength": null,
+      "metadata": { },
+      "minLength": null,
+      "name": "baseUri",
+      "options": [ ],
+      "optionsDataSource": null,
+      "optionsLoadedDynamically": false,
+      "placeholder": null,
+      "regex": null,
+      "required": false,
+      "type": "STRING"
+    } ],
     "test": null,
     "version": 1
   },

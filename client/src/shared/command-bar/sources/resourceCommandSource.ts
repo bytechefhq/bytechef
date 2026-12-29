@@ -29,7 +29,7 @@ import {
     ServerIcon,
     Table2Icon,
     VectorSquareIcon,
-    ZapIcon,
+    WorkflowIcon,
 } from 'lucide-react';
 
 export const RESOURCE_RESULT_LIMIT = 100;
@@ -48,7 +48,7 @@ const isApiPlatformAvailable = (context: CommandContextI) => context.edition ===
 export const RESOURCE_COMMAND_DESCRIPTORS: readonly ResourceCommandDescriptorI[] = [
     {
         group: 'Workflows',
-        icon: ZapIcon,
+        icon: WorkflowIcon,
         placeholder: 'Search by workflow name...',
         title: 'Open workflow',
         type: SearchAssetType.Workflow,

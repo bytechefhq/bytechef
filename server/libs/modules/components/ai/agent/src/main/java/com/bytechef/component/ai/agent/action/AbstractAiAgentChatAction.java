@@ -66,6 +66,7 @@ import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
+import com.bytechef.platform.ai.tool.QuestionSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.util.ToolCallHolder;
@@ -550,6 +551,7 @@ public abstract class AbstractAiAgentChatAction {
 
         Optional<GatedToolSuspension> gatedToolSuspensionOptional = GatedToolSuspension.from(
             continueParameters.toMap());
+        Optional<QuestionSuspension> questionSuspensionOptional = QuestionSuspension.from(continueParameters.toMap());
 
         GateDecision gateDecision = null;
 
@@ -571,6 +573,11 @@ public abstract class AbstractAiAgentChatAction {
             }
 
             toolResults = Map.of(pendingToolCall.toolCallId(), toolResult);
+        } else if (questionSuspensionOptional.isPresent()) {
+            PendingToolCall pendingToolCall = agentToolSuspension.single();
+
+            toolResults = Map.of(
+                pendingToolCall.toolCallId(), getQuestionToolResult(questionSuspensionOptional.get(), resumeData));
         } else {
             toolResults = getToolResults(agentToolSuspension, resumeData);
         }
@@ -589,7 +596,7 @@ public abstract class AbstractAiAgentChatAction {
 
         List<Message> resumedConversation = agentToolSuspension.resumeConversation(toolResults);
 
-        if (Boolean.FALSE.equals(resumeData.get(APPROVED))) {
+        if (questionSuspensionOptional.isPresent() || Boolean.FALSE.equals(resumeData.get(APPROVED))) {
             return getChatClientRequestSpec(
                 inputParameters, connectionParameters, extensions, toolExecutionListener, context,
                 resumedConversation, true, null);
@@ -600,6 +607,14 @@ public abstract class AbstractAiAgentChatAction {
         return getChatClientRequestSpec(
             inputParameters, connectionParameters, extensions, toolExecutionListener, context,
             deferredToolCallReplay.conversation(), true, deferredToolCallReplay);
+    }
+
+    private static String getQuestionToolResult(QuestionSuspension questionSuspension, Map<String, ?> resumeData) {
+        if (resumeData.isEmpty()) {
+            return NO_HUMAN_RESPONSE_TOOL_RESULT;
+        }
+
+        return JsonUtils.write(questionSuspension.toResult(resumeData));
     }
 
     /**

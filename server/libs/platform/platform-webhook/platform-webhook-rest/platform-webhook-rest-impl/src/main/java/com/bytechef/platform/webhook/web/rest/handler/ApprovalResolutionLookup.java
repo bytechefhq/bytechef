@@ -47,6 +47,12 @@ public class ApprovalResolutionLookup {
         this.approvalTokens = approvalTokens;
     }
 
+    public boolean checkQueued(String resumeId) {
+        JobResumeId jobResumeId = parseJobResumeId(resumeId);
+
+        return jobResumeId != null && isQueued(jobResumeId);
+    }
+
     public boolean isQueued(String resumeId) {
         JobResumeId jobResumeId = parseJobResumeId(resumeId);
 
@@ -55,12 +61,7 @@ public class ApprovalResolutionLookup {
         }
 
         try {
-            Optional<Job> jobOptional = TenantContext.callWithTenantId(
-                jobResumeId.getTenantId(), () -> jobService.fetchJob(jobResumeId.getJobId()));
-
-            return jobOptional
-                .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
-                .isPresent();
+            return isQueued(jobResumeId);
         } catch (RuntimeException exception) {
             log.warn("Could not read job {} to look up a queued approval", jobResumeId.getJobId(), exception);
 
@@ -92,6 +93,28 @@ public class ApprovalResolutionLookup {
         }
     }
 
+    public boolean isAwaitingAnswer(String resumeId) {
+        JobResumeId jobResumeId = parseJobResumeId(resumeId);
+
+        if (jobResumeId == null) {
+            return false;
+        }
+
+        try {
+            Optional<Job> jobOptional = TenantContext.callWithTenantId(
+                jobResumeId.getTenantId(), () -> jobService.fetchJob(jobResumeId.getJobId()));
+
+            return jobOptional
+                .filter(JobSuspends::isAwaitingQuestion)
+                .filter(job -> jobResumeId.matches((String) job.getMetadata(MetadataConstants.JOB_RESUME_ID)))
+                .isPresent();
+        } catch (RuntimeException exception) {
+            log.warn("Could not read job {} to describe a refused decision", jobResumeId.getJobId(), exception);
+
+            return false;
+        }
+    }
+
     private static Resolution describe(Job job, JobResumeId jobResumeId) {
         if (jobResumeId.matches((String) job.getMetadata(MetadataConstants.EXPIRED_JOB_RESUME_ID))) {
             return Resolution.EXPIRED;
@@ -111,6 +134,15 @@ public class ApprovalResolutionLookup {
                 ? Resolution.UNAVAILABLE : Resolution.RESOLVED;
             case FAILED, CANCELLED, PAYMENT_REQUIRED -> Resolution.UNAVAILABLE;
         };
+    }
+
+    private boolean isQueued(JobResumeId jobResumeId) {
+        Optional<Job> jobOptional = TenantContext.callWithTenantId(
+            jobResumeId.getTenantId(), () -> jobService.fetchJob(jobResumeId.getJobId()));
+
+        return jobOptional
+            .flatMap(job -> JobSuspends.fetchQueuedSuspend(job, jobResumeId))
+            .isPresent();
     }
 
     private @Nullable JobResumeId parseJobResumeId(String resumeId) {

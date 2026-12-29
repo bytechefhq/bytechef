@@ -229,7 +229,7 @@ effort, so the model picker offers `OFF` only where it works. Users can pick ano
 | `BYTECHEF_APPROVAL_SIGNED_TOKEN_CLOCK_SKEW` | Tolerance added to a link's expiry when it is checked, for clocks that differ between apps (ISO-8601 duration) | `PT60S` |
 | `BYTECHEF_WORKFLOW_EXECUTION_APPROVAL_EXPIRY_ENABLED` | Enable the sweep that fails a run shortly after its pending approval expires | `true` |
 | `BYTECHEF_AUTOMATION_APPROVAL_TASK_RECONCILIATION_ENABLED` | Mark an open Approval Tasks entry as expired when its approval expires, instead of leaving it open with a dead link | `true` |
-| `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the Approve and Discard button callbacks; set the same key on the Discord connection | - |
+| `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the button presses and answers sent from Discord messages; set the same key on the Discord connection | - |
 | `BYTECHEF_WEBHOOK_WHATSAPP_VERIFY_TOKEN` | Token that Meta sends back when it verifies the WhatsApp interactivity webhook at `<public-url>/whatsapp/interactivity`. Without it, the verification request is refused | - |
 
 ## Asset File Configuration
@@ -276,6 +276,12 @@ The Context Store sync engine writes records to Postgres by default (the same da
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_ASYNC_CONCURRENCY_LIMIT` | Upper bound on concurrent tasks on the default async executor, which carries mail, notifications and other background work. There is no queue: a submitter waits for a permit. Workflow task and trigger execution are bounded separately by the worker variables below | `200` |
+
+## Automation Configuration
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_AUTOMATION_ENABLED` | Whether Automation is available. When `false`, its pages are hidden, its public API, API Platform endpoints, MCP and A2A servers answer 404, and its triggers, schedules and webhooks no longer start workflows. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. Workflows and trigger subscriptions of Embedded's connected users keep running. Files shared with a public link stay available. The Approval Tasks page stays reachable by its URL. On a distributed deployment, set the same value on every service. Can be `false` only in the Enterprise Edition and while Embedded is enabled | `true` |
 
 ## Cache Configuration
 
@@ -385,6 +391,7 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_EMBEDDED_ALLOWED_PARENT_ORIGINS` | Comma-separated origins (scheme, host and optional port, no path or wildcard, e.g. `https://app.example.com,https://admin.example.com`) of the applications allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages. It is sent as `Content-Security-Policy: frame-ancestors` on those pages, and the pages accept their initialization message only from these origins. When empty, any origin can embed the pages and the pages log a warning in the browser console. EE only | - |
+| `BYTECHEF_EMBEDDED_ENABLED` | Whether Embedded is available. When `false`, its pages are hidden, its API and MCP servers answer 404, and its triggers, schedules and webhooks no longer start workflows, including the workflows and trigger subscriptions of connected users. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. On a distributed deployment, set the same value on every service. Cannot be `false` together with `BYTECHEF_AUTOMATION_ENABLED`. EE only | `true` |
 
 ## Environment Configuration
 

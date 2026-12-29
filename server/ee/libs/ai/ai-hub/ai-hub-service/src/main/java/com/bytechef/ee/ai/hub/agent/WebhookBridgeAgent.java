@@ -107,7 +107,7 @@ public class WebhookBridgeAgent extends LocalAgent {
     }
 
     public LocalAgent decideApproval(
-        AiHubChat aiHubChat, String resumeId, boolean approved, Map<String, ?> formData) {
+        AiHubChat aiHubChat, String resumeId, @Nullable Boolean approved, Map<String, ?> formData) {
 
         String threadId = aiHubChat.getThreadId();
 
@@ -118,12 +118,16 @@ public class WebhookBridgeAgent extends LocalAgent {
                     "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND));
 
         if (approvalRequest.decided()) {
-            throw new ConflictException(APPROVAL_CLOSED_MESSAGE, AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
+            throw new ConflictException(
+                approved == null ? ANSWER_CLOSED_MESSAGE : APPROVAL_CLOSED_MESSAGE,
+                AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         }
 
         Map<String, Object> data = new HashMap<>(formData);
 
-        data.put("approved", approved);
+        if (approved != null) {
+            data.put("approved", approved);
+        }
 
         DeferredStreamBridge deferredStreamBridge = new DeferredStreamBridge();
 
@@ -140,11 +144,14 @@ public class WebhookBridgeAgent extends LocalAgent {
             throw new ConflictException(
                 approvalInputException.getMessage(), AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         } catch (RuntimeException exception) {
-            throw decisionNotSubmitted(exception);
+            throw decisionNotSubmitted(
+                approved == null ? ANSWER_NOT_SENT_MESSAGE : APPROVAL_NOT_SUBMITTED_MESSAGE, exception);
         }
 
         if (outcome != JobResumeOutcome.OK) {
-            throw new ConflictException(toRefusalMessage(outcome), AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
+            throw new ConflictException(
+                approved == null ? toAnswerRefusalMessage(outcome) : toRefusalMessage(outcome),
+                AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         }
 
         workflowChatHistory.persistApprovalDecision(threadId, resumeId, approved);
@@ -510,11 +517,11 @@ public class WebhookBridgeAgent extends LocalAgent {
         }
     }
 
-    private static ConfigurationException decisionNotSubmitted(Exception exception) {
+    private static ConfigurationException decisionNotSubmitted(String message, Exception exception) {
         log.warn("Could not submit the approval decision of a workflow chat", exception);
 
         return new ConfigurationException(
-            APPROVAL_NOT_SUBMITTED_MESSAGE, exception, AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_SUBMITTED);
+            message, exception, AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_SUBMITTED);
     }
 
     private static String toAnswerRefusalMessage(JobResumeOutcome outcome) {

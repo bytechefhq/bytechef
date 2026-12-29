@@ -31,7 +31,7 @@ public class WebhookAuthorizeHttpRequestContributor implements AuthorizeHttpRequ
         return List.of(
             "/approval/short-token", "/approvals/**", "/callback", "/client-metadata.json", "/discord/interactivity",
             "/file-entries/**",
-            "/job/resume/**", "/mattermost/interactivity", "/oauth.html", "/slack/interactivity",
-            "/telegram/interactivity", "/webhooks/**", "/whatsapp/interactivity");
+            "/job/resume/**", "/mattermost/interactivity", "/microsoft-teams/interactivity", "/oauth.html",
+            "/slack/interactivity", "/telegram/interactivity", "/webhooks/**", "/whatsapp/interactivity");
     }
 }

@@ -20,7 +20,6 @@ const makeMemory = (overrides: Partial<AiAutoMemoryDetailI> = {}): AiAutoMemoryD
     description: 'User profile summary',
     environmentId: 0,
     id: 1,
-    memoryType: 'USER',
     name: 'user_profile',
     principalId: 42,
     principalType: 'USER',
@@ -48,20 +47,6 @@ describe('MemoryDetailDialog', () => {
         expect(screen.getByRole('heading', {level: 2, name: /user profile/i})).toBeInTheDocument();
         expect(screen.getByText(/user profile summary/i)).toBeInTheDocument();
         expect(screen.getByText(/alice prefers concise replies/i)).toBeInTheDocument();
-    });
-
-    it('shows the memory type badge by its label rather than the raw enum value', () => {
-        render(
-            <MemoryDetailDialog
-                memory={makeMemory({memoryType: 'FEEDBACK'})}
-                onClose={vi.fn()}
-                open={true}
-                workspaceId={1}
-            />
-        );
-
-        expect(screen.getByText('Feedback')).toBeInTheDocument();
-        expect(screen.queryByText('FEEDBACK')).toBeNull();
     });
 
     it('invokes onClose when Close is clicked', async () => {

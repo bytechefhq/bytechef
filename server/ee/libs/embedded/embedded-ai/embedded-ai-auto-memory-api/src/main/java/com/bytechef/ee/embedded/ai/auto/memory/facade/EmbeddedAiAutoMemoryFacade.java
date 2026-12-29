@@ -11,7 +11,6 @@ import com.bytechef.ee.embedded.ai.auto.memory.domain.EmbeddedAiAutoMemory;
 import com.bytechef.ee.embedded.ai.auto.memory.domain.EmbeddedAiAutoMemoryConnectedUser;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -30,7 +29,7 @@ public interface EmbeddedAiAutoMemoryFacade {
         Environment environment, AiAutoMemoryPrincipalType principalType, long principalId, long id);
 
     List<EmbeddedAiAutoMemory> getEmbeddedAiAutoMemories(
-        Environment environment, @Nullable Long connectedUserId, @Nullable AiAutoMemoryType memoryType);
+        Environment environment, @Nullable Long connectedUserId);
 
     List<EmbeddedAiAutoMemoryConnectedUser> getEmbeddedAiAutoMemoryConnectedUsers(Environment environment);
 

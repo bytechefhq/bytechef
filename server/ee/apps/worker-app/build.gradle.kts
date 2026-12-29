@@ -115,6 +115,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-data-table:platform-data-table-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-knowledge-base:platform-knowledge-base-remote-client"))
     implementation(project(":server:ee:libs:automation:automation-task:automation-task-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-open-question:platform-open-question-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-remote-grpc"))
 
@@ -132,6 +133,7 @@ dependencies {
     testImplementation("io.grpc:grpc-api")
     testImplementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     testImplementation(project(":server:libs:core:message:message-broker:message-broker-memory"))
+    testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-configuration:platform-api-connector-configuration-api"))
     testImplementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-api"))

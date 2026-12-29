@@ -72,6 +72,19 @@ class TestRunInteractionsTest {
     }
 
     @Test
+    void testFormIsMarkedAsAForm() {
+        List<Map<String, String>> inputs = List.of(Map.of("fieldName", "reason"));
+
+        Map<String, Object> interaction = TestRunInteractions.form(
+            "Delivery", "Why is it late?", EXPIRES_AT, CHANNELS, inputs);
+
+        assertThat(interaction).containsExactlyInAnyOrderEntriesOf(
+            Map.of(
+                "type", "approval_request", "requestKind", "FORM", "formTitle", "Delivery", "formDescription",
+                "Why is it late?", "expiresAt", "2026-12-24T10:15:30Z", "channels", CHANNELS, "inputs", inputs));
+    }
+
+    @Test
     void testQuestion() {
         List<Map<String, Object>> questions = List.of(Map.of("header", "Color", "question", "Which color?"));
 

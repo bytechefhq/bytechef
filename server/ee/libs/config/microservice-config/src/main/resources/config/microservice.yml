@@ -394,6 +394,9 @@ bytechef:
     retention-cron: 0 0 2 * * *
     retention-days: 365
   automation:
+    # Whether Automation is available. When disabled (EE only), its pages are hidden, its public API, API Platform, MCP
+    # and A2A endpoints answer 404 and its triggers start no workflows. Automation and Embedded cannot both be disabled
+    enabled: true
     project-import:
       # Maximum number of entries in an imported project or template archive
       max-entry-count: 1000
@@ -467,6 +470,9 @@ bytechef:
       max-concurrent-generations: 3
       # Workflow builds and changes a connected user may start per UTC day, failed ones included, 0 for no limit
       max-generations-per-user-per-day: 30
+    # Whether Embedded is available (EE). When disabled, its pages are hidden, its API and MCP servers answer 404 and
+    # its triggers, including the ones of connected users, start no workflows
+    enabled: true
     pages:
       enabled: false
     trigger-subscription:

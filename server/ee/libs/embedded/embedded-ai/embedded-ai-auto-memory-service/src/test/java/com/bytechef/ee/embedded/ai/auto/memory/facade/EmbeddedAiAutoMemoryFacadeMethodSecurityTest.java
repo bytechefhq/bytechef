@@ -55,7 +55,7 @@ import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 @TestPropertySource(properties = "bytechef.edition=ee")
 class EmbeddedAiAutoMemoryFacadeMethodSecurityTest {
 
-    private static final AiAutoMemoryPatch PATCH = new AiAutoMemoryPatch("Title", null, null, null);
+    private static final AiAutoMemoryPatch PATCH = new AiAutoMemoryPatch("Title", null, null);
 
     @MockitoBean
     private AiAutoMemoryService aiAutoMemoryService;
@@ -95,8 +95,7 @@ class EmbeddedAiAutoMemoryFacadeMethodSecurityTest {
     @Test
     void testUnauthenticatedCallerIsDenied() {
         assertThatExceptionOfType(AccessDeniedException.class)
-            .isThrownBy(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, null,
-                null));
+            .isThrownBy(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, null));
         assertThatExceptionOfType(AccessDeniedException.class)
             .isThrownBy(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemoryConnectedUsers(
                 Environment.DEVELOPMENT));
@@ -113,8 +112,7 @@ class EmbeddedAiAutoMemoryFacadeMethodSecurityTest {
         authenticate(AuthorityConstants.USER);
 
         assertThatExceptionOfType(AccessDeniedException.class)
-            .isThrownBy(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, null,
-                null));
+            .isThrownBy(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, null));
         assertThatExceptionOfType(AccessDeniedException.class)
             .isThrownBy(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemoryConnectedUsers(
                 Environment.DEVELOPMENT));
@@ -130,7 +128,7 @@ class EmbeddedAiAutoMemoryFacadeMethodSecurityTest {
     void testTenantAdminCanList() {
         authenticate(AuthorityConstants.ADMIN, AuthorityConstants.USER);
 
-        assertThatCode(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, null, null))
+        assertThatCode(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(Environment.DEVELOPMENT, null))
             .doesNotThrowAnyException();
         assertThatCode(() -> embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemoryConnectedUsers(Environment.DEVELOPMENT))
             .doesNotThrowAnyException();

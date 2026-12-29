@@ -105,7 +105,9 @@ describe('buildSearchResultRoute', () => {
 
 describe('buildEmbeddedSearchResultRoute', () => {
     it.each([
+        [EmbeddedSearchAssetType.AutomationProject, '/embedded/automations?projectId=4'],
         [EmbeddedSearchAssetType.ConnectedUser, '/embedded/connected-users?connectedUserId=4'],
+        [EmbeddedSearchAssetType.Connection, '/embedded/connections?connectionId=4'],
         [EmbeddedSearchAssetType.Integration, '/embedded/integrations?integrationId=4'],
         [
             EmbeddedSearchAssetType.IntegrationInstanceConfiguration,
@@ -117,7 +119,9 @@ describe('buildEmbeddedSearchResultRoute', () => {
     });
 
     it.each([
+        [EmbeddedSearchAssetType.AutomationProject, '/embedded/automations2?projectId=4'],
         [EmbeddedSearchAssetType.ConnectedUser, '/embedded/connected-users2?connectedUserId=4'],
+        [EmbeddedSearchAssetType.Connection, '/embedded/connections2?connectionId=4'],
         [EmbeddedSearchAssetType.Integration, '/embedded/integrations2?integrationId=4'],
         [
             EmbeddedSearchAssetType.IntegrationInstanceConfiguration,
@@ -126,6 +130,56 @@ describe('buildEmbeddedSearchResultRoute', () => {
         [EmbeddedSearchAssetType.McpServer, '/embedded/mcp-servers2?mcpServerId=4'],
     ])('routes a %s to its redesigned list page', (type, route) => {
         expect(buildEmbeddedSearchResultRoute({id: '4', type}, true)).toBe(route);
+    });
+
+    it('opens an automation configuration in its project in Development and on the configurations page elsewhere', () => {
+        const result = {id: '4', projectId: '9', type: EmbeddedSearchAssetType.AutomationProjectConfiguration};
+
+        expect(buildEmbeddedSearchResultRoute(result, false, true)).toBe(
+            '/embedded/automations?projectId=9&tab=configurations'
+        );
+        expect(buildEmbeddedSearchResultRoute(result, true, true)).toBe(
+            '/embedded/automations2?projectId=9&tab=configurations'
+        );
+        expect(buildEmbeddedSearchResultRoute(result, true)).toBe('/embedded/automation-configurations?projectId=9');
+    });
+
+    it('opens a workflow in its editor', () => {
+        expect(
+            buildEmbeddedSearchResultRoute({
+                id: '4',
+                projectId: '9',
+                type: EmbeddedSearchAssetType.AutomationWorkflow,
+                workflowUuid: 'uuid-4',
+            })
+        ).toBe('/embedded/automations/uuid-4/editor');
+        expect(
+            buildEmbeddedSearchResultRoute({
+                id: '4',
+                integrationId: '9',
+                type: EmbeddedSearchAssetType.IntegrationWorkflow,
+            })
+        ).toBe('/embedded/integrations/9/integration-workflows/4');
+    });
+
+    it('opens a code workflow in the list of its project or integration', () => {
+        expect(
+            buildEmbeddedSearchResultRoute({
+                codeWorkflow: true,
+                id: '4',
+                projectId: '9',
+                type: EmbeddedSearchAssetType.AutomationWorkflow,
+                workflowUuid: 'uuid-4',
+            })
+        ).toBe('/embedded/automations?projectId=9');
+        expect(
+            buildEmbeddedSearchResultRoute({
+                codeWorkflow: true,
+                id: '4',
+                integrationId: '9',
+                type: EmbeddedSearchAssetType.IntegrationWorkflow,
+            })
+        ).toBe('/embedded/integrations?integrationId=9');
     });
 
     it("opens the integration's configurations tab for an instance configuration in Development", () => {

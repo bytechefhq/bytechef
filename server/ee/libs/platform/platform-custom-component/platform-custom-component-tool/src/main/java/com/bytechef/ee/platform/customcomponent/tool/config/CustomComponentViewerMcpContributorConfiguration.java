@@ -60,6 +60,11 @@ public class CustomComponentViewerMcpContributorConfiguration {
             }
 
             @Override
+            public boolean isPlatformWide() {
+                return true;
+            }
+
+            @Override
             public Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
                 return Map.of(
                     "getCustomComponentSource",

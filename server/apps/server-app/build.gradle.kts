@@ -244,6 +244,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-notification:platform-notification-service"))
     implementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-service"))
     implementation(project(":server:libs:platform:platform-oauth2-authorization-server"))
+    implementation(project(":server:libs:platform:platform-open-question:platform-open-question-service"))
     implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-impl"))
     implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-jobrunr"))
     implementation(project(":server:libs:platform:platform-security:platform-security-graphql"))

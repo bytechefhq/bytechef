@@ -26,6 +26,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.email.constant.EmailConstants.PORT;
 
 import com.bytechef.component.definition.ClusterElementContext;
@@ -36,6 +37,7 @@ import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.email.EmailProtocol;
 import com.bytechef.component.email.commons.EmailUtils;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.mail.Authenticator;
 import jakarta.mail.Message;
@@ -170,8 +172,11 @@ public class EmailApprovalChannel {
         }
 
         if (formUrl == null || formUrl.isBlank()) {
-            builder.append("<p>The approval form link is unavailable because no public URL is configured.</p>");
-        } else if (inputs.isEmpty()) {
+            builder.append("<p>")
+                .append(ApprovalMessageUtils.unavailableLinkText(inputParameters.getString(REQUEST_KIND)))
+                .append("</p>");
+        } else if (inputs.isEmpty() && !ApprovalMessageUtils.isRestricted(inputParameters)
+            && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
             builder.append("<p><a href=\"")
                 .append((String) context.escaper(escaper -> escaper.escapeHtml(formUrl + "?approved=true")))
                 .append("\">Approve</a> | <a href=\"")
@@ -180,7 +185,9 @@ public class EmailApprovalChannel {
         } else {
             builder.append("<p><a href=\"")
                 .append((String) context.escaper(escaper -> escaper.escapeHtml(formUrl)))
-                .append("\">Open Approval Form</a></p>");
+                .append("\">")
+                .append(ApprovalMessageUtils.formLinkLabel(inputParameters.getString(REQUEST_KIND)))
+                .append("</a></p>");
         }
 
         return builder.toString();

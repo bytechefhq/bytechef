@@ -26,6 +26,8 @@ vi.mock('@assistant-ui/react', () => ({
     useExternalStoreRuntime: vi.fn(() => ({})),
 }));
 
+const {useSSE: actualUseSSE} = await vi.importActual<typeof import('@/hooks/useSSE')>('@/hooks/useSSE');
+
 const WEBHOOK_URL = 'https://bytechef.example.com/webhooks/123/sse';
 
 const capturedResolution: {current: ApprovalResolutionContextI | null} = {current: null};
@@ -88,6 +90,7 @@ describe('AutomationChatProvider approvals', () => {
             expiresAt: undefined,
             formDescription: undefined,
             formTitle: 'Approve refund',
+            formUrl: 'https://forms.example.com/resume/abc',
             resumeUrl: 'https://bytechef.example.com/job/resume/abc',
         });
     });
@@ -176,6 +179,40 @@ describe('AutomationChatProvider approvals', () => {
         expect(useChatStore.getState().messages).toEqual([
             {content: '**Approve refund** — approved.', role: 'assistant'},
         ]);
+    });
+});
+
+describe('AutomationChatProvider forms', () => {
+    const originalFetch = globalThis.fetch;
+
+    afterEach(() => {
+        globalThis.fetch = originalFetch;
+        capturedResolution.current = null;
+
+        vi.clearAllMocks();
+    });
+
+    it('keeps the request kind and records the answer', async () => {
+        const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, {status: 204}));
+
+        globalThis.fetch = fetchSpy;
+
+        useSSEMock.mockReturnValue({close: vi.fn(), connectionState: 'CLOSED', data: null, error: null});
+        useChatStore.setState({messages: [], pendingApproval: null, resumeUrl: null});
+
+        renderProvider();
+
+        dispatchApprovalRequest({formTitle: 'Delivery', requestKind: 'FORM', resumeId: 'abc'});
+
+        const pendingApproval = useChatStore.getState().pendingApproval!;
+
+        expect(pendingApproval.requestKind).toBe('FORM');
+
+        await act(async () => {
+            await capturedResolution.current!.resolveApproval(pendingApproval, {reason: 'Snow'});
+        });
+
+        expect(useChatStore.getState().messages).toEqual([{content: '**Delivery**: answered.', role: 'assistant'}]);
     });
 });
 
@@ -371,6 +408,67 @@ describe('AutomationChatProvider answers', () => {
 
         expect(resumeUrl).toBeNull();
         expect(messages[messages.length - 1]).toEqual({content: 'Blue is a good choice.', role: 'assistant'});
+    });
+
+    describe('with text that is valid JSON', () => {
+        const PIECES = ['The year ', '2026', ' and the sum ', '1234', ' end.'];
+
+        function createStream(pieces: string[]) {
+            return new Response(pieces.map((piece) => `event:stream\ndata:${JSON.stringify(piece)}\n\n`).join(''), {
+                headers: {'Content-Type': 'text/event-stream'},
+                status: 200,
+            });
+        }
+
+        function getLastMessage() {
+            const {messages} = useChatStore.getState();
+
+            return messages[messages.length - 1];
+        }
+
+        it.each([
+            ['numbers in a sentence', PIECES, 'The year 2026 and the sum 1234 end.'],
+            ['decimals and leading spaces', ['Costs ', '1.50', ' in', ' 2024'], 'Costs 1.50 in 2024'],
+            ['true and null', ['It is ', 'true', ', not ', 'null'], 'It is true, not null'],
+            ['brackets', ['const list = ', '[]', '; const map = ', '{}', ';'], 'const list = []; const map = {};'],
+            ['empty quotes', ['const name = ', '""', ';'], 'const name = "";'],
+            ['an escaped line break', ['join(', '"\\n"', ')'], 'join("\\n")'],
+            ['a quoted word', ['Answer ', '"yes"', '.'], 'Answer "yes".'],
+            ['an answer that is JSON text', ['{"text":"Hello"}'], '{"text":"Hello"}'],
+            ['an answer that is nested JSON text', ['{"message":{"id":1}}'], '{"message":{"id":1}}'],
+        ])('keeps %s in the answer to a question', async (_, pieces, expected) => {
+            renderProvider();
+
+            fetchSpy.mockResolvedValue(createStream(pieces));
+
+            await act(async () => {
+                await getOnNew()(createTextMessage('Blue'));
+            });
+
+            expect(getLastMessage()).toEqual({content: expected, role: 'assistant'});
+        });
+
+        it('keeps numbers in the answer to a message', async () => {
+            vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+            useSSEMock.mockImplementation(actualUseSSE);
+            useChatStore.setState({resumeUrl: null});
+
+            renderProvider();
+
+            fetchSpy.mockResolvedValue(createStream(PIECES));
+
+            await act(async () => {
+                await getOnNew()(createTextMessage('Which year?'));
+            });
+
+            await waitFor(() =>
+                expect(getLastMessage()).toEqual({content: 'The year 2026 and the sum 1234 end.', role: 'assistant'})
+            );
+
+            vi.mocked(console.log).mockRestore();
+            useSSEMock.mockReset();
+        });
     });
 
     it('does not report the answer as submitted when the resume URL answers with an HTML page', async () => {

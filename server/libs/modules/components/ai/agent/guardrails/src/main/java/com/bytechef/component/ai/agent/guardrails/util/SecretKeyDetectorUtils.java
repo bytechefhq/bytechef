@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.guardrails.util;
 
+import com.bytechef.platform.ai.sensitivedata.SecretPatternCatalog;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -54,17 +55,17 @@ public final class SecretKeyDetectorUtils {
     private record NamedPattern(String type, Pattern pattern) {
     }
 
-    private static final List<NamedPattern> NAMED_PROVIDER_PATTERNS = List.of(
-        new NamedPattern("AWS_ACCESS_KEY", Pattern.compile("\\bAKIA[0-9A-Z]{16}\\b")),
-        new NamedPattern("AWS_SECRET_KEY", Pattern.compile("(?i)aws.{0,20}?[\"'][0-9a-zA-Z/+]{40}[\"']")),
-        new NamedPattern("GITHUB_PAT", Pattern.compile("\\bghp_[0-9A-Za-z]{36}\\b")),
-        new NamedPattern("GITHUB_FINE_GRAINED_PAT", Pattern.compile("\\bgithub_pat_[0-9A-Za-z_]{82}\\b")),
-        new NamedPattern("SLACK_TOKEN", Pattern.compile("\\bxox[abp]-[0-9A-Za-z-]{10,48}\\b")),
-        new NamedPattern("STRIPE_KEY", Pattern.compile("\\b(?:sk|pk)_(?:live|test)_[0-9A-Za-z]{16,}\\b")),
-        new NamedPattern("GOOGLE_API_KEY", Pattern.compile("\\bAIza[0-9A-Za-z_-]{35}\\b")),
-        new NamedPattern("OPENAI_KEY", Pattern.compile("\\bsk-[0-9A-Za-z]{20,}\\b")),
-        new NamedPattern("JWT",
-            Pattern.compile("\\bey[0-9A-Za-z_-]+\\.[0-9A-Za-z_-]+\\.[0-9A-Za-z_-]+\\b")));
+    private static final String PEM_PRIVATE_KEY_TYPE = "PEM_PRIVATE_KEY";
+
+    private static final Map<String, String> CATALOG_TYPE_OVERRIDES = Map.of(
+        "STRIPE_SECRET_KEY", "STRIPE_KEY",
+        "STRIPE_PUBLISHABLE_KEY", "STRIPE_KEY");
+
+    private static final List<NamedPattern> NAMED_PROVIDER_PATTERNS = SecretPatternCatalog.ALL.stream()
+        .filter(secretPattern -> !PEM_PRIVATE_KEY_TYPE.equals(secretPattern.type()))
+        .map(secretPattern -> new NamedPattern(
+            CATALOG_TYPE_OVERRIDES.getOrDefault(secretPattern.type(), secretPattern.type()), secretPattern.pattern()))
+        .toList();
 
     private static final NamedPattern KEY_EQUALS_VALUE = new NamedPattern(
         "GENERIC_SECRET",

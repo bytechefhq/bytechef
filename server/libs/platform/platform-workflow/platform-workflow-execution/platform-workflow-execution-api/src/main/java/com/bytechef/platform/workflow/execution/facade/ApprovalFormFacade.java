@@ -18,11 +18,14 @@ package com.bytechef.platform.workflow.execution.facade;
 
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 public interface ApprovalFormFacade {
+
+    Optional<String> fetchAccountEmail(String login);
 
     /**
      * Returns the form of a suspended approval.
@@ -31,7 +34,7 @@ public interface ApprovalFormFacade {
      * @return the form parameters, or empty when the job is gone, no longer suspended or suspended under another token
      * @throws IllegalArgumentException when the token is malformed or its signature does not verify
      */
-    Optional<Map<String, ?>> fetchApprovalForm(String id);
+    Optional<Map<String, ?>> fetchApprovalForm(String id, @Nullable String accountEmail);
 
-    boolean isNotYetPaused(String id);
+    boolean isNotYetPaused(String id, @Nullable String accountEmail);
 }

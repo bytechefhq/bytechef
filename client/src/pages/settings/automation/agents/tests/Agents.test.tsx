@@ -1,5 +1,5 @@
 import {EditionType, applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
-import {render, screen, userEvent} from '@/shared/util/test-utils';
+import {render, screen, userEvent, within} from '@/shared/util/test-utils';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -71,10 +71,17 @@ describe('Agents', () => {
     it('opens the system prompt from its tab', async () => {
         renderPage();
 
-        await userEvent.click(screen.getByRole('tab', {name: 'System Prompt Beta'}));
+        await userEvent.click(screen.getByRole('tab', {name: 'System Prompt'}));
 
-        expect(screen.getByRole('tab', {name: 'System Prompt Beta'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('tab', {name: 'System Prompt'})).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByTestId('system-prompt')).toBeInTheDocument();
+    });
+
+    it('marks the whole page as Beta instead of the Agent Rules tab', () => {
+        renderPage();
+
+        expect(within(screen.getByRole('banner')).getByText('Beta')).toBeInTheDocument();
+        expect(within(screen.getByRole('tablist')).queryByText('Beta')).not.toBeInTheDocument();
     });
 
     it('shows the original Memories list while the redesign flag is off', () => {

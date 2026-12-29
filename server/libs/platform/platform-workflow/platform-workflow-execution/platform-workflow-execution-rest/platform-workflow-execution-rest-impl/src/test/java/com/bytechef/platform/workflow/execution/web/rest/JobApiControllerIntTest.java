@@ -110,6 +110,19 @@ class JobApiControllerIntTest {
     }
 
     @Test
+    void testRestartOfARunWaitingOnAQuestionIsRefused() throws Exception {
+        when(jobService.getJob(JOB_ID)).thenReturn(
+            job(Job.Status.WAITING,
+                Map.of(MetadataConstants.JOB_RESUME_ID, "resumeId", MetadataConstants.QUESTION_RESUME, true)));
+
+        mockMvc.perform(put("/internal/jobs/{id}/restart", JOB_ID))
+            .andExpect(status().isConflict())
+            .andExpect(status().reason("This run waits on a question. Answer it or stop the run."));
+
+        verify(jobResumeFacade, never()).restartJob(anyLong(), any());
+    }
+
+    @Test
     void testRestartJobRestartsAJobThatWasStoppedWhileItWaited() throws Exception {
         when(jobService.getJob(JOB_ID)).thenReturn(
             stoppedJob(

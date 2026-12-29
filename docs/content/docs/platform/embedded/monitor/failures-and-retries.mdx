@@ -16,7 +16,7 @@ A run has one of these statuses: `CREATED`, `STARTED`, `WAITING`, `COMPLETED`, `
 
 ## Retries
 
-Retries are off by default. A step retries only when `maxRetries` is set on the task, or on the workflow (which applies to every task that does not set its own):
+Retries are off by default. A step retries only when `maxRetries` is set on its task, or on the workflow. The workflow value applies only to top-level steps that do not set their own. A step inside a flow control, such as a Loop, a Map or a Condition, does not inherit it and needs its own `maxRetries`:
 
 ```json
 {

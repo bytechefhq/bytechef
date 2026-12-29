@@ -19,11 +19,13 @@
 package com.bytechef.platform.workflow.execution.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.platform.security.util.SecurityUtils;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobModel;
@@ -88,7 +90,14 @@ public class JobApiController implements JobApi {
 
     @Override
     public ResponseEntity<Void> restartJob(Long id) {
-        if (SuspendedJobs.isSuspended(jobService.getJob(id))) {
+        Job job = jobService.getJob(id);
+
+        if (JobSuspends.isAwaitingQuestion(job)) {
+            throw new ResponseStatusException(
+                HttpStatus.CONFLICT, "This run waits on a question. Answer it or stop the run.");
+        }
+
+        if (SuspendedJobs.isSuspended(job)) {
             throw new ResponseStatusException(
                 HttpStatus.CONFLICT,
                 "Job %s is waiting and continues when its wait ends; stop it before restarting it".formatted(id));

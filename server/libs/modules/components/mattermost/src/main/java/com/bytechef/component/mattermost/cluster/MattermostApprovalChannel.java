@@ -24,6 +24,8 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.PUBLIC_URL;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESPONDENTS_RESTRICTED;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 
 import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
@@ -73,7 +75,11 @@ public class MattermostApprovalChannel {
 
         Http.Body body;
 
-        if (inputs.isEmpty() && formUrl != null && !formUrl.isBlank() && publicUrl != null && !publicUrl.isBlank() &&
+        boolean answerRequest = ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND));
+
+        if (inputs.isEmpty() && !answerRequest && !inputParameters.getBoolean(RESPONDENTS_RESTRICTED, false) &&
+            formUrl != null && !formUrl.isBlank() && publicUrl != null
+            && !publicUrl.isBlank() &&
             resumeId != null && !resumeId.isBlank()) {
 
             String integrationUrl = publicUrl + "/mattermost/interactivity";
@@ -153,15 +159,19 @@ public class MattermostApprovalChannel {
         StringBuilder builder = new StringBuilder(buildSummaryText(inputParameters, formUrl));
 
         if (formUrl == null || formUrl.isBlank()) {
-            builder.append("\nThe approval form link is unavailable because no public URL is configured.");
-        } else if (inputs.isEmpty()) {
+            builder.append("\n")
+                .append(ApprovalMessageUtils.unavailableLinkText(inputParameters.getString(REQUEST_KIND)));
+        } else if (inputs.isEmpty() && !inputParameters.getBoolean(RESPONDENTS_RESTRICTED, false)
+            && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
             builder.append("\n[Approve](")
                 .append(formUrl)
                 .append("?approved=true) | [Discard](")
                 .append(formUrl)
                 .append("?approved=false)");
         } else {
-            builder.append("\n[Open Approval Form](")
+            builder.append("\n[")
+                .append(ApprovalMessageUtils.formLinkLabel(inputParameters.getString(REQUEST_KIND)))
+                .append("](")
                 .append(formUrl)
                 .append(")");
         }

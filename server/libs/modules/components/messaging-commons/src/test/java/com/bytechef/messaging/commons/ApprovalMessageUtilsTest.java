@@ -17,7 +17,15 @@
 package com.bytechef.messaging.commons;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.test.definition.MockParametersFactory;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,6 +34,38 @@ import org.junit.jupiter.api.Test;
 class ApprovalMessageUtilsTest {
 
     private static final String FORM_URL = "https://example.com/approval/abc";
+
+    @Test
+    void testOnlyAListWithTheOwnPlaceAndNoByteChefAccountRefusesALink() {
+        Parameters slackParameters = restrictedParameters(Map.of("respondentPlaces", List.of("SLACK", "TELEGRAM")));
+
+        assertThatThrownBy(() -> ApprovalMessageUtils.checkLinkOnly(slackParameters, "SLACK", "Slack"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage(
+                "The people on the Who Can Answer list cannot answer this request in a Slack message. Add a ByteChef " +
+                    "account, which can answer on the page.");
+
+        Parameters byteChefParameters = restrictedParameters(Map.of("respondentPlaces", List.of("SLACK", "BYTECHEF")));
+
+        List<Parameters> acceptedParameters = List.of(
+            byteChefParameters, restrictedParameters(Map.of()), MockParametersFactory.create(Map.of()));
+
+        for (Parameters parameters : acceptedParameters) {
+            assertThatCode(() -> ApprovalMessageUtils.checkLinkOnly(parameters, "SLACK", "Slack"))
+                .doesNotThrowAnyException();
+        }
+
+        assertThatCode(() -> ApprovalMessageUtils.checkLinkOnly(slackParameters, "DISCORD", "Discord"))
+            .doesNotThrowAnyException();
+    }
+
+    private static Parameters restrictedParameters(Map<String, Object> parameters) {
+        Map<String, Object> restrictedParameters = new HashMap<>(parameters);
+
+        restrictedParameters.put("respondentsRestricted", true);
+
+        return MockParametersFactory.create(restrictedParameters);
+    }
 
     @Test
     void testShortDescriptionIsUnchanged() {
@@ -105,5 +145,96 @@ class ApprovalMessageUtilsTest {
         assertThat(ApprovalMessageUtils.buildText("Report", "word ".repeat(1_000), null, formUrl, false, 1_000))
             .contains("This request is shortened.")
             .endsWith("Discard: " + formUrl + "?approved=false");
+    }
+
+    @Test
+    void testQuestionLinkSaysAnswer() {
+        assertThat(ApprovalMessageUtils.formLinkLabel("QUESTION")).isEqualTo("Answer");
+    }
+
+    @Test
+    void testFormLinkSaysAnswer() {
+        assertThat(ApprovalMessageUtils.formLinkLabel("FORM")).isEqualTo("Answer");
+    }
+
+    @Test
+    void testApprovalLinkKeepsItsLabel() {
+        assertThat(ApprovalMessageUtils.formLinkLabel(null)).isEqualTo("Open Approval Form");
+        assertThat(ApprovalMessageUtils.formLinkLabel("APPROVAL")).isEqualTo("Open Approval Form");
+    }
+
+    @Test
+    void testQuestionTextEndsWithAnswer() {
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, "https://x/f", true, 1_600, "QUESTION"))
+            .endsWith("\nAnswer: https://x/f");
+    }
+
+    @Test
+    void testFormTextEndsWithAnswer() {
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, "https://x/f", true, 1_600, "FORM"))
+            .endsWith("\nAnswer: https://x/f");
+    }
+
+    @Test
+    void testApprovalTextKeepsReviewAndRespond() {
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, "https://x/f", true, 1_600, null))
+            .endsWith("\nReview and respond: https://x/f");
+    }
+
+    @Test
+    void testFormWithoutInputsAsksToAnswerNotToApprove() {
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, "https://x/f", false, 1_600, "FORM"))
+            .endsWith("\nAnswer: https://x/f")
+            .doesNotContain("Approve")
+            .doesNotContain("Discard");
+    }
+
+    @Test
+    void testMissingUrlOfAnAnswerRequestDoesNotMentionApproval() {
+        assertThat(ApprovalMessageUtils.buildText("Report", null, null, null, false, 1_600, "QUESTION"))
+            .endsWith("\nThe link to answer is unavailable because no public URL is configured.")
+            .doesNotContainIgnoringCase("approval");
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, " ", false, 1_600, "FORM"))
+            .endsWith("\nThe link to answer is unavailable because no public URL is configured.");
+    }
+
+    @Test
+    void testRestrictedRequestNeedsTheSecretOfTheConnection() {
+        for (String secret : Arrays.asList(null, "", " ")) {
+            assertThatThrownBy(() -> ApprovalMessageUtils.checkRespondents(true, secret, "the Signing Secret"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage(
+                    "Who Can Answer needs the Signing Secret on this connection, so the people on the list can be " +
+                        "recognized.");
+            assertThatCode(() -> ApprovalMessageUtils.checkRespondents(false, secret, "the Signing Secret"))
+                .doesNotThrowAnyException();
+        }
+
+        assertThatCode(() -> ApprovalMessageUtils.checkRespondents(true, "secret", "the Signing Secret"))
+            .doesNotThrowAnyException();
+    }
+
+    @Test
+    void testUnavailableLinkTextFollowsTheRequestKind() {
+        assertThat(ApprovalMessageUtils.unavailableLinkText("QUESTION"))
+            .isEqualTo("The link to answer is unavailable because no public URL is configured.");
+        assertThat(ApprovalMessageUtils.unavailableLinkText("FORM"))
+            .isEqualTo("The link to answer is unavailable because no public URL is configured.");
+        assertThat(ApprovalMessageUtils.unavailableLinkText(null))
+            .isEqualTo("The approval form link is unavailable because no public URL is configured.");
+    }
+
+    @Test
+    void testLinkIntroTextFollowsTheRequestKind() {
+        assertThat(ApprovalMessageUtils.linkIntroText("QUESTION")).isEqualTo("Answer using the link below:");
+        assertThat(ApprovalMessageUtils.linkIntroText("FORM")).isEqualTo("Answer using the link below:");
+        assertThat(ApprovalMessageUtils.linkIntroText(null))
+            .isEqualTo("Please review and respond using the link below:");
+    }
+
+    @Test
+    void testMissingUrlOfAnApprovalKeepsItsText() {
+        assertThat(ApprovalMessageUtils.buildText(null, null, null, null, false, 1_600, null))
+            .endsWith("\nThe approval form link is unavailable because no public URL is configured.");
     }
 }
