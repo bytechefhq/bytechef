@@ -22,6 +22,7 @@ import com.agui.core.message.BaseMessage;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
@@ -67,7 +68,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(askAgent, buildAgent)), aiHubChatService);
+            new AiHubAgents(List.of(askAgent, buildAgent)), participantAccessService(), aiHubChatService);
 
         String runId = aiHubContinuationStarter.startContinuation(
             approval("BUILD"), chat(), WORKSPACE_ID, "[tool-approval #5] approved");
@@ -111,8 +112,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(askAgent)),
-            aiHubChatService);
+            new AiHubAgents(List.of(askAgent)), participantAccessService(), aiHubChatService);
 
         TenantContext.setCurrentTenantId("tenant-a");
 
@@ -177,8 +177,30 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(askAgent)),
-            aiHubChatService);
+            new AiHubAgents(List.of(askAgent)), participantAccessService(), aiHubChatService);
+
+        String runId = aiHubContinuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "message");
+
+        runningTurn.complete();
+
+        verify(askAgent, never()).runAgent(any(), any());
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(inFlightAiHubRunRegistry.attach(THREAD_ID, runId)).isEmpty();
+    }
+
+    @Test
+    void testDeferredContinuationIsDroppedWhenTheRequesterLostAccess() {
+        InFlightAiHubRunRegistry inFlightAiHubRunRegistry = new InFlightAiHubRunRegistry();
+        AiHubSpringAIAgent askAgent = agent(Mode.ASK);
+
+        InFlightAiHubRunRegistry.InFlightRun runningTurn = inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-running")
+            .orElseThrow();
+
+        when(aiHubChatService.findByThreadId(THREAD_ID)).thenReturn(Optional.of(chat()));
+
+        AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
+            new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
+            new AiHubAgents(List.of(askAgent)), mock(AiHubChatAccessService.class), aiHubChatService);
 
         String runId = aiHubContinuationStarter.startContinuation(approval("ASK"), chat(), WORKSPACE_ID, "message");
 
@@ -195,7 +217,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(agent(Mode.ASK))), aiHubChatService);
+            new AiHubAgents(List.of(agent(Mode.ASK))), participantAccessService(), aiHubChatService);
 
         assertThatThrownBy(
             () -> aiHubContinuationStarter.startContinuation(approval("BUILD"), chat(), WORKSPACE_ID, "message"))
@@ -217,7 +239,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(agent(Mode.ASK))), aiHubChatService);
+            new AiHubAgents(List.of(agent(Mode.ASK))), participantAccessService(), aiHubChatService);
 
         Runnable release = aiHubContinuationStarter.holdThread(THREAD_ID)
             .orElseThrow();
@@ -266,7 +288,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(agent(Mode.ASK), buildAgent)), aiHubChatService);
+            new AiHubAgents(List.of(agent(Mode.ASK), buildAgent)), participantAccessService(), aiHubChatService);
 
         AiHubToolApproval aiHubToolApproval = approval("BUILD");
 
@@ -297,7 +319,7 @@ class AiHubContinuationStarterTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(agent(Mode.ASK), buildAgent)), aiHubChatService);
+            new AiHubAgents(List.of(agent(Mode.ASK), buildAgent)), participantAccessService(), aiHubChatService);
 
         AiHubToolApproval aiHubToolApproval = approval("BUILD");
 
@@ -315,5 +337,13 @@ class AiHubContinuationStarterTest {
             .getState();
 
         assertThat(stateMap).containsEntry(AiHubStateKeys.SELECTED_SKILL_IDS_KEY, List.of("3", "5"));
+    }
+
+    private static AiHubChatAccessService participantAccessService() {
+        AiHubChatAccessService aiHubChatAccessService = mock(AiHubChatAccessService.class);
+
+        when(aiHubChatAccessService.canParticipate(any())).thenReturn(true);
+
+        return aiHubChatAccessService;
     }
 }

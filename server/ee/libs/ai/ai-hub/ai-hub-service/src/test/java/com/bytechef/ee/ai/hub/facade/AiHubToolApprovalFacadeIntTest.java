@@ -38,6 +38,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
@@ -132,6 +133,7 @@ public class AiHubToolApprovalFacadeIntTest {
     private AiHubChatServiceImpl aiHubChatService;
     private AiHubClusterElementToolCallbacks aiHubClusterElementToolCallbacks;
     private final AiHubDisabledToolService aiHubDisabledToolService = mock(AiHubDisabledToolService.class);
+    private AiHubChatAccessService aiHubChatAccessService;
     private AiHubToolApprovalFacadeImpl aiHubToolApprovalFacade;
     private List<AiHubGlobalToolCatalog> globalToolCatalogs;
     private ToolCallback gatedDelegate;
@@ -664,15 +666,20 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     private AiHubToolApprovalFacadeImpl createFacade(AiHubToolApprovalServiceImpl aiHubToolApprovalService) {
+        aiHubChatAccessService = mock(AiHubChatAccessService.class);
+
+        when(aiHubChatAccessService.canParticipate(any())).thenReturn(true);
+
         AiHubChatStreamer aiHubChatStreamer = new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper());
 
         AiHubAgents aiHubAgents = new AiHubAgents(List.of(askAgent, buildAgent));
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
-            aiHubChatStreamer, inFlightAiHubRunRegistry, aiHubAgents, aiHubChatService);
+            aiHubChatStreamer, inFlightAiHubRunRegistry, aiHubAgents, aiHubChatAccessService, aiHubChatService);
 
         return new AiHubToolApprovalFacadeImpl(
-            aiHubToolApprovalService, aiHubChatService, userService, aiHubAgents, globalToolCatalogProvider(),
+            aiHubToolApprovalService, aiHubChatAccessService, aiHubChatService, userService, aiHubAgents,
+            globalToolCatalogProvider(),
             clusterElementToolCallbacksProvider(), new AiHubDisabledToolPolicy(aiHubDisabledToolService),
             aiHubContinuationStarter,
             securityContextRehydrator, transactionManager, clock);
@@ -818,6 +825,7 @@ public class AiHubToolApprovalFacadeIntTest {
 
         user.setId(id);
         user.setLogin(login);
+        user.setActivated(true);
         user.setAuthorityIds(List.of());
 
         return user;

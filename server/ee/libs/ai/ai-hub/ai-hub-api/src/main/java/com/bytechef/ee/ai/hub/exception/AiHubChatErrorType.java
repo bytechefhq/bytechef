@@ -28,6 +28,9 @@ public class AiHubChatErrorType extends AbstractErrorType {
     public static final AiHubChatErrorType WORKFLOW_APPROVAL_NOT_FOUND = new AiHubChatErrorType(108);
     public static final AiHubChatErrorType WORKFLOW_APPROVAL_REFUSED = new AiHubChatErrorType(109);
     public static final AiHubChatErrorType WORKFLOW_APPROVAL_NOT_SUBMITTED = new AiHubChatErrorType(110);
+    public static final AiHubChatErrorType CHAT_NOT_SHAREABLE = new AiHubChatErrorType(111);
+    public static final AiHubChatErrorType UNSUPPORTED_VISIBILITY = new AiHubChatErrorType(112);
+    public static final AiHubChatErrorType INVALID_GRANTEE = new AiHubChatErrorType(113);
 
     private AiHubChatErrorType(int errorKey) {
         super(AiHubChat.class, errorKey);

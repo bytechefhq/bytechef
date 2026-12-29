@@ -17,6 +17,7 @@ import com.bytechef.ee.ai.hub.audit.AiHubAuditMapper;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
+import com.bytechef.ee.ai.hub.domain.AiHubChatParticipation;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.event.AiHubChatDeletedEvent;
@@ -28,11 +29,14 @@ import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -42,6 +46,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.UUID;
+import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,6 +61,7 @@ import org.springframework.ai.session.SessionService;
 import org.springframework.ai.session.compaction.CompactionPlan;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -83,6 +89,8 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     private static final int LIST_LIMIT = 100;
 
     private static final int MESSAGE_LIMIT = 500;
+
+    private static final int PREVIEW_LENGTH = 200;
 
     private static final String TURN_IN_FLIGHT_MESSAGE = "A turn is already running in this chat.";
 
@@ -214,6 +222,45 @@ public class AiHubChatServiceImpl implements AiHubChatService {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<AiHubChat> fetchChat(long chatId) {
+        return aiHubChatRepository.findById(chatId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> filterWorkspaceChatIds(long workspaceId, Collection<Long> chatIds) {
+        if (chatIds.isEmpty()) {
+            return Set.of();
+        }
+
+        return Set.copyOf(aiHubChatRepository.findIdsByWorkspaceIdAndIdIn(workspaceId, chatIds));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AiHubChat> getSharedChats(
+        long workspaceId, long userId, int environment, Collection<Long> grantedChatIds) {
+
+        Set<AiHubChat> sharedChats = new HashSet<>(
+            aiHubChatRepository.findOthersByWorkspaceIdAndVisibility(
+                workspaceId, ResourceVisibility.WORKSPACE.ordinal(), userId, environment,
+                AiHubChatStatus.ACTIVE.ordinal(), LIST_LIMIT));
+
+        if (!grantedChatIds.isEmpty()) {
+            sharedChats.addAll(
+                aiHubChatRepository.findOthersByWorkspaceIdAndIdIn(
+                    workspaceId, grantedChatIds, userId, environment, AiHubChatStatus.ACTIVE.ordinal(), LIST_LIMIT));
+        }
+
+        return sharedChats.stream()
+            .sorted(Comparator.comparing(AiHubChat::getUpdatedAt)
+                .reversed())
+            .limit(LIST_LIMIT)
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AiHubChat> list(long workspaceId, long userId, int environment, AiHubChatStatus status) {
         if (status == AiHubChatStatus.DELETED) {
             return List.of();
@@ -273,7 +320,9 @@ public class AiHubChatServiceImpl implements AiHubChatService {
                     .getText(),
                 event.getTimestamp(),
                 toolEvents.isEmpty() ? null : JsonUtils.write(toolEvents),
-                referencedResourcesJson(event)));
+                referencedResourcesJson(event),
+                authorUserId(event, aiHubChat),
+                AiHubSessionMemory.isSystemMessage(event)));
         }
 
         return messages;
@@ -372,6 +421,20 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         return JsonUtils.write(resources);
     }
 
+    private static @Nullable Long authorUserId(SessionEvent event, AiHubChat aiHubChat) {
+        if (event.getMessageType() != MessageType.USER || AiHubSessionMemory.isSystemMessage(event)) {
+            return null;
+        }
+
+        Long authorUserId = AiHubSessionMemory.getAuthorUserId(event);
+
+        if (authorUserId != null) {
+            return authorUserId;
+        }
+
+        return aiHubChat.getUserId();
+    }
+
     private static boolean isVisibleConversationEvent(SessionEvent event) {
         Message message = event.getMessage();
 
@@ -432,8 +495,59 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     }
 
     @Override
+    public void recordTurn(long chatId, @Nullable String lastPreview) {
+        LocalDateTime updatedAt = LocalDateTime.now(clock);
+
+        if (lastPreview == null || lastPreview.isBlank()) {
+            aiHubChatRepository.updateUpdatedAtUnlessDeleted(chatId, DELETED_STATUS_ORDINAL, updatedAt);
+
+            return;
+        }
+
+        aiHubChatRepository.updateLastPreviewUnlessDeleted(
+            chatId, StringUtils.truncate(lastPreview, PREVIEW_LENGTH), DELETED_STATUS_ORDINAL, updatedAt);
+    }
+
+    @Override
+    public List<Long> unshareUserChats(long workspaceId, long userId) {
+        aiHubChatRepository.updateSharingByWorkspaceIdAndUserId(
+            workspaceId, userId, ResourceVisibility.PRIVATE.ordinal(), AiHubChatParticipation.VIEW.ordinal());
+
+        return aiHubChatRepository.findIdsByWorkspaceIdAndUserId(workspaceId, userId);
+    }
+
+    @Override
+    public AiHubChat updateSharing(
+        long chatId, long workspaceId, ResourceVisibility visibility, AiHubChatParticipation participation) {
+
+        AiHubChat aiHubChat = load(chatId, workspaceId);
+
+        requireUpdated(
+            aiHubChatRepository.updateSharingUnlessDeleted(
+                chatId, visibility.ordinal(), participation.ordinal(), DELETED_STATUS_ORDINAL));
+
+        aiHubChat.setVisibility(visibility);
+        aiHubChat.setParticipation(participation);
+
+        return aiHubChat;
+    }
+
+    @Override
     public OptionalInt truncateMessages(
         long chatId, long workspaceId, String messageId, boolean keepMessage) {
+
+        return truncateMessages(chatId, workspaceId, messageId, keepMessage, null);
+    }
+
+    @Override
+    public OptionalInt truncateOwnMessages(
+        long chatId, long workspaceId, String messageId, boolean keepMessage, long authorUserId) {
+
+        return truncateMessages(chatId, workspaceId, messageId, keepMessage, Long.valueOf(authorUserId));
+    }
+
+    private OptionalInt truncateMessages(
+        long chatId, long workspaceId, String messageId, boolean keepMessage, @Nullable Long authorUserId) {
 
         AiHubChat aiHubChat = load(chatId, workspaceId);
 
@@ -472,6 +586,10 @@ public class AiHubChatServiceImpl implements AiHubChatService {
             }
 
             return OptionalInt.empty();
+        }
+
+        if (authorUserId != null) {
+            requireOwnMessages(activeEvents, messageEventIndex, authorUserId);
         }
 
         int cutoffEventIndex = keepMessage ? messageEventIndex + 1 : messageEventIndex;
@@ -543,8 +661,12 @@ public class AiHubChatServiceImpl implements AiHubChatService {
             return;
         }
 
-        sessionService.appendMessage(
-            threadId, new UserMessage(AiHubToolApprovalMessages.outcomeText(aiHubToolApproval, null)));
+        sessionService.appendEvent(
+            SessionEvent.builder()
+                .sessionId(threadId)
+                .message(new UserMessage(AiHubToolApprovalMessages.outcomeText(aiHubToolApproval, null)))
+                .metadata(AiHubSessionMemory.systemMessageMetadata(aiHubToolApproval.getRequestedByUserId()))
+                .build());
     }
 
     private void supersedePendingApprovalsOfDroppedToolCalls(
@@ -562,6 +684,37 @@ public class AiHubChatServiceImpl implements AiHubChatService {
                 aiHubToolApprovalService.save(aiHubToolApproval);
             }
         }
+    }
+
+    private static void requireOwnMessages(List<SessionEvent> events, int messageEventIndex, long authorUserId) {
+        int firstEventIndex = messageEventIndex;
+
+        while (firstEventIndex > 0 && !isUserMessage(events.get(firstEventIndex))) {
+            firstEventIndex--;
+        }
+
+        List<SessionEvent> userEvents = events.subList(firstEventIndex, events.size())
+            .stream()
+            .filter(AiHubChatServiceImpl::isUserMessage)
+            .toList();
+
+        boolean ownMessages = !userEvents.isEmpty() && userEvents.stream()
+            .allMatch(event -> isMessageOf(event, authorUserId));
+
+        if (!ownMessages) {
+            throw new AccessDeniedException("Only your own messages can be removed from this chat");
+        }
+    }
+
+    private static boolean isUserMessage(SessionEvent event) {
+        return event.getMessageType() == MessageType.USER;
+    }
+
+    private static boolean isMessageOf(SessionEvent event, long userId) {
+        Long eventUserId = AiHubSessionMemory.isSystemMessage(event)
+            ? AiHubSessionMemory.getRequestedByUserId(event) : AiHubSessionMemory.getAuthorUserId(event);
+
+        return Objects.equals(eventUserId, userId);
     }
 
     private static boolean isIdlessApprovalCreatedSince(AiHubToolApproval aiHubToolApproval, Instant since) {
@@ -767,6 +920,13 @@ public class AiHubChatServiceImpl implements AiHubChatService {
     @Transactional(readOnly = true)
     public AiHubChat getChat(long chatId, long workspaceId) {
         return load(chatId, workspaceId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long getEventVersion(String threadId) {
+        return aiHubSessionMemory.sessionRepository()
+            .getEventVersion(threadId);
     }
 
     private static boolean isDeleted(AiHubChat aiHubChat) {

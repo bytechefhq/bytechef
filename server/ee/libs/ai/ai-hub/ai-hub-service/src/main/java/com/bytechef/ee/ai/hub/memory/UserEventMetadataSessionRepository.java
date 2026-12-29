@@ -27,14 +27,14 @@ import org.springframework.ai.session.compaction.CompactionPlan;
 final class UserEventMetadataSessionRepository implements SessionRepository {
 
     private final SessionRepository delegate;
-    private final Map<String, Map<String, Object>> pendingMetadata = new ConcurrentHashMap<>();
+    private final Map<EventKey, Map<String, Object>> pendingMetadata = new ConcurrentHashMap<>();
 
     UserEventMetadataSessionRepository(SessionRepository delegate) {
         this.delegate = delegate;
     }
 
-    void putPendingMetadata(String eventId, Map<String, Object> metadata) {
-        pendingMetadata.put(eventId, metadata);
+    void putPendingMetadata(String sessionId, String eventId, Map<String, Object> metadata) {
+        pendingMetadata.put(new EventKey(sessionId, eventId), metadata);
     }
 
     @Override
@@ -69,7 +69,8 @@ final class UserEventMetadataSessionRepository implements SessionRepository {
 
     @Override
     public void appendEvent(SessionEvent event) {
-        Map<String, Object> metadata = pendingMetadata.remove(event.getId());
+        Map<String, Object> metadata = pendingMetadata.remove(
+            new EventKey(event.getSessionId(), event.getId()));
 
         if (metadata == null) {
             delegate.appendEvent(event);
@@ -114,5 +115,8 @@ final class UserEventMetadataSessionRepository implements SessionRepository {
     @Override
     public List<SessionEvent> findEventsByUserId(String userId, EventFilter eventFilter) {
         return delegate.findEventsByUserId(userId, eventFilter);
+    }
+
+    private record EventKey(String sessionId, String eventId) {
     }
 }

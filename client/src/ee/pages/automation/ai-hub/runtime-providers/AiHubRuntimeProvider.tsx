@@ -1,12 +1,15 @@
 import {
     AI_HUB_CHATS_QUERY_KEY,
     AI_HUB_CHAT_ARTIFACTS_QUERY_KEY,
+    AI_HUB_SHARED_CHATS_QUERY_KEY,
     isWebhookBridgedChat,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {getAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
 import useRecordReferencedArtifacts from '@/ee/pages/automation/ai-hub/chats/hooks/useRecordReferencedArtifacts';
 import {showChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {canReplaceTurn, isOwnMessage} from '@/ee/pages/automation/ai-hub/chats/messageAuthor';
 import {
     findToolApprovalToolName,
     toToolApprovalConflictResolution,
@@ -33,6 +36,8 @@ import {attachToInFlightRun} from '@/ee/pages/automation/ai-hub/runtime-provider
 import {
     aiHubRunStateStore,
     isChatRunning,
+    isOwnRun,
+    isOwnRunId,
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {sanitizeAssistantMessages} from '@/ee/pages/automation/ai-hub/runtime-providers/stripLeakedToolMarkup';
@@ -89,6 +94,7 @@ import {
 import {GraphQLHttpError, GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {WorkflowNodeOutputKeys} from '@/shared/queries/platform/workflowNodeOutputs.queries';
 import {WorkflowTestConfigurationKeys} from '@/shared/queries/platform/workflowTestConfigurations.queries';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {environmentStore, useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {getCookie} from '@/shared/util/cookie-utils';
 import {getRandomId} from '@/shared/util/random-utils';
@@ -136,6 +142,10 @@ async function retryWhileTurnInFlight<T>(submit: () => Promise<T>): Promise<T> {
 }
 
 const WORKSPACE_NOT_READY_MESSAGE = 'The workspace is still loading. Send again in a moment.';
+
+const OTHER_AUTHOR_MESSAGE = 'You can only change your own messages in a chat that someone shared with you.';
+
+const VIEW_ONLY_CHAT_MESSAGE = 'You can view this chat but not send messages.';
 
 export const EDIT_NOT_SENT_MESSAGE =
     'The chat changed while your edit was being saved, so the edited message was not sent. Open the chat to send it again.';
@@ -525,7 +535,8 @@ interface BuildSubscriberDepsI {
     assistantMessageIndex?: number;
     chatId?: string;
     getLastUserMessage: () => string;
-    onChatOpened?: (chat: {chatId: number; threadId: string}) => void;
+    isOwnRun: () => boolean;
+    onChatOpened: (chat: {chatId: number; threadId: string}) => void;
     onRunStarted?: () => void;
     onTurnInFlight?: (threadId: string) => void;
     onAiAgentMutated?: () => void;
@@ -570,6 +581,14 @@ const AI_AGENT_MUTATING_TOOL_NAMES = new Set([
 const EXECUTED_TOOL_APPROVAL_STATUSES = new Set<string>(['APPROVED', 'FAILED']);
 
 const CODE_RESOURCE_MUTATING_TOOL_NAMES = new Set(['buildCodeWorkflow', 'buildCustomComponent']);
+
+const TAB_AND_CHAT_OPEN_TOOL_NAMES = new Set([
+    'openAiAgentTab',
+    'openCodeWorkflowTab',
+    'openCustomComponentTab',
+    'openWorkflowChatTab',
+    'openWorkflowTab',
+]);
 
 const WORKFLOW_MUTATING_TOOL_NAMES = new Set([
     'buildWorkflow',
@@ -646,6 +665,7 @@ export const buildAiHubSubscriber = ({
     assistantMessageIndex = 0,
     chatId: subscriberChatId,
     getLastUserMessage,
+    isOwnRun: isSubscribedRunOwn,
     onAiAgentMutated,
     onChatOpened,
     onCodeResourceMutated,
@@ -689,7 +709,7 @@ export const buildAiHubSubscriber = ({
 
         unrecoveredToolFailures.clear();
 
-        if (lastUnrecoveredToolFailure && !isStaleChat()) {
+        if (lastUnrecoveredToolFailure && !isStaleChat() && isSubscribedRunOwn()) {
             aiChatRetryableErrorStore.getState().setError({
                 errorMessage: lastUnrecoveredToolFailure[1],
                 lastUserMessage: getLastUserMessage(),
@@ -831,15 +851,7 @@ export const buildAiHubSubscriber = ({
             return;
         }
 
-        if (onChatOpened) {
-            onChatOpened({chatId: parsed.chatId, threadId: parsed.threadId});
-
-            return;
-        }
-
-        useAiHubStore.setState({chatId: parsed.threadId, messages: []});
-
-        aiHubChatsStore.getState().setCurrentChatId(parsed.chatId);
+        onChatOpened({chatId: parsed.chatId, threadId: parsed.threadId});
     };
 
     const addInteractiveDataPart = (toolCallId: string, toolCallName: string | undefined, content: string) => {
@@ -1074,6 +1086,14 @@ export const buildAiHubSubscriber = ({
 
             const openedResourceKind =
                 toolCallName === undefined ? undefined : findResourceKindByOpenToolName(toolCallName);
+
+            const opensTabOrChat =
+                openedResourceKind !== undefined ||
+                (toolCallName !== undefined && TAB_AND_CHAT_OPEN_TOOL_NAMES.has(toolCallName));
+
+            if (opensTabOrChat && !isSubscribedRunOwn()) {
+                return;
+            }
 
             if (toolCallName !== undefined && openedResourceKind) {
                 openResourceTab(openedResourceKind, toolCallName, toolResultContent);
@@ -1320,6 +1340,36 @@ const convertMessage = (message: ThreadMessageLike): ThreadMessageLike => messag
 const isRequestTargetStillFocused = (threadId: string | undefined, workspaceId: number | undefined): boolean =>
     useAiHubStore.getState().chatId === threadId && useWorkspaceStore.getState().currentWorkspaceId === workspaceId;
 
+const isTurnReplaceable = (messages: ThreadMessageLike[], messageIndex: number): boolean =>
+    canReplaceTurn({
+        access: getAiHubChatAccess(),
+        currentUserId: authenticationStore.getState().account?.id,
+        messageIndex,
+        messages,
+    });
+
+const isLastUserMessageOwn = (messages: ThreadMessageLike[]): boolean => {
+    const lastUserMessage = messages.findLast(
+        (message) => message.role === 'user' && message.metadata?.custom?.systemMessage !== true
+    );
+
+    return lastUserMessage === undefined || isOwnMessage(lastUserMessage, authenticationStore.getState().account?.id);
+};
+
+const withLocalOperation = async <T,>(threadId: string | undefined, operation: () => Promise<T>): Promise<T> => {
+    if (threadId == null) {
+        return operation();
+    }
+
+    aiHubRunStateStore.getState().beginLocalOperation(threadId);
+
+    try {
+        return await operation();
+    } finally {
+        aiHubRunStateStore.getState().endLocalOperation(threadId);
+    }
+};
+
 const isAbortError = (error: unknown, signal: AbortSignal) =>
     (error instanceof DOMException && error.name === 'AbortError') ||
     (error instanceof Error && error.name === 'AbortError') ||
@@ -1411,6 +1461,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
     const handleChatOpened = useCallback(
         (chat: {chatId: number; threadId: string}) => {
+            aiHubChatsStore.getState().setOwnChatId(chat.chatId);
+
             void queryClient.invalidateQueries({queryKey: AI_HUB_CHATS_QUERY_KEY});
 
             const workspaceId = useWorkspaceStore.getState().currentWorkspaceId;
@@ -1468,8 +1520,14 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                     appendToLastAssistantMessage,
                     assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
                     chatId: threadId,
-                    getLastUserMessage: () => getLastUserMessageText(useAiHubStore.getState().messages),
+                    getLastUserMessage: () => {
+                        const {messages} = useAiHubStore.getState();
+
+                        return isLastUserMessageOwn(messages) ? getLastUserMessageText(messages) : '';
+                    },
+                    isOwnRun: () => isOwnRunId(aiHubRunStateStore.getState(), threadId, runId),
                     onAiAgentMutated: handleAiAgentMutated,
+                    onChatOpened: handleChatOpened,
                     onCodeResourceMutated: handleCodeResourceMutated,
                     onResourceMutated: handleResourceMutated,
                     onWorkflowMutated: handleWorkflowMutated,
@@ -1525,6 +1583,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             addMessage,
             appendToLastAssistantMessage,
             handleAiAgentMutated,
+            handleChatOpened,
             handleCodeResourceMutated,
             handleResourceMutated,
             handleWorkflowMutated,
@@ -1535,6 +1594,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     const followContinuation = useCallback(
         (threadId: string, runId: string) => {
             aiHubRunStateStore.getState().setChatRunId(threadId, runId);
+
+            if (isLastUserMessageOwn(useAiHubStore.getState().messages)) {
+                aiHubRunStateStore.getState().setOwnChatRunId(threadId, runId);
+            }
 
             const placeholderMessageId = generateMessageId();
 
@@ -1693,6 +1756,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
     const markChatRunning = (runId: string) => {
         aiHubRunStateStore.getState().setChatRunId(chatId, runId);
+        aiHubRunStateStore.getState().setOwnChatRunId(chatId, runId);
         aiHubRunStateStore.getState().setChatRunning(chatId, true);
 
         if (chatId != null) {
@@ -1789,7 +1853,8 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             appendToLastAssistantMessage,
             assistantMessageIndex: useAiHubStore.getState().messages.length - 1,
             chatId,
-            getLastUserMessage: () => input,
+            getLastUserMessage: () => (isLastUserMessageOwn(useAiHubStore.getState().messages) ? input : ''),
+            isOwnRun: () => true,
             onAiAgentMutated: handleAiAgentMutated,
             onChatOpened: handleChatOpened,
             onCodeResourceMutated: handleCodeResourceMutated,
@@ -1878,6 +1943,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             invalidateAiHubDataTableQueries(queryClient);
         }
 
+        if (turnForbidden && !getAiHubChatAccess().isOwner) {
+            void queryClient.invalidateQueries({queryKey: AI_HUB_SHARED_CHATS_QUERY_KEY});
+        }
+
         return {turnForbidden, turnInFlight: wasHandled()};
     };
 
@@ -1901,6 +1970,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             const errorMessage = 'AI Hub is not ready: missing chat id.';
 
             toast.error(errorMessage);
+
+            return;
+        }
+
+        if (!getAiHubChatAccess().canParticipate) {
+            toast.info(VIEW_ONLY_CHAT_MESSAGE);
 
             return;
         }
@@ -1977,6 +2052,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 return;
             }
 
+            aiHubChatsStore.getState().setOwnChatId(newChatId);
             aiHubChatsStore.getState().setCurrentChatId(newChatId);
             aiHubChatsStore.getState().consumeDraftLlmSelection(newChatId);
         }
@@ -1999,7 +2075,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
 
         const stillOnTurnChat = useAiHubStore.getState().chatId === chatId;
 
-        if (turnInFlight || turnForbidden || turnChatId == null || !stillOnTurnChat) {
+        if (turnInFlight || turnForbidden || turnChatId == null || !stillOnTurnChat || !getAiHubChatAccess().isOwner) {
             return;
         }
 
@@ -2109,6 +2185,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             return;
         }
 
+        if (!isTurnReplaceable(currentMessages, editedIndex)) {
+            toast.error(OTHER_AUTHOR_MESSAGE);
+
+            return;
+        }
+
         const input = message.content[0].text;
         const transcriptGeneration = useAiHubStore.getState().transcriptGeneration;
 
@@ -2158,6 +2240,12 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             return;
         }
 
+        if (!isTurnReplaceable(currentMessages, userMessageIndex)) {
+            toast.error(OTHER_AUTHOR_MESSAGE);
+
+            return;
+        }
+
         const userMessage = currentMessages[userMessageIndex];
         const transcriptGeneration = useAiHubStore.getState().transcriptGeneration;
 
@@ -2184,6 +2272,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     };
 
     const onCancel = () => {
+        if (!getAiHubChatAccess().isOwner && !isOwnRun(aiHubRunStateStore.getState(), chatId)) {
+            return Promise.resolve();
+        }
+
         const runId = chatId != null ? aiHubRunStateStore.getState().runIdByChat[chatId] : undefined;
         const currentChatId = aiHubChatsStore.getState().currentChatId;
 
@@ -2216,10 +2308,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
         isRunning,
         messages: projectedMessages,
         onCancel,
-        onEdit,
+        onEdit: (message) => withLocalOperation(chatId, () => onEdit(message)),
         onNew,
-        onReload,
-        onRespondToToolApproval: resolveToolApproval,
+        onReload: (parentId) => withLocalOperation(chatId, () => onReload(parentId)),
+        onRespondToToolApproval: (options) => withLocalOperation(chatId, () => resolveToolApproval(options)),
         suggestions: AI_HUB_SUGGESTIONS,
     });
 

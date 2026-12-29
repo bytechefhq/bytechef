@@ -21,6 +21,8 @@ import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.configuration.service.CurrentUserResolver;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.DeploymentToolCallbacksFactory;
 import com.bytechef.automation.configuration.tool.ProjectTools;
@@ -52,6 +54,7 @@ import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacadeImpl;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRuleRepository;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolServiceImpl;
@@ -69,6 +72,7 @@ import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalGraphQlController;
 import com.bytechef.ee.ai.hub.web.graphql.AiHubToolApprovalRuleGraphQlController;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
+import com.bytechef.ee.platform.resource.grant.service.ResourceGrantService;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
@@ -353,6 +357,7 @@ public class AiHubConfigurationContextIntTest {
             .withUserConfiguration(
                 AiHubConfiguration.class, InFlightAiHubRunRegistry.class, AiHubChatStreamer.class,
                 AiHubContinuationStarter.class, AiHubChatServiceImpl.class, AiHubAgents.class,
+                AiHubChatAccessServiceImpl.class,
                 AiHubChatArtifactServiceImpl.class, AiHubToolApprovalServiceImpl.class,
                 AiHubToolApprovalRuleServiceImpl.class, AiHubToolApprovalPolicy.class,
                 AiHubDisabledToolServiceImpl.class, AiHubDisabledToolPolicy.class, AiHubDisabledToolFacadeImpl.class,
@@ -390,6 +395,9 @@ public class AiHubConfigurationContextIntTest {
                 .build())
             .withBean(WorkspaceAccessChecker.class, () -> mock(WorkspaceAccessChecker.class))
             .withBean(UserService.class, () -> mock(UserService.class))
+            .withBean(PermissionService.class, () -> mock(PermissionService.class))
+            .withBean(CurrentUserResolver.class, () -> mock(CurrentUserResolver.class))
+            .withBean(ResourceGrantService.class, () -> mock(ResourceGrantService.class))
             .withBean("workerExecutor", Executor.class, () -> Runnable::run)
             .withBean(CacheManager.class, ConcurrentMapCacheManager::new)
             .withBean(WebhookWorkflowExecutor.class, () -> mock(WebhookWorkflowExecutor.class))

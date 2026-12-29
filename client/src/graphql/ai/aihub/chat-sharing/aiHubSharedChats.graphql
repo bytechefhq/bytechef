@@ -1,0 +1,19 @@
+query aiHubSharedChats($workspaceId: ID!, $environment: Int!) {
+    aiHubSharedChats(workspaceId: $workspaceId, environment: $environment) {
+        id
+        threadId
+        title
+        lastPreview
+        status
+        isOwner
+        kind
+        workflowExecutionId
+        visibility
+        participation
+        canParticipate
+        owner {
+            id
+            displayName
+        }
+    }
+}

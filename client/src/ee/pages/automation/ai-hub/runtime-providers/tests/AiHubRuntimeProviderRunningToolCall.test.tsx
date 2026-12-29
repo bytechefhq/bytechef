@@ -43,6 +43,8 @@ describe('a live AI Hub turn running buildWorkflow', () => {
             assistantMessageIndex: 1,
             chatId: 'thread-1',
             getLastUserMessage: () => 'Build me a workflow',
+            isOwnRun: () => true,
+            onChatOpened: () => {},
         });
 
         subscriber.onTextMessageContentEvent!({
@@ -99,6 +101,8 @@ describe('a live AI Hub turn running buildWorkflow', () => {
             assistantMessageIndex: 1,
             chatId: 'thread-1',
             getLastUserMessage: () => 'Build me a workflow',
+            isOwnRun: () => true,
+            onChatOpened: () => {},
         });
 
         const textEvent = (type: EventType, delta?: string) =>
@@ -142,6 +146,8 @@ describe('a live AI Hub turn running buildWorkflow', () => {
             assistantMessageIndex: 1,
             chatId: 'thread-1',
             getLastUserMessage: () => 'Build me a workflow',
+            isOwnRun: () => true,
+            onChatOpened: () => {},
         });
 
         subscriber.onToolCallStartEvent!({

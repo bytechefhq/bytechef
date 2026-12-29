@@ -11,15 +11,11 @@ import com.bytechef.ai.tool.artifact.ToolArtifactAction;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
-import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
-import java.util.Objects;
-import java.util.Optional;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -39,14 +35,10 @@ public class AiHubChatArtifactRecorderImpl implements ToolArtifactRecorder {
     private static final Logger log = LoggerFactory.getLogger(AiHubChatArtifactRecorderImpl.class);
 
     private final AiHubChatArtifactService aiHubChatArtifactService;
-    private final AiHubChatService aiHubChatService;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public AiHubChatArtifactRecorderImpl(
-        AiHubChatArtifactService aiHubChatArtifactService, AiHubChatService aiHubChatService) {
-
+    public AiHubChatArtifactRecorderImpl(AiHubChatArtifactService aiHubChatArtifactService) {
         this.aiHubChatArtifactService = aiHubChatArtifactService;
-        this.aiHubChatService = aiHubChatService;
     }
 
     @Override
@@ -87,13 +79,10 @@ public class AiHubChatArtifactRecorderImpl implements ToolArtifactRecorder {
             return;
         }
 
-        recordSafely(threadId, userId, aiHubChatArtifactType, artifactId, artifactName, boundUserId -> {
-            Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadIdAndUserId(threadId, boundUserId);
-
-            chatOptional.ifPresent(chat -> aiHubChatArtifactService.recordReference(
-                chat.getId(), Objects.requireNonNull(chat.getWorkspaceId()), aiHubChatArtifactType, artifactId,
-                artifactName, null));
-        });
+        recordSafely(
+            threadId, userId, aiHubChatArtifactType, artifactId, artifactName,
+            boundUserId -> aiHubChatArtifactService.recordThreadReference(
+                threadId, boundUserId, aiHubChatArtifactType, artifactId, artifactName));
     }
 
     @Override

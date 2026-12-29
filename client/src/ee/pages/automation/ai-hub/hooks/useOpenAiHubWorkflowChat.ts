@@ -52,6 +52,7 @@ export const useOpenAiHubWorkflowChat = () => {
                 messages: [],
             });
 
+            aiHubChatsStore.getState().setOwnChatId(Number(chat.id));
             aiHubChatsStore.getState().setCurrentChatId(Number(chat.id));
 
             void navigate(`/automation/ai-hub/chats/${chat.id}`);

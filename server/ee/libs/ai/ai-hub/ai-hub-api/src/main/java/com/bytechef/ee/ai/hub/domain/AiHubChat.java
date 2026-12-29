@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.domain;
 
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -61,6 +62,12 @@ public class AiHubChat {
 
     @Column("workspace_id")
     private @Nullable Long workspaceId;
+
+    @Column("visibility")
+    private int visibility = ResourceVisibility.PRIVATE.ordinal();
+
+    @Column("participation")
+    private int participation = AiHubChatParticipation.VIEW.ordinal();
 
     public AiHubChat() {
     }
@@ -197,6 +204,22 @@ public class AiHubChat {
         this.workspaceId = workspaceId;
     }
 
+    public ResourceVisibility getVisibility() {
+        return ResourceVisibility.values()[visibility];
+    }
+
+    public void setVisibility(ResourceVisibility visibility) {
+        this.visibility = visibility.ordinal();
+    }
+
+    public AiHubChatParticipation getParticipation() {
+        return AiHubChatParticipation.values()[participation];
+    }
+
+    public void setParticipation(AiHubChatParticipation participation) {
+        this.participation = participation.ordinal();
+    }
+
     @Override
     public boolean equals(Object other) {
         if (other == null || getClass() != other.getClass()) {
@@ -226,6 +249,8 @@ public class AiHubChat {
             ", title='" + title + '\'' +
             ", status=" + status +
             ", environment=" + environment +
+            ", visibility=" + visibility +
+            ", participation=" + participation +
             ", createdAt=" + createdAt +
             ", updatedAt=" + updatedAt +
             '}';

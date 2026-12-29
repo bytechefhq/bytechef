@@ -1,15 +1,58 @@
 import {TooltipIconButton} from '@/components/assistant-ui/tooltip-icon-button';
 import {isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
+import {
+    canReplaceTurn,
+    getMessageAuthor,
+    hasSeveralAuthors,
+    isOwnMessage,
+} from '@/ee/pages/automation/ai-hub/chats/messageAuthor';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
 import AiHubMessageResources from '@/ee/pages/automation/ai-hub/messages/AiHubMessageResources';
 import AiChatFeedbackButtons from '@/shared/components/ai-chat/messages/AiChatFeedbackButtons';
+import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {ActionBarPrimitive, ComposerPrimitive, MessagePrimitive, useAuiState} from '@assistant-ui/react';
 import {format, isToday} from 'date-fns';
 import {CheckIcon, CopyIcon, DownloadIcon, PencilIcon, RefreshCwIcon} from 'lucide-react';
 import {FC} from 'react';
 
 const TOOL_APPROVAL_STATUS_PREFIX = '[tool-approval #';
+
+const useCanReplaceTurn = (): boolean => {
+    const currentUserId = useAuthenticationStore((state) => state.account?.id);
+
+    const access = useAiHubChatAccess();
+
+    return useAuiState((state) =>
+        canReplaceTurn({
+            access,
+            currentUserId,
+            messageIndex: state.message.index,
+            messages: state.thread.messages,
+        })
+    );
+};
+
+const AiHubMessageAuthor: FC = () => {
+    const currentUserId = useAuthenticationStore((state) => state.account?.id);
+
+    const authorName = useAuiState((state) =>
+        isOwnMessage(state.message, currentUserId) || !hasSeveralAuthors(state.thread.messages, currentUserId)
+            ? undefined
+            : getMessageAuthor(state.message)?.displayName
+    );
+
+    if (!authorName) {
+        return null;
+    }
+
+    return (
+        <span className="px-1 text-xs text-muted-foreground" data-testid="message-author">
+            {authorName}
+        </span>
+    );
+};
 
 const AiHubEditComposer: FC = () => (
     <div className="aui-cc-edit-composer-wrapper mx-auto flex w-full max-w-[var(--thread-max-width)] flex-col gap-4 px-2 first:mt-4">
@@ -67,25 +110,33 @@ const AiHubMessageTimestamp: FC = () => {
     );
 };
 
-const AiHubUserActionBar: FC = () => (
-    <ActionBarPrimitive.Root
-        autohide="not-last"
-        className="aui-cc-user-action-bar flex items-center justify-end gap-1 text-muted-foreground"
-        hideWhenRunning
-    >
-        <AiHubMessageTimestamp />
+const AiHubUserActionBar: FC = () => {
+    const canEdit = useCanReplaceTurn();
 
-        <ActionBarPrimitive.Edit asChild>
-            <TooltipIconButton className="aui-cc-user-action-edit" tooltip="Edit">
-                <PencilIcon />
-            </TooltipIconButton>
-        </ActionBarPrimitive.Edit>
+    return (
+        <ActionBarPrimitive.Root
+            autohide="not-last"
+            className="aui-cc-user-action-bar flex items-center justify-end gap-1 text-muted-foreground"
+            hideWhenRunning
+        >
+            <AiHubMessageTimestamp />
 
-        <AiHubCopyButton />
-    </ActionBarPrimitive.Root>
-);
+            {canEdit && (
+                <ActionBarPrimitive.Edit asChild>
+                    <TooltipIconButton className="aui-cc-user-action-edit" tooltip="Edit">
+                        <PencilIcon />
+                    </TooltipIconButton>
+                </ActionBarPrimitive.Edit>
+            )}
+
+            <AiHubCopyButton />
+        </ActionBarPrimitive.Root>
+    );
+};
 
 const AiHubAssistantActionBar: FC = () => {
+    const {canParticipate} = useAiHubChatAccess();
+    const canRefresh = useCanReplaceTurn();
     const currentChat = useCurrentAiHubChat();
 
     return (
@@ -102,13 +153,15 @@ const AiHubAssistantActionBar: FC = () => {
                 </TooltipIconButton>
             </ActionBarPrimitive.ExportMarkdown>
 
-            <ActionBarPrimitive.Reload asChild>
-                <TooltipIconButton tooltip="Refresh">
-                    <RefreshCwIcon />
-                </TooltipIconButton>
-            </ActionBarPrimitive.Reload>
+            {canRefresh && (
+                <ActionBarPrimitive.Reload asChild>
+                    <TooltipIconButton tooltip="Refresh">
+                        <RefreshCwIcon />
+                    </TooltipIconButton>
+                </ActionBarPrimitive.Reload>
+            )}
 
-            <AiChatFeedbackButtons reportable={!isWebhookBridgedChat(currentChat?.kind)} />
+            <AiChatFeedbackButtons reportable={canParticipate && !isWebhookBridgedChat(currentChat?.kind)} />
 
             <AiHubMessageTimestamp />
         </ActionBarPrimitive.Root>
@@ -143,6 +196,8 @@ const AiHubUserMessage: FC = () => {
                 data-role="user"
             >
                 <div className="col-start-2 flex min-w-0 flex-col items-end gap-1">
+                    <AiHubMessageAuthor />
+
                     <AiHubMessageResources />
 
                     <div className="rounded-2xl bg-muted px-4 py-2 text-sm break-words text-foreground">

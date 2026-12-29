@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261229000001" author="Ivica Cardic">
+        <addColumn tableName="ai_hub_chat">
+            <column name="visibility" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+            <column name="participation" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261229000001-2" author="Ivica Cardic">
+        <createIndex indexName="idx_ai_hub_chat_workspace_visibility_status_updated" tableName="ai_hub_chat">
+            <column name="workspace_id"/>
+            <column name="visibility"/>
+            <column name="status"/>
+            <column name="updated_at" descending="true"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

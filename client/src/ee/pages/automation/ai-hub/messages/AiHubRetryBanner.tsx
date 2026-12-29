@@ -1,4 +1,5 @@
 import Button from '@/components/Button/Button';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import {useAiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
 import {useAui} from '@assistant-ui/react';
 import {AlertTriangleIcon} from 'lucide-react';
@@ -11,6 +12,8 @@ const AiHubRetryBanner = () => {
             currentError: state.currentError,
         }))
     );
+
+    const {canParticipate} = useAiHubChatAccess();
 
     const aui = useAui();
 
@@ -40,7 +43,7 @@ const AiHubRetryBanner = () => {
                     <span className="break-words">{`${currentError.toolName} failed: ${currentError.errorMessage}`}</span>
 
                     <div className="flex items-center gap-2">
-                        {currentError.lastUserMessage && (
+                        {canParticipate && currentError.lastUserMessage && (
                             <Button label="Retry" onClick={handleRetryClick} size="xs" variant="default" />
                         )}
 

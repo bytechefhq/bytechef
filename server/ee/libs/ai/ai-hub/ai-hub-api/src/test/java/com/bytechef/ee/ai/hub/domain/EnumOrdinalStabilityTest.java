@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,27 @@ class EnumOrdinalStabilityTest {
         expected.put("WORKFLOW_CHAT", 1);
 
         assertOrdinalsMatch(AiHubChatKind.values(), expected);
+    }
+
+    @Test
+    void testChatParticipationOrdinalsAreStable() {
+        Map<String, Integer> expected = new LinkedHashMap<>();
+
+        expected.put("VIEW", 0);
+        expected.put("PARTICIPATE", 1);
+
+        assertOrdinalsMatch(AiHubChatParticipation.values(), expected);
+    }
+
+    @Test
+    void testChatVisibilityOrdinalsAreStable() {
+        Map<String, Integer> expected = new LinkedHashMap<>();
+
+        expected.put("PRIVATE", 0);
+        expected.put("WORKSPACE", 1);
+        expected.put("ORGANIZATION", 2);
+
+        assertOrdinalsMatch(ResourceVisibility.values(), expected);
     }
 
     @Test

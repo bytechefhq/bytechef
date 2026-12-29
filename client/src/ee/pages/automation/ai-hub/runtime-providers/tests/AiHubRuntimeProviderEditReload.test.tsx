@@ -165,6 +165,7 @@ describe('AiHubRuntimeProvider edit and reload', () => {
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(9);
         aiHubChatsStore.getState().setCurrentChatId(9);
         aiChatToolCallStore.setState({order: [], toolCalls: {}});
         aiHubStore.setState({chatId: 'thread-9', messages: LOADED_TRANSCRIPT});
@@ -468,6 +469,8 @@ describe('a turn subscriber after its chat is switched away and back', () => {
             assistantMessageIndex: 1,
             chatId: 'thread-9',
             getLastUserMessage: () => 'Build a lead workflow',
+            isOwnRun: () => true,
+            onChatOpened: vi.fn(),
         });
 
         aiHubStore.setState((state) => ({

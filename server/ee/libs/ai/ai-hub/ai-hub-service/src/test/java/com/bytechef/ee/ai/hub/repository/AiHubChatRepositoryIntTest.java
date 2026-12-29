@@ -14,7 +14,9 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
+import com.bytechef.ee.ai.hub.domain.AiHubChatParticipation;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -26,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * @version ee
@@ -47,6 +50,9 @@ public class AiHubChatRepositoryIntTest {
     @Autowired
     private AiHubChatRepository aiHubChatRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @AfterEach
     public void afterEach() {
         aiHubChatRepository.deleteAll();
@@ -65,6 +71,41 @@ public class AiHubChatRepositoryIntTest {
             .getStatus()).isEqualTo(AiHubChatStatus.ACTIVE);
         assertThat(found.get()
             .isAutoTitled()).isTrue();
+    }
+
+    @Test
+    public void testChatInsertedWithoutTheSharingColumnsIsPrivate() {
+        jdbcTemplate.update(
+            "INSERT INTO ai_hub_chat (user_id, thread_id, status, environment, workspace_id, created_at, updated_at) "
+                + "VALUES (10, 'thread-raw', 0, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)");
+
+        AiHubChat aiHubChat = aiHubChatRepository.findByThreadId("thread-raw")
+            .orElseThrow();
+
+        assertThat(aiHubChat.getVisibility()).isEqualTo(ResourceVisibility.PRIVATE);
+        assertThat(aiHubChat.getParticipation()).isEqualTo(AiHubChatParticipation.VIEW);
+    }
+
+    @Test
+    public void testFindOthersByVisibilityAndIds() {
+        long privateChatId = saveChatInWorkspace(1L, 10L, "thread-private", AiHubChatStatus.ACTIVE);
+        long sharedChatId = saveChatInWorkspace(1L, 10L, "thread-shared", AiHubChatStatus.ACTIVE);
+
+        assertThat(
+            aiHubChatRepository.updateSharingUnlessDeleted(
+                sharedChatId, ResourceVisibility.WORKSPACE.ordinal(), AiHubChatParticipation.PARTICIPATE.ordinal(),
+                AiHubChatStatus.DELETED.ordinal())).isEqualTo(1);
+
+        assertThat(aiHubChatRepository.findOthersByWorkspaceIdAndVisibility(1L, 1, 20L, 0, 0, 100))
+            .extracting(AiHubChat::getId)
+            .containsExactly(sharedChatId);
+        assertThat(aiHubChatRepository.findOthersByWorkspaceIdAndVisibility(1L, 1, 10L, 0, 0, 100)).isEmpty();
+        assertThat(aiHubChatRepository.findOthersByWorkspaceIdAndVisibility(2L, 1, 20L, 0, 0, 100)).isEmpty();
+        assertThat(aiHubChatRepository.findOthersByWorkspaceIdAndIdIn(1L, List.of(privateChatId), 20L, 0, 0, 100))
+            .extracting(AiHubChat::getId)
+            .containsExactly(privateChatId);
+        assertThat(aiHubChatRepository.findOthersByWorkspaceIdAndIdIn(2L, List.of(privateChatId), 20L, 0, 0, 100))
+            .isEmpty();
     }
 
     @Test

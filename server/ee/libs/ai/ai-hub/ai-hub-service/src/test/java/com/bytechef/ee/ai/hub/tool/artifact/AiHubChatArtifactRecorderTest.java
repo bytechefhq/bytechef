@@ -15,7 +15,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -23,14 +22,11 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.ai.tool.artifact.ToolArtifactAction;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
-import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
-import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,9 +50,6 @@ class AiHubChatArtifactRecorderTest {
     @Mock
     private AiHubChatArtifactService aiHubChatArtifactService;
 
-    @Mock
-    private AiHubChatService aiHubChatService;
-
     private AiHubChatArtifactRecorderImpl aiHubChatArtifactRecorder;
     private ListAppender<ILoggingEvent> logAppender;
     @SuppressWarnings("PMD")
@@ -64,7 +57,7 @@ class AiHubChatArtifactRecorderTest {
 
     @BeforeEach
     void setUp() {
-        aiHubChatArtifactRecorder = new AiHubChatArtifactRecorderImpl(aiHubChatArtifactService, aiHubChatService);
+        aiHubChatArtifactRecorder = new AiHubChatArtifactRecorderImpl(aiHubChatArtifactService);
 
         recorderLogger = (Logger) LoggerFactory.getLogger(AiHubChatArtifactRecorderImpl.class);
         logAppender = new ListAppender<>();
@@ -124,29 +117,11 @@ class AiHubChatArtifactRecorderTest {
 
     @Test
     void testRecordReferenceDelegatesToTheUsersChat() {
-        AiHubChat aiHubChat = new AiHubChat(USER_ID);
-
-        aiHubChat.setId(11L);
-        aiHubChat.setWorkspaceId(3L);
-
-        when(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).thenReturn(Optional.of(aiHubChat));
-
         aiHubChatArtifactRecorder.recordReference(
             THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), "wf-1", "Workflow A");
 
-        verify(aiHubChatArtifactService).recordReference(
-            11L, 3L, AiHubChatArtifactType.WORKFLOW, "wf-1", "Workflow A", null);
-    }
-
-    @Test
-    void testRecordReferenceSkipsWhenTheThreadHasNoChatOfTheUser() {
-        when(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).thenReturn(Optional.empty());
-
-        aiHubChatArtifactRecorder.recordReference(
-            THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW.name(), "wf-1", "Workflow A");
-
-        verify(aiHubChatArtifactService, never()).recordReference(
-            anyLong(), anyLong(), any(), any(), any(), any());
+        verify(aiHubChatArtifactService).recordThreadReference(
+            THREAD_ID, USER_ID, AiHubChatArtifactType.WORKFLOW, "wf-1", "Workflow A");
     }
 
     @Test
@@ -258,7 +233,7 @@ class AiHubChatArtifactRecorderTest {
             () -> aiHubChatArtifactRecorder.recordReference(THREAD_ID, USER_ID, "UNKNOWN_TYPE", "wf-1", "Workflow A"))
                 .doesNotThrowAnyException();
 
-        verify(aiHubChatService, never()).findByThreadIdAndUserId(any(), anyLong());
+        verify(aiHubChatArtifactService, never()).recordThreadReference(any(), anyLong(), any(), any(), any());
     }
 
     @Test
@@ -279,7 +254,9 @@ class AiHubChatArtifactRecorderTest {
 
     @Test
     void testRecordReferenceSwallowsAServiceException() {
-        when(aiHubChatService.findByThreadIdAndUserId(THREAD_ID, USER_ID)).thenThrow(new RuntimeException("boom"));
+        doThrow(new RuntimeException("boom"))
+            .when(aiHubChatArtifactService)
+            .recordThreadReference(any(), anyLong(), any(), any(), any());
 
         assertThatCode(
             () -> aiHubChatArtifactRecorder.recordReference(
@@ -313,7 +290,7 @@ class AiHubChatArtifactRecorderTest {
         aiHubChatArtifactRecorder.recordWorkflowReference(THREAD_ID, null, "wf-1", 9L, 55L, "Workflow A");
         aiHubChatArtifactRecorder.recordWorkflowArtifact(toolContext, true, "wf-2", 9L, 56L, "Workflow B");
 
-        verify(aiHubChatService, never()).findByThreadIdAndUserId(any(), anyLong());
+        verify(aiHubChatArtifactService, never()).recordThreadReference(any(), anyLong(), any(), any(), any());
         verify(aiHubChatArtifactService, never()).recordWorkflowArtifact(
             any(), any(), any(), any(), anyLong(), any(), any());
 

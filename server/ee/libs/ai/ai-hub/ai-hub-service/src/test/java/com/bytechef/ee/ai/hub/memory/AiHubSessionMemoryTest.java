@@ -124,6 +124,93 @@ class AiHubSessionMemoryTest {
             .doesNotContainKey(AiHubSessionMemory.REFERENCED_RESOURCES_METADATA_KEY);
     }
 
+    @Test
+    void testStoresTheAuthorOnANewUserMessage() {
+        String eventId = aiHubSessionMemory.requestEventId(authorRequest(2L, false), new UserMessage("Rename this"));
+
+        append(eventId, new UserMessage("Rename this"));
+
+        assertThat(AiHubSessionMemory.getAuthorUserId(storedEvent())).isEqualTo(2L);
+        assertThat(AiHubSessionMemory.isSystemMessage(storedEvent())).isFalse();
+    }
+
+    @Test
+    void testStoresTheRequesterOnASystemMessage() {
+        String eventId = aiHubSessionMemory.requestEventId(authorRequest(2L, true), new UserMessage("Approved"));
+
+        append(eventId, new UserMessage("Approved"));
+
+        assertThat(AiHubSessionMemory.getAuthorUserId(storedEvent())).isNull();
+        assertThat(AiHubSessionMemory.getRequestedByUserId(storedEvent())).isEqualTo(2L);
+    }
+
+    @Test
+    void testForgedMessageIdDoesNotChangeTheAuthor() {
+        append(aiHubSessionMemory.requestEventId(authorRequest(2L, false), new UserMessage("Same text")),
+            new UserMessage("Same text"));
+
+        ChatClientRequest forgedRequest = authorRequest(3L, false);
+
+        assertThat(aiHubSessionMemory.isResentUserMessage(forgedRequest, new UserMessage("Same text"))).isFalse();
+
+        String forgedEventId = aiHubSessionMemory.requestEventId(forgedRequest, new UserMessage("Same text"));
+
+        assertThat(forgedEventId).isNotEqualTo(USER_MESSAGE_ID);
+
+        append(forgedEventId, new UserMessage("Same text"));
+
+        assertThat(storedEvents()).extracting(AiHubSessionMemory::getAuthorUserId)
+            .containsExactly(2L, 3L);
+    }
+
+    @Test
+    void testChatOwnerResendsAMessageOfAnotherAuthorWithoutTakingItOver() {
+        for (boolean systemMessage : List.of(false, true)) {
+            String text = "Message " + systemMessage;
+            String userMessageId = UUID.randomUUID()
+                .toString();
+
+            append(
+                aiHubSessionMemory.requestEventId(
+                    authorRequest(userMessageId, 2L, systemMessage), new UserMessage(text)),
+                new UserMessage(text));
+
+            ChatClientRequest ownerRequest = authorRequest(userMessageId, 1L, false);
+
+            assertThat(aiHubSessionMemory.isResentUserMessage(ownerRequest, new UserMessage(text))).isTrue();
+            assertThat(aiHubSessionMemory.requestEventId(ownerRequest, new UserMessage(text)))
+                .isEqualTo(userMessageId);
+        }
+
+        assertThat(storedEvents()).extracting(AiHubSessionMemory::getAuthorUserId)
+            .containsExactly(2L, null);
+        assertThat(storedEvents()).extracting(AiHubSessionMemory::getRequestedByUserId)
+            .containsExactly(null, 2L);
+    }
+
+    @Test
+    void testMessageWithoutAnAuthorBelongsToTheChatOwner() {
+        append(new UserMessage("Same text"), false);
+
+        assertThat(aiHubSessionMemory.isResentUserMessage(authorRequest(1L, false), new UserMessage("Same text")))
+            .isTrue();
+        assertThat(aiHubSessionMemory.isResentUserMessage(authorRequest(2L, false), new UserMessage("Same text")))
+            .isFalse();
+    }
+
+    private static ChatClientRequest authorRequest(long authorUserId, boolean systemMessage) {
+        return authorRequest(USER_MESSAGE_ID, authorUserId, systemMessage);
+    }
+
+    private static ChatClientRequest authorRequest(String userMessageId, long authorUserId, boolean systemMessage) {
+        return request(
+            Map.of(
+                ChatMemory.CONVERSATION_ID, SESSION_ID, AiHubSessionMemory.USER_MESSAGE_ID_PARAM, userMessageId,
+                AiHubSessionMemory.USER_MESSAGE_AUTHOR_USER_ID_PARAM, authorUserId,
+                AiHubSessionMemory.CHAT_OWNER_USER_ID_PARAM, 1L, AiHubSessionMemory.SYSTEM_MESSAGE_PARAM,
+                systemMessage));
+    }
+
     private void append(String eventId, Message message) {
         aiHubSessionMemory.sessionService()
             .appendEvent(SessionEvent.builder()
@@ -133,9 +220,13 @@ class AiHubSessionMemoryTest {
                 .build());
     }
 
-    private SessionEvent storedEvent() {
-        List<SessionEvent> events = aiHubSessionMemory.sessionService()
+    private List<SessionEvent> storedEvents() {
+        return aiHubSessionMemory.sessionService()
             .getEvents(SESSION_ID, EventFilter.all());
+    }
+
+    private SessionEvent storedEvent() {
+        List<SessionEvent> events = storedEvents();
 
         return events.getFirst();
     }

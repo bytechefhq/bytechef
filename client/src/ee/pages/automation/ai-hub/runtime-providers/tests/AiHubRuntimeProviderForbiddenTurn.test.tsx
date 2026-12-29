@@ -51,6 +51,7 @@ describe('AiHubRuntimeProvider when the server refuses the turn with 403', () =>
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({chatId: 'thread-1', messages: []});
         aiChatRetryableErrorStore.setState({currentError: undefined});

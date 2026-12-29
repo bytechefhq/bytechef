@@ -5,8 +5,10 @@ import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSide
 import AiHubHomePanel from '@/ee/pages/automation/ai-hub/AiHubHomePanel';
 import AiHubPanel from '@/ee/pages/automation/ai-hub/AiHubPanel';
 import AiHubResourcePanel from '@/ee/pages/automation/ai-hub/AiHubResourcePanel';
+import AiHubChatStatusPoller from '@/ee/pages/automation/ai-hub/chats/AiHubChatStatusPoller';
 import AiHubChatsSidebar from '@/ee/pages/automation/ai-hub/chats/AiHubChatsSidebar';
 import {AI_HUB_CHATS_STALE_TIME, toChats} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import useAiHubSharedChats from '@/ee/pages/automation/ai-hub/chats/hooks/useAiHubSharedChats';
 import {useSwitchChat} from '@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {aiHubChatsStore, useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
@@ -121,6 +123,8 @@ const AiHub = () => {
         chatsQueryOptions
     );
 
+    const {data: sharedChats, isLoading: sharedChatsLoading} = useAiHubSharedChats();
+
     const {data: userWorkspaces, isError: userWorkspacesError} = useGetUserWorkspacesQuery(
         account?.id ?? -1,
         account?.id != null
@@ -130,7 +134,10 @@ const AiHub = () => {
 
     useResetAiHubOnScopeChange();
 
-    const chats = useMemo(() => [...(activeChats ?? []), ...(archivedChats ?? [])], [activeChats, archivedChats]);
+    const chats = useMemo(
+        () => [...(activeChats ?? []), ...(archivedChats ?? []), ...(sharedChats ?? [])],
+        [activeChats, archivedChats, sharedChats]
+    );
 
     const hasActiveChat = currentChatId != null || hasMessages;
     const peekChatsSidebar = chatsSidebarCollapsed && chatsSidebarPeeking;
@@ -141,7 +148,7 @@ const AiHub = () => {
     const isWorkspaceUnavailable =
         !isWorkspaceKnown && (userWorkspacesError || (userWorkspaces !== undefined && userWorkspaces.length === 0));
 
-    const chatsLoading = !isWorkspaceKnown || activeChatsLoading || archivedChatsLoading;
+    const chatsLoading = !isWorkspaceKnown || activeChatsLoading || archivedChatsLoading || sharedChatsLoading;
 
     const urlChatId = urlChatIdParam ? Number(urlChatIdParam) : undefined;
     const isUrlChatKnown = chats.some((chat) => chat.id === urlChatId);
@@ -327,6 +334,8 @@ const AiHub = () => {
         >
             <ErrorBoundary>
                 <AiHubRuntimeProvider>{mainBody}</AiHubRuntimeProvider>
+
+                <AiHubChatStatusPoller />
             </ErrorBoundary>
         </LayoutContainer>
     );

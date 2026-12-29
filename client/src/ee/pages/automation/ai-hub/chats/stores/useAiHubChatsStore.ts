@@ -1,3 +1,4 @@
+import {type AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {AiHubChatStatus, ReasoningEffort} from '@/shared/middleware/graphql';
 import {create} from 'zustand';
 import {devtools} from 'zustand/middleware';
@@ -20,6 +21,7 @@ interface AiHubChatsStateI {
     currentChatId: number | undefined;
     draftLlmSelection: LlmSelectionI | null;
     markTitleGenerationFailed: (chatId: number, errorMessage: string) => void;
+    ownChatId: number | undefined;
     reset: () => void;
     searchTerm: string;
     setActiveFilter: (filter: AiHubChatStatus) => void;
@@ -38,7 +40,10 @@ interface AiHubChatsStateI {
         reasoningEffort?: ReasoningEffort | null
     ) => void;
     setDraftReasoningEffort: (reasoningEffort: ReasoningEffort | null) => void;
+    setOwnChatId: (id: number) => void;
     setSearchTerm: (term: string) => void;
+    setSharedChat: (chat: AiHubChatI) => void;
+    sharedChat: AiHubChatI | undefined;
     titleGenerationFailures: Record<number, string>;
 }
 
@@ -88,6 +93,7 @@ export const aiHubChatsStore = create<AiHubChatsStateI>()(
             set((state) => ({
                 titleGenerationFailures: {...state.titleGenerationFailures, [chatId]: errorMessage},
             })),
+        ownChatId: undefined,
         reset: () =>
             set({
                 activeFilter: AiHubChatStatus.Active,
@@ -95,7 +101,9 @@ export const aiHubChatsStore = create<AiHubChatsStateI>()(
                 chatLlmSelections: {},
                 currentChatId: undefined,
                 draftLlmSelection: null,
+                ownChatId: undefined,
                 searchTerm: '',
+                sharedChat: undefined,
                 titleGenerationFailures: {},
             }),
         searchTerm: '',
@@ -147,7 +155,10 @@ export const aiHubChatsStore = create<AiHubChatsStateI>()(
                     reasoningEffort,
                 },
             })),
+        setOwnChatId: (id) => set({ownChatId: id, sharedChat: undefined}),
         setSearchTerm: (term) => set({searchTerm: term}),
+        setSharedChat: (chat) => set({ownChatId: undefined, sharedChat: chat}),
+        sharedChat: undefined,
         titleGenerationFailures: {},
     }))
 );

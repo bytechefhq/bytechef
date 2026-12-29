@@ -7,6 +7,7 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 
 export default function useCurrentAiHubChat(): AiHubChatI | undefined {
     const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
+    const sharedChat = useAiHubChatsStore((state) => state.sharedChat);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
 
@@ -29,5 +30,7 @@ export default function useCurrentAiHubChat(): AiHubChatI | undefined {
         return undefined;
     }
 
-    return [...(activeChats ?? []), ...(archivedChats ?? [])].find((chat) => chat.id === currentChatId);
+    const ownChat = [...(activeChats ?? []), ...(archivedChats ?? [])].find((chat) => chat.id === currentChatId);
+
+    return ownChat ?? (sharedChat?.id === currentChatId ? sharedChat : undefined);
 }

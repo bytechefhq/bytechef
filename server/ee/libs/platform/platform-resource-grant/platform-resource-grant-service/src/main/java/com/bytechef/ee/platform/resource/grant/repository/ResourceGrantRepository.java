@@ -43,6 +43,9 @@ public interface ResourceGrantRepository extends ListCrudRepository<ResourceGran
         @Param("resourceType") String resourceType, @Param("userId") long userId,
         @Param("resourceIds") Collection<Long> resourceIds);
 
+    @Query("SELECT resource_id FROM resource_grant WHERE resource_type = :resourceType AND user_id = :userId")
+    List<Long> findGrantedResourceIds(@Param("resourceType") String resourceType, @Param("userId") long userId);
+
     /**
      * Insert-if-absent, made idempotent by the database rather than by catching a duplicate-key exception.
      *

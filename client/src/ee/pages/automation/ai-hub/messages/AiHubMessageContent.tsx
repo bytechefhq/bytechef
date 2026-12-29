@@ -1,5 +1,7 @@
 import {MarkdownText} from '@/components/assistant-ui/markdown-text';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import {AiHubToolCallFallback, AiHubToolGroup} from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
+import {viewOnlyDataComponents} from '@/ee/pages/automation/ai-hub/messages/viewOnlyDataComponents';
 import {aiChatDataComponents} from '@/shared/components/ai-chat/messages/aiChatDataComponents';
 import {MessagePrimitive, type SourceMessagePartComponent} from '@assistant-ui/react';
 import {ExternalLinkIcon} from 'lucide-react';
@@ -26,6 +28,8 @@ const SourceComponent: SourceMessagePartComponent = ({title, url}) => {
 };
 
 const AiHubMessageContent = () => {
+    const {canParticipate} = useAiHubChatAccess();
+
     return (
         <MessagePrimitive.Parts
             components={{
@@ -33,7 +37,7 @@ const AiHubMessageContent = () => {
                 Text: MarkdownText,
                 ToolGroup: AiHubToolGroup,
                 data: {
-                    by_name: aiChatDataComponents,
+                    by_name: canParticipate ? aiChatDataComponents : viewOnlyDataComponents,
                 },
                 tools: {
                     Fallback: AiHubToolCallFallback,

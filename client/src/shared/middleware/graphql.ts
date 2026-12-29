@@ -259,6 +259,50 @@ export type RecordReferencedAiHubChatArtifactMutationVariables = Exact<{
 
 export type RecordReferencedAiHubChatArtifactMutation = { recordReferencedAiHubChatArtifact: { id: string, chatId: string, type: string, action: string, artifactId: string, artifactName: string, createdAt: any } };
 
+export type AiHubChatGrantsQueryVariables = Exact<{
+  workspaceId: string | number;
+  chatId: string | number;
+}>;
+
+
+export type AiHubChatGrantsQuery = { aiHubChatGrants: Array<{ id: string, displayName: string }> };
+
+export type AiHubSharedChatsQueryVariables = Exact<{
+  workspaceId: string | number;
+  environment: number;
+}>;
+
+
+export type AiHubSharedChatsQuery = { aiHubSharedChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null, visibility: Types.AiHubChatVisibility, participation: Types.AiHubChatParticipation, canParticipate: boolean, owner: { id: string, displayName: string } | null }> };
+
+export type GrantAiHubChatAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  chatId: string | number;
+  userId: string | number;
+}>;
+
+
+export type GrantAiHubChatAccessMutation = { grantAiHubChatAccess: { id: string } };
+
+export type RevokeAiHubChatAccessMutationVariables = Exact<{
+  workspaceId: string | number;
+  chatId: string | number;
+  userId: string | number;
+}>;
+
+
+export type RevokeAiHubChatAccessMutation = { revokeAiHubChatAccess: { id: string } };
+
+export type SetAiHubChatVisibilityMutationVariables = Exact<{
+  workspaceId: string | number;
+  chatId: string | number;
+  visibility: Types.AiHubChatVisibility;
+  participation: Types.AiHubChatParticipation;
+}>;
+
+
+export type SetAiHubChatVisibilityMutation = { setAiHubChatVisibility: { id: string, visibility: Types.AiHubChatVisibility, participation: Types.AiHubChatParticipation } };
+
 export type AiHubChatActiveRunIdQueryVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
@@ -281,7 +325,7 @@ export type AiHubChatMessagesQueryVariables = Exact<{
 }>;
 
 
-export type AiHubChatMessagesQuery = { aiHubChatMessages: Array<{ id: string, role: string, content: string, referencedResourcesJson: string | null, timestamp: any, toolEventsJson: string | null }> };
+export type AiHubChatMessagesQuery = { aiHubChatMessages: Array<{ id: string, role: string, content: string, referencedResourcesJson: string | null, timestamp: any, toolEventsJson: string | null, systemMessage: boolean, author: { id: string, displayName: string } | null }> };
 
 export type AiHubChatsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -290,7 +334,7 @@ export type AiHubChatsQueryVariables = Exact<{
 }>;
 
 
-export type AiHubChatsQuery = { aiHubChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null }> };
+export type AiHubChatsQuery = { aiHubChats: Array<{ id: string, threadId: string, title: string | null, lastPreview: string | null, status: Types.AiHubChatStatus, isOwner: boolean, kind: Types.AiHubChatKind, workflowExecutionId: string | null, visibility: Types.AiHubChatVisibility, participation: Types.AiHubChatParticipation, canParticipate: boolean, owner: { id: string, displayName: string } | null }> };
 
 export type AiHubRunningChatIdsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -5220,6 +5264,147 @@ export const useRecordReferencedAiHubChatArtifactMutation = <
   }
     )};
 
+export const AiHubChatGrantsDocument = new TypedDocumentString(`
+    query aiHubChatGrants($workspaceId: ID!, $chatId: ID!) {
+  aiHubChatGrants(workspaceId: $workspaceId, chatId: $chatId) {
+    id
+    displayName
+  }
+}
+    `);
+
+export const useAiHubChatGrantsQuery = <
+      TData = AiHubChatGrantsQuery,
+      TError = unknown
+    >(
+      variables: AiHubChatGrantsQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubChatGrantsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubChatGrantsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubChatGrantsQuery, TError, TData>(
+      {
+    queryKey: ['aiHubChatGrants', variables],
+    queryFn: fetcher<AiHubChatGrantsQuery, AiHubChatGrantsQueryVariables>(AiHubChatGrantsDocument, variables),
+    ...options
+  }
+    )};
+
+export const AiHubSharedChatsDocument = new TypedDocumentString(`
+    query aiHubSharedChats($workspaceId: ID!, $environment: Int!) {
+  aiHubSharedChats(workspaceId: $workspaceId, environment: $environment) {
+    id
+    threadId
+    title
+    lastPreview
+    status
+    isOwner
+    kind
+    workflowExecutionId
+    visibility
+    participation
+    canParticipate
+    owner {
+      id
+      displayName
+    }
+  }
+}
+    `);
+
+export const useAiHubSharedChatsQuery = <
+      TData = AiHubSharedChatsQuery,
+      TError = unknown
+    >(
+      variables: AiHubSharedChatsQueryVariables,
+      options?: Omit<UseQueryOptions<AiHubSharedChatsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<AiHubSharedChatsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<AiHubSharedChatsQuery, TError, TData>(
+      {
+    queryKey: ['aiHubSharedChats', variables],
+    queryFn: fetcher<AiHubSharedChatsQuery, AiHubSharedChatsQueryVariables>(AiHubSharedChatsDocument, variables),
+    ...options
+  }
+    )};
+
+export const GrantAiHubChatAccessDocument = new TypedDocumentString(`
+    mutation grantAiHubChatAccess($workspaceId: ID!, $chatId: ID!, $userId: ID!) {
+  grantAiHubChatAccess(
+    workspaceId: $workspaceId
+    chatId: $chatId
+    userId: $userId
+  ) {
+    id
+  }
+}
+    `);
+
+export const useGrantAiHubChatAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<GrantAiHubChatAccessMutation, TError, GrantAiHubChatAccessMutationVariables, TContext>) => {
+    
+    return useMutation<GrantAiHubChatAccessMutation, TError, GrantAiHubChatAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['grantAiHubChatAccess'],
+    mutationFn: (variables?: GrantAiHubChatAccessMutationVariables) => fetcher<GrantAiHubChatAccessMutation, GrantAiHubChatAccessMutationVariables>(GrantAiHubChatAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const RevokeAiHubChatAccessDocument = new TypedDocumentString(`
+    mutation revokeAiHubChatAccess($workspaceId: ID!, $chatId: ID!, $userId: ID!) {
+  revokeAiHubChatAccess(
+    workspaceId: $workspaceId
+    chatId: $chatId
+    userId: $userId
+  ) {
+    id
+  }
+}
+    `);
+
+export const useRevokeAiHubChatAccessMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<RevokeAiHubChatAccessMutation, TError, RevokeAiHubChatAccessMutationVariables, TContext>) => {
+    
+    return useMutation<RevokeAiHubChatAccessMutation, TError, RevokeAiHubChatAccessMutationVariables, TContext>(
+      {
+    mutationKey: ['revokeAiHubChatAccess'],
+    mutationFn: (variables?: RevokeAiHubChatAccessMutationVariables) => fetcher<RevokeAiHubChatAccessMutation, RevokeAiHubChatAccessMutationVariables>(RevokeAiHubChatAccessDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const SetAiHubChatVisibilityDocument = new TypedDocumentString(`
+    mutation setAiHubChatVisibility($workspaceId: ID!, $chatId: ID!, $visibility: AiHubChatVisibility!, $participation: AiHubChatParticipation!) {
+  setAiHubChatVisibility(
+    workspaceId: $workspaceId
+    chatId: $chatId
+    visibility: $visibility
+    participation: $participation
+  ) {
+    id
+    visibility
+    participation
+  }
+}
+    `);
+
+export const useSetAiHubChatVisibilityMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<SetAiHubChatVisibilityMutation, TError, SetAiHubChatVisibilityMutationVariables, TContext>) => {
+    
+    return useMutation<SetAiHubChatVisibilityMutation, TError, SetAiHubChatVisibilityMutationVariables, TContext>(
+      {
+    mutationKey: ['setAiHubChatVisibility'],
+    mutationFn: (variables?: SetAiHubChatVisibilityMutationVariables) => fetcher<SetAiHubChatVisibilityMutation, SetAiHubChatVisibilityMutationVariables>(SetAiHubChatVisibilityDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const AiHubChatActiveRunIdDocument = new TypedDocumentString(`
     query aiHubChatActiveRunId($workspaceId: ID!, $id: ID!) {
   aiHubChatActiveRunId(workspaceId: $workspaceId, id: $id)
@@ -5282,6 +5467,11 @@ export const AiHubChatMessagesDocument = new TypedDocumentString(`
     referencedResourcesJson
     timestamp
     toolEventsJson
+    systemMessage
+    author {
+      id
+      displayName
+    }
   }
 }
     `);
@@ -5317,6 +5507,13 @@ export const AiHubChatsDocument = new TypedDocumentString(`
     isOwner
     kind
     workflowExecutionId
+    visibility
+    participation
+    canParticipate
+    owner {
+      id
+      displayName
+    }
   }
 }
     `);

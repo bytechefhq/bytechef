@@ -21,6 +21,22 @@ type AiHubChat {
     workflowExecutionId: String
     """Whether the current caller is this chat's owner."""
     isOwner: Boolean!
+    """
+    The user the chat belongs to, or null when that user no longer exists.
+    """
+    owner: AiHubChatUser
+    """
+    Who can open the chat besides its owner. PRIVATE chats can still be shared with users by name.
+    """
+    visibility: AiHubChatVisibility!
+    """
+    What the users the chat is shared with may do.
+    """
+    participation: AiHubChatParticipation!
+    """
+    Whether the caller may send messages in the chat.
+    """
+    canParticipate: Boolean!
 }
 
 enum AiHubChatKind {
@@ -58,6 +74,14 @@ type AiHubChatMessage {
     {id, kind, name}. The client shows them as chips with the message.
     """
     referencedResourcesJson: String
+    """
+    The user who sent this row. Null for rows no user wrote: assistant rows and rows with {@code systemMessage}.
+    """
+    author: AiHubChatUser
+    """
+    Whether this user row was written by the server, such as the outcome of a tool approval.
+    """
+    systemMessage: Boolean!
 }
 
 input AiHubChatPatchInput {

@@ -15,6 +15,7 @@ import {
     isWebhookBridgedChat,
     toChats,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {CHATS_PAGE_SIZE, filterChats, getChatsPage} from '@/ee/pages/automation/ai-hub/chats/chatsPage';
 import {useAiHubChatActions} from '@/ee/pages/automation/ai-hub/chats/hooks/useAiHubChatActions';
 import {useGenerateAiHubChatTitle} from '@/ee/pages/automation/ai-hub/chats/hooks/useGenerateAiHubChatTitle';
 import {useLiveWorkflowLabel} from '@/ee/pages/automation/ai-hub/chats/hooks/useLiveWorkflowLabel';
@@ -40,23 +41,18 @@ import {
     MoreVerticalIcon,
     PencilIcon,
     RotateCcwIcon,
+    Share2Icon,
     Trash2Icon,
     WorkflowIcon,
 } from 'lucide-react';
-import {type MouseEvent, useEffect, useMemo, useRef, useState} from 'react';
+import {type MouseEvent, useEffect, useMemo, useState} from 'react';
 import {Link, useLocation} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
 import AiHubChatActionDialogs from './AiHubChatActionDialogs';
-
-export const CHATS_PAGE_SIZE = 25;
-
-export function getChatsPage<T>(chats: T[], visibleCount: number): {hiddenCount: number; visibleChats: T[]} {
-    return {
-        hiddenCount: Math.max(0, chats.length - visibleCount),
-        visibleChats: chats.slice(0, visibleCount),
-    };
-}
+import AiHubChatShareDialog from './AiHubChatShareDialog';
+import AiHubChatTitle from './AiHubChatTitle';
+import AiHubSharedChats from './AiHubSharedChats';
 
 const ChatsSidebarSkeleton = () => (
     <div className="flex flex-col gap-0.5">
@@ -66,34 +62,6 @@ const ChatsSidebarSkeleton = () => (
     </div>
 );
 
-const matchesSearch = (chat: AiHubChatI, lowerSearch: string) =>
-    (chat.title ?? '').toLowerCase().includes(lowerSearch) ||
-    (chat.lastPreview ?? '').toLowerCase().includes(lowerSearch);
-
-const ChatTitle = ({className, title}: {className?: string; title: string}) => {
-    const [tooltipOpen, setTooltipOpen] = useState(false);
-
-    const titleRef = useRef<HTMLSpanElement>(null);
-
-    const handleTooltipOpenChange = (open: boolean) => {
-        const element = titleRef.current;
-
-        setTooltipOpen(open && !!element && element.scrollWidth > element.clientWidth);
-    };
-
-    return (
-        <Tooltip onOpenChange={handleTooltipOpenChange} open={tooltipOpen}>
-            <TooltipTrigger asChild>
-                <span className={twMerge('truncate', className)} ref={titleRef}>
-                    {title}
-                </span>
-            </TooltipTrigger>
-
-            <TooltipContent side="right">{title}</TooltipContent>
-        </Tooltip>
-    );
-};
-
 interface ChatItemProps {
     chat: AiHubChatI;
     isCurrent: boolean;
@@ -102,6 +70,7 @@ interface ChatItemProps {
     onDelete: () => void;
     onRename: () => void;
     onSelect: () => void;
+    onShare: () => void;
     onUnarchive: () => void;
     workspaceId: number | undefined;
 }
@@ -114,6 +83,7 @@ const ChatItem = ({
     onDelete,
     onRename,
     onSelect,
+    onShare,
     onUnarchive,
     workspaceId,
 }: ChatItemProps) => {
@@ -169,7 +139,7 @@ const ChatItem = ({
                     <MessageSquareIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
 
-                <ChatTitle className={twMerge(isCurrent && 'font-semibold')} title={getChatDisplayTitle(chat)} />
+                <AiHubChatTitle className={twMerge(isCurrent && 'font-semibold')} title={getChatDisplayTitle(chat)} />
 
                 {isRunning && (
                     <Loader2Icon
@@ -227,6 +197,13 @@ const ChatItem = ({
                             Rename
                         </DropdownMenuItem>
 
+                        {!isArchived && !isWebhookBridgedChat(chat.kind) && (
+                            <DropdownMenuItem onClick={onShare}>
+                                <Share2Icon />
+                                Share
+                            </DropdownMenuItem>
+                        )}
+
                         {isArchived ? (
                             <DropdownMenuItem onClick={onUnarchive}>
                                 <ArchiveRestoreIcon />
@@ -253,6 +230,7 @@ const ChatItem = ({
 };
 
 const AiHubChatsSidebar = () => {
+    const [shareChatId, setShareChatId] = useState<number | null>(null);
     const [visibleCount, setVisibleCount] = useState(CHATS_PAGE_SIZE);
 
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -280,24 +258,14 @@ const AiHubChatsSidebar = () => {
         {enabled: isWorkspaceIdKnown(currentWorkspaceId), select: toChats, staleTime: AI_HUB_CHATS_STALE_TIME}
     );
 
-    const filteredChats = useMemo(() => {
-        if (!chats) {
-            return [];
-        }
-
-        const lowerSearch = searchTerm.toLowerCase();
-
-        if (!lowerSearch) {
-            return chats;
-        }
-
-        return chats.filter((chat) => matchesSearch(chat, lowerSearch));
-    }, [chats, searchTerm]);
+    const filteredChats = useMemo(() => filterChats(chats ?? [], searchTerm), [chats, searchTerm]);
 
     const {hiddenCount, visibleChats} = useMemo(
         () => getChatsPage(filteredChats, visibleCount),
         [filteredChats, visibleCount]
     );
+
+    const shareTarget = chats?.find((chat) => chat.id === shareChatId);
 
     const isOnNewChat = pathname === '/automation/ai-hub';
 
@@ -378,6 +346,7 @@ const AiHubChatsSidebar = () => {
                             onDelete={() => chatActions.requestDelete(chat)}
                             onRename={() => chatActions.requestRename(chat)}
                             onSelect={() => void switchChat(chat)}
+                            onShare={() => setShareChatId(chat.id)}
                             onUnarchive={() => chatActions.unarchiveChat(chat)}
                             workspaceId={currentWorkspaceId}
                         />
@@ -395,7 +364,17 @@ const AiHubChatsSidebar = () => {
                 </div>
             )}
 
+            {!isViewingArchived && <AiHubSharedChats onSelect={(chat) => void switchChat(chat)} />}
+
             <AiHubChatActionDialogs {...chatActions} />
+
+            {shareTarget && isWorkspaceIdKnown(currentWorkspaceId) && (
+                <AiHubChatShareDialog
+                    chat={shareTarget}
+                    onClose={() => setShareChatId(null)}
+                    workspaceId={currentWorkspaceId}
+                />
+            )}
         </div>
     );
 };

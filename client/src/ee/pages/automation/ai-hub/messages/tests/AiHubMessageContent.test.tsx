@@ -1,3 +1,5 @@
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {openSharedChat} from '@/ee/pages/automation/ai-hub/chats/tests/sharedChatFixture';
 import AiHubMessageContent from '@/ee/pages/automation/ai-hub/messages/AiHubMessageContent';
 import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -63,6 +65,16 @@ vi.mock('@/shared/components/ai-chat/messages/CreateConnectionMessage', () => ({
 }));
 
 describe('AiHubMessageContent', () => {
+    it('disables the interactive cards in a view only chat', () => {
+        openSharedChat({canParticipate: false});
+
+        render(<AiHubMessageContent />);
+
+        expect(screen.getByTestId('create-connection').closest('fieldset')).toBeDisabled();
+
+        aiHubChatsStore.getState().reset();
+    });
+
     it('wires Text -> MarkdownText for assistant message text rendering', () => {
         render(<AiHubMessageContent />);
 

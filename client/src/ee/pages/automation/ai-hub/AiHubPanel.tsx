@@ -2,9 +2,11 @@ import Button from '@/components/Button/Button';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
 import AiHubChatsSidebarToggle from '@/ee/pages/automation/ai-hub/AiHubChatsSidebarToggle';
 import AiHubComposerSkeleton from '@/ee/pages/automation/ai-hub/AiHubComposerSkeleton';
+import AiHubViewOnlyNotice from '@/ee/pages/automation/ai-hub/AiHubViewOnlyNotice';
 import AiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/AiHubArtifactsCard';
 import useAiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/useAiHubArtifactsCard';
 import {getChatDisplayTitle, isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
 import {useAiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import AiHubChatComposer from '@/ee/pages/automation/ai-hub/composer/AiHubChatComposer';
@@ -53,6 +55,7 @@ const AiHubPanel = () => {
         {enabled: currentEnvironmentId >= 0}
     );
 
+    const {canParticipate, owner} = useAiHubChatAccess();
     const currentChat = useCurrentAiHubChat();
 
     const {onSelectWorkflowChat, workflowChats} = useAiHubChatLaunchers();
@@ -65,11 +68,13 @@ const AiHubPanel = () => {
 
     const aiProviderCatalog = providerCatalogData?.aiProviderCatalog;
 
-    const showProviderCatalogLoader = !isWorkflowChat && (isProviderCatalogPending || isDefaultModelPending);
+    const showProviderCatalogLoader =
+        canParticipate && !isWorkflowChat && (isProviderCatalogPending || isDefaultModelPending);
 
-    const providerNotice = isWorkflowChat
-        ? undefined
-        : getAiHubProviderNotice({aiProviderCatalog, continuingChat: true, defaultModelData});
+    const providerNotice =
+        isWorkflowChat || !canParticipate
+            ? undefined
+            : getAiHubProviderNotice({aiProviderCatalog, continuingChat: true, defaultModelData});
 
     const showNoProvidersEnabled = providerNotice != null;
 
@@ -145,7 +150,9 @@ const AiHubPanel = () => {
                 <div className="min-h-0 flex-1">
                     <AiHubThread
                         contentInsetRight={artifactsCardVisible}
-                        showSuggestions={!isWorkflowChat && !showProviderCatalogLoader && !showNoProvidersEnabled}
+                        showSuggestions={
+                            canParticipate && !isWorkflowChat && !showProviderCatalogLoader && !showNoProvidersEnabled
+                        }
                     />
                 </div>
 
@@ -155,6 +162,8 @@ const AiHubPanel = () => {
                         artifactsCardVisible && 'pr-68'
                     )}
                 >
+                    {!canParticipate && <AiHubViewOnlyNotice owner={owner} />}
+
                     {showProviderCatalogLoader && <AiHubComposerSkeleton />}
 
                     {providerNotice && (
@@ -166,7 +175,7 @@ const AiHubPanel = () => {
                         </div>
                     )}
 
-                    {!showProviderCatalogLoader && !showNoProvidersEnabled && (
+                    {canParticipate && !showProviderCatalogLoader && !showNoProvidersEnabled && (
                         <AiHubChatComposer
                             modelPicker={
                                 !isWorkflowChat && currentChatId != null && currentWorkspaceId != null ? (

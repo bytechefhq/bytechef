@@ -29,6 +29,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
+import reactor.core.scheduler.Schedulers;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -120,8 +121,8 @@ public class AiHubChatStreamer {
     private SseEmitter buildEmitter(Flux<BaseEvent> flux) {
         SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
 
-        Disposable subscription = flux.subscribe(
-            event -> writeEvent(emitter, event), emitter::completeWithError, emitter::complete);
+        Disposable subscription = flux.publishOn(Schedulers.boundedElastic())
+            .subscribe(event -> writeEvent(emitter, event), emitter::completeWithError, emitter::complete);
 
         emitter.onCompletion(subscription::dispose);
         emitter.onTimeout(() -> {

@@ -126,7 +126,8 @@ public class AiHubChatArtifactServiceIntTest {
             invocation -> projectWorkflows(invocation.<List<String>>getArgument(0)));
 
         aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
-            aiHubChatArtifactRepository, aiHubChatService, dataTableService, jsonMapper, projectWorkflowService);
+            new OwnerOnlyAiHubChatAccessService(aiHubChatService, () -> 0L), aiHubChatArtifactRepository,
+            aiHubChatService, dataTableService, jsonMapper, projectWorkflowService);
 
         serviceLogger = (Logger) LoggerFactory.getLogger(AiHubChatArtifactServiceImpl.class);
         logAppender = new ListAppender<>();

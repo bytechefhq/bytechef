@@ -1,3 +1,5 @@
+import {withoutAuthor} from '@/ee/pages/automation/ai-hub/chats/messageAuthor';
+
 /* eslint-disable sort-keys */
 import {
     type ToolApprovalResolutionI,
@@ -100,7 +102,12 @@ export const aiHubStore = create<AiHubStateI>()(
 
                 const truncated = state.messages.slice(0, index);
 
-                truncated.push({...target, content, createdAt: new Date(), id: messageId} as ThreadMessageLike);
+                truncated.push({
+                    ...withoutAuthor(target),
+                    content,
+                    createdAt: new Date(),
+                    id: messageId,
+                } as ThreadMessageLike);
 
                 return {...state, messages: truncated};
             }),

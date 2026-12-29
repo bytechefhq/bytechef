@@ -8,12 +8,16 @@
 package com.bytechef.ee.ai.hub.service;
 
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatParticipation;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,6 +38,12 @@ public interface AiHubChatService {
 
     boolean cancelWorkflowChatTurn(long chatId, long workspaceId);
 
+    Optional<AiHubChat> fetchChat(long chatId);
+
+    Set<Long> filterWorkspaceChatIds(long workspaceId, Collection<Long> chatIds);
+
+    List<AiHubChat> getSharedChats(long workspaceId, long userId, int environment, Collection<Long> grantedChatIds);
+
     List<AiHubChat> list(long workspaceId, long userId, int environment, AiHubChatStatus status);
 
     List<AiHubChatMessage> loadMessages(long chatId, long workspaceId);
@@ -44,6 +54,9 @@ public interface AiHubChatService {
 
     OptionalInt truncateMessages(
         long chatId, long workspaceId, String messageId, boolean keepMessage);
+
+    OptionalInt truncateOwnMessages(
+        long chatId, long workspaceId, String messageId, boolean keepMessage, long authorUserId);
 
     boolean containsActiveToolCall(
         String threadId, @Nullable String toolCallId, String toolName, String arguments);
@@ -60,6 +73,15 @@ public interface AiHubChatService {
 
     AiHubChat getChat(long chatId, long workspaceId);
 
+    long getEventVersion(String threadId);
+
+    void recordTurn(long chatId, @Nullable String lastPreview);
+
+    List<Long> unshareUserChats(long workspaceId, long userId);
+
+    AiHubChat updateSharing(
+        long chatId, long workspaceId, ResourceVisibility visibility, AiHubChatParticipation participation);
+
     record AiHubChatPatch(
         @Nullable String title,
         @Nullable String lastPreview,
@@ -75,12 +97,12 @@ public interface AiHubChatService {
 
     record AiHubChatMessage(
         String id, String role, String content, Instant timestamp, @Nullable String toolEventsJson,
-        @Nullable String referencedResourcesJson) {
+        @Nullable String referencedResourcesJson, @Nullable Long authorUserId, boolean systemMessage) {
 
         public AiHubChatMessage(
             String id, String role, String content, Instant timestamp, @Nullable String toolEventsJson) {
 
-            this(id, role, content, timestamp, toolEventsJson, null);
+            this(id, role, content, timestamp, toolEventsJson, null, null, false);
         }
     }
 }

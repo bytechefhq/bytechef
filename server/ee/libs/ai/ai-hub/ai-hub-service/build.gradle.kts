@@ -64,6 +64,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-api-connector:platform-api-connector-configuration:platform-api-connector-configuration-api"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-api"))
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-api"))
+    implementation(project(":server:ee:libs:platform:platform-resource-grant:platform-resource-grant-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
 
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-service"))
@@ -104,6 +105,8 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
     testImplementation(project(":server:libs:platform:platform-tag:platform-tag-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
+    testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-service"))
+    testImplementation(project(":server:ee:libs:platform:platform-resource-grant:platform-resource-grant-service"))
     testImplementation(project(":server:ee:libs:ai:ai-hub:ai-hub-rest")) {
         exclude(module = "ai-hub-service")
     }

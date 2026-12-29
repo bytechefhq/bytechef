@@ -83,6 +83,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
     private static final String ERROR_CODE_KEY = "code";
     private static final String ERROR_MESSAGE_KEY = "message";
     private static final String RUN_ID_KEY = "runId";
+    private static final String USER_ID_KEY = "userId";
 
     private final CacheManager cacheManager;
     private final Queue<PendingAction> pendingActions = new ConcurrentLinkedQueue<>();
@@ -137,6 +138,10 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
     }
 
     public Optional<InFlightRun> tryStart(String threadId, @Nullable String runId) {
+        return tryStart(threadId, runId, null);
+    }
+
+    public Optional<InFlightRun> tryStart(String threadId, @Nullable String runId, @Nullable Long userId) {
         AtomicBoolean started = new AtomicBoolean();
         String cancelledRunKey = runId == null ? null : tenantKey(runId);
 
@@ -149,7 +154,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
                 String leaseId = UUID.randomUUID()
                     .toString();
 
-                if (!acquireLease(key, leaseId, runId, existing)) {
+                if (!acquireLease(key, leaseId, runId, userId, existing)) {
                     log.debug("tryStart for threadId={} refused: another server holds the thread", threadId);
 
                     return existing;
@@ -160,7 +165,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
                 }
 
                 InFlightRun newRun = new InFlightRun(
-                    threadId, runId, key, leaseId, releaseActionExecutor, this::releaseLease);
+                    threadId, runId, userId, key, leaseId, releaseActionExecutor, this::releaseLease);
 
                 if (cancelledRunKey != null && consumeCancelledRunId(cancelledRunKey)) {
                     log.debug("tryStart for threadId={} runId={} matched a cancel tombstone; born terminated",
@@ -242,12 +247,16 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
     }
 
     public Optional<String> fetchActiveRunId(String threadId) {
+        return fetchActiveRun(threadId).map(ActiveRun::runId);
+    }
+
+    public Optional<ActiveRun> fetchActiveRun(String threadId) {
         String key = tenantKey(threadId);
 
         InFlightRun run = runs.getIfPresent(key);
 
         if (run != null && !run.isTerminated()) {
-            return Optional.ofNullable(run.getRunId());
+            return toActiveRun(run.getRunId(), run.getUserId());
         }
 
         if (!isHeldElsewhere(key, run)) {
@@ -268,7 +277,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
             return Optional.empty();
         }
 
-        return Optional.ofNullable(getRunId(lease));
+        return toActiveRun(getRunId(lease), getUserId(lease));
     }
 
     public void markPending(String runId) {
@@ -366,8 +375,10 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         }
     }
 
-    private boolean acquireLease(String key, String leaseId, @Nullable String runId, @Nullable InFlightRun existing) {
-        Map<String, String> lease = toLease(leaseId, runId);
+    private boolean acquireLease(
+        String key, String leaseId, @Nullable String runId, @Nullable Long userId, @Nullable InFlightRun existing) {
+
+        Map<String, String> lease = toLease(leaseId, runId, userId);
 
         ValueWrapper previous = getCache(LEASES_CACHE_NAME).putIfAbsent(key, lease);
 
@@ -563,7 +574,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
             return;
         }
 
-        LeaseRenewal leaseRenewal = renewLease(key, leaseId, run.getRunId());
+        LeaseRenewal leaseRenewal = renewLease(key, leaseId, run.getRunId(), run.getUserId());
 
         if (leaseRenewal == LeaseRenewal.LOST) {
             log.warn("threadId={} lost its lease to another server; stopping its run", run.getThreadId());
@@ -580,10 +591,12 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         }
     }
 
-    private LeaseRenewal renewLease(String key, String leaseId, @Nullable String runId) {
+    private LeaseRenewal renewLease(
+        String key, String leaseId, @Nullable String runId, @Nullable Long userId) {
+
         org.springframework.cache.Cache leases = getCache(LEASES_CACHE_NAME);
 
-        Map<String, String> lease = toLease(leaseId, runId);
+        Map<String, String> lease = toLease(leaseId, runId, userId);
 
         ValueWrapper previous = leases.putIfAbsent(key, lease);
 
@@ -620,11 +633,20 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         return lease instanceof Map<?, ?> map && map.get(RUN_ID_KEY) instanceof String runId ? runId : null;
     }
 
+    private static @Nullable Long getUserId(@Nullable Object lease) {
+        return lease instanceof Map<?, ?> map && map.get(USER_ID_KEY) instanceof String userId
+            ? Long.valueOf(userId) : null;
+    }
+
     private static String tenantKey(String id) {
         return TenantCacheKeyUtils.getKey(id);
     }
 
-    private static Map<String, String> toLease(String leaseId, @Nullable String runId) {
+    private static Optional<ActiveRun> toActiveRun(@Nullable String runId, @Nullable Long userId) {
+        return runId == null ? Optional.empty() : Optional.of(new ActiveRun(runId, userId));
+    }
+
+    private static Map<String, String> toLease(String leaseId, @Nullable String runId, @Nullable Long userId) {
         Map<String, String> lease = new HashMap<>();
 
         lease.put(LEASE_ID_KEY, leaseId);
@@ -633,12 +655,19 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
             lease.put(RUN_ID_KEY, runId);
         }
 
+        if (userId != null) {
+            lease.put(USER_ID_KEY, String.valueOf(userId));
+        }
+
         return lease;
     }
 
     private enum LeaseRenewal {
 
         LOST, RENEWED, RETRY
+    }
+
+    public record ActiveRun(String runId, @Nullable Long userId) {
     }
 
     public sealed interface Attachment {
@@ -665,6 +694,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
 
         private final String threadId;
         private final @Nullable String runId;
+        private final @Nullable Long userId;
         private final String key;
         private final String leaseId;
         private final Instant startedAt;
@@ -680,8 +710,8 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         private volatile boolean terminated;
 
         InFlightRun(
-            String threadId, @Nullable String runId, String key, String leaseId, Executor releaseActionExecutor,
-            Consumer<InFlightRun> releaseLease) {
+            String threadId, @Nullable String runId, @Nullable Long userId, String key, String leaseId,
+            Executor releaseActionExecutor, Consumer<InFlightRun> releaseLease) {
 
             this.leaseId = leaseId;
             this.key = key;
@@ -689,6 +719,7 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
             this.releaseLease = releaseLease;
             this.threadId = threadId;
             this.runId = runId;
+            this.userId = userId;
             this.startedAt = Instant.now();
             this.heartbeatAt = startedAt;
             this.sink = Sinks.many()
@@ -702,6 +733,10 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
 
         public @Nullable String getRunId() {
             return runId;
+        }
+
+        public @Nullable Long getUserId() {
+            return userId;
         }
 
         public Instant getStartedAt() {

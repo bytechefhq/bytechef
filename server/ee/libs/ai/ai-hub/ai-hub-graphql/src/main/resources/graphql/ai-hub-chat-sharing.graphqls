@@ -1,0 +1,45 @@
+extend type Query {
+    """
+    Returns the users the chat is shared with by name. Only the owner of the chat may ask.
+    """
+    aiHubChatGrants(workspaceId: ID!, chatId: ID!): [AiHubChatUser!]!
+
+    """
+    Lists the active chats of other users the caller can open: those shared with the caller by name and those shared
+    with the workspace, most recently updated first.
+    """
+    aiHubSharedChats(workspaceId: ID!, environment: Int!): [AiHubChat!]!
+}
+
+extend type Mutation {
+    """
+    Gives a workspace member access to the chat. Only the owner of the chat may do it. Workflow chats cannot be shared.
+    """
+    grantAiHubChatAccess(workspaceId: ID!, chatId: ID!, userId: ID!): AiHubChat!
+
+    "Removes the access of a user the chat was shared with. Only the owner of the chat may do it."
+    revokeAiHubChatAccess(workspaceId: ID!, chatId: ID!, userId: ID!): AiHubChat!
+
+    """
+    Sets who can open the chat and whether they may send messages. Going from WORKSPACE back to PRIVATE also removes
+    the access given by name. Only the owner of the chat may do it. Workflow chats cannot be shared.
+    """
+    setAiHubChatVisibility(
+        workspaceId: ID!, chatId: ID!, visibility: AiHubChatVisibility!, participation: AiHubChatParticipation!
+    ): AiHubChat!
+}
+
+enum AiHubChatParticipation {
+    VIEW
+    PARTICIPATE
+}
+
+enum AiHubChatVisibility {
+    PRIVATE
+    WORKSPACE
+}
+
+type AiHubChatUser {
+    id: ID!
+    displayName: String!
+}

@@ -26,6 +26,7 @@ import com.agui.core.state.State;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
@@ -42,6 +43,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
+import com.bytechef.ee.ai.hub.service.OwnerOnlyAiHubChatAccessService;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
@@ -175,10 +177,12 @@ public class AiHubTurnToolDispatchIntTest {
         when(userService.getCurrentUser()).thenReturn(currentUser);
 
         AiHubChatFacade aiHubChatFacade = new AiHubChatFacadeImpl(
-            mock(AiHubChatArtifactService.class), aiHubChatService,
+            new OwnerOnlyAiHubChatAccessService(aiHubChatService, () -> USER_ID), mock(AiHubChatArtifactService.class),
+            aiHubChatService,
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents, aiHubToolApprovalService,
-            userService, mock(ProjectDeploymentFacade.class), mock(PropertyService.class),
+            userService, mock(PermissionService.class), mock(ProjectDeploymentFacade.class),
+            mock(PropertyService.class),
             mock(WebhookBridgeAgent.class));
 
         aiHubApiController = new AiHubApiController(aiHubChatFacade);

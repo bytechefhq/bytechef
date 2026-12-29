@@ -285,6 +285,8 @@ describe('buildAiHubSubscriber', () => {
             appendToLastAssistantMessage: vi.fn(),
             chatId: 'thread-1',
             getLastUserMessage: vi.fn().mockReturnValue(''),
+            isOwnRun: () => true,
+            onChatOpened: vi.fn(),
             ...overrides,
         });
 
@@ -1092,7 +1094,8 @@ describe('buildAiHubSubscriber', () => {
         });
 
         it('switches to the chat named by the exact JSON the server tool returns', () => {
-            const subscriber = createSubscriber();
+            const onChatOpened = vi.fn();
+            const subscriber = createSubscriber({onChatOpened});
 
             deliverToolResult(
                 subscriber,
@@ -1103,8 +1106,10 @@ describe('buildAiHubSubscriber', () => {
 
             subscriber.onRunFinishedEvent!(makeRunFinishedParams());
 
-            expect(aiHubStore.getState().chatId).toBe('00000000-0000-0000-0000-00000000abc3');
-            expect(aiHubChatsStore.getState().currentChatId).toBe(101);
+            expect(onChatOpened).toHaveBeenCalledWith({
+                chatId: 101,
+                threadId: '00000000-0000-0000-0000-00000000abc3',
+            });
             expect(aiChatRetryableErrorStore.getState().currentError).toBeUndefined();
         });
 
@@ -1661,6 +1666,7 @@ describe('buildStateToSend', () => {
     });
 
     it('includes the current chat LLM selection only when both halves are set', () => {
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubChatsStore.getState().setChatLlmSelection(5, 'anthropic', 'claude');
 
@@ -1706,6 +1712,7 @@ describe('buildStateToSend model selection', () => {
     it('sends an available remembered model when nothing was picked for the chat', () => {
         writeLastUsedModel(1, 'ai.provider.anthropic', 'claude-sonnet-4-6');
 
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
 
         expect(
@@ -1720,6 +1727,7 @@ describe('buildStateToSend model selection', () => {
     it('drops and clears a remembered model the catalog no longer offers, so no model is sent', () => {
         writeLastUsedModel(1, 'ai.provider.anthropic', 'claude-nonexistent-9');
 
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
 
         const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: [anthropicProvider], workspaceId: 1});
@@ -1754,6 +1762,7 @@ describe('buildStateToSend model selection', () => {
     it('sends an explicit pick for the chat as is, even when the catalog does not offer it', () => {
         writeLastUsedModel(1, 'ai.provider.anthropic', 'claude-sonnet-4-6');
 
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubChatsStore.getState().setChatLlmSelection(5, 'ai.provider.openAi', 'gpt-5');
 
@@ -1775,6 +1784,7 @@ describe('buildStateToSend model selection', () => {
     });
 
     it('sends no model when nothing is remembered or picked, so the environment default applies', () => {
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
 
         const state = buildStateToSend({mode: MODE.BUILD, providerCatalog: [anthropicProvider], workspaceId: 1});

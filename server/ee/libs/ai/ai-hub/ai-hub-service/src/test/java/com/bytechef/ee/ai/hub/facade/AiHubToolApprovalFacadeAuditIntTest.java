@@ -22,6 +22,7 @@ import com.bytechef.ee.ai.hub.audit.AiHubAuditEvents;
 import com.bytechef.ee.ai.hub.config.AiHubAuditIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalRuleService;
@@ -108,6 +109,7 @@ public class AiHubToolApprovalFacadeAuditIntTest {
         User user = new User();
 
         user.setId(DECIDER_USER_ID);
+        user.setActivated(true);
 
         when(userService.getCurrentUser()).thenReturn(user);
 
@@ -237,10 +239,19 @@ public class AiHubToolApprovalFacadeAuditIntTest {
             PlatformTransactionManager transactionManager) {
 
             return new AiHubToolApprovalFacadeImpl(
-                aiHubToolApprovalService, aiHubChatService, userService, new AiHubAgents(List.of(buildAgent())),
+                aiHubToolApprovalService, participantAccessService(), aiHubChatService, userService,
+                new AiHubAgents(List.of(buildAgent())),
                 globalToolCatalogProvider, clusterElementToolCallbacksProvider,
                 new AiHubDisabledToolPolicy(mock(AiHubDisabledToolService.class)), continuationStarter(),
                 securityContextRehydratorProvider.getIfAvailable(), transactionManager);
+        }
+
+        private static AiHubChatAccessService participantAccessService() {
+            AiHubChatAccessService aiHubChatAccessService = mock(AiHubChatAccessService.class);
+
+            when(aiHubChatAccessService.canParticipate(any())).thenReturn(true);
+
+            return aiHubChatAccessService;
         }
 
         private static AiHubContinuationStarter continuationStarter() {

@@ -99,6 +99,17 @@ public class ResourceGrantServiceIntTest {
     }
 
     @Test
+    public void testGetGrantedResourceIdsReturnsTheUsersGrantsOfTheType() {
+        resourceGrantService.grant(CONNECTION, 35L, 7L);
+        resourceGrantService.grant(CONNECTION, 36L, 7L);
+        resourceGrantService.grant(CONNECTION, 37L, 8L);
+
+        assertThat(resourceGrantService.getGrantedResourceIds(CONNECTION, 7L)).containsExactlyInAnyOrder(35L, 36L);
+        assertThat(resourceGrantService.getGrantedResourceIds(CONNECTION, 9L)).isEmpty();
+        assertThat(resourceGrantService.getGrantedResourceIds("Project", 7L)).isEmpty();
+    }
+
+    @Test
     public void testGrantsAreScopedByResourceType() {
         resourceGrantService.grant(CONNECTION, 40L, 7L);
 

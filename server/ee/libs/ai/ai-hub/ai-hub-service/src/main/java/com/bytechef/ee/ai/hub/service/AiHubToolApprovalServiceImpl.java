@@ -147,6 +147,17 @@ public class AiHubToolApprovalServiceImpl implements AiHubToolApprovalService {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean hasPending(long chatId) {
+        Instant now = Instant.now(clock);
+
+        return aiHubToolApprovalRepository
+            .findFirstByChatIdAndStatus(chatId, AiHubToolApproval.Status.PENDING.ordinal())
+            .filter(aiHubToolApproval -> !aiHubToolApproval.isExpired(now))
+            .isPresent();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AiHubToolApproval> list(long chatId) {
         return aiHubToolApprovalRepository.findAllByChatIdOrderByCreatedDateDesc(chatId);
     }
