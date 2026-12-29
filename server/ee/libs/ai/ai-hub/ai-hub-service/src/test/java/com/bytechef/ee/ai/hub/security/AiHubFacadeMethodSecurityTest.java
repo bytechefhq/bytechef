@@ -292,7 +292,7 @@ class AiHubFacadeMethodSecurityTest {
     }
 
     @Test
-    void testFollowingWorkflowChatRequestsNeedsTheOwnerAndTheWorkflowViewScope() {
+    void testFollowingWorkflowChatRequestsNeedsTheOwnerAndBothViewScopes() {
         when(aiHubChatService.getChat(CHAT_ID, WORKSPACE_ID))
             .thenThrow(new NotFoundException("AiHubChat not found", AiHubChatErrorType.CHAT_NOT_FOUND));
         when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
@@ -307,7 +307,13 @@ class AiHubFacadeMethodSecurityTest {
         assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
             .isInstanceOf(AccessDeniedException.class);
 
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(false);
         when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
+            .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
 
         assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
             .isInstanceOf(NotFoundException.class);

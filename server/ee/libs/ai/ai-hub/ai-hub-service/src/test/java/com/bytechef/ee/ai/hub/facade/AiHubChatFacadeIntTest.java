@@ -896,6 +896,16 @@ public class AiHubChatFacadeIntTest {
         verify(workflowChatRequestFollower, never()).follow(anyString());
     }
 
+    @Test
+    public void testFollowWorkflowChatRequestsIsNotFoundInAnotherWorkspace() {
+        AiHubChat aiHubChat = aiHubChatService.createWorkflowChat(WORKSPACE_ID, OWNER_USER_ID, 0, "exec-1", null);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID + 1, aiHubChat.getId()))
+            .isInstanceOf(NotFoundException.class);
+
+        verify(workflowChatRequestFollower, never()).follow(anyString());
+    }
+
     private AiHubChatFacade chatFacade(
         AiHubChatServiceImpl aiHubChatService, AiHubToolApprovalServiceImpl aiHubToolApprovalService,
         List<AiHubSpringAIAgent> agents) {
