@@ -222,7 +222,9 @@ Tasks inbox section). Load-bearing pieces:
   configuration, and `fromAi(` is refused. An absent `respondents` key means no list. A `null` or `[]` value fails
   the step before anything is asked, and the editor drops a hand-written `[]` the next time the step is edited. The
   Ask User Question tool with a list in a streamed chat asks nothing and tells the model the questions were not
-  delivered. An old link of the same step can open a later request of that step.
+  delivered. An old link of the same step can open a later request of that step. A new place in
+  `Respondents.placeOf` also needs a line in `CHANNEL_PLACES` of the client's `useRespondentChannels.ts`; without it
+  the editor always offers the place and never warns about a missing channel.
 - **Expired approvals FAIL the run, with the reason stored on the job error.** There are three paths:
   - A resume after expiry fails the run and answers `GONE` (410), `bytechef_approval_expired{source=resume}`.
   - The suspend timer → `JobResumeFacade.resumeExpiredJob` → `failExpiredApproval` (`source=timer`). Non-approval
