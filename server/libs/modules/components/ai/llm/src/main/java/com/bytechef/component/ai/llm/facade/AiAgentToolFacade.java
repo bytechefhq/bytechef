@@ -55,6 +55,7 @@ import org.springframework.stereotype.Component;
 public class AiAgentToolFacade extends AbstractToolFacade {
 
     private static final String AI_AGENT = "aiAgent";
+    private static final String SCRIPT = "script";
     private static final String APPROVAL = "approval";
     private static final String FIXED_INPUTS_NOTE = "\n\nThese inputs are already set and cannot be changed: ";
     private static final String INPUT = "input";
@@ -296,7 +297,7 @@ public class AiAgentToolFacade extends AbstractToolFacade {
 
         boolean agent = AI_AGENT.equals(componentName) && AI_AGENT.equals(clusterElementName);
 
-        if (agent || clusterElement instanceof ActionToolFunction) {
+        if (agent || SCRIPT.equals(componentName) || clusterElement instanceof ActionToolFunction) {
             return jobContextAware.toActionContext(
                 componentName, componentVersion, clusterElementName, componentConnection);
         }

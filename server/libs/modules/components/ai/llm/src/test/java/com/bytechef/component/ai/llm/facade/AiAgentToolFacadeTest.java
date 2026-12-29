@@ -55,6 +55,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -501,33 +502,36 @@ class AiAgentToolFacadeTest {
             eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), anyMap(), anyMap(), same(parentRunContext));
     }
 
-    @Test
-    void testAnAgentCalledByANestedAgentRunsInTheRunOfTheParent() {
-        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
-        ActionContext nestedAgentContext = mock(
-            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+    @ParameterizedTest
+    @CsvSource({
+        "aiAgent, aiAgent", "script, javaScript", "script, python"
+    })
+    void testAnAgentAndAScriptCalledByANestedAgentRunInTheRunOfTheParent(
+        String componentName, String clusterElementName) {
+
         ActionContextAware parentRunContext = mock(ActionContextAware.class);
 
-        when(clusterElementDefinition.getComponentName()).thenReturn("aiAgent");
-        when(clusterElementDefinition.getName()).thenReturn("aiAgent");
-        when(clusterElementDefinitionService.getClusterElementDefinition("aiAgent", 1, "aiAgent"))
-            .thenReturn(clusterElementDefinition);
-        when(clusterElementDefinitionService.getClusterElement("aiAgent", 1, "aiAgent"))
-            .thenReturn(mock(MultipleConnectionsToolFunction.class));
-        when(((JobContextAware) nestedAgentContext).toActionContext(eq("aiAgent"), eq(1), eq("aiAgent"), any()))
-            .thenReturn(parentRunContext);
-
-        ClusterElement clusterElement = new ClusterElement(
-            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "An agent", Map.of(),
-            "AI Agent", "aiAgent/v1/aiAgent", Map.of(), "aiAgent_2");
-
-        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
-            clusterElement, Map.of(), null, nestedAgentContext);
-
-        toolCallback.call("{}");
+        callToolOfANestedAgent(componentName, clusterElementName, parentRunContext);
 
         verify(clusterElementDefinitionService).executeTool(
-            eq("aiAgent"), eq(1), eq("aiAgent"), anyMap(), anyMap(), anyMap(), same(parentRunContext));
+            eq(componentName), eq(1), eq(clusterElementName), anyMap(), anyMap(), anyMap(), same(parentRunContext));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "approval, requestApproval", "knowledgeBase, search", "workflow, callAiAgent", "workflow, callWorkflow"
+    })
+    void testAnotherToolWithSeveralConnectionsOfANestedAgentKeepsItsOwnContext(
+        String componentName, String clusterElementName) {
+
+        ActionContextAware parentRunContext = mock(ActionContextAware.class);
+
+        callToolOfANestedAgent(componentName, clusterElementName, parentRunContext);
+
+        verify(clusterElementDefinitionService).executeTool(
+            eq(componentName), eq(1), eq(clusterElementName), anyMap(), anyMap(), anyMap(), isNull(), isNull(),
+            anyBoolean());
+        verifyNoInteractions(parentRunContext);
     }
 
     @Test
@@ -547,6 +551,33 @@ class AiAgentToolFacadeTest {
             eq("googleMail"), eq(1), eq("sendEmail"), anyMap(), any(ComponentConnection.class), isNull(), isNull(),
             anyBoolean());
         verifyNoInteractions(parentRunContext);
+    }
+
+    private void callToolOfANestedAgent(
+        String componentName, String clusterElementName, ActionContextAware parentRunContext) {
+
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(clusterElementDefinition.getComponentName()).thenReturn(componentName);
+        when(clusterElementDefinition.getName()).thenReturn(clusterElementName);
+        when(clusterElementDefinitionService.getClusterElementDefinition(componentName, 1, clusterElementName))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.getClusterElement(componentName, 1, clusterElementName))
+            .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(((JobContextAware) nestedAgentContext).toActionContext(
+            eq(componentName), eq(1), eq(clusterElementName), any()))
+                .thenReturn(parentRunContext);
+
+        ClusterElement clusterElement = new ClusterElement(
+            mock(com.bytechef.platform.configuration.domain.ComponentConnection.class), "A tool", Map.of(), "Tool",
+            componentName + "/v1/" + clusterElementName, Map.of(), clusterElementName + "_1");
+
+        ToolCallback toolCallback = aiAgentToolFacade.getFunctionToolCallback(
+            clusterElement, Map.of(), null, nestedAgentContext);
+
+        toolCallback.call("{}");
     }
 
     private static ActionContext createNestedAgentContext(ActionContextAware parentRunContext) {
