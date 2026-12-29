@@ -30,6 +30,8 @@ import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToExecutionErrorConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.commons.data.jdbc.converter.StringToTypedValueConverter;
+import com.bytechef.commons.data.jdbc.converter.TypedValueToStringConverter;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.evaluator.Evaluator;
@@ -41,6 +43,12 @@ import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
+import com.bytechef.platform.workflow.execution.repository.converter.JobResumeIdToStringConverter;
+import com.bytechef.platform.workflow.execution.repository.converter.StringToJobResumeIdConverter;
+import com.bytechef.platform.workflow.execution.repository.converter.StringToWorkflowExecutionIdConverter;
+import com.bytechef.platform.workflow.execution.repository.converter.StringToWorkflowTriggerConverter;
+import com.bytechef.platform.workflow.execution.repository.converter.WorkflowExecutionIdToStringConverter;
+import com.bytechef.platform.workflow.execution.repository.converter.WorkflowTriggerToStringConverter;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
@@ -137,14 +145,22 @@ public class ComponentRuleIntTestConfiguration {
                 new EncryptedStringToMapWrapperConverter(encryption, objectMapper),
                 new ExecutionErrorToStringConverter(objectMapper),
                 new FileEntryToStringConverter(objectMapper),
+                new JobResumeIdToStringConverter(),
                 new MapWrapperToStringConverter(objectMapper),
                 new StringToExecutionErrorConverter(objectMapper),
                 new StringToFileEntryConverter(objectMapper),
+                new StringToJobResumeIdConverter(),
                 new StringToMapWrapperConverter(objectMapper),
+                new StringToTypedValueConverter(objectMapper),
                 new StringToWebhooksConverter(objectMapper),
+                new StringToWorkflowExecutionIdConverter(),
                 new StringToWorkflowTaskConverter(objectMapper),
+                new StringToWorkflowTriggerConverter(objectMapper),
+                new TypedValueToStringConverter(objectMapper),
                 new WebhooksToStringConverter(objectMapper),
-                new WorkflowTaskToStringConverter(objectMapper));
+                new WorkflowExecutionIdToStringConverter(),
+                new WorkflowTaskToStringConverter(objectMapper),
+                new WorkflowTriggerToStringConverter(objectMapper));
         }
     }
 }

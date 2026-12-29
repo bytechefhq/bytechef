@@ -124,6 +124,12 @@ public class JobPrincipalAuthenticationRunner {
             return true;
         }
 
+        Optional<String> loginOptional = SecurityUtils.fetchCurrentUserLogin();
+
+        if (loginOptional.isEmpty()) {
+            return true;
+        }
+
         return authentication.getPrincipal() instanceof String login && SecurityUtils.SYSTEM_LOGIN.equals(login);
     }
 }
