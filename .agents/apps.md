@@ -2458,7 +2458,8 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
     be found, except in an editor run, whose job is only in memory. Resume and restart keep both keys. A new place that
     creates called runs must copy the mark too.
   - **What reads it.** `AppRuns` (`aiAgentUtils`): the Auto Memory tool is unavailable and the five skill actions refuse,
-    also when the job cannot be read. A call without any job, a test run for example, is allowed.
+    also when the job cannot be read. An editor run is allowed, with or without a job. So is a call without any job,
+    from the MCP server or an AI Hub chat for example.
     `ComponentRuleApprovalRouteResolver` reads `STARTED_BY`, see [component rules](component-rules.md).
   - **Tools of a nested agent.** `AiAgentToolFacade` passes the run of the outer agent on to the tools that can reach a
     skill action: an action tool, a script tool and an agent that the nested agent calls. Without it the skill actions
