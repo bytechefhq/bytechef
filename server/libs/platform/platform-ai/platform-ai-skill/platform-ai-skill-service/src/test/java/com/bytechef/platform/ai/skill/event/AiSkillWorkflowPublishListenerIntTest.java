@@ -148,7 +148,7 @@ class AiSkillWorkflowPublishListenerIntTest {
     void testMissingSkillStopsThePublish() {
         whenWorkflow(WORKFLOW_ID, skillsTask("skills_1", false, MISSING_SKILL_ID));
 
-        assertPublishStops(MISSING_SKILL_ID, AiSkillErrorType.SKILL_NOT_FOUND);
+        assertPublishStops(getMissingSkillMessage(MISSING_SKILL_ID), AiSkillErrorType.SKILL_NOT_FOUND);
     }
 
     @Test
@@ -171,7 +171,7 @@ class AiSkillWorkflowPublishListenerIntTest {
 
         whenWorkflow(WORKFLOW_ID, skillsTask("skills_1", false, aiSkillId));
 
-        assertPublishStops(aiSkillId, AiSkillErrorType.SKILL_NOT_FOUND);
+        assertPublishStops(getMissingSkillMessage(aiSkillId), AiSkillErrorType.SKILL_NOT_FOUND);
     }
 
     @Test
@@ -180,7 +180,7 @@ class AiSkillWorkflowPublishListenerIntTest {
 
         whenWorkflow(WORKFLOW_ID, pinnedSkillsTask("skills_1", aiSkillId, 7));
 
-        assertPublishStops(aiSkillId, AiSkillErrorType.SKILL_VERSION_NOT_FOUND);
+        assertPublishStops(getMissingVersionMessage(aiSkillId, 7), AiSkillErrorType.SKILL_VERSION_NOT_FOUND);
 
         AiSkillVersion aiSkillVersion = getVersion(aiSkillId, 1);
 
@@ -190,7 +190,7 @@ class AiSkillWorkflowPublishListenerIntTest {
 
         whenWorkflow(WORKFLOW_ID, pinnedSkillsTask("skills_1", aiSkillId, 1));
 
-        assertPublishStops(aiSkillId, AiSkillErrorType.SKILL_VERSION_NOT_FOUND);
+        assertPublishStops(getMissingVersionMessage(aiSkillId, 1), AiSkillErrorType.SKILL_VERSION_NOT_FOUND);
     }
 
     @Test
@@ -209,9 +209,15 @@ class AiSkillWorkflowPublishListenerIntTest {
 
         assertThat(findRows(WORKFLOW_ID)).containsExactly(tuple(aiSkillId, 0, getVersionId(aiSkillId, 2)));
         assertThat(capturedOutput.getAll())
-            .contains("Published workflow workflow uses skill " + MISSING_SKILL_ID + " in step missing_1")
-            .contains("Published workflow workflow uses skill " + deletedAiSkillId + " in step deleted_1")
-            .contains("Published workflow workflow uses skill " + aiSkillId + " in step pinned_1");
+            .contains(
+                "Published workflow workflow uses skill " + MISSING_SKILL_ID +
+                    " in step missing_1, but the skill no longer exists")
+            .contains(
+                "Published workflow workflow uses skill " + deletedAiSkillId +
+                    " in step deleted_1, but the skill no longer exists")
+            .contains(
+                "Published workflow workflow uses version 7 of skill " + aiSkillId +
+                    " in step pinned_1, but that version no longer exists");
     }
 
     @Test
@@ -291,12 +297,10 @@ class AiSkillWorkflowPublishListenerIntTest {
         assertThat(findRows("other")).hasSize(2);
     }
 
-    private void assertPublishStops(long aiSkillId, AiSkillErrorType aiSkillErrorType) {
+    private void assertPublishStops(String message, AiSkillErrorType aiSkillErrorType) {
         assertThatThrownBy(() -> publish(true, WORKFLOW_ID))
             .isInstanceOf(ConfigurationException.class)
-            .hasMessage(
-                "Workflow \"Label of workflow\" uses a skill that no longer exists (id " + aiSkillId +
-                    "). Remove it from step \"skills_1\" and publish again.")
+            .hasMessage(message)
             .extracting(exception -> ((ConfigurationException) exception).getErrorKey())
             .isEqualTo(aiSkillErrorType.getErrorKey());
 
@@ -328,6 +332,16 @@ class AiSkillWorkflowPublishListenerIntTest {
                     workflowAiSkillVersion.getAiSkillId(), workflowAiSkillVersion.getPinnedVersion(),
                     workflowAiSkillVersion.getAiSkillVersionId()))
             .toList();
+    }
+
+    private static String getMissingSkillMessage(long aiSkillId) {
+        return ("Workflow \"Label of workflow\" uses a skill that no longer exists (id %s). Remove it from step " +
+            "\"skills_1\" and publish again.").formatted(aiSkillId);
+    }
+
+    private static String getMissingVersionMessage(long aiSkillId, int version) {
+        return ("Workflow \"Label of workflow\" uses version %s of a skill, which no longer exists (skill id %s). " +
+            "Choose another version in step \"skills_1\" and publish again.").formatted(version, aiSkillId);
     }
 
     private AiSkillVersion getVersion(long aiSkillId, int version) {

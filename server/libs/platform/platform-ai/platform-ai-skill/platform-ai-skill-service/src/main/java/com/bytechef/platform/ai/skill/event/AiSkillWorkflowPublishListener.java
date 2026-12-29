@@ -100,32 +100,48 @@ public class AiSkillWorkflowPublishListener implements WorkflowPublishListener {
         boolean failOnMissingReference) {
 
         long aiSkillId = aiSkillReference.aiSkillId();
+        Integer pinnedVersion = aiSkillReference.pinnedVersion();
 
-        AiSkillErrorType aiSkillErrorType = AiSkillErrorType.SKILL_NOT_FOUND;
+        boolean aiSkillExists = existingAiSkillIds.contains(aiSkillId);
 
-        if (existingAiSkillIds.contains(aiSkillId)) {
+        if (aiSkillExists) {
             Optional<AiSkillVersion> selectableVersion = aiSkillVersionService.fetchSelectableVersion(
-                aiSkillId, aiSkillReference.pinnedVersion());
+                aiSkillId, pinnedVersion);
 
             if (selectableVersion.isPresent()) {
                 return;
             }
+        }
 
-            aiSkillErrorType = AiSkillErrorType.SKILL_VERSION_NOT_FOUND;
+        String label = workflow.getLabel() == null ? workflow.getId() : workflow.getLabel();
+        String workflowNodeName = aiSkillReference.workflowNodeName();
+
+        if (aiSkillExists && pinnedVersion != null) {
+            if (failOnMissingReference) {
+                throw new ConfigurationException(
+                    ("Workflow \"%s\" uses version %s of a skill, which no longer exists (skill id %s). Choose " +
+                        "another version in step \"%s\" and publish again.").formatted(
+                            label, pinnedVersion, aiSkillId, workflowNodeName),
+                    AiSkillErrorType.SKILL_VERSION_NOT_FOUND);
+            }
+
+            log.warn(
+                "Published workflow {} uses version {} of skill {} in step {}, but that version no longer exists",
+                workflow.getId(), pinnedVersion, aiSkillId, workflowNodeName);
+
+            return;
         }
 
         if (failOnMissingReference) {
-            String label = workflow.getLabel() == null ? workflow.getId() : workflow.getLabel();
-
             throw new ConfigurationException(
                 ("Workflow \"%s\" uses a skill that no longer exists (id %s). Remove it from step \"%s\" and publish " +
-                    "again.").formatted(label, aiSkillId, aiSkillReference.workflowNodeName()),
-                aiSkillErrorType);
+                    "again.").formatted(label, aiSkillId, workflowNodeName),
+                AiSkillErrorType.SKILL_NOT_FOUND);
         }
 
         log.warn(
-            "Published workflow {} uses skill {} in step {}, but the skill or its pinned version no longer exists",
-            workflow.getId(), aiSkillId, aiSkillReference.workflowNodeName());
+            "Published workflow {} uses skill {} in step {}, but the skill no longer exists", workflow.getId(),
+            aiSkillId, workflowNodeName);
     }
 
     private List<WorkflowReferences> getWorkflowReferencesList(List<String> workflowIds) {
