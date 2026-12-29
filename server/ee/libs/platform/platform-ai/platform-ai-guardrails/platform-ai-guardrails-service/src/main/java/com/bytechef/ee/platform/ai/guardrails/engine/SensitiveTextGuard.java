@@ -53,6 +53,9 @@ final class SensitiveTextGuard {
 
     private static final Logger log = LoggerFactory.getLogger(SensitiveTextGuard.class);
 
+    private static final Pattern MASKED_SECRET_PATTERN = Pattern.compile(
+        "(?:(?<![A-Z0-9])|(?<=%5B)|(?<=\\\\u005B))REDACTED(?:\\\\*_|%5F)SECRET(?![A-Z0-9])");
+
     private final Set<String> foreignTokens = ConcurrentHashMap.newKeySet();
     private final GuardrailsMetrics guardrailsMetrics;
     private final KnownValues knownValues = new KnownValues();
@@ -64,6 +67,7 @@ final class SensitiveTextGuard {
     private final Duration promptTimeout;
     private final Set<SensitiveKind> redactedKinds;
     private final Set<SensitiveKind> scannedReplyKinds;
+    private final boolean secretMasked;
     private final SensitiveDataRedactor sensitiveDataRedactor;
     private final Set<String> stringTokens = ConcurrentHashMap.newKeySet();
     private final Set<String> unresolvedTokens = ConcurrentHashMap.newKeySet();
@@ -80,7 +84,18 @@ final class SensitiveTextGuard {
         this.promptTimeout = promptTimeout;
         this.redactedKinds = guardrailsPolicy.redactedKinds();
         this.scannedReplyKinds = guardrailsPolicy.getScannedReplyKinds();
+        this.secretMasked = guardrailsPolicy.isSecretMasked();
         this.sensitiveDataRedactor = sensitiveDataRedactor;
+    }
+
+    boolean containsMaskedSecret(String text) {
+        if (!secretMasked) {
+            return false;
+        }
+
+        Matcher matcher = MASKED_SECRET_PATTERN.matcher(text);
+
+        return matcher.find();
     }
 
     List<String> hide(List<String> texts) {

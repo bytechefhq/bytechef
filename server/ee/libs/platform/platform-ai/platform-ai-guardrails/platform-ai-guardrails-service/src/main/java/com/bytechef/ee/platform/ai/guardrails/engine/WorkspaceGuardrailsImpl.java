@@ -13,11 +13,14 @@ import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -30,7 +33,15 @@ import tools.jackson.databind.ObjectMapper;
  */
 public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
 
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceGuardrailsImpl.class);
+
     static final String BLOCKED_TERM_LABEL = "[BLOCKED]";
+
+    private static final String MASKED_SECRET_REFUSAL =
+        "The tool was not run because its arguments contain a label that stands for a secret, which the " +
+            "workspace guardrails hid. The real value cannot be sent to a tool. Leave the secret out, or tell the user to set it in the tool's "
+            +
+            "connection.";
 
     private final @Nullable Pattern blockedTermPattern;
     private final GuardrailsMetrics guardrailsMetrics;
@@ -49,6 +60,19 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
         this.sensitiveTextGuard = new SensitiveTextGuard(
             guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper,
             SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT);
+    }
+
+    @Override
+    public Optional<String> checkToolInput(String toolInput) {
+        if (!sensitiveTextGuard.containsMaskedSecret(toolInput)) {
+            return Optional.empty();
+        }
+
+        log.warn("A tool was not run because its arguments contain a hidden secret");
+
+        guardrailsMetrics.record("tool_call_refused");
+
+        return Optional.of(MASKED_SECRET_REFUSAL);
     }
 
     @Override

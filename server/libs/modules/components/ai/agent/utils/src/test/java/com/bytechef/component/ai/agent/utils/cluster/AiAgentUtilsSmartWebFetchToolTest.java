@@ -169,6 +169,11 @@ class AiAgentUtilsSmartWebFetchToolTest {
         WorkspaceGuardrails workspaceGuardrails = new WorkspaceGuardrails() {
 
             @Override
+            public Optional<String> checkToolInput(String toolInput) {
+                return Optional.empty();
+            }
+
+            @Override
             public List<Message> checkUserMessages(List<Message> messages) {
                 return messages;
             }

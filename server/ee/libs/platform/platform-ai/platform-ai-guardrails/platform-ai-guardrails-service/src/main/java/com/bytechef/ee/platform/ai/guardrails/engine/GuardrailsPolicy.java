@@ -33,6 +33,10 @@ public record GuardrailsPolicy(
         return scanResponses || !redactedKinds.isEmpty();
     }
 
+    boolean isSecretMasked() {
+        return redactedKinds.contains(SensitiveKind.SECRET) || (scanResponses && redactedKinds.isEmpty());
+    }
+
     Set<SensitiveKind> getScannedReplyKinds() {
         return redactedKinds.isEmpty() ? Set.of(SensitiveKind.values()) : redactedKinds;
     }

@@ -285,7 +285,11 @@ public abstract class AbstractAiAgentChatAction {
                 .map(
                     result -> new ChatMemoryFunction.Result(
                         agentGuardrails.guardMemory(result.advisor()), result.conversationHistoryReader(),
-                        result.toolCallbacks(), result.supportsToolMessagePersistence()));
+                        result.toolCallbacks()
+                            .stream()
+                            .map(agentGuardrails::checkToolInput)
+                            .toList(),
+                        result.supportsToolMessagePersistence()));
 
         @SuppressWarnings("unchecked")
         Map<String, Map<String, String>> toolSimulations =
@@ -309,7 +313,7 @@ public abstract class AbstractAiAgentChatAction {
                         getToolCallbacks(
                             clusterElementMap.getClusterElements(BaseToolFunction.TOOLS),
                             connectionParameters, toolExecutionListener, toolSimulations,
-                            agentGuardrails.guard(providerChatModel, responseFormatRequired),
+                            agentGuardrails.guard(providerChatModel, responseFormatRequired), agentGuardrails,
                             conversationId, context),
                         chatMemoryResult, toolExecutionListener, context)
                             .toArray());
@@ -903,13 +907,14 @@ public abstract class AbstractAiAgentChatAction {
             (Map<String, Map<String, String>>) inputParameters.get(TOOL_SIMULATIONS);
 
         ToolCallback effectiveToolCallback = observeApprovedToolCallback(
-            toolSimulations == null || toolSimulations.isEmpty()
-                ? approvedToolCallback
-                : createSimulationAwareToolCallback(
-                    approvedToolCallback, toolSimulations,
-                    resolveSimulationChatModel(
-                        inputParameters, connectionParameters, clusterElementMap, agentGuardrails, context),
-                    context),
+            agentGuardrails.checkToolInput(
+                toolSimulations == null || toolSimulations.isEmpty()
+                    ? approvedToolCallback
+                    : createSimulationAwareToolCallback(
+                        approvedToolCallback, toolSimulations,
+                        resolveSimulationChatModel(
+                            inputParameters, connectionParameters, clusterElementMap, agentGuardrails, context),
+                        context)),
             approvedToolWorkflowNodeName, approvedToolComponentName, context);
 
         Map<String, Object> approvedResult = createApprovedResult(comment, reviewer);
@@ -1474,7 +1479,7 @@ public abstract class AbstractAiAgentChatAction {
         List<ClusterElement> toolClusterElements, Map<String, ComponentConnection> connectionParameters,
         @Nullable ToolExecutionListener toolExecutionListener,
         @Nullable Map<String, Map<String, String>> toolSimulations, ChatModel chatModel,
-        @Nullable String conversationId, ActionContext context) {
+        AgentGuardrails agentGuardrails, @Nullable String conversationId, ActionContext context) {
 
         AtomicReference<@Nullable AgentThinking> thinkingReference = new AtomicReference<>();
         List<ToolCallback> toolCallbacks = new ArrayList<>();
@@ -1494,7 +1499,7 @@ public abstract class AbstractAiAgentChatAction {
                     toolCallback = createSimulationAwareToolCallback(toolCallback, toolSimulations, chatModel, context);
                 }
 
-                toolCallback = createToolCallRecordingToolCallback(toolCallback);
+                toolCallback = createToolCallRecordingToolCallback(agentGuardrails.checkToolInput(toolCallback));
 
                 if (toolExecutionListener != null) {
                     toolCallback = createObservableToolCallback(

@@ -1905,6 +1905,11 @@ class AiAgentChatActionTest {
         }
 
         @Override
+        public Optional<String> checkToolInput(String toolInput) {
+            return Optional.empty();
+        }
+
+        @Override
         public List<Message> checkUserMessages(List<Message> messages) {
             if (getTexts(messages).stream()
                 .anyMatch(text -> text.contains(blockedTerm))) {
@@ -1934,6 +1939,11 @@ class AiAgentChatActionTest {
     private static final class MemoryRedactingWorkspaceGuardrails implements WorkspaceGuardrails {
 
         private static final String LABEL = "[REDACTED]";
+
+        @Override
+        public Optional<String> checkToolInput(String toolInput) {
+            return Optional.empty();
+        }
 
         @Override
         public List<Message> checkUserMessages(List<Message> messages) {
@@ -1967,6 +1977,11 @@ class AiAgentChatActionTest {
 
         private MarkingWorkspaceGuardrails(List<Boolean> jsonResponses) {
             this.jsonResponses = jsonResponses;
+        }
+
+        @Override
+        public Optional<String> checkToolInput(String toolInput) {
+            return Optional.empty();
         }
 
         @Override

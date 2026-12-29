@@ -77,6 +77,14 @@ public final class AgentGuardrails {
         return new FailureRecordingChatModel(guardedChatModel, failureReference::set);
     }
 
+    public ToolCallback checkToolInput(ToolCallback toolCallback) {
+        if (workspaceGuardrails.isEmpty()) {
+            return toolCallback;
+        }
+
+        return new ToolInputCheckingToolCallback(toolCallback, workspaceGuardrails);
+    }
+
     public ToolCallback propagateFailures(ToolCallback toolCallback) {
         return new GuardrailsFailurePropagatingToolCallback(toolCallback, failureReference);
     }

@@ -123,10 +123,11 @@ public class AiAgentUtilsTaskTool {
             subagentClusterElement -> resolveChatModel(
                 ClusterElementMap.of(subagentClusterElement.getExtensions()), componentConnections, agentGuardrails,
                 context),
-            subagentClusterElement -> buildSubagentToolCallbacks(subagentClusterElement, componentConnections, context)
-                .stream()
-                .map(agentGuardrails::propagateFailures)
-                .toList());
+            subagentClusterElement -> buildSubagentToolCallbacks(
+                subagentClusterElement, componentConnections, agentGuardrails, context)
+                    .stream()
+                    .map(agentGuardrails::propagateFailures)
+                    .toList());
 
         TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
 
@@ -186,19 +187,22 @@ public class AiAgentUtilsTaskTool {
 
     List<ToolCallback> buildSubagentToolCallbacks(
         ClusterElement subagentClusterElement, Map<String, ComponentConnection> componentConnections,
-        Context context) {
+        AgentGuardrails agentGuardrails, Context context) {
 
         ClusterElementMap subagentClusterElementMap = ClusterElementMap.of(subagentClusterElement.getExtensions());
 
         List<ToolCallback> toolCallbacks = new ArrayList<>();
 
         for (ClusterElement toolClusterElement : subagentClusterElementMap.getClusterElements(TOOLS)) {
+            List<ToolCallback> checkedToolCallbacks = clusterElementToolCallbacks.buildNonSuspending(
+                toolClusterElement, componentConnections, (ActionContext) context)
+                .stream()
+                .map(agentGuardrails::checkToolInput)
+                .toList();
+
             toolCallbacks.addAll(
                 ClusterElementCallObservingToolCallback.wrap(
-                    ToolCallLoggingToolCallback.wrap(
-                        clusterElementToolCallbacks.buildNonSuspending(
-                            toolClusterElement, componentConnections, (ActionContext) context),
-                        context),
+                    ToolCallLoggingToolCallback.wrap(checkedToolCallbacks, context),
                     toolClusterElement.getWorkflowNodeName(), toolClusterElement.getComponentName(), context));
         }
 

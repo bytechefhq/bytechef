@@ -63,6 +63,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
@@ -180,6 +181,8 @@ class AbstractAiAgentChatActionTest {
 
     @Mock
     private ToolCallingManager toolCallingManager;
+
+    private List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of();
 
     @Test
     void testChatMemoryToolExecutionNotifiesToolExecutionListener() {
@@ -1269,6 +1272,19 @@ class AbstractAiAgentChatActionTest {
             .containsExactly(Map.entry(ChatMemory.CONVERSATION_ID, "parent-conversation:aiAgent_2"));
     }
 
+    @Test
+    void testRefusedChatMemoryToolCallIsNotRun() throws Exception {
+        workspaceGuardrailsProviders = List.of((_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails("masked")));
+
+        DefaultChatClient.DefaultChatClientRequestSpec chatClientRequestSpec =
+            (DefaultChatClient.DefaultChatClientRequestSpec) buildChatClientRequestSpec(
+                Map.of(), "own-conversation", null, List.of(echoToolCallback()));
+
+        ToolCallback toolCallback = findToolCallback(chatClientRequestSpec.getToolCallbacks(), "echo");
+
+        assertThat(toolCallback.call("{\"query\":\"masked\"}")).contains("refused");
+    }
+
     private ChatClient.ChatClientRequestSpec buildChatClientRequestSpec(
         Map<String, Object> inputParameterValues, String chatMemoryConversationId, Map<String, Object> toolElement)
         throws Exception {
@@ -1333,7 +1349,7 @@ class AbstractAiAgentChatActionTest {
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
         TestAiAgentChatAction action = new TestAiAgentChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, workspaceGuardrailsProviders);
 
         try (MockedStatic<ModelUtils> modelUtilsMockedStatic = mockStatic(ModelUtils.class)) {
             modelUtilsMockedStatic.when(() -> ModelUtils.getMessages(any(), any()))
@@ -1576,40 +1592,6 @@ class AbstractAiAgentChatActionTest {
                 : AssistantMessage.builder()
                     .content("")
                     .toolCalls(List.of(new AssistantMessage.ToolCall("call-2", "function", "echo", "{}")))
-                    .build();
-
-            return new ChatResponse(List.of(new Generation(assistantMessage)));
-        }
-
-        @Override
-        public ChatOptions getOptions() {
-            return ToolCallingChatOptions.builder()
-                .build();
-        }
-
-        List<Prompt> getPrompts() {
-            return prompts;
-        }
-    }
-
-    private static final class ScriptedToolCallChatModel implements ChatModel {
-
-        private final List<Prompt> prompts = new ArrayList<>();
-        private final List<List<AssistantMessage.ToolCall>> toolCallRounds;
-
-        private ScriptedToolCallChatModel(List<List<AssistantMessage.ToolCall>> toolCallRounds) {
-            this.toolCallRounds = toolCallRounds;
-        }
-
-        @Override
-        public ChatResponse call(Prompt prompt) {
-            prompts.add(prompt);
-
-            AssistantMessage assistantMessage = prompts.size() > toolCallRounds.size()
-                ? new AssistantMessage("done")
-                : AssistantMessage.builder()
-                    .content("")
-                    .toolCalls(toolCallRounds.get(prompts.size() - 1))
                     .build();
 
             return new ChatResponse(List.of(new Generation(assistantMessage)));
@@ -2877,6 +2859,23 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testRefusedToolCallsAreReportedAndReasoningIsNotChecked() throws Exception {
+        List<String> results = new ArrayList<>();
+        ToolExecutionListener toolExecutionListener = event -> results.add(String.valueOf(event.output()));
+
+        workspaceGuardrailsProviders = List.of((_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails("masked")));
+
+        List<ToolCallback> toolCallbacks = buildToolCallbacks(Map.of(), toolExecutionListener, "httpClient_1");
+
+        ToolCallback toolCallback = findToolCallback(toolCallbacks, "httpClient_1");
+
+        assertThat(toolCallback.call("{\"key\":\"masked\"}")).contains("refused");
+        assertThat(toolCallback.call("{\"reasoning\":\"The key is masked\"}")).contains("called");
+        assertThat(results).satisfiesExactly(
+            result -> assertThat(result).contains("refused"), result -> assertThat(result).contains("called"));
+    }
+
+    @Test
     void testSimulatedAndRealToolCallsAreRecordedForTheTranscript() throws Exception {
         List<ToolCallHolder.ToolCall> toolCalls;
 
@@ -2974,7 +2973,7 @@ class AbstractAiAgentChatActionTest {
             "model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null));
 
         TestAiAgentChatAction action = new TestAiAgentChatAction(
-            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager);
+            aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, workspaceGuardrailsProviders);
 
         try (MockedStatic<ModelUtils> modelUtilsMockedStatic = mockStatic(ModelUtils.class)) {
             modelUtilsMockedStatic.when(() -> ModelUtils.getMessages(any(), any()))
@@ -3971,6 +3970,36 @@ class AbstractAiAgentChatActionTest {
         }
 
         @Test
+        void testNobodyIsAskedToApproveARefusedToolCall() throws Exception {
+            workspaceGuardrailsProviders = List.of((_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails("masked")));
+
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, "{\"text\":\"masked\"}"));
+
+            assertThat(startTestRun(createTestRunExtensions())).isNull();
+            assertThat(getLastToolResult(chatModel)).contains("refused");
+
+            verify(toolCallback, never()).call(anyString(), any());
+        }
+
+        @Test
+        void testApprovedToolCallIsCheckedAgainstThePolicyOfTheResumedRun() throws Exception {
+            ScriptedToolCallChatModel chatModel = stubGatedTestRun(
+                new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT));
+
+            ActionContext.Suspend suspend = pauseTestRun();
+
+            workspaceGuardrailsProviders = List.of(
+                (_, _, _) -> Optional.of(new RefusingWorkspaceGuardrails(GATED_TOOL_INPUT)));
+
+            resumeTestRun(suspend, Map.of("approved", true), new AtomicReference<>());
+
+            assertThat(getLastToolResult(chatModel)).contains("refused");
+
+            verify(toolCallback, never()).call(anyString(), any());
+        }
+
+        @Test
         void testSecondGatedCallInOneTurnPausesAgain() throws Exception {
             ScriptedToolCallChatModel chatModel = stubGatedTestRun(
                 new AssistantMessage.ToolCall("call-1", "function", GATED_TOOL_NAME, GATED_TOOL_INPUT),
@@ -4213,7 +4242,7 @@ class AbstractAiAgentChatActionTest {
 
             when(clusterElementDefinitionService.getClusterElement("email", 1, "send"))
                 .thenReturn(mock(MultipleConnectionsToolFunction.class));
-            when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), eq(1), anyString()))
+            lenient().when(clusterElementDefinitionService.getClusterElementDefinition(anyString(), eq(1), anyString()))
                 .thenReturn(mock(com.bytechef.platform.component.domain.ClusterElementDefinition.class));
             when(secondToolCallback.getToolDefinition()).thenReturn(
                 DefaultToolDefinition.builder()
@@ -4236,6 +4265,10 @@ class AbstractAiAgentChatActionTest {
         }
 
         private ActionContext.Suspend pauseTestRun(Parameters extensions) throws Exception {
+            return Objects.requireNonNull(startTestRun(extensions));
+        }
+
+        private ActionContext.@Nullable Suspend startTestRun(Parameters extensions) throws Exception {
             AtomicReference<ActionContext.@Nullable Suspend> suspendReference = new AtomicReference<>();
             ActionContextAware actionContext = createPausableTestRunContext(suspendReference);
 
@@ -4248,7 +4281,7 @@ class AbstractAiAgentChatActionTest {
             chatClientRequestSpec.call()
                 .chatResponse();
 
-            return Objects.requireNonNull(suspendReference.get());
+            return suspendReference.get();
         }
 
         private ChatResponse resumeTestRun(
@@ -4278,7 +4311,8 @@ class AbstractAiAgentChatActionTest {
         private TestAiAgentChatAction createTestRunAction() {
             return new TestAiAgentChatAction(
                 aiAgentToolFacade, clusterElementDefinitionService, ToolCallingManager.builder()
-                    .build());
+                    .build(),
+                workspaceGuardrailsProviders);
         }
 
         private static ActionContextAware createPausableTestRunContext(
@@ -4449,8 +4483,15 @@ class AbstractAiAgentChatActionTest {
             AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
             ToolCallingManager toolCallingManager) {
 
+            this(aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
+        }
+
+        TestAiAgentChatAction(
+            AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+            ToolCallingManager toolCallingManager, List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
+
             super(aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), List.of(),
-                List.of());
+                workspaceGuardrailsProviders);
         }
     }
 }

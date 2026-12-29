@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.guardrails;
 
 import java.util.List;
+import java.util.Optional;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
 
@@ -24,6 +25,8 @@ import org.springframework.ai.chat.model.ChatModel;
  * @author Ivica Cardic
  */
 public interface WorkspaceGuardrails {
+
+    Optional<String> checkToolInput(String toolInput);
 
     List<Message> checkUserMessages(List<Message> messages);
 

@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.Function;
@@ -211,6 +212,74 @@ class GuardedChatModelTest {
         assertThat(reply).isEqualTo("Used [REDACTED_SECRET]");
         assertThat(recordingChatModel.getLastPromptText()).doesNotContain(secret)
             .contains("[REDACTED_SECRET]");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "{\"key\":\"[REDACTED_SECRET]\"}",
+        "{\"headers\":[{\"Authorization\":\"Bearer [REDACTED_SECRET]\"}]}",
+        "{\"body\":\"{\\\"key\\\":\\\"[REDACTED_SECRET]\\\"}\"}",
+        "{\"url\":\"https://example.com?key=REDACTED_SECRET\"}",
+        "{\"text\":\"[REDACTED\\\\_SECRET]\"}",
+        "{\"url\":\"https://example.com?key=%5BREDACTED_SECRET%5D\"}",
+        "{\"url\":\"https://example.com?key=%5BREDACTED%5FSECRET%5D\"}",
+        "{\"key\":\"\\u005BREDACTED_SECRET\\u005D\"}"
+    })
+    void testToolInputWithAMaskedSecretIsRefused(String toolInput) {
+        MeterRegistry meterRegistry = new SimpleMeterRegistry();
+
+        WorkspaceGuardrailsImpl workspaceGuardrails = createWorkspaceGuardrails(meterRegistry);
+
+        assertThat(workspaceGuardrails.checkToolInput(toolInput)).hasValueSatisfying(
+            refusal -> assertThat(refusal).contains("secret")
+                .doesNotContain("REDACTED"));
+
+        double refusedToolCalls = meterRegistry.get("bytechef_ai_guardrails")
+            .tag("event", "tool_call_refused")
+            .counter()
+            .count();
+
+        assertThat(refusedToolCalls).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "{}", "{\"text\":\"The secret was redacted\"}", "{\"email\":\"[REDACTED_EMAIL_ADDRESS]\"}",
+        "{\"column\":\"NOT_REDACTED_SECRETS\"}"
+    })
+    void testToolInputWithoutAMaskedSecretIsAccepted(String toolInput) {
+        WorkspaceGuardrailsImpl workspaceGuardrails = createWorkspaceGuardrails(new SimpleMeterRegistry());
+
+        assertThat(workspaceGuardrails.checkToolInput(toolInput)).isEmpty();
+    }
+
+    @Test
+    void testToolInputIsAcceptedWhenSecretsAreNotHidden() {
+        assertThat(isToolCallRefused(Set.of(SensitiveKind.PII), false)).isFalse();
+        assertThat(isToolCallRefused(Set.of(SensitiveKind.PII), true)).isFalse();
+        assertThat(isToolCallRefused(Set.of(), false)).isFalse();
+        assertThat(isToolCallRefused(Set.of(), true)).isTrue();
+        assertThat(isToolCallRefused(Set.of(SensitiveKind.SECRET), false)).isTrue();
+    }
+
+    @Test
+    void testToolInputWithTheLabelThatTheProviderGotIsRefused() {
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "ok");
+        WorkspaceGuardrailsImpl workspaceGuardrails = createWorkspaceGuardrails(new SimpleMeterRegistry());
+
+        call(workspaceGuardrails.guard(recordingChatModel, false), new UserMessage("AKIAIOSFODNN7EXAMPLE"));
+
+        assertThat(workspaceGuardrails.checkToolInput(recordingChatModel.getLastPromptText())).isPresent();
+    }
+
+    private static boolean isToolCallRefused(Set<SensitiveKind> redactedKinds, boolean scanResponses) {
+        WorkspaceGuardrailsImpl workspaceGuardrails = new WorkspaceGuardrailsImpl(
+            new GuardrailsPolicy(redactedKinds, scanResponses, List.of("term"), List.of()), createRedactor(),
+            createMetrics(), OBJECT_MAPPER);
+
+        Optional<String> refusal = workspaceGuardrails.checkToolInput("{\"key\":\"[REDACTED_SECRET]\"}");
+
+        return refusal.isPresent();
     }
 
     @Test

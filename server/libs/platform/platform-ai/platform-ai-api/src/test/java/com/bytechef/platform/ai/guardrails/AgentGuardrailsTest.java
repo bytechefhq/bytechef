@@ -20,18 +20,60 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.Context;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AgentGuardrailsTest {
+
+    @Test
+    void testRefusedToolInputIsAnsweredWithAnErrorAndTheToolIsNotRun() {
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.checkToolInput("{\"key\":\"masked\"}")).thenReturn(Optional.of("not \"run\""));
+        when(workspaceGuardrails.checkToolInput("{}")).thenReturn(Optional.empty());
+
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(
+            List.of((platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails)),
+            mock(Context.class));
+        ToolCallback toolCallback = mock(ToolCallback.class);
+        ToolContext toolContext = new ToolContext(Map.of());
+
+        when(toolCallback.call("{}")).thenReturn("done");
+        when(toolCallback.call("{}", toolContext)).thenReturn("done with context");
+
+        ToolCallback checkedToolCallback = agentGuardrails.checkToolInput(toolCallback);
+
+        assertThat(checkedToolCallback.call("{\"key\":\"masked\"}")).isEqualTo("{\"error\":\"not \\\"run\\\"\"}");
+        assertThat(checkedToolCallback.call("{\"key\":\"masked\"}", toolContext)).contains("error");
+
+        verifyNoInteractions(toolCallback);
+
+        assertThat(checkedToolCallback.call("{}")).isEqualTo("done");
+        assertThat(checkedToolCallback.call("{}", toolContext)).isEqualTo("done with context");
+    }
+
+    @Test
+    void testToolsOfARunWithoutGuardrailsAreNotWrapped() {
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(List.of(), mock(Context.class));
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        assertThat(agentGuardrails.checkToolInput(toolCallback)).isSameAs(toolCallback);
+    }
 
     @Test
     void testFailureOfANestedToolIsRaisedAgainByTheNextTool() {

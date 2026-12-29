@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,6 +35,7 @@ import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.platform.ai.guardrails.AgentGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
@@ -68,11 +70,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
@@ -125,7 +129,8 @@ class AiAgentUtilsTaskToolTest {
         try {
             List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
                 aiAgentToolFacade, clusterElementDefinitionService, List.of(), List.of())
-                    .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
+                    .buildSubagentToolCallbacks(subagentClusterElement, Map.of(),
+                        AgentGuardrails.of(List.of(), mock(Context.class)), actionContext);
 
             toolCallbacks.getFirst()
                 .call("{}");
@@ -171,7 +176,8 @@ class AiAgentUtilsTaskToolTest {
 
         List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
             mock(AiAgentToolFacade.class), clusterElementDefinitionService, List.of(), List.of())
-                .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), mock(ActionContextAware.class));
+                .buildSubagentToolCallbacks(subagentClusterElement, Map.of(),
+                    AgentGuardrails.of(List.of(), mock(Context.class)), mock(ActionContextAware.class));
 
         assertThat(toolCallbacks).isEmpty();
     }
@@ -206,7 +212,8 @@ class AiAgentUtilsTaskToolTest {
 
         List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
             aiAgentToolFacade, clusterElementDefinitionService, List.of(componentRuleEnforcer), List.of())
-                .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
+                .buildSubagentToolCallbacks(subagentClusterElement, Map.of(),
+                    AgentGuardrails.of(List.of(), mock(Context.class)), actionContext);
 
         String result = toolCallbacks.getFirst()
             .call("{}");
@@ -273,7 +280,8 @@ class AiAgentUtilsTaskToolTest {
         try {
             List<ToolCallback> toolCallbacks = new AiAgentUtilsTaskTool(
                 aiAgentToolFacade, clusterElementDefinitionService, List.of(), List.of())
-                    .buildSubagentToolCallbacks(subagentClusterElement, Map.of(), actionContext);
+                    .buildSubagentToolCallbacks(subagentClusterElement, Map.of(),
+                        AgentGuardrails.of(List.of(), mock(Context.class)), actionContext);
 
             toolCallbacks.getFirst()
                 .call("{\"url\":\"https://example.com\"}");
@@ -373,6 +381,11 @@ class AiAgentUtilsTaskToolTest {
         WorkspaceGuardrails workspaceGuardrails = new WorkspaceGuardrails() {
 
             @Override
+            public Optional<String> checkToolInput(String toolInput) {
+                return Optional.empty();
+            }
+
+            @Override
             public List<Message> checkUserMessages(List<Message> messages) {
                 return messages;
             }
@@ -447,6 +460,75 @@ class AiAgentUtilsTaskToolTest {
         }
     }
 
+    @Test
+    void testSubagentToolCallThatTheWorkspacePolicyRefusesIsNotRun() throws Exception {
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ModelFunction modelFunction =
+            (inputParameters, connectionParameters, responseFormatRequired) -> new FailingChatModel();
+
+        when(clusterElementDefinitionService.<ModelFunction>getClusterElement(eq("openAi"), eq(1), eq("model")))
+            .thenReturn(modelFunction);
+        when(clusterElementDefinitionService.<MultipleConnectionsToolFunction>getClusterElement(
+            eq("httpClient"), eq(1), eq("get")))
+                .thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(aiAgentToolFacade.getFunctionToolCallback(any(ClusterElement.class), anyMap(), any(), any()))
+            .thenReturn(namedToolCallback("get"));
+
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.checkToolInput("{\"key\":\"masked\"}")).thenReturn(Optional.of("refused"));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(new ToolCallingChatModel());
+
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+
+        when(actionContext.getJobId()).thenReturn(63336L);
+        when(actionContext.getTaskExecutionId()).thenReturn(633361L);
+
+        Parameters extensions = MockParametersFactory.create(
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "model", Map.of("name", "openAi_3", "type", "openAi/v1/model", "parameters", Map.of()),
+                    "subagent",
+                    List.of(
+                        Map.of(
+                            "name", "subagent_1", "type", "aiAgentUtils/v1/subagentTool", "parameters",
+                            Map.of(
+                                "subagentName", "Analyst", "description", "Analyses things", "instructions",
+                                "Analyse carefully"),
+                            "clusterElements",
+                            Map.of(
+                                "tools",
+                                List.of(
+                                    Map.of(
+                                        "name", "httpClient_9", "type", "httpClient/v1/get", "parameters",
+                                        Map.of()))))))));
+
+        AiAgentUtilsTaskTool aiAgentUtilsTaskTool = new AiAgentUtilsTaskTool(
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(),
+            List.of((platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails)));
+
+        MultipleConnectionsToolCallbackProviderFunction toolCallbackProviderFunction =
+            aiAgentUtilsTaskTool.clusterElementDefinition.getElement();
+
+        ToolCallbackProvider toolCallbackProvider = toolCallbackProviderFunction.apply(
+            MockParametersFactory.create(Map.of()), MockParametersFactory.create(Map.of()), extensions, Map.of(),
+            actionContext);
+
+        String result = toolCallbackProvider.getToolCallbacks()[0].call(
+            "{\"description\":\"Analyse\",\"prompt\":\"Analyse the thing\",\"subagent_type\":\"Analyst\"}");
+
+        List<ClusterElementCallRecord> records = ClusterElementCallRecorder.getInstance()
+            .drain(633361L)
+            .records();
+
+        assertThat(result).contains("refused")
+            .doesNotContain("called");
+        assertThat(records).extracting(ClusterElementCallRecord::workflowNodeName)
+            .contains("httpClient_9");
+    }
+
     private static ToolCallback namedToolCallback(String toolName) {
         return new ToolCallback() {
 
@@ -464,6 +546,35 @@ class AiAgentUtilsTaskToolTest {
                 return "called";
             }
         };
+    }
+
+    private static final class ToolCallingChatModel implements ChatModel {
+
+        @Override
+        public ChatResponse call(Prompt prompt) {
+            List<Message> messages = prompt.getInstructions();
+
+            if (messages.getLast() instanceof ToolResponseMessage toolResponseMessage) {
+                ToolResponseMessage.ToolResponse toolResponse = toolResponseMessage.getResponses()
+                    .getFirst();
+
+                return new ChatResponse(List.of(new Generation(new AssistantMessage(toolResponse.responseData()))));
+            }
+
+            AssistantMessage assistantMessage = AssistantMessage.builder()
+                .content("")
+                .toolCalls(
+                    List.of(new AssistantMessage.ToolCall("call-1", "function", "get", "{\"key\":\"masked\"}")))
+                .build();
+
+            return new ChatResponse(List.of(new Generation(assistantMessage)));
+        }
+
+        @Override
+        public ChatOptions getOptions() {
+            return ToolCallingChatOptions.builder()
+                .build();
+        }
     }
 
     private static final class FailingChatModel implements ChatModel {
