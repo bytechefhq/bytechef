@@ -24,6 +24,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.exception.InactiveTenantException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
@@ -152,6 +153,19 @@ class OneTimeTaskListenerTest {
         new OneTimeTaskListener(eventPublisher, jobResumeFacade).onSchedule(message);
 
         assertEquals("000002", facadeTenantId.get());
+    }
+
+    @Test
+    void testOnScheduleDropsTheMessageOfAnInactiveTenant() {
+        when(jobResumeFacade.resumeExpiredJob(JOB_RESUME_ID))
+            .thenThrow(new IllegalStateException(new InactiveTenantException("000002")));
+
+        new OneTimeTaskListener(eventPublisher, jobResumeFacade).onSchedule(createMessage(true));
+
+        verify(jobResumeFacade).resumeExpiredJob(JOB_RESUME_ID);
+        verify(eventPublisher, never()).publishEvent(any());
+
+        assertEquals(TenantContext.DEFAULT_TENANT_ID, TenantContext.getCurrentTenantId());
     }
 
     private static String createMessage(boolean withJobResumeId) {
