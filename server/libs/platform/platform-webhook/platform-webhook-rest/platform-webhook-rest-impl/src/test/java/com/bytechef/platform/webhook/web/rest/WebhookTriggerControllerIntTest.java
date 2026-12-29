@@ -554,6 +554,20 @@ class WebhookTriggerControllerIntTest {
     }
 
     @Test
+    void testPostToATriggerThatAcceptsNoPostsIs401WithoutRun() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_WITH_VALIDATION_FLAGS);
+        when(webhookWorkflowExecutor.validate(any(), any())).thenReturn(WebhookValidateResponse.unauthorized());
+
+        mockMvc.perform(
+            post("/webhooks/{id}", workflowExecutionId.toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"message\":\"Hi\",\"validated\":true}"))
+            .andExpect(status().isUnauthorized());
+
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
+
+    @Test
     void testSyncTriggerStillRejectsExternalRedirect() throws Exception {
         when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(SYNC_EXECUTION_FLAGS);
         when(webhookWorkflowExecutor.executeSync(any(), any())).thenReturn(
