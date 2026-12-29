@@ -272,6 +272,22 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testRestartJobKeepsTheMarksOfAnAppRun() {
+        long jobId = saveJob(Job.Status.FAILED, false, null);
+
+        putJobMetadata(jobId, Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        jobResumeFacade.restartJob(jobId, "bob");
+
+        Map<String, Object> metadata = new HashMap<>(getJobMetadata(jobId));
+
+        assertThat(metadata)
+            .containsEntry("startedFromApp", true)
+            .containsEntry("startedBy", "ada")
+            .containsEntry(MetadataConstants.RESTARTED_BY, "bob");
+    }
+
+    @Test
     void testRestartJobLeavesARunningJobAlone() {
         long jobId = saveJob(Job.Status.STARTED, false, null);
 
@@ -1203,6 +1219,25 @@ class JobResumeFacadeIntTest {
 
         assertResumedWithTaskExecution(jobId, Map.of("approved", true));
         assertThat(getJobResumedEvents()).containsExactly(new JobResumedEvent(signedToken));
+    }
+
+    @Test
+    void testResumeJobKeepsTheMarksOfAnAppRun() {
+        long jobId = saveApprovalJob(Map.of(), Map.of());
+
+        putJobMetadata(jobId, Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        String signedToken = approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
+
+        JobResumeOutcome outcome = jobResumeFacade.resumeJob(signedToken, Map.of("approved", true));
+
+        assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+        Map<String, Object> metadata = new HashMap<>(getJobMetadata(jobId));
+
+        assertThat(metadata)
+            .containsEntry("startedFromApp", true)
+            .containsEntry("startedBy", "ada");
     }
 
     @Test

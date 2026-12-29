@@ -187,6 +187,17 @@ class SubflowChildJobLauncherIntTest {
     }
 
     @Test
+    void testLaunchFromAnAppRunMarksEveryChildJob() {
+        Job childJob = launchChildJob(createParentJob(Map.of("startedFromApp", true, "startedBy", "ada")));
+        Job grandchildJob = launchChildJob(childJob);
+
+        for (Job job : List.of(childJob, grandchildJob)) {
+            assertThat(job.getMetadata("startedFromApp")).isEqualTo(true);
+            assertThat(job.getMetadata("startedBy")).isEqualTo("ada");
+        }
+    }
+
+    @Test
     void testLaunchFromARunThatCannotPauseSetsNoRootJob() {
         Job childJob = launchChildJob(createParentJob(Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
 

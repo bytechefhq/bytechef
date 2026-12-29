@@ -61,7 +61,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -96,6 +98,7 @@ class SubflowSyncExecutorIntTest {
         """;
 
     private final ChildJobPrincipalFactory childJobPrincipalFactory = mock(ChildJobPrincipalFactory.class);
+    private final List<Long> createdJobIds = new CopyOnWriteArrayList<>();
     private final Map<Long, Long> jobPrincipalIds = new ConcurrentHashMap<>();
     private final PrincipalJobFacade principalJobFacade = mock(PrincipalJobFacade.class);
     private final SubflowResolver subflowResolver = mock(SubflowResolver.class);
@@ -110,8 +113,17 @@ class SubflowSyncExecutorIntTest {
 
         InMemoryTaskExecutionRepository taskExecutionRepository = new InMemoryTaskExecutionRepository();
 
-        jobService = new JobServiceImpl(
-            new InMemoryJobRepository(taskExecutionRepository, JSON_MAPPER));
+        jobService = new JobServiceImpl(new InMemoryJobRepository(taskExecutionRepository, JSON_MAPPER)) {
+
+            @Override
+            public Job create(JobParametersDTO jobParametersDTO, Workflow workflow) {
+                Job job = super.create(jobParametersDTO, workflow);
+
+                createdJobIds.add(job.getId());
+
+                return job;
+            }
+        };
 
         when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION))).thenAnswer(invocation -> {
             JobParametersDTO jobParametersDTO = invocation.getArgument(0);
@@ -194,11 +206,74 @@ class SubflowSyncExecutorIntTest {
         assertThatThrownBy(this::execute).hasMessageContaining("The called step failed.");
     }
 
+    @Test
+    void testAWorkflowCalledByAnAppRunIsMarkedAtEveryDepth() {
+        addWorkflow("tool", CALL_TASK, CALLER_OUTPUT);
+        addWorkflow("called-deployed", CALLED_ECHO_TASK, CALLED_OUTPUT);
+
+        long callerJobId = saveCallerJob(Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        assertThat(execute(callerJobId)).isEqualTo(Map.of("result", "hi"));
+
+        List<Job> calledJobs = getCalledJobs(callerJobId);
+
+        assertThat(calledJobs).hasSize(2);
+        assertThat(calledJobs)
+            .allSatisfy(calledJob -> {
+                assertThat(calledJob.getMetadata("startedFromApp")).isEqualTo(true);
+                assertThat(calledJob.getMetadata("startedBy")).isNull();
+            });
+    }
+
+    @Test
+    void testAWorkflowCalledByAnotherRunIsNotMarked() {
+        addWorkflow("tool", CALL_TASK, CALLER_OUTPUT);
+        addWorkflow("called-deployed", CALLED_ECHO_TASK, CALLED_OUTPUT);
+
+        long callerJobId = saveCallerJob(Map.of());
+
+        execute(callerJobId);
+
+        assertThat(getCalledJobs(callerJobId))
+            .hasSize(2)
+            .allSatisfy(calledJob -> assertThat(calledJob.getMetadata("startedFromApp")).isNull());
+    }
+
+    @Test
+    void testAWorkflowCalledWithoutARunIsNotMarked() {
+        addWorkflow("tool", CALL_TASK, CALLER_OUTPUT);
+        addWorkflow("called-deployed", CALLED_ECHO_TASK, CALLED_OUTPUT);
+
+        execute();
+
+        assertThat(getCalledJobs(null))
+            .hasSize(2)
+            .allSatisfy(calledJob -> assertThat(calledJob.getMetadata("startedFromApp")).isNull());
+    }
+
     private Object execute() {
+        return execute(null);
+    }
+
+    private Object execute(@Nullable Long callerJobId) {
         return assertTimeoutPreemptively(
             Duration.ofSeconds(10), () -> TenantContext.callWithTenantId(
                 "public",
-                () -> subflowSyncExecutor.execute("tool-uuid", "newWorkflowCall", Map.of(), false, null, null)));
+                () -> subflowSyncExecutor.execute("tool-uuid", "newWorkflowCall", Map.of(), false, callerJobId, null)));
+    }
+
+    private List<Job> getCalledJobs(@Nullable Long callerJobId) {
+        return createdJobIds.stream()
+            .filter(jobId -> !Objects.equals(jobId, callerJobId))
+            .map(jobService::getJob)
+            .toList();
+    }
+
+    private long saveCallerJob(Map<String, ?> metadata) {
+        Job job = jobService.create(
+            new JobParametersDTO("tool", Map.of(), metadata), workflowService.getWorkflow("tool"));
+
+        return Objects.requireNonNull(job.getId());
     }
 
     private void addWorkflow(String workflowId, String tasks, String outputs) {

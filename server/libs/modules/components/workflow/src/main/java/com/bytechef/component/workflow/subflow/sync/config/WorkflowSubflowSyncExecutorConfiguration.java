@@ -168,11 +168,16 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
                 @Nullable Long callerJobId, @Nullable Long environmentId) {
 
-                int depth = getSubflowDepth(jobService, callerJobId) + 1;
+                Map<String, ?> callerJobMetadata = getJobMetadata(jobService, callerJobId);
+
+                int depth = MapUtils.getInteger(callerJobMetadata, SubflowRequestConstants.SUBFLOW_DEPTH, 0) + 1;
 
                 if (depth > maxSubflowDepth) {
                     throw new IllegalStateException(SubflowErrorMessages.tooDeepMessage(maxSubflowDepth));
                 }
+
+                boolean startedFromApp = MapUtils.getBoolean(
+                    callerJobMetadata, MetadataConstants.STARTED_FROM_APP, false);
 
                 Subflow subflow = subflowResolver.resolveSubflow(workflowUuid, triggerName, editorEnvironment);
 
@@ -189,7 +194,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                     job = jobSyncExecutor.execute(
                         createJobParameters(
                             childJobTarget.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
-                            environmentId),
+                            environmentId, startedFromApp),
                         jobParametersDTO -> principalJobFacade.createSyncJob(
                             jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
                         true, taskExecutionCompleteEvent -> {});
@@ -197,7 +202,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                     job = jobSyncExecutor.execute(
                         createJobParameters(
                             subflow.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
-                            environmentId),
+                            environmentId, startedFromApp),
                         true);
                 }
 
@@ -225,7 +230,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
     static JobParametersDTO createJobParameters(
         String workflowId, String inputsName, Map<String, ?> inputs, int depth, boolean editorEnvironment,
-        @Nullable Long environmentId) {
+        @Nullable Long environmentId, boolean startedFromApp) {
 
         Map<String, Object> metadata = new HashMap<>();
 
@@ -237,6 +242,10 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
         if (environmentId != null) {
             metadata.put(MetadataConstants.ENVIRONMENT_ID, environmentId);
+        }
+
+        if (startedFromApp) {
+            metadata.put(MetadataConstants.STARTED_FROM_APP, true);
         }
 
         Map<String, Object> jobInputs = new HashMap<>();
@@ -300,14 +309,15 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         return agent.getMaxSubflowDepth();
     }
 
-    private static int getSubflowDepth(JobService jobService, @Nullable Long callerJobId) {
-        if (callerJobId == null) {
-            return 0;
+    private static Map<String, ?> getJobMetadata(JobService jobService, @Nullable Long jobId) {
+        if (jobId == null) {
+            return Map.of();
         }
 
-        return jobService.fetchJob(callerJobId)
-            .map(job -> MapUtils.getInteger(job.getMetadata(), SubflowRequestConstants.SUBFLOW_DEPTH, 0))
-            .orElse(0);
+        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+
+        return jobOptional.<Map<String, ?>>map(Job::getMetadata)
+            .orElse(Map.of());
     }
 
     private static ApplicationEventPublisher createEventPublisher(MessageBroker messageBroker) {

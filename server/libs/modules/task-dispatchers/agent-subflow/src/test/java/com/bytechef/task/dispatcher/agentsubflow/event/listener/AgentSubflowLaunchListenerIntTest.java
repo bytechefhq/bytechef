@@ -789,6 +789,75 @@ class AgentSubflowLaunchListenerIntTest {
     }
 
     @Test
+    void testAWorkflowCalledByAnAgentOfAnAppRunIsMarked() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(
+            AGENT_WORKFLOW, Map.of("subflow", FAST_SUBFLOW), Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowMetadata = rig.jobService.getJob(rig.awaitLaunchedSubflowJob(0))
+            .getMetadata();
+
+        assertEquals(true, subflowMetadata.get("startedFromApp"));
+        assertFalse(subflowMetadata.containsKey("startedBy"));
+    }
+
+    @Test
+    void testWorkflowsCalledInParallelByAnAgentOfAnAppRunAreMarked() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startParallelAgent(
+            List.of(FAST_SUBFLOW, FAST_SUBFLOW), 10, Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        assertEquals(2, rig.launchedSubflowJobIds.size());
+
+        for (long subflowJobId : rig.launchedSubflowJobIds) {
+            Map<String, ?> subflowMetadata = rig.jobService.getJob(subflowJobId)
+                .getMetadata();
+
+            assertEquals(true, subflowMetadata.get("startedFromApp"));
+            assertFalse(subflowMetadata.containsKey("startedBy"));
+        }
+    }
+
+    @Test
+    void testAWorkflowTwoLevelsBelowAnAppRunIsMarked() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(
+            AGENT_WORKFLOW, Map.of("subflow", NESTING_SUBFLOW), Map.of("startedFromApp", true, "startedBy", "ada"));
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Long grandchildJobId = rig.grandchildJobIdReference.get();
+
+        assertNotNull(grandchildJobId);
+
+        Map<String, ?> grandchildMetadata = rig.jobService.getJob(grandchildJobId)
+            .getMetadata();
+
+        assertEquals(true, grandchildMetadata.get("startedFromApp"));
+    }
+
+    @Test
+    void testAWorkflowCalledByAnAgentOfAnotherRunIsNotMarked() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", FAST_SUBFLOW), Map.of());
+
+        rig.awaitJobStatus(agentJobId, Job.Status.COMPLETED);
+
+        Map<String, ?> subflowMetadata = rig.jobService.getJob(rig.awaitLaunchedSubflowJob(0))
+            .getMetadata();
+
+        assertFalse(subflowMetadata.containsKey("startedFromApp"));
+    }
+
+    @Test
     void testBatchLaunchesOneChildPerRequestWithItsRequestIdAndTheSameDepth() throws InterruptedException {
         Rig rig = new Rig();
 
