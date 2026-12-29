@@ -73,6 +73,25 @@ class SuspendUtilsTest {
     }
 
     @Test
+    void testExtractDeliveredChannelsReadsTheContinueParameters() {
+        assertThat(
+            SuspendUtils.extractDeliveredChannels(
+                Map.of("suspend", Map.of("continueParameters", Map.of("deliveredChannels", List.of("chat", 1))))))
+                    .containsExactly("chat");
+        assertThat(
+            SuspendUtils.extractDeliveredChannels(
+                Map.of("suspend", new Suspend(Map.of("deliveredChannels", List.of("slack")), INSTANT))))
+                    .containsExactly("slack");
+        assertThat(
+            SuspendUtils.extractDeliveredChannels(
+                Map.of("suspend", Map.of("continueParameters", Map.of("deliveredChannels", "chat")))))
+                    .isEmpty();
+        assertThat(SuspendUtils.extractDeliveredChannels(Map.of("suspend", Map.of("continueParameters", Map.of()))))
+            .isEmpty();
+        assertThat(SuspendUtils.extractDeliveredChannels(Map.of())).isEmpty();
+    }
+
+    @Test
     void testExtractRespondentsReadsTheContinueParameters() {
         Object storedRespondents = List.of(Map.of("place", "SLACK", "id", "U1", "name", "Ana"));
 

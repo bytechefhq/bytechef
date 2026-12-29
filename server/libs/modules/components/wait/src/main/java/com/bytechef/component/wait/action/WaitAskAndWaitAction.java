@@ -201,10 +201,14 @@ public class WaitAskAndWaitAction {
         String formTitle = getFormTitle(inputParameters);
         String question = inputParameters.getRequiredString(QUESTION);
 
+        Map<String, Object> continueParameters = new HashMap<>();
+
         if (!actionContextAware.isEditorEnvironment()) {
-            ask(
+            List<String> deliveredComponentNames = ask(
                 approvalChannels, formTitle, question, inputs, expiresAt, respondents.orElse(null), approvalLinks,
                 actionContextAware);
+
+            continueParameters.put(MetadataConstants.DELIVERED_CHANNELS, deliveredComponentNames);
         }
 
         Map<String, Object> formParameters = new HashMap<>();
@@ -213,8 +217,6 @@ public class WaitAskAndWaitAction {
         formParameters.put(FORM_DESCRIPTION, question);
         formParameters.put(INPUTS, inputs);
         formParameters.put(REQUEST_KIND, REQUEST_KIND_FORM);
-
-        Map<String, Object> continueParameters = new HashMap<>();
 
         continueParameters.put(FORM_URL, approvalLinks.formUrl());
         continueParameters.put(MetadataConstants.APPROVAL_FORM_PARAMETERS, formParameters);
@@ -244,7 +246,7 @@ public class WaitAskAndWaitAction {
             new Suspend(Map.of(MetadataConstants.TEST_RUN_INTERACTION, interaction), expiresAt));
     }
 
-    private void ask(
+    private List<String> ask(
         List<ApprovalChannel> approvalChannels, String formTitle, String question, List<Map<String, Object>> inputs,
         Instant expiresAt, @Nullable List<Respondent> respondents, ApprovalLinks approvalLinks,
         ActionContextAware actionContextAware) {
@@ -272,6 +274,8 @@ public class WaitAskAndWaitAction {
             throw new IllegalStateException(
                 deliveryResult.describeFailure(message), deliveryResult.lastException());
         }
+
+        return deliveryResult.deliveredComponentNames();
     }
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
