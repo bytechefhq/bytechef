@@ -91,7 +91,7 @@ const AiHubChatShareDialog = ({chat, onClose, workspaceId}: AiHubChatShareDialog
                                 person&apos;s private memories or connections.
                             </p>
 
-                            <p>Only you or an admin can approve or reject a pending tool call.</p>
+                            <p>Only you can approve or reject a pending tool call.</p>
                         </div>
                     </DialogBody>
                 </DialogMain>

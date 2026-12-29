@@ -466,6 +466,20 @@ describe('AiHubChatsSidebar', () => {
         expect(screen.queryByRole('menuitem', {name: 'Share'})).not.toBeInTheDocument();
     });
 
+    it('does not offer sharing for an archived chat', async () => {
+        const user = userEvent.setup();
+
+        aiHubChatsStore.setState({activeFilter: AiHubChatStatus.Archived});
+        mockChatsDataRef.current = [buildChat({id: 5, status: AiHubChatStatus.Archived, title: 'Old'})];
+
+        renderSidebar();
+
+        await user.click(screen.getByRole('button', {name: 'Chat actions'}));
+
+        expect(await screen.findByRole('menuitem', {name: 'Unarchive'})).toBeInTheDocument();
+        expect(screen.queryByRole('menuitem', {name: 'Share'})).not.toBeInTheDocument();
+    });
+
     it('offers unarchive for an archived chat', async () => {
         const user = userEvent.setup();
 

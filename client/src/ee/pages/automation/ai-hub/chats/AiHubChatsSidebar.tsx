@@ -197,7 +197,7 @@ const ChatItem = ({
                             Rename
                         </DropdownMenuItem>
 
-                        {!isWebhookBridgedChat(chat.kind) && (
+                        {!isArchived && !isWebhookBridgedChat(chat.kind) && (
                             <DropdownMenuItem onClick={onShare}>
                                 <Share2Icon />
                                 Share

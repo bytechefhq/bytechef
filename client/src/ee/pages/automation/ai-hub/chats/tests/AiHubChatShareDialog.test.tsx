@@ -94,6 +94,7 @@ describe('AiHubChatShareDialog', () => {
         expect(screen.getByText(/runs with their own access/)).toHaveTextContent(
             "visible to everyone who can open the chat, including what the assistant read from that person's private memories or connections"
         );
+        expect(screen.getByText('Only you can approve or reject a pending tool call.')).toBeInTheDocument();
     });
 
     it('shares with the workspace and keeps the participation', async () => {
@@ -152,6 +153,36 @@ describe('AiHubChatShareDialog', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Remove Former Colleague'}));
 
         expect(revokeAccessMock.mock.calls[0][0]).toEqual({chatId: '7', userId: '9', workspaceId: '3'});
+    });
+
+    it('removes every person when the chat becomes private, even when one removal fails', async () => {
+        grantsRef.current = [
+            {displayName: 'Ana Horvat', id: '2'},
+            {displayName: 'Ivo Kos', id: '3'},
+            {displayName: 'Former Colleague', id: '9'},
+        ];
+        revokeAccessMock.mockImplementation(async ({userId}: {userId: string}) => {
+            if (userId === '3') {
+                throw new Error('offline');
+            }
+        });
+
+        const invalidateQueriesSpy = renderDialog(buildChat());
+
+        expect(screen.getByLabelText('Specific people')).toBeChecked();
+
+        await userEvent.click(screen.getByLabelText('Private'));
+
+        expect(revokeAccessMock.mock.calls.map(([variables]) => variables.userId)).toEqual(['2', '3', '9']);
+        expect(setVisibilityMock).not.toHaveBeenCalled();
+
+        await waitFor(() =>
+            expect(
+                invalidateQueriesSpy.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === 'aiHubChatGrants')
+            ).toHaveLength(3)
+        );
+
+        await waitFor(() => expect(screen.getByLabelText('Private')).toBeEnabled());
     });
 
     it('does not read named people while the chat is shared with the workspace', () => {
