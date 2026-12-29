@@ -24,6 +24,7 @@ import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.annotation.WithTokenRefresh;
 import com.bytechef.platform.component.context.ContextFactory;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -75,6 +76,8 @@ public class TokenRefreshAspect {
 
         try {
             return joinPoint.proceed();
+        } catch (ComponentDisabledException componentDisabledException) {
+            throw componentDisabledException;
         } catch (Exception exception) {
             return handleException(joinPoint, withTokenRefresh, exception);
         }
