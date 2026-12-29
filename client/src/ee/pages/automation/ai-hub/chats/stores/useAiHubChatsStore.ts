@@ -1,3 +1,4 @@
+import {type AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {AiHubChatStatus, ReasoningEffort} from '@/shared/middleware/graphql';
 import {create} from 'zustand';
 import {devtools} from 'zustand/middleware';
@@ -39,6 +40,8 @@ interface AiHubChatsStateI {
     ) => void;
     setDraftReasoningEffort: (reasoningEffort: ReasoningEffort | null) => void;
     setSearchTerm: (term: string) => void;
+    setSharedChat: (chat: AiHubChatI | undefined) => void;
+    sharedChat: AiHubChatI | undefined;
     titleGenerationFailures: Record<number, string>;
 }
 
@@ -96,6 +99,7 @@ export const aiHubChatsStore = create<AiHubChatsStateI>()(
                 currentChatId: undefined,
                 draftLlmSelection: null,
                 searchTerm: '',
+                sharedChat: undefined,
                 titleGenerationFailures: {},
             }),
         searchTerm: '',
@@ -148,6 +152,8 @@ export const aiHubChatsStore = create<AiHubChatsStateI>()(
                 },
             })),
         setSearchTerm: (term) => set({searchTerm: term}),
+        setSharedChat: (chat) => set({sharedChat: chat}),
+        sharedChat: undefined,
         titleGenerationFailures: {},
     }))
 );

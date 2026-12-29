@@ -1,11 +1,11 @@
 import {AI_HUB_CHATS_QUERY_KEY, type AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {leaveCurrentChat} from '@/ee/pages/automation/ai-hub/chats/leaveCurrentChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {
     aiHubRunStateStore,
     isChatRunning,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
-import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
     AiHubChatStatus,
@@ -74,9 +74,7 @@ export function useAiHubChatActions(): AiHubChatActionsI {
             return;
         }
 
-        aiHubChatsStore.getState().setCurrentChatId(undefined);
-        aiHubStore.getState().resetMessages();
-        aiHubStore.getState().generateChatId();
+        leaveCurrentChat();
 
         void navigate('/automation/ai-hub');
     };

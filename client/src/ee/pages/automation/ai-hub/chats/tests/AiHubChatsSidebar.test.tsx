@@ -4,12 +4,13 @@ import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHu
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {MemoryRouter} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import AiHubChatsSidebar, {CHATS_PAGE_SIZE, getChatsPage} from '../AiHubChatsSidebar';
+import AiHubChatsSidebar from '../AiHubChatsSidebar';
+import {CHATS_PAGE_SIZE, getChatsPage} from '../chatsPage';
 
 const {
     aiHubRunningChatIdsMock,
@@ -17,6 +18,7 @@ const {
     liveWorkflowLabelRef,
     mockChatsDataRef,
     mockChatsLoadingRef,
+    mockSharedChatsDataRef,
     switchChatMock,
     updateChatMock,
     useAiHubChatsQueryMock,
@@ -26,6 +28,7 @@ const {
     liveWorkflowLabelRef: {current: null as string | null},
     mockChatsDataRef: {current: [] as AiHubChatI[]},
     mockChatsLoadingRef: {current: false},
+    mockSharedChatsDataRef: {current: [] as AiHubChatI[]},
     switchChatMock: vi.fn(),
     updateChatMock: vi.fn(),
     useAiHubChatsQueryMock: vi.fn(),
@@ -63,6 +66,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
                 queryKey: ['aiHubRunningChatIds', variables],
                 ...options,
             }),
+        useAiHubSharedChatsQuery: () => ({data: mockSharedChatsDataRef.current, isLoading: false}),
         useCancelAiHubRunMutation: () => ({mutate: vi.fn()}),
         useDeleteAiHubChatMutation: () => ({mutate: vi.fn()}),
         useGenerateAiHubChatTitleMutation: (options: object) =>
@@ -107,6 +111,7 @@ afterEach(() => {
     liveWorkflowLabelRef.current = null;
     mockChatsDataRef.current = [];
     mockChatsLoadingRef.current = false;
+    mockSharedChatsDataRef.current = [];
     vi.clearAllMocks();
 });
 
@@ -378,6 +383,60 @@ describe('AiHubChatsSidebar', () => {
 
         expect(updateChatMock).toHaveBeenCalledWith({
             input: {id: '5', status: AiHubChatStatus.Archived, workspaceId: '1'},
+        });
+    });
+
+    describe('shared with me', () => {
+        const sharedChat = buildChat({
+            canParticipate: false,
+            id: 21,
+            isOwner: false,
+            owner: {displayName: 'Ana Horvat', id: '2'},
+            threadId: 'thread-21',
+            title: 'Lead scoring',
+        });
+
+        it('hides the group when nobody shared a chat', () => {
+            renderSidebar();
+
+            expect(screen.queryByText('Shared with me')).not.toBeInTheDocument();
+        });
+
+        it('lists a shared chat with its owner and opens it, without a row menu', async () => {
+            mockSharedChatsDataRef.current = [sharedChat];
+
+            renderSidebar();
+
+            const group = screen.getByRole('region', {name: 'Shared with me'});
+
+            expect(within(group).getByText('Ana Horvat')).toBeInTheDocument();
+            expect(screen.queryByRole('button', {name: 'Chat actions'})).not.toBeInTheDocument();
+
+            await userEvent.click(within(group).getByRole('button', {name: /Lead scoring/}));
+
+            expect(switchChatMock).toHaveBeenCalledWith(sharedChat);
+        });
+
+        it('finds a shared chat by its owner', () => {
+            mockSharedChatsDataRef.current = [
+                sharedChat,
+                buildChat({id: 22, isOwner: false, owner: {displayName: 'Ivo', id: '3'}, title: 'Reports'}),
+            ];
+            aiHubChatsStore.setState({searchTerm: 'horvat'});
+
+            renderSidebar();
+
+            expect(screen.getByText('Lead scoring')).toBeInTheDocument();
+            expect(screen.queryByText('Reports')).not.toBeInTheDocument();
+        });
+
+        it('leaves the group out of the archive view', () => {
+            mockSharedChatsDataRef.current = [sharedChat];
+            aiHubChatsStore.setState({activeFilter: AiHubChatStatus.Archived});
+
+            renderSidebar();
+
+            expect(screen.queryByText('Shared with me')).not.toBeInTheDocument();
         });
     });
 

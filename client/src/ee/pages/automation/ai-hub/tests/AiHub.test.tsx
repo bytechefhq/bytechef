@@ -10,28 +10,41 @@ import {ReactNode} from 'react';
 import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {archivedChatsQueryRef, chatsQueryRef, currentWorkspaceIdRef, switchChatMock, userWorkspacesQueryRef} =
-    vi.hoisted(() => ({
-        archivedChatsQueryRef: {
-            current: {data: [], error: null, isLoading: false} as {
-                data: AiHubChatI[] | undefined;
-                error: Error | null;
-                isLoading: boolean;
-            },
+const {
+    archivedChatsQueryRef,
+    chatsQueryRef,
+    currentWorkspaceIdRef,
+    sharedChatsQueryRef,
+    switchChatMock,
+    userWorkspacesQueryRef,
+} = vi.hoisted(() => ({
+    archivedChatsQueryRef: {
+        current: {data: [], error: null, isLoading: false} as {
+            data: AiHubChatI[] | undefined;
+            error: Error | null;
+            isLoading: boolean;
         },
-        chatsQueryRef: {
-            current: {data: [], error: null, isLoading: false} as {
-                data: AiHubChatI[] | undefined;
-                error: Error | null;
-                isLoading: boolean;
-            },
+    },
+    chatsQueryRef: {
+        current: {data: [], error: null, isLoading: false} as {
+            data: AiHubChatI[] | undefined;
+            error: Error | null;
+            isLoading: boolean;
         },
-        currentWorkspaceIdRef: {current: 1 as number | undefined},
-        switchChatMock: vi.fn(),
-        userWorkspacesQueryRef: {
-            current: {data: undefined, isError: false} as {data: Array<{id: number}> | undefined; isError: boolean},
+    },
+    currentWorkspaceIdRef: {current: 1 as number | undefined},
+    sharedChatsQueryRef: {
+        current: {data: [], error: null, isLoading: false} as {
+            data: AiHubChatI[] | undefined;
+            error: Error | null;
+            isLoading: boolean;
         },
-    }));
+    },
+    switchChatMock: vi.fn(),
+    userWorkspacesQueryRef: {
+        current: {data: undefined, isError: false} as {data: Array<{id: number}> | undefined; isError: boolean},
+    },
+}));
 
 vi.mock('@/ee/pages/automation/ai-hub/AiHubHomePanel', () => ({default: () => <div data-testid="home-panel" />}));
 vi.mock('@/ee/pages/automation/ai-hub/AiHubPanel', () => ({default: () => <div data-testid="chat-panel" />}));
@@ -55,6 +68,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
         ...actual,
         useAiHubChatsQuery: ({status}: {status: string}) =>
             status === actual.AiHubChatStatus.Archived ? archivedChatsQueryRef.current : chatsQueryRef.current,
+        useAiHubSharedChatsQuery: () => sharedChatsQueryRef.current,
     };
 });
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
@@ -111,6 +125,7 @@ describe('AiHub', () => {
 
         chatsQueryRef.current = {data: [], error: null, isLoading: false};
         archivedChatsQueryRef.current = {data: [], error: null, isLoading: false};
+        sharedChatsQueryRef.current = {data: [], error: null, isLoading: false};
 
         aiHubChatsStore.setState({currentChatId: undefined});
         aiHubStore.setState({messages: [], messagesLoading: false});
@@ -239,6 +254,25 @@ describe('AiHub', () => {
 
             expect(screen.queryByText('Chat not found')).toBeNull();
             expect(switchChatMock).toHaveBeenCalledWith(archivedChat);
+        });
+
+        it('opens a deep-linked chat that someone else shared', () => {
+            const sharedChat = buildChat({canParticipate: false, isOwner: false});
+
+            sharedChatsQueryRef.current = {data: [sharedChat], error: null, isLoading: false};
+
+            renderAt('/automation/ai-hub/chats/7');
+
+            expect(screen.queryByText('Chat not found')).toBeNull();
+            expect(switchChatMock).toHaveBeenCalledWith(sharedChat);
+        });
+
+        it('waits for the shared list before deciding a chat is not found', () => {
+            sharedChatsQueryRef.current = {data: undefined, error: null, isLoading: true};
+
+            renderAt('/automation/ai-hub/chats/7');
+
+            expect(screen.getByTestId('ai-hub-chat-loading')).toBeInTheDocument();
         });
 
         it('waits for the archived list before deciding a chat is not found', () => {

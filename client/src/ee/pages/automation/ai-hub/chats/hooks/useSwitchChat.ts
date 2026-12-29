@@ -804,6 +804,8 @@ export function useSwitchChat() {
                 return true;
             }
 
+            aiHubChatsStore.getState().setSharedChat(chat.isOwner ? undefined : chat);
+
             return showChat(chat, currentWorkspaceId, queryClient, () =>
                 navigate(`/automation/ai-hub/chats/${chat.id}`)
             );
