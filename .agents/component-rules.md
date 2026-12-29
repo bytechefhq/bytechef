@@ -38,7 +38,21 @@ the `ClusterElementToolCallbacks` it builds, and `build()` wraps every callback 
 
 - the agent's own TOOLS (`AbstractAiAgentChatAction`, chat and streaming chat),
 - tools nested in the approval gate (`AiAgentUtilsApprovalToolGate`),
-- a subagent's tools (`AiAgentUtilsTaskTool`).
+- a subagent's tools (`AiAgentUtilsTaskTool`),
+- the tools of a nested agent, an `aiAgent` element used as a tool of another agent, at any depth.
+
+**Nested agents: the facts of the run, not its powers.** `AiAgentChatTool` gives a nested agent a context that
+deliberately is not `ActionContextAware`, so its tools cannot suspend, raise an approval or publish events. That
+context is still `JobContextAware`, and `toActionContext` leads back to the run. `RuleEnforcingToolCallback` uses that
+run context only to read the facts of the `ToolCall` (job, task execution, principal, platform, workflow, editor run)
+and never to suspend. A nested context therefore makes the callback non-suspendable whatever `suspendable` says: a
+`REQUIRE_APPROVAL` rule returns the same denial as for a subagent, before the tool runs. A context that does not lead
+to a run throws when the callback is built, so the facts cannot go missing unnoticed.
+
+For a second level of nesting, `ClusterElementToolCallbacks` hands the run context to `AiAgentToolFacade` for the
+`aiAgent` element only, and only when there are enforcers. Without it the facade builds a context without any facts, and
+the rules of a workspace would not apply two levels down. All other tools of a nested agent keep the nested context.
+`AiAgentChatToolTest` and `RuleEnforcingToolCallbackIntTest` pin one and two levels.
 
 Two more paths execute a component tool directly through `ClusterElementDefinitionFacade` instead of building
 callbacks, and each takes the same `List<ComponentRuleEnforcer>`:
@@ -114,6 +128,7 @@ the agent can explain and replan.
 `REQUIRE_APPROVAL` reuses the gate's suspend flow through `ToolApprovalRequestUtils.raise(...)`, the helper
 `ApprovalGateToolCallback` now delegates to as well, so both share the suspend flow. For a rule:
 
+- For a tool of a subagent or a nested agent it returns a denial, in the editor too, because neither can pause.
 - In the editor environment it returns `EDITOR_ENVIRONMENT_RESULT` and does not suspend.
 - Delivery goes to the rule's own channels plus the Approval Tasks inbox, never to the agent node's
   `APPROVAL_CHANNELS` or the chat. See "The approval route".
