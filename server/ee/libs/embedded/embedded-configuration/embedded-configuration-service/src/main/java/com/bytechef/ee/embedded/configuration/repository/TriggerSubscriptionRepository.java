@@ -27,6 +27,8 @@ import org.springframework.stereotype.Repository;
 public interface TriggerSubscriptionRepository
     extends ListCrudRepository<TriggerSubscription, Long>, CustomTriggerSubscriptionRepository {
 
+    boolean existsByProjectDeploymentId(long projectDeploymentId);
+
     List<TriggerSubscription> findAllByConnectedUserId(long connectedUserId);
 
     List<TriggerSubscription> findAllByConnectedUserIdAndEnvironment(long connectedUserId, int environment);

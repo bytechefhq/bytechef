@@ -1,6 +1,7 @@
 dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation(libs.jjwt.api)
     implementation("org.apache.commons:commons-lang3")
     implementation("org.slf4j:slf4j-api")
@@ -23,6 +24,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
+    implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-api"))
     implementation(project(":server:libs:platform:platform-mcp:platform-mcp-server-support"))
     implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))

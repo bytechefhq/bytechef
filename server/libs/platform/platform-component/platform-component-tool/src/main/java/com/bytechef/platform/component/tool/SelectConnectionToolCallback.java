@@ -134,11 +134,20 @@ public class SelectConnectionToolCallback implements ToolCallback {
                 }
             }
 
+            ComponentDefinition resolvedComponentDefinition = componentDefinition.get();
+
+            String catalogComponentName = resolvedComponentDefinition.getName();
+
+            if (!catalogComponentName.equals(componentName)) {
+                resolvedFromComponentName = componentName;
+                componentName = catalogComponentName;
+            }
+
             if (!AllowedComponentNamesUtils.isAllowed(componentName, toolContext)) {
                 return toolError(AllowedComponentNamesUtils.getNotAllowedMessage(List.of(componentName)));
             }
 
-            String componentLabel = resolveComponentLabel(componentDefinition.get(), componentName);
+            String componentLabel = resolveComponentLabel(resolvedComponentDefinition, componentName);
 
             return JsonUtils.write(
                 new SelectConnectionOutput(

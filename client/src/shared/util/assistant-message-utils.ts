@@ -17,6 +17,7 @@ export interface AskUserQuestionEventI {
     jobId?: string;
     questions: AskUserQuestionI[];
     resumeUrl?: string;
+    workflowLabel?: string;
 }
 
 export interface ApprovalChannelI {
@@ -33,7 +34,9 @@ export interface ApprovalRequestEventI {
     formUrl?: string;
     inputs?: unknown[];
     jobId?: string;
+    requestKind?: string;
     resumeId: string;
+    workflowLabel?: string;
 }
 
 export interface ResumeFailureI {
@@ -211,8 +214,10 @@ export function removeLastAssistantMessage(messages: ThreadMessageLike[]): Threa
 export function setApprovalRequestDecision(
     messages: ThreadMessageLike[],
     resumeId: string,
-    approved: boolean
+    approved: boolean | undefined
 ): ThreadMessageLike[] {
+    const result = approved === undefined ? {answered: true} : {approved};
+
     return messages.map((message) => {
         if (typeof message.content === 'string') {
             return message;
@@ -230,7 +235,7 @@ export function setApprovalRequestDecision(
         return {
             ...message,
             content: contentParts.map((part) =>
-                isDecidedPart(part) ? {...part, data: {...(part.data as ApprovalRequestEventI), approved}} : part
+                isDecidedPart(part) ? {...part, data: {...(part.data as ApprovalRequestEventI), ...result}} : part
             ),
         } as unknown as ThreadMessageLike;
     });
@@ -249,6 +254,10 @@ export function setLastAssistantMessageError(messages: ThreadMessageLike[], erro
     }
 
     return [...updatedMessages, {content: '', role: 'assistant', status: errorStatus} as ThreadMessageLike];
+}
+
+export function getCalledWorkflowMessage(workflowLabel: string): string {
+    return `Asked by the called workflow \u201c${workflowLabel}\u201d.`;
 }
 
 /**

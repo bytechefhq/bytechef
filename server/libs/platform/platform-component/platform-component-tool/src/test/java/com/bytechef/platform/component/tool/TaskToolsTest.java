@@ -208,10 +208,10 @@ class TaskToolsTest {
 
     @Test
     void testSearchTasksFiltersDisallowedComponentsButKeepsTaskDispatchers() {
-        when(componentTools.searchActions(eq("row"), any())).thenReturn(List.of(
+        when(componentTools.findActions(eq("row"), any())).thenReturn(List.of(
             new ActionMinimalInfo("createRow", "Create a row", "googleSheets"),
             new ActionMinimalInfo("addRow", "Add a row", "airtable")));
-        when(componentTools.searchTriggers(eq("row"), any())).thenReturn(List.of());
+        when(componentTools.findTriggers(eq("row"), any())).thenReturn(List.of());
         when(taskDispatcherTools.searchTaskDispatchers("row")).thenReturn(List.of(
             new TaskDispatcherMinimalInfo("loop", "Loop over rows", 1)));
 

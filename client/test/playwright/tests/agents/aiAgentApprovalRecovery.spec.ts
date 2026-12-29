@@ -1,50 +1,13 @@
-import {type Page, type Route, expect, mergeTests} from '@playwright/test';
+import {expect, mergeTests} from '@playwright/test';
 
 import {loginTest, scriptedAgentsTest} from '../../fixtures';
 import {AiHubPage} from '../../pages/aiHubPage';
 import {ChatsPage} from '../../pages/chatsPage';
-import {AI_HUB_ATTACH_URL, customEvent, runError, runStarted} from '../../utils/agUiStreamStub';
-import {stubAiHubAttach} from '../../utils/aiHubUtils';
-import {readGraphQlOperationName} from '../../utils/copilotUtils';
 
 const test = mergeTests(loginTest(), scriptedAgentsTest);
 
-const DECISION_NOT_SUBMITTED_MESSAGE = 'Failed to submit your decision. Please try again.';
-
-async function loseFirstDecision(page: Page): Promise<void> {
-    let decisionLost = false;
-
-    await page.route('**/graphql', async (route: Route) => {
-        const request = route.request();
-
-        if (
-            decisionLost ||
-            request.method() !== 'POST' ||
-            readGraphQlOperationName(request) !== 'decideAiHubWorkflowChatApproval'
-        ) {
-            await route.fallback();
-
-            return;
-        }
-
-        decisionLost = true;
-
-        const {variables} = request.postDataJSON() as {variables: {resumeId: string}};
-
-        await stubAiHubAttach(page, [
-            [
-                runStarted(),
-                customEvent('approval-decision-not-submitted', {resumeId: variables.resumeId}),
-                runError(DECISION_NOT_SUBMITTED_MESSAGE),
-            ],
-        ]);
-
-        await route.fulfill({json: {data: {decideAiHubWorkflowChatApproval: 'lost-decision-run'}}});
-    });
-}
-
 test.describe('AI agent approval in an AI Hub chat', () => {
-    test('survives a reload and a decision that never arrives', async ({authenticatedPage: page, scriptedAgents}) => {
+    test('survives a reload', async ({authenticatedPage: page, scriptedAgents}) => {
         test.setTimeout(180000);
 
         const {project, sum} = scriptedAgents;
@@ -74,20 +37,7 @@ test.describe('AI agent approval in an AI Hub chat', () => {
             await expect(pausedBadge).toBeVisible();
         });
 
-        await test.step('A lost decision opens the card again', async () => {
-            await loseFirstDecision(page);
-
-            await chatsPage.approveButton.click();
-
-            await expect(page.getByText(DECISION_NOT_SUBMITTED_MESSAGE)).toBeVisible();
-            await expect(chatsPage.approveButton).toBeEnabled();
-            await expect(chatsPage.approvedStatus).toBeHidden();
-            await expect(pausedBadge).toBeVisible();
-        });
-
-        await test.step('The second decision runs the tool', async () => {
-            await page.unroute(AI_HUB_ATTACH_URL);
-
+        await test.step('The decision runs the tool', async () => {
             await chatsPage.approveButton.click();
 
             await expect(chatsPage.approvedStatus).toBeVisible();

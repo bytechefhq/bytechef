@@ -16,10 +16,15 @@
 
 package com.bytechef.security.web.oauth2;
 
+import java.io.Serial;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 
 /**
@@ -29,7 +34,10 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
  *
  * @author Ivica Cardic
  */
-public class CustomOAuth2User implements OAuth2User {
+public class CustomOAuth2User implements OAuth2User, UserDetails {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     private final Map<String, Object> attributes;
     private final Collection<? extends GrantedAuthority> authorities;
@@ -40,7 +48,7 @@ public class CustomOAuth2User implements OAuth2User {
 
         this.login = login;
         this.authorities = List.copyOf(authorities);
-        this.attributes = Map.copyOf(attributes);
+        this.attributes = Collections.unmodifiableMap(new LinkedHashMap<>(attributes));
     }
 
     @Override
@@ -55,6 +63,16 @@ public class CustomOAuth2User implements OAuth2User {
 
     @Override
     public String getName() {
+        return login;
+    }
+
+    @Override
+    public @Nullable String getPassword() {
+        return null;
+    }
+
+    @Override
+    public String getUsername() {
         return login;
     }
 }

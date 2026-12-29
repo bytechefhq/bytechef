@@ -8,19 +8,33 @@
 package com.bytechef.ee.platform.workflow.execution.remote.client.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
-import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
-import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
-import com.bytechef.ee.remote.client.LoadBalancedRestClient;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.JobResumeFacadeRemoteServiceGrpcServer;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowExecutionProtoMapper;
+import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
+import com.bytechef.ee.remote.grpc.InProcessGrpc;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextField;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
+import java.io.IOException;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.client.MockRestServiceServer;
-import org.springframework.web.client.RestClient;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
@@ -29,29 +43,122 @@ import org.springframework.web.client.RestClient;
  */
 class RemoteJobResumeFacadeClientTest {
 
+    private static final Responder ADMIN = Responder.byteChef("admin@example.com", null);
+    private static final Responder ANA = Responder.slack("U1", "@ana", Set.of(10L));
+    private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
+        .build();
+
+    private final ExecutorService executorService = Executors.newVirtualThreadPerTaskExecutor();
+    private final JobResumeFacade jobResumeFacade = mock(JobResumeFacade.class);
+
+    private InProcessGrpc inProcessGrpc;
+    private RemoteJobResumeFacadeClient remoteJobResumeFacadeClient;
+
+    @BeforeEach
+    void beforeEach() throws IOException {
+        inProcessGrpc = new InProcessGrpc(
+            new JobResumeFacadeRemoteServiceGrpcServer(
+                jobResumeFacade, new PlatformWorkflowExecutionProtoMapper(OBJECT_MAPPER), executorService),
+            List.of(), List.of());
+
+        remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+            new FixedGrpcChannels(inProcessGrpc.channel()), OBJECT_MAPPER);
+    }
+
+    @AfterEach
+    void afterEach() {
+        inProcessGrpc.close();
+        executorService.shutdownNow();
+    }
+
     @Test
-    void testResumeJobSendsTheDecisionAndTheReviewer() {
-        RestClient.Builder restClientBuilder = RestClient.builder()
-            .baseUrl("http://localhost");
+    void testCancelSuspendedJobAndIsHumanResponseResumeId() {
+        when(jobResumeFacade.cancelSuspendedJob(1L)).thenReturn(true);
+        when(jobResumeFacade.isHumanResponseResumeId("resume-id")).thenReturn(true);
 
-        MockRestServiceServer mockRestServiceServer = MockRestServiceServer.bindTo(restClientBuilder)
-            .build();
+        assertThat(remoteJobResumeFacadeClient.cancelSuspendedJob(1L)).isTrue();
+        assertThat(remoteJobResumeFacadeClient.cancelSuspendedJob(2L)).isFalse();
+        assertThat(remoteJobResumeFacadeClient.isHumanResponseResumeId("resume-id")).isTrue();
+        assertThat(remoteJobResumeFacadeClient.isHumanResponseResumeId("other-id")).isFalse();
+    }
 
-        RemoteJobResumeFacadeClient remoteJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
-            new LoadBalancedRestClient(restClientBuilder));
+    @Test
+    void testCheckResponderSendsTheTokenAndTheResponder() {
+        when(jobResumeFacade.checkResponder("token", ANA)).thenReturn(JobResumeOutcome.NOT_ALLOWED);
 
-        mockRestServiceServer.expect(requestTo("http://execution-app/remote/job-resume-facade/resume-job"))
-            .andExpect(method(HttpMethod.POST))
-            .andExpect(
-                content().json(
-                    "{\"id\":\"token\",\"data\":{\"approved\":true},\"approvedBy\":\"admin@example.com\"}"))
-            .andRespond(withSuccess("\"OK\"", MediaType.APPLICATION_JSON));
+        assertThat(remoteJobResumeFacadeClient.checkResponder("token", ANA)).isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+    }
 
-        JobResumeOutcome jobResumeOutcome = remoteJobResumeFacadeClient.resumeJob(
-            "token", Map.of("approved", true), "admin@example.com");
+    @Test
+    void testFetchQuestionTextFieldsReadsTheTextFields() {
+        QuestionTextFields questionTextFields = new QuestionTextFields(
+            JobResumeOutcome.OK, List.of(new QuestionTextField(2, "Note"), new QuestionTextField(0, "Plan")));
 
-        assertThat(jobResumeOutcome).isEqualTo(JobResumeOutcome.OK);
+        when(jobResumeFacade.fetchQuestionTextFields("token", ANA)).thenReturn(questionTextFields);
 
-        mockRestServiceServer.verify();
+        assertThat(remoteJobResumeFacadeClient.fetchQuestionTextFields("token", ANA)).isEqualTo(questionTextFields);
+    }
+
+    @Test
+    void testResumeJobSendsTheDecisionAndTheResponder() {
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true), ADMIN)).thenReturn(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true), ANA))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true))).thenReturn(JobResumeOutcome.GONE);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true), ADMIN))
+            .isEqualTo(JobResumeOutcome.OK);
+        assertThat(remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true), ANA))
+            .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+        assertThat(remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true)))
+            .isEqualTo(JobResumeOutcome.GONE);
+    }
+
+    @Test
+    void testResumeJobWithAnswersSendsTheChoicesTheTextsAndTheResponder() {
+        Map<Integer, List<Integer>> choices = Map.of(1, List.of(0), 2, List.of());
+
+        when(jobResumeFacade.resumeJobWithAnswers("token", choices, Map.of(0, "Both"), ANA))
+            .thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobWithAnswers("token", choices, Map.of(0, "Both"), ANA))
+            .isEqualTo(JobResumeOutcome.OK);
+    }
+
+    @Test
+    void testResumeJobWithChoicesSendsTheChoicesAndTheResponder() {
+        when(jobResumeFacade.resumeJobWithChoices("token", Map.of(0, List.of(1, 2)), ANA))
+            .thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobWithChoices("token", Map.of(0, List.of(1, 2)), ANA))
+            .isEqualTo(JobResumeOutcome.OK);
+    }
+
+    @Test
+    void testResumeJobWithReplySendsTheReplyAndTheResponder() {
+        when(jobResumeFacade.resumeJobWithReply("token", "Both, please", ANA)).thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobWithReply("token", "Both, please", ANA))
+            .isEqualTo(JobResumeOutcome.OK);
+    }
+
+    @Test
+    void testInvalidApprovalInputsKeepTheirErrors() {
+        List<String> errors = List.of("'Količina' is required", "'File' must be a file");
+
+        when(jobResumeFacade.resumeJob(eq("token"), any()))
+            .thenThrow(new ApprovalInputException(errors));
+        when(jobResumeFacade.resumeJobStreaming(eq("token"), any(), any()))
+            .thenThrow(new ApprovalInputException(errors));
+
+        assertThatThrownBy(() -> remoteJobResumeFacadeClient.resumeJob("token", Map.of("approved", true)))
+            .isInstanceOfSatisfying(
+                ApprovalInputException.class,
+                approvalInputException -> assertThat(approvalInputException.getErrors()).isEqualTo(errors));
+        assertThatThrownBy(
+            () -> remoteJobResumeFacadeClient.resumeJobStreaming("token", Map.of("approved", true), jobId -> {}))
+                .isInstanceOfSatisfying(
+                    ApprovalInputException.class,
+                    approvalInputException -> assertThat(approvalInputException.getErrors()).isEqualTo(errors));
     }
 }

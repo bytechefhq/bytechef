@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.component.domain;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -37,6 +38,7 @@ public class AgentChannelDefinition {
     private @Nullable String messageIdPath;
     private String messagePath;
     private String name;
+    private @Nullable String personIdPath;
     private @Nullable String replyActionName;
     private @Nullable String replyAttachmentsProperty;
     private @Nullable String replyConversationIdProperty;
@@ -50,6 +52,7 @@ public class AgentChannelDefinition {
     private Map<String, Object> triggerParameters;
     private @Nullable String typingIndicatorName;
 
+    @JsonCreator
     private AgentChannelDefinition() {
     }
 
@@ -84,6 +87,8 @@ public class AgentChannelDefinition {
         this.messageIdPath = agentRequestDefinition.getMessageIdPath()
             .orElse(null);
         this.messagePath = agentRequestDefinition.getMessagePath();
+        this.personIdPath = agentRequestDefinition.getPersonIdPath()
+            .orElse(null);
         this.threadIdPath = agentRequestDefinition.getThreadIdPath()
             .orElse(null);
 
@@ -153,6 +158,11 @@ public class AgentChannelDefinition {
 
     public String getName() {
         return name;
+    }
+
+    @Nullable
+    public String getPersonIdPath() {
+        return personIdPath;
     }
 
     @Nullable
@@ -228,7 +238,8 @@ public class AgentChannelDefinition {
             Objects.equals(conversationIdPath, that.conversationIdPath) &&
             Objects.equals(description, that.description) && Objects.equals(messageIdPath, that.messageIdPath) &&
             Objects.equals(messagePath, that.messagePath) &&
-            Objects.equals(name, that.name) && Objects.equals(replyActionName, that.replyActionName) &&
+            Objects.equals(name, that.name) && Objects.equals(personIdPath, that.personIdPath) &&
+            Objects.equals(replyActionName, that.replyActionName) &&
             Objects.equals(replyAttachmentsProperty, that.replyAttachmentsProperty) &&
             Objects.equals(replyConversationIdProperty, that.replyConversationIdProperty) &&
             Objects.equals(replyMessageProperty, that.replyMessageProperty) &&
@@ -244,8 +255,9 @@ public class AgentChannelDefinition {
     public int hashCode() {
         return Objects.hash(
             approvalChannelName, attachmentsPath, componentName, componentVersion, conversationIdPath, description,
-            messageIdPath, messagePath, name, replyActionName, replyAttachmentsProperty, replyConversationIdProperty,
-            replyMessageProperty, replyChannelParameters, replyFixedParameters, replyThreadIdProperty, threadIdPath,
+            messageIdPath, messagePath, name, personIdPath, replyActionName, replyAttachmentsProperty,
+            replyConversationIdProperty, replyMessageProperty, replyChannelParameters, replyFixedParameters,
+            replyThreadIdProperty, threadIdPath,
             title,
             triggerName, triggerParameters, typingIndicatorName);
     }
@@ -265,6 +277,7 @@ public class AgentChannelDefinition {
             ", typingIndicatorName='" + typingIndicatorName + '\'' +
             ", messageIdPath='" + messageIdPath + '\'' +
             ", messagePath='" + messagePath + '\'' +
+            ", personIdPath='" + personIdPath + '\'' +
             ", attachmentsPath='" + attachmentsPath + '\'' +
             ", replyMessageProperty='" + replyMessageProperty + '\'' +
             ", replyConversationIdProperty='" + replyConversationIdProperty + '\'' +

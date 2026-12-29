@@ -4,6 +4,7 @@ import {Mock, vi} from 'vitest';
 export const createMockActivateStore = (overrides = {}) => {
     const defaultMock = {
         activate: vi.fn(),
+        activationErrorMessage: '',
         activationFailure: false,
         activationSuccess: false,
         loading: false,

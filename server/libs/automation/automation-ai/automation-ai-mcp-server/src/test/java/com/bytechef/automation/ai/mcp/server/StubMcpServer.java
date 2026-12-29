@@ -28,6 +28,7 @@ import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.HttpServletStreamableServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.servlet.ServletException;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -38,9 +39,13 @@ import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleException;
+import org.apache.catalina.Pipeline;
 import org.apache.catalina.Wrapper;
 import org.apache.catalina.connector.Connector;
+import org.apache.catalina.connector.Request;
+import org.apache.catalina.connector.Response;
 import org.apache.catalina.startup.Tomcat;
+import org.apache.catalina.valves.ValveBase;
 
 /**
  * @author Ivica Cardic
@@ -219,6 +224,10 @@ public final class StubMcpServer implements AutoCloseable {
 
             Context context = tomcat.addContext("", baseDir.toString());
 
+            Pipeline pipeline = context.getPipeline();
+
+            pipeline.addValve(new ApplicationClassLoaderValve());
+
             Wrapper wrapper = Tomcat.addServlet(context, "mcp", transportProvider);
 
             wrapper.setAsyncSupported(true);
@@ -233,6 +242,33 @@ public final class StubMcpServer implements AutoCloseable {
             throw new UncheckedIOException(ioException);
         } catch (LifecycleException lifecycleException) {
             throw new IllegalStateException(lifecycleException);
+        }
+    }
+
+    /**
+     * Handles requests with the class loader of the application instead of the one of the web application. The server
+     * runs its tools on shared Reactor threads, which keep the context class loader of the request that created them.
+     * They outlive this server, and the class loader of a stopped web application refuses to load anything.
+     */
+    private static final class ApplicationClassLoaderValve extends ValveBase {
+
+        private ApplicationClassLoaderValve() {
+            super(true);
+        }
+
+        @Override
+        public void invoke(Request request, Response response) throws IOException, ServletException {
+            Thread thread = Thread.currentThread();
+
+            ClassLoader contextClassLoader = thread.getContextClassLoader();
+
+            thread.setContextClassLoader(StubMcpServer.class.getClassLoader());
+
+            try {
+                getNext().invoke(request, response);
+            } finally {
+                thread.setContextClassLoader(contextClassLoader);
+            }
         }
     }
 }

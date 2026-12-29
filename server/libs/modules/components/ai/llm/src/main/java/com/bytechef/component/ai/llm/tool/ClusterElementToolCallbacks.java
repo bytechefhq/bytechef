@@ -20,6 +20,7 @@ import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
@@ -80,7 +81,13 @@ public class ClusterElementToolCallbacks {
     public List<ToolCallback> buildNonSuspending(
         ClusterElement clusterElement, Map<String, ComponentConnection> componentConnections, ActionContext context) {
 
-        return build(clusterElement, componentConnections, null, context, false, false);
+        ActionContext nonSuspendingContext = context;
+
+        if (context instanceof ActionContextAware actionContextAware && actionContextAware.isPausableTestRun()) {
+            nonSuspendingContext = actionContextAware.withoutTestRunPause();
+        }
+
+        return build(clusterElement, componentConnections, null, nonSuspendingContext, false, false);
     }
 
     private List<ToolCallback> build(

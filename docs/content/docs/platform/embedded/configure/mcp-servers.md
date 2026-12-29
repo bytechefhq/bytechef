@@ -123,7 +123,7 @@ The switch applies to the whole server, for every connected user. When you edit 
 When [AI Copilot](/platform/automation/build/ai-copilot) is turned on, the panel that opens when you click a server has a Copilot button in its header. Copilot works on that server and needs a tenant admin:
 
 - **Ask** mode lists the server's components, tools and linked configurations, and the automation and integration instance configurations of its environment that you could link.
-- **Build** mode changes the server's name and its enabled, authentication and tool authorization settings, switches a tool on or off, links a configuration or changes which of its workflows are tools, and unlinks a configuration.
+- **Build** mode changes the server's name and its enabled and authentication settings, switches a tool on or off, links a configuration or changes which of its workflows are tools, and unlinks a configuration.
 
 Copilot cannot create or delete a server, add or remove components, change a tool's parameters, or see the secret key.
 
@@ -137,12 +137,12 @@ Each server is reachable at `/api/embedded/{secretKey}/mcp`. A request names its
 
 Each server has a **Require authentication** setting (`authenticationRequired`), on for every newly created server. The **MCP Servers** page has no control for it. It can be changed only through the `updateEmbeddedMcpServer` GraphQL mutation, which a tenant admin can call.
 
-- **On** - the request's `Authorization` header must carry a JWT that your backend signed with one of your [Signing Keys](/platform/embedded/administration/signing-keys) for the server's environment. Its `kid` header identifies the signing key and its `sub` claim carries the external user id. The JWT resolves the caller to a connected user, created on first use. A disabled connected user is rejected. A request without a valid JWT is rejected with `401`. An API key is not accepted.
+- **On** - the request's `Authorization` header must carry a JWT that your backend signed with one of your [Signing Keys](/platform/embedded/administration/signing-keys) for the server's environment. Its `kid` header identifies the signing key and its `sub` claim carries the external user id. The JWT resolves the caller to a connected user, created on first use. A disabled connected user is rejected. A request without a valid JWT is rejected with `401`. An API key is not accepted. A server also accepts access tokens of your own login, if you [trust it](#trusted-logins).
 - **Off** - the endpoint serves the request using the URL secret alone. No credential is required, any token sent is ignored, and no ConnectedUser is resolved. A component tool that needs a connection, and every workflow tool, then fails with an error saying the tool requires a connected user and that authentication must be enabled on the MCP server.
 
 A disabled server answers a request carrying a valid JWT (or any request, when authentication is off) with `403` and the JSON body `{"error": "server_disabled", "message": "…"}`, and no sign-in challenge. A request without a valid JWT to a server that requires one still gets `401`.
 
-Servers created before this setting existed default to off, so they keep working unchanged. Servers that already had **Enforce tool authorization** (`enforceToolAuthorization`) on default to on. The server rejects **Enforce tool authorization** without **Require authentication**, because an anonymous caller has no identity to authorize.
+Servers created before this setting existed default to off, so they keep working unchanged.
 
 ### Example: connecting from your agent
 
@@ -172,6 +172,42 @@ const {tools} = await client.listTools();
 
 Mint a fresh JWT per user and per session, as for the SDK. A client that does not send `X-Environment` reaches the server only if it is a Production server.
 
+### Trusted logins
+
+A client your backend does not control, such as Claude or another MCP client your user connects themselves, can't get a JWT signed with your Signing Key. If your product has an OAuth 2.1 or OpenID Connect authorization server, add it as a trusted login: the client then finds it from the server's address, your user signs in there, and the server accepts the access token.
+
+1. Set `BYTECHEF_PUBLIC_URL` to the address clients use to reach ByteChef. Without it, tokens of trusted logins are rejected.
+2. Select the environment of your MCP servers. A trusted login applies to every embedded MCP server of that environment that requires authentication.
+3. Go to **Embedded → Settings → Trusted Logins** and click **New Trusted Login**. Only tenant admins can open the page.
+4. Enter a **Name**, the **Issuer URL** exactly as it stands in the `iss` claim, and the **External user ID claim**, the access token claim that holds the connected user's external ID. There is no default. Use `sub` only if it holds the same ID that your Signing Key JWTs carry.
+5. Give your user the server's address, `https://your-bytechef-host.example.com/api/embedded/<secret-key>/mcp`.
+
+The access token must meet these conditions:
+
+| Part | Requirement |
+|---|---|
+| Signature | `RS256` or `ES256`, with a key the login publishes. |
+| `typ` header | `JWT`, `at+jwt` or absent. |
+| `iss` | The issuer URL of the trusted login. |
+| `aud` | Contains the full address of the MCP server. Your authorization server must honor the `resource` parameter (RFC 8707) that MCP clients send. |
+| `exp` | Required, and not in the past. |
+| `scope` or `scp` | Contains `mcp:embedded`. |
+| Your external user ID claim | A text or whole number of at most 50 characters. A token without it is rejected. |
+
+ByteChef reads the login's metadata from `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`, and its keys from the `jwks_uri` named there. Both must use `https` on a public address. For a login on an internal network, add its host to [`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables).
+
+The MCP server decides the environment, so these clients don't need to send `X-Environment`. If they do, it must name the server's environment.
+
+| Answer | Meaning |
+|---|---|
+| `401` | No token, or a token that is not valid. `WWW-Authenticate` names the metadata address where the client finds your login. |
+| `403` with `insufficient_scope` | The token is valid but lacks `mcp:embedded`. |
+| `503` | ByteChef can't read the login's metadata or keys now. The token may still be good. |
+
+A token whose `iss` is a trusted login is only ever checked against that login. If your backend puts the same `iss` in its Signing Key JWTs, these servers reject them once you add the login, so use another `iss` or none there.
+
+Deleting a trusted login takes effect at once. To stop one user, disable the connected user.
+
 ### When a tool needs the user's account
 
 A tool that needs a connection does not run until the ConnectedUser has connected that integration in the request's environment. Until then, calling it returns a `connection_required` result instead:
@@ -190,13 +226,29 @@ The message asks the agent to show the link to the user as a markdown link label
 
 `setupUrl` opens ByteChef's hosted connect page, which shows the same [Connect dialog](/platform/embedded/get-started/initial-setup/displaying-the-connect-dialog) your app uses. Its token identifies the user, the integration and the environment, and is valid for 10 minutes. An expired link shows **Link Expired**, and the next call to the tool returns a fresh one. When the user closes the dialog, the page tells them they can close the tab and return to the application that sent them there.
 
+### When a user has several accounts
+
+A user can connect more than one account of the same integration, for example a work and a private mailbox. With one account nothing changes. With two or more, each component tool and integration workflow tool of that integration has a required `account` input that lists the connected accounts by name, and the agent picks one for each call. If the tool already has an input called `account`, the new one is called `connectedAccount`. An account is listed only while the tool is switched on for it.
+
+A call without an account, or with one that is not connected, runs nothing. It returns `account_required` with the names to choose from, so the agent can ask the user:
+
+```json
+{
+  "error": "account_required",
+  "message": "...",
+  "accounts": ["Work", "Private"]
+}
+```
+
+If **Users can connect more than one account** is on in the integration's settings and the user has already connected one account, the server also lists a `CONNECT_ANOTHER_ACCOUNT` tool. Its `app` input names the integration, and it returns a `setupUrl` that opens the connect page on a new connection. There the user can give the account a name. Without one, the account is named after the instance configuration, with a number added when the name is taken.
+
 ### Which tools a user's agent sees
 
 Tools you switched off on the server are never listed. A workflow tool is listed only while its workflow is enabled in the instance configuration. An automation tool is listed only while its workflow is on in the automation configuration and the user has turned its MCP switch on (see [Exposing automations](#exposing-automations)).
 
 Before a user connects an integration, the server lists every remaining tool it exposes for that integration. Workflow tools, and component tools whose component needs a connection, return `connection_required` when called. A component tool that needs no connection runs directly.
 
-Once the user has connected, the server lists only the tools that user has enabled. For a workflow tool, the user's switch for that tool decides, independently of the workflow's other triggers: switching the tool off does not stop the workflow's webhook or schedule, and switching the workflow off on the user's integration does not hide the tool. Tools start disabled. When you later add a component tool or a workflow to the server, or switch one back on, users who already have the server get it straight away, switched on unless the server is switched off for them. The user enables them on the **Tools** tab of the Connect dialog, which lists the server's component tools and workflow tools for that integration. The list appears only when an MCP server exposes something for the integration; it is shown as a tab when the integration also has regular workflows, and on its own otherwise.
+Once the user has connected, the server lists only the tools that user has enabled. For a workflow tool, the user's switch for that tool decides, independently of the workflow's other triggers: switching the tool off does not stop the workflow's webhook or schedule, and switching the workflow off on the user's integration does not hide the tool. Tools start disabled, except when the user connects through the link of a `connection_required` result: the tools of that server for that integration are then switched on, so the agent can call the tool again right away. A server switched off for the user stays off. When you later add a component tool or a workflow to the server, or switch one back on, users who already have the server get it straight away, switched on unless the server is switched off for them. The user enables them on the **Tools** tab of the Connect dialog, which lists the server's component tools and workflow tools for that integration. The list appears only when an MCP server exposes something for the integration; it is shown as a tab when the integration also has regular workflows, and on its own otherwise.
 
 To switch a server's tools off for a single user, use the **MCP Servers** tab in [Connected Users](/platform/embedded/monitor/connected-users#user-details).
 

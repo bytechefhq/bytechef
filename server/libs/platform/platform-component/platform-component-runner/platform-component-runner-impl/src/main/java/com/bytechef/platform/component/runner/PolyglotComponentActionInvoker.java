@@ -17,6 +17,8 @@
 package com.bytechef.platform.component.runner;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.platform.ai.code.ClusterElementComposer;
+import com.bytechef.platform.ai.code.CodeCallSuspension;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -55,57 +57,47 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
         String componentName, String actionName, Map<String, ?> input, String connectionName,
         Map<String, ?> clusterElements) {
 
-        if (clusterElements != null && !clusterElements.isEmpty()) {
-            throw new IllegalArgumentException(
-                "Cluster elements can only be composed by a code workflow task, which declares the connections they "
-                    + "name; a script task declares none");
-        }
-
         ComponentDefinition componentDefinition = componentCatalog.getComponentDefinition(componentName);
 
-        Map.Entry<String, ComponentConnection> entry;
-
-        if (connectionName == null) {
-            entry = getFirstComponentConnectionEntry(componentDefinition);
-        } else {
-            entry = getComponentConnectionEntry(connectionName);
-        }
-
-        ComponentConnection componentConnection = entry == null ? null : entry.getValue();
+        ComponentConnection componentConnection = connectionName == null
+            ? getFirstComponentConnection(componentDefinition.getName()) : getComponentConnection(connectionName);
 
         ActionDefinitionService actionDefinitionService = applicationContext.getBean(ActionDefinitionService.class);
+
+        CodeCallSuspension.checkClusterElements(clusterElements);
+
+        ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
+            clusterElements, componentConnections, this::getFirstComponentConnection);
 
         ActionContext newActionContext = jobContextAware.toActionContext(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection);
 
-        return actionDefinitionService.executePerformForPolyglot(
+        Object result = actionDefinitionService.executePerformForPolyglot(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, (Map) input,
-            componentConnection, componentConnections, Map.of(), jobContextAware.getEnvironmentId(), newActionContext);
+            componentConnection, composedClusterElements.connections(), composedClusterElements.extensions(),
+            jobContextAware.getEnvironmentId(), newActionContext);
+
+        CodeCallSuspension.checkNotSuspended(newActionContext);
+
+        return result;
     }
 
-    private Map.Entry<String, ComponentConnection> getComponentConnectionEntry(String connectionName) {
-        return componentConnections
-            .entrySet()
-            .stream()
-            .filter(entry -> Objects.equals(entry.getKey(), connectionName))
-            .findFirst()
-            .map(entry -> Map.entry(entry.getKey(), toComponentConnection(entry.getValue())))
-            .orElseThrow(() -> new IllegalArgumentException(
-                "Connection with name %s does not exist".formatted(connectionName)));
+    private ComponentConnection getComponentConnection(String connectionName) {
+        ComponentConnection componentConnection = componentConnections.get(connectionName);
+
+        if (componentConnection == null) {
+            throw new IllegalArgumentException("Connection with name %s does not exist".formatted(connectionName));
+        }
+
+        return toComponentConnection(componentConnection);
     }
 
-    private @Nullable Map.Entry<String, ComponentConnection> getFirstComponentConnectionEntry(
-        ComponentDefinition componentDefinition) {
-
-        return componentConnections.entrySet()
+    private @Nullable ComponentConnection getFirstComponentConnection(String componentName) {
+        return componentConnections.values()
             .stream()
-            .filter(entry -> {
-                ComponentConnection componentConnection = entry.getValue();
-
-                return Objects.equals(componentConnection.getComponentName(), componentDefinition.getName());
-            })
+            .filter(componentConnection -> Objects.equals(componentConnection.getComponentName(), componentName))
             .findFirst()
-            .map(entry -> Map.entry(entry.getKey(), toComponentConnection(entry.getValue())))
+            .map(this::toComponentConnection)
             .orElse(null);
     }
 
@@ -115,5 +107,4 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
             componentConnection.getConnectionId(), componentConnection.getParameters(),
             componentConnection.getAuthorizationType());
     }
-
 }

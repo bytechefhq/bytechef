@@ -93,7 +93,9 @@ public class WorkflowCallWorkflowTool {
             String workflowUuid = inputParameters.getRequiredString(WORKFLOW_UUID);
             Map<String, ?> inputs = inputParameters.getMap(INPUTS, Collections.emptyMap());
 
-            if (context.isEditorEnvironment()) {
+            boolean pausableTestRun = SubflowToolSupport.isPausableTestRun(context, "callWorkflow");
+
+            if (context.isEditorEnvironment() && !pausableTestRun) {
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, workflowUuid, inputs, true,
                     SubflowToolSupport.findCallerJobId(context, "callWorkflow"),
@@ -111,7 +113,7 @@ public class WorkflowCallWorkflowTool {
                     passed.actionContextAware();
             }
 
-            if (SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
+            if (!pausableTestRun && SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, workflowUuid, inputs, false, actionContextAware.getJobId(),
                     actionContextAware.getEnvironmentId(), SubflowToolSupport.ERROR_SYNC_EXECUTION_FAILED_PREFIX);
@@ -120,7 +122,7 @@ public class WorkflowCallWorkflowTool {
             Subflow subflow;
 
             try {
-                subflow = subflowResolver.resolveSubflow(workflowUuid, NEW_WORKFLOW_CALL, false);
+                subflow = subflowResolver.resolveSubflow(workflowUuid, NEW_WORKFLOW_CALL, pausableTestRun);
             } catch (RuntimeException exception) {
                 log.warn(
                     "Sub-workflow resolution failed for uuid={} (jobId={})", workflowUuid,

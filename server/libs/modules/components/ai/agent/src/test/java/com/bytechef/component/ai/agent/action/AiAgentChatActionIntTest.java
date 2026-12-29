@@ -62,6 +62,7 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.workflow.WorkflowComponentHandler;
 import com.bytechef.component.workflow.subflow.sync.SubflowSyncExecutor;
 import com.bytechef.definition.BaseProperty;
@@ -82,7 +83,9 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
+import com.bytechef.platform.file.storage.TempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalFormFacadeImpl;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
@@ -97,9 +100,9 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.domain.SubflowEntry;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentBatchFailureListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentSubflowLaunchListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
 import com.bytechef.tenant.TenantContext;
@@ -109,6 +112,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -164,6 +168,7 @@ import tools.jackson.databind.ObjectMapper;
 class AiAgentChatActionIntTest {
 
     private static final String APPROVAL_TOOL_NAME = "requestApproval";
+    private static final List<String> DELIVERED_FORM_URLS = new CopyOnWriteArrayList<>();
     private static final long ENVIRONMENT_ID = 0L;
     private static final String FINAL_ANSWER = "The refund was approved and issued.";
     private static final String LONG_SUBFLOW_TOOL_CALL_ID = "call_long";
@@ -225,6 +230,8 @@ class AiAgentChatActionIntTest {
     void beforeEach() {
         MAX_PARALLEL_AGENT_SUBFLOWS_OF_TEST.set(MAX_PARALLEL_AGENT_SUBFLOWS);
 
+        DELIVERED_FORM_URLS.clear();
+
         scriptedChatModel.reset();
 
         Connection connection = new Connection();
@@ -277,7 +284,7 @@ class AiAgentChatActionIntTest {
         jobResumeFacade = new JobResumeFacadeImpl(
             event -> {}, approvalTokensBeanFactory.getBeanProvider(ApprovalTokens.class), jobFacade, jobService,
             meterRegistryBeanFactory.getBeanProvider(MeterRegistry.class), TransactionOperations.withoutTransaction(),
-            taskExecutionService, taskStateFacade);
+            taskExecutionService, taskStateFacade, mock(TempFileStorage.class));
 
         StaticListableBeanFactory jobResumeFacadeBeanFactory = new StaticListableBeanFactory();
 
@@ -292,7 +299,7 @@ class AiAgentChatActionIntTest {
         // The coordinator listeners that launch an agent's sub-workflows and resume the agent once they all ended.
 
         List<ApplicationEventListener> agentSubflowListeners = List.of(
-            new AgentSubflowLauncher(
+            new AgentSubflowLaunchListener(
                 eventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
                 MAX_SUBFLOW_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
             new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
@@ -313,9 +320,10 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testApprovalSuspendsTheAgentAndResumeContinuesWithTheApproversAnswer() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
+        assertThat(DELIVERED_FORM_URLS).hasSize(1);
         assertThat(scriptedChatModel.getPrompts()).hasSize(1);
 
         TaskExecution suspendedTaskExecution = getAgentTaskExecution(suspendedJob);
@@ -352,9 +360,9 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testSuspendRecordsItsExpiryOnTheSuspendedTaskExecution() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
 
         Long taskExecutionResumeId = MapUtils.getLong(
             suspendedJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
@@ -368,15 +376,16 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testApprovalFormShowsTheApprovalToolParametersNotTheAgentParameters() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
 
         ApprovalFormFacadeImpl approvalFormFacade = new ApprovalFormFacadeImpl(
             new StaticListableBeanFactory().getBeanProvider(ApprovalTokens.class), jobService, taskExecutionService,
-            taskStateFacade, TransactionOperations.withoutTransaction());
+            taskStateFacade, TransactionOperations.withoutTransaction(),
+            new StaticListableBeanFactory().getBeanProvider(UserService.class));
 
-        Map<String, ?> approvalForm = approvalFormFacade.fetchApprovalForm(getJobResumeId(suspendedJob))
+        Map<String, ?> approvalForm = approvalFormFacade.fetchApprovalForm(getJobResumeId(suspendedJob), null)
             .orElseThrow();
 
         assertThat(approvalForm)
@@ -387,9 +396,9 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testSuspendTimeoutResumesTheAgentWithNoResponse() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
 
         long jobId = Objects.requireNonNull(suspendedJob.getId());
 
@@ -410,10 +419,42 @@ class AiAgentChatActionIntTest {
     }
 
     @Test
-    void testExpiredApprovalFailsTheRunInsteadOfResumingTheAgent() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+    void testExpiredQuestionDoesNotGetTheAnswerOfAnEarlierQuestion() {
+        scriptedChatModel.setToolCalls(
+            List.of(
+                new AssistantMessage.ToolCall("call_1", "function", APPROVAL_TOOL_NAME, "{}"),
+                new AssistantMessage.ToolCall("call_2", "function", APPROVAL_TOOL_NAME, "{}")));
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(QUESTION_WORKFLOW_ID), false);
+
+        long jobId = Objects.requireNonNull(suspendedJob.getId());
+
+        JobResumeOutcome answeredOutcome = jobResumeFacade.resumeJob(
+            getJobResumeId(suspendedJob), Map.of("message", "Blue"));
+
+        assertThat(answeredOutcome).isEqualTo(JobResumeOutcome.OK);
+
+        Job suspendedAgainJob = awaitJobStatus(jobId, Job.Status.WAITING);
+
+        JobResumeOutcome expiredOutcome = jobResumeFacade.resumeExpiredJob(getJobResumeId(suspendedAgainJob));
+
+        assertThat(expiredOutcome).isEqualTo(JobResumeOutcome.OK);
+
+        awaitJobStatus(jobId, Job.Status.COMPLETED);
+
+        List<Prompt> prompts = scriptedChatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+        assertThat(getApprovalToolResponse(prompts.get(1)))
+            .contains("NO_RESPONSE")
+            .doesNotContain("Blue");
+    }
+
+    @Test
+    void testExpiredApprovalFailsTheRunInsteadOfResumingTheAgent() {
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
+
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
 
         String jobResumeId = getJobResumeId(suspendedJob);
 
@@ -433,7 +474,7 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testExpiredSuspendDoesNotResumeTheAgentAgainAfterTheApprovalWasAnswered() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
         String jobResumeId = getJobResumeId(suspendedJob);
 
@@ -454,35 +495,35 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testResumeWithoutAnApprovedDecisionIsRejectedAndTheAgentKeepsWaiting() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
 
         JobResumeOutcome jobResumeOutcome = jobResumeFacade.resumeJob(getSignedResumeToken(suspendedJob), Map.of());
 
         assertThat(jobResumeOutcome).isEqualTo(JobResumeOutcome.INVALID_ID);
         assertThat(jobService.getJob(Objects.requireNonNull(suspendedJob.getId()))
-            .getStatus()).isEqualTo(Job.Status.STOPPED);
+            .getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(scriptedChatModel.getPrompts()).hasSize(1);
     }
 
     @Test
     void testStreamingResumeOfAnApprovalIsNotAllowed() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
         JobResumeOutcome jobStreamingResumeOutcome = jobResumeFacade.resumeJobStreaming(
             getSignedResumeToken(suspendedJob), Map.of("approved", true), jobId -> {});
 
         assertThat(jobStreamingResumeOutcome).isEqualTo(JobResumeOutcome.STREAMING_NOT_ALLOWED);
         assertThat(jobService.getJob(Objects.requireNonNull(suspendedJob.getId()))
-            .getStatus()).isEqualTo(Job.Status.STOPPED);
+            .getStatus()).isEqualTo(Job.Status.WAITING);
     }
 
     @Test
     void testStreamingResumeContinuesTheAgentAndTheResumeIdCannotBeUsedAgain() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(QUESTION_WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(QUESTION_WORKFLOW_ID), false);
 
-        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.STOPPED);
+        assertThat(suspendedJob.getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat((Boolean) suspendedJob.getMetadata(MetadataConstants.STREAMING_RESUME)).isTrue();
 
         String jobResumeId = getJobResumeId(suspendedJob);
@@ -514,7 +555,7 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testRepeatedResumeOfAnAnsweredApprovalIsGoneWhileTheJobRuns() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
         String jobResumeId = getSignedResumeToken(suspendedJob);
 
@@ -540,23 +581,25 @@ class AiAgentChatActionIntTest {
                 new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
                 new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}")));
 
-        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+        long agentJobId = jobFacade.createJob(createPausableJobParameters(PARALLEL_SUBFLOWS_WORKFLOW_ID));
 
         long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
         long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
 
         awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
 
-        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.WAITING);
 
         // The short sub-workflow has ended, but the agent waits for the whole batch of its round.
 
         assertThat(jobService.getJob(agentJobId)
-            .getStatus()).isEqualTo(Job.Status.STOPPED);
+            .getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(scriptedChatModel.getPrompts()).hasSize(1);
         assertThat(resumedJobIds).doesNotContain(agentJobId);
 
-        jobFacade.resumeJob(
+        assertThat(jobService.tryClaimResume(suspendedLongSubflowJob)).isTrue();
+
+        jobFacade.resumeClaimedJob(
             longSubflowJobId,
             MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
             Map.of("approved", true));
@@ -620,7 +663,7 @@ class AiAgentChatActionIntTest {
                 new AssistantMessage.ToolCall(SHORT_SUBFLOW_TOOL_CALL_ID, "function", "callShortSubflow", "{}"),
                 new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}")));
 
-        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+        long agentJobId = jobFacade.createJob(createPausableJobParameters(PARALLEL_SUBFLOWS_WORKFLOW_ID));
 
         long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
 
@@ -630,13 +673,15 @@ class AiAgentChatActionIntTest {
 
         long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
 
-        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.WAITING);
 
         assertThat(resumedJobIds).containsOnlyOnce(agentJobId);
         assertThat(jobService.getJob(agentJobId)
-            .getStatus()).isEqualTo(Job.Status.STOPPED);
+            .getStatus()).isEqualTo(Job.Status.WAITING);
 
-        jobFacade.resumeJob(
+        assertThat(jobService.tryClaimResume(suspendedLongSubflowJob)).isTrue();
+
+        jobFacade.resumeClaimedJob(
             longSubflowJobId,
             MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
             Map.of("approved", true));
@@ -681,16 +726,18 @@ class AiAgentChatActionIntTest {
                 new AssistantMessage.ToolCall(LONG_SUBFLOW_TOOL_CALL_ID, "function", "callLongSubflow", "{}"),
                 new AssistantMessage.ToolCall(overCapToolCallId, "function", "callShortSubflow", "{}")));
 
-        long agentJobId = jobFacade.createJob(new JobParametersDTO(PARALLEL_SUBFLOWS_WORKFLOW_ID, Map.of()));
+        long agentJobId = jobFacade.createJob(createPausableJobParameters(PARALLEL_SUBFLOWS_WORKFLOW_ID));
 
         long shortSubflowJobId = awaitLaunchedSubflowJobId(SHORT_SUBFLOW_WORKFLOW_ID);
         long longSubflowJobId = awaitLaunchedSubflowJobId(LONG_SUBFLOW_WORKFLOW_ID);
 
         awaitJobStatus(shortSubflowJobId, Job.Status.COMPLETED);
 
-        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.STOPPED);
+        Job suspendedLongSubflowJob = awaitJobStatus(longSubflowJobId, Job.Status.WAITING);
 
-        jobFacade.resumeJob(
+        assertThat(jobService.tryClaimResume(suspendedLongSubflowJob)).isTrue();
+
+        jobFacade.resumeClaimedJob(
             longSubflowJobId,
             MapUtils.getRequiredLong(suspendedLongSubflowJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID),
             Map.of("approved", true));
@@ -816,15 +863,30 @@ class AiAgentChatActionIntTest {
 
     @Test
     void testUnsignedResumeIdCannotResolveAnApproval() {
-        Job suspendedJob = jobSyncExecutor.execute(new JobParametersDTO(WORKFLOW_ID, Map.of()), false);
+        Job suspendedJob = jobSyncExecutor.execute(createPausableJobParameters(WORKFLOW_ID), false);
 
         JobResumeOutcome jobResumeOutcome = jobResumeFacade.resumeJob(
             getJobResumeId(suspendedJob), Map.of("approved", true));
 
         assertThat(jobResumeOutcome).isEqualTo(JobResumeOutcome.INVALID_ID);
         assertThat(jobService.getJob(Objects.requireNonNull(suspendedJob.getId()))
-            .getStatus()).isEqualTo(Job.Status.STOPPED);
+            .getStatus()).isEqualTo(Job.Status.WAITING);
         assertThat(scriptedChatModel.getPrompts()).hasSize(1);
+    }
+
+    private static JobParametersDTO createPausableJobParameters(String workflowId) {
+        return createPausableJobParameters(new JobParametersDTO(workflowId, Map.of()));
+    }
+
+    /**
+     * The executor stops a run that waits unless it is pausable, and these tests resume the runs they start.
+     */
+    private static JobParametersDTO createPausableJobParameters(JobParametersDTO jobParametersDTO) {
+        Map<String, Object> metadata = new HashMap<>(jobParametersDTO.getMetadata());
+
+        metadata.put(MetadataConstants.PAUSABLE_TEST_RUN, true);
+
+        return new JobParametersDTO(jobParametersDTO.getWorkflowId(), jobParametersDTO.getInputs(), metadata);
     }
 
     private String getSignedResumeToken(Job job) {
@@ -899,7 +961,7 @@ class AiAgentChatActionIntTest {
 
         @Override
         public long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO) {
-            long subflowJobId = jobFacade.createJob(jobParametersDTO);
+            long subflowJobId = jobFacade.createJob(createPausableJobParameters(jobParametersDTO));
 
             launchedSubflowJobIds.put(jobParametersDTO.getWorkflowId(), subflowJobId);
 
@@ -1041,7 +1103,7 @@ class AiAgentChatActionIntTest {
             ToolCallingManager toolCallingManager) {
 
             return new AiAgentComponentHandler(
-                aiAgentToolFacade, clusterElementDefinitionService, toolCallingManager, List.of());
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of());
         }
 
         @Bean
@@ -1052,6 +1114,21 @@ class AiAgentChatActionIntTest {
         @Bean
         ScriptedChatModel scriptedChatModel() {
             return new ScriptedChatModel();
+        }
+
+        @Bean
+        ComponentHandler testChannelComponentHandler() {
+            ComponentDefinition componentDefinition = component("testChannel")
+                .title("Test Channel")
+                .clusterElements(
+                    ComponentDsl.<ApprovalChannelFunction>clusterElement("approvalChannel")
+                        .title("Test Channel")
+                        .type(ApprovalChannelFunction.APPROVAL_CHANNELS)
+                        .object(
+                            () -> (inputParameters, connectionParameters, formUrl, context) -> DELIVERED_FORM_URLS.add(
+                                formUrl)));
+
+            return () -> componentDefinition;
         }
 
         @Bean

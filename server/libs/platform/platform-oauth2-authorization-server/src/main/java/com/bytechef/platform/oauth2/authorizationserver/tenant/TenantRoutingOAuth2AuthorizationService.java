@@ -18,16 +18,22 @@ package com.bytechef.platform.oauth2.authorizationserver.tenant;
 
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.security.Principal;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcOperations;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.userdetails.User;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationCode;
 import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
@@ -64,8 +70,10 @@ public class TenantRoutingOAuth2AuthorizationService implements OAuth2Authorizat
 
     @Override
     public void save(OAuth2Authorization authorization) {
+        OAuth2Authorization storableAuthorization = toStorableAuthorization(authorization);
+
         if (!isPastCodeIssuance(authorization)) {
-            delegate.save(authorization);
+            delegate.save(storableAuthorization);
 
             return;
         }
@@ -78,7 +86,7 @@ public class TenantRoutingOAuth2AuthorizationService implements OAuth2Authorizat
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
             }
 
-            delegate.save(authorization);
+            delegate.save(storableAuthorization);
         });
     }
 
@@ -135,5 +143,29 @@ public class TenantRoutingOAuth2AuthorizationService implements OAuth2Authorizat
             authorization.getToken(OAuth2AuthorizationCode.class);
 
         return authorizationCode != null && authorizationCode.isInvalidated();
+    }
+
+    private static OAuth2Authorization toStorableAuthorization(OAuth2Authorization authorization) {
+        Authentication authentication = authorization.getAttribute(Principal.class.getName());
+
+        if (authentication == null) {
+            return authorization;
+        }
+
+        Object principal = authentication.getPrincipal();
+
+        if (principal instanceof UserDetails && !(principal instanceof OAuth2User)) {
+            return authorization;
+        }
+
+        User user = new User(authentication.getName(), "", authentication.getAuthorities());
+
+        user.eraseCredentials();
+
+        return OAuth2Authorization.from(authorization)
+            .attribute(
+                Principal.class.getName(),
+                UsernamePasswordAuthenticationToken.authenticated(user, null, authentication.getAuthorities()))
+            .build();
     }
 }

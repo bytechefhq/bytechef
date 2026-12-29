@@ -27,6 +27,7 @@ import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.config.SecurityConfiguration;
+import jakarta.servlet.http.Cookie;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -38,13 +39,19 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -86,8 +93,8 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "/approval/short-token", "/discord/interactivity", "/mattermost/interactivity", "/slack/interactivity",
-        "/telegram/interactivity", "/whatsapp/interactivity"
+        "/approval/short-token", "/discord/interactivity", "/mattermost/interactivity",
+        "/microsoft-teams/interactivity", "/slack/interactivity", "/telegram/interactivity", "/whatsapp/interactivity"
     })
     void testUnauthenticatedPostWithoutCsrfTokenReachesTheController(String path) throws Exception {
         mockMvc.perform(
@@ -114,13 +121,66 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
             .andExpect(status().isForbidden());
     }
 
+    @Test
+    void testApprovalFormResponseWithoutCsrfTokenIsDenied() throws Exception {
+        mockMvc.perform(postApprovalFormResponse())
+            .andExpect(status().isForbidden())
+            .andExpect(content().string(""));
+
+        mockMvc.perform(postApprovalFormResponse().session(createSignedInSession()))
+            .andExpect(status().isForbidden())
+            .andExpect(content().string(""));
+    }
+
+    @Test
+    void testApprovalFormResponseWithAWrongCsrfTokenIsDenied() throws Exception {
+        mockMvc.perform(
+            postApprovalFormResponse()
+                .session(createSignedInSession())
+                .cookie(new Cookie("XSRF-TOKEN", "token-1"))
+                .header("X-XSRF-TOKEN", "token-2"))
+            .andExpect(status().isForbidden())
+            .andExpect(content().string(""));
+    }
+
+    @Test
+    void testApprovalFormResponseWithTheCsrfTokenReachesTheController() throws Exception {
+        mockMvc.perform(
+            postApprovalFormResponse()
+                .session(createSignedInSession())
+                .cookie(new Cookie("XSRF-TOKEN", "token-1"))
+                .header("X-XSRF-TOKEN", "token-1"))
+            .andExpect(status().isOk())
+            .andExpect(content().string("reached"));
+    }
+
+    private static MockHttpSession createSignedInSession() {
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated("admin@localhost.com", null, List.of()));
+
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, securityContext);
+
+        return session;
+    }
+
+    private static MockHttpServletRequestBuilder postApprovalFormResponse() {
+        return post("/api/platform/internal/approval-form/short-token/responses")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{}");
+    }
+
     @EnableWebSecurity
     @TestConfiguration
     static class WebhookSecurityTestConfiguration {
 
         @Bean
         List<AuthorizeHttpRequestContributor> authorizeHttpRequestContributors() {
-            return List.of(new WebhookAuthorizeHttpRequestContributor());
+            return List.of(new WebhookAuthorizeHttpRequestContributor(), new ApprovalFormPermitAllContributor());
         }
 
         @Bean
@@ -137,7 +197,8 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
         static class InteractivityController {
 
             @PostMapping({
-                "/approval/short-token", "/discord/interactivity", "/mattermost/interactivity",
+                "/api/platform/internal/approval-form/short-token/responses", "/approval/short-token",
+                "/discord/interactivity", "/mattermost/interactivity", "/microsoft-teams/interactivity",
                 "/slack/interactivity", "/slack/unlisted", "/telegram/interactivity", "/whatsapp/interactivity"
             })
             String interactivity() {
@@ -147,6 +208,14 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
             @GetMapping("/client-metadata.json")
             String clientMetadataDocument() {
                 return "reached";
+            }
+        }
+
+        private static class ApprovalFormPermitAllContributor implements AuthorizeHttpRequestContributor {
+
+            @Override
+            public List<String> getApiPermitAllRequestMatcherPaths() {
+                return List.of("/api/platform/internal/approval-form/**");
             }
         }
     }

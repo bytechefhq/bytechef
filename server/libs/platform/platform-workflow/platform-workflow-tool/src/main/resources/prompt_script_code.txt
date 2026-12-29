@@ -68,6 +68,14 @@ Common parameters: `uri` (required), `headers` (object with array values),
 Use the `logger` component:
 `context.component.logger.info({text: 'Log message here'});`
 
+### AI agents
+Pass the elements of an agent as the third argument, keyed by cluster element type. Each one is
+`{type, connection?, name?, parameters?, clusterElements?}`; `connection` is the name of a connection of the script:
+`context.component.aiAgent.chat({userPrompt: input.question}, null, {model: {type: 'openAi/v1/model', connection: 'openAi', parameters: {model: 'gpt-4o'}}, tools: [{type: 'slack/v1/sendChannelMessage', connection: 'slack', name: 'post_to_slack'}]});`
+An agent called from a script cannot pause, so never
+give it an approval, a question to the user or a workflow tool. Prefer an AI Agent step on the canvas unless the user
+wants it in code. Do not use an agent in a script that runs on a task runner.
+
 ### Other Operations
 Use `searchActions(query)` to discover available ByteChef component actions for any
 operation the user needs (e.g., sending emails, accessing databases, file operations).

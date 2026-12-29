@@ -393,7 +393,6 @@ export type AiAutoMemory = {
   /** The Environment ordinal the memory belongs to — the value sent back as the operations' environment argument. */
   environmentId: Scalars['Long']['output'];
   id: Scalars['ID']['output'];
-  memoryType: AiAutoMemoryType;
   name: Scalars['String']['output'];
   principalId: Scalars['Long']['output'];
   principalType: AiAutoMemoryPrincipalType;
@@ -401,14 +400,16 @@ export type AiAutoMemory = {
   updatedAt?: Maybe<Scalars['Long']['output']>;
   /** Changes on every write. Send it back as UpdateAiAutoMemoryInput.expectedVersion. */
   version: Scalars['Long']['output'];
+  /** The UUID of the workflow whose agent created the memory. Null for AI Hub memories and when it is unknown. */
+  workflowUuid?: Maybe<Scalars['String']['output']>;
   workspaceId: Scalars['Long']['output'];
 };
 
 export type AiAutoMemoryPrincipal = {
   __typename?: 'AiAutoMemoryPrincipal';
   /**
-   * Display name: "My memories" for the caller's own memories, otherwise the deployment's name, or "Deployment <id>"
-   * for a deployment deleted while its memories remain.
+   * Display name: "My memories" for the caller's own memories, the name (if set) and login of another user, or the deployment's
+   * name. "User <id>" or "Deployment <id>" when the owner was deleted while its memories remain.
    */
   label: Scalars['String']['output'];
   memoryCount: Scalars['Int']['output'];
@@ -429,13 +430,6 @@ export type AiAutoMemoryPrincipalInput = {
 export enum AiAutoMemoryPrincipalType {
   IntegrationInstance = 'INTEGRATION_INSTANCE',
   ProjectDeployment = 'PROJECT_DEPLOYMENT',
-  User = 'USER'
-}
-
-export enum AiAutoMemoryType {
-  Feedback = 'FEEDBACK',
-  Project = 'PROJECT',
-  Reference = 'REFERENCE',
   User = 'USER'
 }
 
@@ -999,6 +993,16 @@ export type AutomationProjectConfigurationProvidableConnection = {
   name: Scalars['String']['output'];
 };
 
+export type AutomationProjectConfigurationSearchResult = EmbeddedSearchResult & {
+  __typename?: 'AutomationProjectConfigurationSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type AutomationProjectConfigurationVersionImpact = {
   __typename?: 'AutomationProjectConfigurationVersionImpact';
   workflows: Array<AutomationProjectConfigurationVersionImpactWorkflow>;
@@ -1034,6 +1038,14 @@ export type AutomationProjectConfigurationWorkflowProvidableValues = {
   providedInputs?: Maybe<Scalars['Map']['output']>;
 };
 
+export type AutomationProjectSearchResult = EmbeddedSearchResult & {
+  __typename?: 'AutomationProjectSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type AutomationProjectTag = {
   __typename?: 'AutomationProjectTag';
   id: Scalars['ID']['output'];
@@ -1066,6 +1078,18 @@ export type AutomationProjectWorkflowTemplate = {
   triggers: Array<AutomationProjectComponent>;
   workflowId: Scalars['ID']['output'];
   workflowUuid: Scalars['ID']['output'];
+};
+
+export type AutomationWorkflowSearchResult = EmbeddedSearchResult & {
+  __typename?: 'AutomationWorkflowSearchResult';
+  codeWorkflow: Scalars['Boolean']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  projectId: Scalars['ID']['output'];
+  projectName: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+  workflowUuid: Scalars['String']['output'];
 };
 
 export type BooleanProperty = Property & {
@@ -1957,7 +1981,6 @@ export type EmbeddedAiAutoMemory = {
   id: Scalars['ID']['output'];
   /** An integration instance's integration. Null for an automation memory, or when the integration was deleted. */
   integration?: Maybe<EmbeddedAiAutoMemoryIntegration>;
-  memoryType: AiAutoMemoryType;
   name: Scalars['String']['output'];
   /** The integration instance or project deployment that holds the memory. */
   principalId: Scalars['Long']['output'];
@@ -2000,6 +2023,14 @@ export type EmbeddedAiAutoMemoryIntegration = {
   name?: Maybe<Scalars['String']['output']>;
 };
 
+export type EmbeddedConnectionSearchResult = EmbeddedSearchResult & {
+  __typename?: 'EmbeddedConnectionSearchResult';
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
+};
+
 export type EmbeddedGettingStarted = {
   __typename?: 'EmbeddedGettingStarted';
   apiBaseUrl?: Maybe<Scalars['String']['output']>;
@@ -2029,6 +2060,15 @@ export type EmbeddedGettingStartedFailedCall = {
   status: Scalars['String']['output'];
 };
 
+export type EmbeddedMcpComponentWithToolsInput = {
+  componentName: Scalars['String']['input'];
+  componentVersion: Scalars['Int']['input'];
+  connectionId?: InputMaybe<Scalars['ID']['input']>;
+  mcpServerId: Scalars['ID']['input'];
+  tools: Array<McpToolInputForComponent>;
+  version?: InputMaybe<Scalars['Int']['input']>;
+};
+
 export type EmbeddedMcpServerSearchResult = EmbeddedSearchResult & {
   __typename?: 'EmbeddedMcpServerSearchResult';
   description?: Maybe<Scalars['String']['output']>;
@@ -2037,10 +2077,21 @@ export type EmbeddedMcpServerSearchResult = EmbeddedSearchResult & {
   type: EmbeddedSearchAssetType;
 };
 
+export type EmbeddedMcpServerUpdateInput = {
+  authenticationRequired?: InputMaybe<Scalars['Boolean']['input']>;
+  enabled?: InputMaybe<Scalars['Boolean']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+};
+
 export enum EmbeddedSearchAssetType {
+  AutomationProject = 'AUTOMATION_PROJECT',
+  AutomationProjectConfiguration = 'AUTOMATION_PROJECT_CONFIGURATION',
+  AutomationWorkflow = 'AUTOMATION_WORKFLOW',
   ConnectedUser = 'CONNECTED_USER',
+  Connection = 'CONNECTION',
   Integration = 'INTEGRATION',
   IntegrationInstanceConfiguration = 'INTEGRATION_INSTANCE_CONFIGURATION',
+  IntegrationWorkflow = 'INTEGRATION_WORKFLOW',
   McpServer = 'MCP_SERVER'
 }
 
@@ -2488,6 +2539,17 @@ export type IntegrationWorkflow = {
   workflowTaskComponentNames: Array<Scalars['String']['output']>;
   workflowTriggerComponentNames: Array<Scalars['String']['output']>;
   workflowUuid?: Maybe<Scalars['String']['output']>;
+};
+
+export type IntegrationWorkflowSearchResult = EmbeddedSearchResult & {
+  __typename?: 'IntegrationWorkflowSearchResult';
+  codeWorkflow: Scalars['Boolean']['output'];
+  description?: Maybe<Scalars['String']['output']>;
+  id: Scalars['ID']['output'];
+  integrationId: Scalars['ID']['output'];
+  integrationName: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  type: EmbeddedSearchAssetType;
 };
 
 export type KnowledgeBase = {
@@ -3004,7 +3066,7 @@ export type Mutation = {
   createWorkspaceMcpServer?: Maybe<McpServer>;
   /**
    * Submits the decision on an approval a deployed workflow or agent asked for in a workflow chat. {@code data} holds
-   * the comment or the form values sent along. Returns the AG-UI run id that streams the rest of the run into the chat.
+   * the comment or the form values sent along. Leave {@code approved} out to answer a form or a question. Returns the AG-UI run id that streams the rest of the run into the chat.
    * Fails with CONFLICT when the approval is closed or refused, or while another turn is running in the chat.
    */
   decideAiHubWorkflowChatApproval: Scalars['String']['output'];
@@ -3027,7 +3089,7 @@ export type Mutation = {
   /**
    * Deletes a memory by primary key, resolved within the supplied environment. Returns true on success; throws
    * NotFound when the row does not exist, lives in another environment, or is not addressable by the caller.
-   * Deleting a PROJECT_DEPLOYMENT-owned memory requires ROLE_ADMIN; a non-admin gets NotFound, not a forbidden error.
+   * Deleting a PROJECT_DEPLOYMENT-owned memory or another user's memory requires ROLE_ADMIN; a non-admin gets NotFound, not a forbidden error.
    * Fails with CONFLICT when another write changes the memory while it is being deleted; reload it and retry.
    */
   deleteAiAutoMemory: Scalars['Boolean']['output'];
@@ -3207,8 +3269,9 @@ export type Mutation = {
    * Partial update of a memory by primary key, resolved within the supplied environment and scoped to the
    * resolved principal. The environment identifies which row the key addresses, not a value to write — a memory's
    * environment is immutable post-create, and a row in another environment throws NotFound. Updating a
-   * PROJECT_DEPLOYMENT-owned memory requires ROLE_ADMIN: it changes how a live agent behaves on its next run. A
-   * non-admin gets NotFound, not a forbidden error, like any other memory it may not address. Fails with CONFLICT
+   * PROJECT_DEPLOYMENT-owned memory requires ROLE_ADMIN: it changes how a live agent behaves on its next run. Nobody,
+   * admins included, can update another user's memory. A caller who may not update the memory gets NotFound, not a
+   * forbidden error, like any other memory it may not address. Fails with CONFLICT
    * when the memory has changed since expectedVersion, or when another write races this one; reload it and retry.
    */
   updateAiAutoMemory: AiAutoMemory;
@@ -3527,7 +3590,7 @@ export type MutationCreateDataTableArgs = {
 
 
 export type MutationCreateEmbeddedMcpComponentArgs = {
-  input: McpComponentWithToolsInput;
+  input: EmbeddedMcpComponentWithToolsInput;
   integrationId: Scalars['ID']['input'];
 };
 
@@ -3621,7 +3684,7 @@ export type MutationCreateWorkspaceMcpServerArgs = {
 
 
 export type MutationDecideAiHubWorkflowChatApprovalArgs = {
-  approved: Scalars['Boolean']['input'];
+  approved?: InputMaybe<Scalars['Boolean']['input']>;
   data?: InputMaybe<Scalars['Map']['input']>;
   id: Scalars['ID']['input'];
   resumeId: Scalars['String']['input'];
@@ -4642,14 +4705,14 @@ export type MutationUpdateEmbeddedAiAutoMemoryArgs = {
 
 export type MutationUpdateEmbeddedMcpComponentArgs = {
   id: Scalars['ID']['input'];
-  input: McpComponentWithToolsInput;
+  input: EmbeddedMcpComponentWithToolsInput;
   integrationId?: InputMaybe<Scalars['ID']['input']>;
 };
 
 
 export type MutationUpdateEmbeddedMcpServerArgs = {
   id: Scalars['ID']['input'];
-  input: McpServerUpdateInput;
+  input: EmbeddedMcpServerUpdateInput;
 };
 
 
@@ -5302,14 +5365,13 @@ export type Query = {
   aiAgents: Array<AiAgent>;
   /**
    * Lists memories in the workspace, scoped to the supplied environment so DEVELOPMENT preferences do not bleed
-   * into PRODUCTION sessions and vice versa. The optional memoryType filter narrows results to a single category.
-   * Ordered by updatedAt DESC.
+   * into PRODUCTION sessions and vice versa. Ordered by updatedAt DESC.
    *
-   * Omitting principal is the All scope: every owner the caller may address — their own USER memories and every
-   * PROJECT_DEPLOYMENT memory in the workspace, except deployments of embedded connected-user projects. Note this is
+   * Omitting principal is the All scope: every owner the caller may address — their own USER memories (every
+   * user's for ROLE_ADMIN) and every PROJECT_DEPLOYMENT memory in the workspace, except deployments of embedded connected-user projects. Note this is
    * the OPPOSITE default to aiAutoMemory and the mutations, where omitting it means the signed-in user — there the
    * principal decides authorization for one row rather than the breadth of a listing.
-   * A USER principal other than the caller returns an empty list rather than an error, so ids stay unenumerable.
+   * For a non-admin, a USER principal other than the caller returns an empty list rather than an error, so ids stay unenumerable.
    * Requesting INTEGRATION_INSTANCE is rejected with BAD_REQUEST — those rows are not workspace-isolated.
    */
   aiAutoMemories: Array<AiAutoMemory>;
@@ -5322,7 +5384,8 @@ export type Query = {
   aiAutoMemory?: Maybe<AiAutoMemory>;
   /**
    * The owners that actually hold memory in this workspace and environment, for the Memories page's owner picker.
-   * Applies the same per-principal rules as the read operations: only the caller's own USER entry, every
+   * Applies the same per-principal rules as the read operations: the caller's own USER entry (every USER entry
+   * for ROLE_ADMIN), every
    * PROJECT_DEPLOYMENT entry except deployments of embedded connected-user projects, and never INTEGRATION_INSTANCE.
    *
    * environment, here and in every operation, is the Environment ordinal (0 DEVELOPMENT, 1 STAGING, 2 PRODUCTION).
@@ -5467,7 +5530,7 @@ export type Query = {
   editorTaskExecutionFileLogs: Array<LogEntry>;
   /**
    * Lists the memories of every Embedded integration instance and automation deployment in the environment (the Environment ordinal: 0
-   * DEVELOPMENT, 1 STAGING, 2 PRODUCTION). connectedUserId and memoryType narrow the list. Admin only.
+   * DEVELOPMENT, 1 STAGING, 2 PRODUCTION). connectedUserId narrows the list. Admin only.
    */
   embeddedAiAutoMemories: Array<EmbeddedAiAutoMemory>;
   /** The connected users holding at least one memory in the environment. Admin only. */
@@ -5711,7 +5774,6 @@ export type QueryAiAgentsArgs = {
 
 export type QueryAiAutoMemoriesArgs = {
   environment: Scalars['Int']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
   principal?: InputMaybe<AiAutoMemoryPrincipalInput>;
   workspaceId: Scalars['ID']['input'];
 };
@@ -6308,7 +6370,6 @@ export type QueryEditorTaskExecutionFileLogsArgs = {
 export type QueryEmbeddedAiAutoMemoriesArgs = {
   connectedUserId?: InputMaybe<Scalars['ID']['input']>;
   environment: Scalars['Int']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
 };
 
 
@@ -7105,6 +7166,18 @@ export type TaskDispatcherDefinition = {
   version: Scalars['Int']['output'];
 };
 
+export type TaskProperty = Property & {
+  __typename?: 'TaskProperty';
+  advancedOption?: Maybe<Scalars['Boolean']['output']>;
+  description?: Maybe<Scalars['String']['output']>;
+  displayCondition?: Maybe<Scalars['String']['output']>;
+  expressionEnabled?: Maybe<Scalars['Boolean']['output']>;
+  hidden?: Maybe<Scalars['Boolean']['output']>;
+  name?: Maybe<Scalars['String']['output']>;
+  required?: Maybe<Scalars['Boolean']['output']>;
+  type: PropertyType;
+};
+
 export type TimeProperty = Property & {
   __typename?: 'TimeProperty';
   advancedOption?: Maybe<Scalars['Boolean']['output']>;
@@ -7238,8 +7311,8 @@ export type UpdateAiAgentInput = {
 
 /**
  * A partial update. An omitted field keeps the stored value; a blank description clears it, while a blank title or
- * content is rejected. Title and description must be a single line. At least one of title, description, memoryType and
- * content is required.
+ * content is rejected. Title and description must be a single line. At least one of title, description and content is
+ * required.
  */
 export type UpdateAiAutoMemoryInput = {
   content?: InputMaybe<Scalars['String']['input']>;
@@ -7248,7 +7321,6 @@ export type UpdateAiAutoMemoryInput = {
   /** The version the edit is based on. When the memory has changed since, the update fails with CONFLICT. */
   expectedVersion: Scalars['Long']['input'];
   id: Scalars['ID']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
   principal?: InputMaybe<AiAutoMemoryPrincipalInput>;
   title?: InputMaybe<Scalars['String']['input']>;
   workspaceId: Scalars['ID']['input'];
@@ -7312,7 +7384,6 @@ export type UpdateEmbeddedAiAutoMemoryInput = {
   environment: Scalars['Int']['input'];
   expectedVersion: Scalars['Long']['input'];
   id: Scalars['ID']['input'];
-  memoryType?: InputMaybe<AiAutoMemoryType>;
   /** The memory's principalId. */
   principalId: Scalars['ID']['input'];
   /** The memory's principalType. */

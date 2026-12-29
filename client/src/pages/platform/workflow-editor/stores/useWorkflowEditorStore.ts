@@ -110,6 +110,9 @@ export interface WorkflowEditorI {
     workflowTestExecution?: WorkflowTestExecution;
     setWorkflowTestExecution: (workflowTestExecution?: WorkflowTestExecution) => void;
 
+    workflowTestIsPaused: boolean;
+    setWorkflowTestIsPaused: (workflowTestIsPaused: boolean) => void;
+
     workflowTestNodeStates: Record<string, WorkflowTestNodeStateI>;
     setWorkflowTestNodeState: (nodeName: string, nodeState: WorkflowTestNodeStateI) => void;
     removeWorkflowTestNodeState: (nodeName: string) => void;
@@ -307,6 +310,12 @@ const useWorkflowEditorStore = create<WorkflowEditorI>()(
             setWorkflowTestExecution: (workflowTestExecution?: WorkflowTestExecution) =>
                 set(() => ({
                     workflowTestExecution: workflowTestExecution,
+                })),
+
+            workflowTestIsPaused: false,
+            setWorkflowTestIsPaused: (workflowTestIsPaused) =>
+                set(() => ({
+                    workflowTestIsPaused,
                 })),
 
             workflowTestNodeStates: {},

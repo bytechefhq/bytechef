@@ -109,6 +109,34 @@ class BaseDataSourceIntTest {
         }
     }
 
+    @Test
+    void testGetConnectionQuotesTheSchemaIdentifier() throws SQLException {
+        TenantContext.setCurrentTenantId("tenant-b");
+
+        BaseDataSource dataSource = new TestDataSource(delegate, null);
+
+        try (Connection connection = dataSource.getConnection()) {
+            assertThat(querySingleValue(connection, "SHOW search_path")).isEqualTo("\"bytechef_tenant-b\", public");
+        }
+    }
+
+    @Test
+    void testGetConnectionFindsTheLowerCaseSchemaOfAMixedCaseTenantId() throws SQLException {
+        try (Connection connection = delegate.getConnection(); Statement statement = connection.createStatement()) {
+            statement.execute("CREATE SCHEMA bytechef_Tenant1");
+            statement.execute("CREATE TABLE bytechef_Tenant1.marker (origin VARCHAR(64))");
+            statement.execute("INSERT INTO bytechef_Tenant1.marker VALUES ('mixed')");
+        }
+
+        TenantContext.setCurrentTenantId("Tenant1");
+
+        BaseDataSource dataSource = new TestDataSource(delegate, null);
+
+        try (Connection connection = dataSource.getConnection()) {
+            assertThat(querySingleValue(connection, "SELECT origin FROM marker")).isEqualTo("mixed");
+        }
+    }
+
     private static String querySingleValue(Connection connection, String sql) throws SQLException {
         try (Statement statement = connection.createStatement(); ResultSet resultSet = statement.executeQuery(sql)) {
             if (!resultSet.next()) {

@@ -228,7 +228,7 @@ test.describe('@live Builder edits of existing workflows', () => {
 
                 await answerInteractiveCards(page, {
                     readLastMessage: () => aiHubPage.assistantMessages.last(),
-                    waitForTurnEnd: () => aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT),
+                    waitForTurnEnd: () => aiHubPage.waitForContinuedTurnEnd(LIVE_TURN_TIMEOUT),
                 });
 
                 await expect(aiHubPage.runErrors).toHaveCount(0);

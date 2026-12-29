@@ -30,5 +30,10 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")
-public record AwaitedJob(Job job, boolean timedOut, @Nullable Duration timeLimit) {
+public record AwaitedJob(
+    Job job, boolean timedOut, @Nullable Duration timeLimit, @Nullable Job pausedChildJob) {
+
+    public AwaitedJob(Job job, boolean timedOut, @Nullable Duration timeLimit) {
+        this(job, timedOut, timeLimit, null);
+    }
 }

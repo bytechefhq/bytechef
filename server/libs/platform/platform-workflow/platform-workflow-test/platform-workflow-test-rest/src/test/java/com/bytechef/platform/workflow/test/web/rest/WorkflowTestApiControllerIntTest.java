@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -50,6 +51,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.ExecutionErrorEventDTO;
 import com.bytechef.platform.workflow.test.dto.JobStatusEventDTO;
 import com.bytechef.platform.workflow.test.dto.TaskStatusEventDTO;
@@ -931,6 +933,25 @@ class WorkflowTestApiControllerIntTest {
             jsonPath("$.errorCode").value("TEST_RUN_OWNER_REQUIRED"),
             jsonPath("$.title").value("Test run owner required"),
             jsonPath("$.detail").value("Only the person who started this test run can answer it."));
+    }
+
+    @Test
+    void testResumeNamesTheMissingApprovalInput() throws Exception {
+        long jobId = 1014L;
+
+        TestStream firstStream = startRun(jobId);
+
+        doThrow(new ApprovalInputException(List.of("'Reason' is required"))).when(testWorkflowExecutor)
+            .resumeAsync(eq(jobId), any(), any(), any(), any());
+
+        performResume(jobId)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("INVALID_APPROVAL_INPUT"))
+            .andExpect(jsonPath("$.detail").value("The approval form is incomplete: 'Reason' is required."))
+            .andExpect(jsonPath("$.errors[0]").value("'Reason' is required"));
+
+        assertOnlyFirstStreamRegistered(firstStream);
     }
 
     @Test

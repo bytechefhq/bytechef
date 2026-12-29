@@ -80,9 +80,15 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
 
             tenantRepository.createTenant(tenantId);
 
-            loadChangelog(Collections.singletonList(tenantId), Tenancy.MULTITENANT);
+            try {
+                loadChangelog(Collections.singletonList(tenantId), Tenancy.MULTITENANT);
 
-            eventPublisher.publishEvent(new TenantSchemaCreatedEvent(tenantId));
+                eventPublisher.publishEvent(new TenantSchemaCreatedEvent(tenantId));
+            } catch (RuntimeException exception) {
+                dropIncompleteTenant(tenantId, exception);
+
+                throw exception;
+            }
 
             log.info("Tenant created: {}", tenantId);
 
@@ -187,6 +193,16 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserLoginExist(String email) {
         return !getTenantIdsByUserLogin(email).isEmpty();
+    }
+
+    private void dropIncompleteTenant(String tenantId, RuntimeException cause) {
+        try {
+            tenantRepository.deleteTenant(tenantId);
+        } catch (RuntimeException exception) {
+            cause.addSuppressed(exception);
+
+            log.error("Failed to drop incomplete tenant schema: {}", tenantId, exception);
+        }
     }
 
     private String getRuntimeContext(Tenancy tenancy) {

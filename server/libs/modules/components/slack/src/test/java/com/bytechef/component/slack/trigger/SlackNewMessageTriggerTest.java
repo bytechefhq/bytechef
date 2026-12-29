@@ -54,6 +54,7 @@ import com.bytechef.definition.BaseProperty.BaseObjectProperty;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -82,9 +83,21 @@ class SlackNewMessageTriggerTest {
             List.of(
                 Map.of(
                     CONVERSATION_ID, "C0123456789", MESSAGE, "What is the deploy status?", ATTACHMENTS, List.of(),
-                    THREAD_ID, "")),
+                    THREAD_ID, "", "userId", "")),
             result,
             "a user message must map onto the agent channel request contract");
+    }
+
+    @Test
+    void testWebhookRequestPassesTheUser() {
+        mockEvent(Map.of(TYPE, "message", CHANNEL, "D0123456789", TEXT, "Hello", "user", "U0123456789"));
+
+        assertEquals(
+            List.of(
+                Map.of(
+                    CONVERSATION_ID, "D0123456789", MESSAGE, "Hello", ATTACHMENTS, List.of(), THREAD_ID, "", "userId",
+                    "U0123456789")),
+            webhookRequest(), "a direct message must keep its own conversation id next to the id of its author");
     }
 
     @Test
@@ -129,7 +142,7 @@ class SlackNewMessageTriggerTest {
                 List.of(
                     Map.of(
                         CONVERSATION_ID, "C0123456789", MESSAGE, "Please review this", ATTACHMENTS, List.of(),
-                        THREAD_ID, "")),
+                        THREAD_ID, "", "userId", "")),
                 webhookRequest(), "a " + subtype + " message carries user content and must fire");
         }
     }
@@ -165,7 +178,7 @@ class SlackNewMessageTriggerTest {
             List.of(
                 Map.of(
                     CONVERSATION_ID, "C0123456789", MESSAGE, "[file: a.pdf]", ATTACHMENTS, List.of(fileEntry),
-                    THREAD_ID, "1765540000.000100")),
+                    THREAD_ID, "1765540000.000100", "userId", "")),
             webhookRequest(), "files outside Slack must not be requested with the Slack token");
         verify(http, never()).get("https://example.com/c.pdf");
     }
@@ -232,11 +245,10 @@ class SlackNewMessageTriggerTest {
 
         Set<String> boundPaths = Stream.concat(
             Stream.of(agentRequestDefinition.getConversationIdPath(), agentRequestDefinition.getMessagePath()),
-            Stream.concat(
-                agentRequestDefinition.getAttachmentsPath()
-                    .stream(),
-                agentRequestDefinition.getThreadIdPath()
-                    .stream()))
+            Stream.of(
+                agentRequestDefinition.getAttachmentsPath(), agentRequestDefinition.getPersonIdPath(),
+                agentRequestDefinition.getThreadIdPath())
+                .flatMap(Optional::stream))
             .collect(Collectors.toSet());
 
         BaseObjectProperty<?> objectProperty = assertInstanceOf(
@@ -251,8 +263,8 @@ class SlackNewMessageTriggerTest {
             .collect(Collectors.toSet());
 
         assertEquals(
-            Set.of(CONVERSATION_ID, MESSAGE, ATTACHMENTS, THREAD_ID), declaredPropertyNames,
-            "the trigger's output must be the agent channel request contract itself");
+            Set.of(CONVERSATION_ID, MESSAGE, ATTACHMENTS, THREAD_ID, "userId"), declaredPropertyNames,
+            "the trigger's output must be the agent channel request contract with the thread and the user");
         assertEquals(
             declaredPropertyNames, boundPaths,
             "the request descriptor must bind exactly the fields the trigger's output declares");

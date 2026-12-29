@@ -41,7 +41,7 @@ Create an API Key if your backend calls the embedded API for your users without 
 2. Click **New API Key** and enter a name.
 3. Copy the **secret key**. It is shown only once.
 
-Send it as `Authorization: Bearer <secret>` to the public API routes that start with `/{externalUserId}`, for example `GET /api/embedded/v1/{externalUserId}/integrations`. With an API Key, the path segment identifies the connected user instead of a JWT `sub` claim, so a request without it is rejected. Workflow execution history is not part of the public API; view it in the ByteChef UI under **Embedded → Workflow Executions**.
+Send it as `Authorization: Bearer <secret>` to the public API routes that start with `/{externalUserId}`, for example `GET /api/embedded/v1/{externalUserId}/integrations`. With an API Key, the path segment identifies the connected user instead of a JWT `sub` claim, so a request without it is rejected. Your backend can list and read a connected user's runs, and [restart a failed one](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run). The ByteChef UI shows them under **Embedded → Workflow Executions**.
 
 ---
 
@@ -242,7 +242,7 @@ To generate a starter workflow for a user from a natural-language prompt, call `
 - Match the Connect dialog to your product with `mode` and the `--bytechef-dialog-*` CSS variables. See [Theming and Localization](/platform/embedded/build/theming-and-localization).
 - Add more integrations and version them: publish `V2` while `V1` keeps running for existing users.
 - Restrict integrations or individual workflows to a subset of users with **[Permission Expressions](/platform/embedded/build/permission-expressions)**.
-- Create the equivalent configuration in Staging and Production. Each environment keeps its own configurations; there is no operation that promotes a configuration from one environment to another.
+- Create the equivalent configuration in Staging and Production. Each environment keeps its own configurations. In Enterprise Edition you can [promote a configuration](/platform/automation/deploy/promotion) from one environment to another.
 - Expose components and workflows as **[MCP Servers](/platform/embedded/configure/mcp-servers)** so AI agents can use them as tools.
 
 For help, contact [support@bytechef.io](mailto:support@bytechef.io).

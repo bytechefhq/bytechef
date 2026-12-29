@@ -54,6 +54,14 @@ public interface McpServerToolCallbackContributor {
         return false;
     }
 
+    /**
+     * Whether the tools stay available when the part of the platform they are listed under is disabled. Does not change
+     * which API keys can call them.
+     */
+    default boolean isPlatformWide() {
+        return false;
+    }
+
     default Map<String, McpAppUiDescriptor> getMcpAppUiDescriptors() {
         return Map.of();
     }

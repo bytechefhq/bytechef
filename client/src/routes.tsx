@@ -40,6 +40,7 @@ import ResumeForm from '@/pages/automation/resume-form/ResumeForm';
 import ServerListSkeleton from '@/pages/automation/servers2/components/ServerListSkeleton';
 import PrebuiltTemplatesRoute from '@/pages/automation/templates/components/PrebuiltTemplatesRoute';
 import TriggerForm from '@/pages/automation/trigger-form/TriggerForm';
+import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
 import {AccessControl} from '@/shared/auth/AccessControl';
 import PrivateRoute from '@/shared/auth/PrivateRoute';
 import ListPageSkeleton from '@/shared/components/list2/ListPageSkeleton';
@@ -55,6 +56,8 @@ import {ProjectApi} from '@/shared/middleware/automation/configuration';
 import {EnvironmentApi} from '@/shared/middleware/platform/configuration';
 import LegacyAgentsRedirect from '@/shared/navigation/LegacyAgentsRedirect';
 import OrganizationSettingsRedirect from '@/shared/navigation/OrganizationSettingsRedirect';
+import PlatformTypeRoute from '@/shared/navigation/PlatformTypeRoute';
+import {getDisabledPlatformTypeRedirectPath} from '@/shared/navigation/platformMode';
 import {
     AI_HUB_MEMORIES_SETTINGS_PATH,
     AI_SKILLS_SETTINGS_PATH,
@@ -235,6 +238,7 @@ const Integrations2 = lazy(() => import('@/ee/pages/embedded/integrations2/Integ
 const SigningKeys = lazy(() => import('@/ee/pages/settings/embedded/signing-keys/SigningKeys'));
 const SigningKeys2 = lazy(() => import('@/ee/pages/settings/embedded/signing-keys2/SigningKeys2'));
 const TriggerEvents = lazy(() => import('@/ee/pages/settings/embedded/trigger-events/TriggerEvents'));
+const TrustedLogins = lazy(() => import('@/ee/pages/settings/embedded/trusted-logins/TrustedLogins'));
 const WorkspaceApiKeys = lazy(() => import('@/pages/settings/automation/workspace-api-keys/WorkspaceApiKeys'));
 const WorkspaceApiKeys2 = lazy(() => import('@/pages/settings/automation/workspace-api-keys2/WorkspaceApiKeys2'));
 const Workspaces = lazy(() => import('@/ee/pages/settings/automation/workspaces/Workspaces'));
@@ -900,6 +904,18 @@ export const redirectWhenAssetFilesDisabled = async () => {
     }
 
     return null;
+};
+
+/**
+ * The page's own loader runs in parallel and fails on the 404 of the disabled API. A redirect wins over that error, so
+ * the error page is not shown.
+ */
+export const redirectWhenPlatformTypeDisabled = async (type: PlatformType, request: Request) => {
+    await ensureApplicationInfoLoaded();
+
+    const redirectPath = getDisabledPlatformTypeRedirectPath(type, new URL(request.url).pathname);
+
+    return redirectPath === undefined ? null : redirect(redirectPath);
 };
 
 export const getRouter = (queryClient: QueryClient) =>
@@ -1726,7 +1742,9 @@ export const getRouter = (queryClient: QueryClient) =>
                                     path: 'settings',
                                 },
                             ],
+                            element: <PlatformTypeRoute type={PlatformType.AUTOMATION} />,
                             errorElement: <ErrorPage />,
+                            loader: ({request}) => redirectWhenPlatformTypeDisabled(PlatformType.AUTOMATION, request),
                             path: 'automation',
                         },
                         {
@@ -2200,6 +2218,18 @@ export const getRouter = (queryClient: QueryClient) =>
                                                 <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
                                                     <EEVersion>
                                                         <LazyLoadWrapper>
+                                                            <TrustedLogins />
+                                                        </LazyLoadWrapper>
+                                                    </EEVersion>
+                                                </PrivateRoute>
+                                            ),
+                                            path: 'trusted-logins',
+                                        },
+                                        {
+                                            element: (
+                                                <PrivateRoute hasAnyAuthorities={[AUTHORITIES.ADMIN]}>
+                                                    <EEVersion>
+                                                        <LazyLoadWrapper>
                                                             <EmbeddedApiKeys />
                                                         </LazyLoadWrapper>
                                                     </EEVersion>
@@ -2261,7 +2291,9 @@ export const getRouter = (queryClient: QueryClient) =>
                                     path: 'settings',
                                 },
                             ],
+                            element: <PlatformTypeRoute type={PlatformType.EMBEDDED} />,
                             errorElement: <ErrorPage />,
+                            loader: ({request}) => redirectWhenPlatformTypeDisabled(PlatformType.EMBEDDED, request),
                             path: 'embedded',
                         },
                         {

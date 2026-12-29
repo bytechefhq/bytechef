@@ -23,7 +23,7 @@ Two ways something here is hidden, and the tables below mark both:
 
 Both are reversible and neither deletes anything.
 
-**20 whole-page** (9 hidden) · **31 partial** pages (7 with a commented-out section)
+**20 whole-page** (9 hidden) · **29 partial** pages (7 with a commented-out section)
 
 ---
 
@@ -67,7 +67,7 @@ Both are reversible and neither deletes anything.
 
 | Page | Path | Edition | Sidebar |
 |---|---|---|---|
-| Distributed (Coordinator/Worker) | [`/platform/use-bytechef/self-hosted/installation/distributed`](/platform/use-bytechef/self-hosted/installation/distributed) | CE | **hidden** |
+| Distributed (Microservices) | [`/platform/use-bytechef/self-hosted/installation/distributed`](/platform/use-bytechef/self-hosted/installation/distributed) | CE | **hidden** |
 
 ---
 
@@ -95,11 +95,9 @@ arriving soon was not helping a reader.
 | [`/platform/embedded/build/app-events`](/platform/embedded/build/app-events) | Firing an App Event from your application | rendered |
 | [`/platform/embedded/build/integrations`](/platform/embedded/build/integrations) | AI Copilot | rendered |
 | [`/platform/embedded/build/workflows`](/platform/embedded/build/workflows) | AI Copilot | rendered |
-| [`/platform/embedded/get-started`](/platform/embedded/get-started) | What you get; Going deeper; How the pieces fit together | rendered |
-| [`/platform/embedded/get-started/quick-start`](/platform/embedded/get-started/quick-start) | Let your users build their own workflows (optional) | rendered |
 | [`/platform/embedded/get-started/quick-start/sample-app`](/platform/embedded/get-started/quick-start/sample-app) | What the sample demonstrates | rendered |
 | [`/platform/embedded/get-started/tenant-isolated-security`](/platform/embedded/get-started/tenant-isolated-security) | Layer 3: Crypto | rendered |
-| [`/platform/embedded/monitor/failures-and-retries`](/platform/embedded/monitor/failures-and-retries) | No replay from your product; **No automatic retry policy** | **1 of 2 commented out** |
+| [`/platform/embedded/monitor/failures-and-retries`](/platform/embedded/monitor/failures-and-retries) | **Limitations** | **commented out** |
 | [`/platform/embedded/monitor/workflow-executions`](/platform/embedded/monitor/workflow-executions) | Execution Detail View | rendered |
 | [`/platform/settings/ai/ai-providers`](/platform/settings/ai/ai-providers) | What uses activated providers | rendered |
 | [`/platform/settings/notifications`](/platform/settings/notifications) | Delivery types | rendered |

@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.test.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
@@ -111,9 +112,15 @@ class AiAgentTestApiController {
 
         AiAgentTestStreamBridge streamBridge = new AiAgentTestStreamBridge(sseEmitter);
 
-        TestRunResumeOutcome testRunResumeOutcome = testWorkflowExecutor.resumeAsync(
-            Long.parseLong(testId), resumeData, key -> streamBridge,
-            (key, future) -> registerStream(key, streamBridge, future), key -> endStream(key, streamBridge));
+        TestRunResumeOutcome testRunResumeOutcome;
+
+        try {
+            testRunResumeOutcome = testWorkflowExecutor.resumeAsync(
+                Long.parseLong(testId), resumeData, key -> streamBridge,
+                (key, future) -> registerStream(key, streamBridge, future), key -> endStream(key, streamBridge));
+        } catch (ApprovalInputException approvalInputException) {
+            return TestRunResumeResponses.invalidApprovalInput(approvalInputException);
+        }
 
         return switch (testRunResumeOutcome) {
             case RESUMED -> ResponseEntity.ok(sseEmitter);

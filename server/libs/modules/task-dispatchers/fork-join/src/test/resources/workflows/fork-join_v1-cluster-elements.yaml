@@ -1,0 +1,37 @@
+---
+label: "Fork/join branch tasks with cluster elements"
+tasks:
+- name: "fork-join_1"
+  type: "fork-join/v1"
+  parameters:
+    branches:
+    - - name: "firstAgent"
+        type: "agent/v1/chat"
+        parameters:
+          userPrompt: "first"
+        clusterElements:
+          model:
+            name: "firstModel"
+            type: "openAi/v1/model"
+            parameters:
+              model: "first-model"
+          tools:
+          - name: "firstTool"
+            type: "slack/v1/sendMessage"
+            parameters:
+              channel: "first-channel"
+      - name: "secondAgent"
+        type: "agent/v1/chat"
+        parameters:
+          userPrompt: "second"
+        clusterElements:
+          model:
+            name: "secondModel"
+            type: "openAi/v1/model"
+            parameters:
+              model: "second-model"
+          tools:
+          - name: "secondTool"
+            type: "slack/v1/sendMessage"
+            parameters:
+              channel: "second-channel"

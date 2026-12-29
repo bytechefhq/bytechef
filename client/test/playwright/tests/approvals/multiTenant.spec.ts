@@ -230,7 +230,7 @@ test.describe('Approvals across tenants', () => {
 
                 const pendingJobId = await tenants[tenantIndex].startRun(pendingProject);
 
-                await waitForJobStatus(tenants[tenantIndex].page, pendingJobId, 'STOPPED');
+                await waitForJobStatus(tenants[tenantIndex].page, pendingJobId, 'WAITING');
             }
 
             for (let tenantIndex = 0; tenantIndex < 2; tenantIndex++) {
@@ -271,7 +271,7 @@ test.describe('Approvals across tenants', () => {
         const shortIds: string[] = [];
 
         for (let tenantIndex = 0; tenantIndex < 2; tenantIndex++) {
-            await waitForJobStatus(tenants[tenantIndex].page, jobIds[tenantIndex], 'STOPPED');
+            await waitForJobStatus(tenants[tenantIndex].page, jobIds[tenantIndex], 'WAITING');
 
             const [pendingApproval] = (await getPendingApprovals(tenants[tenantIndex].page)).filter(
                 (listedApproval) => listedApproval.jobId === jobIds[tenantIndex]
@@ -298,7 +298,7 @@ test.describe('Approvals across tenants', () => {
                 approvedBy: '@tenant_b_user',
             });
 
-            await waitForJobStatus(tenants[0].page, jobIds[0], 'STOPPED');
+            await waitForJobStatus(tenants[0].page, jobIds[0], 'WAITING');
         });
 
         await test.step("Tenant A's Discord interaction resolves only tenant A's run", async () => {

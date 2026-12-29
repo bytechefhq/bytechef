@@ -17,6 +17,7 @@
 package com.bytechef.platform.user.repository;
 
 import com.bytechef.platform.user.domain.User;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -25,6 +26,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jdbc.repository.query.Modifying;
 import org.springframework.data.jdbc.repository.query.Query;
+import org.springframework.data.relational.core.sql.LockMode;
+import org.springframework.data.relational.repository.Lock;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.ListPagingAndSortingRepository;
 import org.springframework.data.repository.query.Param;
@@ -62,4 +65,30 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     Optional<User> findByLogin(String login);
 
     Optional<User> findByResetKey(String resetKey);
+
+    @Modifying
+    @Query("""
+        UPDATE "user"
+        SET failed_totp_attempts = failed_totp_attempts + 1,
+            totp_lockout_until =
+                CASE WHEN failed_totp_attempts + 1 >= :maxFailedAttempts THEN :lockoutUntil ELSE totp_lockout_until END
+        WHERE id = :id AND (totp_lockout_until IS NULL OR totp_lockout_until <= :now)
+        """)
+    int registerTotpAttempt(
+        @Param("id") long id, @Param("maxFailedAttempts") int maxFailedAttempts, @Param("now") Instant now,
+        @Param("lockoutUntil") Instant lockoutUntil);
+
+    @Modifying
+    @Query("UPDATE \"user\" SET failed_totp_attempts = 0, totp_lockout_until = NULL WHERE id = :id")
+    void resetTotpAttempts(@Param("id") long id);
+
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByActivationKey(String activationKey);
+
+    @Query("""
+        SELECT id FROM "user"
+        WHERE id = :id AND activated = false AND activation_key = :activationKey
+        FOR UPDATE SKIP LOCKED
+        """)
+    Optional<Long> lockPendingRegistration(@Param("id") long id, @Param("activationKey") String activationKey);
 }

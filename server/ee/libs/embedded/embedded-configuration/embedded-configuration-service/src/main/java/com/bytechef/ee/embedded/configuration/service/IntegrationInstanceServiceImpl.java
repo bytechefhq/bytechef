@@ -103,6 +103,15 @@ public class IntegrationInstanceServiceImpl implements IntegrationInstanceServic
 
     @Override
     @Transactional(readOnly = true)
+    public List<IntegrationInstance> getConnectedUserIntegrationInstancesByIntegrationId(
+        long connectedUserId, long integrationId, Environment environment) {
+
+        return integrationInstanceRepository.findAllByConnectedUserIdAndIntegrationIdAndEnvironment(
+            connectedUserId, integrationId, environment.ordinal());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean existsByConnectionId(long connectionId) {
         return integrationInstanceRepository.existsByConnectionId(connectionId);
     }

@@ -120,12 +120,14 @@ as rejected: the tool does not run and `COMPONENT_RULE_APPROVAL_DECIDED` records
 `rejectionReason = ANONYMOUS_REVIEWER`.
 
 **Anyone who can press a channel's buttons can approve, admin or not.** This is intended: the admin who adds a channel
-to a rule chooses its approvers by choosing who can see it. Slack, Telegram, Discord and WhatsApp (Meta) messages carry
-in-place Approve and Discard buttons when their interactivity callback is configured: a secret on the Slack, Telegram or
-WhatsApp connection, or, for Discord, the application public key on the connection and the same key in
-`bytechef.webhook.discord.public-key`. Those presses are verified and name the presser by the channel's own handle
-(WhatsApp uses the profile name, which its owner picks). Without that setup the buttons open the hosted form, which is
-anonymous.
+to a rule chooses its approvers by choosing who can see it. Slack, Telegram, Discord, WhatsApp (Meta) and Microsoft
+Teams Bot messages carry in-place Approve and Discard buttons when their interactivity callback is configured: a secret
+on the Slack, Telegram or WhatsApp connection, for Discord the application public key on the connection and the same key
+in `bytechef.webhook.discord.public-key`, and for Teams the bot's messaging endpoint. Those presses are verified and
+name the presser by the channel's own handle (WhatsApp uses the profile name, which its owner picks). Without that
+setup the buttons open the hosted form, which is anonymous. This holds only for a request without a Who Can Answer
+list, and a rule's approval never has one. A list on a gate, step or tool restricts that request only: it neither
+replaces a rule nor satisfies a rule's reviewer (`resumeRestrictedJob` never does).
 
 **The person who started the run cannot approve it.** The enforcer puts the triggering user in the suspend payload
 under `ToolSuspendConstants.RULE_TRIGGERED_BY`. On resume, an approval whose `approvedBy` equals that login (ignoring
@@ -288,10 +290,10 @@ too, or it does not start. server-app takes all three modules; configuration-app
 no agent tool calls; worker-app takes the enforcer and workspace modules plus `platform-component-rule-remote-client`.
 
 On a distributed EE deployment configuration-app owns the rule data (service, GraphQL and
-`platform-component-rule-remote-rest`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules
-from `/remote/component-rule-service/get-enabled-component-rules/{componentName}` on every tool call.
-`RemoteComponentRuleSettingsServiceClient` reads the settings the same way from
-`/remote/component-rule-settings-service/get-settings`, so observe mode and the approval expiry apply on worker-app
+`platform-component-rule-remote-grpc`). worker-app's `RemoteComponentRuleServiceClient` reads the enabled rules
+over gRPC (`ComponentRuleRemoteService`) on every tool call.
+`RemoteComponentRuleSettingsServiceClient` reads the settings the same way
+(`ComponentRuleSettingsRemoteService`), so observe mode and the approval expiry apply on worker-app
 too; a failed read falls back to `ComponentRuleSettings.DEFAULT`. Only those two reads are remote; the authoring
 methods throw `UnsupportedOperationException` on worker-app.
 

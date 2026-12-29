@@ -44,6 +44,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.StringProperty;
+import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.ActionDefinitionFacade;
 import com.bytechef.platform.component.facade.ComponentDefinitionFacade;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -57,6 +58,7 @@ import com.bytechef.platform.workflow.validator.model.PropertyInfo;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -102,8 +104,7 @@ class ComponentToolsTest {
 
         OutputResponse outputResponse = new OutputResponse(outputProperty, null);
 
-        com.bytechef.platform.component.domain.TriggerDefinition trigger = mock(
-            com.bytechef.platform.component.domain.TriggerDefinition.class);
+        TriggerDefinition trigger = mock(TriggerDefinition.class);
         when(trigger.getName()).thenReturn(triggerName);
         when(trigger.isOutputDefined()).thenReturn(true);
         when(trigger.isOutputSchemaDefined()).thenReturn(true);
@@ -137,8 +138,7 @@ class ComponentToolsTest {
 
         OutputResponse outputResponse = new OutputResponse(outputProperty, null);
 
-        com.bytechef.platform.component.domain.TriggerDefinition trigger = mock(
-            com.bytechef.platform.component.domain.TriggerDefinition.class);
+        TriggerDefinition trigger = mock(TriggerDefinition.class);
         when(trigger.getName()).thenReturn(triggerName);
         when(trigger.isOutputDefined()).thenReturn(true);
         when(trigger.isOutputFunctionDefined()).thenReturn(true);
@@ -476,6 +476,42 @@ class ComponentToolsTest {
         assertThat(result)
             .extracting(ActionMinimalInfo::componentName)
             .containsExactly("slack");
+    }
+
+    @Test
+    void testSearchesReturnAtMostThirtyResults() {
+        List<ComponentDefinition> componentDefinitions = IntStream.range(0, 40)
+            .mapToObj(index -> {
+                ComponentDefinition componentDefinition = mockComponentDefinition("slack" + index, "sendMessage");
+
+                TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
+
+                when(triggerDefinition.getName()).thenReturn("newMessage");
+                when(componentDefinition.getTriggers()).thenReturn(List.of(triggerDefinition));
+
+                return componentDefinition;
+            })
+            .toList();
+
+        when(componentDefinitionFacade.getComponentDefinitions()).thenReturn(componentDefinitions);
+
+        assertThat(componentTools.searchActions("message", null)).hasSize(30);
+        assertThat(componentTools.searchComponents("slack", null)).hasSize(30);
+        assertThat(componentTools.searchTriggers("message", null)).hasSize(30);
+    }
+
+    @Test
+    void testSearchTasksReturnsMoreThanThirtyResultsWhenAskedTo() {
+        List<ComponentDefinition> componentDefinitions = IntStream.range(0, 40)
+            .mapToObj(index -> mockComponentDefinition("slack" + index, "sendMessage"))
+            .toList();
+
+        when(componentDefinitionFacade.getComponentDefinitions()).thenReturn(componentDefinitions);
+
+        TaskTools taskTools = new TaskTools(
+            componentTools, mock(TaskDispatcherTools.class), new WorkflowTaskValidatorImpl());
+
+        assertThat(taskTools.searchTasks("message", "action", 35, null)).hasSize(35);
     }
 
     @Test

@@ -69,7 +69,9 @@ class AgentChannelResolverTest {
         assertThat(resolvedAgentChannel.triggerType()).isEqualTo("slack/v1/newMessage");
         assertThat(resolvedAgentChannel.replyActionType()).isEqualTo("slack/v1/sendChannelMessage");
         assertThat(resolvedAgentChannel.componentName()).isEqualTo("slack");
-        assertThat(resolvedAgentChannel.approvalDelivery()).isEqualTo(new ApprovalDelivery("slack", "slack", true));
+        assertThat(resolvedAgentChannel.approvalDelivery())
+            .isEqualTo(new ApprovalDelivery("slack", "slack", true,
+                Set.of("channel", "threadTs", "questionThreadId", "questionPersonId")));
 
         Binding binding = resolvedAgentChannel.binding();
 
@@ -78,6 +80,15 @@ class AgentChannelResolverTest {
         assertThat(binding.attachmentsPath()).isEqualTo("attachments");
         assertThat(binding.replyMessageProperty()).isEqualTo("text");
         assertThat(binding.replyConversationIdProperty()).isEqualTo("channel");
+    }
+
+    @Test
+    void testResolveToleratesAnApprovalChannelWithoutAnElement() {
+        ResolvedAgentChannel resolvedAgentChannel = agentChannelResolver.resolve("telegram")
+            .orElseThrow();
+
+        assertThat(resolvedAgentChannel.approvalDelivery()).isEqualTo(
+            new ApprovalDelivery("telegram", "telegram", true, Set.of()));
     }
 
     @Test
@@ -199,9 +210,10 @@ class AgentChannelResolverTest {
     void testResolveProjectsTheTypingIndicatorAndTheThread() {
         ModifiableTriggerDefinition triggerDefinition = trigger("newMessage")
             .type(TriggerType.STATIC_WEBHOOK)
-            .output(outputSchema(agentChannelRequest(string("messageId"), string("threadId"))))
+            .output(outputSchema(agentChannelRequest(string("messageId"), string("personId"), string("threadId"))))
             .agentRequest(
                 agentRequest().messageId("messageId")
+                    .personId("personId")
                     .threadId("threadId"));
         ModifiableActionDefinition actionDefinition = action("sendMessage")
             .properties(string("channel"), string("text"), string("thread"))
@@ -242,6 +254,7 @@ class AgentChannelResolverTest {
         Binding binding = resolvedAgentChannel.binding();
 
         assertThat(binding.messageIdPath()).isEqualTo("messageId");
+        assertThat(binding.personIdPath()).isEqualTo("personId");
         assertThat(binding.threadIdPath()).isEqualTo("threadId");
         assertThat(binding.replyThreadIdProperty()).isEqualTo("thread");
     }

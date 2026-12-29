@@ -784,7 +784,7 @@ paths:
             type: "string"
             format: "date-time"
         - name: "integrationInstanceConfigurationId"
-          description: "The id of an integration instance configuration."
+          description: "The id of an integration instance configuration. Matches no automation execution."
           in: "query"
           required: false
           schema:
@@ -798,6 +798,15 @@ paths:
             type: "integer"
             format: "int32"
             default: 0
+        - name: "source"
+          description: "Which executions to return: the ones of the connected user's integration instances (INTEGRATION,\
+            \ the default) or of their automations (AUTOMATION)."
+          in: "query"
+          required: false
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/WorkflowExecutionSource"
+            default: "INTEGRATION"
       responses:
         "200":
           description: "The page of workflow executions."
@@ -816,12 +825,18 @@ paths:
   /{externalUserId}/workflow-executions/{id}:
     get:
       description: "Get a workflow execution by id, including its inputs, outputs, error and task executions.\
-        \ Only executions of the connected user's own integration instances are returned."
+        \ Covers the executions of the connected user's integration instances and of their automations."
       summary: "Get a workflow execution by id"
       tags:
         - "workflow-execution"
       operationId: "getWorkflowExecution"
       parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
         - name: "externalUserId"
           description: "The external user id."
           in: "path"
@@ -852,6 +867,55 @@ paths:
           $ref: "#/components/responses/notFound"
         "500":
           $ref: "#/components/responses/internalServerError"
+  /{externalUserId}/workflow-executions/{id}/restart:
+    post:
+      description: "Restarts a failed workflow execution of the connected user. The same execution continues with the\
+        \ same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs\
+        \ again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and\
+        \ clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API\
+        \ key can restart an execution."
+      summary: "Restart a failed workflow execution"
+      tags:
+        - "workflow-execution"
+      operationId: "restartWorkflowExecution"
+      parameters:
+        - name: "X-Environment"
+          description: "The environment."
+          in: "header"
+          required: false
+          schema:
+            $ref: '#/components/schemas/Environment'
+        - name: "externalUserId"
+          description: "The external user id."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "id"
+          description: "The id of a workflow execution."
+          in: "path"
+          required: true
+          schema:
+            type: "integer"
+            format: "int64"
+      responses:
+        "202":
+          description: "The restart was accepted. Poll GET /{externalUserId}/workflow-executions/{id} to follow the\
+            \ execution."
+        "400":
+          $ref: "#/components/responses/badRequest"
+        "401":
+          $ref: "#/components/responses/unauthorized"
+        "402":
+          $ref: "#/components/responses/workflowExecutionRestartPaymentRequired"
+        "403":
+          $ref: "#/components/responses/forbidden"
+        "409":
+          $ref: "#/components/responses/workflowExecutionRestartConflict"
+        "500":
+          $ref: "#/components/responses/internalServerError"
+      security:
+        - bearerAuth: [ ]
   /{externalUserId}/external-invocations:
     get:
       description: "Returns a page of the connected user's external invocations: embedded MCP component and workflow\
@@ -1043,6 +1107,19 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/TriggerSubscriptionFailure"
+    workflowExecutionRestartConflict:
+      description: "The execution cannot be restarted and reason says why. reason is absent when other writes kept\
+        \ changing the execution; send the request again."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/WorkflowExecutionRestartProblem"
+    workflowExecutionRestartPaymentRequired:
+      description: "Billing refused the restart. The execution stays FAILED and the same call works after payment."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/WorkflowExecutionRestartProblem"
     unprocessableEntity:
       description: Unprocessable entity
       content:
@@ -1089,6 +1166,39 @@ components:
         - "FAILED"
         - "COMPLETED"
         - "PAYMENT_REQUIRED"
+        - "WAITING"
+    WorkflowExecutionSource:
+      description: "What a workflow execution belongs to: an integration instance (INTEGRATION) or an automation of\
+        \ the connected user (AUTOMATION)."
+      type: "string"
+      enum:
+        - "INTEGRATION"
+        - "AUTOMATION"
+    WorkflowExecutionRestartProblem:
+      description: "The problem detail of a refused workflow execution restart."
+      type: "object"
+      properties:
+        title:
+          description: "A short summary of the problem."
+          type: "string"
+        status:
+          description: "The HTTP status code."
+          type: "integer"
+          format: "int32"
+        detail:
+          description: "An explanation of the problem."
+          type: "string"
+        reason:
+          description: "Why the execution cannot be restarted. Set only on a 409, and absent there when other writes\
+            \ kept changing the execution."
+          type: "string"
+          enum:
+            - "NOT_FAILED"
+            - "SUBFLOW_EXECUTION"
+            - "INSTANCE_DISABLED"
+            - "WORKFLOW_DISABLED"
+            - "WORKFLOW_VERSION_UNAVAILABLE"
+            - "CONNECTION_INVALID"
     ExecutionError:
       description: "The error that terminated an execution."
       type: "object"
@@ -1172,6 +1282,8 @@ components:
           type: "integer"
           format: "int64"
           readOnly: true
+        source:
+          $ref: "#/components/schemas/WorkflowExecutionSource"
         status:
           $ref: "#/components/schemas/WorkflowExecutionStatus"
         startDate:
@@ -1200,6 +1312,8 @@ components:
           type: "integer"
           format: "int64"
           readOnly: true
+        source:
+          $ref: "#/components/schemas/WorkflowExecutionSource"
         status:
           $ref: "#/components/schemas/WorkflowExecutionStatus"
         startDate:

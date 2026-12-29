@@ -52,7 +52,7 @@ public class ApprovalTaskExpiryListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onJobApprovalClosed(JobApprovalClosedEvent event) {
         for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks()) {
-            if (!isTaskOfJob(approvalTask, event.jobId())) {
+            if (!isClosed(approvalTask, event)) {
                 continue;
             }
 
@@ -68,7 +68,7 @@ public class ApprovalTaskExpiryListener {
         }
     }
 
-    private boolean isTaskOfJob(ApprovalTask approvalTask, long jobId) {
+    private boolean isClosed(ApprovalTask approvalTask, JobApprovalClosedEvent event) {
         String jobResumeIdString = approvalTask.getJobResumeId();
 
         if (jobResumeIdString == null) {
@@ -77,7 +77,14 @@ public class ApprovalTaskExpiryListener {
 
         Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(jobResumeIdString);
 
-        return jobResumeIdOptional.isPresent() && jobResumeIdOptional.get()
-            .getJobId() == jobId;
+        if (jobResumeIdOptional.isEmpty()) {
+            return false;
+        }
+
+        JobResumeId jobResumeId = jobResumeIdOptional.get();
+
+        return event.jobResumeIds()
+            .stream()
+            .anyMatch(jobResumeId::matches);
     }
 }

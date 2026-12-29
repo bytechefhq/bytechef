@@ -406,7 +406,7 @@ test.describe('@live AI Agent builder samples', () => {
                 await answerInteractiveCards(page, {
                     chooseOption: chooseSampleAnswer,
                     readLastMessage: () => aiHubPage.assistantMessages.last(),
-                    waitForTurnEnd: () => aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT),
+                    waitForTurnEnd: () => aiHubPage.waitForContinuedTurnEnd(LIVE_TURN_TIMEOUT),
                 });
 
                 await expect(aiHubPage.runErrors).toHaveCount(0);

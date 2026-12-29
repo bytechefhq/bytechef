@@ -8,6 +8,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import useWorkflowIssuesStore from '../stores/useWorkflowIssuesStore';
 import {CANVAS_DRAG_DATA_TYPE, TRIGGER_DRAG_DATA_TYPE} from '../utils/canvasDragData';
+import styles from './NodeTypes.module.css';
 import WorkflowNode from './WorkflowNode';
 
 // Mutable slice of the editor store so each test can toggle which node is being renamed.
@@ -190,6 +191,27 @@ describe('WorkflowNode', () => {
         popoverMenuMock.mockClear();
 
         testNodeStatesState.value = {};
+    });
+
+    it('makes the incoming cap of a cluster element as wide as its edge', () => {
+        const {container} = renderNode(HTTP_CLIENT_TOOL_DATA, 'httpClient_1');
+
+        expect(container.querySelector('.react-flow__handle-top')).toHaveClass(styles.handleEdgeWidth);
+    });
+
+    it('keeps the wider incoming cap of a nested cluster root and a regular step', () => {
+        const {container: nestedClusterRootContainer} = renderNode();
+        const {container: regularStepContainer} = renderNode(
+            {...HTTP_CLIENT_TOOL_DATA, clusterElementType: undefined} as unknown as NodeDataType,
+            'httpClient_1'
+        );
+
+        for (const container of [nestedClusterRootContainer, regularStepContainer]) {
+            const incomingCap = container.querySelector('.react-flow__handle-top');
+
+            expect(incomingCap).toHaveClass(styles.handleVisible);
+            expect(incomingCap).not.toHaveClass(styles.handleEdgeWidth);
+        }
     });
 
     it('shows the test status of a called cluster element', () => {

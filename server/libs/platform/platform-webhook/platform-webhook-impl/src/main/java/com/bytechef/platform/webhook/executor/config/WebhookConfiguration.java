@@ -45,6 +45,7 @@ import com.bytechef.message.broker.memory.AsyncMessageBroker;
 import com.bytechef.message.event.MessageEvent;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.job.sync.executor.SyncChildJobPrincipalFactory;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
@@ -136,6 +137,10 @@ public class WebhookConfiguration {
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
+        ChildJobPrincipalFactory syncChildJobPrincipalFactory = new SyncChildJobPrincipalFactory(
+            childJobPrincipalFactory, contextService, coordinatorEventPublisher, jobFacadeFactory, jobService,
+            () -> principalJobFacade, taskExecutionService, taskFileStorage, workflowService);
+
         return new WebhookWorkflowExecutorImpl(
             cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry,
             new JobSyncExecutor(
@@ -148,7 +153,7 @@ public class WebhookConfiguration {
                     taskExecutionService, taskFileStorage),
                 getTaskDispatcherAdapterFactories(evaluator, executionServiceFactory), taskDispatcherPreSendProcessors,
                 getTaskDispatcherResolverFactories(
-                    subflowAiAgentDataSource, childJobPrincipalFactory, contextService, counterService,
+                    subflowAiAgentDataSource, syncChildJobPrincipalFactory, contextService, counterService,
                     coordinatorEventPublisher, evaluator, jobService, subflowResolver, taskExecutionService,
                     taskFileStorage),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService),

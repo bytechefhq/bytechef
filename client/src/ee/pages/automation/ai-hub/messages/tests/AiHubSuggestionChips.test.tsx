@@ -1,8 +1,9 @@
+import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {AI_HUB_SUGGESTIONS} from '@/ee/pages/automation/ai-hub/messages/aiHubSuggestions';
 import {AppendMessage, AssistantRuntimeProvider, ThreadMessageLike, useExternalStoreRuntime} from '@assistant-ui/react';
 import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {describe, expect, it, vi} from 'vitest';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubSuggestionChips from '../AiHubSuggestionChips';
 
@@ -23,6 +24,10 @@ const Harness = ({onNew}: {onNew: (message: AppendMessage) => Promise<void>}) =>
 };
 
 describe('AiHubSuggestionChips', () => {
+    beforeEach(() => {
+        aiHubComposerStore.setState({attachmentUploading: false});
+    });
+
     it('renders every runtime suggestion as a chip', () => {
         render(<Harness onNew={vi.fn()} />);
 
@@ -46,5 +51,21 @@ describe('AiHubSuggestionChips', () => {
                 })
             );
         });
+    });
+
+    it('waits for a running file upload before a chip can send', async () => {
+        const onNew = vi.fn().mockResolvedValue(undefined);
+
+        aiHubComposerStore.setState({attachmentUploading: true});
+
+        render(<Harness onNew={onNew} />);
+
+        const chip = screen.getByRole('button', {name: AI_HUB_SUGGESTIONS[0].prompt});
+
+        expect(chip).toBeDisabled();
+
+        await userEvent.click(chip);
+
+        expect(onNew).not.toHaveBeenCalled();
     });
 });

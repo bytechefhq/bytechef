@@ -135,6 +135,24 @@ describe('useTestRunInteractions', () => {
             expect(result.current.isTestRunActive('resume-2')).toBe(false);
         });
 
+        it('passes the name of the called workflow to the card', () => {
+            const {result} = renderInteractions();
+
+            act(() =>
+                result.current.eventHandlers.approval_request({...APPROVAL_EVENT, workflowLabel: 'Refund customer'})
+            );
+
+            expect(getCardData(messages[messages.length - 1]).workflowLabel).toBe('Refund customer');
+        });
+
+        it('tells the card that the request is a form', () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request({...APPROVAL_EVENT, requestKind: 'FORM'}));
+
+            expect(getCardData(messages[messages.length - 1]).requestKind).toBe('FORM');
+        });
+
         it('appends the card after text the agent already streamed', () => {
             messages = [
                 {content: 'Hi', role: 'user'},
@@ -305,7 +323,7 @@ describe('useTestRunInteractions', () => {
         });
 
         it.each([
-            [410, undefined, 'This test run expired. Send the message again.'],
+            [410, undefined, 'This test run has ended or expired. Send the message again.'],
             [403, 'TEST_RUN_OWNER_REQUIRED', 'Only the person who started this test run can answer it.'],
             [403, 'ACCESS_DENIED', 'Failed to submit your decision (HTTP 403). Please try again.'],
             [403, undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
@@ -328,7 +346,7 @@ describe('useTestRunInteractions', () => {
             let consumed: boolean | undefined;
 
             act(() => {
-                consumed = result.current.onRequestError(status, errorCode);
+                consumed = result.current.onRequestError(status, {errorCode});
             });
 
             await rejection;
@@ -447,6 +465,18 @@ describe('useTestRunInteractions', () => {
     });
 
     describe('ask_user_question', () => {
+        it('names the called workflow that asks', () => {
+            const {result} = renderInteractions();
+
+            act(() =>
+                result.current.eventHandlers.ask_user_question({...QUESTION_EVENT, workflowLabel: 'Refund customer'})
+            );
+
+            expect(JSON.stringify(messages[messages.length - 1].content)).toContain(
+                'Asked by the called workflow \u201cRefund customer\u201d.'
+            );
+        });
+
         it('shows the question and sends the typed answer', () => {
             const {result} = renderInteractions();
 
@@ -474,6 +504,44 @@ describe('useTestRunInteractions', () => {
 
             expect(result.current.answerQuestion('Red')).toBe(false);
             expect(setStreamRequest).toHaveBeenCalledTimes(1);
+        });
+
+        it('shows which inputs of an approval are invalid and lets it be sent again', async () => {
+            const {result} = renderInteractions();
+
+            act(() => result.current.eventHandlers.approval_request(APPROVAL_EVENT));
+
+            let approval!: Promise<void>;
+
+            act(() => {
+                approval = result.current.resolveApproval('resume-1', {approved: true});
+            });
+
+            const rejection = expect(approval).rejects.toThrow(
+                "The approval form is incomplete: 'Reason' is required."
+            );
+
+            act(
+                () =>
+                    void result.current.onRequestError(400, {
+                        detail: "The approval form is incomplete: 'Reason' is required.",
+                        errorCode: 'INVALID_APPROVAL_INPUT',
+                    })
+            );
+
+            await rejection;
+
+            expect(result.current.isTestRunActive('resume-1')).toBe(true);
+
+            act(() => {
+                approval = result.current.resolveApproval('resume-1', {approved: true, reason: 'Budget'});
+            });
+
+            act(() => result.current.onRequestSuccess());
+
+            await expect(approval).resolves.toBeUndefined();
+
+            expect(setStreamRequest).toHaveBeenCalledTimes(2);
         });
 
         it('returns false when no question is pending', () => {
@@ -517,7 +585,7 @@ describe('useTestRunInteractions', () => {
             expect(consumed).toBe(true);
             expect(messages).toHaveLength(3);
             expect(messages[2]).toEqual({
-                content: 'This test run expired. Send the message again.',
+                content: 'This test run has ended or expired. Send the message again.',
                 role: 'assistant',
             });
             expect(result.current.answerQuestion('Blue')).toBe(false);
@@ -546,7 +614,7 @@ describe('useTestRunInteractions', () => {
 
             act(() => result.current.eventHandlers.ask_user_question(QUESTION_EVENT));
             act(() => void result.current.answerQuestion('Blue'));
-            act(() => void result.current.onRequestError(403, errorCode));
+            act(() => void result.current.onRequestError(403, {errorCode}));
 
             expect(messages[2].content).toBe(errorMessage);
             expect(result.current.isQuestionPending()).toBe(retryable);

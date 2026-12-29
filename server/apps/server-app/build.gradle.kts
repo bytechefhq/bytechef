@@ -244,6 +244,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-notification:platform-notification-service"))
     implementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-service"))
     implementation(project(":server:libs:platform:platform-oauth2-authorization-server"))
+    implementation(project(":server:libs:platform:platform-open-question:platform-open-question-service"))
     implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-impl"))
     implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-jobrunr"))
     implementation(project(":server:libs:platform:platform-security:platform-security-graphql"))
@@ -290,6 +291,7 @@ dependencies {
             .forEach { implementation(project(it.path)) }
     }
 
+    implementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     implementation(project(":server:libs:modules:task-dispatchers:approval"))
     implementation(project(":server:libs:modules:task-dispatchers:branch"))
     implementation(project(":server:libs:modules:task-dispatchers:call-ai-agent"))
@@ -404,6 +406,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-kubernetes"))
     implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-service"))
+    implementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-visibility"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-enforcer"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-graphql"))
     implementation(project(":server:ee:libs:platform:platform-component-rule:platform-component-rule-service"))

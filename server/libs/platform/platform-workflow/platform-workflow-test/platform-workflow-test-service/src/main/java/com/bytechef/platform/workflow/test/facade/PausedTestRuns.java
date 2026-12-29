@@ -119,6 +119,8 @@ final class PausedTestRuns {
             pausedTestRun.tenantId(), () -> TenantCacheKeyUtils.getKey(pausedTestRun.jobId()));
     }
 
-    record PausedTestRun(long jobId, String tenantId, String workflowId, @Nullable String userLogin, Instant pausedAt) {
+    record PausedTestRun(
+        long jobId, long pausedJobId, String tenantId, String workflowId, @Nullable String userLogin,
+        Instant pausedAt) {
     }
 }

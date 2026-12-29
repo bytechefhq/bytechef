@@ -166,7 +166,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and hasPermission(#id, 'AiHubChat', 'WORKFLOW_VIEW') "
         + "and isResourceOwner(#id, 'AiHubChat')")
     public String decideWorkflowChatApproval(
-        long workspaceId, long id, String resumeId, boolean approved, Map<String, ?> formData) {
+        long workspaceId, long id, String resumeId, @Nullable Boolean approved, Map<String, ?> formData) {
 
         AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
 

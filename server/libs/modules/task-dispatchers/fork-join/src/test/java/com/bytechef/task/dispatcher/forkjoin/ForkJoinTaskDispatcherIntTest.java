@@ -16,6 +16,7 @@
 
 package com.bytechef.task.dispatcher.forkjoin;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
 import com.bytechef.atlas.coordinator.event.ApplicationEvent;
@@ -90,6 +91,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -175,6 +177,49 @@ public class ForkJoinTaskDispatcherIntTest {
 
         Assertions.assertEquals(true, testVarTaskHandler.get("var1Exists"));
         Assertions.assertEquals(100, testVarTaskHandler.get("var2OrDefault"));
+    }
+
+    @Test
+    public void testBranchTasksKeepTheirClusterElements() {
+        Map<String, Map<String, ?>> handledExtensions = new ConcurrentHashMap<>();
+
+        TaskHandler<Object> agentTaskHandler = taskExecution -> {
+            WorkflowTask workflowTask = taskExecution.getWorkflowTask();
+
+            handledExtensions.put(taskExecution.getName(), workflowTask.getExtensions());
+
+            return "agent output";
+        };
+
+        TaskDispatcherJobExecution jobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("fork-join_v1-cluster-elements"),
+            (
+                contextService, counterService, taskExecutionService) -> List.of(
+                    (taskCompletionHandler, taskDispatcher) -> new ForkJoinTaskCompletionHandler(
+                        contextService, counterService, EVALUATOR, taskExecutionService,
+                        taskCompletionHandler, taskDispatcher, taskFileStorage)),
+            (
+                eventPublisher, contextService, counterService, taskExecutionService) -> List.of(
+                    taskDispatcher -> new ForkJoinTaskDispatcher(
+                        contextService, counterService, EVALUATOR, eventPublisher, taskDispatcher,
+                        taskExecutionService, taskFileStorage)),
+            () -> Map.of("agent/v1/chat", agentTaskHandler));
+
+        for (String prefix : List.of("first", "second")) {
+            Map<String, ?> expectedExtensions = Map.of("clusterElements", getClusterElements(prefix));
+
+            Assertions.assertEquals(expectedExtensions, handledExtensions.get(prefix + "Agent"));
+
+            TaskExecution agentTaskExecution = jobExecution.taskExecutions()
+                .stream()
+                .filter(taskExecution -> Objects.equals(prefix + "Agent", taskExecution.getName()))
+                .findFirst()
+                .orElseThrow();
+
+            WorkflowTask workflowTask = agentTaskExecution.getWorkflowTask();
+
+            Assertions.assertEquals(expectedExtensions, workflowTask.getExtensions());
+        }
     }
 
     @Test
@@ -357,6 +402,19 @@ public class ForkJoinTaskDispatcherIntTest {
         Assertions.assertEquals("branch zero output", branchOutputs.get("branch_0"));
         Assertions.assertTrue(branchOutputs.containsKey("branch_1"));
         Assertions.assertNull(branchOutputs.get("branch_1"));
+    }
+
+    private static Map<String, ?> getClusterElements(String prefix) {
+        return Map.of(
+            "model",
+            Map.of(
+                "name", prefix + "Model", "type", "openAi/v1/model",
+                "parameters", Map.of("model", prefix + "-model")),
+            "tools",
+            List.of(
+                Map.of(
+                    "name", prefix + "Tool", "type", "slack/v1/sendMessage",
+                    "parameters", Map.of("channel", prefix + "-channel"))));
     }
 
     @Nested

@@ -35,6 +35,8 @@ docs/TriggerSubscriptionStatus.md
 docs/WorkflowExecution.md
 docs/WorkflowExecutionApi.md
 docs/WorkflowExecutionBasic.md
+docs/WorkflowExecutionRestartProblem.md
+docs/WorkflowExecutionSource.md
 docs/WorkflowExecutionStatus.md
 docs/WorkflowReference.md
 index.ts
@@ -64,6 +66,8 @@ models/TriggerSubscriptionRequest.ts
 models/TriggerSubscriptionStatus.ts
 models/WorkflowExecution.ts
 models/WorkflowExecutionBasic.ts
+models/WorkflowExecutionRestartProblem.ts
+models/WorkflowExecutionSource.ts
 models/WorkflowExecutionStatus.ts
 models/WorkflowReference.ts
 models/index.ts

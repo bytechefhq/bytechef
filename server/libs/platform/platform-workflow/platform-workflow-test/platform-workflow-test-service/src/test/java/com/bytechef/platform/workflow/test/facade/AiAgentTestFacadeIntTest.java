@@ -82,6 +82,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -94,7 +96,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 @ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(
     classes = TestWorkflowExecutorIntTestConfiguration.class,
-    properties = "bytechef.workflow.repository.jdbc.enabled=true")
+    properties = {
+        "bytechef.workflow.execution.agent.max-subflow-depth=3", "bytechef.workflow.repository.jdbc.enabled=true"
+    })
 @SuppressFBWarnings("VA_FORMAT_STRING_USES_NEWLINE")
 class AiAgentTestFacadeIntTest {
 
@@ -558,6 +562,75 @@ class AiAgentTestFacadeIntTest {
         });
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "chat", "streamChat"
+    })
+    void testApprovalInAWorkflowCalledByTheAgentPausesAndResumesTheRun(String actionName) throws Exception {
+        String calledWorkflowId = createWorkflow(getApprovalWorkflowDefinition());
+        String workflowId = createWorkflow(
+            getPlaygroundWorkflowDefinition("{}").replace("aiAgent/v1/chat", "aiAgent/v1/" + actionName));
+
+        aiAgentCalls.callWorkflowNextCall(calledWorkflowId);
+
+        PlaygroundRun playgroundRun = startPlaygroundRun(workflowId, MESSAGE);
+
+        assertThat(playgroundRun.awaitResult()).isNull();
+        assertThat(playgroundRun.getEventNames())
+            .contains("approval_request")
+            .endsWith("suspended");
+
+        PlaygroundRun resumedPlaygroundRun = new PlaygroundRun();
+
+        TestRunResumeOutcome testRunResumeOutcome = testWorkflowExecutor.resumeAsync(
+            playgroundRun.getJobId(), Map.of("approved", true), key -> resumedPlaygroundRun,
+            (key, future) -> resumedPlaygroundRun.setFuture(future), key -> resumedPlaygroundRun.complete());
+
+        assertThat(testRunResumeOutcome).isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getFinishedJob(resumedPlaygroundRun);
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(jobDTO.taskExecutions()).hasSize(1);
+
+        List<AiAgentCall> calls = aiAgentCalls.get();
+
+        assertThat(calls).hasSize(2);
+
+        AiAgentCall resumedCall = calls.getLast();
+
+        assertThat(String.valueOf(resumedCall.metadata()
+            .get(MetadataConstants.RESUME_DATA))).contains("status=completed", "approved=true");
+        assertThat(getRegistrations()).isEmpty();
+    }
+
+    @Test
+    void testStopWhileTheAgentWaitsForAWorkflowItCalledStopsTheRun() throws Exception {
+        String calledWorkflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {"name": "block", "type": "testComponent/v1/block", "parameters": {"gate": "called"}}
+                    ]
+                }
+                """);
+        String workflowId = createWorkflow(getPlaygroundWorkflowDefinition("{}"));
+
+        aiAgentCalls.callWorkflowNextCall(calledWorkflowId);
+
+        PlaygroundRun playgroundRun = startPlaygroundRun(workflowId, MESSAGE);
+
+        TaskGate taskGate = taskGates.get("called");
+
+        assertThat(taskGate.awaitEntered(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+        testWorkflowExecutor.stop(playgroundRun.getJobId());
+
+        assertThat(getFinishedJob(playgroundRun).status()).isEqualTo(Job.Status.STOPPED);
+        assertThat(aiAgentCalls.get()).hasSize(1);
+        assertThat(getRegistrations()).isEmpty();
+    }
+
     @Test
     void testRegistrationIsRemovedAfterTheRun() throws Exception {
         String workflowId = createWorkflow(getPlaygroundWorkflowDefinition("{}"));
@@ -769,6 +842,21 @@ class AiAgentTestFacadeIntTest {
             .orElseThrow();
 
         return pausedTestRun.workflowId();
+    }
+
+    private static String getApprovalWorkflowDefinition() {
+        return """
+            {
+                "outputs": [{"name": "decision", "value": "${approve}"}],
+                "tasks": [
+                    {
+                        "name": "approve",
+                        "type": "suspendTest/v1/suspend",
+                        "parameters": {"testRunInteraction": {"type": "approval_request"}}
+                    }
+                ]
+            }
+            """;
     }
 
     private static String getPlaygroundWorkflowDefinition(String parameters) {

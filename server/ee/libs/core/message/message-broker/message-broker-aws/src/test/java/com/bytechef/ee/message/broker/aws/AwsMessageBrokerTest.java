@@ -9,16 +9,21 @@ package com.bytechef.ee.message.broker.aws;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.message.Retryable;
 import com.bytechef.message.route.MessageRoute;
+import io.awspring.cloud.sqs.operations.SqsSendOptions;
 import io.awspring.cloud.sqs.operations.SqsTemplate;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.RedisConnectionFailureException;
 
 /**
@@ -104,5 +109,66 @@ class AwsMessageBrokerTest {
         assertThatThrownBy(() -> awsMessageBroker.send(CONTROL_MESSAGE_ROUTE, PAYLOAD))
             .isSameAs(redisConnectionFailureException);
         verifyNoInteractions(sqsTemplate);
+    }
+
+    @Test
+    void testSendDelaysARetry() {
+        verify(sendRetryable(5000)).delaySeconds(5);
+    }
+
+    @Test
+    void testSendRoundsTheRetryDelayUpToWholeSeconds() {
+        verify(sendRetryable(1)).delaySeconds(1);
+        verify(sendRetryable(1001)).delaySeconds(2);
+    }
+
+    @Test
+    void testSendLimitsTheRetryDelayToWhatSqsAccepts() {
+        verify(sendRetryable(900_000)).delaySeconds(900);
+        verify(sendRetryable(900_001)).delaySeconds(900);
+        verify(sendRetryable(Long.MAX_VALUE)).delaySeconds(900);
+    }
+
+    @Test
+    void testSendDoesNotDelayAMessageWithoutRetryDelay() {
+        verify(sendRetryable(0), never()).delaySeconds(anyInt());
+        verify(send(PAYLOAD), never()).delaySeconds(anyInt());
+    }
+
+    private static SqsSendOptions<Object> sendRetryable(long retryDelayMillis) {
+        Retryable retryable = mock(Retryable.class);
+
+        when(retryable.getRetryDelayMillis()).thenReturn(retryDelayMillis);
+
+        return send(retryable);
+    }
+
+    /**
+     * @return the send options as the broker filled them in
+     */
+    @SuppressWarnings("unchecked")
+    private static SqsSendOptions<Object> send(Object message) {
+        SqsTemplate sqsTemplate = mock(SqsTemplate.class);
+
+        AwsMessageBroker awsMessageBroker = new AwsMessageBroker(sqsTemplate, null);
+
+        awsMessageBroker.send(MESSAGE_ROUTE, message);
+
+        ArgumentCaptor<Consumer<SqsSendOptions<Object>>> consumerArgumentCaptor = ArgumentCaptor.forClass(
+            Consumer.class);
+
+        verify(sqsTemplate).sendAsync(consumerArgumentCaptor.capture());
+
+        SqsSendOptions<Object> sqsSendOptions = mock(SqsSendOptions.class);
+
+        when(sqsSendOptions.queue("task-events")).thenReturn(sqsSendOptions);
+
+        Consumer<SqsSendOptions<Object>> consumer = consumerArgumentCaptor.getValue();
+
+        consumer.accept(sqsSendOptions);
+
+        verify(sqsSendOptions).payload(message);
+
+        return sqsSendOptions;
     }
 }

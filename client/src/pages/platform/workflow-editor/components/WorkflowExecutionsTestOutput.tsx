@@ -15,7 +15,7 @@ import {getExecutionSelectionKey} from '@/shared/components/workflow-executions/
 import {isJobEnded} from '@/shared/components/workflow-executions/util/workflowExecution-utils';
 import {EXECUTIONS_PANEL_HEADER_CLASS_NAME} from '@/shared/components/workflow-executions/workflowExecutionsPanelClassNames';
 import {WorkflowTestExecution} from '@/shared/middleware/platform/workflow/test';
-import {RefreshCwIcon, RefreshCwOffIcon, XIcon} from 'lucide-react';
+import {ClockIcon, RefreshCwIcon, RefreshCwOffIcon, XIcon} from 'lucide-react';
 import {useCallback, useMemo} from 'react';
 import {twMerge} from 'tailwind-merge';
 
@@ -41,6 +41,7 @@ const WorkflowExecutionsTestOutput = ({
     const workflowTestClusterElementCallRecords = useWorkflowEditorStore(
         (state) => state.workflowTestClusterElementCallRecords
     );
+    const workflowTestIsPaused = useWorkflowEditorStore((state) => state.workflowTestIsPaused);
 
     const mergedWorkflowTestExecution = useMemo(
         () => withLiveClusterElementCallRecords(workflowTestExecution, workflowTestClusterElementCallRecords),
@@ -260,9 +261,17 @@ const WorkflowExecutionsTestOutput = ({
 
                             {!workflowTestExecution?.job && (
                                 <div className="flex size-full items-center justify-center gap-x-1 p-3 text-content-neutral-secondary">
-                                    <RefreshCwOffIcon className="size-5" />
+                                    {workflowTestIsPaused ? (
+                                        <ClockIcon className="size-5" />
+                                    ) : (
+                                        <RefreshCwOffIcon className="size-5" />
+                                    )}
 
-                                    <span>The workflow has not yet been executed.</span>
+                                    <span>
+                                        {workflowTestIsPaused
+                                            ? 'The workflow is waiting for your response in the chat.'
+                                            : 'The workflow has not yet been executed.'}
+                                    </span>
                                 </div>
                             )}
                         </>

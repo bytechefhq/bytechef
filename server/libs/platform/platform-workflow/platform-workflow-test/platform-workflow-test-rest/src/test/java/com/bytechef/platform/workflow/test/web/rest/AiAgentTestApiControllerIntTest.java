@@ -43,6 +43,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
 import com.bytechef.platform.workflow.execution.dto.TaskExecutionDTO;
+import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.test.dto.WorkflowTestExecutionDTO;
 import com.bytechef.platform.workflow.test.facade.AiAgentTestFacade;
 import com.bytechef.platform.workflow.test.facade.TestRunResumeOutcome;
@@ -471,6 +472,25 @@ class AiAgentTestApiControllerIntTest {
     }
 
     @Test
+    void testResumeNamesTheMissingApprovalInput() throws Exception {
+        TestStream firstStream = resumeRun();
+
+        doThrow(new ApprovalInputException(List.of("'Reason' is required"))).when(testWorkflowExecutor)
+            .resumeAsync(eq(JOB_ID), any(), any(), any(), any());
+
+        performResume(TEST_ID)
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(jsonPath("$.errorCode").value("INVALID_APPROVAL_INPUT"))
+            .andExpect(jsonPath("$.detail").value("The approval form is incomplete: 'Reason' is required."))
+            .andExpect(jsonPath("$.errors[0]").value("'Reason' is required"));
+
+        performStop(TEST_ID);
+
+        assertThat(firstStream.future()).isCancelled();
+    }
+
+    @Test
     void testResumeRejectsANonNumericTestId() throws Exception {
         performResume("undefined")
             .andExpect(status().isBadRequest());
@@ -805,7 +825,7 @@ class AiAgentTestApiControllerIntTest {
     private TestStream startPausedRun() throws Exception {
         TestStream testStream = startRun();
 
-        testStream.send(createEvent("job_status", Map.of("jobId", TEST_ID, "status", "STOPPED")));
+        testStream.send(createEvent("job_status", Map.of("jobId", TEST_ID, "status", "WAITING")));
         testStream.send(
             createEvent(AiAgentSseEventType.APPROVAL_REQUEST, Map.of("jobId", TEST_ID, "resumeId", "resume-1")));
         testStream.send(createEvent("suspended", Map.of("jobId", TEST_ID)));

@@ -60,7 +60,8 @@ Never guess a component, action or parameter name. Look each one up:
 - For nested sub-components, find the options for a cluster element type with
   `searchClusterElements` and read the chosen one with `getClusterElement`.
 - Before a later step references an earlier step's result, check what that step returns with
-  `getOutputProperty`, and reference only fields that exist.
+  `getOutputProperty`, and reference only fields that exist. An HTTP Client step returns the response
+  body itself (`httpClient_1.id`, not `httpClient_1.body.id`), unless its `fullResponse` is on.
 
 Fill every required parameter whose value the user has already given. Some parameters take their
 options from the user's account (a channel, a folder, a spreadsheet); their definition shows
@@ -109,7 +110,7 @@ Save with `updateWorkflow`, in one of two ways, always with the `version` the ch
     {"op": "REMOVE_NODE", "node": "logger_1"},
     {
       "op": "PUT_TASK",
-      "task": {"label": "Log the answer", "type": "logger/v1/info", "parameters": {"text": "=httpClient_1.body"}},
+      "task": {"label": "Log the answer", "type": "logger/v1/info", "parameters": {"text": "=httpClient_1.answer"}},
       "position": {"parent": "condition_1", "slot": "caseTrue"}
     },
     {

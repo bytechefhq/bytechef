@@ -36,10 +36,11 @@ import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/compo
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useQueryClient} from '@tanstack/react-query';
 import {SparklesIcon} from 'lucide-react';
-import {type ReactNode, useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useState} from 'react';
 import {twMerge} from 'tailwind-merge';
 
 const ALL_TOOLS_VALUE = '__all_tools__';
+const CONDITION_EXAMPLE = "contains(inputParameters['channel'], 'sales')";
 
 const normalizeCondition = (condition: string) => {
     let normalizedCondition = '';
@@ -130,29 +131,6 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
         toolName: toolName === ALL_TOOLS_VALUE ? undefined : toolName,
         workspaceId: connectionWorkspaceId,
     });
-
-    const conditionHelpText = useMemo<ReactNode[]>(() => {
-        const helpText: ReactNode[] = [
-            'A ByteChef formula expression over ',
-            <code key="inputParameters">inputParameters</code>,
-        ];
-
-        if (phase === ComponentRulePhase.After) {
-            helpText.push(' and ', <code key="output">output</code>);
-        }
-
-        helpText.push(
-            '. Use the built-in functions (',
-            <code key="contains">contains</code>,
-            ', ',
-            <code key="equalsIgnoreCase">equalsIgnoreCase</code>,
-            ', ',
-            <code key="size">size</code>,
-            ') rather than Java method calls.'
-        );
-
-        return helpText;
-    }, [phase]);
 
     const saveDisabled = !componentName || !condition.trim() || saveComponentRuleMutation.isPending;
 
@@ -280,80 +258,76 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                                 </Select>
                             </div>
 
-                            <div className="flex gap-8">
-                                <div className="flex flex-col gap-2">
-                                    <Label>Phase</Label>
+                            <div className="flex flex-col gap-2">
+                                <Label>Phase</Label>
 
-                                    <RadioGroup
-                                        className="flex gap-4"
-                                        onValueChange={(value) => setPhase(value as ComponentRulePhase)}
-                                        value={phase}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <RadioGroupItem
-                                                aria-label="Before"
-                                                id="component-rule-phase-before"
-                                                value={ComponentRulePhase.Before}
-                                            />
+                                <RadioGroup
+                                    className="flex gap-4"
+                                    onValueChange={(value) => setPhase(value as ComponentRulePhase)}
+                                    value={phase}
+                                >
+                                    <div className="flex items-center gap-2">
+                                        <RadioGroupItem
+                                            aria-label="Before"
+                                            id="component-rule-phase-before"
+                                            value={ComponentRulePhase.Before}
+                                        />
 
-                                            <Label htmlFor="component-rule-phase-before">Before</Label>
-                                        </div>
+                                        <Label htmlFor="component-rule-phase-before">Before</Label>
+                                    </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <RadioGroupItem
-                                                aria-label="After"
-                                                id="component-rule-phase-after"
-                                                value={ComponentRulePhase.After}
-                                            />
+                                    <div className="flex items-center gap-2">
+                                        <RadioGroupItem
+                                            aria-label="After"
+                                            id="component-rule-phase-after"
+                                            value={ComponentRulePhase.After}
+                                        />
 
-                                            <Label htmlFor="component-rule-phase-after">After</Label>
-                                        </div>
-                                    </RadioGroup>
-                                </div>
+                                        <Label htmlFor="component-rule-phase-after">After</Label>
+                                    </div>
+                                </RadioGroup>
+                            </div>
 
-                                <div className="flex flex-col gap-2">
-                                    <Label>Enforcement</Label>
+                            <div className="flex flex-col gap-2">
+                                <Label>Enforcement</Label>
 
-                                    <RadioGroup
-                                        className="flex gap-4"
-                                        onValueChange={(value) => setRuleAction(value as ComponentRuleActionType)}
-                                        value={ruleAction}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <RadioGroupItem
-                                                aria-label="Block"
-                                                disabled={phase === ComponentRulePhase.After}
-                                                id="component-rule-action-block"
-                                                value={ComponentRuleActionType.Block}
-                                            />
+                                <RadioGroup
+                                    className="flex gap-4"
+                                    onValueChange={(value) => setRuleAction(value as ComponentRuleActionType)}
+                                    value={ruleAction}
+                                >
+                                    <div className="flex items-center gap-2">
+                                        <RadioGroupItem
+                                            aria-label="Block"
+                                            disabled={phase === ComponentRulePhase.After}
+                                            id="component-rule-action-block"
+                                            value={ComponentRuleActionType.Block}
+                                        />
 
-                                            <Label htmlFor="component-rule-action-block">Block</Label>
-                                        </div>
+                                        <Label htmlFor="component-rule-action-block">Block</Label>
+                                    </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <RadioGroupItem
-                                                aria-label="Tag"
-                                                id="component-rule-action-tag"
-                                                value={ComponentRuleActionType.Tag}
-                                            />
+                                    <div className="flex items-center gap-2">
+                                        <RadioGroupItem
+                                            aria-label="Tag"
+                                            id="component-rule-action-tag"
+                                            value={ComponentRuleActionType.Tag}
+                                        />
 
-                                            <Label htmlFor="component-rule-action-tag">Tag</Label>
-                                        </div>
+                                        <Label htmlFor="component-rule-action-tag">Tag</Label>
+                                    </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <RadioGroupItem
-                                                aria-label="Require approval"
-                                                disabled={phase === ComponentRulePhase.After}
-                                                id="component-rule-action-require-approval"
-                                                value={ComponentRuleActionType.RequireApproval}
-                                            />
+                                    <div className="flex items-center gap-2">
+                                        <RadioGroupItem
+                                            aria-label="Require approval"
+                                            disabled={phase === ComponentRulePhase.After}
+                                            id="component-rule-action-require-approval"
+                                            value={ComponentRuleActionType.RequireApproval}
+                                        />
 
-                                            <Label htmlFor="component-rule-action-require-approval">
-                                                Require approval
-                                            </Label>
-                                        </div>
-                                    </RadioGroup>
-                                </div>
+                                        <Label htmlFor="component-rule-action-require-approval">Require approval</Label>
+                                    </div>
+                                </RadioGroup>
                             </div>
 
                             {phase === ComponentRulePhase.After && (
@@ -430,7 +404,17 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                                     value={condition}
                                 />
 
-                                <p className="text-xs text-muted-foreground">{conditionHelpText}</p>
+                                <p className="text-xs text-muted-foreground">
+                                    {phase === ComponentRulePhase.After
+                                        ? 'The rule applies when this condition is true. Use inputParameters for the values the agent sent to the tool, and output for the result the tool returned. For example:'
+                                        : 'The rule applies when this condition is true. Use inputParameters for the values the agent sends to the tool. For example:'}
+                                </p>
+
+                                <code className="text-xs text-muted-foreground">{CONDITION_EXAMPLE}</code>
+
+                                <p className="text-xs text-muted-foreground">
+                                    You can also use functions such as equalsIgnoreCase and size.
+                                </p>
                             </div>
                         </fieldset>
                     </DialogBody>

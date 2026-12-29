@@ -11,7 +11,7 @@ interface McpComponentListItemLayoutPropsI {
     dialog: ReactNode;
     dropdownMenu: ReactNode;
     iconSrc?: string | null;
-    mcpComponent: McpComponent;
+    mcpComponent: Pick<McpComponent, 'componentName' | 'componentVersion' | 'lastModifiedDate' | 'title'>;
     subtitle?: string;
     title?: string;
 }

@@ -2,17 +2,61 @@ import Button from '@/components/Button/Button';
 import {Form} from '@/components/ui/form';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
+import {buildLoginPath} from '@/shared/auth/login-redirect-utils';
+import {NOT_ALLOWED_MESSAGE, NOT_LISTED_MESSAGE} from '@/shared/components/ai-chat/approvalResolutionContext';
 import {renderFormField} from '@/shared/components/form/renderFormField';
 import useApprovalForm from '@/shared/hooks/useApprovalForm';
-import {ResponseError} from '@/shared/middleware/platform/workflow/execution';
-import {useEffect, useId, useState} from 'react';
-import {useSearchParams} from 'react-router-dom';
+import {ApprovalForm as ApprovalFormType} from '@/shared/middleware/platform/workflow/execution';
+import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
+import {useQueryClient} from '@tanstack/react-query';
+import {type MouseEvent, useEffect, useId, useState} from 'react';
+import {Link, Navigate, useLocation, useNavigate, useSearchParams} from 'react-router-dom';
 import {twMerge} from 'tailwind-merge';
 
+const SignInRedirect = () => {
+    const location = useLocation();
+
+    return <Navigate replace to={buildLoginPath(location)} />;
+};
+
+const SwitchAccountLink = () => {
+    const logout = useAuthenticationStore((state) => state.logout);
+
+    const queryClient = useQueryClient();
+
+    const location = useLocation();
+    const navigate = useNavigate();
+
+    const loginPath = buildLoginPath(location);
+
+    const handleClick = async (event: MouseEvent<HTMLAnchorElement>) => {
+        event.preventDefault();
+
+        await queryClient.cancelQueries();
+
+        await logout();
+
+        queryClient.clear();
+
+        void navigate(loginPath, {replace: true});
+    };
+
+    return (
+        <Link className="underline" onClick={handleClick} to={loginPath}>
+            Sign in with another account
+        </Link>
+    );
+};
+
 interface ApprovalFormPropsI {
+    answerHandler?: (data: Record<string, unknown>) => Promise<void>;
+    approvalForm?: ApprovalFormType;
     approveDisabledReason?: string;
+    disabled?: boolean;
+    formUrl?: string;
     id: string | undefined;
-    onSubmitted?: (approved: boolean) => void;
+    inChat?: boolean;
+    onSubmitted?: (approved?: boolean) => void;
     setDocumentTitle?: boolean;
     showHeader?: boolean;
 
@@ -20,8 +64,13 @@ interface ApprovalFormPropsI {
 }
 
 export default function ApprovalForm({
+    answerHandler,
+    approvalForm,
     approveDisabledReason,
+    disabled = false,
+    formUrl,
     id,
+    inChat = false,
     onSubmitted,
     setDocumentTitle = false,
     showHeader = true,
@@ -31,14 +80,40 @@ export default function ApprovalForm({
 
     const commentFieldId = useId();
 
-    const {approved, definition, error, form, handleSubmit, loading, submitError, submitted, submitting, uiDefinition} =
-        useApprovalForm(id, {onSubmitted, submitOverride: submitHandler});
+    const {
+        accessProblem,
+        answering,
+        approved,
+        definition,
+        error,
+        form,
+        formRequest,
+        handleSubmit,
+        loading,
+        pauseDelayed,
+        submitError,
+        submitted,
+        submitting,
+        uiDefinition,
+    } = useApprovalForm(id, {
+        answerOverride: answerHandler,
+        approvalForm,
+        inChat,
+        onSubmitted,
+        submitOverride: submitHandler,
+    });
 
     const [searchParams] = useSearchParams();
     const approvedParam = searchParams.get('approved');
-    const presetApproved = approvedParam === 'true' ? true : approvedParam === 'false' ? false : null;
+    const presetApproved = answering
+        ? null
+        : approvedParam === 'true'
+          ? true
+          : approvedParam === 'false'
+            ? false
+            : null;
 
-    const hasCommentField = !!uiDefinition?.inputs?.some((formInput) => formInput.fieldName === 'comment');
+    const hasCommentField = answering || !!uiDefinition?.inputs?.some((formInput) => formInput.fieldName === 'comment');
 
     const withComment = (values: Record<string, unknown>) => {
         const trimmedComment = comment.trim();
@@ -60,6 +135,19 @@ export default function ApprovalForm({
         };
     }, [setDocumentTitle, uiDefinition?.title]);
 
+    if (pauseDelayed) {
+        return (
+            <div className="p-6 text-center" role="status">
+                <h2 className="text-lg font-semibold tracking-tight">Waiting for the run</h2>
+
+                <p className="mt-2 text-sm text-muted-foreground">
+                    This request is still open, but the run is still working or waiting for another step. The form
+                    appears here as soon as the run pauses for it.
+                </p>
+            </div>
+        );
+    }
+
     if (loading) {
         return (
             <div className="p-6 text-center text-sm text-muted-foreground" role="status">
@@ -68,15 +156,29 @@ export default function ApprovalForm({
         );
     }
 
-    if (error instanceof ResponseError && error.response.status === 409) {
-        return (
-            <div className="p-6 text-center" role="status">
-                <h2 className="text-lg font-semibold tracking-tight">Waiting for another step</h2>
+    if (accessProblem === 'SIGN_IN_REQUIRED' && !inChat) {
+        return <SignInRedirect />;
+    }
 
-                <p className="mt-2 text-sm text-muted-foreground">
-                    This approval is still open, but the run is waiting for another step first. Open this link again
-                    once that step is done.
-                </p>
+    if (accessProblem) {
+        return (
+            <div className="p-6 text-center text-sm text-muted-foreground" role="alert">
+                {inChat ? NOT_ALLOWED_MESSAGE : NOT_LISTED_MESSAGE}
+
+                {!inChat && (
+                    <div className="mt-2">
+                        <SwitchAccountLink />
+                    </div>
+                )}
+
+                {inChat && formUrl && (
+                    <>
+                        {' '}
+                        <a className="underline" href={formUrl} rel="noreferrer" target="_blank">
+                            Open the approval form
+                        </a>
+                    </>
+                )}
             </div>
         );
     }
@@ -89,6 +191,18 @@ export default function ApprovalForm({
                 <p className="mt-2 text-sm text-muted-foreground">
                     This approval form is no longer available. It may have already been submitted, expired, or the link
                     is invalid.
+                </p>
+            </div>
+        );
+    }
+
+    if (submitted && answering) {
+        return (
+            <div className="p-6 text-center" role="status">
+                <h2 className="text-lg font-semibold tracking-tight">{formRequest ? 'Sent' : 'Answer sent'}</h2>
+
+                <p className="mt-2 text-sm text-muted-foreground">
+                    {formRequest ? 'Your response has been sent.' : 'Your answer has been sent.'}
                 </p>
             </div>
         );
@@ -171,60 +285,84 @@ export default function ApprovalForm({
 
             <Form {...form}>
                 <form
-                    className="space-y-6"
                     onSubmit={(event) => {
                         event.preventDefault();
                     }}
                 >
-                    {uiDefinition.inputs?.length ? (
-                        uiDefinition.inputs.map((formInput, idx) => {
-                            const name = formInput.fieldName || `field_${idx}`;
+                    <fieldset className="min-w-0 space-y-6 border-0" disabled={disabled}>
+                        {uiDefinition.inputs?.length ? (
+                            uiDefinition.inputs.map((formInput, idx) => {
+                                const name = formInput.fieldName || `field_${idx}`;
 
-                            return <div key={name}>{renderFormField(form, formInput, name)}</div>;
-                        })
-                    ) : (
-                        <p className="text-sm text-muted-foreground">No inputs defined.</p>
-                    )}
+                                return <div key={name}>{renderFormField(form, formInput, name)}</div>;
+                            })
+                        ) : (
+                            <p className="text-sm text-muted-foreground">No inputs defined.</p>
+                        )}
 
-                    {!hasCommentField && (
-                        <div className="space-y-2">
-                            <Label htmlFor={commentFieldId}>Comment (optional)</Label>
+                        {!hasCommentField && (
+                            <div className="space-y-2">
+                                <Label htmlFor={commentFieldId}>Comment (optional)</Label>
 
-                            <Textarea
-                                id={commentFieldId}
-                                onChange={(event) => setComment(event.target.value)}
-                                placeholder="Add a note for the requester — included whether you approve or discard."
-                                value={comment}
-                            />
-                        </div>
-                    )}
+                                <Textarea
+                                    id={commentFieldId}
+                                    onChange={(event) => setComment(event.target.value)}
+                                    placeholder="Add a note for the requester — included whether you approve or discard."
+                                    value={comment}
+                                />
+                            </div>
+                        )}
 
-                    {approveDisabledReason && <p className="text-sm text-muted-foreground">{approveDisabledReason}</p>}
+                        {!answering && approveDisabledReason && (
+                            <p className="text-sm text-muted-foreground">{approveDisabledReason}</p>
+                        )}
 
-                    {submitError && (
-                        <p className="text-sm text-destructive" role="alert">
-                            {submitError}
-                        </p>
-                    )}
+                        {submitError && !disabled && (
+                            <p className="text-sm text-destructive" role="alert">
+                                {submitError}
 
-                    <div className="mt-4 flex gap-3">
-                        <Button
-                            disabled={submitting || !!approveDisabledReason}
-                            onClick={form.handleSubmit((values) => handleSubmit(withComment(values), true))}
-                            type="button"
-                        >
-                            {submitting ? 'Submitting...' : 'Approve'}
-                        </Button>
+                                {formUrl && submitError === NOT_ALLOWED_MESSAGE && (
+                                    <>
+                                        {' '}
+                                        <a className="underline" href={formUrl} rel="noreferrer" target="_blank">
+                                            Open the approval form
+                                        </a>
+                                    </>
+                                )}
+                            </p>
+                        )}
 
-                        <Button
-                            disabled={submitting}
-                            onClick={() => handleSubmit(withComment(form.getValues()), false)}
-                            type="button"
-                            variant="outline"
-                        >
-                            {submitting ? 'Submitting...' : 'Discard'}
-                        </Button>
-                    </div>
+                        {answering ? (
+                            <div className="mt-4 flex gap-3">
+                                <Button
+                                    disabled={submitting}
+                                    onClick={form.handleSubmit((values) => handleSubmit(values))}
+                                    type="button"
+                                >
+                                    {submitting ? 'Sending...' : formRequest ? 'Send' : 'Send answer'}
+                                </Button>
+                            </div>
+                        ) : (
+                            <div className="mt-4 flex gap-3">
+                                <Button
+                                    disabled={submitting || !!approveDisabledReason}
+                                    onClick={form.handleSubmit((values) => handleSubmit(withComment(values), true))}
+                                    type="button"
+                                >
+                                    {submitting ? 'Submitting...' : 'Approve'}
+                                </Button>
+
+                                <Button
+                                    disabled={submitting}
+                                    onClick={() => handleSubmit(withComment(form.getValues()), false)}
+                                    type="button"
+                                    variant="outline"
+                                >
+                                    {submitting ? 'Submitting...' : 'Discard'}
+                                </Button>
+                            </div>
+                        )}
+                    </fieldset>
                 </form>
             </Form>
         </div>

@@ -37,7 +37,7 @@ export const AutomationChat: FC<AutomationChatProps> = ({config, className = '',
         <div className={`bytechef-chat-container flex h-full flex-col ${className}`}>
             {header && <div className="bytechef-chat-header">{header}</div>}
             <AutomationChatProvider config={config}>
-                <div className="flex w-full flex-1 flex-col">
+                <div className="flex min-h-0 w-full flex-1 flex-col">
                     <Thread />
                 </div>
             </AutomationChatProvider>

@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.google.mail.constant.GoogleMailConstants.EMAIL_PROPERTY;
 import static com.bytechef.component.google.mail.constant.GoogleMailConstants.ME;
 import static com.bytechef.component.google.mail.constant.GoogleMailConstants.SUBJECT;
@@ -35,6 +36,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.google.commons.GoogleServices;
+import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import com.google.api.services.gmail.Gmail;
 import com.google.api.services.gmail.model.Message;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -120,7 +122,9 @@ public class GoogleMailApprovalChannel {
                 .append("</p>");
         }
 
-        if (inputs.isEmpty()) {
+        if (inputs.isEmpty() && !ApprovalMessageUtils.isRestricted(inputParameters)
+            && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))) {
+
             builder.append("<p><a href=\"")
                 .append((String) context.escaper(escaper -> escaper.escapeHtml(formUrl + "?approved=true")))
                 .append("\">Approve</a> | ")
@@ -130,10 +134,13 @@ public class GoogleMailApprovalChannel {
         } else {
             String safeUrl = context.escaper(escaper -> escaper.escapeHtml(formUrl == null ? "#" : formUrl));
 
-            builder.append("<p>Please review and respond using the link below:</p>")
-                .append("<p><a href=\"")
+            builder.append("<p>")
+                .append(ApprovalMessageUtils.linkIntroText(inputParameters.getString(REQUEST_KIND)))
+                .append("</p><p><a href=\"")
                 .append(safeUrl)
-                .append("\">Open Approval Form</a></p>");
+                .append("\">")
+                .append(ApprovalMessageUtils.formLinkLabel(inputParameters.getString(REQUEST_KIND)))
+                .append("</a></p>");
         }
 
         String body = builder.toString();

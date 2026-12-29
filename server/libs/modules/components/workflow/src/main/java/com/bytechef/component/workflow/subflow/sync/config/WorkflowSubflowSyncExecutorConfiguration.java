@@ -53,6 +53,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.job.sync.executor.SyncChildJobPrincipalFactory;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
@@ -60,6 +61,7 @@ import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
@@ -83,7 +85,6 @@ import com.bytechef.task.dispatcher.map.completion.MapTaskCompletionHandler;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
@@ -140,6 +141,10 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
         ApplicationEventPublisher coordinatorEventPublisher = createEventPublisher(asyncMessageBroker);
 
+        ChildJobPrincipalFactory syncChildJobPrincipalFactory = new SyncChildJobPrincipalFactory(
+            childJobPrincipalFactory, contextService, coordinatorEventPublisher, jobFacadeFactory, jobService,
+            principalJobFacadeProvider::getObject, taskExecutionService, taskFileStorage, workflowService);
+
         JobSyncExecutor jobSyncExecutor = new JobSyncExecutor(
             contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, -1, asyncMessageBroker,
             getAdditionalApplicationEventListeners(
@@ -152,7 +157,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
             getTaskDispatcherPreSendProcessors(
                 jobService, taskDispatcherPreSendProcessors, workflowTestConfigurationService),
             getTaskDispatcherResolverFactories(
-                childJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
+                syncChildJobPrincipalFactory, contextService, counterService, coordinatorEventPublisher, evaluator,
                 jobService, subflowAiAgentDataSource, subflowResolver, taskExecutionService, taskFileStorage),
             taskExecutionService, taskExecutor, taskHandlerRegistry, taskFileStorage, 300, workflowService);
 
@@ -166,7 +171,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 int depth = getSubflowDepth(jobService, callerJobId) + 1;
 
                 if (depth > maxSubflowDepth) {
-                    throw new IllegalStateException(AgentSubflowLauncher.tooDeepMessage(maxSubflowDepth));
+                    throw new IllegalStateException(SubflowErrorMessages.tooDeepMessage(maxSubflowDepth));
                 }
 
                 Subflow subflow = subflowResolver.resolveSubflow(workflowUuid, triggerName, editorEnvironment);

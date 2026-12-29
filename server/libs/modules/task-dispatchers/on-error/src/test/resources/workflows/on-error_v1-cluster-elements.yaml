@@ -1,0 +1,36 @@
+---
+label: "On Error branch tasks with cluster elements"
+tasks:
+- name: "on_error_1"
+  type: "on-error/v1"
+  parameters:
+    main-branch:
+    - name: "mainFirstAgent"
+      type: "agent/v1/chat"
+      clusterElements:
+        model:
+          name: "mainFirstModel"
+          type: "openAi/v1/model"
+    - name: "mainSecondAgent"
+      type: "agent/v1/chat"
+      clusterElements:
+        model:
+          name: "mainSecondModel"
+          type: "openAi/v1/model"
+    - name: "httpClient_error"
+      type: "httpClient/v1/get"
+      parameters:
+        uri: "https://localhost:8080"
+    on-error-branch:
+    - name: "errorFirstAgent"
+      type: "agent/v1/chat"
+      clusterElements:
+        model:
+          name: "errorFirstModel"
+          type: "openAi/v1/model"
+    - name: "errorSecondAgent"
+      type: "agent/v1/chat"
+      clusterElements:
+        model:
+          name: "errorSecondModel"
+          type: "openAi/v1/model"

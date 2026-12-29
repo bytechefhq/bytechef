@@ -164,9 +164,20 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
         String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
         @Nullable Long connectionId, long environmentId, PlatformType type) {
 
+        return executeTool(
+            componentName, componentVersion, clusterElementName, inputParameters, connectionId, environmentId, type,
+            false);
+    }
+
+    @Override
+    public Object executeTool(
+        String componentName, int componentVersion, String clusterElementName, Map<String, ?> inputParameters,
+        @Nullable Long connectionId, @Nullable Long environmentId, @Nullable PlatformType type,
+        boolean editorEnvironment) {
+
         return clusterElementDefinitionService.executeTool(
             componentName, componentVersion, clusterElementName, inputParameters, getComponentConnection(connectionId),
-            environmentId, type, false);
+            environmentId, type, editorEnvironment);
     }
 
     private ClusterElementResolverFunction createClusterElementResolver(

@@ -20,7 +20,6 @@ import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthenticat
 import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -62,18 +61,20 @@ public class ConnectedUserRunResolverImpl implements ConnectedUserRunResolver {
     }
 
     @Override
-    public Optional<ConnectedUserRun> resolve(ActionContextAware actionContext) {
-        String workflowId = actionContext.getWorkflowId();
+    public Optional<ConnectedUserRun> resolve(
+        @Nullable String workflowId, @Nullable PlatformType platformType, boolean editorEnvironment,
+        @Nullable Long jobPrincipalId) {
 
         if (workflowId == null) {
             return resolveAuthenticatedRun();
         }
 
-        if (actionContext.getPlatformType() != PlatformType.AUTOMATION) {
+        if (platformType != PlatformType.AUTOMATION) {
             return Optional.empty();
         }
 
-        Optional<ConnectedUserRun> connectedUserRunOptional = resolveRun(actionContext, workflowId);
+        Optional<ConnectedUserRun> connectedUserRunOptional = resolveRun(
+            workflowId, editorEnvironment, jobPrincipalId);
 
         if (connectedUserRunOptional.isPresent()) {
             ConnectedUserWorkflowToolParameters.checkTargetIsFixed(workflowService.getWorkflow(workflowId));
@@ -82,12 +83,12 @@ public class ConnectedUserRunResolverImpl implements ConnectedUserRunResolver {
         return connectedUserRunOptional;
     }
 
-    private Optional<ConnectedUserRun> resolveRun(ActionContextAware actionContext, String workflowId) {
-        if (actionContext.isEditorEnvironment()) {
+    private Optional<ConnectedUserRun> resolveRun(
+        String workflowId, boolean editorEnvironment, @Nullable Long projectDeploymentId) {
+
+        if (editorEnvironment) {
             return resolveEditorRun(workflowId);
         }
-
-        Long projectDeploymentId = actionContext.getJobPrincipalId();
 
         if (projectDeploymentId == null) {
             return Optional.empty();

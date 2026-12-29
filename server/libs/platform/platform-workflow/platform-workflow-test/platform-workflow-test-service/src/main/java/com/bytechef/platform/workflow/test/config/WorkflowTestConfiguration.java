@@ -24,7 +24,6 @@ import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandlerFacto
 import com.bytechef.atlas.coordinator.task.dispatcher.ControlTaskDispatcher;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherPreSendProcessor;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcherResolverFactory;
-import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.factory.ExecutionServiceFactory;
 import com.bytechef.atlas.execution.factory.JobFacadeFactory;
@@ -44,6 +43,7 @@ import com.bytechef.atlas.worker.task.handler.TaskHandlerRegistry;
 import com.bytechef.atlas.worker.task.handler.TaskHandlerResolver;
 import com.bytechef.component.map.MapTaskDispatcherAdapterTaskHandler;
 import com.bytechef.component.map.constant.MapConstants;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
 import com.bytechef.message.broker.MessageBroker;
@@ -57,6 +57,7 @@ import com.bytechef.platform.file.storage.EditorTempFileStorage;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.service.TaskDispatcherDefinitionService;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
@@ -70,6 +71,11 @@ import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutor;
 import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutorImpl;
 import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
 import com.bytechef.platform.workflow.test.service.TransientTestWorkflowService;
+import com.bytechef.platform.workflow.test.subflow.TestRunChildJobPrincipalFactory;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentBatchFailureListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentSubflowLaunchListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentSubflowResumeListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.StoppedAgentApplicationEventListener;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
@@ -97,7 +103,9 @@ import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcesso
 import com.bytechef.task.dispatcher.terminate.TerminateTaskDispatcher;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -130,8 +138,9 @@ public class WorkflowTestConfiguration {
 
     @Bean
     TestWorkflowExecutor testWorkflowExecutor(
-        SubflowAiAgentDataSource subflowAiAgentDataSource,
-        ComponentDefinitionService componentDefinitionService, Environment environment, Evaluator evaluator,
+        ApplicationProperties applicationProperties, SubflowAiAgentDataSource subflowAiAgentDataSource,
+        ComponentDefinitionService componentDefinitionService, EditorTempFileStorage editorTempFileStorage,
+        Environment environment, Evaluator evaluator,
         ApplicationEventPublisher eventPublisher,
         ExecutionServiceFactory executionServiceFactory, JobFacadeFactory jobFacadeFactory, ObjectMapper objectMapper,
         SubflowResolver subflowResolver,
@@ -159,12 +168,20 @@ public class WorkflowTestConfiguration {
         TaskStateFacade taskStateFacade = new InMemoryTaskStateFacade();
         WorkflowService testWorkflowService = new TransientTestWorkflowService(transientTestWorkflows, workflowService);
 
+        JobFacade jobFacade = jobFacadeFactory.createJobFacade(
+            coordinatorEventPublisher, contextService, jobService, taskExecutionService, taskFileStorage,
+            testWorkflowService);
+
+        ChildJobPrincipalFactory childJobPrincipalFactory = new TestRunChildJobPrincipalFactory(jobFacade, jobService);
+
         return new TestWorkflowExecutorImpl(
-            componentDefinitionService, contextService, evaluator, jobService,
+            componentDefinitionService, contextService, editorTempFileStorage, evaluator, jobService,
             new JobSyncExecutor(
                 contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, 1000, asyncMessageBroker,
                 getApplicationEventListeners(
-                    evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage),
+                    childJobPrincipalFactory, evaluator, coordinatorEventPublisher, jobFacade, jobService,
+                    getMaxSubflowDepth(applicationProperties), taskExecutionService, taskFileStorage,
+                    taskStateFacade),
                 getTaskCompletionHandlerFactories(
                     contextService, counterService, evaluator, coordinatorEventPublisher, jobService,
                     taskExecutionService, taskFileStorage, taskStateFacade),
@@ -174,9 +191,8 @@ public class WorkflowTestConfiguration {
                     coordinatorEventPublisher, jobService, taskStateFacade, workflowNodeOutputFacade,
                     workflowTestConfigurationService),
                 getTaskDispatcherResolverFactories(
-                    subflowAiAgentDataSource, contextService, counterService, evaluator,
-                    coordinatorEventPublisher, jobFacadeFactory, jobService, subflowResolver, taskExecutionService,
-                    taskFileStorage, testWorkflowService),
+                    subflowAiAgentDataSource, childJobPrincipalFactory, contextService, counterService, evaluator,
+                    coordinatorEventPublisher, jobService, subflowResolver, taskExecutionService, taskFileStorage),
                 taskExecutionService, syncWorkerExecutor, taskHandlerRegistry, taskFileStorage, 300,
                 testWorkflowService),
             taskDispatcherDefinitionService, taskExecutionService, taskFileStorage, testWorkflowService,
@@ -259,36 +275,41 @@ public class WorkflowTestConfiguration {
             });
     }
 
-    private static List<ApplicationEventListener> getApplicationEventListeners(
-        Evaluator evaluator, ApplicationEventPublisher coordinatorEventPublisher, JobService jobService,
-        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
+    List<ApplicationEventListener> getApplicationEventListeners(
+        ChildJobPrincipalFactory childJobPrincipalFactory, Evaluator evaluator,
+        ApplicationEventPublisher coordinatorEventPublisher, JobFacade jobFacade, JobService jobService,
+        int maxSubflowDepth, TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage,
+        TaskStateFacade taskStateFacade) {
+
+        StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
+        ObjectProvider<JobResumeFacade> jobResumeFacadeProvider = beanFactory.getBeanProvider(JobResumeFacade.class);
 
         return List.of(
             new SubflowJobStatusEventListener(
-                evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage));
+                evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage),
+            new AgentSubflowLaunchListener(
+                coordinatorEventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
+                maxSubflowDepth, taskExecutionService, taskFileStorage, taskStateFacade),
+            new AgentSubflowResumeListener(
+                coordinatorEventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage),
+            new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
+            new StoppedAgentApplicationEventListener(jobFacade, jobResumeFacadeProvider, jobService));
+    }
+
+    private static int getMaxSubflowDepth(ApplicationProperties applicationProperties) {
+        ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
+        ApplicationProperties.Workflow.Execution execution = workflow.getExecution();
+        ApplicationProperties.Workflow.Execution.Agent agent = execution.getAgent();
+
+        return agent.getMaxSubflowDepth();
     }
 
     List<TaskDispatcherResolverFactory> getTaskDispatcherResolverFactories(
-        SubflowAiAgentDataSource subflowAiAgentDataSource, ContextService contextService,
-        CounterService counterService, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
-        JobFacadeFactory jobFacadeFactory, JobService jobService, SubflowResolver subflowResolver,
-        TaskExecutionService taskExecutionService,
-        TaskFileStorage taskFileStorage, WorkflowService workflowService) {
-
-        JobFacade jobFacade = jobFacadeFactory.createJobFacade(
-            eventPublisher, contextService, jobService, taskExecutionService, taskFileStorage, workflowService);
-
-        ChildJobPrincipalFactory childJobPrincipalFactory = new ChildJobPrincipalFactory() {
-            @Override
-            public long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO) {
-                return jobFacade.createJob(jobParametersDTO);
-            }
-
-            @Override
-            public long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO) {
-                return jobFacade.createJob(jobParametersDTO);
-            }
-        };
+        SubflowAiAgentDataSource subflowAiAgentDataSource, ChildJobPrincipalFactory childJobPrincipalFactory,
+        ContextService contextService, CounterService counterService, Evaluator evaluator,
+        ApplicationEventPublisher eventPublisher, JobService jobService, SubflowResolver subflowResolver,
+        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
         return List.of(
             (taskDispatcher) -> new BranchTaskDispatcher(

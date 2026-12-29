@@ -34,16 +34,19 @@ import com.bytechef.automation.assetfile.service.AssetFileVersionService;
 import com.bytechef.automation.assetfile.web.graphql.AssetFileGraphQlController;
 import com.bytechef.automation.assetfile.web.rest.AssetFilePublicDownloadController;
 import com.bytechef.automation.assetfile.web.rest.AssetFileRestController;
+import com.bytechef.automation.configuration.security.AutomationMethodSecurityExpressionHandler;
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
 import com.bytechef.ee.automation.knowledgebase.promotion.contributor.KnowledgeBasePromotionContributor;
+import com.bytechef.ee.tenant.multi.pgvector.MultiTenantPgVectorStore;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentChunkFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentFacade;
+import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentLoader;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseFacade;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseTagFacade;
 import com.bytechef.platform.knowledgebase.service.KnowledgeBaseDocumentChunkService;
@@ -86,8 +89,18 @@ import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
+import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationFilter;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.NestedTestConfiguration;
 import org.springframework.test.context.TestPropertySource;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
 
 /**
  * @author Ivica Cardic
@@ -110,8 +123,7 @@ class ServerApplicationIntTest {
 
     private static final Class<?>[] WEBHOOK_ENDPOINT_TYPES = {
         WebhookTriggerController.class, CallbackController.class, ApprovalController.class,
-        JobResumeController.class, FileEntryController.class, WebhookWebSocketConfiguration.class,
-        twilioCallbackControllerType()
+        JobResumeController.class, FileEntryController.class, WebhookWebSocketConfiguration.class
     };
 
     @Autowired
@@ -156,6 +168,18 @@ class ServerApplicationIntTest {
     }
 
     @Test
+    void testLoginAndEmbeddedPagesAreEnabledByDefault() {
+        Map<String, SecurityFilterChain> securityFilterChains = applicationContext.getBeansOfType(
+            SecurityFilterChain.class);
+
+        assertThat(securityFilterChains.values())
+            .flatExtracting(SecurityFilterChain::getFilters)
+            .hasAtLeastOneElementOfType(UsernamePasswordAuthenticationFilter.class)
+            .hasAtLeastOneElementOfType(RememberMeAuthenticationFilter.class);
+        assertThat(applicationContext.containsBean("embeddedPageAuthorizeHttpRequestContributor")).isTrue();
+    }
+
+    @Test
     void testCopilotBeansNotPresentWhenFeatureDisabled() {
         // Verify that Copilot beans are not present when bytechef.ai.copilot.enabled is false
         assertThat(applicationContext.getBeanNamesForType(CopilotConfiguration.class)).isEmpty();
@@ -183,6 +207,12 @@ class ServerApplicationIntTest {
     }
 
     @Test
+    void testAutomationMethodSecurityExpressionHandlerIsRegistered() {
+        assertThat(applicationContext.getBean(MethodSecurityExpressionHandler.class))
+            .isInstanceOf(AutomationMethodSecurityExpressionHandler.class);
+    }
+
+    @Test
     void testPgVectorDimensionsFollowBytechefProperty() {
         assertThat(environment.getProperty("spring.ai.vectorstore.pgvector.dimensions", Integer.class))
             .isEqualTo(768);
@@ -196,14 +226,6 @@ class ServerApplicationIntTest {
             assertThat(tableExists(databaseMetaData, "batch_job_instance")).isTrue();
             assertThat(tableExists(databaseMetaData, "batch_job_execution")).isTrue();
             assertThat(tableExists(databaseMetaData, "batch_step_execution")).isTrue();
-        }
-    }
-
-    private static Class<?> twilioCallbackControllerType() {
-        try {
-            return Class.forName("com.bytechef.platform.webhook.web.rest.TwilioCallbackController");
-        } catch (ClassNotFoundException classNotFoundException) {
-            throw new IllegalStateException(classNotFoundException);
         }
     }
 
@@ -341,6 +363,44 @@ class ServerApplicationIntTest {
             softly.assertThat(surfaceToolNames)
                 .as("Tools of the %s that replace missing ones", surface)
                 .containsAll(replacements.values());
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @SpringBootTest(
+        properties = {
+            "bytechef.ai.copilot.enabled=true", "bytechef.ai.knowledge-base.enabled=true",
+            "bytechef.ai.mcp.server.enabled=true", "bytechef.ai.vectorstore.provider=pgvector",
+            "bytechef.edition=ee", "bytechef.tenant.mode=multi", "spring.quartz.scheduler-name=multiTenantScheduler"
+        })
+    @Import(ServerApplicationIntTest.ServerApplicationIntTestConfiguration.class)
+    @Testcontainers
+    class MultiTenantKnowledgeBase {
+
+        @Container
+        private static final PostgreSQLContainer<?> POSTGRE_SQL_CONTAINER = new PostgreSQLContainer<>(
+            DockerImageName.parse("pgvector/pgvector:pg16")
+                .asCompatibleSubstituteFor("postgres"));
+
+        @Autowired
+        private ApplicationContext multiTenantApplicationContext;
+
+        @DynamicPropertySource
+        static void registerProperties(DynamicPropertyRegistry dynamicPropertyRegistry) {
+            for (String prefix : List.of("bytechef.ai.vectorstore.pgvector", "bytechef.datasource")) {
+                dynamicPropertyRegistry.add(prefix + ".password", POSTGRE_SQL_CONTAINER::getPassword);
+                dynamicPropertyRegistry.add(prefix + ".url", POSTGRE_SQL_CONTAINER::getJdbcUrl);
+                dynamicPropertyRegistry.add(prefix + ".username", POSTGRE_SQL_CONTAINER::getUsername);
+            }
+        }
+
+        @Test
+        void testContextLoadsWithTheKnowledgeBase() {
+            assertThat(multiTenantApplicationContext.getBeanNamesForType(KnowledgeBaseDocumentLoader.class))
+                .hasSize(1);
+            assertThat(multiTenantApplicationContext.getBean("knowledgeBasePgVectorStore"))
+                .isInstanceOf(MultiTenantPgVectorStore.class);
         }
     }
 

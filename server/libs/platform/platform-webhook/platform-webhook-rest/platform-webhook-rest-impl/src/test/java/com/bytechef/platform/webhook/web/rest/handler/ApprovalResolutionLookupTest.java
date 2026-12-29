@@ -47,7 +47,7 @@ class ApprovalResolutionLookupTest {
     @Test
     void testApprovalBehindAnotherSuspendIsQueued() {
         givenJob(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID, MetadataConstants.QUEUED_SUSPENDS,
                 List.of(Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID))));
@@ -58,7 +58,7 @@ class ApprovalResolutionLookupTest {
 
     @Test
     void testApprovalOfARunThatMovedPastItIsNotQueued() {
-        givenJob(Job.Status.STOPPED, Map.of(MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID));
+        givenJob(Job.Status.WAITING, Map.of(MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID));
 
         assertThat(approvalResolutionLookup.isQueued(RESUME_ID)).isFalse();
     }
@@ -96,14 +96,14 @@ class ApprovalResolutionLookupTest {
 
     @Test
     void testRunStillWaitingOnThisApprovalIsUnavailable() {
-        givenJob(Job.Status.STOPPED, Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID));
+        givenJob(Job.Status.WAITING, Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID));
 
         assertThat(approvalResolutionLookup.describe(RESUME_ID)).isEqualTo(Resolution.UNAVAILABLE);
     }
 
     @Test
     void testRunWaitingOnALaterSuspendIsResolved() {
-        givenJob(Job.Status.STOPPED, Map.of(MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID));
+        givenJob(Job.Status.WAITING, Map.of(MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID));
 
         assertThat(approvalResolutionLookup.describe(RESUME_ID)).isEqualTo(Resolution.RESOLVED);
     }
@@ -122,7 +122,7 @@ class ApprovalResolutionLookupTest {
     @Test
     void testExpiredApprovalOfARestartedRunIsExpired() {
         givenJob(
-            Job.Status.STOPPED,
+            Job.Status.WAITING,
             Map.of(
                 MetadataConstants.JOB_RESUME_ID, OTHER_RESUME_ID, MetadataConstants.EXPIRED_JOB_RESUME_ID,
                 RESUME_ID));
@@ -133,7 +133,7 @@ class ApprovalResolutionLookupTest {
     @Test
     void testApprovalOfAStoppedRunIsUnavailable() {
         givenJob(
-            Job.Status.CANCELLED,
+            Job.Status.STOPPED,
             Map.of(
                 MetadataConstants.CONSUMED_JOB_RESUME_ID, RESUME_ID, MetadataConstants.CANCELLED_JOB_RESUME_ID,
                 RESUME_ID));
@@ -172,6 +172,39 @@ class ApprovalResolutionLookupTest {
     @Test
     void testMalformedResumeIdIsUnavailable() {
         assertThat(approvalResolutionLookup.describe("not-a-resume-id")).isEqualTo(Resolution.UNAVAILABLE);
+    }
+
+    @Test
+    void testRunWaitingOnThisQuestionOrFormAwaitsAnAnswer() {
+        givenJob(
+            Job.Status.WAITING,
+            Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID, MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isTrue();
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(OTHER_RESUME_ID)).isFalse();
+    }
+
+    @Test
+    void testRunThatDoesNotWaitOnAQuestionAwaitsNoAnswer() {
+        givenJob(
+            Job.Status.WAITING,
+            Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID, MetadataConstants.APPROVAL_RESUME, true));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isFalse();
+
+        givenJob(
+            Job.Status.COMPLETED,
+            Map.of(MetadataConstants.JOB_RESUME_ID, RESUME_ID, MetadataConstants.QUESTION_RESUME, true));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isFalse();
+    }
+
+    @Test
+    void testUnreadableRunAwaitsNoAnswer() {
+        when(jobService.fetchJob(JOB_ID)).thenThrow(new IllegalStateException("database unavailable"));
+
+        assertThat(approvalResolutionLookup.isAwaitingAnswer(RESUME_ID)).isFalse();
+        assertThat(approvalResolutionLookup.isAwaitingAnswer("not-a-resume-id")).isFalse();
     }
 
     private void givenJob(Job.Status status, Map<String, ?> metadata) {

@@ -39,6 +39,7 @@ import com.bytechef.commons.util.StringUtils;
 import com.bytechef.ee.ai.hub.advisor.EmptyToolFollowUpAdvisor;
 import com.bytechef.ee.ai.hub.advisor.NonEmptyMessagesAdvisor;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.progress.SubagentProgressEmitter;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkill;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
@@ -498,6 +499,15 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         if (lastUserPrompt != null) {
             toolContext.put(UserRequestForwardingToolCallback.TOOL_CONTEXT_LAST_USER_PROMPT_KEY, lastUserPrompt);
         }
+
+        return toolContext;
+    }
+
+    @Override
+    protected Map<String, Object> toolContext(RunAgentInput input, AgentSubscriber subscriber) {
+        Map<String, Object> toolContext = new HashMap<>(toolContext(input));
+
+        toolContext.put(SubagentProgressEmitter.TOOL_CONTEXT_KEY, new SubagentProgressEmitter(subscriber));
 
         return toolContext;
     }

@@ -89,7 +89,7 @@ const answerCards = (page: Page, aiHubPage: AiHubPage, answerPickers = true, pre
         chooseOption: (cardText, optionNames) =>
             preferredOption && optionNames.includes(preferredOption) ? preferredOption : optionNames[0],
         readLastMessage: () => aiHubPage.assistantMessages.last(),
-        waitForTurnEnd: () => aiHubPage.waitForTurnEnd(LIVE_TURN_TIMEOUT),
+        waitForTurnEnd: () => aiHubPage.waitForContinuedTurnEnd(LIVE_TURN_TIMEOUT),
     });
 
 async function deleteProjectByName(page: Page, workspaceId: number, projectName: string) {

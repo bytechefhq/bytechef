@@ -12,8 +12,10 @@ import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {clearWorkflowTestRunStops} from '@/shared/util/stopWorkflowTestRun';
 import {getTestWorkflowStreamPostRequest} from '@/shared/util/testWorkflow-utils';
 import {AppendMessage, DataMessagePartProps, useExternalStoreRuntime} from '@assistant-ui/react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode, StrictMode, createRef} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {type MockInstance, afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {
@@ -27,7 +29,8 @@ const hoisted = vi.hoisted(() => ({
     streamError: {current: null as string | null},
 }));
 
-vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
+vi.mock('@/shared/mutations/platform/resumeJobs.mutations', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/mutations/platform/resumeJobs.mutations')>()),
     useResumeJobMutation: () => ({mutateAsync: vi.fn()}),
 }));
 
@@ -84,7 +87,11 @@ describe('WorkflowTestChatRuntimeProvider', () => {
 
         environmentStore.setState({currentEnvironmentId: 1});
         useWorkflowDataStore.setState({workflow: {id: 'workflow-1', nodeNames: []}});
-        useWorkflowEditorStore.setState({setWorkflowIsRunning: hoisted.setWorkflowIsRunning});
+        useWorkflowEditorStore.setState({
+            setWorkflowIsRunning: hoisted.setWorkflowIsRunning,
+            workflowTestExecution: undefined,
+            workflowTestIsPaused: false,
+        });
         useWorkflowTestChatStore.setState({messages: []});
     });
 
@@ -330,6 +337,8 @@ describe('WorkflowTestChatRuntimeProvider', () => {
         let server: ReturnType<typeof createTestRunServer>;
         let stopWorkflowTestSpy: MockInstance<WorkflowTestApi['stopWorkflowTest']>;
 
+        const queryClient = new QueryClient();
+
         const Messages = () => {
             const messages = useWorkflowTestChatStore((state) => state.messages);
 
@@ -339,10 +348,13 @@ describe('WorkflowTestChatRuntimeProvider', () => {
                         ? message.content
                         : message.content.map((part, partIndex) =>
                               part.type === 'data-approval-request' && 'data' in part ? (
-                                  <ApprovalRequestMessage
-                                      key={partIndex}
-                                      {...(part as unknown as DataMessagePartProps<ApprovalRequestDataI>)}
-                                  />
+                                  <QueryClientProvider client={queryClient} key={partIndex}>
+                                      <MemoryRouter>
+                                          <ApprovalRequestMessage
+                                              {...(part as unknown as DataMessagePartProps<ApprovalRequestDataI>)}
+                                          />
+                                      </MemoryRouter>
+                                  </QueryClientProvider>
                               ) : (
                                   'text' in part && part.text
                               )
@@ -373,7 +385,7 @@ describe('WorkflowTestChatRuntimeProvider', () => {
 
         const pauseRun = async (event: {type: string}) => {
             await act(async () => {
-                server.send('job_status', {jobId: JOB_ID, status: 'STOPPED'});
+                server.send('job_status', {jobId: JOB_ID, status: 'WAITING'});
                 server.send(event.type, event);
                 server.send('suspended', {jobId: JOB_ID});
                 server.end();
@@ -455,6 +467,88 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             expect(stopWorkflowTestSpy).not.toHaveBeenCalled();
         });
 
+        it('marks the run as paused and clears the result of an earlier run', async () => {
+            useWorkflowEditorStore.setState({
+                workflowTestExecution: {job: {id: '1', status: 'COMPLETED'}} as unknown as WorkflowTestExecution,
+            });
+
+            await startPausedRun();
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(true);
+            expect(useWorkflowEditorStore.getState().workflowTestExecution).toBeUndefined();
+        });
+
+        it('is no longer paused once the decision is accepted', async () => {
+            await startPausedRun();
+            await clickApprove();
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('stays paused when the decision is refused and can be sent again', async () => {
+            await startPausedRun();
+
+            server.refuseNextStream(403);
+
+            await clickApprove();
+            await screen.findByRole('alert');
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(true);
+        });
+
+        it('is no longer paused when the run has expired', async () => {
+            await startPausedRun();
+
+            server.refuseNextStream(410);
+
+            await clickApprove();
+            await screen.findByRole('alert');
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('is no longer paused when the chat is reset', async () => {
+            const {providerRef} = await startPausedRun();
+
+            act(() => providerRef.current!.reset());
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('is no longer paused when the chat is closed', async () => {
+            const {unmount} = await startPausedRun();
+
+            unmount();
+
+            expect(useWorkflowEditorStore.getState().workflowTestIsPaused).toBe(false);
+        });
+
+        it('keeps an answered form as answered in the chat', async () => {
+            const formEvent = {
+                ...APPROVAL_EVENT,
+                inputs: [{fieldLabel: 'Reason', fieldName: 'reason', fieldType: 6, required: true}],
+                requestKind: 'FORM',
+            };
+
+            await startPausedRun(formEvent);
+
+            fireEvent.change(screen.getByLabelText(/^Reason/), {target: {value: 'Snow'}});
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', {name: 'Send'}));
+            });
+
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            expect(server.streamRequests[1]).toMatchObject({body: {reason: 'Snow'}, url: RESUME_URL});
+
+            await waitFor(() =>
+                expect(JSON.stringify(useWorkflowTestChatStore.getState().messages)).toContain('"answered":true')
+            );
+
+            expect(JSON.stringify(useWorkflowTestChatStore.getState().messages)).not.toContain('"approved"');
+        });
+
         it('resumes the run and shows its reply in a new message', async () => {
             await startPausedRun();
             await clickApprove();
@@ -505,7 +599,7 @@ describe('WorkflowTestChatRuntimeProvider', () => {
             await clickApprove();
 
             expect(await screen.findByRole('alert')).toHaveTextContent(
-                'This test run expired. Send the message again.'
+                'This test run has ended or expired. Send the message again.'
             );
             expect(screen.getAllByTestId('assistant')).toHaveLength(2);
             expect(screen.queryByText(/The request failed/)).not.toBeInTheDocument();

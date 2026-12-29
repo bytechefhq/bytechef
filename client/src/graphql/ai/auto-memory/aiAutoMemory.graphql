@@ -7,11 +7,11 @@ query aiAutoMemory($workspaceId: ID!, $id: ID!, $environment: Int!, $principal: 
         name
         title
         description
-        memoryType
         content
         environmentId
         createdAt
         updatedAt
         version
+        workflowUuid
     }
 }

@@ -17,6 +17,7 @@
 package com.bytechef.atlas.configuration.domain;
 
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -73,6 +74,39 @@ class WorkflowTaskTest {
         Assertions.assertTrue(workflow.getTasks()
             .get(0)
             .isDisabled());
+    }
+
+    @Test
+    void testJacksonConversionKeepsUnknownKeysAsExtensions() {
+        Map<String, ?> clusterElements = Map.of("model", Map.of("name", "model1", "type", "openAi/v1/model"));
+
+        WorkflowTask workflowTask = objectMapper.convertValue(
+            Map.of("name", "task1", "type", "component/v1/action", "clusterElements", clusterElements),
+            WorkflowTask.class);
+
+        Assertions.assertEquals(Map.of("clusterElements", clusterElements), workflowTask.getExtensions());
+
+        WorkflowTask convertedWorkflowTask = objectMapper.convertValue(workflowTask, WorkflowTask.class);
+
+        Assertions.assertEquals(Map.of("clusterElements", clusterElements), convertedWorkflowTask.getExtensions());
+    }
+
+    @Test
+    void testPreTasksKeepTheirExtensions() {
+        Map<String, ?> clusterElements = Map.of("model", Map.of("name", "model1", "type", "openAi/v1/model"));
+
+        WorkflowTask workflowTask = new WorkflowTask(
+            Map.of(
+                "name", "task1", "type", "component/v1/action", "pre",
+                List.of(
+                    Map.of("name", "task2", "type", "component/v1/action", "clusterElements", clusterElements))));
+
+        WorkflowTask copiedWorkflowTask = new WorkflowTask(workflowTask.toMap());
+
+        WorkflowTask preWorkflowTask = copiedWorkflowTask.getPre()
+            .getFirst();
+
+        Assertions.assertEquals(Map.of("clusterElements", clusterElements), preWorkflowTask.getExtensions());
     }
 
     @Test

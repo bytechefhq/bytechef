@@ -128,7 +128,9 @@ public class WorkflowCallAiAgentTool {
             inputs.put(CONVERSATION_ID, conversationId);
             inputs.put(MESSAGE, message);
 
-            if (context.isEditorEnvironment()) {
+            boolean pausableTestRun = SubflowToolSupport.isPausableTestRun(context, "callAiAgent");
+
+            if (context.isEditorEnvironment() && !pausableTestRun) {
                 ResolvedAiAgent resolvedAgent;
 
                 try {
@@ -160,7 +162,7 @@ public class WorkflowCallAiAgentTool {
 
             try {
                 resolvedAgent = subflowAiAgentDataSource.resolveAgent(
-                    agentUuid, actionContextAware.getWorkflowId(), false);
+                    agentUuid, actionContextAware.getWorkflowId(), pausableTestRun);
             } catch (RuntimeException exception) {
                 log.warn(
                     "Agent resolution failed for agentUuid={} (jobId={}): {}",
@@ -169,7 +171,7 @@ public class WorkflowCallAiAgentTool {
                 return ERROR_AGENT_RESOLVE_FAILED_PREFIX + exception.getMessage();
             }
 
-            if (SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
+            if (!pausableTestRun && SubflowToolSupport.isSyncJob(actionContextAware, subflowSyncExecutor)) {
                 return SubflowToolSupport.executeSynchronously(
                     subflowSyncExecutor, resolvedAgent.workflowUuid(), inputs, false, actionContextAware.getJobId(),
                     actionContextAware.getEnvironmentId(), agentFailedErrorPrefix);
@@ -178,7 +180,8 @@ public class WorkflowCallAiAgentTool {
             Subflow subflow;
 
             try {
-                subflow = subflowResolver.resolveSubflow(resolvedAgent.workflowUuid(), NEW_WORKFLOW_CALL, false);
+                subflow = subflowResolver.resolveSubflow(
+                    resolvedAgent.workflowUuid(), NEW_WORKFLOW_CALL, pausableTestRun);
             } catch (RuntimeException exception) {
                 log.warn(
                     "Sub-workflow resolution failed for agentUuid={} agentName={} workflowUuid={} (jobId={}): {}",

@@ -39,9 +39,6 @@ class AiAgentFacadeAuthorizationTest {
     private static final String AGENT_VIEW_BY_WORKSPACE_ID =
         "hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')";
 
-    private static final String AGENT_VIEW_BY_WORKSPACE_ID_IN_ENVIRONMENT =
-        "hasWorkspaceScopeInEnvironmentId(#workspaceId, 'AGENT_VIEW', #environmentId)";
-
     private static final String AGENT_DELETE_BY_ID = "hasPermission(#id, 'AiAgent', 'AGENT_DELETE')";
 
     private static final String AGENT_EDIT_BY_AGENT_ID = "hasPermission(#agentId, 'AiAgent', 'AGENT_EDIT')";
@@ -61,7 +58,8 @@ class AiAgentFacadeAuthorizationTest {
     private static final String ELEMENT_AGENT_VIEW =
         "hasPermission(#elementId, 'AiAgentElement', 'AGENT_VIEW')";
 
-    private static final Set<String> UNGATED_METHOD_NAMES = Set.of("getAgentChannelDefinitions");
+    private static final Set<String> UNGATED_METHOD_NAMES =
+        Set.of("isAgentChannelConnectionRequired", "getAgentChannelDefinitions");
 
     @Test
     void testCreateAgentRequiresWorkspaceAgentCreator() {
@@ -91,7 +89,7 @@ class AiAgentFacadeAuthorizationTest {
 
     @Test
     void testGetWorkspaceChatAgentsRequiresWorkspaceAgentViewer() {
-        assertExpression(AGENT_VIEW_BY_WORKSPACE_ID_IN_ENVIRONMENT, "getWorkspaceChatAgents", long.class, long.class);
+        assertExpression(AGENT_VIEW_BY_WORKSPACE_ID, "getWorkspaceChatAgents", long.class, long.class);
     }
 
     @Test
@@ -126,9 +124,7 @@ class AiAgentFacadeAuthorizationTest {
                 .map(Method::getName)
                 .sorted()
                 .toList())
-                    .as(
-                        "workspaceId-keyed methods without a workspace-keyed hasPermission or " +
-                            "hasWorkspaceScopeInEnvironmentId gate")
+                    .as("workspaceId-keyed methods without a workspace-keyed hasPermission gate")
                     .isEmpty();
     }
 
@@ -240,6 +236,12 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     @Test
+    void testIsAgentChannelConnectionRequiredStaysAuthenticatedOnly() {
+        assertExpression("isAuthenticated()", "isAgentChannelConnectionRequired", String.class, int.class,
+            String.class);
+    }
+
+    @Test
     void testEveryFacadeMethodIsGated() {
         List<Method> facadeMethods = Arrays.stream(AiAgentFacade.class.getDeclaredMethods())
             .filter(method -> !method.isSynthetic())
@@ -248,7 +250,7 @@ class AiAgentFacadeAuthorizationTest {
 
         assertThat(facadeMethods)
             .as("methods of AiAgentFacade (empty here means the discovery filter is broken, not that all is well)")
-            .hasSize(29);
+            .hasSize(30);
 
         assertThat(
             facadeMethods.stream()
@@ -261,7 +263,7 @@ class AiAgentFacadeAuthorizationTest {
                 .map(Method::getName)
                 .sorted()
                 .toList())
-                    .as("AiAgentFacade methods without a hasPermission or hasWorkspaceScopeInEnvironmentId gate")
+                    .as("AiAgentFacade methods without a hasPermission gate")
                     .isEmpty();
     }
 
@@ -285,11 +287,10 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     private static boolean isWorkspaceScopedExpression(String expression) {
-        return expression.startsWith("hasPermission(#workspaceId, 'Workspace', ")
-            || expression.startsWith("hasWorkspaceScopeInEnvironmentId(#workspaceId, ");
+        return expression.startsWith("hasPermission(#workspaceId, 'Workspace', ");
     }
 
     private static boolean isResourceGatedExpression(String expression) {
-        return expression.startsWith("hasPermission(") || expression.startsWith("hasWorkspaceScopeInEnvironmentId(");
+        return expression.startsWith("hasPermission(");
     }
 }

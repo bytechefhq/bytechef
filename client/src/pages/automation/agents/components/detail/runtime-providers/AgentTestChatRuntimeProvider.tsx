@@ -180,8 +180,8 @@ export function useAgentTestChatRuntime(workflowId: string): UseAgentTestChatRun
         eventHandlers,
         onClose: onConnectionLost,
         onRequestAbort,
-        onRequestError: (status, _request, errorCode) => {
-            if (onRequestError(status, errorCode)) {
+        onRequestError: (status, _request, problemDetail) => {
+            if (onRequestError(status, problemDetail)) {
                 return;
             }
 

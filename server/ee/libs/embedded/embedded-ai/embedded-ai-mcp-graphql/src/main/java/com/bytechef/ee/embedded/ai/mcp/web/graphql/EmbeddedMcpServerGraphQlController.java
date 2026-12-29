@@ -19,10 +19,8 @@ import com.bytechef.platform.mcp.domain.McpServer;
 import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.tag.domain.Tag;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -85,14 +83,10 @@ class EmbeddedMcpServerGraphQlController {
 
     @MutationMapping
     McpComponent createEmbeddedMcpComponent(
-        @Argument McpComponentWithToolsInput input, @Argument long integrationId) {
+        @Argument EmbeddedMcpComponentWithToolsInput input, @Argument long integrationId) {
 
         McpComponent mcpComponent = new McpComponent(
             input.componentName(), input.componentVersion(), input.mcpServerId(), input.connectionId());
-
-        if (input.requiredAuthorities() != null) {
-            mcpComponent.setRequiredAuthorities(new HashSet<>(input.requiredAuthorities()));
-        }
 
         return embeddedMcpServerFacade.createEmbeddedMcpComponent(
             mcpComponent, integrationId, toMcpTools(input.tools()));
@@ -135,7 +129,7 @@ class EmbeddedMcpServerGraphQlController {
 
     @MutationMapping
     McpComponent updateEmbeddedMcpComponent(
-        @Argument long id, @Argument McpComponentWithToolsInput input, @Argument @Nullable Long integrationId) {
+        @Argument long id, @Argument EmbeddedMcpComponentWithToolsInput input, @Argument @Nullable Long integrationId) {
 
         if (input.version() == null) {
             throw new GraphQlBadRequestException(
@@ -148,17 +142,14 @@ class EmbeddedMcpServerGraphQlController {
 
         mcpComponent.setId(id);
 
-        Set<String> requiredAuthorities =
-            input.requiredAuthorities() == null ? null : new HashSet<>(input.requiredAuthorities());
-
         return embeddedMcpServerFacade.updateEmbeddedMcpComponent(
-            mcpComponent, integrationId, requiredAuthorities, toMcpTools(input.tools()));
+            mcpComponent, integrationId, toMcpTools(input.tools()));
     }
 
     @MutationMapping
-    McpServer updateEmbeddedMcpServer(@Argument long id, @Argument McpServerUpdateInput input) {
+    McpServer updateEmbeddedMcpServer(@Argument long id, @Argument EmbeddedMcpServerUpdateInput input) {
         return embeddedMcpServerFacade.updateEmbeddedMcpServer(
-            id, input.name(), input.enabled(), input.enforceToolAuthorization(), input.authenticationRequired());
+            id, input.name(), input.enabled(), input.authenticationRequired());
     }
 
     @MutationMapping
@@ -213,13 +204,12 @@ class EmbeddedMcpServerGraphQlController {
     }
 
     @SuppressFBWarnings("EI")
-    record McpComponentWithToolsInput(
+    record EmbeddedMcpComponentWithToolsInput(
         String componentName, int componentVersion, Long mcpServerId, Long connectionId,
-        List<String> requiredAuthorities, List<McpToolInputForComponent> tools, Integer version) {
+        List<McpToolInputForComponent> tools, Integer version) {
     }
 
-    record McpServerUpdateInput(
-        String name, Boolean enabled, Boolean enforceToolAuthorization, Boolean authenticationRequired) {
+    record EmbeddedMcpServerUpdateInput(String name, Boolean enabled, Boolean authenticationRequired) {
     }
 
     @SuppressFBWarnings("EI")

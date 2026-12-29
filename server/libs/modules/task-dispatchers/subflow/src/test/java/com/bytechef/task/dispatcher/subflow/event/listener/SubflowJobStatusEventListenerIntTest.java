@@ -17,7 +17,10 @@
 package com.bytechef.task.dispatcher.subflow.event.listener;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
@@ -134,7 +137,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         assertNotNull(suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
 
@@ -152,13 +155,33 @@ class SubflowJobStatusEventListenerIntTest {
     }
 
     @Test
+    void testChildLaunchedWhileTheParentWaitsSuspendsOnItsOwnTask() throws InterruptedException {
+        Rig rig = new Rig();
+
+        rig.startParent(
+            Map.of(
+                MetadataConstants.JOB_RESUME_ID, "parent-resume-id", MetadataConstants.TASK_EXECUTION_RESUME_ID, 1L));
+
+        long childJobId = rig.awaitChildLaunched();
+
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+
+        assertNotEquals("parent-resume-id", suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
+        assertNull(suspendedChildJob.getMetadata(MetadataConstants.QUEUED_SUSPENDS));
+
+        rig.resumeThroughCoordinator(childJobId, Map.of(DECISION, APPROVAL_DECISION));
+
+        rig.awaitJobStatus(childJobId, Job.Status.COMPLETED);
+    }
+
+    @Test
     void testSuspendedChildResumesThroughJobFacadeAndParentCompletes() throws InterruptedException {
         Rig rig = new Rig();
 
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         assertNotNull(suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
 
@@ -182,7 +205,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         rig.taskCoordinator.onApplicationEvent(new JobStatusApplicationEvent(childJobId, Job.Status.STOPPED));
 
@@ -196,7 +219,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         rig.taskCoordinator.onApplicationEvent(new JobStatusApplicationEvent(childJobId, Job.Status.CANCELLED));
 
@@ -210,7 +233,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         rig.resumeThroughCoordinator(childJobId, Map.of(FAILURE, "the attachments are not a list"));
 
@@ -340,7 +363,12 @@ class SubflowJobStatusEventListenerIntTest {
         }
 
         long startParent() {
-            return jobFacade.createJob(new JobParametersDTO(encodeWorkflowId(PARENT_WORKFLOW)));
+            return startParent(Map.of());
+        }
+
+        long startParent(Map<String, ?> metadata) {
+            return jobFacade.createJob(
+                new JobParametersDTO(encodeWorkflowId(PARENT_WORKFLOW), Map.of(), metadata));
         }
 
         long awaitChildLaunched() throws InterruptedException {
@@ -431,7 +459,9 @@ class SubflowJobStatusEventListenerIntTest {
         }
 
         void resumeThroughJobFacade(long childJobId, Map<String, ?> data) {
-            jobFacade.resumeJob(childJobId, getTaskExecutionResumeId(childJobId), data);
+            assertTrue(jobService.tryClaimResume(jobService.getJob(childJobId)));
+
+            jobFacade.resumeClaimedJob(childJobId, getTaskExecutionResumeId(childJobId), data);
         }
 
         List<String> getFailedTaskErrorMessages(long jobId) {

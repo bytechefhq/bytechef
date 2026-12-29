@@ -130,7 +130,7 @@ class AiAutoMemoryTest {
 
         AutoMemoryFrontmatter.Parsed parsed = AutoMemoryFrontmatter.parse(
             AutoMemoryFrontmatter.render(
-                "q3_plan", memory.getTitle(), memory.getDescription(), AiAutoMemoryType.PROJECT, "body"));
+                "q3_plan", memory.getTitle(), memory.getDescription(), "body"));
 
         assertThat(parsed.title()).isEqualTo(memory.getTitle())
             .isEqualTo("Q3 plan");
@@ -155,16 +155,6 @@ class AiAutoMemoryTest {
         assertThatThrownBy(() -> memory.setTitle("  ")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> memory.setContent(null)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> memory.setContent("")).isInstanceOf(IllegalArgumentException.class);
-    }
-
-    @Test
-    void testAMemoryWhoseTypeWasNeverSetHasNoType() {
-        AiAutoMemory memory = new AiAutoMemory(
-            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.USER, 11L, Environment.STAGING));
-
-        assertThatThrownBy(memory::getMemoryType)
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("has not been set");
     }
 
     @Test
@@ -199,22 +189,15 @@ class AiAutoMemoryTest {
         AiAutoMemory known = new AiAutoMemory(
             new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.USER, 11L, Environment.STAGING));
 
-        known.setMemoryType(AiAutoMemoryType.USER);
-
         assertThat(known.hasKnownOrdinals()).isTrue();
 
         AiAutoMemory unknownPrincipalType = withField(known, "principalType", 99);
-        AiAutoMemory unknownMemoryType = withField(known, "memoryType", 99);
         AiAutoMemory unknownEnvironment = withField(known, "environment", 99);
 
         assertThat(unknownPrincipalType.hasKnownOrdinals()).isFalse();
-        assertThat(unknownMemoryType.hasKnownOrdinals()).isFalse();
         assertThat(unknownEnvironment.hasKnownOrdinals()).isFalse();
 
         assertThatThrownBy(unknownPrincipalType::getPrincipalType)
-            .isInstanceOf(IllegalStateException.class)
-            .hasMessageContaining("99");
-        assertThatThrownBy(unknownMemoryType::getMemoryType)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("99");
         assertThatThrownBy(unknownEnvironment::getEnvironment)
@@ -222,20 +205,10 @@ class AiAutoMemoryTest {
             .hasMessageContaining("99");
     }
 
-    @Test
-    void testAMemoryWithoutATypeHasUnknownOrdinals() {
-        AiAutoMemory memory = new AiAutoMemory(
-            new AiAutoMemoryOwner(7L, AiAutoMemoryPrincipalType.USER, 11L, Environment.STAGING));
-
-        assertThat(memory.hasKnownOrdinals()).isFalse();
-    }
-
     private static AiAutoMemory withField(AiAutoMemory source, String fieldName, Object value)
         throws ReflectiveOperationException {
 
         AiAutoMemory copy = new AiAutoMemory(source.getOwner());
-
-        copy.setMemoryType(source.getMemoryType());
 
         Field field = AiAutoMemory.class.getDeclaredField(fieldName);
 

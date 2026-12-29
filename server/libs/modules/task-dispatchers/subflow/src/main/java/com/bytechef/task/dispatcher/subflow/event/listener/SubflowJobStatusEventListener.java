@@ -35,6 +35,8 @@ import com.bytechef.component.definition.ActionDefinition.CallableResponse;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -81,19 +83,14 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
             Job.Status status = jobStatusApplicationEvent.getStatus();
             Job job = jobService.getJob(jobStatusApplicationEvent.getJobId());
 
-            if (job.getParentTaskExecutionId() == null) {
+            if (job.getParentTaskExecutionId() == null || isCalledByAgent(job)) {
                 return;
             }
 
             switch (status) {
-                case CREATED, STARTED -> {
+                case CREATED, STARTED, WAITING -> {
                 }
-                case CANCELLED -> stopParentJob(job);
-                case STOPPED -> {
-                    if (!jobStatusApplicationEvent.isSuspended()) {
-                        stopParentJob(job);
-                    }
-                }
+                case CANCELLED, STOPPED -> stopParentJob(job);
                 case FAILED -> {
                     TaskExecution erroredTaskExecution = taskExecutionService.getTaskExecution(
                         job.getParentTaskExecutionId());
@@ -102,7 +99,7 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
                         new ExecutionError(
                             "Child job %d (workflow '%s') failed: %s".formatted(
                                 job.getId(), job.getWorkflowId(),
-                                SubflowOutcomeReader.getErrorMessage(job, taskExecutionService)),
+                                SubflowErrorMessages.getErrorMessage(job, taskExecutionService)),
                             List.of()));
 
                     eventPublisher.publishEvent(new TaskExecutionErrorEvent(erroredTaskExecution));
@@ -134,6 +131,12 @@ public class SubflowJobStatusEventListener implements ApplicationEventListener {
                 default -> throw new IllegalArgumentException("Unknown status=%s".formatted(status));
             }
         }
+    }
+
+    private static boolean isCalledByAgent(Job job) {
+        Optional<AgentSubflowLink> agentSubflowLinkOptional = AgentSubflowLink.fromMetadata(job.getMetadata());
+
+        return agentSubflowLinkOptional.isPresent();
     }
 
     private void stopParentJob(Job job) {

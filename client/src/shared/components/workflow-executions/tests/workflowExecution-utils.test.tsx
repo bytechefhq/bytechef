@@ -148,6 +148,13 @@ describe('workflowExecution-utils', () => {
                 expect(getWorkflowStatusType(job)).toBe('failed');
             });
 
+            it('should return waiting when job is WAITING', () => {
+                const job = createJob({status: 'WAITING'});
+
+                expect(getWorkflowStatusType(job)).toBe('waiting');
+                expect(getWorkflowStatusType(job, createTriggerExecution({status: 'COMPLETED'}))).toBe('waiting');
+            });
+
             it('should return stopped when job is STOPPED and no trigger execution', () => {
                 const job = createJob({status: 'STOPPED'});
 
@@ -239,6 +246,12 @@ describe('workflowExecution-utils', () => {
                 expect(isWorkflowRunning(job)).toBe(false);
             });
 
+            it('should disable polling when job is WAITING', () => {
+                const job = createJob({status: 'WAITING'});
+
+                expect(isWorkflowRunning(job)).toBe(false);
+            });
+
             it('should disable polling when job is COMPLETED and trigger is COMPLETED', () => {
                 const job = createJob({status: 'COMPLETED'});
                 const trigger = createTriggerExecution({status: 'COMPLETED'});
@@ -284,20 +297,17 @@ describe('workflowExecution-utils', () => {
     });
 
     describe('isJobEnded', () => {
-        it.each(['COMPLETED', 'FAILED'] as const)('should treat a %s job as ended', (status) => {
+        it.each(['CANCELLED', 'COMPLETED', 'FAILED'] as const)('should treat a %s job as ended', (status) => {
             expect(isJobEnded(createJob({status}))).toBe(true);
         });
 
-        it('should treat a job stopped by a user as ended', () => {
-            expect(isJobEnded(createJob({metadata: {projectVersion: 2}, status: 'STOPPED'}))).toBe(true);
+        it('should treat a stopped job as ended, also when it was stopped while it waited', () => {
+            expect(isJobEnded(createJob({status: 'STOPPED'}))).toBe(true);
+            expect(isJobEnded(createJob({metadata: {jobResumeId: 'resume-id'}, status: 'STOPPED'}))).toBe(true);
         });
 
-        it('should not treat a suspended job as ended', () => {
-            expect(isJobEnded(createJob({metadata: {jobResumeId: 'resume-id'}, status: 'STOPPED'}))).toBe(false);
-        });
-
-        it('should not treat a job waiting for an approval as ended', () => {
-            expect(isJobEnded(createJob({metadata: {waitForApproval: true}, status: 'STOPPED'}))).toBe(false);
+        it('should not treat a waiting job as ended', () => {
+            expect(isJobEnded(createJob({status: 'WAITING'}))).toBe(false);
         });
 
         it.each(['CREATED', 'STARTED'] as const)('should not treat a %s job as ended', (status) => {

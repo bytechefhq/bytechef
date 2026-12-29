@@ -130,18 +130,18 @@ Components are located in `server/libs/modules/components/` and follow this patt
 ### Enterprise Edition (EE) Microservices
 The `server/ee/` directory contains microservices for distributed deployment:
 
-- `api-gateway-app/` - API Gateway with routing
+- `api-gateway-app/` - API Gateway: serves the client, owns users, login (Spring Session in Redis) and the user GraphQL, routes HTTP to the other apps
 - `ai-gateway-app/` - AI gateway service for routing model traffic
-- `ai-copilot-app/` - AI Copilot service for workflow assistance
-- `config-server-app/` - Spring Cloud Config server
 - `configuration-app/` - Configuration management service
 - `connection-app/` - Connection management service
 - `coordinator-app/` - Workflow coordination service
-- `execution-app/` - Workflow execution service
+- `execution-app/` - Workflow execution service; the only app that owns job state
+- `migration-app/` - Runs every Liquibase changelog once before the other apps start
 - `scheduler-app/` - Scheduling service
 - `webhook-app/` - Webhook handling service
 - `worker-app/` - Task execution workers
 - `runtime-job-app/` - Runtime job execution
+- Services call each other over gRPC only (`server/ee/libs/core/remote/remote-grpc`, `bytechef.remote.grpc.*`), never REST; `docker-compose.microservices.yml` runs the stack
 
 **EE Code Conventions:**
 - Use ByteChef Enterprise license header (not Apache 2.0) for all files under `server/ee/`, `package-info.java` included
@@ -419,12 +419,19 @@ cyclic pair would corrupt dagre's and ELK's ranking, so both engines strip them,
 
 ### Agent HITL approvals (chat cards + tool gate)
 
-Two separate primitives: **Approval** (a decision with a boolean `approved`; a comment is valid on BOTH outcomes) and
-**AskUserQuestion** (clarification for the LLM). Typing in chat NEVER resolves an approval. Delivery goes out
-best-effort over 15 `APPROVAL_CHANNELS` elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
-Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobip, and approval task. The step fails
-only when every configured channel fails. Besides the chat card, five resolve in place through a signed interactivity
-callback: Slack, Discord, Telegram, WhatsApp (Meta) and Mattermost.
+Separate primitives: **Approval** (a decision with a boolean `approved`; a comment is valid on BOTH outcomes), and
+**AskUserQuestion** (clarification for the LLM) plus **Ask and Wait** (`wait/v1`, a form), which never carry
+`approved` and never resolve an approval, nor the other way round. Typing in chat NEVER resolves an approval. Delivery
+goes out best-effort over 17 `APPROVAL_CHANNELS` elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat,
+Gmail, Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobip, approval task, Microsoft
+Teams (link only) and Microsoft Teams Bot. The step fails only when every configured channel fails. Besides the chat
+card, six resolve in place through an interactivity callback: Slack, Discord, Telegram, WhatsApp (Meta), Mattermost
+(unsigned) and Microsoft Teams Bot (one bot serves one workflow or agent, `MicrosoftTeamsBotGuard`).
+
+**Who Can Answer** (`respondents`) restricts a request to listed people: in-place presses are checked as a
+`Responder` (`NOT_ALLOWED` keeps the request open), and the hosted form needs a signed-in, listed account
+(`/approval-form/{id}/responses`, 401/403). Answering a restricted request on the page or through
+`decideApprovalTask` has not been tried on a distributed EE deployment.
 
 The gate is the `aiAgentUtils/v1/approvalToolGate` cluster element. It wraps every tool nested in it in
 `ApprovalGateToolCallback`, which suspends via the sentinel protocol. On resume, an approved call runs the original
@@ -442,8 +449,15 @@ step that could pause it, an approval gate included, is rejected before it start
 `pausable: true` and an AI agent Playground turn are the exceptions: they pause in memory and are resumed through
 `POST /internal/workflow-tests/{jobId}/resume` (`POST /internal/ai-agent-tests/{testId}/resume` for the AI agent
 Playground) by the user who started the run, without a signed token; no channel runs and the self-approval rule does
-not apply. Expiry runs a 15-minute platform-coordinator sweep, acting only on approval
-suspends. There are no approval reminders or escalation.
+not apply. Expiry runs a 15-minute platform-coordinator sweep, which fails expired approval suspends and continues runs
+whose question expired. There are no approval reminders or escalation.
+
+A question never counts as an approval: it sets `QUESTION_RESUME`, not `APPROVAL_RESUME`, has no `approved`, and an
+expired question lets the run continue where an expired approval fails it. Outside a streamed chat the Ask User Question
+tool delivers over its own channels (a schedule's `questionChannel`, or the conversation of a Slack agent); see
+`.agents/hitl-approvals.md`. A Slack agent asks in the conversation and thread it was started from, and a reply typed
+there by the person who started the run answers the question (`SlackTypedAnswerHandler`, table `open_question`). A typed
+Slack reply answers a question, never an approval.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.
 
@@ -466,7 +480,7 @@ denies there. A rule-raised approval always becomes an approval task (the call f
 announced on the rule's own `approvalChannels`, never on the agent node's channels. An approval that names no reviewer
 (chat card, form, link, MCP client, Mattermost) is refused with `REVIEWER_REQUIRED` and the request stays open;
 discarding works anywhere. The user who started the run, or who last restarted it, cannot approve it
-(`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord or WhatsApp channel
+(`SELF_APPROVAL`). Anyone who can press the in-place buttons of a rule's Slack, Telegram, Discord, WhatsApp or Teams Bot channel
 can approve, admin or not; that is intended. Admins decide through the
 `decideApprovalTask` mutation, the only path that records a ByteChef login as `approvedBy`, and self-approval is
 recognized only there. The condition is a ByteChef formula body, not free SpEL. A non-strict rule fails open on an
@@ -538,7 +552,7 @@ deployment.
 - **Client**: 3000 (development server)
 - **PostgreSQL**: 5432
 - **Redis**: 6379
-- **Mailhog**: 1025
+- **Mailpit**: 1025 (SMTP), 8025 (UI)
 
 ## Common Development Workflows
 
@@ -705,7 +719,7 @@ class WorkflowServiceIntTest {
 ### EE Microservice Remote Client Pattern
 - EE apps (`server/ee/apps/`) use remote client stubs instead of local service implementations
 - When adding new SPI interfaces to platform modules, create corresponding `@Component @ConditionalOnEEVersion` stub classes in the relevant `*-remote-client` module (e.g., `automation-configuration-remote-client`)
-- Stubs throw `UnsupportedOperationException` — they satisfy Spring DI; actual work is done via REST calls
+- Methods no app calls yet throw `UnsupportedOperationException`; implemented methods call the owning app over gRPC (`*-remote-grpc-proto` + `*-remote-grpc` server, wire-tested in the client module)
 - `@ConditionalOnEEVersion` requires `bytechef.edition=ee` in the app's config
 - For lightweight EE apps (e.g., `runtime-job-app`) that can't pull in full remote client modules, use `@TestConfiguration` with mock/stub beans in the integration test
 

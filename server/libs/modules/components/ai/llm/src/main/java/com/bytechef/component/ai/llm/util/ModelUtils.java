@@ -52,6 +52,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
@@ -248,7 +249,9 @@ public class ModelUtils {
         List<ChatModel.Message> chatModelMessages = new ArrayList<>();
 
         if (messageFormatRequired) {
-            String format = inputParameters.getRequiredString(FORMAT);
+            Format defaultFormat = inputParameters.containsKey(MESSAGES) ? Format.ADVANCED : Format.SIMPLE;
+
+            String format = Objects.requireNonNullElse(inputParameters.getString(FORMAT), defaultFormat.name());
 
             if (format.equals(Format.SIMPLE.name())) {
                 String userPrompt = inputParameters.getRequiredString(USER_PROMPT);

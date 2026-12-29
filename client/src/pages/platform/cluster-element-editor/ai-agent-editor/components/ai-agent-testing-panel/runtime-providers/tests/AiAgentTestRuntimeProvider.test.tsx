@@ -7,8 +7,10 @@ import {createTestRunServer} from '@/shared/hooks/tests/createTestRunServer';
 import {useSSE} from '@/shared/hooks/useSSE';
 import {clearTestRunStops} from '@/shared/util/createTestRunStop';
 import {AppendMessage, DataMessagePartProps, useExternalStoreRuntime} from '@assistant-ui/react';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, cleanup, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactNode, StrictMode} from 'react';
+import {MemoryRouter} from 'react-router-dom';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -38,7 +40,8 @@ vi.mock('@/shared/hooks/useSSE', () => ({
     })),
 }));
 
-vi.mock('@/shared/mutations/platform/resumeJobs.mutations', () => ({
+vi.mock('@/shared/mutations/platform/resumeJobs.mutations', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/mutations/platform/resumeJobs.mutations')>()),
     useResumeJobMutation: () => ({mutateAsync: vi.fn()}),
 }));
 
@@ -404,6 +407,8 @@ describe('AiAgentTestRuntimeProvider', () => {
 
         let server: ReturnType<typeof createTestRunServer>;
 
+        const queryClient = new QueryClient();
+
         const Messages = () => {
             const messages = useAiAgentTestingChatStore((state) => state.messages);
 
@@ -413,10 +418,13 @@ describe('AiAgentTestRuntimeProvider', () => {
                         ? message.content
                         : message.content.map((part, partIndex) =>
                               part.type === 'data-approval-request' && 'data' in part ? (
-                                  <ApprovalRequestMessage
-                                      key={partIndex}
-                                      {...(part as unknown as DataMessagePartProps<ApprovalRequestDataI>)}
-                                  />
+                                  <QueryClientProvider client={queryClient} key={partIndex}>
+                                      <MemoryRouter>
+                                          <ApprovalRequestMessage
+                                              {...(part as unknown as DataMessagePartProps<ApprovalRequestDataI>)}
+                                          />
+                                      </MemoryRouter>
+                                  </QueryClientProvider>
                               ) : (
                                   'text' in part && part.text
                               )
@@ -615,6 +623,32 @@ describe('AiAgentTestRuntimeProvider', () => {
             expect(server.stoppedUrls).toEqual([]);
         });
 
+        it('keeps an answered form as answered in the chat', async () => {
+            const formEvent = {
+                ...APPROVAL_EVENT,
+                inputs: [{fieldLabel: 'Reason', fieldName: 'reason', fieldType: 6, required: true}],
+                requestKind: 'FORM',
+            };
+
+            await startPausedRun(formEvent);
+
+            fireEvent.change(screen.getByLabelText(/^Reason/), {target: {value: 'Snow'}});
+
+            await act(async () => {
+                fireEvent.click(screen.getByRole('button', {name: 'Send'}));
+            });
+
+            await waitFor(() => expect(server.streamRequests).toHaveLength(2));
+
+            expect(server.streamRequests[1]).toMatchObject({body: {reason: 'Snow'}, url: RESUME_URL});
+
+            await waitFor(() =>
+                expect(JSON.stringify(useAiAgentTestingChatStore.getState().messages)).toContain('"answered":true')
+            );
+
+            expect(JSON.stringify(useAiAgentTestingChatStore.getState().messages)).not.toContain('"approved"');
+        });
+
         it('resumes the run and shows its result in a new message', async () => {
             await startPausedRun();
             await clickButton('Approve');
@@ -679,7 +713,7 @@ describe('AiAgentTestRuntimeProvider', () => {
                 'Failed to submit your decision (HTTP 403). Please try again.',
             ],
             [403, undefined, 'Failed to submit your decision (HTTP 403). Please try again.'],
-            [410, undefined, 'This test run expired. Send the message again.'],
+            [410, undefined, 'This test run has ended or expired. Send the message again.'],
             [500, undefined, 'Failed to submit your decision (HTTP 500). Please try again.'],
         ])('shows a refused decision with status %s and body %j on the card only', async (...refusal) => {
             const [status, problemDetail, errorMessage] = refusal;
@@ -706,7 +740,7 @@ describe('AiAgentTestRuntimeProvider', () => {
 
             expect(screen.getAllByTestId('assistant')).toHaveLength(3);
             expect(screen.getAllByTestId('assistant')[2]).toHaveTextContent(
-                'This test run expired. Send the message again.'
+                'This test run has ended or expired. Send the message again.'
             );
             expect(getErrors()).toEqual([]);
         });

@@ -3,7 +3,7 @@ import {ProjectDeployment} from '@/shared/middleware/automation/configuration';
 import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {useState} from 'react';
 import {useForm} from 'react-hook-form';
-import {afterEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeAll, describe, expect, it, vi} from 'vitest';
 
 import ProjectDeploymentDialogBasicStep from './ProjectDeploymentDialogBasicStep';
 
@@ -64,11 +64,19 @@ vi.mock(
 vi.mock(
     '@/pages/automation/project-deployments/components/project-deployment-dialog/ProjectDeploymentDialogBasicStepProjectVersionsSelect',
     () => ({
-        default: ({onChange, projectVersion}: {onChange: (value: number) => void; projectVersion?: number}) => (
+        default: ({
+            disabled,
+            onChange,
+            projectVersion,
+        }: {
+            disabled?: boolean;
+            onChange: (value: number) => void;
+            projectVersion?: number;
+        }) => (
             <>
                 {projectVersion != null && <span>{`Selected V${projectVersion}`}</span>}
 
-                <button onClick={() => onChange(2)} type="button">
+                <button disabled={disabled} onClick={() => onChange(2)} type="button">
                     Choose V2
                 </button>
             </>
@@ -172,7 +180,17 @@ const TabsHarness = ({projectDeployments}: {projectDeployments: ProjectDeploymen
     );
 };
 
+const severalProjectDeployments = [
+    {environmentId: 1, id: 7, name: 'Production', projectId: 1, projectVersion: 3},
+    {environmentId: 1, id: 8, name: 'Staging', projectId: 1, projectVersion: 4},
+] as ProjectDeployment[];
+
 describe('ProjectDeploymentDialogBasicStep', () => {
+    beforeAll(() => {
+        Element.prototype.hasPointerCapture = vi.fn();
+        Element.prototype.scrollIntoView = vi.fn();
+    });
+
     afterEach(() => {
         environmentState.currentEnvironmentId = 1;
     });
@@ -253,6 +271,32 @@ describe('ProjectDeploymentDialogBasicStep', () => {
 
         expect(onDeploymentSelect).not.toHaveBeenCalled();
         expect(screen.getByText('Select deployment')).toBeInTheDocument();
+    });
+
+    it('should offer a version only after one of several deployments is selected', async () => {
+        render(<TabsHarness projectDeployments={severalProjectDeployments} />);
+
+        expect(screen.getByRole('button', {name: 'Choose V2'})).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('combobox'));
+        await userEvent.click(await screen.findByRole('option', {name: 'Staging'}));
+
+        expect(screen.getByRole('button', {name: 'Choose V2'})).toBeEnabled();
+        expect(screen.getByText('Selected V4')).toBeInTheDocument();
+    });
+
+    it('should not carry the version of the new tab over to an unselected deployment', async () => {
+        render(<TabsHarness projectDeployments={severalProjectDeployments} />);
+
+        await userEvent.click(screen.getByRole('tab', {name: 'New'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Choose V2'}));
+
+        expect(screen.getByText('Selected V2')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('tab', {name: 'Change Version'}));
+
+        expect(screen.getByText('Select deployment')).toBeInTheDocument();
+        expect(screen.queryByText('Selected V2')).not.toBeInTheDocument();
     });
 
     it('should clear the version error once a version is selected', async () => {

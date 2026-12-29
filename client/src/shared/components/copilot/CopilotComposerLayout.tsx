@@ -8,8 +8,6 @@ import {ArrowLeftIcon, MessageSquareXIcon} from 'lucide-react';
 import {ReactNode} from 'react';
 import {twMerge} from 'tailwind-merge';
 
-const COMPOSER_MAX_WIDTH_CLASS_NAME = 'mx-auto max-w-5xl';
-
 const handleCleanMessages = () => {
     const {context, generateConversationId, resetMessages, setContext} = useCopilotStore.getState();
 
@@ -31,7 +29,6 @@ const CopilotComposerLayout = ({backLabel, children, description, onBack, title}
         header={
             <Header
                 centerTitle
-                className={COMPOSER_MAX_WIDTH_CLASS_NAME}
                 description={description}
                 position="main"
                 right={
@@ -66,9 +63,7 @@ const CopilotComposerLayout = ({backLabel, children, description, onBack, title}
         }
         leftSidebarOpen={false}
     >
-        <div
-            className={twMerge(LIST_BODY_CLASS_NAME, COMPOSER_MAX_WIDTH_CLASS_NAME, 'min-h-0 flex-1 self-stretch pb-4')}
-        >
+        <div className={twMerge(LIST_BODY_CLASS_NAME, 'mx-auto min-h-0 max-w-5xl flex-1 self-stretch pb-4')}>
             {children}
         </div>
     </LayoutContainer>

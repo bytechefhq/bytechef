@@ -57,6 +57,10 @@ public interface FileStorageService {
 
     String getType();
 
+    default boolean isStoredIn(String directory, FileEntry fileEntry) {
+        return true;
+    }
+
     FileEntry storeFileContent(String directory, String filename, byte[] data) throws FileStorageException;
 
     FileEntry storeFileContent(String directory, String filename, byte[] data, boolean generateFilename)

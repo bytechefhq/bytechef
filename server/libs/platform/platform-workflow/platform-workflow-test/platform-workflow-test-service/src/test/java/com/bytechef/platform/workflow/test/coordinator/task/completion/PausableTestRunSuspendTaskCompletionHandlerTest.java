@@ -77,6 +77,15 @@ class PausableTestRunSuspendTaskCompletionHandlerTest {
     }
 
     @Test
+    void testHandlesAnAgentThatWaitsForAWorkflowItCalls() {
+        mockJob(Map.of(MetadataConstants.PAUSABLE_TEST_RUN, true));
+
+        assertThat(
+            pausableTestRunSuspendTaskCompletionHandler.canHandle(
+                createSuspendingTaskExecution(Map.of(MetadataConstants.SUBFLOW_RESUME, true)))).isTrue();
+    }
+
+    @Test
     void testDoesNotHandleASuspendWhoseInteractionHasNoType() {
         mockJob(Map.of(MetadataConstants.PAUSABLE_TEST_RUN, true));
 

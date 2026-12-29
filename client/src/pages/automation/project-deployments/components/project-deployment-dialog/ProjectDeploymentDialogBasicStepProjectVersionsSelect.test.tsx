@@ -58,6 +58,21 @@ describe('ProjectDeploymentDialogBasicStepProjectVersionsSelect', () => {
         expect(onChange).toHaveBeenCalledWith(3);
     });
 
+    it('should not select a version while disabled', () => {
+        (useGetProjectVersionsQuery as Mock).mockReturnValue({
+            data: [{status: ProjectStatus.Published, version: 1}],
+            isPending: false,
+        });
+
+        const onChange = vi.fn();
+
+        render(<ProjectDeploymentDialogBasicStepProjectVersionsSelect disabled onChange={onChange} projectId={1} />);
+
+        expect(onChange).not.toHaveBeenCalled();
+        expect(screen.getByRole('combobox')).toBeDisabled();
+        expect(screen.getByText('Select version')).toBeInTheDocument();
+    });
+
     it('should keep a version that is already selected', () => {
         (useGetProjectVersionsQuery as Mock).mockReturnValue({
             data: [

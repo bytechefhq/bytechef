@@ -17,10 +17,17 @@
 package com.bytechef.security.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -32,10 +39,13 @@ import com.bytechef.platform.security.web.authentication.TenantWebAuthentication
 import com.bytechef.platform.security.web.config.AuthorizeHttpRequestContributor;
 import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
+import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.TwoFactorAuthentication;
+import com.bytechef.security.web.filter.TwoFactorVerificationFilter;
 import com.bytechef.security.web.rememberme.PersistentTokenRememberMeServices;
 import com.bytechef.tenant.service.TenantService;
 import jakarta.servlet.DispatcherType;
@@ -55,6 +65,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -64,8 +75,11 @@ import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.AuthenticationEventPublisher;
 import org.springframework.security.authentication.DefaultAuthenticationEventPublisher;
 import org.springframework.security.authentication.RememberMeAuthenticationToken;
@@ -75,19 +89,24 @@ import org.springframework.security.authentication.event.AuthenticationFailureBa
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.NestedTestConfiguration;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.cors.CorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * @author Ivica Cardic
@@ -405,6 +424,7 @@ class SecurityConfigurationIntTest {
             SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class,
             RememberMeAutoLogin.RememberMeAutoLoginConfiguration.class
         })
+    @TestPropertySource(properties = "bytechef.security.login.enabled=true")
     class RememberMeAutoLogin {
 
         private static final String COOKIE_TENANT_ID = "000003";
@@ -459,6 +479,7 @@ class SecurityConfigurationIntTest {
             when(tenantService.isMultiTenantEnabled()).thenReturn(true);
             when(tenantService.getTenantIdsByUserLogin("jane")).thenReturn(List.of(FIRST_TENANT_ID));
             when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
+            when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
             when(userService.getUser(1L)).thenReturn(user);
             when(userDetailsService.loadUserByUsername("jane"))
                 .thenReturn(
@@ -499,6 +520,7 @@ class SecurityConfigurationIntTest {
 
             when(tenantService.isMultiTenantEnabled()).thenReturn(false);
             when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
+            when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
             when(userService.getUser(1L)).thenReturn(user);
             when(userDetailsService.loadUserByUsername("jane"))
                 .thenReturn(
@@ -558,10 +580,12 @@ class SecurityConfigurationIntTest {
             @Bean
             RememberMeServices rememberMeServices(
                 RememberMeKey rememberMeKey, UserDetailsService userDetailsService,
-                PersistentTokenService persistentTokenService, TenantService tenantService) {
+                PersistentTokenService persistentTokenService, TenantService tenantService,
+                ObjectProvider<TwoFactorAuthenticationCustomizer> twoFactorAuthenticationCustomizerProvider) {
 
                 return new PersistentTokenRememberMeServices(
-                    rememberMeKey, userDetailsService, persistentTokenService, tenantService);
+                    rememberMeKey, userDetailsService, persistentTokenService, tenantService,
+                    twoFactorAuthenticationCustomizerProvider);
             }
 
             @Bean
@@ -581,6 +605,132 @@ class SecurityConfigurationIntTest {
                 String rememberMeProbe() {
                     return "ok";
                 }
+            }
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class,
+            PersistentTokenRememberMeServices.class, TwoFactorVerificationFilter.class,
+            TwoFactorLogin.TwoFactorLoginConfiguration.class
+        },
+        properties = "bytechef.security.two-factor-authentication.enabled=true")
+    class TwoFactorLogin {
+
+        private static final String CODE = "123456";
+        private static final String LOGIN = "jane";
+
+        @MockitoBean
+        private AuthenticationFailureHandler authenticationFailureHandler;
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PersistentTokenService persistentTokenService;
+
+        @MockitoBean
+        private TenantService tenantService;
+
+        @MockitoBean
+        private UserDetailsService userDetailsService;
+
+        @MockitoBean
+        private UserService userService;
+
+        @Test
+        void testRememberMeCookieIsIssuedOnlyAfterTheCodeIsVerified() throws Exception {
+            User user = new User();
+
+            user.setId(1L);
+            user.setLogin(LOGIN);
+            user.setTotpEnabled(true);
+
+            when(userService.fetchUser(1L)).thenReturn(Optional.of(user));
+            when(userService.fetchUserByLogin(LOGIN)).thenReturn(Optional.of(user));
+            when(userService.verifyTotpCode(LOGIN, CODE)).thenReturn(true);
+            when(userDetailsService.loadUserByUsername(LOGIN)).thenReturn(
+                new org.springframework.security.core.userdetails.User(
+                    LOGIN, "{noop}password", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+
+            MvcResult loginResult = mockMvc.perform(
+                post("/api/authentication")
+                    .with(csrf())
+                    .param("username", LOGIN)
+                    .param("password", "password")
+                    .param("remember-me", "true"))
+                .andExpect(status().isAccepted())
+                .andExpect(cookie().doesNotExist("remember-me"))
+                .andReturn();
+
+            verify(persistentTokenService, never()).save(any(PersistentToken.class));
+
+            MockHttpServletRequest loginRequest = loginResult.getRequest();
+
+            mockMvc.perform(
+                post("/api/mfa/verify")
+                    .servletPath("/api/mfa/verify")
+                    .with(csrf())
+                    .session((MockHttpSession) Objects.requireNonNull(loginRequest.getSession(false)))
+                    .content("{\"code\":\"" + CODE + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(cookie().exists("remember-me"));
+
+            verify(persistentTokenService).save(any(PersistentToken.class));
+        }
+
+        @TestConfiguration
+        static class TwoFactorLoginConfiguration {
+
+            @Bean
+            AuthenticationSuccessHandler authenticationSuccessHandler() {
+                return (request, response, authentication) -> {
+                    SecurityContext securityContext = SecurityContextHolder.getContext();
+
+                    securityContext.setAuthentication(new TwoFactorAuthentication(authentication));
+
+                    new HttpSessionSecurityContextRepository().saveContext(securityContext, request, response);
+
+                    response.setStatus(HttpStatus.ACCEPTED.value());
+                };
+            }
+
+            @Bean
+            List<AuthorizeHttpRequestContributor> authorizeHttpRequestContributors() {
+                return List.of();
+            }
+
+            @Bean
+            ObjectMapper objectMapper() {
+                return new ObjectMapper();
+            }
+
+            @Bean
+            PasswordEncoder passwordEncoder() {
+                return PasswordEncoderFactories.createDelegatingPasswordEncoder();
+            }
+
+            @Bean
+            List<SecurityConfigurerContributor> securityConfigurerContributors() {
+                return List.of();
+            }
+
+            @Bean
+            List<SpaWebFilterContributor> spaWebFilterContributors() {
+                return List.of();
+            }
+
+            @Bean
+            TwoFactorAuthenticationCustomizer twoFactorAuthenticationCustomizer() {
+                return authentication -> true;
             }
         }
     }
@@ -743,6 +893,121 @@ class SecurityConfigurationIntTest {
                 .map(AuthenticationSuccessEvent::getAuthentication)
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("No AuthenticationSuccessEvent was published"));
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class, LoginConfiguration.class
+        })
+    @TestPropertySource(properties = "bytechef.security.login.enabled=false")
+    class LoginDisabled {
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @Test
+        void testContextStartsWithoutUserServices() {
+        }
+
+        @Test
+        void testLoginEndpointIsNotServed() throws Exception {
+            mockMvc.perform(post("/api/authentication")
+                .param("username", "admin")
+                .param("password", "admin")
+                .with(csrf()))
+                .andExpect(status().isUnauthorized());
+        }
+
+        @Test
+        void testRememberMeCookieIsIgnored() throws Exception {
+            mockMvc.perform(get("/api/ping").cookie(new Cookie("remember-me", "abc")))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().doesNotExist("Set-Cookie"));
+        }
+
+        @Test
+        void testSessionAuthenticationIsHonored() throws Exception {
+            mockMvc.perform(get("/api/ping").with(user("admin")))
+                .andExpect(status().isOk());
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class, LoginConfiguration.class
+        })
+    class LoginEnabled {
+
+        @MockitoBean
+        private AuthenticationFailureHandler authenticationFailureHandler;
+
+        @MockitoBean
+        private AuthenticationSuccessHandler authenticationSuccessHandler;
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @MockitoBean
+        private RememberMeServices rememberMeServices;
+
+        @Test
+        void testLoginEndpointIsServed() throws Exception {
+            mockMvc.perform(post("/api/authentication")
+                .param("username", "admin")
+                .param("password", "admin")
+                .with(csrf()))
+                .andExpect(status().isOk());
+
+            verify(authenticationFailureHandler).onAuthenticationFailure(any(), any(), any());
+        }
+    }
+
+    @TestConfiguration
+    static class LoginConfiguration {
+
+        @Bean
+        List<AuthorizeHttpRequestContributor> authorizeHttpRequestContributors() {
+            return List.of();
+        }
+
+        @Bean
+        List<SecurityConfigurerContributor> securityConfigurerContributors() {
+            return List.of();
+        }
+
+        @Bean
+        List<SpaWebFilterContributor> spaWebFilterContributors() {
+            return List.of();
+        }
+
+        @RestController
+        static class PingController {
+
+            @GetMapping("/api/ping")
+            String ping() {
+                return "pong";
+            }
         }
     }
 }

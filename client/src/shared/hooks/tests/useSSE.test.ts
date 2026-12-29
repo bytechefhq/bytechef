@@ -1,6 +1,7 @@
 import {act, renderHook, waitFor} from '@testing-library/react';
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
+import {extractStreamChunk} from '../../util/stream-utils';
 import {SSERequestType, useSSE} from '../useSSE';
 
 const encoder = new TextEncoder();
@@ -212,6 +213,35 @@ describe('useSSE', () => {
 
         await waitFor(() => expect(onStream).toHaveBeenCalledWith('line1\nline2'));
         await waitFor(() => expect(onStream).toHaveBeenCalledWith('line3'));
+    });
+
+    it.each([
+        ['numbers', ['The year ', '2026', ' costs ', '1.50', ' end.'], 'The year 2026 costs 1.50 end.'],
+        ['empty quotes', ['const name = ', '""', ';'], 'const name = "";'],
+        ['an escaped line break', ['join(', '"\\n"', ')'], 'join("\\n")'],
+        ['a quoted word', ['Answer ', '"yes"', '.'], 'Answer "yes".'],
+        ['an answer that is JSON text', ['{"text":"Hello"}'], '{"text":"Hello"}'],
+        ['an answer that is nested JSON text', ['{"message":{"id":1}}'], '{"message":{"id":1}}'],
+        ['pieces of JSON text', ['{"text"', ':', '"Hello"', '}'], '{"text":"Hello"}'],
+    ])('keeps %s in streamed text', async (_, pieces, expected) => {
+        const wire = pieces.map((piece) => `event:stream\ndata:${JSON.stringify(piece)}\n\n`).join('');
+
+        global.fetch = vi.fn<typeof fetch>().mockResolvedValue(new Response(wire, {status: 200}));
+
+        let text = '';
+
+        const request: SSERequestType = {init: {method: 'GET'}, url: '/sse'};
+        const eventHandlers = {
+            stream: (data: unknown) => {
+                text += extractStreamChunk(data);
+            },
+        };
+
+        const {result} = renderHook(() => useSSE(request, {eventHandlers}));
+
+        await waitFor(() => expect(result.current.connectionState).toBe('CLOSED'));
+
+        expect(text).toBe(expected);
     });
 
     it('calls onClose after the server ends the stream', async () => {
@@ -485,6 +515,73 @@ describe('useSSE', () => {
         await waitFor(() => expect(onRequestAbort).toHaveBeenCalledWith(firstRequest));
     });
 
+    it('passes the title of a 403 problem to the error callback', async () => {
+        global.fetch = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(new Response(JSON.stringify({title: 'Not allowed'}), {status: 403}))
+            .mockResolvedValueOnce(new Response('denied', {status: 403}));
+
+        const onRequestError = vi.fn();
+
+        const firstRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/first'};
+        const secondRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/second'};
+
+        const {rerender} = renderHook(({request}) => useSSE(request, {onRequestError}), {
+            initialProps: {request: firstRequest},
+        });
+
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(403, firstRequest, {title: 'Not allowed'}));
+
+        rerender({request: secondRequest});
+
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(403, secondRequest, null));
+    });
+
+    it('reports the abort of a request whose 403 problem arrives after a newer request started', async () => {
+        const secondStream = makeStream();
+
+        let resolveProblem: (problem: unknown) => void = () => {};
+
+        const refusedResponse = new Response('{}', {status: 403});
+
+        const clonedResponse = new Response('{}', {status: 403});
+
+        const readProblemSpy = vi.spyOn(clonedResponse, 'json').mockReturnValue(
+            new Promise((resolve) => {
+                resolveProblem = resolve;
+            })
+        );
+
+        vi.spyOn(refusedResponse, 'clone').mockReturnValue(clonedResponse);
+
+        global.fetch = vi
+            .fn<typeof fetch>()
+            .mockResolvedValueOnce(refusedResponse)
+            .mockResolvedValueOnce(new Response(secondStream.stream, {status: 200}));
+
+        const onRequestAbort = vi.fn();
+        const onRequestError = vi.fn();
+
+        const firstRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/first'};
+        const secondRequest: SSERequestType = {init: {method: 'POST'}, url: '/job/resume/second'};
+
+        const {rerender} = renderHook(({request}) => useSSE(request, {onRequestAbort, onRequestError}), {
+            initialProps: {request: firstRequest},
+        });
+
+        await waitFor(() => expect(readProblemSpy).toHaveBeenCalled());
+
+        rerender({request: secondRequest});
+
+        await act(async () => {
+            resolveProblem({title: 'Not allowed'});
+        });
+
+        await waitFor(() => expect(onRequestAbort).toHaveBeenCalledWith(firstRequest));
+
+        expect(onRequestError).not.toHaveBeenCalled();
+    });
+
     it('passes the request to the success and error callbacks', async () => {
         const rs = makeStream();
 
@@ -503,26 +600,26 @@ describe('useSSE', () => {
             initialProps: {request: failingRequest},
         });
 
-        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(410, failingRequest, undefined));
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledWith(410, failingRequest, null));
 
         rerender({request: succeedingRequest});
 
         await waitFor(() => expect(onRequestSuccess).toHaveBeenCalledWith(succeedingRequest));
     });
 
-    it('passes the error code of a refused request to the error callback', async () => {
+    it('passes the problem detail of a refused request to the error callback', async () => {
+        const problemDetail = {detail: 'Not yours.', errorCode: 'TEST_RUN_OWNER_REQUIRED'};
+
         global.fetch = vi
             .fn<typeof fetch>()
-            .mockResolvedValue(new Response(JSON.stringify({errorCode: 'TEST_RUN_OWNER_REQUIRED'}), {status: 403}));
+            .mockResolvedValue(new Response(JSON.stringify(problemDetail), {status: 403}));
 
         const onRequestError = vi.fn();
         const request: SSERequestType = {init: {method: 'POST'}, url: '/workflow-tests/1/resume'};
 
         renderHook(() => useSSE(request, {onRequestError}));
 
-        await waitFor(() =>
-            expect(onRequestError).toHaveBeenCalledExactlyOnceWith(403, request, 'TEST_RUN_OWNER_REQUIRED')
-        );
+        await waitFor(() => expect(onRequestError).toHaveBeenCalledExactlyOnceWith(403, request, problemDetail));
     });
 
     it('drops an event that was read but not yet handled when the stream is closed', async () => {

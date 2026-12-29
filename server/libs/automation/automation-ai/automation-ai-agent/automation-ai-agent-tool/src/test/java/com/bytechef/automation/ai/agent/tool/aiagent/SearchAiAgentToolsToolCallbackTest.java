@@ -28,6 +28,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
@@ -137,6 +138,48 @@ class SearchAiAgentToolsToolCallbackTest {
         JsonNode result = jsonMapper.readTree(searchAiAgentToolsToolCallback.call("{}"));
 
         assertThat(componentNames(result)).containsExactlyInAnyOrder("dateHelper", "mathHelper", "slack");
+    }
+
+    @Test
+    void testCallReturnsOnlyTheLatestVersionOfAComponent() {
+        ClusterElementDefinition latestToolDefinition = toolDefinition(
+            "googleSheets", "getRows", "Get Rows", "Get all rows from a Google Sheet.");
+
+        when(latestToolDefinition.getComponentVersion()).thenReturn(2);
+
+        mockToolDefinitions(
+            toolDefinition("googleSheets", "getRows", "Get Rows", "Get all rows from a Google Sheet."),
+            latestToolDefinition,
+            toolDefinition("slack", "sendChannelMessage", "Send Channel Message", "Posts a message to a channel."));
+
+        JsonNode result = jsonMapper.readTree(searchAiAgentToolsToolCallback.call("{\"query\": \"google sheets\"}"));
+
+        assertThat(result.size()).isEqualTo(1);
+        assertThat(result.at("/0/componentVersion")
+            .asInt()).isEqualTo(2);
+
+        assertThat(search("")).containsExactly("googleSheets.getRows", "slack.sendChannelMessage");
+    }
+
+    private void mockToolDefinitions(ClusterElementDefinition... toolDefinitions) {
+        when(clusterElementDefinitionService.getRootClusterElementDefinitions("aiAgent", 1, "tools"))
+            .thenReturn(List.of(toolDefinitions));
+    }
+
+    private List<String> search(String query) {
+        JsonNode result = jsonMapper.readTree(
+            searchAiAgentToolsToolCallback.call(jsonMapper.writeValueAsString(Map.of("query", query))));
+
+        List<String> toolNames = new ArrayList<>();
+
+        for (JsonNode entry : result) {
+            JsonNode componentName = entry.get("componentName");
+            JsonNode actionName = entry.get("actionName");
+
+            toolNames.add(componentName.asString() + "." + actionName.asString());
+        }
+
+        return toolNames;
     }
 
     private static List<String> componentNames(JsonNode result) {
