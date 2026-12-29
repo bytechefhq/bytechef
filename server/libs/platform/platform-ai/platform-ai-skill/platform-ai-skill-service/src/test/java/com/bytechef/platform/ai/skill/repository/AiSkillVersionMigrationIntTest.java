@@ -22,6 +22,7 @@ import com.bytechef.test.config.h2.H2DataSourceConfiguration;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -47,8 +48,10 @@ import org.testcontainers.containers.PostgreSQLContainer;
  */
 class AiSkillVersionMigrationIntTest {
 
-    private static final String CHANGELOG_FILE =
+    private static final String AI_SKILL_VERSION_CHANGELOG_FILE =
         "config/liquibase/changelog/ai/skill/20261230000001_ai_skill_version.xml";
+    private static final String BACKFILL_CHANGELOG_FILE =
+        "config/liquibase/changelog/ai/skill/20261230000002_workflow_ai_skill_version_backfill.xml";
     private static final String CREATE_AI_SKILL_TABLE_SQL =
         "CREATE TABLE ai_skill (id BIGINT PRIMARY KEY, name VARCHAR(256) NOT NULL, description TEXT, " +
             "skill_file TEXT NOT NULL, created_date TIMESTAMP NOT NULL, created_by VARCHAR(50) NOT NULL, " +
@@ -100,7 +103,7 @@ class AiSkillVersionMigrationIntTest {
             INSERT_AI_SKILL_SQL, 2L, "second", null, "second file", Timestamp.valueOf(CREATED_DATE), "creator",
             Timestamp.valueOf(SECOND_LAST_MODIFIED_DATE), "second editor", 0);
 
-        runChangelog();
+        runChangelog(AI_SKILL_VERSION_CHANGELOG_FILE);
 
         List<VersionRow> versionRows = jdbcTemplate.query(
             "SELECT ai_skill_id, version, name, description, skill_file, content_hash, restored_from_version, " +
@@ -124,6 +127,52 @@ class AiSkillVersionMigrationIntTest {
             .containsExactly(false, false);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        POSTGRESQL_14, H2
+    })
+    void testPublishedWorkflowsUseVersionOneOfTheirSkills(String databaseName) throws Exception {
+        connect(databaseName);
+
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
+
+        jdbcTemplate.execute(CREATE_AI_SKILL_TABLE_SQL);
+        jdbcTemplate.execute(
+            "CREATE TABLE workflow (id VARCHAR(256) PRIMARY KEY, definition TEXT NOT NULL, format INT NOT NULL)");
+        jdbcTemplate.execute(
+            "CREATE TABLE project_version (project_id BIGINT NOT NULL, version INT NOT NULL, status INT NOT NULL)");
+        jdbcTemplate.execute(
+            "CREATE TABLE project_workflow (project_id BIGINT NOT NULL, project_version INT NOT NULL, " +
+                "workflow_id VARCHAR(256) NOT NULL)");
+
+        jdbcTemplate.update(
+            INSERT_AI_SKILL_SQL, 1L, "first", "first description", "first file", Timestamp.valueOf(CREATED_DATE),
+            "creator", Timestamp.valueOf(FIRST_LAST_MODIFIED_DATE), "first editor", 3);
+        jdbcTemplate.update(
+            "INSERT INTO workflow (id, definition, format) VALUES ('workflow-1', ?, 0)",
+            """
+                {
+                    "triggers": [{"name": "trigger_1", "type": "manual/v1/manual"}],
+                    "tasks": [{"name": "claudeCode_1", "type": "claudeCode/v1/chat", "parameters": {"skills": [1]}}]
+                }
+                """);
+        jdbcTemplate.update("INSERT INTO project_version (project_id, version, status) VALUES (1, 1, 1)");
+        jdbcTemplate.update(
+            "INSERT INTO project_workflow (project_id, project_version, workflow_id) VALUES (1, 1, 'workflow-1')");
+
+        runChangelog(AI_SKILL_VERSION_CHANGELOG_FILE);
+        runChangelog(BACKFILL_CHANGELOG_FILE);
+
+        assertThat(
+            jdbcTemplate.queryForObject(
+                "SELECT ai_skill_version.version FROM workflow_ai_skill_version JOIN ai_skill_version " +
+                    "ON ai_skill_version.id = workflow_ai_skill_version.ai_skill_version_id " +
+                    "WHERE workflow_id = 'workflow-1' AND workflow_ai_skill_version.ai_skill_id = 1 " +
+                    "AND pinned_version = 0",
+                Integer.class))
+                    .isEqualTo(1);
+    }
+
     private void connect(String databaseName) throws SQLException {
         if (H2.equals(databaseName)) {
             DataSource dataSource = new H2DataSourceConfiguration().dataSource();
@@ -133,16 +182,21 @@ class AiSkillVersionMigrationIntTest {
             connection = DriverManager.getConnection(
                 POSTGRESQL_CONTAINER.getJdbcUrl(), POSTGRESQL_CONTAINER.getUsername(),
                 POSTGRESQL_CONTAINER.getPassword());
+
+            try (Statement statement = connection.createStatement()) {
+                statement.execute("DROP SCHEMA public CASCADE");
+                statement.execute("CREATE SCHEMA public");
+            }
         }
     }
 
-    private void runChangelog() throws LiquibaseException {
+    private void runChangelog(String changelogFile) throws LiquibaseException {
         Database database = DatabaseFactory.getInstance()
             .findCorrectDatabaseImplementation(new JdbcConnection(connection));
 
         new CommandScope(UpdateCommandStep.COMMAND_NAME)
             .addArgumentValue(DbUrlConnectionArgumentsCommandStep.DATABASE_ARG, database)
-            .addArgumentValue(UpdateCommandStep.CHANGELOG_FILE_ARG, CHANGELOG_FILE)
+            .addArgumentValue(UpdateCommandStep.CHANGELOG_FILE_ARG, changelogFile)
             .execute();
     }
 
