@@ -37,8 +37,6 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
 import io.grpc.ServerInterceptors;
-import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
@@ -403,16 +401,15 @@ class RemoteJobResumeFacadeClientIntTest {
     }
 
     @Test
-    void testResumeJobStreamingOfAMissingJobFails() {
+    void testResumeJobStreamingOfAMissingJobIsGone() {
         JobResumeId jobResumeId = JobResumeId.of("public", Long.MAX_VALUE);
 
-        assertThatThrownBy(
-            () -> remoteJobResumeFacadeClient.resumeJobStreaming(jobResumeId.toString(), Map.of(), jobId -> {}))
-                .isInstanceOf(StatusRuntimeException.class)
-                .hasMessageContaining("NoSuchElementException")
-                .extracting(exception -> ((StatusRuntimeException) exception).getStatus()
-                    .getCode())
-                .isEqualTo(Status.Code.INTERNAL);
+        AtomicLong acceptedJobId = new AtomicLong();
+
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJobStreaming(jobResumeId.toString(), Map.of(), acceptedJobId::set))
+                .isEqualTo(JobResumeOutcome.GONE);
+        assertThat(acceptedJobId.get()).isZero();
     }
 
     private Future<JobResumeOutcome> resumeWhileTheFirstResumeHoldsTheJob(
