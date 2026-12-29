@@ -141,14 +141,15 @@ If a Telegram bot also starts a workflow or an agent, its button presses arrive 
 
 An approval without form fields gets **Approve** and **Discard** buttons in all of these channels. An approval with form fields always opens the hosted form, except in a chat.
 
-Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead.
+Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead. In WhatsApp (Meta), a single question of an agent where people choose one option has buttons or a list.
 
-When a Slack or Telegram message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack) and [Answer a question in Telegram](/platform/automation/build/ai-agents#answer-a-question-in-telegram). Forms and approvals cannot be answered by typing.
+When a Slack, Telegram or WhatsApp message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack), [Answer a question in Telegram](/platform/automation/build/ai-agents#answer-a-question-in-telegram) and [Answer a question in WhatsApp](/platform/automation/build/ai-agents#answer-a-question-in-whatsapp). Forms and approvals cannot be answered by typing.
 
 | Channel | Fields in the message | Only a link to the page when |
 |---|---|---|
 | Slack | **Input**, **Textarea**, **Radio Button** and **Select** | There are more than 47 fields, or a form has a choice with more than 10 options or with an option label longer than 75 characters. Long option labels in a question of an agent are shortened instead. |
 | Telegram | **Radio Button** and **Select** | A form has a text field, there are more than 4 questions, they have more than 98 options together, or the message is longer than 4,096 characters. |
+| WhatsApp (Meta) | One question of an agent that takes one option, as buttons or as a list | It is a form, there is more than one question, the question takes more than one option or has more than 10 options, two options are the same, or the message is longer than 1,024 characters. |
 | Discord | **Radio Button** and **Select** as buttons or menus. **Input** and **Textarea** in a window that opens with **Write an answer**. | There is no choice at all, there are more than 4 choices or more than 5 text fields, a choice has more than 25 options, or the message is longer than 2,000 characters. |
 | Microsoft Teams Bot | **Input**, **Textarea**, **Number**, **Date Picker**, **Radio Button** and **Select** | There are more than 4 questions, or one of [these cases](/reference/components/microsoft-teams-bot_v1#approvals-questions-and-forms) applies. |
 
