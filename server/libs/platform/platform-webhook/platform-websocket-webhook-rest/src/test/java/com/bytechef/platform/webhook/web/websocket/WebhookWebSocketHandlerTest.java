@@ -28,9 +28,11 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
+import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
@@ -238,6 +240,31 @@ class WebhookWebSocketHandlerTest {
             Map.of("event", "start", "message", "Workflow execution started", "webhookId", "webhook-1"),
             Map.of("data", "chunk", "event", "stream"),
             Map.of("event", "error", "message", "job failed"));
+
+        verify(webSocketSession).close(CloseStatus.SERVER_ERROR);
+    }
+
+    @Test
+    void testExecuteOfARefusedTriggerIsAnsweredWithAnError() throws Exception {
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
+
+        when(webhookWorkflowExecutor.stream(any(WorkflowExecutionId.class), any(WebhookRequest.class), any()))
+            .thenAnswer(invocation -> {
+                SseStreamBridge sseStreamBridge = invocation.getArgument(2);
+
+                sseStreamBridge.onError(
+                    new ConfigurationException("Trigger can't be called", WebhookErrorType.TRIGGER_NOT_CALLABLE));
+
+                return CompletableFuture.completedFuture(null);
+            });
+
+        webhookWebSocketHandler.handleTextMessage(
+            webSocketSession,
+            new TextMessage("{\"action\":\"execute\",\"workflowExecutionId\":\"" + createWebhookId() + "\"}"));
+
+        assertThat(getSentMessages(webSocketSession)).containsExactly(
+            Map.of("event", "start", "message", "Workflow execution started", "webhookId", "webhook-1"),
+            Map.of("event", "error", "message", "Trigger can't be called"));
 
         verify(webSocketSession).close(CloseStatus.SERVER_ERROR);
     }

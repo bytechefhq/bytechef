@@ -25,6 +25,8 @@ public class WebhookErrorType extends AbstractErrorType {
 
     public static final WebhookErrorType SUSPENDING_TASK_IN_SYNC_EXECUTION = new WebhookErrorType(100);
 
+    public static final WebhookErrorType TRIGGER_NOT_CALLABLE = new WebhookErrorType(101);
+
     private WebhookErrorType(int errorKey) {
         super(WebhookErrorType.class, errorKey);
     }

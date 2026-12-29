@@ -45,6 +45,7 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.file.storage.TempFileStorage;
+import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
@@ -56,6 +57,7 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -65,9 +67,11 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -360,6 +364,40 @@ class WebhookTriggerControllerIntTest {
         assertThatThrownBy(() -> mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString())))
             .rootCause()
             .isSameAs(configurationException);
+    }
+
+    @Test
+    void testRefusedTriggerSurfacesTheConfigurationError() {
+        ConfigurationException configurationException = new ConfigurationException(
+            "Trigger can't be called", WebhookErrorType.TRIGGER_NOT_CALLABLE);
+
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        doThrow(configurationException).when(webhookWorkflowExecutor)
+            .executeAsync(any(), any());
+
+        assertThatThrownBy(() -> mockMvc.perform(post("/webhooks/{id}", workflowExecutionId.toString())))
+            .rootCause()
+            .isSameAs(configurationException);
+    }
+
+    @Test
+    void testRefusedTriggerOnTheStreamingAddressSendsAnErrorEvent() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(webhookWorkflowExecutor.stream(any(), any(), any())).thenAnswer(invocation -> {
+            SseStreamBridge sseStreamBridge = invocation.getArgument(2);
+
+            sseStreamBridge.onError(
+                new ConfigurationException("Trigger can't be called", WebhookErrorType.TRIGGER_NOT_CALLABLE));
+
+            return CompletableFuture.completedFuture(null);
+        });
+
+        MvcResult mvcResult = mockMvc.perform(post("/webhooks/{id}/sse", workflowExecutionId.toString()))
+            .andReturn();
+
+        MockHttpServletResponse response = mvcResult.getResponse();
+
+        assertThat(response.getContentAsString()).contains("event:error", "Trigger can't be called");
     }
 
     @Test

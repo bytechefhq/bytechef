@@ -32,6 +32,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.AppEventComponentDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
@@ -85,6 +86,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         "Workflows that return a synchronous response can't contain steps that pause the run, such as approval " +
             "or wait steps. Step '%s' (%s) would pause it. Use a trigger that responds asynchronously, or remove " +
             "the step.";
+    private static final String TRIGGER_NOT_CALLABLE_MESSAGE =
+        "Trigger '%s' can't be called at its webhook address. Fire its App Event instead.";
 
     private static final Logger log = LoggerFactory.getLogger(WebhookWorkflowExecutorImpl.class);
 
@@ -127,6 +130,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @Override
     public void executeAsync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
+        checkTriggerCallable(workflowExecutionId);
+
         eventPublisher.publishEvent(
             new TriggerWebhookEvent(new WebhookParameters(workflowExecutionId, webhookRequest)));
     }
@@ -134,6 +139,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @Override
     public CompletableFuture<Void> executeAsync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge) {
+
+        checkTriggerCallable(workflowExecutionId);
 
         TriggerOutput triggerOutput = webhookWorkflowSyncExecutor.execute(workflowExecutionId, webhookRequest);
 
@@ -180,6 +187,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @Override
     public @Nullable Object executeSync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, LongConsumer jobIdListener) {
+
+        checkTriggerCallable(workflowExecutionId);
 
         Object outputs;
 
@@ -249,6 +258,14 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @Override
     public CompletableFuture<Void> stream(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge) {
+
+        try {
+            checkTriggerCallable(workflowExecutionId);
+        } catch (ConfigurationException configurationException) {
+            sseStreamBridge.onError(configurationException);
+
+            return CompletableFuture.completedFuture(null);
+        }
 
         if (isWorkflowDisabled(workflowExecutionId)) {
             sseStreamBridge.onError(new IllegalStateException("Workflow is disabled."));
@@ -408,6 +425,18 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             .map(pendingWebhookEnable -> webhookWorkflowSyncExecutor.validateOnEnable(
                 workflowExecutionId, pendingWebhookEnable, webhookRequest))
             .orElseGet(WebhookValidateResponse::badRequest);
+    }
+
+    private void checkTriggerCallable(WorkflowExecutionId workflowExecutionId) {
+        WorkflowNodeType triggerType = getTriggerType(workflowExecutionId);
+
+        if (Objects.equals(triggerType.name(), AppEventComponentDefinition.APP_EVENT) &&
+            Objects.equals(triggerType.operation(), AppEventComponentDefinition.NEW_EVENT)) {
+
+            throw new ConfigurationException(
+                TRIGGER_NOT_CALLABLE_MESSAGE.formatted(workflowExecutionId.getTriggerName()),
+                WebhookErrorType.TRIGGER_NOT_CALLABLE);
+        }
     }
 
     private void collectWebhookResponse(
