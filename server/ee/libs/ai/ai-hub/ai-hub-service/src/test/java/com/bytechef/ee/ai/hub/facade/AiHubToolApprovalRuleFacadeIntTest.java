@@ -105,6 +105,17 @@ public class AiHubToolApprovalRuleFacadeIntTest {
     }
 
     @Test
+    public void testTheMcpServerToolCannotHaveARule() {
+        assertThatThrownBy(
+            () -> aiHubToolApprovalRuleFacade.createRule(
+                WORKSPACE_ID, " callMcpServerTool ", AiHubToolApprovalRule.Mode.EXEMPT))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(aiHubToolApprovalRuleRepository.count()).isZero();
+        assertThat(aiHubToolApprovalRuleFacade.getDefaultToolNames()).doesNotContain("callMcpServerTool");
+    }
+
+    @Test
     public void testCreateRuleSavesACatalogRuleWithTheWorkspaceIdFromTheArgument() {
         AiHubToolApprovalRule savedRule = aiHubToolApprovalRuleFacade.createRule(
             WORKSPACE_ID, " deleteProject ", AiHubToolApprovalRule.Mode.REQUIRE);

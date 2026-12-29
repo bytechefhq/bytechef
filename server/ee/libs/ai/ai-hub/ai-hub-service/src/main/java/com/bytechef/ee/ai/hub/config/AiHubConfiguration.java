@@ -39,6 +39,7 @@ import com.bytechef.ee.ai.hub.memory.NamespacedSessionRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.tool.AiHubMcpServerToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.CreateWorkflowChatToolCallback;
 import com.bytechef.ee.ai.hub.tool.ListChatWorkflowsToolCallback;
@@ -111,6 +112,7 @@ public class AiHubConfiguration {
         CustomComponentFacade customComponentFacade, ProjectCodeWorkflowFacade projectCodeWorkflowFacade,
         OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory, AgentToolCatalog agentToolCatalog,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, @Lazy AiHubChatFacade aiHubChatFacade,
+        AiHubMcpServerToolCallbacksFactory aiHubMcpServerToolCallbacksFactory,
         AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
@@ -121,6 +123,7 @@ public class AiHubConfiguration {
         addPinned(toolCallbacks, openCustomComponentTabToolCallbacks(customComponentFacade, null));
         addPinned(toolCallbacks, List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, null)));
         addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(null));
+        addPinned(toolCallbacks, aiHubMcpServerToolCallbacksFactory.getAskToolCallbacks());
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatFacade)));
         addPinned(
             toolCallbacks,
@@ -139,6 +142,7 @@ public class AiHubConfiguration {
         ProjectWorkflowFacade projectWorkflowFacade, ProjectDeploymentFacade projectDeploymentFacade,
         OpenResourceTabToolCallbacksFactory openResourceTabToolCallbacksFactory,
         WorkspaceScopedToolCallbackFactory workspaceScopedToolCallbackFactory, @Lazy AiHubChatFacade aiHubChatFacade,
+        AiHubMcpServerToolCallbacksFactory aiHubMcpServerToolCallbacksFactory,
         ToolArtifactRecorder aiHubChatArtifactRecorder, AiHubToolApprovalPolicy aiHubToolApprovalPolicy) {
 
         List<ContributedToolCallback> toolCallbacks = new ArrayList<>(
@@ -155,6 +159,7 @@ public class AiHubConfiguration {
             toolCallbacks,
             List.of(new OpenCodeWorkflowTabToolCallback(projectCodeWorkflowFacade, aiHubChatArtifactRecorder)));
         addPinned(toolCallbacks, openResourceTabToolCallbacksFactory.getToolCallbacks(aiHubChatArtifactRecorder));
+        addPinned(toolCallbacks, aiHubMcpServerToolCallbacksFactory.getBuildToolCallbacks());
         addPinned(toolCallbacks, List.of(new OpenWorkflowChatTabToolCallback(aiHubChatFacade)));
         addUnpinned(
             toolCallbacks,

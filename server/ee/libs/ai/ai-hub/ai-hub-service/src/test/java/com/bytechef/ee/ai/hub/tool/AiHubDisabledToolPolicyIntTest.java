@@ -124,6 +124,41 @@ public class AiHubDisabledToolPolicyIntTest {
     }
 
     @Test
+    public void testADisabledMcpServerLeavesTheOtherServersOn() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, THREAD_ID, "mcpClient", "11", false);
+
+        assertThat(isMcpServerDisabled(THREAD_ID, 11L)).isTrue();
+        assertThat(isMcpServerDisabled(THREAD_ID, 12L)).isFalse();
+        assertThat(isMcpServerDisabled("thread-2", 11L)).isFalse();
+    }
+
+    @Test
+    public void testADisabledMcpClientTurnsEveryServerOff() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "mcpClient", null, false);
+
+        assertThat(isMcpServerDisabled(THREAD_ID, 11L)).isTrue();
+        assertThat(isMcpServerDisabled(THREAD_ID, 12L)).isTrue();
+    }
+
+    @Test
+    public void testAnEarlierMcpToolsSwitchKeepsEveryServerOff() {
+        aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "mcpClient", "mcpTools", false);
+
+        assertThat(isMcpServerDisabled(THREAD_ID, 11L)).isTrue();
+        assertThat(isMcpServerDisabled(THREAD_ID, 12L)).isTrue();
+    }
+
+    private boolean isMcpServerDisabled(String threadId, long connectionId) {
+        AgentToolInvocationContext invocationContext = AgentToolInvocationContext.builder()
+            .userId(USER_ID)
+            .workspaceId(WORKSPACE_ID)
+            .conversationId(threadId)
+            .build();
+
+        return aiHubDisabledToolPolicy.isMcpServerDisabled(invocationContext, connectionId);
+    }
+
+    @Test
     public void testSwitchesApplyOnlyToTheirUserAndWorkspace() {
         aiHubDisabledToolService.updateEnabled(USER_ID, WORKSPACE_ID, null, "slack", null, false);
 

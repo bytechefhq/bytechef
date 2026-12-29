@@ -22,6 +22,7 @@ import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
 import com.bytechef.ai.tool.catalog.AgentToolVariant;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.tool.aiagent.AiAgentToolCallbacksFactory;
@@ -73,6 +74,8 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.skill.AiHubAppliedSkillResolver;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGate;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
+import com.bytechef.ee.ai.hub.tool.AiHubMcpServerToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.tool.OpenResourceTabToolCallbacksFactory;
 import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
@@ -234,6 +237,12 @@ public final class AiHubAgentFixtures {
             availableProvider(mock(WorkspaceKnowledgeBaseFacade.class)),
             availableProvider(mock(WorkspaceMcpServerFacade.class)));
 
+    public final AiHubDisabledToolPolicy aiHubDisabledToolPolicy = mock(AiHubDisabledToolPolicy.class);
+    public final AiHubMcpServerToolCallbacksFactory aiHubMcpServerToolCallbacksFactory =
+        new AiHubMcpServerToolCallbacksFactory(
+            aiHubDisabledToolPolicy, availableProvider(mock(ClusterElementDefinitionFacade.class)),
+            availableProvider(mock(AgentConnectionLister.class)), List.of());
+
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
     private boolean toolSearchAvailable;
@@ -330,7 +339,8 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskToolCallbacks(
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), projectWorkflowFacade,
             customComponentFacade, projectCodeWorkflowFacade, openResourceTabToolCallbacksFactory, agentToolCatalog,
-            workspaceScopedToolCallbackFactory, aiHubChatFacade, aiHubToolApprovalPolicy);
+            workspaceScopedToolCallbackFactory, aiHubChatFacade, aiHubMcpServerToolCallbacksFactory,
+            aiHubToolApprovalPolicy);
     }
 
     public AiHubGlobalToolCatalog askGlobalToolCatalog() {
@@ -346,7 +356,8 @@ public final class AiHubAgentFixtures {
             agentToolCallbackContributorProvider(), availableProvider(aiAgentFacade), agentToolCatalog,
             customComponentFacade, projectCodeWorkflowFacade, projectWorkflowFacade,
             projectDeploymentFacade, openResourceTabToolCallbacksFactory,
-            workspaceScopedToolCallbackFactory, aiHubChatFacade, artifactRecorder, aiHubToolApprovalPolicy);
+            workspaceScopedToolCallbackFactory, aiHubChatFacade, aiHubMcpServerToolCallbacksFactory, artifactRecorder,
+            aiHubToolApprovalPolicy);
     }
 
     private AiHubChatClientResolver defaultChatClientResolver() {
