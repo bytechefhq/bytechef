@@ -251,6 +251,60 @@ class WebhookWebSocketHandlerTest {
     }
 
     @Test
+    void testConnectionForADisabledWorkflowIsAnsweredWithAnErrorAndClosed() throws Exception {
+        List<String> tenantIds = new CopyOnWriteArrayList<>();
+        Workflow workflow = mockWorkflowWithTrigger(Map.of("websocketTasks", "{}"));
+        Workflow subflowWorkflow = mock(Workflow.class);
+
+        when(subflowWorkflow.getId()).thenReturn("subflow-id");
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(workflow);
+        when(workflowService.create(any(), any(), any())).thenReturn(subflowWorkflow);
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any(WorkflowExecutionId.class))).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return true;
+        });
+
+        WebSocketSession webSocketSession = mockWebSocketSession(
+            "session-1", "/webhooks/" + createWebhookId("tenant1") + "?callSid=" + CALL_SID);
+
+        webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
+
+        verify(jobFacade, after(200).never()).createJob(any(JobParametersDTO.class));
+        verify(webSocketSession).close(CloseStatus.SERVER_ERROR);
+
+        assertThat(getSentMessages(webSocketSession)).containsExactly(
+            Map.of("event", "error", "message", "Workflow is disabled."));
+        assertThat(callSessionRegistry.hasSession(CALL_SID)).isFalse();
+        assertThat(tenantIds).containsExactly("tenant1");
+        assertThat(TenantContext.getCurrentTenantId()).isEqualTo("public");
+    }
+
+    @Test
+    void testCloseContinuesTheWorkflowThatWasDisabledDuringTheCall() throws Exception {
+        String webhookId = createWebhookId();
+        Workflow workflow = mockWorkflowWithTrigger(Map.of());
+
+        when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(workflow);
+
+        WebSocketSession webSocketSession = mockWebSocketSession(
+            "session-1", "/webhooks/" + webhookId + "?callSid=" + CALL_SID);
+
+        webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
+
+        CallSession callSession = callSessionRegistry.getSessionByCallSid(CALL_SID)
+            .orElseThrow();
+
+        callSession.setSignalCompletionOnClose(true);
+
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any(WorkflowExecutionId.class))).thenReturn(true);
+
+        webhookWebSocketHandler.afterConnectionClosed(webSocketSession, CloseStatus.NORMAL);
+
+        verify(workflowContinuationHelper).createContinuationJob(eq(webhookId), any());
+    }
+
+    @Test
     void testTextMessageWithoutTheExecuteActionIsAcknowledged() throws Exception {
         WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
         String payload = "{\"action\":\"ping\"}";
