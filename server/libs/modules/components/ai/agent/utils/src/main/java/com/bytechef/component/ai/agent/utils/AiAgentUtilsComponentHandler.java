@@ -106,7 +106,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AgentWorkspaceResolver agentWorkspaceResolver = createAgentWorkspaceResolver(agentUtils);
 
         AiAgentUtilsAutoMemoryTool agentUtilsAutoMemoryTool = new AiAgentUtilsAutoMemoryTool(
-            aiAutoMemoryService, projectDeploymentService, projectService, projectWorkflowService);
+            aiAutoMemoryService, jobService, projectDeploymentService, projectService, projectWorkflowService);
         AiAgentUtilsSmartWebFetchTool agentUtilsSmartWebFetchTool = new AiAgentUtilsSmartWebFetchTool(
             clusterElementDefinitionService, allowedPrivateHosts);
         AiAgentUtilsTaskTool agentUtilsTaskTool = new AiAgentUtilsTaskTool(
