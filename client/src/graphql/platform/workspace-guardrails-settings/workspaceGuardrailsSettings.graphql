@@ -1,0 +1,9 @@
+query WorkspaceGuardrailsSettings($workspaceId: ID!) {
+    workspaceGuardrailsSettings(workspaceId: $workspaceId) {
+        blockedTerms
+        blockingMode
+        redactPii
+        redactSecrets
+        scanResponses
+    }
+}
