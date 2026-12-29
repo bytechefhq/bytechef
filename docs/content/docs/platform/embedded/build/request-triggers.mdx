@@ -13,7 +13,7 @@ A **Request trigger** lets your application start one specific workflow for a co
 |---|---|
 | One workflow per call | The call names a single workflow uuid. |
 | Synchronous result | With the **Await Workflow and Respond** trigger, the HTTP response carries the workflow's result. |
-| Fire and forget | With the **Auto Respond with HTTP 200 Status** trigger, the call returns `200` at once and the workflow runs in the background. |
+| Fire and forget | With the **Auto Respond** trigger, the call is answered at once and the workflow runs in the background. |
 | Frontend or backend | Call it from the browser with the end user's JWT, or from your server with your API Key. |
 | Integrations and automations | The same endpoint runs integration workflows and automation workflows the connected user has added. |
 
@@ -24,8 +24,8 @@ A **Request trigger** lets your application start one specific workflow for a co
 1. Open the workflow in the editor.
 2. Add the **Request** trigger and pick one of its two operations:
    - **Await Workflow and Respond** - the caller waits for the workflow to finish. Set **Timeout (ms)** to limit the wait.
-   - **Auto Respond with HTTP 200 Status** - the caller gets `200` with no body right away. Nothing is returned from the workflow.
-3. To control the response, end the workflow with the **Webhook** component's **Response to Webhook Request** action. It sets the **Response Type** (JSON, Raw, Binary, Redirect or No Data), the **Status Code**, the **Headers** and the **Body**.
+   - **Auto Respond** - the caller gets an answer right away, `200` with no body by default. Set **Response Type** to send something else. Nothing is returned from the workflow.
+3. To control the response of **Await Workflow and Respond**, end the workflow with the **Webhook** component's **Response to Webhook Request** action. It sets the **Response Type** (JSON, Raw, Binary, Redirect or No Data), the **Status Code**, the **Headers** and the **Body**.
 4. Save and publish.
 
 The trigger's output gives the workflow the incoming request: `body`, `method`, `headers` and `parameters` (the query string). The body is parsed by content type: JSON, XML, form data and multipart forms become structured data, other `application/*` types arrive as a file, and anything else arrives as text. For the JSON body `{"orderId": "1234"}` sent in the examples below, a later step reads the order id as `${trigger_1.body.orderId}`.
@@ -86,11 +86,22 @@ With **Await Workflow and Respond**:
 
 The wait is capped at 5 minutes. A **Timeout (ms)** above that, or no timeout at all, waits 5 minutes. If the workflow does not finish in time, the run is marked failed and the call returns an error.
 
-With **Auto Respond with HTTP 200 Status**, the response is always `200` with no body. Check the run in [Workflow Executions](/platform/embedded/monitor/workflow-executions).
+With **Auto Respond**, the response is sent before the workflow runs, so it never contains the workflow's result. The trigger's **Response Type** decides what the caller gets:
+
+| Response Type | Response |
+|---|---|
+| Default | `200` with no body. |
+| JSON or Raw | The **Body**, **Headers** and **Status Code** you set. |
+| No Data | The **Headers** and **Status Code** you set, with no body. |
+| Redirect | A redirect to the **Redirect URL**, on any host. |
+
+The status code is `200` unless you change it. A redirect code (3xx) works only with the Redirect type. The headers `Location`, `Refresh` and `Set-Cookie` are not allowed. With settings that are not allowed, the call returns `500` and the workflow does not run.
+
+Check the run in [Workflow Executions](/platform/embedded/monitor/workflow-executions).
 
 ## Repeating a request
 
-With **Auto Respond with HTTP 200 Status**, you can send an `Idempotency-Key` header with up to 255
+With **Auto Respond**, you can send an `Idempotency-Key` header with up to 255
 characters. It works on both routes. Use a value that belongs to the occurrence, such as an order id, and
 send the same key when you repeat the request, for example after a timeout:
 
@@ -123,6 +134,7 @@ Webhooks that other services send to a connected user's workflow are covered by
 | `400` | The connected user or their integration instance does not exist in this environment, or the workflow failed or timed out. The body is a problem detail with the error message. |
 | `400` | The workflow has no request trigger, so it cannot be called - for example one started only by a Gmail trigger, which runs when that trigger fires. The body is a problem detail saying so. |
 | `404` | The uuid matches no integration workflow and none of the user's automations, or the matching automation is disabled (by the connected user, or by the administrator through the project's configuration) or [dangling](/platform/embedded/build/automations/automation-code-workflows#dangling-references). |
+| `500`, no body | The response settings of an **Auto Respond** trigger are not allowed or could not be read. Nothing runs. |
 
 ## Related
 
