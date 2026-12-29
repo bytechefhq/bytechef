@@ -398,8 +398,14 @@ Tasks inbox section). Load-bearing pieces:
     (`useFollowWorkflowChatRequests`), every 10 seconds and once a minute after five minutes.
     `WorkflowChatRequestFollower` compares each such request with its run. When the run used the request or ended, the
     look stores the run's answer or its next request first, and last a decision with `closed` in place of `approved` or
-    `answered`. A look that fails halfway is repeated by the next one. The stored events have fixed ids, so nothing is
-    stored twice.
+    `answered`. A look that fails halfway is repeated by the next one. The stored events have fixed ids. The JDBC and
+    the in-memory session stores ignore an id they already have, so there nothing is stored twice. This is not
+    proven for the other session stores.
+    A streamed turn is stored after its finished event was sent, so the first look can come before the request is in
+    the history. The answer then names the request in none of its three lists, as it does for a request without a run
+    id. The page goes on asking for two minutes from the first such answer
+    (`AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION`) and then stops, unless another request is still open. A decision
+    in the chat that the server refuses also starts a look, so a card that was answered elsewhere closes.
     A next request gets a card, and a signed token, only when it was delivered to the chat. The steps that ask over
     channels write the component names of the channels that delivered to `deliveredChannels` in the suspend's continue
     parameters (`MetadataConstants.DELIVERED_CHANNELS`). Without `chat` in that list, or without the list (a run that
@@ -413,6 +419,8 @@ Tasks inbox section). Load-bearing pieces:
     The look takes the lock of a turn (`InFlightAiHubRunRegistry.tryStart(threadId, null)`) only when it has something
     to store. It has no run id, so no page attaches to it. While a turn runs, storing waits for a later look.
     A question that the chat shows as a message (`data-ask-user-question`) is not followed.
+    The follower stores the card of a next request with the title "The workflow needs another answer". While the card
+    is open, `ApprovalForm` loads and shows the title of the step. A closed card can show only the stored title.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):
