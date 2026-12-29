@@ -51,8 +51,8 @@ public class SuspendedJobTenantTeardownContributor implements TenantTeardownCont
     public List<String> tearDown() {
         List<String> failures = new ArrayList<>();
 
-        for (Job job : jobService.getStaleJobs(Job.Status.STOPPED, Instant.now())) {
-            if (!JobSuspends.isAwaitingResume(job)) {
+        for (Job job : jobService.getStaleJobs(Job.Status.WAITING, Instant.now())) {
+            if (!JobSuspends.isWaitingOnSuspend(job)) {
                 continue;
             }
 
