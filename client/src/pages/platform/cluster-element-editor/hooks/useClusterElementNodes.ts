@@ -114,7 +114,7 @@ export default function useClusterElementNodes(
         const operationNameMap: Record<string, string | undefined> = {};
 
         for (const clusterRootId of clusterRootIds) {
-            const task = getTask({tasks: workflowDefinitionTasks, workflowNodeName: clusterRootId});
+            const task = getClusterRootTask({...workflowDefinitionNodes, workflowNodeName: clusterRootId});
 
             operationNameMap[clusterRootId] = task?.type?.split('/')[2] || undefined;
         }
