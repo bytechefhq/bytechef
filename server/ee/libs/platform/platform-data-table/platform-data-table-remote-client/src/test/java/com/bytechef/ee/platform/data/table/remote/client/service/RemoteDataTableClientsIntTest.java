@@ -9,21 +9,36 @@ package com.bytechef.ee.platform.data.table.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
 
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.data.table.remote.client.config.DataTableRemoteClientIntTestConfiguration;
+import com.bytechef.ee.platform.data.table.remote.client.facade.RemoteDataTableFileFacadeClient;
 import com.bytechef.ee.platform.data.table.remote.client.facade.RemoteDataTableRowFacadeClient;
 import com.bytechef.ee.platform.data.table.remote.grpc.DataTableProtoMapper;
 import com.bytechef.ee.platform.data.table.remote.grpc.DataTableRemoteServiceGrpcServer;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
+import com.bytechef.ee.remote.grpc.ManagedGrpcChannels;
+import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
 import com.bytechef.platform.data.table.domain.ColumnSpec;
 import com.bytechef.platform.data.table.domain.ColumnType;
+import com.bytechef.platform.data.table.domain.DataTableFileUpload;
+import com.bytechef.platform.data.table.domain.DataTableStoredUpload;
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
+import com.bytechef.platform.data.table.domain.NewDataTableFile;
 import com.bytechef.platform.data.table.execution.domain.CreateStrategy;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
@@ -34,23 +49,34 @@ import com.bytechef.platform.data.table.execution.domain.DataTableRowSort.Direct
 import com.bytechef.platform.data.table.execution.domain.NewRow;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
+import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
+import io.grpc.ServerBuilder;
 import io.grpc.ServerInterceptors;
+import io.grpc.ServerServiceDefinition;
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
+import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -60,14 +86,30 @@ import tools.jackson.databind.ObjectMapper;
  */
 @SpringBootTest(
     classes = DataTableRemoteClientIntTestConfiguration.class,
-    properties = "bytechef.data-table.file.removal-concurrency-limit=4")
+    properties = {
+        "bytechef.data-table.file.max-size-bytes=1024", "bytechef.data-table.file.removal-concurrency-limit=4"
+    })
 class RemoteDataTableClientsIntTest {
 
+    private static final long APP_INSTANCE_ID = 9;
+    private static final byte[] CONTENT = {
+        (byte) 0x89, 'P', 'N', 'G', 0x00, (byte) 0xff, 0x00
+    };
     private static final long ENVIRONMENT_ID = 0;
     private static final String ORDERS = "orders";
+    private static final long OTHER_ENVIRONMENT_ID = 1;
+    private static final String PICTURES = "pictures";
+    private static final String PRODUCTS = "products";
+    private static final long UPLOADED_BY = 7;
     private static final String WORKFLOW_EXECUTION_ID = WorkflowExecutionId.of(
         PlatformType.AUTOMATION, 1, "workflow-uuid", "trigger_1")
         .toString();
+
+    @Autowired
+    private DataTableFileFacade dataTableFileFacade;
+
+    @Autowired
+    private DataTableFileStorage dataTableFileStorage;
 
     @Autowired
     private DataTableRowFacade dataTableRowFacade;
@@ -90,16 +132,30 @@ class RemoteDataTableClientsIntTest {
     private long dataTableId;
     private DataTableProtoMapper dataTableProtoMapper;
     private ManagedChannel managedChannel;
+    private RemoteDataTableFileFacadeClient remoteDataTableFileFacadeClient;
     private RemoteDataTableRowFacadeClient remoteDataTableRowFacadeClient;
     private RemoteDataTableRowServiceClient remoteDataTableRowServiceClient;
     private RemoteDataTableServiceClient remoteDataTableServiceClient;
     private RemoteDataTableWebhookServiceClient remoteDataTableWebhookServiceClient;
     private RemoteDataTableWorkspaceResolverClient remoteDataTableWorkspaceResolverClient;
     private Server server;
+    private Map<String, byte[]> storedContents;
 
     @BeforeEach
     void beforeEach() throws IOException {
-        dropOrders();
+        dropTables();
+
+        storedContents = new ConcurrentHashMap<>();
+
+        when(dataTableFileStorage.storeFile(anyString(), any())).thenAnswer(invocation -> {
+            String storageName = invocation.getArgument(0);
+
+            storedContents.put(storageName, invocation.getArgument(1));
+
+            return new FileEntry(storageName, "storage://" + storageName);
+        });
+        when(dataTableFileStorage.readFile(anyString(), anyString())).thenAnswer(
+            invocation -> storedContents.get(invocation.<String>getArgument(0)));
 
         dataTableId = dataTableService.createTable(
             null, ORDERS, null,
@@ -115,12 +171,7 @@ class RemoteDataTableClientsIntTest {
 
         server = InProcessServerBuilder.forName(name)
             .directExecutor()
-            .addService(
-                ServerInterceptors.intercept(
-                    new DataTableRemoteServiceGrpcServer(
-                        dataTableService, dataTableRowFacade, dataTableRowService, dataTableWebhookService,
-                        dataTableWorkspaceResolver, dataTableProtoMapper),
-                    new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
+            .addService(createServerServiceDefinition(dataTableFileFacade))
             .build()
             .start();
 
@@ -130,6 +181,7 @@ class RemoteDataTableClientsIntTest {
 
         FixedGrpcChannels fixedGrpcChannels = new FixedGrpcChannels(managedChannel);
 
+        remoteDataTableFileFacadeClient = new RemoteDataTableFileFacadeClient(fixedGrpcChannels, objectMapper);
         remoteDataTableRowFacadeClient = new RemoteDataTableRowFacadeClient(fixedGrpcChannels, objectMapper);
         remoteDataTableRowServiceClient = new RemoteDataTableRowServiceClient(fixedGrpcChannels, objectMapper);
         remoteDataTableServiceClient = new RemoteDataTableServiceClient(fixedGrpcChannels, objectMapper);
@@ -144,7 +196,8 @@ class RemoteDataTableClientsIntTest {
         managedChannel.shutdownNow();
         server.shutdownNow();
 
-        dropOrders();
+        dropTables();
+        reset(dataTableFileStorage);
     }
 
     @Test
@@ -359,10 +412,249 @@ class RemoteDataTableClientsIntTest {
         assertThat(dataTableWebhookService.listWebhooks(dataTableId, ENVIRONMENT_ID)).isEmpty();
     }
 
-    private void dropOrders() {
-        dataTableService.fetchDataTable(null, ORDERS)
-            .ifPresent(
-                dataTable -> dataTableService.dropTable(Objects.requireNonNull(dataTable.getId()), ENVIRONMENT_ID));
+    @Test
+    void testFetchFileContentReturnsTheStoredBytes() {
+        long picturesId = createFileTable(PICTURES);
+
+        DataTableRow dataTableRow = insertRowWithFile(picturesId);
+
+        DataTableFileInfo dataTableFileInfo = getRemoteFileInfo(picturesId, dataTableRow.id());
+
+        assertThat(dataTableFileInfo).isEqualTo(
+            new DataTableFileInfo(dataTableFileInfo.id(), "cat.png", "image/png", CONTENT.length, true));
+
+        DataTableFileContent dataTableFileContent = remoteDataTableFileFacadeClient.fetchFileContent(
+            picturesId, ENVIRONMENT_ID, dataTableFileInfo)
+            .orElseThrow();
+
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+        assertThat(dataTableFileContent.file()).isEqualTo(dataTableFileInfo);
+    }
+
+    @Test
+    void testFetchFileContentIsEmptyWhenTheFileIsNotThere() {
+        long picturesId = createFileTable(PICTURES);
+        long productsId = createFileTable(PRODUCTS);
+
+        DataTableRow dataTableRow = insertRowWithFile(picturesId);
+
+        DataTableFileInfo dataTableFileInfo = getRemoteFileInfo(picturesId, dataTableRow.id());
+
+        DataTableFileInfo missingDataTableFileInfo = new DataTableFileInfo(
+            Long.MAX_VALUE, "cat.png", "image/png", CONTENT.length, true);
+
+        assertThat(remoteDataTableFileFacadeClient.fetchFileContent(picturesId, ENVIRONMENT_ID, dataTableFileInfo))
+            .isPresent();
+        assertThat(
+            remoteDataTableFileFacadeClient.fetchFileContent(picturesId, ENVIRONMENT_ID, missingDataTableFileInfo))
+                .isEmpty();
+        assertThat(
+            remoteDataTableFileFacadeClient.fetchFileContent(picturesId, OTHER_ENVIRONMENT_ID, dataTableFileInfo))
+                .isEmpty();
+        assertThat(remoteDataTableFileFacadeClient.fetchFileContent(productsId, ENVIRONMENT_ID, dataTableFileInfo))
+            .isEmpty();
+
+        assertThat(dataTableRowService.deleteRow(picturesId, dataTableRow.id(), ENVIRONMENT_ID)).isTrue();
+
+        assertThat(remoteDataTableFileFacadeClient.fetchFileContent(picturesId, ENVIRONMENT_ID, dataTableFileInfo))
+            .isEmpty();
+    }
+
+    @Test
+    void testFetchFileContentKeepsAFileOfZeroBytes() {
+        long picturesId = createFileTable(PICTURES);
+
+        DataTableRow dataTableRow = insertRowWithFile(picturesId);
+
+        storedContents.replaceAll((storageName, content) -> new byte[0]);
+
+        DataTableFileContent dataTableFileContent = remoteDataTableFileFacadeClient.fetchFileContent(
+            picturesId, ENVIRONMENT_ID, getRemoteFileInfo(picturesId, dataTableRow.id()))
+            .orElseThrow();
+
+        assertThat(dataTableFileContent.content()).isEmpty();
+    }
+
+    @Test
+    void testFetchFileContentUsesOnlyTheIdOfTheFile() {
+        long picturesId = createFileTable(PICTURES);
+
+        DataTableRow dataTableRow = insertRowWithFile(picturesId);
+
+        DataTableFileInfo dataTableFileInfo = getRemoteFileInfo(picturesId, dataTableRow.id());
+
+        DataTableFileInfo wrongDataTableFileInfo = new DataTableFileInfo(
+            dataTableFileInfo.id(), "../other.html", "text/html", 1, false);
+
+        DataTableFileContent dataTableFileContent = remoteDataTableFileFacadeClient.fetchFileContent(
+            picturesId, ENVIRONMENT_ID, wrongDataTableFileInfo)
+            .orElseThrow();
+
+        assertThat(dataTableFileContent.content()).isEqualTo(CONTENT);
+        assertThat(dataTableFileContent.file()).isSameAs(wrongDataTableFileInfo);
+    }
+
+    @Test
+    void testFetchFileContentHidesTheStorageNameWhenTheStorageFails() {
+        long picturesId = createFileTable(PICTURES);
+
+        DataTableRow dataTableRow = insertRowWithFile(picturesId);
+
+        DataTableFileInfo dataTableFileInfo = getRemoteFileInfo(picturesId, dataTableRow.id());
+
+        Set<String> storageNames = storedContents.keySet();
+
+        assertThat(storageNames).hasSize(1);
+
+        String storageName = String.join("", storageNames);
+
+        when(dataTableFileStorage.readFile(anyString(), anyString())).thenThrow(
+            new IllegalStateException("Cannot read " + storageName));
+
+        assertThatThrownBy(
+            () -> remoteDataTableFileFacadeClient.fetchFileContent(picturesId, ENVIRONMENT_ID, dataTableFileInfo))
+                .hasMessageContaining("DataTableException: The file could not be read")
+                .hasMessageNotContaining(storageName)
+                .hasNoCause();
+    }
+
+    @Test
+    void testFetchFileContentCarriesTenMegabytesOverARealChannel() throws IOException {
+        byte[] content = new byte[10_485_760];
+
+        for (int index = 0; index < content.length; index++) {
+            content[index] = (byte) (index % 251);
+        }
+
+        DataTableFileInfo dataTableFileInfo = new DataTableFileInfo(
+            3, "scan.pdf", "application/pdf", content.length, false);
+
+        DataTableFileFacade largeDataTableFileFacade = mock(DataTableFileFacade.class);
+
+        when(largeDataTableFileFacade.fetchFileContent(anyLong(), anyLong(), any()))
+            .thenReturn(Optional.of(new DataTableFileContent(dataTableFileInfo, content)));
+
+        Server networkServer = ServerBuilder.forPort(0)
+            .addService(createServerServiceDefinition(largeDataTableFileFacade))
+            .build()
+            .start();
+
+        try {
+            try (ManagedGrpcChannels managedGrpcChannels = createManagedGrpcChannels(
+                networkServer.getPort(), DataSize.ofMegabytes(64))) {
+
+                RemoteDataTableFileFacadeClient networkClient = new RemoteDataTableFileFacadeClient(
+                    managedGrpcChannels, objectMapper);
+
+                DataTableFileContent dataTableFileContent = networkClient.fetchFileContent(
+                    dataTableId, ENVIRONMENT_ID, dataTableFileInfo)
+                    .orElseThrow();
+
+                assertThat(dataTableFileContent.content()).isEqualTo(content);
+            }
+
+            try (ManagedGrpcChannels managedGrpcChannels = createManagedGrpcChannels(
+                networkServer.getPort(), DataSize.ofMegabytes(4))) {
+
+                RemoteDataTableFileFacadeClient networkClient = new RemoteDataTableFileFacadeClient(
+                    managedGrpcChannels, objectMapper);
+
+                assertThatThrownBy(
+                    () -> networkClient.fetchFileContent(dataTableId, ENVIRONMENT_ID, dataTableFileInfo))
+                        .isInstanceOfSatisfying(
+                            StatusRuntimeException.class,
+                            statusRuntimeException -> assertThat(statusRuntimeException.getStatus()
+                                .getCode()).isEqualTo(Status.Code.RESOURCE_EXHAUSTED));
+            }
+        } finally {
+            networkServer.shutdownNow();
+        }
+    }
+
+    @Test
+    void testFileValueOfARowHasAnIntegerIdAfterTheCall() {
+        long picturesId = createFileTable(PICTURES);
+
+        DataTableRow dataTableRow = insertRowWithFile(picturesId);
+
+        Map<?, ?> fileValue = getFileValue(dataTableRow);
+        Map<?, ?> remoteFileValue = getRemoteFileValue(picturesId, dataTableRow.id());
+
+        assertThat(fileValue.get("id")).isInstanceOf(Long.class);
+        assertThat(remoteFileValue.get("id")).isInstanceOf(Integer.class);
+    }
+
+    private long createFileTable(String name) {
+        return dataTableService.createTable(
+            null, name, null, List.of(new ColumnSpec("photo", ColumnType.FILE)), ENVIRONMENT_ID);
+    }
+
+    private static ManagedGrpcChannels createManagedGrpcChannels(int port, DataSize maxInboundMessageSize) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Remote remote = applicationProperties.getRemote();
+
+        ApplicationProperties.Remote.Grpc grpc = remote.getGrpc();
+
+        grpc.setDeadline(Duration.ofSeconds(10));
+        grpc.setMaxInboundMessageSize(maxInboundMessageSize);
+        grpc.setPlaintext(true);
+        grpc.setServiceToken("token");
+        grpc.setTargets(Map.of("configuration-app", "localhost:" + port));
+
+        return new ManagedGrpcChannels(applicationProperties, List.of());
+    }
+
+    private ServerServiceDefinition createServerServiceDefinition(DataTableFileFacade servedDataTableFileFacade) {
+        return ServerInterceptors.intercept(
+            new DataTableRemoteServiceGrpcServer(
+                dataTableService, servedDataTableFileFacade, dataTableRowFacade, dataTableRowService,
+                dataTableWebhookService, dataTableWorkspaceResolver, dataTableProtoMapper),
+            new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler()));
+    }
+
+    private void dropTables() {
+        for (String name : List.of(ORDERS, PICTURES, PRODUCTS)) {
+            dataTableService.fetchDataTable(null, name)
+                .ifPresent(
+                    dataTable -> dataTableService.dropTable(
+                        Objects.requireNonNull(dataTable.getId()), ENVIRONMENT_ID));
+        }
+    }
+
+    private static Map<?, ?> getFileValue(DataTableRow dataTableRow) {
+        Map<String, Object> values = dataTableRow.values();
+
+        return (Map<?, ?>) Objects.requireNonNull(values.get("photo"));
+    }
+
+    private DataTableFileInfo getRemoteFileInfo(long dataTableId, long rowId) {
+        Map<?, ?> fileValue = getRemoteFileValue(dataTableId, rowId);
+
+        Number id = (Number) Objects.requireNonNull(fileValue.get("id"));
+        Number size = (Number) Objects.requireNonNull(fileValue.get("size"));
+
+        return new DataTableFileInfo(
+            id.longValue(), (String) fileValue.get("name"), (String) fileValue.get("type"), size.longValue(),
+            (Boolean) fileValue.get("isPicture"));
+    }
+
+    private Map<?, ?> getRemoteFileValue(long dataTableId, long rowId) {
+        return getFileValue(
+            Objects.requireNonNull(remoteDataTableRowServiceClient.getRow(dataTableId, rowId, ENVIRONMENT_ID)));
+    }
+
+    private DataTableRow insertRowWithFile(long dataTableId) {
+        DataTableStoredUpload dataTableStoredUpload = dataTableFileFacade.storeUpload(
+            new NewDataTableFile(
+                dataTableId, ENVIRONMENT_ID, "photo", "cat.png", "image/png", true, UPLOADED_BY, APP_INSTANCE_ID),
+            CONTENT);
+
+        return dataTableRowFacade.insertRow(
+            dataTableId,
+            Map.of(
+                "photo", new DataTableFileUpload(dataTableStoredUpload.uploadId(), UPLOADED_BY, APP_INSTANCE_ID)),
+            ENVIRONMENT_ID);
     }
 
     private List<DataTableRow> insertRows() {

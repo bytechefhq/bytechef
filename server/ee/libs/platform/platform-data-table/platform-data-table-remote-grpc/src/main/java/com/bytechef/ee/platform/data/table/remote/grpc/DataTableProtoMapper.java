@@ -9,6 +9,7 @@ package com.bytechef.ee.platform.data.table.remote.grpc;
 
 import com.bytechef.ee.remote.grpc.JsonBytes;
 import com.bytechef.platform.data.table.configuration.domain.DataTable;
+import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableInfo;
 import com.bytechef.platform.data.table.execution.domain.DataTableRow;
 import com.bytechef.platform.data.table.execution.domain.DataTableRowConditions;
@@ -32,6 +33,8 @@ public class DataTableProtoMapper {
     private static final TypeReference<List<List<DataTableRowFilter>>> CONDITION_GROUPS_TYPE_REFERENCE =
         new TypeReference<>() {};
     private static final TypeReference<DataTable> DATA_TABLE_TYPE_REFERENCE = new TypeReference<>() {};
+    private static final TypeReference<DataTableFileInfo> DATA_TABLE_FILE_INFO_TYPE_REFERENCE =
+        new TypeReference<>() {};
     private static final TypeReference<DataTableInfo> DATA_TABLE_INFO_TYPE_REFERENCE = new TypeReference<>() {};
     private static final TypeReference<List<DataTableInfo>> DATA_TABLE_INFOS_TYPE_REFERENCE =
         new TypeReference<>() {};
@@ -63,6 +66,11 @@ public class DataTableProtoMapper {
 
     public DataTable toDataTable(ByteString bytes) {
         return Objects.requireNonNull(jsonBytes.read(bytes, DATA_TABLE_TYPE_REFERENCE), "dataTable");
+    }
+
+    public DataTableFileInfo toDataTableFileInfo(ByteString bytes) {
+        return Objects.requireNonNull(
+            jsonBytes.read(bytes, DATA_TABLE_FILE_INFO_TYPE_REFERENCE), "dataTableFileInfo");
     }
 
     public DataTableInfo toDataTableInfo(ByteString bytes) {
