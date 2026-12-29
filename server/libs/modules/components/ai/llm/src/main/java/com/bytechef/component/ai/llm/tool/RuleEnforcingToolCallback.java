@@ -49,7 +49,7 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
 /**
  * @author Ivica Cardic
  */
-public class RuleEnforcingToolCallback implements ToolCallback {
+public final class RuleEnforcingToolCallback implements ToolCallback {
 
     static final String DEFERRED_RESULT =
         "{\"deferred\": true, \"reason\": \"Another tool call is awaiting approval. Retry this tool call after the " +
