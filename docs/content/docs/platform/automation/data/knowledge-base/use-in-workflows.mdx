@@ -65,6 +65,30 @@ The Knowledge Base component also has actions that change a knowledge base:
 | **Update Documents** | Updates the content of a **Document** or a **Document Chunk**, or of multiple documents matched by **Metadata Filter** when **Update Multiple** is on. |
 | **Delete Documents** | Deletes documents that match a metadata filter. |
 
+### Load the files of a data table
+
+This workflow adds each new file of a [File column](/platform/automation/data/data-tables#file-columns) to a knowledge
+base. In the example the column is called `photo`. **Data Table** and **Knowledge Base** are on the **Helpers** tab when
+you add a step, and **Condition** is on the **Flows** tab.
+
+1. Add a row with a file to the table, through an app. The editor uses this row to test the steps.
+2. Choose the **Data Table** trigger **Record Created**, and in **Table** the table with the File column.
+3. Add a **Condition**, so that rows without a file are left out. Set **Raw Expression** to **True** and write
+   `trigger_1.photo != null` in **Expression**.
+4. On the **TRUE** side, add the **Data Table** action **Get File**. Choose the same **Table**. In **Record ID**, choose
+   the data pill `id` of the trigger, `${trigger_1.id}`. In **File Column**, choose the column.
+5. On the **Output** tab of **Get File**, click **Test Action**. The file then appears in the **Data Pill Panel**. When the
+   tab says **No output schema to show**, reload the page and open the step again.
+6. Below **Get File**, add the **Knowledge Base** action **Load Data** and choose the **Knowledge Base**. When the field is
+   missing, add a property under **Additional Metadata** first, for example `source`, and give it a value.
+7. Click the plus under **Document Reader**, and choose **Document Reader**, then **Tika Document Reader**. It reads PDF,
+   Word and many other types.
+8. In the **Document** field of the reader, choose the data pill of **Get File**, `dataTable_1`.
+
+Click **Test** to run it with the row from step 1. The file is then in the list of documents of the knowledge base. After
+you publish and deploy the project, each new row with a file is loaded. The knowledge base keeps its text when the row is
+deleted.
+
 <Callout type="warn" title="Coming soon">
   Scheduled [sources](/platform/automation/data/knowledge-base/sources) that keep a knowledge base in sync with an external system are not available in the latest released version of ByteChef.
 </Callout>

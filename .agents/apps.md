@@ -925,7 +925,8 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
 | Who | Can | Can't yet |
 |---|---|---|
 | A person on the data table page | See name and size, save the file, clear the cell, see the space used | Add a file |
-| A workflow, the public API, the tools | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
+| A workflow | Read `{id, name, size, type, isPicture}`, clear the cell of a row it updates, read the content with **Get File** | Add a file |
+| The public API, the tools of the assistant | Read `{id, name, size, type, isPicture}`, clear the cell of a row they update or upsert | Add a file, read its content |
 | A standalone app | Upload, save in a row, read and clear files. From its server with `uploadFile` and `getFile` of the SDK (`tables.own`, `tables.all`) or over the API with its key; from the browser through the file routes of the SDK, with ready components in the template (**SDK**, **Template**) | |
 | An app run by ByteChef | Upload, save in a row, show, offer and clear files with `FileInput`, `Picture` and `FileButton`, when its need lists the column (**Files of apps run by ByteChef**). It gets the column from a plan of the assistant or from a person in the needs | |
 
@@ -947,6 +948,24 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
   (`appTableVisitorTexts.ts`, in the CLI `AppTableWarnings`), on the card of a plan (**`FILE` in plans**), and in the text of
   a promotion (`AppTableVisitors`). The note about files that only the person of a row can open speaks for one need: another
   key on the same table without an owner column opens the same files. The CLI leaves this note out.
+
+**Get File** (`DataTableGetFileAction`) gives a workflow a copy of the file of a row:
+
+- **Whoever may edit workflows of the workspace may read.** The table is looked up in the workspace of the workflow, the
+  row in the environment of the run, without a check of the owner of the row.
+  - **Table** and **File Column** take expressions, so a workflow that an app starts must not take table, column or row id
+    from its input unchecked: it would open files of every table of the workspace.
+  - Who edits workflows in one project reads the files of all tables of the workspace, also those behind an app they can't use.
+  - An Embedded run has no resolver for its workspace and fails, as the other actions do.
+- **It reads the file of now,** when the step runs. A file replaced while the run waits gives the new one, a removed one
+  fails the step.
+- **The only size limit is `max-size-bytes`.** The file is in memory while the step runs, and `DataTableFileReadLimiter` isn't
+  used, because it counts people. On a distributed deployment the file is one gRPC answer: at most 64 MB
+  (`bytechef.remote.grpc.max-inbound-message-size`), within 10 seconds.
+- **The copy is an ordinary workflow file.** It outlives the row, and whoever has its `url` can open it at
+  `/file-entries/{id}/content` without signing in. The storage address of the row's file never leaves the platform.
+- **Agents get it as a tool** with risk level `LOW`. The model sees the `url` of the copy, and with `JDBC` as file storage that is
+  the whole file as text.
 
 **The address of a file** names the row and the column, never the id of the file:
 `GET /api/automation/internal/data-tables/{id}/rows/{rowId}/files/{columnName}/content?environmentId=`
