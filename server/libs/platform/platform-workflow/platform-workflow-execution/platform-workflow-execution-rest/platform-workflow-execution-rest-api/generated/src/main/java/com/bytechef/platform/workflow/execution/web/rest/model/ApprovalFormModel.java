@@ -25,7 +25,7 @@ import jakarta.annotation.Generated;
  */
 
 @JsonTypeName("ApprovalForm")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-03T14:37:43.296368+01:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-17T00:28:06.179581+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class ApprovalFormModel {
 
   private @Nullable Long environmentId;
@@ -35,6 +35,10 @@ public class ApprovalFormModel {
   private @Nullable String formTitle;
 
   private List<@Valid ApprovalFormInputModel> inputs = new ArrayList<>();
+
+  private @Nullable String requestKind;
+
+  private @Nullable Boolean respondentsRestricted;
 
   public ApprovalFormModel environmentId(@Nullable Long environmentId) {
     this.environmentId = environmentId;
@@ -128,6 +132,48 @@ public class ApprovalFormModel {
     this.inputs = inputs;
   }
 
+  public ApprovalFormModel requestKind(@Nullable String requestKind) {
+    this.requestKind = requestKind;
+    return this;
+  }
+
+  /**
+   * Get requestKind
+   * @return requestKind
+   */
+  
+  @Schema(name = "requestKind", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("requestKind")
+  public @Nullable String getRequestKind() {
+    return requestKind;
+  }
+
+  @JsonProperty("requestKind")
+  public void setRequestKind(@Nullable String requestKind) {
+    this.requestKind = requestKind;
+  }
+
+  public ApprovalFormModel respondentsRestricted(@Nullable Boolean respondentsRestricted) {
+    this.respondentsRestricted = respondentsRestricted;
+    return this;
+  }
+
+  /**
+   * Get respondentsRestricted
+   * @return respondentsRestricted
+   */
+  
+  @Schema(name = "respondentsRestricted", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("respondentsRestricted")
+  public @Nullable Boolean getRespondentsRestricted() {
+    return respondentsRestricted;
+  }
+
+  @JsonProperty("respondentsRestricted")
+  public void setRespondentsRestricted(@Nullable Boolean respondentsRestricted) {
+    this.respondentsRestricted = respondentsRestricted;
+  }
+
   @Override
   public boolean equals(Object o) {
     if (this == o) {
@@ -140,12 +186,14 @@ public class ApprovalFormModel {
     return Objects.equals(this.environmentId, approvalForm.environmentId) &&
         Objects.equals(this.formDescription, approvalForm.formDescription) &&
         Objects.equals(this.formTitle, approvalForm.formTitle) &&
-        Objects.equals(this.inputs, approvalForm.inputs);
+        Objects.equals(this.inputs, approvalForm.inputs) &&
+        Objects.equals(this.requestKind, approvalForm.requestKind) &&
+        Objects.equals(this.respondentsRestricted, approvalForm.respondentsRestricted);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(environmentId, formDescription, formTitle, inputs);
+    return Objects.hash(environmentId, formDescription, formTitle, inputs, requestKind, respondentsRestricted);
   }
 
   @Override
@@ -156,6 +204,8 @@ public class ApprovalFormModel {
     sb.append("    formDescription: ").append(toIndentedString(formDescription)).append("\n");
     sb.append("    formTitle: ").append(toIndentedString(formTitle)).append("\n");
     sb.append("    inputs: ").append(toIndentedString(inputs)).append("\n");
+    sb.append("    requestKind: ").append(toIndentedString(requestKind)).append("\n");
+    sb.append("    respondentsRestricted: ").append(toIndentedString(respondentsRestricted)).append("\n");
     sb.append("}");
     return sb.toString();
   }

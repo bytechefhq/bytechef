@@ -761,6 +761,7 @@ describe('CommandBarDialog', () => {
             await typeQuery('acme');
 
             expect(screen.getByRole('status', {name: 'Searching'})).toBeInTheDocument();
+            expect(screen.queryByText('No results found.')).not.toBeInTheDocument();
             expect(await screen.findByText('No results found.')).toBeInTheDocument();
         });
 

@@ -36,6 +36,7 @@ import io.micrometer.context.ContextSnapshotFactory;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.Serial;
+import java.net.UnknownHostException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -429,7 +430,12 @@ public class WebhookDeliveryService {
         try {
             urlValidator.accept(url);
         } catch (UrlValidationException urlValidationException) {
-            throw new UrlNotAllowedException("its URL is not allowed (" + describe(urlValidationException) + ")");
+            if (urlValidationException.getCause() instanceof UnknownHostException) {
+                throw new WebhookDeliveryException("Cannot resolve the host " + host(url), urlValidationException);
+            }
+
+            throw new UrlNotAllowedException("its URL is not allowed (" + describe(urlValidationException) +
+                "). Internal hosts can be allowed with the bytechef.webhook-delivery.allowed-hosts property");
         }
     }
 

@@ -13,9 +13,11 @@ import com.bytechef.ee.platform.apiconnector.configuration.service.ApiConnectorS
 import com.bytechef.ee.platform.component.rule.remote.client.service.RemoteComponentRuleSettingsServiceClient;
 import com.bytechef.ee.platform.component.rule.service.ComponentRuleSettingsService;
 import com.bytechef.ee.platform.customcomponent.configuration.service.CustomComponentService;
+import com.bytechef.ee.platform.openquestion.remote.client.service.RemoteOpenQuestionServiceClient;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
@@ -164,5 +166,11 @@ public class WorkerApplicationIntTest {
 
         assertThat(serviceNames).contains(
             "bytechef.platform.workflow.worker.remote.v1.TaskHandlerRemoteService");
+    }
+
+    @Test
+    public void testOpenQuestionsAreStoredInTheExecutionApp() {
+        assertThat(applicationContext.getBean(OpenQuestionService.class))
+            .isInstanceOf(RemoteOpenQuestionServiceClient.class);
     }
 }

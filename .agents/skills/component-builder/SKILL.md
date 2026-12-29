@@ -104,6 +104,14 @@ It writes `Abstract<Name>ComponentHandler`, the connection and one action class 
   and overrides `modifyComponent` (icon, categories, custom action), `modifyConnection` (connection help),
   `modifyProperty` and the other `modify*` hooks (see `TodoistComponentHandler`).
 - Add triggers and hand-written actions by overriding `getTriggers()` and `getCustomActions()` on the handler.
+- Regenerating rewrites `<Name>Connection`, including its base URI. Anything a user must be able to set on the
+  connection (a base URI for a test environment, extra authorization fields) goes in `modifyConnection`, never in the
+  generated class: a `baseUri` property added there by hand is lost on the next regeneration, and every request then
+  goes to the URL from the spec. See `GaurusComponentHandler`.
+- A handler that signs requests (overriding `perform` in `modifyAction`) must sign the path, query string and body
+  exactly as they are sent. Action paths are relative to the connection's base URI, so add the base URI's path when
+  the API signs the full path, and render the query string and JSON body once, then sign and send those same strings.
+  Cover a call with a query parameter and a call with a body in the handler's test, not only a plain GET.
 
 ## 2. Component handler (hand-written)
 

@@ -1,10 +1,12 @@
 import MonacoEditorWrapper from '@/shared/components/MonacoEditorWrapper';
+import {markdownComponents} from '@/shared/components/markdown/markdownComponents';
 import {DownloadIcon, FileTextIcon} from 'lucide-react';
 import {useMemo} from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import {getAssetFileContentUrl} from './assetFileContentUrl';
+import {toHtmlPreviewDocument} from './htmlPreviewDocument';
 import useAssetFileContent from './useAssetFileContent';
 
 export type AssetFileViewerModeType = 'editor' | 'preview' | 'split';
@@ -172,6 +174,69 @@ const CsvPreviewPane = ({content}: {content: string}) => {
     );
 };
 
+const DownloadPane = ({
+    contentRevision,
+    description,
+    fileId,
+    name,
+}: {
+    contentRevision?: string;
+    description: string;
+    fileId: string;
+    name: string;
+}) => (
+    <div className="flex size-full flex-col items-center justify-center gap-3 p-8 text-center">
+        <FileTextIcon className="size-12 text-muted-foreground" />
+
+        <div>
+            <p className="text-sm font-medium">{name}</p>
+
+            <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
+
+        <a
+            className="inline-flex items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-3 py-1.5 text-xs font-medium text-content-neutral-primary hover:bg-accent"
+            data-testid="asset-file-download"
+            download={name}
+            href={getAssetFileContentUrl(fileId, {contentRevision})}
+        >
+            <DownloadIcon className="size-3.5" />
+            Download / Open externally
+        </a>
+    </div>
+);
+
+const HtmlPreviewPane = ({
+    content,
+    contentRevision,
+    fileId,
+    name,
+}: {
+    content: string;
+    contentRevision?: string;
+    fileId: string;
+    name: string;
+}) => {
+    const previewDocument = useMemo(() => toHtmlPreviewDocument(content, name), [content, name]);
+
+    if (previewDocument === undefined) {
+        return (
+            <DownloadPane
+                contentRevision={contentRevision}
+                description="This file cannot be previewed."
+                fileId={fileId}
+                name={name}
+            />
+        );
+    }
+
+    return (
+        <div className="size-full" data-testid="asset-file-html-preview">
+            <iframe className="size-full border-0" sandbox="" srcDoc={previewDocument} title={name} />
+        </div>
+    );
+};
+
 const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePropsI) => {
     if (IMAGE_MIME_TYPES.has(mimeType)) {
         return (
@@ -198,30 +263,13 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
     }
 
     if (!isTextualMimeType(mimeType)) {
-        const downloadUrl = getAssetFileContentUrl(fileId, {contentRevision});
-
         return (
-            <div className="flex size-full flex-col items-center justify-center gap-3 p-8 text-center">
-                <FileTextIcon className="size-12 text-muted-foreground" />
-
-                <div>
-                    <p className="text-sm font-medium">{name}</p>
-
-                    <p className="text-xs text-muted-foreground">
-                        {mimeType === PPTX_MIME_TYPE ? 'PowerPoint presentation' : mimeType || 'Unknown type'}
-                    </p>
-                </div>
-
-                <a
-                    className="inline-flex items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-3 py-1.5 text-xs font-medium text-content-neutral-primary hover:bg-accent"
-                    data-testid="asset-file-download"
-                    download={name}
-                    href={downloadUrl}
-                >
-                    <DownloadIcon className="size-3.5" />
-                    Download / Open externally
-                </a>
-            </div>
+            <DownloadPane
+                contentRevision={contentRevision}
+                description={mimeType === PPTX_MIME_TYPE ? 'PowerPoint presentation' : mimeType || 'Unknown type'}
+                fileId={fileId}
+                name={name}
+            />
         );
     }
 
@@ -231,7 +279,9 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
                 className="prose prose-sm size-full max-w-none overflow-auto p-4 dark:prose-invert prose-table:block prose-table:overflow-x-auto"
                 data-testid="asset-file-markdown-preview"
             >
-                <Markdown remarkPlugins={[remarkGfm]}>{content}</Markdown>
+                <Markdown components={markdownComponents} remarkPlugins={[remarkGfm]}>
+                    {content}
+                </Markdown>
             </div>
         );
     }
@@ -241,11 +291,7 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
     }
 
     if (mimeType === 'text/html') {
-        return (
-            <div className="size-full" data-testid="asset-file-html-preview">
-                <iframe className="size-full border-0" sandbox="" srcDoc={content} title={name} />
-            </div>
-        );
+        return <HtmlPreviewPane content={content} contentRevision={contentRevision} fileId={fileId} name={name} />;
     }
 
     return <pre className="size-full overflow-auto p-4 text-xs">{content}</pre>;

@@ -13,6 +13,10 @@ import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobParameters;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.JobIdsPage;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.QuestionTextFieldsResponse;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.RemoteChoices;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.RemoteQuestionTextField;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.RemoteResponder;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.RemoteTriggerExecution;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.RemoteWorkflowNodeType;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.TaskStateValue;
@@ -23,6 +27,10 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextField;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Timestamp;
@@ -30,6 +38,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -64,6 +74,19 @@ public class PlatformWorkflowExecutionProtoMapper {
         return jsonBytes.write(value);
     }
 
+    public Map<Integer, List<Integer>> toChoices(Map<Integer, RemoteChoices> remoteChoices) {
+        return remoteChoices.entrySet()
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    Map.Entry::getKey,
+                    entry -> {
+                        RemoteChoices choices = entry.getValue();
+
+                        return List.copyOf(choices.getIndexesList());
+                    }));
+    }
+
     public Instant toInstant(Timestamp timestamp) {
         return Instant.ofEpochSecond(timestamp.getSeconds(), timestamp.getNanos());
     }
@@ -92,6 +115,47 @@ public class PlatformWorkflowExecutionProtoMapper {
 
     public @Nullable Object toObject(ByteString bytes) {
         return jsonBytes.read(bytes);
+    }
+
+    public Map<Integer, RemoteChoices> toProto(Map<Integer, List<Integer>> choices) {
+        return choices.entrySet()
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    Map.Entry::getKey,
+                    entry -> RemoteChoices.newBuilder()
+                        .addAllIndexes(entry.getValue())
+                        .build()));
+    }
+
+    public QuestionTextFieldsResponse toProto(QuestionTextFields questionTextFields) {
+        JobResumeOutcome outcome = questionTextFields.outcome();
+        QuestionTextFieldsResponse.Builder builder = QuestionTextFieldsResponse.newBuilder()
+            .setOutcome(outcome.name());
+
+        for (QuestionTextField questionTextField : questionTextFields.textFields()) {
+            builder.addTextFields(
+                RemoteQuestionTextField.newBuilder()
+                    .setIndex(questionTextField.index())
+                    .setLabel(questionTextField.label()));
+        }
+
+        return builder.build();
+    }
+
+    public RemoteResponder toProto(Responder responder) {
+        RemoteResponder.Builder builder = RemoteResponder.newBuilder()
+            .addAllConnectionIds(responder.connectionIds())
+            .setId(responder.id())
+            .setPlace(responder.place());
+
+        String displayName = responder.displayName();
+
+        if (displayName != null) {
+            builder.setDisplayName(displayName);
+        }
+
+        return builder.build();
     }
 
     public JobIdsPage toProto(Page<Long> jobIdsPage) {
@@ -151,6 +215,22 @@ public class PlatformWorkflowExecutionProtoMapper {
         }
 
         return builder.build();
+    }
+
+    public QuestionTextFields toQuestionTextFields(QuestionTextFieldsResponse questionTextFieldsResponse) {
+        return new QuestionTextFields(
+            JobResumeOutcome.valueOf(questionTextFieldsResponse.getOutcome()),
+            questionTextFieldsResponse.getTextFieldsList()
+                .stream()
+                .map(textField -> new QuestionTextField(textField.getIndex(), textField.getLabel()))
+                .toList());
+    }
+
+    public Responder toResponder(RemoteResponder remoteResponder) {
+        return new Responder(
+            remoteResponder.getPlace(), remoteResponder.getId(),
+            remoteResponder.hasDisplayName() ? remoteResponder.getDisplayName() : null,
+            Set.copyOf(remoteResponder.getConnectionIdsList()));
     }
 
     public TaskStateValue toTaskStateValue(@Nullable Object value) {

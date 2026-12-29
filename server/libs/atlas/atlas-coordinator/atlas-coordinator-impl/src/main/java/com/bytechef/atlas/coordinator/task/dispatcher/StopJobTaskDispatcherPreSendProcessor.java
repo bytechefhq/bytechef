@@ -17,7 +17,6 @@
 package com.bytechef.atlas.coordinator.task.dispatcher;
 
 import com.bytechef.atlas.execution.domain.Job;
-import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.service.JobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -45,8 +44,7 @@ public class StopJobTaskDispatcherPreSendProcessor implements TaskDispatcherPreS
     public TaskExecution process(TaskExecution taskExecution) {
         Job job = jobService.getJob(Validate.notNull(taskExecution.getJobId(), "jobId"));
 
-        if (job.getStatus() == Job.Status.CANCELLED ||
-            (job.getStatus() == Job.Status.STOPPED && !SuspendedJobs.isSuspended(job))) {
+        if (job.getStatus() == Job.Status.CANCELLED || job.getStatus() == Job.Status.STOPPED) {
 
             taskExecution.setEndDate(Instant.now());
             taskExecution.setStatus(TaskExecution.Status.CANCELLED);

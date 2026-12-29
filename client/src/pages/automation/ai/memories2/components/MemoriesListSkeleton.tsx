@@ -1,4 +1,3 @@
-import {Skeleton} from '@/components/ui/skeleton';
 import ListColumnSortButton, {LIST_COLUMN_HEADER_TEXT_CLASS_NAME} from '@/shared/components/list2/ListColumnSortButton';
 import {
     LIST_COLUMN_HEADER_ROW_CLASS_NAME,
@@ -60,8 +59,6 @@ export const MemoriesListColumnHeader = ({
                 {renderSortableColumn('title')}
             </span>
 
-            <span className={MEMORY_ROW_AREA_CLASS_NAMES.type}>{renderSortableColumn('type')}</span>
-
             {columns.map((column) => (
                 <span
                     className={twMerge(MEMORY_ROW_AREA_CLASS_NAMES[column.area], LIST_COLUMN_HEADER_TEXT_CLASS_NAME)}
@@ -87,8 +84,6 @@ const MemoriesListSkeleton = ({columns, gridClassName}: MemoriesListSkeletonProp
     const renderSkeletonRow = (): ReactNode => (
         <>
             <ListSkeletonText className={twMerge(MEMORY_ROW_AREA_CLASS_NAMES.name, 'w-40')} />
-
-            <Skeleton className={twMerge(MEMORY_ROW_AREA_CLASS_NAMES.type, 'h-5 w-16 rounded-full')} />
 
             {columns.map((column) => (
                 <ListSkeletonText

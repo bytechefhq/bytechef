@@ -1,4 +1,8 @@
-import {buildEmbeddedSearchResultRoute, isRedesignedListsEnabled} from '@/shared/command-bar/resourceCommandRoutes';
+import {
+    type EmbeddedSearchResultRouteInputI,
+    buildEmbeddedSearchResultRoute,
+    isRedesignedListsEnabled,
+} from '@/shared/command-bar/resourceCommandRoutes';
 import {RESOURCE_RESULT_LIMIT} from '@/shared/command-bar/sources/resourceCommandSource';
 import {whenInEmbedded} from '@/shared/command-bar/sources/whenInEmbedded';
 import {type ActionCommandI, type CommandContextI, type CommandSourceI} from '@/shared/command-bar/types';
@@ -11,15 +15,27 @@ import {
     type EmbeddedSearchQueryVariables,
 } from '@/shared/middleware/graphql';
 import {fetcher} from '@/shared/middleware/graphqlFetcher';
-import {type LucideIcon, ServerIcon, Settings2Icon, SquareIcon, UsersIcon} from 'lucide-react';
+import {
+    FolderIcon,
+    Link2Icon,
+    type LucideIcon,
+    ServerIcon,
+    Settings2Icon,
+    SquareIcon,
+    UsersIcon,
+    WorkflowIcon,
+} from 'lucide-react';
 
 interface EmbeddedResourceCommandDescriptorI {
+    available?: (context: CommandContextI) => boolean;
     group: string;
     icon: LucideIcon;
     placeholder: string;
     title: string;
     type: EmbeddedSearchAssetType;
 }
+
+const isDevelopmentEnvironment = (context: CommandContextI) => context.environmentId === DEVELOPMENT_ENVIRONMENT;
 
 export const EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS: readonly EmbeddedResourceCommandDescriptorI[] = [
     {
@@ -37,6 +53,44 @@ export const EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS: readonly EmbeddedResourceCom
         type: EmbeddedSearchAssetType.IntegrationInstanceConfiguration,
     },
     {
+        available: isDevelopmentEnvironment,
+        group: 'Automations',
+        icon: FolderIcon,
+        placeholder: 'Search by automation name...',
+        title: 'Open automation',
+        type: EmbeddedSearchAssetType.AutomationProject,
+    },
+    {
+        group: 'Automations',
+        icon: Settings2Icon,
+        placeholder: 'Search by automation configuration name...',
+        title: 'Open automation configuration',
+        type: EmbeddedSearchAssetType.AutomationProjectConfiguration,
+    },
+    {
+        available: isDevelopmentEnvironment,
+        group: 'Workflows',
+        icon: WorkflowIcon,
+        placeholder: 'Search by integration workflow name...',
+        title: 'Open integration workflow',
+        type: EmbeddedSearchAssetType.IntegrationWorkflow,
+    },
+    {
+        available: isDevelopmentEnvironment,
+        group: 'Workflows',
+        icon: WorkflowIcon,
+        placeholder: 'Search by automation workflow name...',
+        title: 'Open automation workflow',
+        type: EmbeddedSearchAssetType.AutomationWorkflow,
+    },
+    {
+        group: 'Connections',
+        icon: Link2Icon,
+        placeholder: 'Search by connection name...',
+        title: 'Open connection',
+        type: EmbeddedSearchAssetType.Connection,
+    },
+    {
         group: 'Connected Users',
         icon: UsersIcon,
         placeholder: 'Search by connected user name or email...',
@@ -51,6 +105,27 @@ export const EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS: readonly EmbeddedResourceCom
         type: EmbeddedSearchAssetType.McpServer,
     },
 ];
+
+type EmbeddedSearchResultType = EmbeddedSearchQuery['embeddedSearch'][number];
+
+function toRouteInput(result: EmbeddedSearchResultType): EmbeddedSearchResultRouteInputI {
+    return {
+        codeWorkflow: 'codeWorkflow' in result ? result.codeWorkflow : undefined,
+        id: result.id,
+        integrationId: 'integrationId' in result ? result.integrationId : undefined,
+        projectId: 'projectId' in result ? result.projectId : undefined,
+        type: result.type,
+        workflowUuid: 'workflowUuid' in result ? result.workflowUuid : undefined,
+    };
+}
+
+function getParentName(result: EmbeddedSearchResultType): string | undefined {
+    if ('integrationName' in result) {
+        return result.integrationName;
+    }
+
+    return 'projectName' in result ? result.projectName : undefined;
+}
 
 async function searchEmbeddedByTypes(
     query: string,
@@ -70,7 +145,7 @@ async function searchEmbeddedByTypes(
         {signal}
     )();
 
-    const developmentEnvironment = context.environmentId === DEVELOPMENT_ENVIRONMENT;
+    const developmentEnvironment = isDevelopmentEnvironment(context);
     const redesignedListsEnabled = isRedesignedListsEnabled(context);
 
     return (data.embeddedSearch ?? []).map((result) => {
@@ -80,11 +155,7 @@ async function searchEmbeddedByTypes(
             actions: [
                 {
                     to: buildEmbeddedSearchResultRoute(
-                        {
-                            id: result.id,
-                            integrationId: 'integrationId' in result ? result.integrationId : undefined,
-                            type: result.type,
-                        },
+                        toRouteInput(result),
                         redesignedListsEnabled,
                         developmentEnvironment
                     ),
@@ -94,7 +165,7 @@ async function searchEmbeddedByTypes(
             group: descriptor?.group,
             icon: descriptor?.icon,
             id: `embedded-resource.${result.type}.${result.id}`,
-            subtitle: result.description ?? undefined,
+            subtitle: [getParentName(result), result.description].filter(Boolean).join(' · ') || undefined,
             title: result.name,
         };
     });
@@ -113,17 +184,14 @@ export const embeddedResourceCommandSource: CommandSourceI = {
             icon: descriptor.icon,
             id: `embedded-resource.open.${descriptor.type}`,
             title: descriptor.title,
-            when: whenInEmbedded(),
+            when: whenInEmbedded(descriptor.available),
         })),
     id: 'embedded-resource',
-    search: async (query, signal, context) =>
-        whenInEmbedded()(context)
-            ? searchEmbeddedByTypes(
-                  query,
-                  EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS.map(({type}) => type),
-                  ROOT_SEARCH_RESULT_LIMIT,
-                  signal,
-                  context
-              )
-            : [],
+    search: async (query, signal, context) => {
+        const types = EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS.filter(({available}) =>
+            whenInEmbedded(available)(context)
+        ).map(({type}) => type);
+
+        return types.length > 0 ? searchEmbeddedByTypes(query, types, ROOT_SEARCH_RESULT_LIMIT, signal, context) : [];
+    },
 };

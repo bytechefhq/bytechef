@@ -26,6 +26,7 @@ import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionDefinition.ResumePerformFunction.ResumeResponse;
 import com.bytechef.evaluator.ExpressionEvaluationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.WaitComponentDefinition;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.dto.WorkflowNodeOutputDTO;
@@ -110,7 +111,12 @@ public class TestTaskDispatcherPreSendProcessor implements TaskDispatcherPreSend
 
         String type = workflowTask.getType();
 
-        return type == null || !type.startsWith("approval/") && !type.startsWith("aiAgent/");
+        return type == null ||
+            !type.startsWith("approval/") && !type.startsWith("aiAgent/") && !isAskAndWait(type);
+    }
+
+    private static boolean isAskAndWait(String type) {
+        return type.startsWith("wait/") && type.endsWith("/" + WaitComponentDefinition.ASK_AND_WAIT);
     }
 
     @SuppressWarnings({

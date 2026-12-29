@@ -29,6 +29,7 @@ public class MultiTenantInternalFilter implements Filter {
 
     private static final String APPROVAL_FORM_PATH = "/api/platform/internal/approval-form/";
     private static final String ICONS_PATH = "/icons/";
+    private static final String TRIGGER_FORM_PATH = "/api/automation/internal/trigger-form/";
 
     @Override
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain filterChain)
@@ -37,14 +38,14 @@ public class MultiTenantInternalFilter implements Filter {
         HttpServletRequest request = (HttpServletRequest) servletRequest;
         String requestURI = request.getRequestURI();
 
-        if (requestURI.startsWith(APPROVAL_FORM_PATH)) {
+        if (requestURI.startsWith(TRIGGER_FORM_PATH)) {
             filterChain.doFilter(servletRequest, servletResponse);
 
             return;
         }
 
-        if (requestURI.startsWith(ICONS_PATH)) {
-            doFilterIconRequest(request, servletResponse, filterChain);
+        if (requestURI.startsWith(APPROVAL_FORM_PATH) || requestURI.startsWith(ICONS_PATH)) {
+            doFilterAsSessionTenantIfAny(request, servletResponse, filterChain);
 
             return;
         }
@@ -83,7 +84,7 @@ public class MultiTenantInternalFilter implements Filter {
         }
     }
 
-    private void doFilterIconRequest(
+    private void doFilterAsSessionTenantIfAny(
         HttpServletRequest request, ServletResponse servletResponse, FilterChain filterChain)
         throws IOException, ServletException {
 

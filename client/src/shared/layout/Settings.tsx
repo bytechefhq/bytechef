@@ -24,6 +24,8 @@ const isCurrentHref = (pathname: string, href: string) => {
     return pathname.endsWith(`/${href}`) || pathname.includes(`/${href}/`);
 };
 
+const EMBEDDED_SETTINGS_PATH_PREFIX = '/embedded/settings/';
+
 const SETTINGS_PATH_SEGMENT = '/settings/';
 
 const getSettingsPageKey = (href: string | undefined) => {
@@ -64,7 +66,7 @@ const Settings = ({sidebarNavItems, title = 'Settings'}: SettingsProps) => {
             return edition === EditionType.EE && aiHubEnabled;
         }
 
-        if (pageKey === 'ai/rules') {
+        if (pageKey === 'ai/rules' || navItem.href?.startsWith(EMBEDDED_SETTINGS_PATH_PREFIX)) {
             return edition === EditionType.EE && tenantAdmin;
         }
 

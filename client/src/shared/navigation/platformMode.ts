@@ -1,5 +1,7 @@
-import {PlatformType} from '@/pages/home/stores/usePlatformTypeStore';
+import {PlatformType, usePlatformTypeStore} from '@/pages/home/stores/usePlatformTypeStore';
 import {ORGANIZATION_SETTINGS_PATH} from '@/shared/navigation/settingsPaths';
+import {isStandaloneRoute} from '@/shared/navigation/standaloneRoutes';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 
 const getUrlPlatformMode = (pathname: string): PlatformType | undefined => {
     if (pathname.startsWith('/automation/') || pathname === '/automation') {
@@ -12,6 +14,47 @@ const getUrlPlatformMode = (pathname: string): PlatformType | undefined => {
 
     return undefined;
 };
+
+export function isPlatformTypeEnabled(type: PlatformType): boolean {
+    const {automationEnabled, embeddedEnabled} = applicationInfoStore.getState().platformType;
+
+    return type === PlatformType.EMBEDDED ? embeddedEnabled : automationEnabled;
+}
+
+/**
+ * The only part of the platform this server offers, or undefined when it offers both.
+ */
+export function getOnlyEnabledPlatformType(): PlatformType | undefined {
+    const {automationEnabled, embeddedEnabled} = applicationInfoStore.getState().platformType;
+
+    if (automationEnabled === embeddedEnabled) {
+        return undefined;
+    }
+
+    return automationEnabled ? PlatformType.AUTOMATION : PlatformType.EMBEDDED;
+}
+
+/**
+ * The path of the enabled part when the given part is disabled, or undefined when the page may be shown. Standalone
+ * pages stay reachable: Approval Tasks also lists the approvals of Embedded workflows.
+ */
+export function getDisabledPlatformTypeRedirectPath(type: PlatformType, pathname: string): string | undefined {
+    const onlyEnabledPlatformType = getOnlyEnabledPlatformType();
+
+    if (onlyEnabledPlatformType === undefined || onlyEnabledPlatformType === type || isStandaloneRoute(pathname)) {
+        return undefined;
+    }
+
+    return onlyEnabledPlatformType === PlatformType.EMBEDDED ? '/embedded' : '/automation';
+}
+
+export function selectOnlyEnabledPlatformType(): void {
+    const onlyEnabledPlatformType = getOnlyEnabledPlatformType();
+
+    if (onlyEnabledPlatformType !== undefined) {
+        usePlatformTypeStore.getState().setCurrentType(onlyEnabledPlatformType);
+    }
+}
 
 export function resolvePlatformMode(pathname: string, storedType: PlatformType | undefined): PlatformType {
     return getUrlPlatformMode(pathname) ?? storedType ?? PlatformType.AUTOMATION;

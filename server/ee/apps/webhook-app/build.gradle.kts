@@ -81,6 +81,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-security:platform-security-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-notification:platform-notification-remote-client"))
+    implementation(project(":server:ee:libs:platform:platform-open-question:platform-open-question-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-workflow:platform-workflow-worker:platform-workflow-worker-remote-client"))
 
@@ -96,5 +97,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-security:platform-security-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-api"))
+    testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

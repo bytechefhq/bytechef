@@ -84,15 +84,15 @@ describe('stream-utils', () => {
             expect(result).toBe('message');
         });
 
-        it('parses JSON string and extracts text', () => {
+        it('keeps text that is a JSON object unchanged', () => {
             const data = '{"text":"parsed text"}';
 
             const result = extractStreamChunk(data);
 
-            expect(result).toBe('parsed text');
+            expect(result).toBe('{"text":"parsed text"}');
         });
 
-        it('returns raw string when JSON parsing fails', () => {
+        it('returns plain text unchanged', () => {
             const data = 'plain text string';
 
             const result = extractStreamChunk(data);
@@ -192,7 +192,7 @@ describe('stream-utils', () => {
             expect(result).toBe('target text');
         });
 
-        it('handles malformed JSON string', () => {
+        it('keeps text in braces unchanged', () => {
             const data = '{invalid json}';
 
             const result = extractStreamChunk(data);
@@ -223,8 +223,15 @@ describe('stream-utils', () => {
             expect(extractStreamChunk(' 2024')).toBe(' 2024');
         });
 
-        it('unwraps JSON-quoted string chunks', () => {
-            expect(extractStreamChunk('"quoted"')).toBe('quoted');
+        it.each(['[]', '{}', '[1, 2]', '{"name":"Ana"}', '{"message":{"id":1}}', '""', '"\\n"'])(
+            'keeps the text chunk %s unchanged',
+            (data) => {
+                expect(extractStreamChunk(data)).toBe(data);
+            }
+        );
+
+        it('keeps the quotes of a quoted word', () => {
+            expect(extractStreamChunk('"quoted"')).toBe('"quoted"');
         });
 
         it('handles empty content array', () => {

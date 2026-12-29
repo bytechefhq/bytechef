@@ -18,19 +18,23 @@
 
 package com.bytechef.evaluator;
 
+import java.util.List;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.Environment;
 import org.springframework.expression.AccessException;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.MethodExecutor;
 import org.springframework.expression.TypedValue;
-import org.springframework.expression.spel.SpelEvaluationException;
-import org.springframework.expression.spel.SpelMessage;
 
 /**
  * @author Arik Cohen
  * @since Mar, 06 2020
  */
 class Config implements MethodExecutor {
+
+    private static final String ALLOWED_PREFIXES_PROPERTY = "bytechef.workflow.config.allowed-prefixes";
 
     private final transient Environment environment;
 
@@ -41,13 +45,42 @@ class Config implements MethodExecutor {
     @Override
     public TypedValue execute(EvaluationContext context, Object target, Object... arguments) throws AccessException {
         String propertyName = (String) arguments[0];
+
+        if (propertyName == null || !isAllowed(propertyName)) {
+            throw new IllegalArgumentException(
+                "config('" + propertyName + "') is not allowed. An administrator can allow it with the " +
+                    ALLOWED_PREFIXES_PROPERTY + " property");
+        }
+
         String value = environment.getProperty(propertyName);
 
         if (value == null) {
-            throw new SpelEvaluationException(
-                SpelMessage.PROPERTY_OR_FIELD_NOT_READABLE, propertyName, Environment.class);
+            throw new IllegalArgumentException("config('" + propertyName + "') is not set");
         }
 
         return new TypedValue(value);
+    }
+
+    private List<String> getAllowedPrefixes() {
+        if (!(environment instanceof ConfigurableEnvironment)) {
+            return List.of();
+        }
+
+        Binder binder = Binder.get(environment);
+
+        return binder.bind(ALLOWED_PREFIXES_PROPERTY, Bindable.listOf(String.class))
+            .orElse(List.of());
+    }
+
+    private boolean isAllowed(String propertyName) {
+        for (String allowedPrefix : getAllowedPrefixes()) {
+            String trimmedAllowedPrefix = allowedPrefix.trim();
+
+            if (!trimmedAllowedPrefix.isEmpty() && propertyName.startsWith(trimmedAllowedPrefix)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

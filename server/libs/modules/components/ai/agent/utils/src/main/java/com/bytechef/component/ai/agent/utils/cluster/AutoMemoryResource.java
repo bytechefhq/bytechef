@@ -22,7 +22,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.AutoMemoryFrontmatter;
 import com.bytechef.platform.ai.auto.memory.DuplicateAiAutoMemoryNameException;
 import java.io.ByteArrayInputStream;
@@ -44,13 +43,16 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
     private final AiAutoMemoryService aiAutoMemoryService;
     private final AiAutoMemoryOwner owner;
     private final String name;
+    private final @Nullable String workflowUuid;
     private @Nullable Long baseId;
     private @Nullable Long baseVersion;
 
-    AutoMemoryResource(AiAutoMemoryService aiAutoMemoryService, AiAutoMemoryOwner owner, String name) {
+    AutoMemoryResource(AiAutoMemoryService aiAutoMemoryService, AiAutoMemoryOwner owner, String name,
+        @Nullable String workflowUuid) {
         this.aiAutoMemoryService = aiAutoMemoryService;
         this.owner = owner;
         this.name = name;
+        this.workflowUuid = workflowUuid;
     }
 
     @Override
@@ -72,7 +74,7 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
         setBase(memory);
 
         String rendered = AutoMemoryFrontmatter.render(
-            memory.getName(), memory.getTitle(), memory.getDescription(), memory.getMemoryType(), memory.getContent());
+            memory.getName(), memory.getTitle(), memory.getDescription(), memory.getContent());
 
         return new ByteArrayInputStream(rendered.getBytes(StandardCharsets.UTF_8));
     }
@@ -134,12 +136,11 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
 
             AutoMemoryResourceResolver.verifyMemoryName(name);
 
-            AiAutoMemoryType parsedMemoryType = parsed.memoryType();
             String parsedTitle = parsed.title();
 
             return aiAutoMemoryService.create(
                 owner, name, parsedTitle == null ? name : parsedTitle, parsed.description(),
-                parsedMemoryType == null ? AiAutoMemoryType.PROJECT : parsedMemoryType, parsed.content());
+                parsed.content(), workflowUuid);
         } catch (AiAutoMemoryConcurrentModificationException | DuplicateAiAutoMemoryNameException
             | IllegalArgumentException exception) {
 
@@ -151,7 +152,7 @@ final class AutoMemoryResource extends AbstractResource implements WritableResou
         throws IOException {
 
         AiAutoMemoryPatch patch = new AiAutoMemoryPatch(
-            parsed.title(), Objects.requireNonNullElse(parsed.description(), ""), parsed.memoryType(),
+            parsed.title(), Objects.requireNonNullElse(parsed.description(), ""),
             parsed.content());
 
         try {

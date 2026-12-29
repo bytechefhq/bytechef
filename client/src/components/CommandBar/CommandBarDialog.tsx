@@ -22,10 +22,11 @@ import {collectCommands, useCommandSourceRegistry} from '@/shared/command-bar/us
 import {useResolvedChildren} from '@/shared/command-bar/useResolvedChildren';
 import {useRootSearch} from '@/shared/command-bar/useRootSearch';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
-import {defaultFilter, useCommandState} from 'cmdk';
+import {defaultFilter} from 'cmdk';
 import {ArrowRightIcon, XIcon} from 'lucide-react';
 import {type KeyboardEvent as ReactKeyboardEvent, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useNavigate} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 
 const UNGROUPED = 'Commands';
 
@@ -35,6 +36,8 @@ const GROUP_ORDER = [
     'Node',
     'Workflow Editor',
     'Projects',
+    'Integrations',
+    'Automations',
     'Workflows',
     'Agents',
     'Data Syncs',
@@ -75,24 +78,14 @@ function getSearchKeywords(command: CommandType): string[] {
 }
 
 const SearchingIndicator = () => (
-    <span aria-label="Searching" className="flex justify-center" role="status">
+    <span
+        aria-label="Searching"
+        className="pointer-events-none absolute inset-0 flex items-center justify-center"
+        role="status"
+    >
         <LoadingIcon className="m-0 size-5 text-muted-foreground" />
     </span>
 );
-
-const ListedResultsSearchingIndicator = () => {
-    const hasListedCommands = useCommandState((state) => state.filtered.count > 0);
-
-    if (!hasListedCommands) {
-        return null;
-    }
-
-    return (
-        <span aria-label="Searching" className="absolute top-4 right-11" role="status">
-            <LoadingIcon className="m-0 text-muted-foreground" />
-        </span>
-    );
-};
 
 const CommandBarDialog = () => {
     const [selectedValue, setSelectedValue] = useState('');
@@ -273,24 +266,12 @@ const CommandBarDialog = () => {
             return `Type at least ${minQueryLength} characters to search...`;
         }
 
-        if (resolvedChildren.length > 0) {
+        if (isSearchPending || resolvedChildren.length > 0) {
             return undefined;
-        }
-
-        if (isSearchPending) {
-            return <SearchingIndicator />;
         }
 
         return failed ? 'Search failed. Try again.' : 'No results found.';
     }, [failed, isBelowMinimum, isSearchPending, minQueryLength, resolvedChildren.length]);
-
-    const rootStatus = useMemo(() => {
-        if (isSearchPending) {
-            return <SearchingIndicator />;
-        }
-
-        return failed ? 'Search failed. Try again.' : 'No results found.';
-    }, [failed, isSearchPending]);
 
     useEffect(() => {
         inputRef.current?.focus();
@@ -339,37 +320,47 @@ const CommandBarDialog = () => {
                             value={query}
                         />
 
-                        {isSearchPending && <ListedResultsSearchingIndicator />}
+                        <div className="relative">
+                            <CommandList
+                                className={twMerge('min-h-[300px] transition-opacity', isSearchPending && 'opacity-50')}
+                            >
+                                {activeCommand && childrenStatus && <CommandEmpty>{childrenStatus}</CommandEmpty>}
 
-                        <CommandList>
-                            {activeCommand && childrenStatus && <CommandEmpty>{childrenStatus}</CommandEmpty>}
+                                {activeCommand && !childrenStatus && resolvedChildren.length > 0 && (
+                                    <CommandGroup heading={activeCommand.title}>
+                                        {resolvedChildren.map((command) => renderCommandItem(command))}
+                                    </CommandGroup>
+                                )}
 
-                            {activeCommand && !childrenStatus && (
-                                <CommandGroup heading={activeCommand.title}>
-                                    {resolvedChildren.map((command) => renderCommandItem(command))}
-                                </CommandGroup>
-                            )}
+                                {!activeCommand && (
+                                    <>
+                                        {!isSearchPending && (
+                                            <CommandEmpty>
+                                                {failed ? 'Search failed. Try again.' : 'No results found.'}
+                                            </CommandEmpty>
+                                        )}
 
-                            {!activeCommand && (
-                                <>
-                                    <CommandEmpty>{rootStatus}</CommandEmpty>
+                                        {recentCommands.length > 0 && (
+                                            <CommandGroup heading="Recent">
+                                                {recentCommands.map((command) =>
+                                                    renderCommandItem(command, `recent:${command.id}`)
+                                                )}
+                                            </CommandGroup>
+                                        )}
 
-                                    {recentCommands.length > 0 && (
-                                        <CommandGroup heading="Recent">
-                                            {recentCommands.map((command) =>
-                                                renderCommandItem(command, `recent:${command.id}`)
-                                            )}
-                                        </CommandGroup>
-                                    )}
+                                        {groupedCommands.map(([group, groupCommands]) => (
+                                            <CommandGroup heading={group} key={group}>
+                                                {groupCommands.map(({command, value}) =>
+                                                    renderCommandItem(command, value)
+                                                )}
+                                            </CommandGroup>
+                                        ))}
+                                    </>
+                                )}
+                            </CommandList>
 
-                                    {groupedCommands.map(([group, groupCommands]) => (
-                                        <CommandGroup heading={group} key={group}>
-                                            {groupCommands.map(({command, value}) => renderCommandItem(command, value))}
-                                        </CommandGroup>
-                                    ))}
-                                </>
-                            )}
-                        </CommandList>
+                            {isSearchPending && <SearchingIndicator />}
+                        </div>
                     </Command>
 
                     <DialogClose asChild>

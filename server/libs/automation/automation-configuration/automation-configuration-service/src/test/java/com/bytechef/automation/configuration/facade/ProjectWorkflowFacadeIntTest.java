@@ -96,6 +96,7 @@ import tools.jackson.databind.node.ObjectNode;
 @SpringBootTest(
     classes = ProjectIntTestConfiguration.class,
     properties = {
+        "bytechef.automation.project-import.max-entry-size=64KB",
         "bytechef.workflow.repository.jdbc.enabled=true"
     })
 @Import(PostgreSQLContainerConfiguration.class)
@@ -551,6 +552,48 @@ class ProjectWorkflowFacadeIntTest {
         List<ProjectWorkflowDTO> updatedWorkflows = projectWorkflowFacade.getProjectWorkflows(project.getId());
 
         assertThat(updatedWorkflows).hasSize(initialCount + 1);
+    }
+
+    @Test
+    public void testImportSharedWorkflowRejectsAnEntryAboveTheUncompressedSizeLimit() throws Exception {
+        Project project = new Project();
+
+        project.setName("Oversized Workflow Project");
+        project.setWorkspaceId(workspace.getId());
+
+        long projectId = projectRepository.save(project)
+            .getId();
+
+        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+
+        try (ZipOutputStream zipOutputStream = new ZipOutputStream(byteArrayOutputStream)) {
+            zipOutputStream.putNextEntry(new ZipEntry("workflow-1.json"));
+
+            zipOutputStream.write(new byte[128 * 1024]);
+
+            zipOutputStream.closeEntry();
+        }
+
+        SharedTemplate sharedTemplate = new SharedTemplate();
+
+        sharedTemplate.setTemplate(
+            new FileEntry("workflow.zip", "zip", "application/zip", "http://localhost/shared/workflow.zip"));
+
+        when(sharedTemplateFileStorage.getInputStream(any(FileEntry.class)))
+            .thenReturn(new ByteArrayInputStream(byteArrayOutputStream.toByteArray()));
+
+        UUID uuid = UUID.randomUUID();
+
+        when(sharedTemplateService.getSharedTemplate(uuid))
+            .thenReturn(sharedTemplate);
+
+        String workflowUuid = uuid.toString();
+
+        assertThatThrownBy(() -> projectWorkflowFacade.importWorkflowTemplate(projectId, workflowUuid, true))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessageContaining("entry exceeds");
+
+        assertThat(projectWorkflowFacade.getProjectWorkflows(projectId)).isEmpty();
     }
 
     @Test

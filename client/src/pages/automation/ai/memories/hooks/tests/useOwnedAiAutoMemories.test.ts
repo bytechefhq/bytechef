@@ -18,7 +18,7 @@ describe('useOwnedAiAutoMemories', () => {
     it.each([
         ['all', [0, 1], [0, 1]],
         ['deployments', [1], [1]],
-        ['user', [0], []],
+        ['user', [0], [0]],
     ] as [MemoryOwnerType, number[], number[]][])(
         'keeps the memories and owners of %s',
         (owner, memoryIndexes, principalIndexes) => {

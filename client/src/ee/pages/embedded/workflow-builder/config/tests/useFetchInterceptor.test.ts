@@ -237,6 +237,30 @@ describe('useFetchInterceptor (embedded)', () => {
             expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
         });
 
+        it.each([401, 403, 410])('leaves a %s of the approval form to the form', async (status) => {
+            renderHook(() => useFetchInterceptor());
+
+            const approvalFormResponse = createMockResponse({
+                jsonData: {detail: 'You cannot answer this.', title: 'Not allowed'},
+                status,
+                url: 'http://localhost/api/platform/internal/approval-form/abc123',
+            });
+
+            expect(hoisted.registeredHandlers!.response(approvalFormResponse)).toBe(approvalFormResponse);
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({jsonData: {detail: 'Other', title: 'Other'}, status: 500})
+            );
+
+            await waitFor(() => expect(hoisted.toastError).toHaveBeenCalled(), {interval: 5, timeout: 5000});
+
+            expect(hoisted.toastError).toHaveBeenCalledTimes(1);
+            expect(hoisted.toastError).toHaveBeenCalledWith('Other', expect.anything());
+            expect(hoisted.clearAuthentication).not.toHaveBeenCalled();
+            expect(hoisted.clearCurrentEnvironmentId).not.toHaveBeenCalled();
+            expect(hoisted.clearCurrentWorkspaceId).not.toHaveBeenCalled();
+        });
+
         it('clears auth state on a 403 whose body is not JSON', async () => {
             renderHook(() => useFetchInterceptor());
 

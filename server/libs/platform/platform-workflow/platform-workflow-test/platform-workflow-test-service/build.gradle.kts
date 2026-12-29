@@ -25,6 +25,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-test:platform-workflow-test-api"))
     implementation(project(":server:libs:modules:components:map"))
+    implementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     implementation(project(":server:libs:modules:task-dispatchers:approval"))
     implementation(project(":server:libs:modules:task-dispatchers:branch"))
     implementation(project(":server:libs:modules:task-dispatchers:call-ai-agent"))

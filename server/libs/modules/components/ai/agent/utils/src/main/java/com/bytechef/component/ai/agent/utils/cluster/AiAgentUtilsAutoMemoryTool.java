@@ -20,9 +20,11 @@ import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
@@ -70,17 +72,19 @@ public class AiAgentUtilsAutoMemoryTool {
     private final AiAutoMemoryService aiAutoMemoryService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectService projectService;
+    private final ProjectWorkflowService projectWorkflowService;
 
     public final ClusterElementDefinition<ToolCallbackProviderFunction> clusterElementDefinition;
 
     @SuppressFBWarnings("EI")
     public AiAgentUtilsAutoMemoryTool(
         AiAutoMemoryService aiAutoMemoryService, ProjectDeploymentService projectDeploymentService,
-        ProjectService projectService) {
+        ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
 
         this.aiAutoMemoryService = aiAutoMemoryService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectService = projectService;
+        this.projectWorkflowService = projectWorkflowService;
 
         this.clusterElementDefinition = ComponentDsl.<ToolCallbackProviderFunction>clusterElement("autoMemoryTool")
             .title("Auto Memory Tool")
@@ -111,7 +115,8 @@ public class AiAgentUtilsAutoMemoryTool {
 
             autoMemoryTools = new AutoMemoryTools(unavailableAutoMemory, unavailableAutoMemory);
         } else {
-            MemoryResourceResolver resolver = new AutoMemoryResourceResolver(aiAutoMemoryService, owner);
+            MemoryResourceResolver resolver = new AutoMemoryResourceResolver(
+                aiAutoMemoryService, owner, ownerResolution.workflowUuid());
             AutoMemoryDirectoryOps directoryOps = new ServiceBackedAutoMemoryDirectoryOps(aiAutoMemoryService, owner);
 
             autoMemoryTools = new AutoMemoryTools(resolver, directoryOps);
@@ -171,14 +176,16 @@ public class AiAgentUtilsAutoMemoryTool {
 
             return OwnerResolution.of(
                 new AiAutoMemoryOwner(
-                    workspaceId, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, principalId, environment));
+                    workspaceId, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, principalId, environment),
+                findWorkflowUuid(actionContextAware.getWorkflowId()));
         }
 
         if (platformType == PlatformType.EMBEDDED) {
             return OwnerResolution.of(
                 new AiAutoMemoryOwner(
                     Workspace.DEFAULT_WORKSPACE_ID, AiAutoMemoryPrincipalType.INTEGRATION_INSTANCE, principalId,
-                    environment));
+                    environment),
+                null);
         }
 
         log.warn("Unsupported platform type {} for auto memory principal {}", platformType, principalId);
@@ -196,6 +203,22 @@ public class AiAgentUtilsAutoMemoryTool {
         return environments[environmentId.intValue()];
     }
 
+    private @Nullable String findWorkflowUuid(@Nullable String workflowId) {
+        if (workflowId == null) {
+            return null;
+        }
+
+        try {
+            ProjectWorkflow projectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(workflowId);
+
+            return projectWorkflow.getUuidAsString();
+        } catch (RuntimeException exception) {
+            log.warn("Could not resolve the project workflow of workflow {}", workflowId, exception);
+
+            return null;
+        }
+    }
+
     private @Nullable Long findWorkspaceId(long projectDeploymentId) {
         try {
             ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
@@ -210,14 +233,15 @@ public class AiAgentUtilsAutoMemoryTool {
         }
     }
 
-    private record OwnerResolution(@Nullable AiAutoMemoryOwner owner, @Nullable String unavailableReason) {
+    private record OwnerResolution(
+        @Nullable AiAutoMemoryOwner owner, @Nullable String workflowUuid, @Nullable String unavailableReason) {
 
-        static OwnerResolution of(AiAutoMemoryOwner owner) {
-            return new OwnerResolution(owner, null);
+        static OwnerResolution of(AiAutoMemoryOwner owner, @Nullable String workflowUuid) {
+            return new OwnerResolution(owner, workflowUuid, null);
         }
 
         static OwnerResolution unavailable(String reason) {
-            return new OwnerResolution(null, reason);
+            return new OwnerResolution(null, null, reason);
         }
     }
 }

@@ -16,7 +16,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryConcurrentModificationEx
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryNotFoundException;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -58,11 +57,10 @@ public class EmbeddedAiAutoMemoryGraphQlController {
 
     @QueryMapping
     public List<EmbeddedAiAutoMemory> embeddedAiAutoMemories(
-        @Argument int environment, @Argument @Nullable Long connectedUserId,
-        @Argument @Nullable AiAutoMemoryType memoryType) {
+        @Argument int environment, @Argument @Nullable Long connectedUserId) {
 
         return embeddedAiAutoMemoryFacade.getEmbeddedAiAutoMemories(
-            toEnvironment(environment), connectedUserId, memoryType);
+            toEnvironment(environment), connectedUserId);
     }
 
     @QueryMapping
@@ -72,8 +70,7 @@ public class EmbeddedAiAutoMemoryGraphQlController {
 
     @MutationMapping
     public EmbeddedAiAutoMemory updateEmbeddedAiAutoMemory(@Argument UpdateEmbeddedAiAutoMemoryInput input) {
-        AiAutoMemoryPatch patch = new AiAutoMemoryPatch(
-            input.title(), input.description(), input.memoryType(), input.content());
+        AiAutoMemoryPatch patch = new AiAutoMemoryPatch(input.title(), input.description(), input.content());
 
         return embeddedAiAutoMemoryFacade.updateEmbeddedAiAutoMemory(
             toEnvironment(input.environment()), input.principalType(), input.principalId(), input.id(),
@@ -118,15 +115,6 @@ public class EmbeddedAiAutoMemoryGraphQlController {
         AiAutoMemory aiAutoMemory = embeddedAiAutoMemory.memory();
 
         return aiAutoMemory.getDescription();
-    }
-
-    @SchemaMapping(typeName = "EmbeddedAiAutoMemory", field = "memoryType")
-    public String memoryType(EmbeddedAiAutoMemory embeddedAiAutoMemory) {
-        AiAutoMemory aiAutoMemory = embeddedAiAutoMemory.memory();
-
-        AiAutoMemoryType memoryType = aiAutoMemory.getMemoryType();
-
-        return memoryType.name();
     }
 
     @SchemaMapping(typeName = "EmbeddedAiAutoMemory", field = "content")
@@ -286,6 +274,6 @@ public class EmbeddedAiAutoMemoryGraphQlController {
         long id, AiAutoMemoryPrincipalType principalType, long principalId, int environment, long expectedVersion,
         @Nullable String title,
         @Nullable String description,
-        @Nullable AiAutoMemoryType memoryType, @Nullable String content) {
+        @Nullable String content) {
     }
 }

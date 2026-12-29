@@ -55,7 +55,7 @@ public final class Job implements Errorable, Persistable<Long>, Prioritizable {
     public enum Status {
 
         // Append only: the status is persisted as its ordinal.
-        CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, PAYMENT_REQUIRED
+        CREATED, STARTED, COMPLETED, FAILED, STOPPED, CANCELLED, PAYMENT_REQUIRED, WAITING
     }
 
     @CreatedBy

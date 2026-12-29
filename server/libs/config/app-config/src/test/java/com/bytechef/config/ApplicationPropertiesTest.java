@@ -17,6 +17,7 @@
 package com.bytechef.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.config.ApplicationProperties.Ai.Memory.Redis;
@@ -34,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.context.properties.bind.BindException;
 import org.springframework.boot.context.properties.bind.BindHandler;
@@ -55,6 +58,67 @@ import org.springframework.util.ReflectionUtils;
  * @author Ivica Cardic
  */
 class ApplicationPropertiesTest {
+
+    @Test
+    void testAutomationAndEmbeddedAreEnabledByDefault() {
+        ApplicationProperties applicationProperties = bindPlatformTypes(Map.of());
+
+        assertThat(applicationProperties.getAutomation()
+            .isEnabled()).isTrue();
+        assertThat(applicationProperties.getEmbedded()
+            .isEnabled()).isTrue();
+        assertThatCode(applicationProperties::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testAutomationCanBeDisabledInEnterpriseEdition() {
+        ApplicationProperties applicationProperties = bindPlatformTypes(
+            Map.of("bytechef.edition", "ee", "bytechef.automation.enabled", "false"));
+
+        assertThat(applicationProperties.getAutomation()
+            .isEnabled()).isFalse();
+        assertThatCode(applicationProperties::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testAutomationCannotBeDisabledInCommunityEdition() {
+        ApplicationProperties applicationProperties = bindPlatformTypes(
+            Map.of("bytechef.edition", "ce", "bytechef.automation.enabled", "false"));
+
+        assertThatThrownBy(applicationProperties::afterPropertiesSet).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testAutomationCannotBeDisabledWithoutEdition() {
+        ApplicationProperties applicationProperties = bindPlatformTypes(Map.of("bytechef.automation.enabled", "false"));
+
+        assertThatThrownBy(applicationProperties::afterPropertiesSet).isInstanceOf(IllegalStateException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "ce", "ee"
+    })
+    void testEmbeddedCanBeDisabled(String edition) {
+        ApplicationProperties applicationProperties = bindPlatformTypes(
+            Map.of("bytechef.edition", edition, "bytechef.embedded.enabled", "false"));
+
+        assertThat(applicationProperties.getAutomation()
+            .isEnabled()).isTrue();
+        assertThat(applicationProperties.getEmbedded()
+            .isEnabled()).isFalse();
+        assertThatCode(applicationProperties::afterPropertiesSet).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testAutomationAndEmbeddedCannotBothBeDisabled() {
+        ApplicationProperties applicationProperties = bindPlatformTypes(
+            Map.of(
+                "bytechef.edition", "ee", "bytechef.automation.enabled", "false", "bytechef.embedded.enabled",
+                "false"));
+
+        assertThatThrownBy(applicationProperties::afterPropertiesSet).isInstanceOf(IllegalStateException.class);
+    }
 
     @Test
     void testChatReasoningEffortBinds() {
@@ -618,5 +682,11 @@ class ApplicationPropertiesTest {
         }
 
         return value instanceof Map<?, ?> map && map.isEmpty();
+    }
+
+    private static ApplicationProperties bindPlatformTypes(Map<String, String> properties) {
+        Binder binder = new Binder(new MapConfigurationPropertySource(properties));
+
+        return binder.bindOrCreate("bytechef", ApplicationProperties.class);
     }
 }

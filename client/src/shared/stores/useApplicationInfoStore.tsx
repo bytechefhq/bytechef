@@ -74,6 +74,10 @@ export interface ApplicationInfoI {
             externalIssuer: boolean;
         };
     };
+    platformType: {
+        automationEnabled: boolean;
+        embeddedEnabled: boolean;
+    };
     script: {
         injectConnections: boolean;
     };
@@ -194,6 +198,10 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                                 externalIssuer: json.oauth2?.resourceServer?.externalIssuer === 'true',
                             },
                         },
+                        platformType: {
+                            automationEnabled: json.platformType?.automationEnabled !== false,
+                            embeddedEnabled: json.platformType?.embeddedEnabled !== false,
+                        },
                         script: {
                             injectConnections: json.script?.injectConnections !== 'false',
                         },
@@ -303,6 +311,10 @@ export const applicationInfoStore = createStore<ApplicationInfoI>()(
                     resourceServer: {
                         externalIssuer: false,
                     },
+                },
+                platformType: {
+                    automationEnabled: true,
+                    embeddedEnabled: true,
                 },
                 script: {
                     injectConnections: true,
