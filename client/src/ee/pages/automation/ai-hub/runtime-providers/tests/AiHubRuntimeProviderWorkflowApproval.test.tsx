@@ -281,6 +281,47 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
         expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
     });
 
+    it('shows one card when the same request arrives again', async () => {
+        renderCard();
+
+        await clickButton('Approve');
+
+        act(() => {
+            const [eventSource] = FakeEventSource.instances;
+
+            const event = {
+                name: 'approval_request',
+                type: EventType.CUSTOM,
+                value: {formTitle: 'Second step?', resumeId: 'token-2'},
+            };
+
+            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
+            eventSource.emit(event);
+            eventSource.emit(event);
+            eventSource.emit({...RUN, type: EventType.RUN_FINISHED});
+        });
+
+        expect(approvalParts().map((part) => part.data.resumeId)).toEqual(['token', 'token-2']);
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+    });
+
+    it('keeps a decided card when its request arrives again', async () => {
+        renderCard();
+
+        await clickButton('Approve');
+
+        act(() => {
+            const [eventSource] = FakeEventSource.instances;
+
+            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
+            eventSource.emit({name: 'approval_request', type: EventType.CUSTOM, value: approvalData});
+        });
+
+        expect(approvalParts()).toHaveLength(1);
+        expect(approvalParts()[0].data.approved).toBe(true);
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+    });
+
     it('keeps the approval open and shows why when the server refuses the decision', async () => {
         hoisted.decideMutateAsync.mockRejectedValue(
             new GraphQLResponseError('This approval has expired.', {classification: 'CONFLICT'})

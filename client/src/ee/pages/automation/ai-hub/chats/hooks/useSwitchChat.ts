@@ -755,6 +755,23 @@ function showRunState(threadId: string, loadedMessages: ThreadMessageLike[], act
     }
 }
 
+function withoutShownTurns(
+    loadedMessages: ThreadMessageLike[],
+    shownMessages: ThreadMessageLike[]
+): ThreadMessageLike[] {
+    const shownUserMessageIds = new Set(shownMessages.filter(({role}) => role === 'user').map(({id}) => id));
+
+    let turnShown = false;
+
+    return loadedMessages.filter(({id, role}) => {
+        if (role === 'user') {
+            turnShown = id !== undefined && shownUserMessageIds.has(id);
+        }
+
+        return !turnShown;
+    });
+}
+
 export async function reloadChat(
     chat: Pick<AiHubChatI, 'id' | 'threadId'>,
     workspaceId: number,
@@ -807,20 +824,31 @@ export async function showChat(
 
     aiHubChatsStore.getState().setCurrentChatId(chat.id);
 
+    const previousRunId = aiHubRunStateStore.getState().runIdByChat[chat.threadId];
+
     onFocused?.();
 
     try {
         const [loadedMessages, activeRunId] = await loadChat(chat, workspaceId, queryClient);
 
         if (aiHubStore.getState().chatId === chat.threadId) {
-            showRunState(chat.threadId, loadedMessages, activeRunId);
+            const runState = aiHubRunStateStore.getState();
+            const runId = runState.runIdByChat[chat.threadId];
+
+            const turnStarted = runId !== previousRunId;
+
+            if (!turnStarted || !isChatRunning(runState, chat.threadId)) {
+                showRunState(chat.threadId, loadedMessages, turnStarted && activeRunId === runId ? null : activeRunId);
+            }
+
+            const earlierMessages = withoutShownTurns(loadedMessages, aiHubStore.getState().messages);
 
             aiHubStore.setState((state) => ({
-                messages: [...loadedMessages, ...state.messages],
+                messages: [...earlierMessages, ...state.messages],
                 messagesLoading: false,
             }));
 
-            aiChatToolCallStore.getState().shiftMessageIndexes(chat.threadId, loadedMessages.length);
+            aiChatToolCallStore.getState().shiftMessageIndexes(chat.threadId, earlierMessages.length);
         }
 
         return true;

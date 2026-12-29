@@ -74,18 +74,24 @@ export function toApprovalRequestPart(data: ApprovalRequestDataI) {
     return {data, type: APPROVAL_REQUEST_PART_TYPE} as const;
 }
 
-const getUndecidedApprovalRequests = (messages: ThreadMessageLike[]): ApprovalRequestDataI[] =>
+const getApprovalRequests = (messages: ThreadMessageLike[]): ApprovalRequestDataI[] =>
     messages
         .flatMap((message) =>
             message.role === 'assistant' && Array.isArray(message.content) ? [...message.content] : []
         )
         .flatMap((part) =>
             part.type === APPROVAL_REQUEST_PART_TYPE && 'data' in part ? [part.data as ApprovalRequestDataI] : []
-        )
-        .filter(({answered, approved, closed}) => !answered && approved == null && !closed);
+        );
+
+const getUndecidedApprovalRequests = (messages: ThreadMessageLike[]): ApprovalRequestDataI[] =>
+    getApprovalRequests(messages).filter(({answered, approved, closed}) => !answered && approved == null && !closed);
 
 export function getUndecidedWorkflowApprovalIds(messages: ThreadMessageLike[]): string[] {
     return getUndecidedApprovalRequests(messages).map(({resumeId}) => resumeId);
+}
+
+export function hasWorkflowApproval(messages: ThreadMessageLike[], resumeId: string): boolean {
+    return getApprovalRequests(messages).some((approvalRequest) => approvalRequest.resumeId === resumeId);
 }
 
 export function hasOpenWorkflowApproval(messages: ThreadMessageLike[], now: number): boolean {

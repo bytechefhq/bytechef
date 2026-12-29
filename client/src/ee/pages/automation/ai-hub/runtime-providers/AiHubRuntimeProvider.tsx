@@ -15,7 +15,12 @@ import {
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {projectToolApprovalParts} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
-import {toApprovalRequestData, toApprovalRequestPart} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
+import {
+    getUndecidedWorkflowApprovalIds,
+    hasWorkflowApproval,
+    toApprovalRequestData,
+    toApprovalRequestPart,
+} from '@/ee/pages/automation/ai-hub/chats/workflowApproval';
 import {
     type AiHubSelectedSkillI,
     aiHubComposerStore,
@@ -966,7 +971,18 @@ export const buildAiHubSubscriber = ({
             return;
         }
 
-        addMessage({content: [toApprovalRequestPart(approvalRequestData)], role: 'assistant'});
+        const {resumeId} = approvalRequestData;
+        const {messages} = useAiHubStore.getState();
+
+        const cardShown = hasWorkflowApproval(messages, resumeId);
+
+        if (cardShown && !getUndecidedWorkflowApprovalIds(messages).includes(resumeId)) {
+            return;
+        }
+
+        if (!cardShown) {
+            addMessage({content: [toApprovalRequestPart(approvalRequestData)], role: 'assistant'});
+        }
 
         if (subscriberChatId != null) {
             aiHubChatsStore.getState().setActivityState(subscriberChatId, 'paused');
@@ -1411,6 +1427,7 @@ const isAbortError = (error: unknown, signal: AbortSignal) =>
 export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>) {
     const analyticsRef = useRef<AnalyticsI | null>(null);
     const continuationDisposerRef = useRef<(() => void) | null>(null);
+    const liveTurnRef = useRef<{runId: string; transcriptGeneration: number} | null>(null);
     const reattachedTranscriptGenerationRef = useRef<number | null>(null);
     const turnControllerRef = useRef<AbortController | null>(null);
 
@@ -1863,6 +1880,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     }): Promise<{turnForbidden: boolean; turnInFlight: boolean}> => {
         const turnTranscriptGeneration = useAiHubStore.getState().transcriptGeneration;
         const turnController = startTurnController();
+
+        liveTurnRef.current = {runId, transcriptGeneration: turnTranscriptGeneration};
+
         const {handleTurnInFlight, wasHandled} = createTurnInFlightHandler(
             optimisticTurnMarker,
             composerTextOnRollback,
@@ -1975,6 +1995,10 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 }
             }
         } finally {
+            if (liveTurnRef.current?.runId === runId) {
+                liveTurnRef.current = null;
+            }
+
             aiHubRunStateStore.getState().setChatRunning(chatId, false);
 
             const persistedChatId = aiHubChatsStore.getState().currentChatId;
@@ -2348,6 +2372,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
             chatId == null ||
             !runId ||
             messagesLoading ||
+            liveTurnRef.current?.transcriptGeneration === transcriptGeneration ||
             reattachedTranscriptGenerationRef.current === transcriptGeneration ||
             !isChatRunning(aiHubRunStateStore.getState(), chatId)
         ) {

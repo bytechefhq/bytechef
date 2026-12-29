@@ -3,6 +3,7 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
+import {AppendMessage, useExternalStoreRuntime} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render} from '@testing-library/react';
 import {ReactNode} from 'react';
@@ -80,6 +81,27 @@ function switchTo(threadId: string) {
 
 function attachSources(threadId: string) {
     return FakeEventSource.instances.filter((instance) => instance.url.includes(`/${threadId}/attach`));
+}
+
+function sendMessage(text: string) {
+    const {onNew} = vi.mocked(useExternalStoreRuntime).mock.lastCall![0] as unknown as {
+        onNew: (message: AppendMessage) => Promise<void>;
+    };
+
+    return onNew({content: [{text, type: 'text'}]} as unknown as AppendMessage);
+}
+
+function startLoading(threadId: string) {
+    act(() => {
+        aiHubChatsStore.getState().setCurrentChatId(5);
+
+        aiHubStore.setState((state) => ({
+            chatId: threadId,
+            messages: [],
+            messagesLoading: true,
+            transcriptGeneration: state.transcriptGeneration + 1,
+        }));
+    });
 }
 
 describe('AiHubRuntimeProvider switching back to a running chat', () => {
@@ -164,5 +186,78 @@ describe('AiHubRuntimeProvider switching back to a running chat', () => {
 
         expect(attachSources('thread-1')).toHaveLength(0);
         expect(aiHubStore.getState().messages).toHaveLength(1);
+    });
+
+    describe('when a message is sent while the chat loads', () => {
+        afterEach(() => vi.restoreAllMocks());
+
+        it('does not attach to the run it already streams', async () => {
+            vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => undefined));
+
+            renderProvider();
+
+            startLoading('thread-1');
+
+            await act(async () => {
+                void sendMessage('buy a desk');
+            });
+
+            expect(aiHubRunStateStore.getState().runningByChat['thread-1']).toBe(true);
+
+            const {messages} = aiHubStore.getState();
+
+            act(() => aiHubStore.setState({messagesLoading: false}));
+
+            expect(attachSources('thread-1')).toHaveLength(0);
+            expect(aiHubStore.getState().messages).toEqual(messages);
+        });
+
+        it('attaches to that run when the chat is opened again', async () => {
+            vi.spyOn(globalThis, 'fetch').mockReturnValue(new Promise(() => undefined));
+
+            renderProvider();
+
+            startLoading('thread-1');
+
+            await act(async () => {
+                void sendMessage('buy a desk');
+            });
+
+            act(() => aiHubStore.setState({messagesLoading: false}));
+
+            switchTo('thread-2');
+            switchTo('thread-1');
+
+            expect(attachSources('thread-1')).toHaveLength(1);
+        });
+
+        it('attaches to the run of another window that refused the message', async () => {
+            vi.spyOn(globalThis, 'fetch').mockImplementation(
+                async () =>
+                    new Response(JSON.stringify({detail: 'TURN_IN_FLIGHT'}), {
+                        headers: {'Content-Type': 'application/json'},
+                        status: 409,
+                    })
+            );
+
+            renderProvider();
+
+            startLoading('thread-1');
+
+            await act(async () => {
+                await sendMessage('buy a desk');
+            });
+
+            act(() => {
+                aiHubRunStateStore.getState().setChatRunId('thread-1', 'other-run');
+                aiHubRunStateStore.getState().setChatRunning('thread-1', true);
+
+                aiHubStore.setState({messagesLoading: false});
+            });
+
+            const [attachSource] = attachSources('thread-1');
+
+            expect(attachSource?.url).toContain('?runId=other-run');
+        });
     });
 });
