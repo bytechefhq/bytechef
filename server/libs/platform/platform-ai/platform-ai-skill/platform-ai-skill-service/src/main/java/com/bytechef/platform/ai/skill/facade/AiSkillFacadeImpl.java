@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipEntry;
@@ -607,19 +608,30 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     @Nullable
     private String findSkillMdEntryName(Map<String, byte[]> entries) {
-        String skillMdEntryName = null;
+        String skillMdEntryName = findShallowestEntryName(entries, SKILL_MD_FILENAME::equals);
+
+        if (skillMdEntryName == null) {
+            skillMdEntryName = findShallowestEntryName(entries, SKILL_MD_FILENAME::equalsIgnoreCase);
+        }
+
+        return skillMdEntryName;
+    }
+
+    @Nullable
+    private String findShallowestEntryName(Map<String, byte[]> entries, Predicate<String> filenamePredicate) {
+        String shallowestEntryName = null;
 
         for (String entryName : entries.keySet()) {
             String filename = entryName.substring(entryName.lastIndexOf('/') + 1);
 
-            if (SKILL_MD_FILENAME.equalsIgnoreCase(filename) &&
-                (skillMdEntryName == null || entryName.length() < skillMdEntryName.length())) {
+            if (filenamePredicate.test(filename) &&
+                (shallowestEntryName == null || entryName.length() < shallowestEntryName.length())) {
 
-                skillMdEntryName = entryName;
+                shallowestEntryName = entryName;
             }
         }
 
-        return skillMdEntryName;
+        return shallowestEntryName;
     }
 
     private void putEntries(Map<String, byte[]> entries, Map<String, byte[]> contents) {

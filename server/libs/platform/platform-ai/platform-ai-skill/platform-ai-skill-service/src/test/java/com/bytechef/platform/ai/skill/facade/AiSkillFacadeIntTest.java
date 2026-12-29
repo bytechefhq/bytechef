@@ -754,6 +754,23 @@ class AiSkillFacadeIntTest {
     }
 
     @Test
+    void testRenamePrefersTheExactSkillMdName() {
+        AiSkill aiSkill = aiSkillFacade.createAiSkill(
+            "before", null, "before.skill",
+            createZipBytes(
+                orderedMap(
+                    "skill.md", "---\nname: before\n---\nLowercase.",
+                    "folder/SKILL.md", "---\nname: before\n---\nExact.")));
+
+        AiSkill result = aiSkillFacade.updateAiSkill(aiSkill.getId(), "after", null);
+
+        Map<String, String> entries = readStoredZipEntries(result);
+
+        assertThat(entries.get("folder/SKILL.md")).contains("name: \"after\"", "Exact.");
+        assertThat(entries.get("skill.md")).contains("name: before", "Lowercase.");
+    }
+
+    @Test
     void testRenameOfAnArchiveWithoutSkillMdSucceeds() {
         AiSkill aiSkill = aiSkillFacade.createAiSkill(
             "before", null, "before.skill", createZipBytes("notes.txt", "Notes"));
@@ -927,6 +944,41 @@ class AiSkillFacadeIntTest {
     }
 
     @Test
+    void testUnchangedSaveOfAnArchiveWithAnOversizedEntryCreatesNoVersion() {
+        AiSkill aiSkill = aiSkillFacade.createAiSkill(
+            "oversized", null, "oversized.skill",
+            createZipBytes("a.txt", "A".repeat(SkillArchiveConstants.MAX_ZIP_ENTRY_SIZE + 100)));
+
+        AiSkill result = aiSkillFacade.updateAiSkill(aiSkill.getId(), "oversized", null);
+
+        assertThat(result.getSkillFile()).isEqualTo(aiSkill.getSkillFile());
+        assertThat(findVersionNumbers(aiSkill)).containsExactly(1);
+    }
+
+    @Test
+    void testCreateRejectsTooManyEntries() throws IOException {
+        String[] entryNames = new String[SkillArchiveConstants.MAX_ZIP_ENTRIES + 1];
+
+        entryNames[0] = "SKILL.md";
+
+        for (int index = 1; index < entryNames.length; index++) {
+            entryNames[index] = "file-" + index;
+        }
+
+        List<Path> storedFiles = findStoredFiles();
+
+        assertThatThrownBy(
+            () -> aiSkillFacade.createAiSkill(
+                "crowded", null, "crowded.skill", createZipBytesWithEntries(entryNames)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Skill archive exceeds maximum allowed number of entries (10000)");
+
+        assertThat(aiSkillRepository.count()).isZero();
+        assertThat(aiSkillVersionRepository.count()).isZero();
+        assertThat(findStoredFiles()).isEqualTo(storedFiles);
+    }
+
+    @Test
     void testChangeRejectsTooManyEntries() {
         String[] entryNames = new String[SkillArchiveConstants.MAX_ZIP_ENTRIES];
 
@@ -1069,7 +1121,14 @@ class AiSkillFacadeIntTest {
         assertThatThrownBy(() -> aiSkillFacade.updateAiSkillContent(id, "a.txt", "A"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("AiSkill not found with id: " + id);
+        assertThatThrownBy(() -> aiSkillFacade.updateAiSkillTags(id, List.of(new Tag("marketing"))))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("AiSkill not found with id: " + id);
+        assertThatThrownBy(() -> aiSkillFacade.deleteAiSkill(id))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("AiSkill not found with id: " + id);
 
+        assertThat(findPersisted(aiSkill).getTagIds()).isEmpty();
         assertThat(findVersionNumbers(aiSkill)).containsExactly(1);
     }
 

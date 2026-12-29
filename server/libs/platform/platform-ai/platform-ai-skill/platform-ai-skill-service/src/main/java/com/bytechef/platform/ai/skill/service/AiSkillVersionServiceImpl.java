@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -45,6 +46,7 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public AiSkillVersion createVersion(
         AiSkill aiSkill, FileEntry skillFile, String contentHash, @Nullable Integer restoredFromVersion) {
 
@@ -77,6 +79,7 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public AiSkill lockAiSkill(long id) {
         return aiSkillRepository.findIdForUpdate(id)
             .flatMap(aiSkillRepository::findById)
