@@ -19,11 +19,9 @@ package com.bytechef.platform.ai.auto.memory.repository;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Optional;
-import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -36,12 +34,11 @@ public interface AiAutoMemoryRepository {
 
     Optional<AiAutoMemory> findOwnedById(AiAutoMemoryOwner owner, long id);
 
-    List<AiAutoMemory> findByOwner(AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType);
+    List<AiAutoMemory> findByOwner(AiAutoMemoryOwner owner);
 
     List<AiAutoMemory> findAllByOwnerAndName(AiAutoMemoryOwner owner, String name);
 
-    List<AiAutoMemory> findByWorkspace(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType);
+    List<AiAutoMemory> findByWorkspace(long workspaceId, Environment environment);
 
     List<AiAutoMemoryPrincipalCount> listPrincipals(long workspaceId, Environment environment);
 }

@@ -17,6 +17,7 @@ import com.bytechef.ee.platform.scheduler.aws.constant.AwsTriggerSchedulerConsta
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.tenant.TenantContext;
 import io.awspring.cloud.sqs.annotation.SqsListener;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -29,7 +30,8 @@ import org.springframework.context.ApplicationEventPublisher;
  * Resumes a job when its suspend deadline passes. A message with the suspend's resume id resumes the job only while the
  * job still waits on that suspend; while the job has not reached the suspend yet the listener fails, so SQS delivers
  * the message again. A message without a resume id, or one whose resume id cannot be checked because no local
- * {@link JobResumeFacade} is available, resumes the job unconditionally.
+ * {@link JobResumeFacade} is available, resumes the job unconditionally. The job is resumed in the tenant the message
+ * carries, or else in the tenant of its resume id.
  *
  * @version ee
  *
@@ -65,8 +67,22 @@ public class OneTimeTaskListener {
         long jobId =
             Long.parseLong(parts[0].substring(AwsTriggerSchedulerConstants.ONE_TIME_TASK_MESSAGE_PREFIX.length()));
 
-        String jobResumeId = parts.length > 1 ? getJobResumeId(parts[1]) : null;
+        Map<String, Object> parameters = parts.length > 1 ? JsonUtils.readMap(parts[1], Object.class) : Map.of();
 
+        String jobResumeId = getStringParameter(parameters, JobResumeId.TIMEOUT_TASK_PARAMETER);
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        try {
+            TenantContext.setCurrentTenantId(getTenantId(parameters, jobResumeId));
+
+            resumeJob(jobId, jobResumeId);
+        } finally {
+            TenantContext.setCurrentTenantId(currentTenantId);
+        }
+    }
+
+    private void resumeJob(long jobId, @Nullable String jobResumeId) {
         if (jobResumeId != null && jobResumeFacade != null) {
             try {
                 JobResumeOutcome jobResumeOutcome = jobResumeFacade.resumeExpiredJob(jobResumeId);
@@ -89,10 +105,28 @@ public class OneTimeTaskListener {
         eventPublisher.publishEvent(new ResumeJobEvent(jobId));
     }
 
-    private static @Nullable String getJobResumeId(String continueParametersJson) {
-        Map<String, Object> continueParameters = JsonUtils.readMap(continueParametersJson, Object.class);
+    private static @Nullable String getStringParameter(Map<String, Object> parameters, String name) {
+        return parameters.get(name) instanceof String value ? value : null;
+    }
 
-        return continueParameters.get(JobResumeId.TIMEOUT_TASK_PARAMETER) instanceof String jobResumeId
-            ? jobResumeId : null;
+    private static String getTenantId(Map<String, Object> parameters, @Nullable String jobResumeId) {
+        String tenantId = getStringParameter(
+            parameters, AwsTriggerSchedulerConstants.ONE_TIME_TASK_TENANT_ID_PARAMETER);
+
+        if (tenantId != null) {
+            return tenantId;
+        }
+
+        if (jobResumeId != null) {
+            try {
+                JobResumeId parsedJobResumeId = JobResumeId.parse(jobResumeId);
+
+                return parsedJobResumeId.getTenantId();
+            } catch (RuntimeException exception) {
+                log.warn("Unable to read the tenant of the expired suspend's resume id", exception);
+            }
+        }
+
+        return TenantContext.DEFAULT_TENANT_ID;
     }
 }

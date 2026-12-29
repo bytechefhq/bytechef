@@ -47,7 +47,11 @@ const Tools = () => {
                 </ComponentsTabToolbar>
             )}
 
-            <PageLoader errors={[...errors, disabledToolsError]} loading={loading || disabledToolsLoading}>
+            <PageLoader
+                className="min-h-0 flex-1"
+                errors={[...errors, disabledToolsError]}
+                loading={loading || disabledToolsLoading}
+            >
                 {connectedToolComponents.length > 0 ? (
                     <ul className="divide-y rounded-md border">
                         {connectedToolComponents.map((component) => {

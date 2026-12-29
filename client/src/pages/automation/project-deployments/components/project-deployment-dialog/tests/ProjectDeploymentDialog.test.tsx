@@ -296,6 +296,27 @@ describe('ProjectDeploymentDialog', () => {
         expect(hoisted.updateMutate.mock.calls[0][0]).toMatchObject({id: 11, projectVersion: savedProjectVersion});
     });
 
+    it('requires a deployment before leaving the change version tab', async () => {
+        render(
+            <MemoryRouter>
+                <TooltipProvider>
+                    <ProjectDeploymentDialog
+                        projectDeployment={{name: 'Webhooks', projectId: 5}}
+                        projectDeployments={projectDeployments}
+                        projectDeploymentsLoading={false}
+                        showTabs
+                    />
+                </TooltipProvider>
+            </MemoryRouter>
+        );
+
+        expect(await screen.findByRole('button', {name: 'Next'})).toBeDisabled();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Select Production'}));
+
+        expect(screen.getByRole('button', {name: 'Next'})).toBeEnabled();
+    });
+
     it('offers only deployments from the current environment', async () => {
         render(
             <MemoryRouter>

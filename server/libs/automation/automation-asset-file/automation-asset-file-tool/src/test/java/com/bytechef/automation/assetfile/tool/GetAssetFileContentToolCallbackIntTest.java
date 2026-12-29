@@ -22,7 +22,11 @@ import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.tool.GetAssetFileContentToolCallback.GetAssetFileContentOutput;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.configuration.domain.Environment;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * @author Ivica Cardic
@@ -45,6 +49,30 @@ class GetAssetFileContentToolCallbackIntTest extends AbstractAssetFileToolIntTes
         assertThat(output.name()).isEqualTo("spec.md");
         assertThat(output.mimeType()).isEqualTo("text/markdown");
         assertThat(output.content()).isEqualTo("hello world");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+        script.py   | #!/usr/bin/env python
+        page.html   | <html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head><body>Hi</body></html>
+        mail.txt    | From: bob@acme.io
+        data.json   | {"key": 1}
+        orders.csv  | id,name
+        config.yaml | key: value
+        """)
+    void testCallReadsUploadedTextFiles(String name, String content) {
+        AssetFile assetFile = assetFileFacade.createFromUpload(
+            workspaceId, Environment.DEVELOPMENT.ordinal(), name, "application/octet-stream",
+            new ByteArrayInputStream(content.getBytes(StandardCharsets.UTF_8)));
+
+        GetAssetFileContentToolCallback toolCallback = new GetAssetFileContentToolCallback(assetFileFacade);
+
+        String result = toolCallback.call(
+            "{\"id\":%d}".formatted(assetFile.getId()), workspaceToolContext(workspaceId));
+
+        assertThat(result).doesNotContain("\"error\"");
+        assertThat(JsonUtils.read(result, GetAssetFileContentOutput.class)
+            .content()).isEqualTo(content);
     }
 
     @Test

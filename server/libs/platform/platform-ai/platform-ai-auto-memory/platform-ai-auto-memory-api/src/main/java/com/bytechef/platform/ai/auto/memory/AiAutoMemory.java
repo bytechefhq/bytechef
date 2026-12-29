@@ -62,14 +62,14 @@ public final class AiAutoMemory {
     @Column("description")
     private String description;
 
-    @Column("memory_type")
-    private Integer memoryType;
-
     @Column("environment")
     private int environment;
 
     @Column("content")
     private String content;
+
+    @Column("workflow_uuid")
+    private @Nullable String workflowUuid;
 
     @Column("created_at")
     private LocalDateTime createdAt;
@@ -99,8 +99,8 @@ public final class AiAutoMemory {
 
     public static AiAutoMemory restore(
         AiAutoMemoryOwner owner, long id, String name, String title, @Nullable String description,
-        AiAutoMemoryType memoryType, String content, @Nullable LocalDateTime createdAt,
-        @Nullable LocalDateTime updatedAt, long version) {
+        String content, @Nullable LocalDateTime createdAt, @Nullable LocalDateTime updatedAt, long version,
+        @Nullable String workflowUuid) {
 
         AiAutoMemory aiAutoMemory = new AiAutoMemory(owner);
 
@@ -108,12 +108,11 @@ public final class AiAutoMemory {
         aiAutoMemory.name = Objects.requireNonNull(name, "name");
         aiAutoMemory.title = Objects.requireNonNull(title, "title");
         aiAutoMemory.description = description;
-        aiAutoMemory.memoryType = Objects.requireNonNull(memoryType, "memoryType")
-            .ordinal();
         aiAutoMemory.content = Objects.requireNonNull(content, "content");
         aiAutoMemory.createdAt = createdAt;
         aiAutoMemory.updatedAt = updatedAt;
         aiAutoMemory.version = version;
+        aiAutoMemory.workflowUuid = workflowUuid;
 
         return aiAutoMemory;
     }
@@ -206,30 +205,6 @@ public final class AiAutoMemory {
         this.description = strippedDescription;
     }
 
-    public AiAutoMemoryType getMemoryType() {
-        if (memoryType == null) {
-            throw new IllegalStateException("AiAutoMemory.memoryType has not been set");
-        }
-
-        AiAutoMemoryType[] memoryTypes = AiAutoMemoryType.values();
-
-        if (memoryType < 0 || memoryType >= memoryTypes.length) {
-            throw new IllegalStateException(
-                "AiAutoMemory.memoryType ordinal " + memoryType + " is out of range for AiAutoMemoryType (0.."
-                    + (memoryTypes.length - 1) + ")");
-        }
-
-        return memoryTypes[memoryType];
-    }
-
-    public void setMemoryType(AiAutoMemoryType memoryType) {
-        if (memoryType == null) {
-            throw new IllegalArgumentException("AiAutoMemory.memoryType must not be null");
-        }
-
-        this.memoryType = memoryType.ordinal();
-    }
-
     public String getContent() {
         return content;
     }
@@ -262,7 +237,6 @@ public final class AiAutoMemory {
 
     public boolean hasKnownOrdinals() {
         return isKnownOrdinal(principalType, AiAutoMemoryPrincipalType.values().length)
-            && memoryType != null && isKnownOrdinal(memoryType, AiAutoMemoryType.values().length)
             && isKnownOrdinal(environment, Environment.values().length);
     }
 
@@ -284,6 +258,14 @@ public final class AiAutoMemory {
 
     public Long getVersion() {
         return version;
+    }
+
+    public @Nullable String getWorkflowUuid() {
+        return workflowUuid;
+    }
+
+    public void setWorkflowUuid(@Nullable String workflowUuid) {
+        this.workflowUuid = workflowUuid;
     }
 
     private static boolean isKnownOrdinal(int ordinal, int constantCount) {
@@ -329,7 +311,6 @@ public final class AiAutoMemory {
             ", workspaceId=" + workspaceId +
             ", principalType=" + principalType +
             ", principalId=" + principalId +
-            ", memoryType=" + memoryType +
             ", environment=" + environment +
             ", createdAt=" + createdAt +
             ", updatedAt=" + updatedAt +

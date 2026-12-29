@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
@@ -115,11 +116,11 @@ class ApprovalControllerIntTest {
     }
 
     @Nested
-    class LegacyStoppedJob {
+    class LegacyWaitingJob {
 
         @BeforeEach
         void setUp() {
-            stubJob(Job.Status.STOPPED, Map.of());
+            stubJob(Job.Status.WAITING, Map.of());
         }
 
         @Test
@@ -199,7 +200,7 @@ class ApprovalControllerIntTest {
             storedJobResumeId = JobResumeId.of(TENANT_ID, JOB_ID)
                 .toString();
 
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of()));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of()));
         }
 
         @Test
@@ -213,7 +214,7 @@ class ApprovalControllerIntTest {
 
         @Test
         void testApproveRejectsAnUnsignedTokenForASuspendedApproval() throws Exception {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             String unsignedToken = ApprovalId.of(TENANT_ID, JOB_ID, true)
                 .toString();
@@ -232,7 +233,7 @@ class ApprovalControllerIntTest {
 
         @Test
         void testApproveRejectsATamperedTokenForASuspendedApproval() throws Exception {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             String signedToken = sign(ApprovalId.of(TENANT_ID, JOB_ID, true));
 
@@ -250,7 +251,7 @@ class ApprovalControllerIntTest {
 
         @Test
         void testApproveResolvesASuspendedApprovalForASignedToken() throws Exception {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
 
@@ -300,7 +301,7 @@ class ApprovalControllerIntTest {
                 .toString();
 
             stubJob(
-                Job.Status.STOPPED,
+                Job.Status.WAITING,
                 suspendedMetadata(Map.of(MetadataConstants.CONSUMED_APPROVAL_IDS, List.of(pairUuid))));
 
             mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, pairUuid, false, 3L))))
@@ -312,7 +313,7 @@ class ApprovalControllerIntTest {
         @Test
         void testApproveRejectsAnAlreadyResolvedSuspend() throws Exception {
             stubJob(
-                Job.Status.STOPPED,
+                Job.Status.WAITING,
                 suspendedMetadata(Map.of(MetadataConstants.CONSUMED_JOB_RESUME_ID, storedJobResumeId)));
 
             mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, true))))
@@ -336,7 +337,7 @@ class ApprovalControllerIntTest {
         @Test
         void testApproveRejectsALinkIssuedForAnEarlierSuspend() throws Exception {
             stubJob(
-                Job.Status.STOPPED,
+                Job.Status.WAITING,
                 suspendedMetadata(Map.of(MetadataConstants.LAST_RESUMED_TASK_EXECUTION_ID, 5L)));
 
             String pairUuid = UUID.randomUUID()
@@ -417,7 +418,7 @@ class ApprovalControllerIntTest {
         }
 
         private void stubApprovalWithARequiredInput() {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
 
@@ -465,6 +466,45 @@ class ApprovalControllerIntTest {
         }
 
         @Test
+        void testApprovalForListedPeopleIsForbiddenThroughALink() throws Exception {
+            stubSuspend(
+                Map.of(MetadataConstants.RESPONDENTS, List.of(Map.of("place", "SLACK", "id", "U1", "name", "Ana"))));
+
+            for (boolean approved : List.of(true, false)) {
+                mockMvc.perform(post("/approvals/{id}", sign(ApprovalId.of(TENANT_ID, JOB_ID, approved))))
+                    .andExpect(status().isForbidden());
+            }
+
+            verifyNeverResumed();
+            verify(jobService, never()).update(any());
+        }
+
+        @Test
+        void testOneClickLinkOfARestrictedApprovalShowsTheSignInHint() throws Exception {
+            stubSuspend(
+                Map.of(MetadataConstants.RESPONDENTS, List.of(Map.of("place", "SLACK", "id", "U1", "name", "Ana"))));
+
+            for (boolean approved : List.of(true, false)) {
+                String signedToken = sign(ApprovalId.of(TENANT_ID, JOB_ID, approved));
+
+                mockMvc.perform(post("/approvals/{id}", signedToken).accept(MediaType.TEXT_HTML))
+                    .andExpect(status().isForbidden())
+                    .andExpect(content().string(containsString("You can't answer this")))
+                    .andExpect(content().string(containsString("Open the form and sign in to answer.")));
+
+                mockMvc.perform(post("/approvals/{id}", signedToken))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.title").value("Not allowed"))
+                    .andExpect(
+                        jsonPath("$.detail")
+                            .value("You can't answer this. Ask the person who set it up for access."));
+            }
+
+            verifyNeverResumed();
+            verify(jobService, never()).update(any());
+        }
+
+        @Test
         void testDiscardResolvesARuleApprovalThroughALink() throws Exception {
             stubRuleApprovalSuspend();
 
@@ -475,14 +515,18 @@ class ApprovalControllerIntTest {
         }
 
         private void stubRuleApprovalSuspend() {
-            stubJob(Job.Status.STOPPED, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
+            stubSuspend(Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true));
+        }
+
+        private void stubSuspend(Map<String, Object> continueParameters) {
+            stubJob(Job.Status.WAITING, suspendedMetadata(Map.of(MetadataConstants.APPROVAL_RESUME, true)));
 
             TaskExecution taskExecution = new TaskExecution();
 
             taskExecution.putMetadata(
                 MetadataConstants.SUSPEND,
                 Map.of(
-                    "continueParameters", Map.of(MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true),
+                    "continueParameters", continueParameters,
                     "expiresAt", Instant.now()
                         .plusSeconds(3600)
                         .toEpochMilli()));
@@ -524,6 +568,10 @@ class ApprovalControllerIntTest {
 
     private void stubTaskExecution(Instant expiresAt) {
         TaskExecution taskExecution = new TaskExecution();
+
+        taskExecution.setWorkflowTask(
+            new WorkflowTask(
+                Map.of("name", "approval_1", "type", "approval/v1/requestApproval", "parameters", Map.of())));
 
         if (expiresAt != null) {
             taskExecution.putMetadata(MetadataConstants.SUSPEND, Map.of("expiresAt", expiresAt.toEpochMilli()));

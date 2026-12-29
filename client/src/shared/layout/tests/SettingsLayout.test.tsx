@@ -6,6 +6,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import SettingsLayout from '../SettingsLayout';
 
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => true}));
+
 vi.mock('@/shared/layout/Header', () => ({
     default: () => null,
 }));
@@ -16,7 +18,12 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
 
 vi.mock('@/shared/stores/useApplicationInfoStore', () => ({
     EditionType: {CE: 'CE', EE: 'EE'},
-    useApplicationInfoStore: () => false,
+    useApplicationInfoStore: (selector: (state: unknown) => unknown) =>
+        selector({
+            ai: {hub: {enabled: false}},
+            application: {edition: 'EE'},
+            billing: {enabled: false},
+        }),
 }));
 
 const hoisted = vi.hoisted(() => ({enabledFlags: [] as string[]}));

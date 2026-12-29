@@ -27,14 +27,16 @@ import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
 
 import com.bytechef.component.ai.agent.guardrails.util.MaskEntityMapUtils;
-import com.bytechef.component.ai.agent.guardrails.util.PiiDetectorUtils;
-import com.bytechef.component.ai.agent.guardrails.util.PiiDetectorUtils.PiiMatch;
-import com.bytechef.component.ai.agent.guardrails.util.PiiDetectorUtils.PiiPattern;
+import com.bytechef.component.ai.agent.guardrails.util.PiiEntityOptions;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property;
+import com.bytechef.platform.ai.sensitivedata.RegexPiiDetector;
+import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
+import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
+import com.bytechef.platform.ai.sensitivedata.SensitiveSpan;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailCheckFunction;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailContext;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailSanitizerFunction;
@@ -43,11 +45,12 @@ import com.bytechef.platform.component.definition.ai.agent.guardrails.PreflightC
 import com.bytechef.platform.component.definition.ai.agent.guardrails.PreflightSanitizerFunction;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.Violation;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -69,12 +72,12 @@ public final class Pii {
 
                 @Override
                 public Optional<Violation> apply(String text, GuardrailContext context) {
-                    return applyCheck(text, resolvePatterns(context.inputParameters()));
+                    return applyCheck(text, context.inputParameters());
                 }
 
                 @Override
                 public MaskResult mask(String text, GuardrailContext context) {
-                    return MaskResult.entities(collectMaskEntities(text, resolvePatterns(context.inputParameters())));
+                    return MaskResult.entities(collectMaskEntities(text, context.inputParameters()));
                 }
             });
     }
@@ -89,12 +92,12 @@ public final class Pii {
 
                 @Override
                 public String apply(String text, GuardrailContext context) {
-                    return maskInline(text, resolvePatterns(context.inputParameters()), context.context());
+                    return maskInline(text, context.inputParameters(), context.context());
                 }
 
                 @Override
                 public MaskResult mask(String text, GuardrailContext context) {
-                    return MaskResult.entities(collectMaskEntities(text, resolvePatterns(context.inputParameters())));
+                    return MaskResult.entities(collectMaskEntities(text, context.inputParameters()));
                 }
             });
     }
@@ -118,54 +121,37 @@ public final class Pii {
                 .label("Entities")
                 .description("Which PII types to scan for.")
                 .items(string())
-                .options(PiiDetectorUtils.getPiiDetectionOptions())
+                .options(PiiEntityOptions.getPiiDetectionOptions())
                 .displayCondition(TYPE + " == '" + TYPE_SELECTED + "'")
                 .required(false)
         };
     }
 
-    private static List<PiiPattern> resolvePatterns(Parameters params) {
-        String type = params.getString(TYPE, TYPE_ALL);
+    private static Optional<Violation> applyCheck(String text, Parameters parameters) {
+        List<SensitiveSpan> spans = detect(text, parameters);
 
-        if (TYPE_SELECTED.equals(type)) {
-            List<PiiPattern> selected = PiiDetectorUtils.filterByTypes(params.getList(ENTITIES, String.class));
-
-            if (selected.isEmpty()) {
-                throw new IllegalArgumentException(
-                    "PII guardrail TYPE='SELECTED' requires at least one entity in 'Entities'.");
-            }
-
-            return selected;
-        }
-
-        return PiiDetectorUtils.DEFAULT_PII_PATTERNS;
-    }
-
-    private static Optional<Violation> applyCheck(String text, List<PiiPattern> patterns) {
-        List<PiiMatch> matches = PiiDetectorUtils.detect(text, patterns, List.of());
-
-        if (matches.isEmpty()) {
+        if (spans.isEmpty()) {
             return Optional.empty();
         }
 
-        List<String> values = matches.stream()
-            .map(PiiMatch::value)
+        List<String> values = spans.stream()
+            .map(span -> valueOf(text, span))
             .toList();
 
-        ArrayList<String> entityTypes = matches.stream()
-            .map(PiiMatch::type)
+        ArrayList<String> entityTypes = spans.stream()
+            .map(SensitiveSpan::category)
             .distinct()
             .collect(Collectors.toCollection(ArrayList::new));
 
         return Optional.of(Violation.ofMatches("piiCheck", values, Map.of("entityTypes", entityTypes)));
     }
 
-    private static String maskInline(String text, List<PiiPattern> patterns, Context context) {
+    private static String maskInline(String text, Parameters parameters, Context context) {
         if (text == null || text.isEmpty()) {
             return text;
         }
 
-        Map<String, List<String>> entities = collectMaskEntities(text, patterns);
+        Map<String, List<String>> entities = collectMaskEntities(text, parameters);
 
         if (entities.isEmpty()) {
             return text;
@@ -178,24 +164,38 @@ public final class Pii {
         return maskEntityMap.applyTo(text);
     }
 
-    private static Map<String, List<String>> collectMaskEntities(String text, List<PiiPattern> patterns) {
-        List<PiiMatch> matches = PiiDetectorUtils.detect(text, patterns, List.of());
+    private static Map<String, List<String>> collectMaskEntities(String text, Parameters parameters) {
+        Map<String, List<String>> entities = new LinkedHashMap<>();
 
-        if (matches.isEmpty()) {
-            return Map.of();
+        for (SensitiveSpan span : detect(text, parameters)) {
+            List<String> values = entities.computeIfAbsent(span.category(), category -> new ArrayList<>());
+            String value = valueOf(text, span);
+
+            if (!values.contains(value)) {
+                values.add(value);
+            }
         }
 
-        Map<String, LinkedHashSet<String>> grouped = new LinkedHashMap<>();
+        return entities;
+    }
 
-        for (PiiMatch match : matches) {
-            grouped.computeIfAbsent(match.type(), key -> new LinkedHashSet<>())
-                .add(match.value());
-        }
+    private static List<SensitiveSpan> detect(String text, Parameters parameters) {
+        SensitiveDataRedactor redactor = SensitiveDataRedactor.strict(
+            List.of(new RegexPiiDetector(PiiEntityOptions.selectedPatterns(parameters))));
 
-        Map<String, List<String>> result = new LinkedHashMap<>();
+        double minConfidence = TYPE_SELECTED.equals(parameters.getString(TYPE, TYPE_ALL))
+            ? 0.0 : SensitiveDataRedactor.DEFAULT_MIN_CONFIDENCE;
 
-        grouped.forEach((type, values) -> result.put(type, new ArrayList<>(values)));
+        SensitiveDataRedactor.RedactionResult redactionResult = redactor.redactWithSpans(
+            text, Set.of(SensitiveKind.PII), minConfidence, null);
 
-        return result;
+        return redactionResult.accepted()
+            .stream()
+            .sorted(Comparator.comparingInt(SensitiveSpan::start))
+            .toList();
+    }
+
+    private static String valueOf(String text, SensitiveSpan span) {
+        return text.substring(span.start(), span.end());
     }
 }

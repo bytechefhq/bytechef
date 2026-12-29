@@ -60,6 +60,10 @@ Pass the configuration as the `config` prop.
 
 The widget sends `message`, `conversationId`, and `attachments` to the webhook as `multipart/form-data` and renders the reply.
 
+## Pictures in replies
+
+A picture in a reply appears as a picture only when it is served by ByteChef, which means the server of `webhookUrl`. A picture from any other site, including the site that embeds the widget, appears as a link, because loading a picture can send data from the conversation to that site. Images that people attach to a message appear as pictures.
+
 ## Related
 
 - [Enable chat on a workflow](/platform/automation/build/hub/workflow-chats/enable-chat)

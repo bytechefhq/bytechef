@@ -31,6 +31,8 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.tool.constant.ToolConstants;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
@@ -94,7 +96,8 @@ public class AiAgentUtilsApprovalToolGate {
                             option("Hours", ToolConstants.APPROVAL_EXPIRES_IN_UNIT_HOURS),
                             option("Days", DAYS))
                         .defaultValue(DAYS)
-                        .required(false))
+                        .required(false),
+                    Respondents.property())
                 .object(() -> this::apply);
     }
 
@@ -108,7 +111,7 @@ public class AiAgentUtilsApprovalToolGate {
         if (ASK_USER_QUESTION_TOOL.equals(clusterElementName)) {
             throw new IllegalStateException(
                 "'askUserQuestionTool' cannot be attached to an approval gate: an approved call runs when the " +
-                    "approval resolves, outside the streamed turn its questions are shown in. Attach it directly to " +
+                    "approval resolves, outside the turn its questions are asked in. Attach it directly to " +
                     "the agent instead.");
         }
 
@@ -126,13 +129,24 @@ public class AiAgentUtilsApprovalToolGate {
         return ToolCallbackProvider.from(
             buildGatedToolCallbacks(
                 inputParameters.getString(NAME), ClusterElementMap.of(extensions), componentConnections,
-                (ActionContextAware) context, getApprovalExpiry(inputParameters)));
+                (ActionContextAware) context, getApprovalExpiry(inputParameters),
+                Respondents.read(inputParameters)
+                    .orElse(null)));
     }
 
     List<ToolCallback> buildGatedToolCallbacks(
         @Nullable String gateName, ClusterElementMap clusterElementMap,
         Map<String, ComponentConnection> componentConnections,
         ActionContextAware context, @Nullable Duration approvalExpiry) {
+
+        return buildGatedToolCallbacks(
+            gateName, clusterElementMap, componentConnections, context, approvalExpiry, null);
+    }
+
+    private List<ToolCallback> buildGatedToolCallbacks(
+        @Nullable String gateName, ClusterElementMap clusterElementMap,
+        Map<String, ComponentConnection> componentConnections,
+        ActionContextAware context, @Nullable Duration approvalExpiry, @Nullable List<Respondent> respondents) {
 
         List<ClusterElement> approvalChannelClusterElements = clusterElementMap.getClusterElements(APPROVAL_CHANNELS);
 
@@ -155,7 +169,7 @@ public class AiAgentUtilsApprovalToolGate {
                     new ApprovalGateToolCallback(
                         toolCallback, toolClusterElement, gateName, approvalChannelClusterElements,
                         componentConnections,
-                        clusterElementDefinitionService, context, approvalExpiry));
+                        clusterElementDefinitionService, context, approvalExpiry, respondents));
             }
         }
 

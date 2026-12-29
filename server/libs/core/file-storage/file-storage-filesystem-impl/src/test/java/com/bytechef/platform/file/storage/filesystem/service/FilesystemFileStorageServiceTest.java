@@ -193,6 +193,22 @@ public class FilesystemFileStorageServiceTest {
     }
 
     @Test
+    public void testGetInputStreamRejectsAFileOfAnotherDirectory() {
+        FileEntry fileEntry = fileStorageService.storeFileContent("outputs", "result.json", "secret");
+
+        String url = fileEntry.getUrl();
+
+        String filename = url.substring(url.lastIndexOf('/') + 1);
+
+        FileEntry traversingFileEntry = new FileEntry("result.json", "file:/temp/../outputs/" + filename);
+
+        Assertions.assertThat(fileStorageService.readFileToString("outputs", fileEntry))
+            .isEqualTo("secret");
+        assertThrows(FileStorageException.class, () -> fileStorageService.getInputStream("temp", fileEntry));
+        assertThrows(FileStorageException.class, () -> fileStorageService.getInputStream("temp", traversingFileEntry));
+    }
+
+    @Test
     public void testReadFileToStringRejectsAbsolutePath() {
         FileEntry malicious = new FileEntry("file", "txt", "text/plain", "/etc/passwd");
 

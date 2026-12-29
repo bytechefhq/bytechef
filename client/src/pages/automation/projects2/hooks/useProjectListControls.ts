@@ -80,9 +80,13 @@ export function useProjectListControls<StatusFilterType extends string>({
         runListViewTransition(() => setListSearchText(nextSearchText), maxRowCount);
     };
 
-    const handleClearListFilters = () => {
+    const handleClearSearch = () => {
         setSearchText('');
         setListSearchText('');
+    };
+
+    const handleClearListFilters = () => {
+        handleClearSearch();
 
         handleStatusFilterChange(allStatusFilter);
     };
@@ -107,6 +111,7 @@ export function useProjectListControls<StatusFilterType extends string>({
     return {
         groupByCategory,
         handleClearListFilters,
+        handleClearSearch,
         handleColumnSortClick,
         listSearchText,
         sort,

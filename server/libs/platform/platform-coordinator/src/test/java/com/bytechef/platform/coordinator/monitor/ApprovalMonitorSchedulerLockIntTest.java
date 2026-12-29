@@ -23,6 +23,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.platform.coordinator.config.PlatformCoordinatorIntTestConfiguration;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -106,7 +107,7 @@ class ApprovalMonitorSchedulerLockIntTest {
     private static ApprovalExpiryMonitor createApprovalExpiryMonitor(TenantService tenantService) {
         return new ApprovalExpiryMonitor(
             mock(ApplicationEventPublisher.class), mock(JobService.class), mock(ObjectProvider.class),
-            mock(TaskExecutionService.class), null, tenantService);
+            mock(TaskExecutionService.class), null, tenantService, mock(JobResumeFacade.class));
     }
 
     private static TenantService countingTenantService(AtomicInteger sweeps) {

@@ -83,6 +83,7 @@ service AppEventRemoteService {
 service ConnectedUserProjectDeploymentResolverRemoteService {
   rpc GetConnectedUserIds(IdsRequest) returns (ConnectedUserIdsResponse);
   rpc GetProjectDeploymentIds(IdRequest) returns (IdsResponse);
+  rpc IsConnectedUserProjectDeployment(IdRequest) returns (BoolResponse);
 }
 
 service AutomationProjectFacadeRemoteService {

@@ -228,10 +228,10 @@ class RemoteJobFacadeClientIntTest {
     }
 
     @Test
-    void testResumeJobRestartsTheStoppedJob() {
+    void testRestartJobRestartsTheStoppedJob() {
         long jobId = saveJob(Job.Status.STOPPED, null);
 
-        remoteJobFacadeClient.resumeJob(jobId);
+        remoteJobFacadeClient.restartJob(jobId);
 
         assertThat(jobService.getJob(jobId)
             .getStatus()).isEqualTo(Job.Status.STARTED);
@@ -241,22 +241,6 @@ class RemoteJobFacadeClientIntTest {
                 assertThat(resumeJobEvent.getJobId()).isEqualTo(jobId);
                 assertThat(resumeJobEvent.isStarted()).isTrue();
                 assertThat(resumeJobEvent.getTaskExecutionId()).isNull();
-            });
-    }
-
-    @Test
-    void testResumeJobOfATaskExecutionPassesItsData() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
-
-        remoteJobFacadeClient.resumeJob(jobId, 7L, Map.of("approved", true, "note", "ok"));
-
-        assertThat(applicationEvents.stream(ResumeJobEvent.class))
-            .singleElement()
-            .satisfies(resumeJobEvent -> {
-                assertThat(resumeJobEvent.getJobId()).isEqualTo(jobId);
-                assertThat(resumeJobEvent.isStarted()).isFalse();
-                assertThat(resumeJobEvent.getTaskExecutionId()).isEqualTo(7L);
-                assertThat(resumeJobEvent.getData()).isEqualTo(Map.of("approved", true, "note", "ok"));
             });
     }
 
@@ -293,7 +277,7 @@ class RemoteJobFacadeClientIntTest {
 
     @Test
     void testResumeApprovalRecordsTheDecisionAndCompletesTheWaitingTask() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         contextService.push(
             jobId, Context.Classname.JOB,
@@ -329,7 +313,7 @@ class RemoteJobFacadeClientIntTest {
 
     @Test
     void testResumeAnAlreadyProcessedApprovalFailsWithItsMessage() {
-        long jobId = saveJob(Job.Status.STOPPED, null);
+        long jobId = saveJob(Job.Status.WAITING, null);
 
         Map<String, Object> jobContext = new HashMap<>();
 
@@ -345,7 +329,7 @@ class RemoteJobFacadeClientIntTest {
             .hasMessage("Approval already processed");
         assertThat(applicationEvents.stream(TaskExecutionCompleteEvent.class)).isEmpty();
         assertThat(jobService.getJob(jobId)
-            .getStatus()).isEqualTo(Job.Status.STOPPED);
+            .getStatus()).isEqualTo(Job.Status.WAITING);
     }
 
     private long saveJob(Job.Status status, Long parentTaskExecutionId) {

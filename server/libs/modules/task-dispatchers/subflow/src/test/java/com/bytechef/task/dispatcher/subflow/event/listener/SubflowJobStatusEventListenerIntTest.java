@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.TaskCoordinator;
@@ -136,7 +137,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         assertNotNull(suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
 
@@ -163,7 +164,7 @@ class SubflowJobStatusEventListenerIntTest {
 
         long childJobId = rig.awaitChildLaunched();
 
-        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         assertNotEquals("parent-resume-id", suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
         assertNull(suspendedChildJob.getMetadata(MetadataConstants.QUEUED_SUSPENDS));
@@ -180,7 +181,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        Job suspendedChildJob = rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         assertNotNull(suspendedChildJob.getMetadata(MetadataConstants.JOB_RESUME_ID));
 
@@ -204,7 +205,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         rig.taskCoordinator.onApplicationEvent(new JobStatusApplicationEvent(childJobId, Job.Status.STOPPED));
 
@@ -218,7 +219,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         rig.taskCoordinator.onApplicationEvent(new JobStatusApplicationEvent(childJobId, Job.Status.CANCELLED));
 
@@ -232,7 +233,7 @@ class SubflowJobStatusEventListenerIntTest {
         long parentJobId = rig.startParent();
         long childJobId = rig.awaitChildLaunched();
 
-        rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(childJobId, Job.Status.WAITING);
 
         rig.resumeThroughCoordinator(childJobId, Map.of(FAILURE, "the attachments are not a list"));
 
@@ -458,7 +459,9 @@ class SubflowJobStatusEventListenerIntTest {
         }
 
         void resumeThroughJobFacade(long childJobId, Map<String, ?> data) {
-            jobFacade.resumeJob(childJobId, getTaskExecutionResumeId(childJobId), data);
+            assertTrue(jobService.tryClaimResume(jobService.getJob(childJobId)));
+
+            jobFacade.resumeClaimedJob(childJobId, getTaskExecutionResumeId(childJobId), data);
         }
 
         List<String> getFailedTaskErrorMessages(long jobId) {

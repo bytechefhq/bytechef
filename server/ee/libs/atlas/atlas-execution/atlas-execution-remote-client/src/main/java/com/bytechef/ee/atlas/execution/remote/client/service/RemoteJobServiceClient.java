@@ -148,8 +148,8 @@ public class RemoteJobServiceClient implements JobService {
     }
 
     @Override
-    public Job resumeToStatusStarted(long id) {
-        return atlasExecutionProtoMapper.toJob(getStub().resumeToStatusStarted(toIdRequest(id)));
+    public Job restartToStatusStarted(long id) {
+        return atlasExecutionProtoMapper.toJob(getStub().restartToStatusStarted(toIdRequest(id)));
     }
 
     @Override

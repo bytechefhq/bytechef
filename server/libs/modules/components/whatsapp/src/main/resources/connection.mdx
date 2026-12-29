@@ -34,3 +34,18 @@ WhatsApp delivers a normal message only within 24 hours after the person's last 
 - **Send Message** has a **Fallback Template**. It is sent in place of the message when the 24 hours are over. If the template's body has one variable, the message fills it, without line breaks and shortened to fit.
 - An AI agent's WhatsApp channel has the same setting as **Reply Template**.
 - **Send Template Message** sends a template directly, and **List Templates** shows the approved ones.
+
+## Answer in WhatsApp
+
+People can approve requests with the **Approve** and **Discard** buttons of a WhatsApp message. Without this setup, the message has links to a page instead. Approvals with form fields, questions and forms always have a link to the page.
+
+If the phone number of the connection also starts a workflow or is the channel of an agent, you need only step 1. Its button replies arrive at that trigger, and ByteChef handles them there, as long as both use a connection with the same **App secret**.
+
+1. Copy the **App secret** from **App settings** > **Basic** of your Meta app into the connection's **App secret**.
+2. Choose a verify token, which can be any text. Set it on the ByteChef server as `BYTECHEF_WEBHOOK_WHATSAPP_VERIFY_TOKEN` (property `bytechef.webhook.whatsapp.verify-token`) and restart the server.
+3. In the Meta app, open **WhatsApp** > **Configuration**. Set **Callback URL** to `<public-url>/whatsapp/interactivity`, where `<public-url>` is the public address of your ByteChef server, and **Verify token** to the token from step 2. Meta checks the address when you save, so do this after the server has the token.
+4. Subscribe to the `messages` webhook field on the same page.
+
+Meta must be able to reach the address from the internet over HTTPS, with a certificate that is not self-signed. Meta does not send all webhooks while the app is in development mode, so switch the app to live mode if the buttons do nothing.
+
+For what a message can show, see [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place).

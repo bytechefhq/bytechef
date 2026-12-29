@@ -14,6 +14,7 @@ import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.cache.config.CacheConfiguration;
 import com.bytechef.commons.data.jdbc.converter.MapWrapperToStringConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.configuration.audit.WorkspaceUserAuditMapper;
 import com.bytechef.ee.automation.configuration.security.scope.A2aPermissionScopeProvider;
 import com.bytechef.ee.automation.configuration.security.scope.ApiKeyPermissionScopeProvider;
@@ -95,8 +96,8 @@ public class WorkspacePermissionIntTestConfiguration {
         UserRepository userRepository) {
 
         return new UserServiceImpl(
-            authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, transactionManager,
-            userRepository);
+            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

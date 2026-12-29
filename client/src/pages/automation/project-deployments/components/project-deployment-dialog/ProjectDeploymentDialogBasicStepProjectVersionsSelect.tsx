@@ -6,10 +6,12 @@ import {Select as SelectPrimitive} from 'radix-ui';
 import {useEffect, useMemo} from 'react';
 
 const ProjectDeploymentDialogBasicStepProjectVersionsSelect = ({
+    disabled = false,
     onChange,
     projectId,
     projectVersion,
 }: {
+    disabled?: boolean;
     onChange: (value: number) => void;
     projectId: number;
     projectVersion?: number;
@@ -35,10 +37,10 @@ const ProjectDeploymentDialogBasicStepProjectVersionsSelect = ({
     );
 
     useEffect(() => {
-        if (projectVersion === undefined && latestPublishedVersion !== undefined) {
+        if (!disabled && projectVersion === undefined && latestPublishedVersion !== undefined) {
             onChange(latestPublishedVersion);
         }
-    }, [latestPublishedVersion, onChange, projectVersion]);
+    }, [disabled, latestPublishedVersion, onChange, projectVersion]);
 
     if (isError) {
         return <p className="text-sm text-destructive">Could not load the project versions. Try again later.</p>;
@@ -54,7 +56,7 @@ const ProjectDeploymentDialogBasicStepProjectVersionsSelect = ({
 
     return (
         <Select
-            disabled={isPending}
+            disabled={disabled || isPending}
             onValueChange={(value) => onChange(+value)}
             value={projectVersion?.toString() || ''}
         >

@@ -25,7 +25,9 @@ import {
     formatApprovalRequest,
     formatAskUserQuestion,
     getApprovalResumeUrl,
+    getResolvedMessage,
     isAcceptedResumeResponse,
+    isAnswerRequest,
     toApprovalResumeError,
     isEventStreamResponse,
 } from '@/utils/approval-utils';
@@ -45,6 +47,14 @@ const attachmentAdapter = new CompositeAttachmentAdapter([
     new SimpleTextAttachmentAdapter(),
 ]);
 
+const getByteChefOrigin = (webhookUrl: string): string => {
+    try {
+        return new URL(webhookUrl, window.location.href).origin;
+    } catch {
+        return '';
+    }
+};
+
 type AutomationChatProviderProps = {
     children: ReactNode;
     config: AutomationChatConfig;
@@ -58,11 +68,12 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
 
     const contextValue = useMemo(
         () => ({
+            byteChefOrigin: getByteChefOrigin(webhookUrl),
             title,
             description,
             suggestions,
         }),
-        [title, description, suggestions]
+        [title, description, suggestions, webhookUrl]
     );
 
     // Automatically detect SSE mode based on URL ending
@@ -192,7 +203,9 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
                     expiresAt: event.expiresAt,
                     formDescription: event.formDescription,
                     formTitle: event.formTitle,
+                    formUrl: event.formUrl,
                     inputs: inputs.length > 0 ? inputs : undefined,
+                    requestKind: event.requestKind,
                     resumeUrl: approvalResumeUrl,
                 });
             } else {
@@ -236,14 +249,12 @@ export const AutomationChatProvider = memo(function AutomationChatProvider({
             });
 
             if (!isAcceptedResumeResponse(response)) {
-                throw await toApprovalResumeError(response);
+                throw await toApprovalResumeError(response, isAnswerRequest(pendingApproval.requestKind));
             }
-
-            const resolvedTitle = pendingApproval.formTitle || 'Approval requested';
 
             useChatStore.getState().setPendingApproval(null);
             setMessage({
-                content: `**${resolvedTitle}** — ${payload.approved ? 'approved' : 'discarded'}.`,
+                content: getResolvedMessage(pendingApproval, payload),
                 role: 'assistant',
             });
 

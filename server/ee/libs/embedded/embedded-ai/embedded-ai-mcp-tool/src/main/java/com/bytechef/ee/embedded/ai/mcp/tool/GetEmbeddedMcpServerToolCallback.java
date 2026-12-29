@@ -15,7 +15,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -30,9 +29,9 @@ public class GetEmbeddedMcpServerToolCallback extends AbstractEmbeddedMcpServerT
 
     private static final String DESCRIPTION = """
         Get one Embedded MCP server of the current environment by its id. Returns {server: {id, name, environment,
-        enabled, enforceToolAuthorization, authenticationRequired}, components}; each component is {id,
-        componentName, componentVersion, integrationId, requiredAuthorities, tools}, and each tool is {id, name,
-        enabled, parameters}. The server's secret key is never returned.""";
+        enabled, authenticationRequired}, components}; each component is {id, componentName, componentVersion,
+        integrationId, tools}, and each tool is {id, name, enabled, parameters}. The server's secret key is never
+        returned.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -69,7 +68,7 @@ public class GetEmbeddedMcpServerToolCallback extends AbstractEmbeddedMcpServerT
                 new ComponentDetail(
                     mcpComponent.getId(), mcpComponent.getComponentName(), mcpComponent.getComponentVersion(),
                     embeddedMcpServerFacade.fetchEmbeddedMcpComponentIntegrationId(mcpComponent.getId()),
-                    mcpComponent.getRequiredAuthorities(), tools));
+                    tools));
         }
 
         return new EmbeddedMcpServerDetail(EmbeddedMcpServerInfo.of(mcpServer), components);
@@ -84,10 +83,9 @@ public class GetEmbeddedMcpServerToolCallback extends AbstractEmbeddedMcpServerT
 
     public record ComponentDetail(
         @Nullable Long id, String componentName, int componentVersion, @Nullable Long integrationId,
-        @Nullable Set<String> requiredAuthorities, List<ToolDetail> tools) {
+        List<ToolDetail> tools) {
 
         public ComponentDetail {
-            requiredAuthorities = requiredAuthorities == null ? Set.of() : Set.copyOf(requiredAuthorities);
             tools = List.copyOf(tools);
         }
     }

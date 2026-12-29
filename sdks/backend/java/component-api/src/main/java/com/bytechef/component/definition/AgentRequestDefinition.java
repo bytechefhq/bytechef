@@ -31,6 +31,10 @@ public interface AgentRequestDefinition {
 
     Optional<String> getAttachmentsPath();
 
+    default Optional<String> getPersonIdPath() {
+        return Optional.empty();
+    }
+
     Optional<String> getThreadIdPath();
 
     Optional<String> getUnverifiedPathsReason();

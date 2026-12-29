@@ -131,6 +131,7 @@ public class MapTaskCompletionHandler implements TaskCompletionHandler {
 
             TaskExecution iterationTaskExecution = TaskExecution.builder()
                 .jobId(taskExecutionJobId)
+                .maxRetries(iterationWorkflowTask.getMaxRetries())
                 .parentId(taskExecution.getParentId())
                 .priority(taskExecution.getPriority())
                 .taskNumber(taskExecution.getTaskNumber() + 1)

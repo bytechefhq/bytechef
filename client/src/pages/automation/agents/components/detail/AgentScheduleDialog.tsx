@@ -5,6 +5,9 @@ import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/c
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import AgentScheduleFrequencyFields from '@/pages/automation/agents/components/detail/AgentScheduleFrequencyFields';
+import AgentScheduleQuestionChannelField, {
+    QuestionChannelI,
+} from '@/pages/automation/agents/components/detail/AgentScheduleQuestionChannelField';
 import {
     AgentScheduleCadenceErrorsI,
     AgentScheduleCadenceI,
@@ -28,13 +31,21 @@ export interface AgentSchedulePropertiesI {
 
 interface AgentScheduleDialogPropsI {
     onClose: () => void;
-    onSubmit: (values: AgentSchedulePropertiesI) => void;
+    onSubmit: (values: AgentSchedulePropertiesI, questionChannel: QuestionChannelI | null) => void;
     open: boolean;
     pending?: boolean;
+    questionChannel?: QuestionChannelI | null;
     schedule?: AgentSchedulePropertiesI | null;
 }
 
-const AgentScheduleDialog = ({onClose, onSubmit, open, pending, schedule}: AgentScheduleDialogPropsI) => {
+const AgentScheduleDialog = ({
+    onClose,
+    onSubmit,
+    open,
+    pending,
+    questionChannel: initialQuestionChannel,
+    schedule,
+}: AgentScheduleDialogPropsI) => {
     const [cadence, setCadence] = useState<AgentScheduleCadenceI>(() =>
         schedule ? fromCadenceParameters(schedule) : {frequencyKind: 'DAILY', timeOfDay: null}
     );
@@ -42,6 +53,7 @@ const AgentScheduleDialog = ({onClose, onSubmit, open, pending, schedule}: Agent
     const [name, setName] = useState(schedule?.name ?? '');
     const [prompt, setPrompt] = useState(schedule?.prompt ?? '');
     const [promptError, setPromptError] = useState<string | undefined>(undefined);
+    const [questionChannel, setQuestionChannel] = useState<QuestionChannelI | null>(initialQuestionChannel ?? null);
     const [timezone, setTimezone] = useState(schedule?.timezone || 'UTC');
 
     const timezones = useMemo(() => {
@@ -74,13 +86,16 @@ const AgentScheduleDialog = ({onClose, onSubmit, open, pending, schedule}: Agent
             return;
         }
 
-        onSubmit({
-            ...toCadenceParameters(cadence),
-            expression: toCronExpression(cadence),
-            name,
-            prompt,
-            timezone,
-        });
+        onSubmit(
+            {
+                ...toCadenceParameters(cadence),
+                expression: toCronExpression(cadence),
+                name,
+                prompt,
+                timezone,
+            },
+            questionChannel
+        );
     };
 
     return (
@@ -160,6 +175,11 @@ const AgentScheduleDialog = ({onClose, onSubmit, open, pending, schedule}: Agent
 
                                 {promptError && <p className="text-xs text-destructive">{promptError}</p>}
                             </div>
+
+                            <AgentScheduleQuestionChannelField
+                                onChange={setQuestionChannel}
+                                questionChannel={questionChannel}
+                            />
                         </fieldset>
                     </DialogBody>
 

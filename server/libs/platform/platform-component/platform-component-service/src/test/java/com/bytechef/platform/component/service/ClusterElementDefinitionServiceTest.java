@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -48,6 +49,7 @@ import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
@@ -76,6 +78,9 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
 import com.bytechef.platform.constant.PlatformType;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +97,7 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.aop.aspectj.annotation.AspectJProxyFactory;
+import org.springframework.beans.factory.ObjectProvider;
 
 /**
  * @author Ivica Cardic
@@ -973,6 +979,113 @@ class ClusterElementDefinitionServiceTest {
             .toList();
 
         assertEquals(List.of("vectorStore", "search"), clusterElementNames);
+    }
+
+    @Test
+    void testExecuteApprovalChannelCountsAQuestionApartFromAnApproval() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            meterRegistry, approvalChannelFunction);
+
+        service.executeApprovalChannel(
+            COMPONENT_NAME, COMPONENT_VERSION, "slackApproval",
+            Map.of(ApprovalChannelFunction.REQUEST_KIND, ApprovalChannelFunction.REQUEST_KIND_QUESTION),
+            "https://example.com/form", null, mock(ActionContextAware.class, RETURNS_DEEP_STUBS));
+
+        assertEquals(1, counterCount(meterRegistry, "bytechef_question_request"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_approval_request"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_question_delivery_failure"));
+    }
+
+    @Test
+    void testExecuteApprovalChannelCountsAFailedQuestionDeliveryApartFromAnApproval() throws Exception {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        when(approvalChannelFunction.apply(any(), any(), any(), any())).thenThrow(new IllegalStateException("down"));
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            meterRegistry, approvalChannelFunction);
+
+        Map<String, Object> inputParameters = Map.of(
+            ApprovalChannelFunction.REQUEST_KIND, ApprovalChannelFunction.REQUEST_KIND_QUESTION);
+
+        assertThrows(
+            ExecutionException.class,
+            () -> service.executeApprovalChannel(
+                COMPONENT_NAME, COMPONENT_VERSION, "slackApproval", inputParameters, "https://example.com/form",
+                null, mock(ActionContextAware.class, RETURNS_DEEP_STUBS)));
+
+        assertEquals(1, counterCount(meterRegistry, "bytechef_question_delivery_failure"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_approval_delivery_failure"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_question_request"));
+    }
+
+    @Test
+    void testFormCountsAsAQuestion() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            meterRegistry, approvalChannelFunction);
+
+        service.executeApprovalChannel(
+            COMPONENT_NAME, COMPONENT_VERSION, "slackApproval",
+            Map.of(ApprovalChannelFunction.REQUEST_KIND, ApprovalChannelFunction.REQUEST_KIND_FORM),
+            "https://example.com/form", null, mock(ActionContextAware.class, RETURNS_DEEP_STUBS));
+
+        assertEquals(1, counterCount(meterRegistry, "bytechef_question_request"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_approval_request"));
+    }
+
+    @Test
+    void testExecuteApprovalChannelKeepsCountingAnApprovalWithoutARequestKind() {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            meterRegistry, approvalChannelFunction);
+
+        service.executeApprovalChannel(
+            COMPONENT_NAME, COMPONENT_VERSION, "slackApproval", Map.of(), "https://example.com/form", null,
+            mock(ActionContextAware.class, RETURNS_DEEP_STUBS));
+
+        assertEquals(1, counterCount(meterRegistry, "bytechef_approval_request"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_question_request"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private ClusterElementDefinitionServiceImpl createApprovalChannelService(
+        SimpleMeterRegistry meterRegistry, ApprovalChannelFunction approvalChannelFunction) {
+
+        ObjectProvider<MeterRegistry> meterRegistryObjectProvider = mock(ObjectProvider.class);
+
+        when(meterRegistryObjectProvider.getIfAvailable()).thenReturn(meterRegistry);
+
+        com.bytechef.component.definition.ClusterElementDefinition<?> elementDefinition =
+            mock(com.bytechef.component.definition.ClusterElementDefinition.class);
+
+        when(elementDefinition.getName()).thenReturn("slackApproval");
+        when(elementDefinition.getElement()).thenAnswer(ignored -> approvalChannelFunction);
+
+        ComponentDefinition componentDefinition = mock(ComponentDefinition.class);
+
+        when(componentDefinition.getClusterElements()).thenReturn(List.of(elementDefinition));
+        when(componentDefinitionRegistry.getComponentDefinition(COMPONENT_NAME, COMPONENT_VERSION))
+            .thenReturn(componentDefinition);
+
+        return new ClusterElementDefinitionServiceImpl(
+            componentDefinitionRegistry, contextFactory, List.of(), meterRegistryObjectProvider);
+    }
+
+    private static int counterCount(SimpleMeterRegistry meterRegistry, String metricName) {
+        Counter counter = meterRegistry.find(metricName)
+            .tag("channel", COMPONENT_NAME + "/slackApproval")
+            .counter();
+
+        return counter == null ? 0 : (int) counter.count();
     }
 
     private void mockClusterElementWithProperties(

@@ -24,6 +24,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.WritableResource;
 
 /**
@@ -35,16 +36,25 @@ public final class AutoMemoryResourceResolver implements MemoryResourceResolver 
 
     private final AiAutoMemoryService aiAutoMemoryService;
     private final AiAutoMemoryOwner owner;
+    private final @Nullable String workflowUuid;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AutoMemoryResourceResolver(AiAutoMemoryService aiAutoMemoryService, AiAutoMemoryOwner owner) {
+        this(aiAutoMemoryService, owner, null);
+    }
+
+    @SuppressFBWarnings("EI_EXPOSE_REP2")
+    public AutoMemoryResourceResolver(
+        AiAutoMemoryService aiAutoMemoryService, AiAutoMemoryOwner owner, @Nullable String workflowUuid) {
+
         this.aiAutoMemoryService = Objects.requireNonNull(aiAutoMemoryService, "aiAutoMemoryService");
         this.owner = Objects.requireNonNull(owner, "owner");
+        this.workflowUuid = workflowUuid;
     }
 
     @Override
     public WritableResource resolve(String relativePath) {
-        return new AutoMemoryResource(aiAutoMemoryService, owner, toMemoryName(relativePath));
+        return new AutoMemoryResource(aiAutoMemoryService, owner, toMemoryName(relativePath), workflowUuid);
     }
 
     static String toMemoryName(String path) {

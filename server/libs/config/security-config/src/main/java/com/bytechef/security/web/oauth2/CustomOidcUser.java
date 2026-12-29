@@ -17,13 +17,14 @@
 package com.bytechef.security.web.oauth2;
 
 import java.io.Serial;
-import java.io.Serializable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -34,7 +35,7 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
  *
  * @author Ivica Cardic
  */
-public class CustomOidcUser implements OidcUser, Serializable {
+public class CustomOidcUser implements OidcUser, UserDetails {
 
     @Serial
     private static final long serialVersionUID = 1L;
@@ -81,7 +82,17 @@ public class CustomOidcUser implements OidcUser, Serializable {
     }
 
     @Override
+    public @Nullable String getPassword() {
+        return null;
+    }
+
+    @Override
     public OidcUserInfo getUserInfo() {
         return userInfo;
+    }
+
+    @Override
+    public String getUsername() {
+        return login;
     }
 }

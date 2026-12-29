@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.mcp.server.config;
 
+import com.bytechef.ai.mcp.server.domain.ManagementMcpTool;
 import com.bytechef.ai.mcp.server.service.ManagementMcpToolService;
 import com.bytechef.ai.mcp.server.spi.McpAppUiDescriptor;
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
@@ -299,10 +300,8 @@ public class ManagementMcpServerConfiguration {
     String instructions() {
         Set<String> toolNames = new LinkedHashSet<>();
 
-        for (ToolCallback toolCallback : toolCallbackProvider().getToolCallbacks()) {
-            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
-
-            toolNames.add(toolDefinition.name());
+        for (ManagementMcpTool tool : managementMcpToolService.getTools()) {
+            toolNames.add(tool.name());
         }
 
         List<String> contributedInstructions = new ArrayList<>();

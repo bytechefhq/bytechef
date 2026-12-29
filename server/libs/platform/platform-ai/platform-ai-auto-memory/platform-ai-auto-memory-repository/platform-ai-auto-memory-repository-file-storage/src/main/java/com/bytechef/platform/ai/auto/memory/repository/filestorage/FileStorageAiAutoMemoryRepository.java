@@ -24,7 +24,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.repository.AiAutoMemoryRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -122,21 +121,18 @@ public class FileStorageAiAutoMemoryRepository implements AiAutoMemoryRepository
     }
 
     @Override
-    public List<AiAutoMemory> findByOwner(AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType) {
-        return query(owner, memoryType, null);
+    public List<AiAutoMemory> findByOwner(AiAutoMemoryOwner owner) {
+        return query(owner, null);
     }
 
     @Override
     public List<AiAutoMemory> findAllByOwnerAndName(AiAutoMemoryOwner owner, String name) {
-        return query(owner, null, name);
+        return query(owner, name);
     }
 
     @Override
-    public List<AiAutoMemory> findByWorkspace(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType) {
-
+    public List<AiAutoMemory> findByWorkspace(long workspaceId, Environment environment) {
         return readWorkspace(workspaceId, environment).stream()
-            .filter(memory -> memoryType == null || memory.getMemoryType() == memoryType)
             .sorted(NEWEST_FIRST)
             .toList();
     }
@@ -167,14 +163,11 @@ public class FileStorageAiAutoMemoryRepository implements AiAutoMemoryRepository
         return principalCounts;
     }
 
-    private List<AiAutoMemory> query(
-        AiAutoMemoryOwner owner, @Nullable AiAutoMemoryType memoryType, @Nullable String name) {
-
+    private List<AiAutoMemory> query(AiAutoMemoryOwner owner, @Nullable String name) {
         String directory = buildDirectory(owner);
 
         return readMemories(directory).stream()
             .filter(memory -> isStoredWithOwner(memory, owner, directory))
-            .filter(memory -> memoryType == null || memory.getMemoryType() == memoryType)
             .filter(memory -> name == null || Objects.equals(memory.getName(), name))
             .sorted(NEWEST_FIRST)
             .toList();

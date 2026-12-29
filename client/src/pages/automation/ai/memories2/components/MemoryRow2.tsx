@@ -1,4 +1,3 @@
-import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {
     DropdownMenu,
@@ -8,7 +7,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/DropdownMenu/DropdownMenu';
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/Tooltip/Tooltip';
-import {AiAutoMemoryI, getAiAutoMemoryTypeLabel} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
+import {AiAutoMemoryI} from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import {
     LIST_ROW_CLASS_NAME,
     LIST_ROW_CONTENT_CLASS_NAME,
@@ -34,9 +33,10 @@ const DATE_TIME_FORMAT = "MMM d, yyyy 'at' h:mm a";
 
 interface MemoryRow2Props<MemoryType extends AiAutoMemoryI> {
     children?: ReactNode;
+    deletable: boolean;
+    editable: boolean;
     gridClassName: string;
     memory: MemoryType;
-    mutable: boolean;
     onDelete: (memory: MemoryType) => void;
     onEdit: (memory: MemoryType) => void;
     onView: (memory: MemoryType) => void;
@@ -44,9 +44,10 @@ interface MemoryRow2Props<MemoryType extends AiAutoMemoryI> {
 
 const MemoryRow2 = <MemoryType extends AiAutoMemoryI>({
     children,
+    deletable,
+    editable,
     gridClassName,
     memory,
-    mutable,
     onDelete,
     onEdit,
     onView,
@@ -70,10 +71,6 @@ const MemoryRow2 = <MemoryType extends AiAutoMemoryI>({
                     </button>
 
                     <span className="max-w-full truncate text-xs text-content-neutral-secondary">{memory.name}</span>
-                </div>
-
-                <div className={MEMORY_ROW_AREA_CLASS_NAMES.type}>
-                    <Badge label={getAiAutoMemoryTypeLabel(memory.memoryType)} styleType="secondary-outline" />
                 </div>
 
                 {children}
@@ -100,7 +97,7 @@ const MemoryRow2 = <MemoryType extends AiAutoMemoryI>({
                 </div>
 
                 <div className={MEMORY_ROW_AREA_CLASS_NAMES.menu} data-interactive>
-                    {mutable && (
+                    {(deletable || editable) && (
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button
@@ -112,16 +109,24 @@ const MemoryRow2 = <MemoryType extends AiAutoMemoryI>({
                             </DropdownMenuTrigger>
 
                             <DropdownMenuContent align="end">
-                                <DropdownMenuItem icon={<PencilIcon />} label="Edit" onClick={() => onEdit(memory)} />
+                                {editable && (
+                                    <DropdownMenuItem
+                                        icon={<PencilIcon />}
+                                        label="Edit"
+                                        onClick={() => onEdit(memory)}
+                                    />
+                                )}
 
-                                <DropdownMenuSeparator />
+                                {deletable && editable && <DropdownMenuSeparator />}
 
-                                <DropdownMenuItem
-                                    icon={<Trash2Icon />}
-                                    label="Delete"
-                                    onClick={() => onDelete(memory)}
-                                    variant="destructive"
-                                />
+                                {deletable && (
+                                    <DropdownMenuItem
+                                        icon={<Trash2Icon />}
+                                        label="Delete"
+                                        onClick={() => onDelete(memory)}
+                                        variant="destructive"
+                                    />
+                                )}
                             </DropdownMenuContent>
                         </DropdownMenu>
                     )}

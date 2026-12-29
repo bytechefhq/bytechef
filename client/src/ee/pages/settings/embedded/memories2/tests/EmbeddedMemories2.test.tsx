@@ -52,7 +52,6 @@ const makeGraphQlMemory = (overrides: Partial<GraphQlMemoryType> = {}): GraphQlM
     environmentId: 2,
     id: '3',
     integration: {componentName: 'memoryDemo', id: '31', name: 'Memory Demo'},
-    memoryType: 'USER' as GraphQlMemoryType['memoryType'],
     name: 'customer_plan',
     principalId: 11,
     principalType: 'INTEGRATION_INSTANCE' as GraphQlMemoryType['principalType'],
@@ -148,7 +147,6 @@ describe('EmbeddedMemories2', () => {
         expect(within(row).getByText('ext-ada')).toBeInTheDocument();
         expect(within(row).getByText('Memory Demo')).toBeInTheDocument();
         expect(within(row).getByText('Integration')).toBeInTheDocument();
-        expect(within(row).getByText('User')).toBeInTheDocument();
         expect(screen.getByText('Connected User')).toBeInTheDocument();
         expect(screen.getByText('Source')).toBeInTheDocument();
         expect(screen.getByText('Facts agents stored for each connected user.')).toBeInTheDocument();
@@ -181,19 +179,18 @@ describe('EmbeddedMemories2', () => {
         expect(within(getRow('Plan')).getByText('Deleted integration')).toBeInTheDocument();
     });
 
-    it('passes the picked connected user and memory type to the query', async () => {
+    it('passes the picked connected user to the query', async () => {
         renderPage();
 
         expect(mockUseMemoriesQuery).toHaveBeenLastCalledWith(
-            {connectedUserId: undefined, environment: 2, memoryType: undefined},
+            {connectedUserId: undefined, environment: 2},
             expect.anything()
         );
 
         await pickFilterOption('ext-bob');
-        await pickFilterOption('Feedback');
 
         expect(mockUseMemoriesQuery).toHaveBeenLastCalledWith(
-            {connectedUserId: '22', environment: 2, memoryType: 'FEEDBACK'},
+            {connectedUserId: '22', environment: 2},
             expect.anything()
         );
     });

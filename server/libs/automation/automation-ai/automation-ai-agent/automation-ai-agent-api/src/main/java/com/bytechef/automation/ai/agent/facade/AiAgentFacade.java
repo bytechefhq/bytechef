@@ -46,6 +46,8 @@ public interface AiAgentFacade {
 
     List<AiAgentDeploymentDTO> getAgentDeployments(long workspaceId);
 
+    boolean isAgentChannelConnectionRequired(String componentName, int componentVersion, String clusterElementName);
+
     List<ResolvedAgentChannel> getAgentChannelDefinitions();
 
     List<ChatAgentDTO> getWorkspaceChatAgents(long workspaceId, long environmentId);

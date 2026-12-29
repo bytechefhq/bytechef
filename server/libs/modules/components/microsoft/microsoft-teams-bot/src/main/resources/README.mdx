@@ -1,0 +1,36 @@
+## How the bot works in Teams
+
+### Messages
+
+- In a private chat, the bot receives every message.
+- In a channel or a group chat, the bot receives only the messages that mention it. The mention of the bot is removed from the text.
+- Messages from bots, messages without text, and files are ignored.
+- In a channel, the reply goes to the thread of the message, and an agent remembers the conversation per thread. In a private chat or a group chat, an agent remembers the conversation per chat.
+- Microsoft does not let bots post messages in private channels.
+- Replies can use Markdown, for example headings, lists, tables and code blocks.
+- A text longer than 40,000 characters is sent in several messages, because Teams limits the size of a message.
+
+### Approvals, questions and forms
+
+With the **Microsoft Teams Bot** channel, approval requests, questions of an agent and forms arrive as cards in a channel or in a private chat. For the **Destination**, see [Send approvals, questions and forms](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot#send-approvals-questions-and-forms).
+
+When Microsoft Teams Bot is a channel of an agent, the approval requests of the agent go to the conversation of the message.
+
+A card has the buttons or the fields for the answer and a link to the page with the request. It has only the link when the card cannot show the request in the same way as the page:
+
+- An approval request with form fields.
+- More than four questions.
+- A form with a field other than text, text area, number, date, radio or select.
+- A form field with a default value or with a limit on the number of choices.
+- A choice without a name, or two choices with the same name or value.
+- A multiple choice with a comma in a value.
+- A request that is too large for a message in Teams.
+- A request with a [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list that names nobody in Microsoft Teams.
+
+A request fails when its **Who Can Answer** list names only people in Microsoft Teams and the card can have only the link, because nobody on the list could answer on the page. To prevent this, add a ByteChef account to the list.
+
+### Security
+
+ByteChef accepts a message only when Microsoft signed the request for your bot. It answers other requests with the status 401 or 403 and starts nothing. If the bot never answers, check that the **App ID** of the connection is the **Microsoft App ID** of the Azure Bot.
+
+The bot sends messages only to the Microsoft Teams addresses that start with `https://smba.trafficmanager.net/`. Any other service URL is refused.

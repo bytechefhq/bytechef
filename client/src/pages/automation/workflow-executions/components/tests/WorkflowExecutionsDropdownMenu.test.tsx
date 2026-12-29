@@ -37,6 +37,11 @@ const stoppedJobExecution = {
     job: {id: '11', status: 'STOPPED'},
 } as unknown as WorkflowExecution;
 
+const waitingJobExecution = {
+    id: 14,
+    job: {id: '14', status: 'WAITING'},
+} as unknown as WorkflowExecution;
+
 const paymentRequiredJobExecution = {
     id: 13,
     job: {id: '13', status: 'PAYMENT_REQUIRED'},
@@ -170,6 +175,20 @@ describe('WorkflowExecutionsDropdownMenu', () => {
         await user.click(await screen.findByRole('menuitem', {name: 'Stop'}));
 
         expect(stopJobMutateMock).toHaveBeenCalledWith(5);
+    });
+
+    it('stops a waiting job, which cannot be restarted', async () => {
+        const user = userEvent.setup();
+
+        renderMenu(waitingJobExecution);
+
+        await user.click(screen.getByRole('button'));
+
+        expect(await screen.findByRole('menuitem', {name: /Restart/})).toHaveAttribute('data-disabled');
+
+        await user.click(screen.getByRole('menuitem', {name: 'Stop'}));
+
+        expect(stopJobMutateMock).toHaveBeenCalledWith(14);
     });
 
     it('disables Stop for a job that is not running', async () => {

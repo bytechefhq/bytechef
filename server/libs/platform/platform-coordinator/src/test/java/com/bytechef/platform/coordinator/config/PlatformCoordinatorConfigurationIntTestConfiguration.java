@@ -39,6 +39,7 @@ import com.bytechef.platform.notification.handler.NotificationSenderRegistry;
 import com.bytechef.platform.notification.repository.NotificationRepository;
 import com.bytechef.platform.notification.service.NotificationService;
 import com.bytechef.platform.notification.service.NotificationServiceImpl;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -68,6 +69,11 @@ public class PlatformCoordinatorConfigurationIntTestConfiguration {
     @Bean
     EncryptionKey encryptionKey() {
         return () -> "tTB1/UBIbYLuCXVi4PPfzA==";
+    }
+
+    @Bean
+    JobResumeFacade jobResumeFacade() {
+        return mock(JobResumeFacade.class);
     }
 
     @Bean

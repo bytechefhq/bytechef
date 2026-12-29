@@ -10,11 +10,14 @@ edit it rather than creating a new one unless the user asks for a new agent. Fol
    `listConnectionsForComponent`, or `createConnection` first. An agent whose MODEL has no connection
    cannot run.
 3. Add channels (`addAiAgentChannel`) so the agent is reachable. Every agent already has the permanent
-   chat and workflowCall channels; the tool adds schedule, slack, telegram and rocketchat (slack, telegram
-   and rocketchat need a connectionId). A schedule needs parameters.prompt (the message the agent gets on
-   each run) and parameters.expression (a five-field cron such as "0 9 ? * MON-FRI"), plus an optional
-   timezone (default UTC). twilio and infobip are WhatsApp channels, not SMS: they are added
-   from the agent's Channels card, not with this tool. whatsapp itself is disabled, never add it.
+   chat and workflowCall channels; the tool adds schedule, slack, telegram, rocketchat and microsoftTeamsBot
+   (slack, telegram, rocketchat and microsoftTeamsBot need a connectionId). One Microsoft Teams bot serves one
+   agent or workflow: a second one on the same bot cannot be enabled while the first is, so the user must
+   register another bot for it. A schedule needs parameters.prompt (the message the agent gets on each run) and parameters.expression (a five-field cron such as "0 9 ? * MON-FRI"), plus an optional
+   timezone (default UTC), and an optional parameters.questionChannel, the approval channel (never chat) where the
+   agent asks its questions during a scheduled run; without it the schedule has no channel to ask in.
+   twilio and infobip are WhatsApp channels, not SMS: they are added from the agent's Channels card, not with
+   this tool. whatsapp itself is disabled, never add it.
 4. Add TOOL / SKILL / SUB_AGENT / KNOWLEDGE_BASE / CHAT_MEMORY elements as the user's use case needs.
    Use `updateAiAgentElement` to reconfigure one, `deleteAiAgentElement` to remove it. MODEL and
    CHAT_MEMORY are one per agent; KNOWLEDGE_BASE is repeatable, so an agent can retrieve from several,

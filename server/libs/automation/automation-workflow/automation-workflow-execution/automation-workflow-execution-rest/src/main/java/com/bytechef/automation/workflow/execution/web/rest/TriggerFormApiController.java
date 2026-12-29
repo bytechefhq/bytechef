@@ -24,6 +24,7 @@ import com.bytechef.automation.workflow.execution.web.rest.model.TriggerFormMode
 import com.bytechef.commons.util.HtmlSanitizerUtils;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
 import java.util.List;
@@ -69,24 +70,34 @@ public class TriggerFormApiController implements TriggerFormApi {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid id: " + id, e);
         }
 
-        String workflowId = projectWorkflowService.getProjectWorkflowWorkflowId(
-            workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
+        String currentTenantId = TenantContext.getCurrentTenantId();
 
-        Workflow workflow = workflowService.getWorkflow(workflowId);
+        try {
+            // The page is public, so there is no session to take the tenant from: it comes from the id, as for the
+            // webhook that receives the submitted form.
+            TenantContext.setCurrentTenantId(workflowExecutionId.getTenantId());
 
-        List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.of(workflow);
+            String workflowId = projectWorkflowService.getProjectWorkflowWorkflowId(
+                workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
 
-        for (WorkflowTrigger workflowTrigger : workflowTriggers) {
-            if (Objects.equals(workflowTrigger.getName(), workflowExecutionId.getTriggerName()) &&
-                !workflowTrigger.isEnabled()) {
+            Workflow workflow = workflowService.getWorkflow(workflowId);
 
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trigger is disabled: " + id);
+            List<WorkflowTrigger> workflowTriggers = WorkflowTrigger.of(workflow);
+
+            for (WorkflowTrigger workflowTrigger : workflowTriggers) {
+                if (Objects.equals(workflowTrigger.getName(), workflowExecutionId.getTriggerName()) &&
+                    !workflowTrigger.isEnabled()) {
+
+                    throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Trigger is disabled: " + id);
+                }
             }
+
+            Map<String, Object> parameters = getParameters(workflowExecutionId, workflowId, workflowTriggers);
+
+            return ResponseEntity.ok(conversionService.convert(parameters, TriggerFormModel.class));
+        } finally {
+            TenantContext.setCurrentTenantId(currentTenantId);
         }
-
-        Map<String, Object> parameters = getParameters(workflowExecutionId, workflowId, workflowTriggers);
-
-        return ResponseEntity.ok(conversionService.convert(parameters, TriggerFormModel.class));
     }
 
     private static Map<String, Object> getParameters(

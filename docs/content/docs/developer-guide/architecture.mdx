@@ -179,7 +179,7 @@ The runtime side lives in `atlas-execution` (state), `atlas-coordinator` (orches
 
 | Object | Role | Lifecycle |
 |---|---|---|
-| `Job` | One run of one workflow | `CREATED → STARTED → COMPLETED / FAILED / STOPPED`; tracks `currentTask` index |
+| `Job` | One run of one workflow | `CREATED → STARTED → COMPLETED / FAILED / STOPPED`, or `CANCELLED` when it is stopped before it starts; `STARTED ⇄ WAITING` while it waits for an approval, a timer or a called workflow; tracks `currentTask` index |
 | `TaskExecution` | One run of one task | `CREATED → STARTED → COMPLETED / FAILED / CANCELLED`; sub-tasks carry a `parentId` |
 | `Context` | The evaluation context: accumulated outputs keyed by task name | Pushed as a stack per job / task execution |
 | `Counter` | Outstanding-children counter for fan-out joins (`parallel`, `fork-join`, ...) | |

@@ -34,7 +34,7 @@ The detail sheet uses the same viewer as the AI Hub resource panel. Preview supp
 - **Markdown** renders as formatted text.
 - **CSV** renders as a table (first 500 rows).
 - **Charts** (AI-generated, `format=CHART`) render as interactive charts from their stored spec.
-- **Interactive HTML** (AI-generated, `format=HTML`) renders with scripts enabled in an isolated frame. Plain HTML files render in a fully sandboxed frame.
+- **HTML** renders in a sandboxed frame. Scripts do not run, links do not open, and nothing is loaded by address, so pictures, style sheets, and embedded pages that are not part of the file are left out. See [Pictures and HTML files](/platform/automation/build/hub/workflow-chats/using-chats#pictures-and-html-files).
 - Other **text and code** files open in an editor with syntax highlighting.
 - **Images** and **PDFs** render inline. PowerPoint and other binary files offer a download.
 

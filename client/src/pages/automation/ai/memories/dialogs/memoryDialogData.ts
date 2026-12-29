@@ -1,4 +1,4 @@
-import {AiAutoMemoryPrincipalType, AiAutoMemoryType} from '@/shared/middleware/graphql';
+import {AiAutoMemoryPrincipalType} from '@/shared/middleware/graphql';
 import {createContext, useContext} from 'react';
 
 import {
@@ -93,7 +93,6 @@ function useWorkspaceUpdateMemory(): MemoryMutationResultI<MemoryUpdateRequestI>
                         environment: environmentId,
                         expectedVersion,
                         id: String(memory.id),
-                        memoryType: patch.memoryType as AiAutoMemoryType | undefined,
                         principal: {
                             principalId: memory.principalId,
                             principalType: memory.principalType as AiAutoMemoryPrincipalType,
