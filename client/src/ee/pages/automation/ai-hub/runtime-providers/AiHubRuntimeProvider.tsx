@@ -722,9 +722,9 @@ export const buildAiHubSubscriber = ({
         if (progressEvent.toolCallId !== undefined) {
             const entry = toolCallStore.toolCalls[progressEvent.toolCallId];
 
-            if (entry?.status === 'running' && (subscriberChatId == null || entry.chatId === subscriberChatId)) {
-                return entry.toolCallId;
-            }
+            return entry?.status === 'running' && (subscriberChatId == null || entry.chatId === subscriberChatId)
+                ? entry.toolCallId
+                : undefined;
         }
 
         return toolCallStore.findRunningToolCallByName(progressEvent.subagentName, subscriberChatId)?.toolCallId;
