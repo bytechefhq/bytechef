@@ -32,6 +32,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -339,7 +340,13 @@ public class ProjectFacadeIntTest {
 
         assertThat(firstVersionWorkflowIds).hasSize(1);
 
+        List<String> existingWorkflowIds = recordExistingWorkflowIdsOnRelease();
+
         projectFacade.deleteProjectVersion(projectDTO.id(), 1);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(firstVersionWorkflowIds);
+
+        assertThat(existingWorkflowIds).containsExactlyElementsOf(firstVersionWorkflowIds);
 
         Project project = projectRepository.findById(projectDTO.id())
             .orElseThrow();
@@ -2166,6 +2173,34 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testDeleteProjectReleasesPublishedWorkflows() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        projectFacade.publishProject(projectDTO.id(), "first", false);
+        projectFacade.publishProject(projectDTO.id(), "second", false);
+
+        List<String> workflowIds = new ArrayList<>();
+
+        for (int projectVersion = 1; projectVersion <= 3; projectVersion++) {
+            workflowIds.addAll(getProjectVersionWorkflowIds(projectDTO.id(), projectVersion));
+        }
+
+        assertThat(workflowIds).hasSize(6);
+
+        List<String> existingWorkflowIds = recordExistingWorkflowIdsOnRelease();
+
+        projectFacade.deleteProject(projectDTO.id());
+
+        verify(workflowPublishListener, times(1)).onPublishedWorkflowsDelete(anyList());
+
+        assertThat(existingWorkflowIds).containsExactlyInAnyOrderElementsOf(workflowIds);
+        assertThat(workflowRepository.findAll()).isEmpty();
+    }
+
+    @Test
     public void testDeleteProjectInvokesDeleteListenersFirst() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 
@@ -2174,6 +2209,25 @@ public class ProjectFacadeIntTest {
         projectFacade.deleteProject(projectDTO.id());
 
         assertThat(RecordingDeleteListenerConfiguration.DELETED_PROJECT_IDS).containsExactly(projectDTO.id());
+    }
+
+    private List<String> recordExistingWorkflowIdsOnRelease() {
+        List<String> existingWorkflowIds = new ArrayList<>();
+
+        doAnswer(invocation -> {
+            List<String> workflowIds = invocation.getArgument(0);
+
+            for (String workflowId : workflowIds) {
+                Workflow workflow = workflowService.getWorkflow(workflowId);
+
+                existingWorkflowIds.add(workflow.getId());
+            }
+
+            return null;
+        }).when(workflowPublishListener)
+            .onPublishedWorkflowsDelete(anyList());
+
+        return existingWorkflowIds;
     }
 
     private ProjectWorkflow addAgentWorkflow(ProjectDTO projectDTO) {

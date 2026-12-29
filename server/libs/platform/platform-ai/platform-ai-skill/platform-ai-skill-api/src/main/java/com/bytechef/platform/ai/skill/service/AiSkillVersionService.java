@@ -33,8 +33,6 @@ public interface AiSkillVersionService {
     AiSkillVersion createVersion(
         AiSkill aiSkill, FileEntry skillFile, String contentHash, @Nullable Integer restoredFromVersion);
 
-    void deleteRecordedVersions(List<String> workflowIds);
-
     Optional<AiSkillVersion> fetchLatestVersion(long aiSkillId);
 
     Optional<AiSkillVersion> fetchSelectableVersion(long aiSkillId, @Nullable Integer pinnedVersion);

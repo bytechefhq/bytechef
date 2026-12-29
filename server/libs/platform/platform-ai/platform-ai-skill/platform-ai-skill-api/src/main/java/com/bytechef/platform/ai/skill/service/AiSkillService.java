@@ -28,13 +28,13 @@ public interface AiSkillService {
 
     AiSkill createAiSkill(AiSkill aiSkill);
 
-    void deleteAiSkill(long id);
-
     boolean existsByName(String name);
 
     AiSkill getAiSkill(long id);
 
     List<AiSkill> getAiSkills();
+
+    void markAiSkillDeleted(long id);
 
     AiSkill updateAiSkill(long id, String name, @Nullable String description, FileEntry skillFile);
 

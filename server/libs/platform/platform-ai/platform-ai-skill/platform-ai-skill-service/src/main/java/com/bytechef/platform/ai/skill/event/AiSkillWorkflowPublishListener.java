@@ -22,6 +22,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.ai.skill.domain.AiSkillReference;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.exception.AiSkillErrorType;
+import com.bytechef.platform.ai.skill.service.AiSkillVersionCleaner;
 import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
 import com.bytechef.platform.ai.skill.util.AiSkillReferenceCollector;
 import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
@@ -43,13 +44,16 @@ public class AiSkillWorkflowPublishListener implements WorkflowPublishListener {
 
     private static final Logger log = LoggerFactory.getLogger(AiSkillWorkflowPublishListener.class);
 
+    private final AiSkillVersionCleaner aiSkillVersionCleaner;
     private final AiSkillVersionService aiSkillVersionService;
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
     public AiSkillWorkflowPublishListener(
-        AiSkillVersionService aiSkillVersionService, WorkflowService workflowService) {
+        AiSkillVersionCleaner aiSkillVersionCleaner, AiSkillVersionService aiSkillVersionService,
+        WorkflowService workflowService) {
 
+        this.aiSkillVersionCleaner = aiSkillVersionCleaner;
         this.aiSkillVersionService = aiSkillVersionService;
         this.workflowService = workflowService;
     }
@@ -92,7 +96,7 @@ public class AiSkillWorkflowPublishListener implements WorkflowPublishListener {
 
     @Override
     public void onPublishedWorkflowsDelete(List<String> workflowIds) {
-        aiSkillVersionService.deleteRecordedVersions(workflowIds);
+        aiSkillVersionCleaner.release(workflowIds);
     }
 
     private void checkReference(

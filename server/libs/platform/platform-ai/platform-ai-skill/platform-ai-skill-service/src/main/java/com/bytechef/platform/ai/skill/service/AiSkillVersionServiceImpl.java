@@ -79,13 +79,6 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     }
 
     @Override
-    public void deleteRecordedVersions(List<String> workflowIds) {
-        for (String workflowId : workflowIds) {
-            workflowAiSkillVersionRepository.deleteAllByWorkflowId(workflowId);
-        }
-    }
-
-    @Override
     @Transactional(readOnly = true)
     public Optional<AiSkillVersion> fetchLatestVersion(long aiSkillId) {
         return aiSkillVersionRepository.findFirstByAiSkillIdAndDeletedFalseOrderByVersionDesc(aiSkillId);

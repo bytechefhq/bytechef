@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.skill.repository;
 
 import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.repository.ListCrudRepository;
@@ -35,6 +36,8 @@ public interface WorkflowAiSkillVersionRepository extends ListCrudRepository<Wor
     List<WorkflowAiSkillVersion> findAllByAiSkillId(long aiSkillId);
 
     List<WorkflowAiSkillVersion> findAllByWorkflowId(String workflowId);
+
+    List<WorkflowAiSkillVersion> findAllByWorkflowIdIn(Collection<String> workflowIds);
 
     Optional<WorkflowAiSkillVersion> findByWorkflowIdAndAiSkillIdAndPinnedVersion(
         String workflowId, long aiSkillId, int pinnedVersion);

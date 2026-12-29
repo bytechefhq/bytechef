@@ -235,9 +235,17 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
 
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(projectId);
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+
+        for (String workflowId : workflowIds) {
             for (WorkflowPreDeleteListener workflowPreDeleteListener : workflowPreDeleteListeners) {
-                workflowPreDeleteListener.onWorkflowPreDelete(projectWorkflow.getWorkflowId());
+                workflowPreDeleteListener.onWorkflowPreDelete(workflowId);
             }
         }
 
@@ -246,15 +254,9 @@ public class AutomationProjectFacadeImpl implements AutomationProjectFacade {
                 .map(ProjectWorkflow::getId)
                 .toList());
 
-        workflowService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowService.delete(workflowIds);
 
-        workflowTestConfigurationService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowTestConfigurationService.delete(workflowIds);
 
         automationProjectService.delete(projectId);
 

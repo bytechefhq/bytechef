@@ -159,21 +159,23 @@ public class IntegrationFacadeImpl implements IntegrationFacade {
 
         List<IntegrationWorkflow> integrationWorkflows = integrationWorkflowService.getIntegrationWorkflows(id);
 
-        for (IntegrationWorkflow integrationWorkflow : integrationWorkflows) {
+        List<String> workflowIds = integrationWorkflows.stream()
+            .map(IntegrationWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+
+        for (String workflowId : workflowIds) {
             for (WorkflowPreDeleteListener workflowPreDeleteListener : workflowPreDeleteListeners) {
-                workflowPreDeleteListener.onWorkflowPreDelete(integrationWorkflow.getWorkflowId());
+                workflowPreDeleteListener.onWorkflowPreDelete(workflowId);
             }
         }
 
-        workflowService.delete(
-            integrationWorkflows.stream()
-                .map(IntegrationWorkflow::getWorkflowId)
-                .toList());
+        workflowService.delete(workflowIds);
 
-        workflowTestConfigurationService.delete(
-            integrationWorkflows.stream()
-                .map(IntegrationWorkflow::getWorkflowId)
-                .toList());
+        workflowTestConfigurationService.delete(workflowIds);
 
         integrationWorkflowService.delete(
             integrationWorkflows.stream()

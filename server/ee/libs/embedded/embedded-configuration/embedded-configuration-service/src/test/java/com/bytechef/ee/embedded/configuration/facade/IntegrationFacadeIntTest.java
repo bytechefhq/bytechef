@@ -282,7 +282,24 @@ public class IntegrationFacadeIntTest {
         assertThat(integrationRepository.count()).isEqualTo(2);
         assertThat(tagRepository.count()).isEqualTo(1);
 
-        integrationFacade.deleteIntegration(integrationDTO1.id());
+        long integrationId = integrationDTO1.id();
+
+        integrationWorkflowFacade.addWorkflow(integrationId, VERSION_1_WORKFLOW_DEFINITION);
+        integrationWorkflowFacade.addWorkflow(integrationId, ADDED_WORKFLOW_DEFINITION);
+        integrationFacade.publishIntegration(integrationId, "first");
+
+        List<String> workflowIds = new ArrayList<>(getIntegrationVersionWorkflowIds(integrationId, 1));
+
+        workflowIds.addAll(getIntegrationVersionWorkflowIds(integrationId, 2));
+
+        assertThat(workflowIds).hasSize(4);
+
+        integrationFacade.deleteIntegration(integrationId);
+
+        Mockito.verify(workflowPublishListener)
+            .onPublishedWorkflowsDelete(
+                Mockito.argThat(releasedWorkflowIds -> releasedWorkflowIds.size() == workflowIds.size() &&
+                    releasedWorkflowIds.containsAll(workflowIds)));
 
         assertThat(integrationRepository.count()).isEqualTo(1);
 

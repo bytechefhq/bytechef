@@ -65,12 +65,18 @@ class AiSkillServiceIntTest {
     }
 
     @Test
-    void testDeleteAiSkill() {
+    void testMarkAiSkillDeleted() {
         AiSkill aiSkill = aiSkillRepository.save(newAiSkill("Skill To Delete", null));
 
-        aiSkillService.deleteAiSkill(aiSkill.getId());
+        aiSkillService.markAiSkillDeleted(aiSkill.getId());
 
-        assertThat(aiSkillRepository.findById(aiSkill.getId())).isEmpty();
+        assertThat(aiSkillRepository.findById(aiSkill.getId()))
+            .hasValueSatisfying(deletedAiSkill -> {
+                assertThat(deletedAiSkill.isDeleted()).isTrue();
+                assertThat(deletedAiSkill.getName()).isEqualTo("deleted:" + aiSkill.getId());
+            });
+        assertThat(aiSkillService.existsByName("Skill To Delete")).isFalse();
+        assertThat(aiSkillService.getAiSkills()).isEmpty();
     }
 
     @Test

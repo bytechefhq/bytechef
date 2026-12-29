@@ -80,6 +80,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.tag.service.TagService;
@@ -201,6 +202,9 @@ class DataSyncFacadeIntTest {
 
     @MockitoSpyBean
     private DataSyncService dataSyncService;
+
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
 
     private Long workspaceId;
 
@@ -988,6 +992,9 @@ class DataSyncFacadeIntTest {
             doomedDataSyncDTO.draftWorkflowId(), Environment.DEVELOPMENT.ordinal())).isPresent();
 
         dataSyncFacade.deleteDataSync(doomedId);
+
+        Mockito.verify(workflowPublishListener)
+            .onPublishedWorkflowsDelete(doomedWorkflowIds);
 
         assertThat(projectService.fetchProject(project.getId())).isPresent();
         assertThat(dataSyncRepository.findById(doomedId)).isEmpty();

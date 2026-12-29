@@ -73,6 +73,7 @@ import com.bytechef.platform.configuration.security.WorkflowConnectionAccessReso
 import com.bytechef.platform.configuration.security.WorkflowConnectionAccessResolver.ConnectionAccess;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.configuration.workflow.WorkflowPreDeleteListener;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -134,6 +135,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     private final ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers;
     private final TriggerScheduler triggerScheduler;
     private final List<WorkflowPreDeleteListener> workflowPreDeleteListeners;
+    private final List<WorkflowPublishListener> workflowPublishListeners;
     private final WorkflowService workflowService;
     private final WorkflowTestConfigurationService workflowTestConfigurationService;
     private final WorkspaceConnectionService workspaceConnectionService;
@@ -150,7 +152,8 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
         ProjectWorkflowService projectWorkflowService, TriggerScheduler triggerScheduler,
         ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers,
-        List<WorkflowPreDeleteListener> workflowPreDeleteListeners, WorkflowService workflowService,
+        List<WorkflowPreDeleteListener> workflowPreDeleteListeners,
+        List<WorkflowPublishListener> workflowPublishListeners, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
         WorkspaceConnectionService workspaceConnectionService) {
 
@@ -172,6 +175,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         this.triggerScheduler = triggerScheduler;
         this.workflowConnectionAccessResolvers = workflowConnectionAccessResolvers;
         this.workflowPreDeleteListeners = workflowPreDeleteListeners;
+        this.workflowPublishListeners = workflowPublishListeners;
         this.workflowService = workflowService;
         this.workflowTestConfigurationService = workflowTestConfigurationService;
         this.workspaceConnectionService = workspaceConnectionService;
@@ -340,7 +344,13 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
         dataSyncService.delete(id);
 
-        List<String> deletedWorkflowIds = new ArrayList<>();
+        List<String> workflowIds = dataSyncProjectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
 
         for (ProjectWorkflow dataSyncProjectWorkflow : dataSyncProjectWorkflows) {
             String workflowId = dataSyncProjectWorkflow.getWorkflowId();
@@ -359,11 +369,9 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
             }
 
             workflowService.delete(workflowId);
-
-            deletedWorkflowIds.add(workflowId);
         }
 
-        workflowTestConfigurationService.delete(deletedWorkflowIds);
+        workflowTestConfigurationService.delete(workflowIds);
     }
 
     @Override

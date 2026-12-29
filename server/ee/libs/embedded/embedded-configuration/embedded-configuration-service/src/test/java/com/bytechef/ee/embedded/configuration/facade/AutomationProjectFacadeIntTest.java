@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
@@ -1055,7 +1056,21 @@ class AutomationProjectFacadeIntTest {
     void testDeleteProject() {
         long projectId = automationProjectFacade.createProject("Temp", "", null, List.of(), null);
 
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+        automationProjectFacade.createProjectWorkflow(projectId, null, null);
+        automationProjectFacade.publishProject(projectId);
+
+        List<String> workflowIds = new ArrayList<>(getProjectVersionWorkflowIds(projectId, 1));
+
+        workflowIds.addAll(getProjectVersionWorkflowIds(projectId, 2));
+
+        assertThat(workflowIds).hasSize(4);
+
         automationProjectFacade.deleteProject(projectId);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(
+            argThat(releasedWorkflowIds -> releasedWorkflowIds.size() == workflowIds.size() &&
+                releasedWorkflowIds.containsAll(workflowIds)));
 
         assertThat(automationProjectFacade.getProjects()).extracting(AutomationProjectDTO::id)
             .doesNotContain(projectId);

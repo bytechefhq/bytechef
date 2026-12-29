@@ -224,20 +224,22 @@ public class ProjectFacadeImpl implements ProjectFacade {
 
         List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(id);
 
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+
         projectWorkflowService.delete(
             projectWorkflows.stream()
                 .map(ProjectWorkflow::getId)
                 .toList());
 
-        workflowService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowService.delete(workflowIds);
 
-        workflowTestConfigurationService.delete(
-            projectWorkflows.stream()
-                .map(ProjectWorkflow::getWorkflowId)
-                .toList());
+        workflowTestConfigurationService.delete(workflowIds);
 
         projectService.delete(id);
 
@@ -265,7 +267,17 @@ public class ProjectFacadeImpl implements ProjectFacade {
                 ProjectErrorType.PROJECT_VERSION_DEPLOYED);
         }
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(id, projectVersion)) {
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(id, projectVersion);
+
+        List<String> workflowIds = projectWorkflows.stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
             deleteProjectWorkflow(projectWorkflow);
         }
 

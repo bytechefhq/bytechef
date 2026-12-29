@@ -26,6 +26,7 @@ import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
 import com.bytechef.platform.ai.skill.service.AiSkillService;
+import com.bytechef.platform.ai.skill.service.AiSkillVersionCleaner;
 import com.bytechef.platform.ai.skill.service.AiSkillVersionService;
 import com.bytechef.platform.ai.skill.util.AiSkillContentHash;
 import com.bytechef.platform.tag.domain.Tag;
@@ -40,10 +41,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
@@ -84,6 +83,7 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
     private final AiSkillFileStorage aiSkillFileStorage;
     private final AiSkillService aiSkillService;
+    private final AiSkillVersionCleaner aiSkillVersionCleaner;
     private final AiSkillVersionService aiSkillVersionService;
     private final ObjectProvider<JobService> jobServiceProvider;
     private final TagService tagService;
@@ -91,11 +91,12 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     @SuppressFBWarnings("EI")
     AiSkillFacadeImpl(
         AiSkillFileStorage aiSkillFileStorage, AiSkillService aiSkillService,
-        AiSkillVersionService aiSkillVersionService, ObjectProvider<JobService> jobServiceProvider,
-        TagService tagService) {
+        AiSkillVersionCleaner aiSkillVersionCleaner, AiSkillVersionService aiSkillVersionService,
+        ObjectProvider<JobService> jobServiceProvider, TagService tagService) {
 
         this.aiSkillFileStorage = aiSkillFileStorage;
         this.aiSkillService = aiSkillService;
+        this.aiSkillVersionCleaner = aiSkillVersionCleaner;
         this.aiSkillVersionService = aiSkillVersionService;
         this.jobServiceProvider = jobServiceProvider;
         this.tagService = tagService;
@@ -204,31 +205,10 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     public void deleteAiSkill(long id) {
         AiSkill aiSkill = lockExistingAiSkill(id);
 
-        Set<FileEntry> fileEntries = new LinkedHashSet<>();
+        log.debug("Deleting agent skill id={}, name='{}'", id, aiSkill.getName());
 
-        fileEntries.add(aiSkill.getSkillFile());
-
-        for (AiSkillVersion aiSkillVersion : aiSkillVersionService.getVersions(id)) {
-            fileEntries.add(aiSkillVersion.getSkillFile());
-        }
-
-        log.debug("Deleting agent skill id={}, name='{}', fileEntries={}", id, aiSkill.getName(), fileEntries);
-
-        aiSkillService.deleteAiSkill(id);
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCommit() {
-                for (FileEntry fileEntry : fileEntries) {
-                    try {
-                        aiSkillFileStorage.deleteAiSkillFile(fileEntry);
-                    } catch (RuntimeException exception) {
-                        log.error("Failed to delete skill file after DB commit, fileEntry={}", fileEntry, exception);
-                    }
-                }
-            }
-        });
+        aiSkillService.markAiSkillDeleted(id);
+        aiSkillVersionCleaner.removeUnusedVersions(id);
     }
 
     @Override

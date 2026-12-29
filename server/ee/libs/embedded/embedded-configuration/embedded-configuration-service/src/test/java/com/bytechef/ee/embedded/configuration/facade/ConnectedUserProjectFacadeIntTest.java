@@ -21,6 +21,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -39,6 +40,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -1328,6 +1330,49 @@ class ConnectedUserProjectFacadeIntTest {
     }
 
     @Test
+    void testDeleteProjectWorkflowReleasesAllItsVersionsAtOnce() {
+        String workflowUuid = createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        List<String> workflowIds = projectWorkflowService
+            .getProjectWorkflows(getCopyProjectId(externalUserId), workflowUuid)
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        assertThat(workflowIds).hasSizeGreaterThan(1);
+
+        connectedUserProjectFacade.deleteProjectWorkflow(externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(workflowIds);
+    }
+
+    @Test
+    void testDeleteConnectedUserProjectsReleasesAllWorkflowsFirst() {
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+        createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
+
+        List<String> workflowIds = projectWorkflowService.getProjectWorkflows(getCopyProjectId(externalUserId))
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, Environment.PRODUCTION);
+        List<List<String>> releasedWorkflowIds = new ArrayList<>();
+
+        doAnswer(invocation -> releasedWorkflowIds.add(invocation.getArgument(0)))
+            .when(workflowPublishListener)
+            .onPublishedWorkflowsDelete(anyList());
+
+        connectedUserProjectFacade.deleteConnectedUserProjects(connectedUser.getId());
+
+        assertThat(releasedWorkflowIds)
+            .first()
+            .isEqualTo(workflowIds);
+    }
+
+    @Test
     void testCopyWorkflowTemplateCopiesATemplateTheConnectedUserIsPermittedToSee() {
         long automationProjectId = createAutomationProject("Visible Template");
 
@@ -1584,12 +1629,15 @@ class ConnectedUserProjectFacadeIntTest {
         return workflowUuid;
     }
 
-    private long getCopyProjectDeploymentId(String copyExternalUserId) {
-        long projectId = connectedUserProjectWorkflowManager
+    private long getCopyProjectId(String copyExternalUserId) {
+        return connectedUserProjectWorkflowManager
             .getOrCreateConnectedUserProject(copyExternalUserId, Environment.PRODUCTION)
             .getProjectId();
+    }
 
-        return projectDeploymentService.getProjectDeploymentId(projectId, Environment.PRODUCTION);
+    private long getCopyProjectDeploymentId(String copyExternalUserId) {
+        return projectDeploymentService.getProjectDeploymentId(
+            getCopyProjectId(copyExternalUserId), Environment.PRODUCTION);
     }
 
     private String getPublishedCopyWorkflowId(String copyExternalUserId, String workflowUuid) {
