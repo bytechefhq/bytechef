@@ -4,9 +4,10 @@ import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/u
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {applicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ReactElement, ReactNode, cloneElement} from 'react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubChatComposer from '../AiHubChatComposer';
 
@@ -511,6 +512,117 @@ describe('AiHubChatComposer', () => {
             expect(toastErrorMock).toHaveBeenCalledWith(
                 'Voice input failed: Speech-to-text is unavailable: the OpenAI API key is not configured.'
             );
+        });
+    });
+
+    describe('file attachments', () => {
+        const PNG_FILE = new File(['data'], 'diagram.png', {type: 'image/png'});
+
+        const fetchMock = vi.fn();
+
+        let resolveUpload: (response: Response) => void = () => undefined;
+
+        const finishUpload = () =>
+            act(async () =>
+                resolveUpload({json: async () => ({id: 5, name: 'diagram.png'}), ok: true, status: 201} as Response)
+            );
+
+        const pickFile = () =>
+            fireEvent.change(screen.getByLabelText('Files to attach'), {target: {files: [PNG_FILE]}});
+
+        beforeEach(() => {
+            applicationInfoStore.setState({assetFile: {enabled: true}});
+
+            fetchMock.mockReset();
+            fetchMock.mockReturnValue(
+                new Promise<Response>((resolve) => {
+                    resolveUpload = resolve;
+                })
+            );
+
+            vi.stubGlobal('fetch', fetchMock);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('adds a picked file to the context and holds the message until the upload is done', async () => {
+            renderComposer();
+
+            pickFile();
+
+            expect(screen.getByLabelText('Uploading')).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Send message'})).toBeDisabled();
+
+            await finishUpload();
+
+            await waitFor(() => expect(screen.queryByLabelText('Uploading')).toBeNull());
+
+            expect(screen.getByTestId('reference-chips')).toHaveTextContent('File:diagram.png');
+            expect(screen.getByRole('button', {name: 'Send message'})).toBeEnabled();
+        });
+
+        it('uploads files dropped on the composer', () => {
+            renderComposer();
+
+            const dataTransfer = {files: [PNG_FILE], types: ['Files']};
+
+            fireEvent.dragEnter(screen.getByTestId('ai-hub-composer-drop-zone'), {dataTransfer});
+
+            expect(screen.getByText('Drop files to attach')).toBeInTheDocument();
+
+            fireEvent.drop(screen.getByTestId('ai-hub-composer-drop-zone'), {dataTransfer});
+
+            expect(screen.queryByText('Drop files to attach')).toBeNull();
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('uploads a pasted image but leaves pasted text that also carries an image alone', () => {
+            renderComposer();
+
+            const input = screen.getByRole('textbox', {name: 'Message input'});
+
+            fireEvent.paste(input, {clipboardData: {files: [PNG_FILE], getData: () => 'A1 B1'}});
+
+            expect(fetchMock).not.toHaveBeenCalled();
+
+            fireEvent.paste(input, {clipboardData: {files: [PNG_FILE], getData: () => ''}});
+
+            expect(fetchMock).toHaveBeenCalledTimes(1);
+        });
+
+        it('drops a running upload when another chat opens', async () => {
+            aiHubStore.setState({chatId: 'thread-1'});
+
+            renderComposer();
+
+            pickFile();
+
+            act(() => aiHubStore.setState({chatId: 'thread-2'}));
+
+            expect(screen.queryByLabelText('Uploading')).toBeNull();
+
+            await finishUpload();
+
+            expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
+        });
+
+        it.each([
+            ['asset files are turned off', false, 'STANDARD' as const],
+            ['the chat runs a workflow', true, 'WORKFLOW_CHAT' as const],
+        ])('offers no attachments when %s', (_description, enabled, chatKind) => {
+            applicationInfoStore.setState({assetFile: {enabled}});
+            currentChatKindRef.current = chatKind;
+
+            renderComposer();
+
+            fireEvent.drop(screen.getByTestId('ai-hub-composer-drop-zone'), {
+                dataTransfer: {files: [PNG_FILE], types: ['Files']},
+            });
+
+            expect(screen.queryByRole('button', {name: 'Attach files'})).toBeNull();
+            expect(fetchMock).not.toHaveBeenCalled();
         });
     });
 });
