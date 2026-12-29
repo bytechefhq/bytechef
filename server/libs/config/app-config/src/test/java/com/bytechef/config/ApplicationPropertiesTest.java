@@ -170,6 +170,22 @@ class ApplicationPropertiesTest {
             .getIdempotencyKeyRetention()).isEqualTo(Duration.ofHours(24));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "7", "7d"
+    })
+    void testWebhookDeliveryIdRetentionIsInDaysWithoutAUnit(String value) {
+        Binder binder = new Binder(
+            new MapConfigurationPropertySource(Map.of("bytechef.webhook.delivery-id-retention", value)));
+
+        ApplicationProperties applicationProperties = binder.bind("bytechef", ApplicationProperties.class)
+            .get();
+
+        ApplicationProperties.Webhook webhook = applicationProperties.getWebhook();
+
+        assertThat(webhook.getDeliveryIdRetention()).isEqualTo(Duration.ofDays(7));
+    }
+
     @Test
     void testOpenAiReasoningEffectStillBinds() {
         ApplicationProperties.Ai.Provider.Chat chat = bindChat(

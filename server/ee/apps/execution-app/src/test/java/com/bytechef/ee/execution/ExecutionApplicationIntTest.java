@@ -39,6 +39,7 @@ import com.bytechef.platform.openquestion.monitor.OpenQuestionCleanupMonitor;
 import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.job.TriggerDeliveryJob;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobBasicModel;
 import com.bytechef.platform.workflow.execution.web.rest.model.JobModel;
@@ -153,6 +154,11 @@ public class ExecutionApplicationIntTest {
         for (PlatformType platformType : List.of(PlatformType.AUTOMATION, PlatformType.EMBEDDED)) {
             assertThat(jobPrincipalAccessorRegistry.fetchJobPrincipalAccessor(platformType)).isPresent();
         }
+    }
+
+    @Test
+    void testWebhookRunsLeftBehindAreStartedHere() {
+        assertThat(applicationContext.getBeansOfType(TriggerDeliveryJob.class)).hasSize(1);
     }
 
     @Test

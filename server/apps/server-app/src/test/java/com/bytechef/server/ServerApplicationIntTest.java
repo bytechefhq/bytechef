@@ -74,6 +74,7 @@ import com.bytechef.platform.webhook.web.rest.JobResumeController;
 import com.bytechef.platform.webhook.web.rest.WebhookTriggerController;
 import com.bytechef.platform.webhook.web.websocket.WebhookWebSocketConfiguration;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import com.bytechef.platform.workflow.execution.job.TriggerDeliveryJob;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -413,6 +414,11 @@ class ServerApplicationIntTest {
 
         @Autowired
         private ApplicationContext communityEditionApplicationContext;
+
+        @Test
+        void testWebhookRunsLeftBehindAreStarted() {
+            assertThat(communityEditionApplicationContext.getBeanNamesForType(TriggerDeliveryJob.class)).hasSize(1);
+        }
 
         @Test
         void testContextLoadsInCommunityEdition() {

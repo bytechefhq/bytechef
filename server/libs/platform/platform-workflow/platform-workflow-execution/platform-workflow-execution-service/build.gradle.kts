@@ -3,6 +3,9 @@ dependencies {
     api (project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
 
     implementation("io.micrometer:micrometer-core")
+    implementation(libs.net.javacrumbs.shedlock.shedlock.spring) {
+        exclude(group = "org.springframework")
+    }
     implementation("org.apache.commons:commons-lang3")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework:spring-context")
