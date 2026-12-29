@@ -20,6 +20,9 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
+import com.bytechef.platform.webhook.exception.NoVoiceAgentException;
+import com.bytechef.platform.webhook.facade.BrowserVoiceSessionTokenFacade;
+import com.bytechef.platform.webhook.voice.VoiceMetricsRecorder;
 import com.bytechef.platform.webhook.voice.VoiceSessionConnectionResolver;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine.VoiceSession;
@@ -93,7 +96,7 @@ public class WebhookWebSocketHandler extends AbstractWebSocketHandler implements
     private static final long SILENCE_CHECK_INTERVAL_SECONDS = 5;
     private static final String SILENCE_TIMEOUT_SECONDS = "silenceTimeoutSeconds";
 
-    private final BrowserVoiceSessionTokenService browserVoiceSessionTokenService;
+    private final BrowserVoiceSessionTokenFacade browserVoiceSessionTokenFacade;
     private final TriggerResolver triggerResolver;
     private final VoiceMetricsRecorder voiceMetricsRecorder;
     private final VoiceSessionConnectionResolver voiceSessionConnectionResolver;
@@ -119,24 +122,24 @@ public class WebhookWebSocketHandler extends AbstractWebSocketHandler implements
     @Autowired
     @SuppressFBWarnings("EI")
     public WebhookWebSocketHandler(
-        BrowserVoiceSessionTokenService browserVoiceSessionTokenService, TriggerResolver triggerResolver,
+        BrowserVoiceSessionTokenFacade browserVoiceSessionTokenFacade, TriggerResolver triggerResolver,
         VoiceMetricsRecorder voiceMetricsRecorder, VoiceSessionConnectionResolver voiceSessionConnectionResolver,
         VoiceSessionEngine voiceSessionEngine, VoiceSessionRegistry voiceSessionRegistry,
         WorkflowContinuationHelper workflowContinuationHelper) {
 
         this(
-            browserVoiceSessionTokenService, triggerResolver, voiceMetricsRecorder, voiceSessionConnectionResolver,
+            browserVoiceSessionTokenFacade, triggerResolver, voiceMetricsRecorder, voiceSessionConnectionResolver,
             voiceSessionEngine, voiceSessionRegistry, workflowContinuationHelper, 30L * 60L);
     }
 
     @SuppressFBWarnings("EI")
     public WebhookWebSocketHandler(
-        BrowserVoiceSessionTokenService browserVoiceSessionTokenService, TriggerResolver triggerResolver,
+        BrowserVoiceSessionTokenFacade browserVoiceSessionTokenFacade, TriggerResolver triggerResolver,
         VoiceMetricsRecorder voiceMetricsRecorder, VoiceSessionConnectionResolver voiceSessionConnectionResolver,
         VoiceSessionEngine voiceSessionEngine, VoiceSessionRegistry voiceSessionRegistry,
         WorkflowContinuationHelper workflowContinuationHelper, long maxSessionDurationSeconds) {
 
-        this.browserVoiceSessionTokenService = browserVoiceSessionTokenService;
+        this.browserVoiceSessionTokenFacade = browserVoiceSessionTokenFacade;
         this.triggerResolver = triggerResolver;
         this.voiceMetricsRecorder = voiceMetricsRecorder;
         this.voiceSessionConnectionResolver = voiceSessionConnectionResolver;
@@ -278,7 +281,7 @@ public class WebhookWebSocketHandler extends AbstractWebSocketHandler implements
             return;
         }
 
-        if (webhookId == null || !browserVoiceSessionTokenService.consume(sessionToken, webhookId)) {
+        if (webhookId == null || !browserVoiceSessionTokenFacade.consume(sessionToken, webhookId)) {
             log.warn("Browser-voice WS upgrade rejected: invalid token for webhook={}", webhookId);
 
             Map<String, Object> error = new LinkedHashMap<>();
@@ -548,7 +551,8 @@ public class WebhookWebSocketHandler extends AbstractWebSocketHandler implements
             VoiceSession engineSession = voiceSessionEngine.start(
                 workflowTrigger.getExtensions(),
                 voiceSessionConnectionResolver.resolveDeployed(workflowExecutionId, workflowTrigger), inputs,
-                workflowExecutionId.getJobPrincipalId(), null, triggerResolver.getEnvironmentId(workflowExecutionId),
+                workflowExecutionId.getJobPrincipalId(), null, null,
+                triggerResolver.getEnvironmentId(workflowExecutionId),
                 workflowExecutionId.getType(), false, emitter -> attachOutboundBridge(voiceSession, emitter));
 
             voiceSession.engineSessionId(engineSession.sessionId());
@@ -586,7 +590,7 @@ public class WebhookWebSocketHandler extends AbstractWebSocketHandler implements
             }
 
             sendMessage(voiceSession.webSocketSession(), connectedEvent(webhookId, sessionId, liveSession, false));
-        } catch (VoiceSessionEngine.NoVoiceAgentException noVoiceAgentException) {
+        } catch (NoVoiceAgentException noVoiceAgentException) {
             refuseWithoutVoiceAgent(session, voiceSession);
         } catch (Exception exception) {
             failStart(session, voiceSession, exception);

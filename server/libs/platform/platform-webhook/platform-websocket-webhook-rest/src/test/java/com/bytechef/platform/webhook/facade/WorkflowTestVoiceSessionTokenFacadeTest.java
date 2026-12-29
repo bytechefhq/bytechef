@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -23,29 +23,29 @@ import org.junit.jupiter.api.Test;
 /**
  * @author Ivica Cardic
  */
-class WorkflowTestVoiceSessionTokenServiceTest {
+class WorkflowTestVoiceSessionTokenFacadeTest {
 
-    private final WorkflowTestVoiceSessionTokenService tokenService = new WorkflowTestVoiceSessionTokenService();
+    private final WorkflowTestVoiceSessionTokenFacade tokenFacade = new WorkflowTestVoiceSessionTokenFacade();
 
     @Test
     void testConsumeReturnsTheEnvironmentTheTokenWasMintedFor() {
-        WorkflowTestVoiceSessionTokenService.Token token = tokenService.issue("wf-1", 3L);
+        WorkflowTestVoiceSessionTokenFacade.Token token = tokenFacade.issue("wf-1", 3L);
 
-        assertThat(tokenService.consume(token.token(), "wf-1")).hasValue(3L);
+        assertThat(tokenFacade.consume(token.token(), "wf-1")).hasValue(3L);
     }
 
     @Test
     void testTokenIsSingleUse() {
-        WorkflowTestVoiceSessionTokenService.Token token = tokenService.issue("wf-1", 3L);
+        WorkflowTestVoiceSessionTokenFacade.Token token = tokenFacade.issue("wf-1", 3L);
 
-        assertThat(tokenService.consume(token.token(), "wf-1")).hasValue(3L);
-        assertThat(tokenService.consume(token.token(), "wf-1")).isEmpty();
+        assertThat(tokenFacade.consume(token.token(), "wf-1")).hasValue(3L);
+        assertThat(tokenFacade.consume(token.token(), "wf-1")).isEmpty();
     }
 
     @Test
     void testTokenForAnotherWorkflowIsRejected() {
-        WorkflowTestVoiceSessionTokenService.Token token = tokenService.issue("wf-1", 3L);
+        WorkflowTestVoiceSessionTokenFacade.Token token = tokenFacade.issue("wf-1", 3L);
 
-        assertThat(tokenService.consume(token.token(), "wf-2")).isEmpty();
+        assertThat(tokenFacade.consume(token.token(), "wf-2")).isEmpty();
     }
 }

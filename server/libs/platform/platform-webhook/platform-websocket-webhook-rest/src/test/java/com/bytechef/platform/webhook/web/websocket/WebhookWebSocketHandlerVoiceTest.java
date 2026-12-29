@@ -36,7 +36,10 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.webhook.exception.NoVoiceAgentException;
+import com.bytechef.platform.webhook.facade.BrowserVoiceSessionTokenFacade;
 import com.bytechef.platform.webhook.voice.SessionTranscript;
+import com.bytechef.platform.webhook.voice.VoiceMetricsRecorder;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine.VoiceSession;
 import com.bytechef.platform.webhook.voice.WebSocketEmitter;
@@ -76,7 +79,7 @@ import org.springframework.web.socket.WebSocketSession;
 class WebhookWebSocketHandlerVoiceTest {
 
     private final AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-09-08T10:00:00Z"));
-    private final BrowserVoiceSessionTokenService tokenService = mock(BrowserVoiceSessionTokenService.class);
+    private final BrowserVoiceSessionTokenFacade tokenFacade = mock(BrowserVoiceSessionTokenFacade.class);
     private final VoiceSessionEngine voiceSessionEngine = mock(VoiceSessionEngine.class);
     private final VoiceSessionRegistry voiceSessionRegistry = new VoiceSessionRegistry(now::get);
     private final WorkflowContinuationHelper workflowContinuationHelper = mock(WorkflowContinuationHelper.class);
@@ -88,9 +91,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testFreshSessionStartsTheEngineAndAnnouncesTheOutputSampleRate() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -106,7 +110,8 @@ class WebhookWebSocketHandlerVoiceTest {
         ArgumentCaptor<Map<String, ?>> inputs = ArgumentCaptor.captor();
 
         verify(voiceSessionEngine).start(
-            any(), anyMap(), inputs.capture(), any(), any(), any(), eq(PlatformType.AUTOMATION), eq(false), any());
+            any(), anyMap(), inputs.capture(), any(), any(), any(), any(), eq(PlatformType.AUTOMATION), eq(false),
+            any());
 
         assertThat(new HashMap<String, Object>(inputs.getValue()))
             .containsEntry("sessionId", connected.get("sessionId"))
@@ -119,15 +124,16 @@ class WebhookWebSocketHandlerVoiceTest {
     void testDeployedSessionStartsWithTheJobPrincipalAndItsEnvironment() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
         awaitConnected(webSocketSession);
 
         verify(voiceSessionEngine).start(
-            any(), anyMap(), anyMap(), eq(7L), any(), eq(HandlerTestSupport.ENVIRONMENT_ID),
+            any(), anyMap(), anyMap(), eq(7L), any(), any(), eq(HandlerTestSupport.ENVIRONMENT_ID),
             eq(PlatformType.AUTOMATION), eq(false), any());
     }
 
@@ -138,17 +144,18 @@ class WebhookWebSocketHandlerVoiceTest {
 
         @SuppressWarnings("unchecked")
         WebhookWebSocketHandler timedHandler = new WebhookWebSocketHandler(
-            tokenService, new HandlerTestSupport.FixedTriggerResolver(),
+            tokenFacade, new HandlerTestSupport.FixedTriggerResolver(),
             new VoiceMetricsRecorder(mock(ObjectProvider.class)), voiceSessionConnectionResolver, voiceSessionEngine,
             voiceSessionRegistry, workflowContinuationHelper, 1L);
         WebSocketSession firstSocket = closingSocket(timedHandler, "tok-1");
         WebSocketSession secondSocket = closingSocket(timedHandler, "tok-2");
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(tokenService.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()))
-            .thenReturn(new VoiceSession(2L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()))
+                .thenReturn(new VoiceSession(2L, new WebSocketEmitter(), 24000, new SessionTranscript()));
         doAnswer(invocation -> {
             if (firstContinuationJob.compareAndSet(true, false)) {
                 awaitLatch(releaseContinuationJob);
@@ -196,11 +203,12 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession firstSocket = openSocket("tok-1", null);
         WebSocketSession secondSocket = openSocket("tok-2", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(tokenService.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()))
-            .thenReturn(new VoiceSession(2L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()))
+                .thenReturn(new VoiceSession(2L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(firstSocket);
         handler.afterConnectionEstablished(secondSocket);
@@ -229,7 +237,7 @@ class WebhookWebSocketHandlerVoiceTest {
         WebhookWebSocketHandler disabledHandler = createHandler(new HandlerTestSupport.FixedTriggerResolver(0, false));
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
 
         disabledHandler.afterConnectionEstablished(webSocketSession);
 
@@ -247,7 +255,8 @@ class WebhookWebSocketHandlerVoiceTest {
         disabledHandler.afterConnectionClosed(webSocketSession,
             CloseStatus.POLICY_VIOLATION.withReason("workflow_disabled"));
 
-        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
         verify(workflowContinuationHelper, after(300).never()).createContinuationJob(any(), any());
     }
@@ -262,9 +271,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket(tenantWebhookId, "tok-1", null);
         List<String> continuationTenantIds = new CopyOnWriteArrayList<>();
 
-        when(tokenService.consume("tok-1", tenantWebhookId)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", tenantWebhookId)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
         doAnswer(invocation -> {
             continuationTenantIds.add(TenantContext.getCurrentTenantId());
 
@@ -288,12 +298,13 @@ class WebhookWebSocketHandlerVoiceTest {
     void testInvalidTokenIsRejected() throws Exception {
         WebSocketSession webSocketSession = openSocket("bad", null);
 
-        when(tokenService.consume("bad", WEBHOOK_ID)).thenReturn(false);
+        when(tokenFacade.consume("bad", WEBHOOK_ID)).thenReturn(false);
 
         handler.afterConnectionEstablished(webSocketSession);
 
         verify(webSocketSession).close(CloseStatus.POLICY_VIOLATION);
-        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
     }
 
@@ -301,9 +312,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testEngineStartFailureSendsTheErrorAndClosesAsProviderError() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenThrow(new IllegalStateException("Failed to start the Voice Agent: provider unreachable"));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(new IllegalStateException("Failed to start the Voice Agent: provider unreachable"));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -323,9 +335,11 @@ class WebhookWebSocketHandlerVoiceTest {
     void testStartFailureQuotingTheNoVoiceAgentMessageIsStillAProviderError() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenThrow(new IllegalStateException(VoiceSessionEngine.NO_VOICE_AGENT_MESSAGE + " quoted by a provider"));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(
+                    new IllegalStateException(VoiceSessionEngine.NO_VOICE_AGENT_MESSAGE + " quoted by a provider"));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -339,9 +353,10 @@ class WebhookWebSocketHandlerVoiceTest {
             createHandler(new HandlerTestSupport.FixedTriggerResolver(), recorder);
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenThrow(new VoiceSessionEngine.NoVoiceAgentException());
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(new NoVoiceAgentException("No Voice Agent"));
 
         countingHandler.afterConnectionEstablished(webSocketSession);
 
@@ -357,7 +372,7 @@ class WebhookWebSocketHandlerVoiceTest {
             new HandlerTestSupport.FixedTriggerResolver(0, false), recorder);
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
 
         countingHandler.afterConnectionEstablished(webSocketSession);
 
@@ -370,9 +385,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testTriggerWithoutAVoiceAgentIsRefusedWithoutAContinuationJob() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenThrow(new VoiceSessionEngine.NoVoiceAgentException());
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(new NoVoiceAgentException("No Voice Agent"));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -399,9 +415,10 @@ class WebhookWebSocketHandlerVoiceTest {
 
         emitter.addBinaryMessageListener(received::set);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, emitter, 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, emitter, 24000, new SessionTranscript()));
         when(voiceSessionEngine.emitter(1L)).thenReturn(Optional.of(emitter));
 
         handler.afterConnectionEstablished(webSocketSession);
@@ -425,9 +442,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebhookWebSocketHandler silentHandler = createHandler(new HandlerTestSupport.FixedTriggerResolver(10));
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         silentHandler.afterConnectionEstablished(webSocketSession);
 
@@ -459,9 +477,10 @@ class WebhookWebSocketHandlerVoiceTest {
         transcript.user("hello");
         transcript.toolCall("lookupOrder", Map.of("id", "4411"), "shipped");
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, transcript));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, transcript));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -495,9 +514,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testSessionLimitCloseIsAlsoServerInitiated() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
         awaitConnected(webSocketSession);
@@ -516,9 +536,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testClientCloseFrameCarryingAServerReasonIsDetachedNotFinalized() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -539,9 +560,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebhookWebSocketHandler silentHandler = createHandler(new HandlerTestSupport.FixedTriggerResolver(10));
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         silentHandler.afterConnectionEstablished(webSocketSession);
 
@@ -570,18 +592,19 @@ class WebhookWebSocketHandlerVoiceTest {
         handler.afterConnectionEstablished(webSocketSession);
 
         verify(webSocketSession).close(CloseStatus.SERVICE_RESTARTED.withReason("server_shutdown"));
-        verify(tokenService, never()).consume(any(), any());
+        verify(tokenFacade, never()).consume(any(), any());
         verify(voiceSessionEngine, never()).start(
-            any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any());
+            any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
     void testRestartedHandlerAcceptsUpgradesAgain() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.stop();
         handler.start();
@@ -598,9 +621,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         HandlerTestSupport.BlockingStart blockingStart = new HandlerTestSupport.BlockingStart(1L);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -634,9 +658,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         HandlerTestSupport.BlockingStart blockingStart = new HandlerTestSupport.BlockingStart(1L);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -671,14 +696,15 @@ class WebhookWebSocketHandlerVoiceTest {
 
         @SuppressWarnings("unchecked")
         WebhookWebSocketHandler timedHandler = new WebhookWebSocketHandler(
-            tokenService, new HandlerTestSupport.FixedTriggerResolver(),
+            tokenFacade, new HandlerTestSupport.FixedTriggerResolver(),
             new VoiceMetricsRecorder(mock(ObjectProvider.class)), voiceSessionConnectionResolver, voiceSessionEngine,
             voiceSessionRegistry, workflowContinuationHelper, 1L);
         WebSocketSession webSocketSession = closingSocket(timedHandler, "tok-1");
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
         doAnswer(invocation -> {
             continuationJobEntered.countDown();
 
@@ -711,9 +737,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testClientDropIsDetachedNotFinalized() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -734,9 +761,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testDeliberateClientHangUpFinalizesWithoutAResumeWindow() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -757,9 +785,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testNormalCloseWithoutAReasonIsDetachedNotFinalized() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -780,9 +809,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testClientClosedReasonOnAnAbnormalCloseCodeIsDetachedNotFinalized() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -803,9 +833,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testDetachedSessionIsFinalizedAsClientClosedOnceTheResumeWindowElapses() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -840,16 +871,17 @@ class WebhookWebSocketHandlerVoiceTest {
 
         emitter.addBinaryMessageListener(received::set);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(tokenService.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> {
-                Consumer<WebSocketEmitter> bridge = invocation.getArgument(8);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> {
+                    Consumer<WebSocketEmitter> bridge = invocation.getArgument(9);
 
-                bridge.accept(emitter);
+                    bridge.accept(emitter);
 
-                return new VoiceSession(1L, emitter, 24000, new SessionTranscript());
-            });
+                    return new VoiceSession(1L, emitter, 24000, new SessionTranscript());
+                });
         when(voiceSessionEngine.emitter(1L)).thenReturn(Optional.of(emitter));
 
         handler.afterConnectionEstablished(firstSocket);
@@ -869,7 +901,8 @@ class WebhookWebSocketHandlerVoiceTest {
             .containsEntry("resumed", true)
             .containsEntry("outputSampleRate", 24000);
 
-        verify(voiceSessionEngine, times(1)).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine, times(1)).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
 
         emitter.send(Map.of("type", "assistant_text", "text", "still here"));
@@ -891,11 +924,12 @@ class WebhookWebSocketHandlerVoiceTest {
     void testResumeWithATokenForAnotherWebhookStartsAFreshSessionAndLeavesTheOriginalDetached() throws Exception {
         WebSocketSession firstSocket = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(tokenService.consume("tok-2", OTHER_WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()))
-            .thenReturn(new VoiceSession(2L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-2", OTHER_WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()))
+                .thenReturn(new VoiceSession(2L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(firstSocket);
 
@@ -914,7 +948,8 @@ class WebhookWebSocketHandlerVoiceTest {
             .containsEntry("id", OTHER_WEBHOOK_ID)
             .doesNotContainKey("resumed");
 
-        verify(voiceSessionEngine, times(2)).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine, times(2)).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
 
         VoiceSessionRegistry.Session originalSession = voiceSessionRegistry.get(sessionId)
@@ -928,9 +963,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testResumeOfAnUnknownSessionStartsAFreshOne() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", "no-such-session");
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -963,7 +999,8 @@ class WebhookWebSocketHandlerVoiceTest {
 
         handler.afterConnectionClosed(webSocketSession, CloseStatus.POLICY_VIOLATION);
 
-        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
         verify(workflowContinuationHelper, never()).createContinuationJob(any(), any());
     }
@@ -977,9 +1014,10 @@ class WebhookWebSocketHandlerVoiceTest {
 
         emitter.addMessageListener(providerMessages::add);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, emitter, 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, emitter, 24000, new SessionTranscript()));
         when(voiceSessionEngine.emitter(1L)).thenReturn(Optional.of(emitter));
 
         silentHandler.afterConnectionEstablished(webSocketSession);
@@ -1006,9 +1044,10 @@ class WebhookWebSocketHandlerVoiceTest {
     void testTextOnAVoiceSessionIsNotEchoedBack() throws Exception {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
         awaitConnected(webSocketSession);
@@ -1023,9 +1062,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
 
         handler.afterConnectionEstablished(webSocketSession);
         awaitConnected(webSocketSession);
@@ -1061,9 +1101,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -1086,9 +1127,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -1111,9 +1153,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -1136,9 +1179,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
 
         handler.afterConnectionEstablished(webSocketSession);
         awaitConnected(webSocketSession);
@@ -1158,9 +1202,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
         doAnswer(invocation -> {
             emitter.complete();
 
@@ -1189,10 +1234,11 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession firstSocket = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(tokenService.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(tokenFacade.consume("tok-2", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> startLikeTheEngine(invocation, emitter, 1L));
 
         handler.afterConnectionEstablished(firstSocket);
 
@@ -1223,24 +1269,25 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         WebSocketEmitter emitter = new WebSocketEmitter();
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> {
-                VoiceSession voiceSession = startLikeTheEngine(invocation, emitter, 1L);
-                Map<String, ?> inputs = invocation.getArgument(2);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> {
+                    VoiceSession voiceSession = startLikeTheEngine(invocation, emitter, 1L);
+                    Map<String, ?> inputs = invocation.getArgument(2);
 
-                WebSocketSession storedSocket = voiceSessionRegistry.get(String.valueOf(inputs.get("sessionId")))
-                    .map(VoiceSessionRegistry.Session::webSocketSession)
-                    .orElseThrow();
+                    WebSocketSession storedSocket = voiceSessionRegistry.get(String.valueOf(inputs.get("sessionId")))
+                        .map(VoiceSessionRegistry.Session::webSocketSession)
+                        .orElseThrow();
 
-                storedSocket.close(CloseStatus.GOING_AWAY);
+                    storedSocket.close(CloseStatus.GOING_AWAY);
 
-                return voiceSession;
-            });
+                    return voiceSession;
+                });
 
         handler.afterConnectionEstablished(webSocketSession);
 
-        verify(voiceSessionEngine, timeout(2000)).start(any(), anyMap(), anyMap(), any(), any(), any(), any(),
+        verify(voiceSessionEngine, timeout(2000)).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
             anyBoolean(), any());
         verify(webSocketSession).close(CloseStatus.GOING_AWAY);
 
@@ -1255,9 +1302,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         HandlerTestSupport.BlockingStart blockingStart = new HandlerTestSupport.BlockingStart(1L);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         silentHandler.afterConnectionEstablished(webSocketSession);
 
@@ -1314,9 +1362,10 @@ class WebhookWebSocketHandlerVoiceTest {
 
         handlerReference.set(racingHandler);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         racingHandler.afterConnectionEstablished(webSocketSession);
 
@@ -1357,9 +1406,10 @@ class WebhookWebSocketHandlerVoiceTest {
         WebSocketSession webSocketSession = openSocket("tok-1", null);
         HandlerTestSupport.BlockingStart blockingStart = new HandlerTestSupport.BlockingStart(1L);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         silentHandler.afterConnectionEstablished(webSocketSession);
 
@@ -1429,9 +1479,10 @@ class WebhookWebSocketHandlerVoiceTest {
             new HandlerTestSupport.FixedTriggerResolver(10), gatedRegistry);
         WebSocketSession webSocketSession = openSocket("tok-1", null);
 
-        when(tokenService.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(tokenFacade.consume("tok-1", WEBHOOK_ID)).thenReturn(true);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(1L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         gatedHandler.afterConnectionEstablished(webSocketSession);
 
@@ -1439,7 +1490,8 @@ class WebhookWebSocketHandlerVoiceTest {
 
         ArgumentCaptor<Map<String, ?>> inputs = ArgumentCaptor.captor();
 
-        verify(voiceSessionEngine).start(any(), anyMap(), inputs.capture(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine).start(any(), anyMap(), inputs.capture(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
 
         String sessionId = String.valueOf(inputs.getValue()
@@ -1514,7 +1566,7 @@ class WebhookWebSocketHandlerVoiceTest {
 
     private WebhookWebSocketHandler createHandler(TriggerResolver triggerResolver, VoiceMetricsRecorder recorder) {
         return new WebhookWebSocketHandler(
-            tokenService, triggerResolver, recorder, voiceSessionConnectionResolver, voiceSessionEngine,
+            tokenFacade, triggerResolver, recorder, voiceSessionConnectionResolver, voiceSessionEngine,
             voiceSessionRegistry, workflowContinuationHelper, 150L);
     }
 
@@ -1523,7 +1575,7 @@ class WebhookWebSocketHandlerVoiceTest {
         TriggerResolver triggerResolver, VoiceSessionRegistry registry) {
 
         return new WebhookWebSocketHandler(
-            tokenService, triggerResolver,
+            tokenFacade, triggerResolver,
             new VoiceMetricsRecorder(mock(ObjectProvider.class)), voiceSessionConnectionResolver, voiceSessionEngine,
             registry, workflowContinuationHelper, 150L);
     }

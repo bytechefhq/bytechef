@@ -49,8 +49,15 @@ class JobPrincipalTriggerResolver implements TriggerResolver {
         JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(
             workflowExecutionId.getType());
 
-        return jobPrincipalAccessor.isWorkflowEnabled(
-            workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
+        if (!jobPrincipalAccessor.isWorkflowEnabled(
+            workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid())) {
+
+            return false;
+        }
+
+        WorkflowTrigger workflowTrigger = resolve(workflowExecutionId);
+
+        return workflowTrigger.isEnabled();
     }
 
     @Override

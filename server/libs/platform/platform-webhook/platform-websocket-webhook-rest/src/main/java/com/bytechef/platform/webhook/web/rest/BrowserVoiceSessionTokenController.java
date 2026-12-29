@@ -14,9 +14,12 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.web.rest;
 
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
+import com.bytechef.platform.webhook.exception.InvalidWebhookException;
+import com.bytechef.platform.webhook.exception.VoiceUnavailableException;
+import com.bytechef.platform.webhook.facade.BrowserVoiceSessionTokenFacade;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -34,26 +37,26 @@ import org.springframework.web.bind.annotation.RestController;
 @CrossOrigin(originPatterns = "*")
 public class BrowserVoiceSessionTokenController {
 
-    private final BrowserVoiceSessionTokenService tokenService;
+    private final BrowserVoiceSessionTokenFacade tokenFacade;
 
-    public BrowserVoiceSessionTokenController(BrowserVoiceSessionTokenService tokenService) {
-        this.tokenService = tokenService;
+    public BrowserVoiceSessionTokenController(BrowserVoiceSessionTokenFacade tokenFacade) {
+        this.tokenFacade = tokenFacade;
     }
 
     @PostMapping("/voice-session-token")
-    public BrowserVoiceSessionTokenService.Token issueToken(@PathVariable String webhookId) {
-        return tokenService.issue(webhookId);
+    public BrowserVoiceSessionTokenFacade.Token issueToken(@PathVariable String webhookId) {
+        return tokenFacade.issue(webhookId);
     }
 
-    @ExceptionHandler(BrowserVoiceSessionTokenService.InvalidWebhookException.class)
-    public ResponseEntity<String> handleInvalidWebhook(BrowserVoiceSessionTokenService.InvalidWebhookException ex) {
+    @ExceptionHandler(InvalidWebhookException.class)
+    public ResponseEntity<String> handleInvalidWebhook(InvalidWebhookException ex) {
         return ResponseEntity.status(404)
             .body(ex.getMessage());
     }
 
-    @ExceptionHandler(BrowserVoiceSessionTokenService.VoiceUnavailableException.class)
+    @ExceptionHandler(VoiceUnavailableException.class)
     public ResponseEntity<String> handleVoiceUnavailable(
-        BrowserVoiceSessionTokenService.VoiceUnavailableException voiceUnavailableException) {
+        VoiceUnavailableException voiceUnavailableException) {
 
         return ResponseEntity.status(501)
             .body(voiceUnavailableException.getMessage());

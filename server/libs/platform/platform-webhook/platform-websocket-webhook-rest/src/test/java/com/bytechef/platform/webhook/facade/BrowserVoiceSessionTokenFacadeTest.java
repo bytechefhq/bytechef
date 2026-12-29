@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,6 +25,10 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.webhook.exception.InvalidWebhookException;
+import com.bytechef.platform.webhook.exception.VoiceUnavailableException;
+import com.bytechef.platform.webhook.voice.VoiceMetricsRecorder;
+import com.bytechef.platform.webhook.web.websocket.HandlerTestSupport;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -41,7 +45,7 @@ import org.springframework.beans.factory.ObjectProvider;
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
-class BrowserVoiceSessionTokenServiceTest {
+class BrowserVoiceSessionTokenFacadeTest {
 
     private static final String TENANT_ID = "tenant_a";
 
@@ -53,7 +57,7 @@ class BrowserVoiceSessionTokenServiceTest {
         TENANT_ID, () -> WorkflowExecutionId.of(PlatformType.AUTOMATION, 7L, "wf-uuid", "trigger_1")
             .toString());
 
-    private BrowserVoiceSessionTokenService tokenService;
+    private BrowserVoiceSessionTokenFacade tokenFacade;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -62,7 +66,7 @@ class BrowserVoiceSessionTokenServiceTest {
 
         when(contextFactoryProvider.getIfAvailable()).thenReturn(mock(ContextFactory.class));
 
-        tokenService = new BrowserVoiceSessionTokenService(
+        tokenFacade = new BrowserVoiceSessionTokenFacade(
             jobPrincipalAccessorRegistry, new VoiceMetricsRecorder(mock(ObjectProvider.class)), workflowService,
             contextFactoryProvider);
 
@@ -82,18 +86,30 @@ class BrowserVoiceSessionTokenServiceTest {
     void testIssueMintsATokenForAnEnabledVoiceTrigger() {
         when(jobPrincipalAccessor.isWorkflowEnabled(7L, "wf-uuid")).thenReturn(true);
 
-        BrowserVoiceSessionTokenService.Token token = tokenService.issue(webhookId);
+        BrowserVoiceSessionTokenFacade.Token token = tokenFacade.issue(webhookId);
 
         assertThat(token.token()).isNotBlank();
-        assertThat(tokenService.consume(token.token(), webhookId)).isTrue();
+        assertThat(tokenFacade.consume(token.token(), webhookId)).isTrue();
     }
 
     @Test
     void testIssueRefusesADisabledWorkflow() {
         when(jobPrincipalAccessor.isWorkflowEnabled(7L, "wf-uuid")).thenReturn(false);
 
-        assertThatThrownBy(() -> tokenService.issue(webhookId))
-            .isInstanceOf(BrowserVoiceSessionTokenService.InvalidWebhookException.class)
+        assertThatThrownBy(() -> tokenFacade.issue(webhookId))
+            .isInstanceOf(InvalidWebhookException.class)
+            .hasMessageContaining("disabled");
+    }
+
+    @Test
+    void testIssueRefusesADisabledTriggerOfAnEnabledWorkflow() {
+        Workflow workflow = HandlerTestSupport.voiceWorkflow(true);
+
+        when(jobPrincipalAccessor.isWorkflowEnabled(7L, "wf-uuid")).thenReturn(true);
+        when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
+
+        assertThatThrownBy(() -> tokenFacade.issue(webhookId))
+            .isInstanceOf(InvalidWebhookException.class)
             .hasMessageContaining("disabled");
     }
 
@@ -105,7 +121,7 @@ class BrowserVoiceSessionTokenServiceTest {
             return true;
         });
 
-        tokenService.issue(webhookId);
+        tokenFacade.issue(webhookId);
 
         assertThat(tenantIdsSeen).containsExactly(TENANT_ID, TENANT_ID);
         assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
@@ -119,18 +135,18 @@ class BrowserVoiceSessionTokenServiceTest {
         when(missingContextFactory.getIfAvailable()).thenReturn(null);
         when(jobPrincipalAccessor.isWorkflowEnabled(7L, "wf-uuid")).thenReturn(true);
 
-        BrowserVoiceSessionTokenService nodeWithoutVoice = new BrowserVoiceSessionTokenService(
+        BrowserVoiceSessionTokenFacade nodeWithoutVoice = new BrowserVoiceSessionTokenFacade(
             jobPrincipalAccessorRegistry, new VoiceMetricsRecorder(mock(ObjectProvider.class)), workflowService,
             missingContextFactory);
 
         assertThatThrownBy(() -> nodeWithoutVoice.issue(webhookId))
-            .isInstanceOf(BrowserVoiceSessionTokenService.VoiceUnavailableException.class)
+            .isInstanceOf(VoiceUnavailableException.class)
             .hasMessageContaining("not available on this node");
     }
 
     @Test
     void testIssueRefusesAnUnparseableWebhookId() {
-        assertThatThrownBy(() -> tokenService.issue("not-a-webhook-id"))
-            .isInstanceOf(BrowserVoiceSessionTokenService.InvalidWebhookException.class);
+        assertThatThrownBy(() -> tokenFacade.issue("not-a-webhook-id"))
+            .isInstanceOf(InvalidWebhookException.class);
     }
 }

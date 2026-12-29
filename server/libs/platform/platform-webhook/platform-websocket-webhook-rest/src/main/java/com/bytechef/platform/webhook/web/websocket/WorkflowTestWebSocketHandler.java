@@ -22,6 +22,8 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
+import com.bytechef.platform.webhook.exception.NoVoiceAgentException;
+import com.bytechef.platform.webhook.facade.WorkflowTestVoiceSessionTokenFacade;
 import com.bytechef.platform.webhook.voice.VoiceSessionConnectionResolver;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine.VoiceSession;
@@ -75,7 +77,7 @@ public class WorkflowTestWebSocketHandler extends AbstractWebSocketHandler {
     private static final String SILENCE_TIMEOUT_SECONDS = "silenceTimeoutSeconds";
     private static final String VOICE_SESSION_TRIGGER_TYPE = "browser/v1/voiceSession";
 
-    private final WorkflowTestVoiceSessionTokenService tokenService;
+    private final WorkflowTestVoiceSessionTokenFacade tokenFacade;
     private final VoiceSessionConnectionResolver voiceSessionConnectionResolver;
     private final VoiceSessionEngine voiceSessionEngine;
     private final VoiceSessionRegistry voiceSessionRegistry;
@@ -92,22 +94,22 @@ public class WorkflowTestWebSocketHandler extends AbstractWebSocketHandler {
     @SuppressFBWarnings("EI")
     public WorkflowTestWebSocketHandler(
         VoiceSessionRegistry voiceSessionRegistry, VoiceSessionEngine voiceSessionEngine,
-        WorkflowService workflowService, WorkflowTestVoiceSessionTokenService tokenService,
+        WorkflowService workflowService, WorkflowTestVoiceSessionTokenFacade tokenFacade,
         VoiceSessionConnectionResolver voiceSessionConnectionResolver) {
 
         this(
-            voiceSessionRegistry, voiceSessionEngine, workflowService, tokenService, voiceSessionConnectionResolver,
+            voiceSessionRegistry, voiceSessionEngine, workflowService, tokenFacade, voiceSessionConnectionResolver,
             30L * 60L);
     }
 
     @SuppressFBWarnings("EI")
     public WorkflowTestWebSocketHandler(
         VoiceSessionRegistry voiceSessionRegistry, VoiceSessionEngine voiceSessionEngine,
-        WorkflowService workflowService, WorkflowTestVoiceSessionTokenService tokenService,
+        WorkflowService workflowService, WorkflowTestVoiceSessionTokenFacade tokenFacade,
         VoiceSessionConnectionResolver voiceSessionConnectionResolver, long maxSessionDurationSeconds) {
 
         this.maxSessionDurationSeconds = maxSessionDurationSeconds;
-        this.tokenService = tokenService;
+        this.tokenFacade = tokenFacade;
         this.voiceSessionConnectionResolver = voiceSessionConnectionResolver;
         this.voiceSessionEngine = voiceSessionEngine;
         this.voiceSessionRegistry = voiceSessionRegistry;
@@ -154,7 +156,7 @@ public class WorkflowTestWebSocketHandler extends AbstractWebSocketHandler {
             return;
         }
 
-        OptionalLong tokenEnvironmentId = tokenService.consume(sessionToken, workflowId);
+        OptionalLong tokenEnvironmentId = tokenFacade.consume(sessionToken, workflowId);
 
         if (tokenEnvironmentId.isEmpty()) {
             log.warn("Test WS upgrade rejected: invalid or expired token for workflowId={}", workflowId);
@@ -311,7 +313,8 @@ public class WorkflowTestWebSocketHandler extends AbstractWebSocketHandler {
             VoiceSession engineSession = voiceSessionEngine.start(
                 workflowTrigger.getExtensions(),
                 voiceSessionConnectionResolver.resolveTest(workflowId, workflowTrigger.getName(), environmentId),
-                inputs, null, null, environmentId, null, true, emitter -> attachOutboundBridge(voiceSession, emitter));
+                inputs, null, null, workflowId, environmentId, null, true,
+                emitter -> attachOutboundBridge(voiceSession, emitter));
 
             int silenceTimeoutSeconds = MapUtils.getInteger(
                 workflowTrigger.getParameters(), SILENCE_TIMEOUT_SECONDS, DEFAULT_SILENCE_TIMEOUT_SECONDS);
@@ -348,7 +351,7 @@ public class WorkflowTestWebSocketHandler extends AbstractWebSocketHandler {
             log.info(
                 "Test voice session started: workflowId={}, sessionId={}, engineSessionId={}", workflowId, sessionId,
                 engineSession.sessionId());
-        } catch (VoiceSessionEngine.NoVoiceAgentException noVoiceAgentException) {
+        } catch (NoVoiceAgentException noVoiceAgentException) {
             sendError(webSocketSession, NO_VOICE_AGENT_HINT);
             closeQuietly(
                 webSocketSession, CloseStatus.BAD_DATA.withReason(WebhookWebSocketHandler.VOICE_AGENT_MISSING));

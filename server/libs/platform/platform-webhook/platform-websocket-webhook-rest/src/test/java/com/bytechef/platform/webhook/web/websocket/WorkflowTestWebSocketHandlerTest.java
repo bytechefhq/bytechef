@@ -32,6 +32,8 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.webhook.exception.NoVoiceAgentException;
+import com.bytechef.platform.webhook.facade.WorkflowTestVoiceSessionTokenFacade;
 import com.bytechef.platform.webhook.voice.SessionTranscript;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine.VoiceSession;
@@ -63,12 +65,12 @@ class WorkflowTestWebSocketHandlerTest {
 
     private final HandlerTestSupport.NoConnections voiceSessionConnectionResolver =
         new HandlerTestSupport.NoConnections();
-    private final WorkflowTestVoiceSessionTokenService tokenService = mock(WorkflowTestVoiceSessionTokenService.class);
+    private final WorkflowTestVoiceSessionTokenFacade tokenFacade = mock(WorkflowTestVoiceSessionTokenFacade.class);
     private final VoiceSessionEngine voiceSessionEngine = mock(VoiceSessionEngine.class);
     private final WorkflowService workflowService = mock(WorkflowService.class);
     private final VoiceSessionRegistry voiceSessionRegistry = new VoiceSessionRegistry();
     private final WorkflowTestWebSocketHandler handler = new WorkflowTestWebSocketHandler(
-        voiceSessionRegistry, voiceSessionEngine, workflowService, tokenService, voiceSessionConnectionResolver);
+        voiceSessionRegistry, voiceSessionEngine, workflowService, tokenFacade, voiceSessionConnectionResolver);
 
     @Test
     void testProviderErrorClosesTheTestSocketWithProviderError() throws Exception {
@@ -76,10 +78,11 @@ class WorkflowTestWebSocketHandlerTest {
         WebSocketEmitter emitter = new WebSocketEmitter();
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> HandlerTestSupport.startLikeTheEngine(invocation, emitter, 5L));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> HandlerTestSupport.startLikeTheEngine(invocation, emitter, 5L));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -106,10 +109,11 @@ class WorkflowTestWebSocketHandlerTest {
         WebSocketEmitter emitter = new WebSocketEmitter();
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> HandlerTestSupport.startLikeTheEngine(invocation, emitter, 5L));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> HandlerTestSupport.startLikeTheEngine(invocation, emitter, 5L));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -126,10 +130,11 @@ class WorkflowTestWebSocketHandlerTest {
         WebSocketEmitter emitter = new WebSocketEmitter();
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(invocation -> HandlerTestSupport.startLikeTheEngine(invocation, emitter, 5L));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(invocation -> HandlerTestSupport.startLikeTheEngine(invocation, emitter, 5L));
         doAnswer(invocation -> {
             emitter.complete();
 
@@ -153,7 +158,7 @@ class WorkflowTestWebSocketHandlerTest {
         AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-09-08T10:00:00Z"));
         VoiceSessionRegistry clockedRegistry = new VoiceSessionRegistry(now::get);
         WorkflowTestWebSocketHandler clockedHandler = new WorkflowTestWebSocketHandler(
-            clockedRegistry, voiceSessionEngine, workflowService, tokenService, voiceSessionConnectionResolver);
+            clockedRegistry, voiceSessionEngine, workflowService, tokenFacade, voiceSessionConnectionResolver);
         WebSocketSession webSocketSession = socket("tok-1", "");
         WebSocketEmitter emitter = new WebSocketEmitter();
         List<Object> providerMessages = new CopyOnWriteArrayList<>();
@@ -161,10 +166,11 @@ class WorkflowTestWebSocketHandlerTest {
 
         emitter.addMessageListener(providerMessages::add);
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(5L, emitter, 24000, new SessionTranscript()));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(5L, emitter, 24000, new SessionTranscript()));
         when(voiceSessionEngine.emitter(5L)).thenReturn(Optional.of(emitter));
 
         clockedHandler.afterConnectionEstablished(webSocketSession);
@@ -193,15 +199,16 @@ class WorkflowTestWebSocketHandlerTest {
     @Test
     void testSessionLimitClosesTheTestSocketAtTheServerMaximumWhenTheTriggerSetsNone() throws Exception {
         WorkflowTestWebSocketHandler limitedHandler = new WorkflowTestWebSocketHandler(
-            voiceSessionRegistry, voiceSessionEngine, workflowService, tokenService, voiceSessionConnectionResolver,
+            voiceSessionRegistry, voiceSessionEngine, workflowService, tokenFacade, voiceSessionConnectionResolver,
             1L);
         WebSocketSession webSocketSession = socket("tok-1", "");
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         limitedHandler.afterConnectionEstablished(webSocketSession);
 
@@ -215,10 +222,11 @@ class WorkflowTestWebSocketHandlerTest {
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
         HandlerTestSupport.BlockingStart blockingStart = new HandlerTestSupport.BlockingStart(5L);
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -241,10 +249,11 @@ class WorkflowTestWebSocketHandlerTest {
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
         HandlerTestSupport.BlockingStart blockingStart = new HandlerTestSupport.BlockingStart(5L);
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenAnswer(blockingStart);
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenAnswer(blockingStart);
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -263,12 +272,12 @@ class WorkflowTestWebSocketHandlerTest {
     void testStartsTheDraftTriggerWithTestModeInputs() throws Exception {
         WebSocketSession webSocketSession = socket("tok-1", "&environmentId=1");
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
 
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), eq(true), any()))
+        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), eq(true), any()))
             .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
@@ -292,20 +301,21 @@ class WorkflowTestWebSocketHandlerTest {
     void testEnvironmentIdTheTokenWasMintedForSelectsTheTestConnections() throws Exception {
         WebSocketSession webSocketSession = socket("tok-1", "");
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(3L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(3L));
 
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(6L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(6L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
         ArgumentCaptor<Map<String, ?>> inputs = ArgumentCaptor.captor();
 
         verify(voiceSessionEngine, timeout(2000)).start(
-            any(), anyMap(), inputs.capture(), any(), any(), eq(3L), any(), eq(true), any());
+            any(), anyMap(), inputs.capture(), any(), any(), eq("wf-1"), eq(3L), any(), eq(true), any());
 
         assertThat(voiceSessionConnectionResolver.testCalls).containsExactly("wf-1:trigger_1:3");
         assertThat(new HashMap<String, Object>(inputs.getValue()))
@@ -317,18 +327,19 @@ class WorkflowTestWebSocketHandlerTest {
     void testEnvironmentIdOtherThanTheTokensIsIgnored() throws Exception {
         WebSocketSession webSocketSession = socket("tok-1", "&environmentId=5");
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(3L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(3L));
 
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(7L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(7L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         handler.afterConnectionEstablished(webSocketSession);
 
         verify(voiceSessionEngine, timeout(2000)).start(
-            any(), anyMap(), anyMap(), any(), any(), eq(3L), any(), eq(true), any());
+            any(), anyMap(), anyMap(), any(), any(), any(), eq(3L), any(), eq(true), any());
         verify(webSocketSession, never()).close(CloseStatus.POLICY_VIOLATION);
 
         assertThat(voiceSessionConnectionResolver.testCalls).containsExactly("wf-1:trigger_1:3");
@@ -339,10 +350,12 @@ class WorkflowTestWebSocketHandlerTest {
         WebSocketSession webSocketSession = socket("tok-1", "&environmentId=1");
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenThrow(new IllegalStateException(VoiceSessionEngine.NO_VOICE_AGENT_MESSAGE + " quoted by a provider"));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(
+                    new IllegalStateException(VoiceSessionEngine.NO_VOICE_AGENT_MESSAGE + " quoted by a provider"));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -353,13 +366,14 @@ class WorkflowTestWebSocketHandlerTest {
     void testWorkflowWithoutVoiceAgentIsRejectedWithAHint() throws Exception {
         WebSocketSession webSocketSession = socket("tok-1", "&environmentId=1");
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
 
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenThrow(new VoiceSessionEngine.NoVoiceAgentException());
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenThrow(new NoVoiceAgentException("No Voice Agent"));
 
         handler.afterConnectionEstablished(webSocketSession);
 
@@ -377,19 +391,20 @@ class WorkflowTestWebSocketHandlerTest {
     void testInvalidTokenIsRejected() throws Exception {
         WebSocketSession webSocketSession = socket("bad", "&environmentId=1");
 
-        when(tokenService.consume("bad", "wf-1")).thenReturn(OptionalLong.empty());
+        when(tokenFacade.consume("bad", "wf-1")).thenReturn(OptionalLong.empty());
 
         handler.afterConnectionEstablished(webSocketSession);
 
         verify(webSocketSession).close(CloseStatus.POLICY_VIOLATION);
-        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(),
+        verify(voiceSessionEngine, never()).start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(),
+            anyBoolean(),
             any());
     }
 
     @Test
     void testSessionLimitCloseStopsTheProviderOffTheTimerThread() throws Exception {
         WorkflowTestWebSocketHandler timedHandler = new WorkflowTestWebSocketHandler(
-            voiceSessionRegistry, voiceSessionEngine, workflowService, tokenService, voiceSessionConnectionResolver,
+            voiceSessionRegistry, voiceSessionEngine, workflowService, tokenFacade, voiceSessionConnectionResolver,
             1L);
         WebSocketSession webSocketSession = socket("tok-1", "&environmentId=1");
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
@@ -402,10 +417,11 @@ class WorkflowTestWebSocketHandlerTest {
             return null;
         }).when(webSocketSession)
             .close(any(CloseStatus.class));
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
         doAnswer(invocation -> {
             stoppingThread.set(Thread.currentThread());
             stopped.countDown();
@@ -429,14 +445,15 @@ class WorkflowTestWebSocketHandlerTest {
         AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-09-08T10:00:00Z"));
         VoiceSessionRegistry clockedRegistry = new VoiceSessionRegistry(now::get);
         WorkflowTestWebSocketHandler silentHandler = new WorkflowTestWebSocketHandler(
-            clockedRegistry, voiceSessionEngine, workflowService, tokenService, voiceSessionConnectionResolver);
+            clockedRegistry, voiceSessionEngine, workflowService, tokenFacade, voiceSessionConnectionResolver);
         WebSocketSession webSocketSession = socket("tok-1", "&environmentId=1");
         Workflow workflow = HandlerTestSupport.voiceWorkflow();
 
-        when(tokenService.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
+        when(tokenFacade.consume("tok-1", "wf-1")).thenReturn(OptionalLong.of(1L));
         when(workflowService.getWorkflow("wf-1")).thenReturn(workflow);
-        when(voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), anyBoolean(), any()))
-            .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
+        when(
+            voiceSessionEngine.start(any(), anyMap(), anyMap(), any(), any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new VoiceSession(5L, new WebSocketEmitter(), 24000, new SessionTranscript()));
 
         silentHandler.afterConnectionEstablished(webSocketSession);
 

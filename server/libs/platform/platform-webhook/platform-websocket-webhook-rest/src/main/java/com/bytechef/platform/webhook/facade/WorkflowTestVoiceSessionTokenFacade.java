@@ -14,20 +14,20 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.facade;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
 /**
  * @author Ivica Cardic
  */
-@Service
-public class WorkflowTestVoiceSessionTokenService {
+@Component
+public class WorkflowTestVoiceSessionTokenFacade {
 
     private static final long TOKEN_TTL_SECONDS = 60L;
 
