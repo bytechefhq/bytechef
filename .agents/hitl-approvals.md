@@ -10,7 +10,7 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
-  A typed Slack reply can answer a question, never an approval or a form.
+  A reply typed in Slack, Telegram or WhatsApp can answer a question, never an approval or a form.
   In a streamed chat (`STREAMED_EXECUTION` on the job) a question is asked in the chat and the tool's channels are
   ignored. When a chat's connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run
   without an answer.
@@ -18,10 +18,12 @@ Tasks inbox section). Load-bearing pieces:
   (`AiAgentUtilsAskUserQuestionTool.askOverChannels`) with `requestKind: QUESTION`, and suspends once at least one
   channel delivered. A channel whose `questionTriggerName` is set is used only in runs of that trigger; a schedule's
   `questionChannel` (`AiAgentWorkflowUtils`, checked when the agent is published in
-  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack or Telegram
-  agent (see "Questions in a Slack conversation" and "Questions in a Telegram chat"). Slack (`SlackQuestionBlocks`, `signingSecret`),
+  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack, Telegram
+  or WhatsApp agent (see "Questions in a Slack conversation", "Questions in a Telegram chat" and "Questions in a
+  WhatsApp chat"). Slack (`SlackQuestionBlocks`, `signingSecret`),
   Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken` or `answeredThroughTrigger`), Discord (`DiscordQuestionComponents`, public key) and
-  the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message; anything they cannot show,
+  the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message, and WhatsApp shows one
+  single-choice question as buttons or a list (`WhatsAppQuestionChoices`, `appSecret`); anything they cannot show,
   and every other channel, links to the hosted form. Editor runs, synchronous runs and subagents never use the channels.
   A called agent (`WorkflowCallAiAgentTool`) runs synchronously when its caller is synchronous or an editor run that
   cannot pause, so it does not ask. In a pausable test run it asks in the test chat. Otherwise its child job copies the caller's metadata (`SubflowChildJobLauncher`; `STREAMED_EXECUTION`
@@ -167,8 +169,9 @@ Tasks inbox section). Load-bearing pieces:
   - WhatsApp (Meta) `/whatsapp/interactivity`: `appSecret`, `X-Hub-Signature-256`. The GET handshake checks
     `bytechef.webhook.whatsapp.verify-token`. The WhatsApp trigger overrides the phone number's callback URL, so its
     button replies arrive at `/webhooks/{id}`: `WebhookTriggerController` passes every POST with that signature header
-    to `WhatsAppInteractivityHandler` first, and starts the trigger only when the result is `IGNORED` (no approval
-    reply) or `HANDLED_PARTIALLY` (the batch also holds other messages).
+    to `WhatsAppInteractivityHandler` first. When the result is `IGNORED` (no reply to an approval or a question) or
+    `HANDLED_PARTIALLY` (the batch also holds other messages), `WhatsAppTypedAnswerHandler` looks at it next, and the
+    trigger starts only when that passes it on.
   - Telegram `/telegram/interactivity`: `webhookSecretToken`, `X-Telegram-Bot-Api-Secret-Token`. A bot has one webhook,
     so the presses of a bot with a New Message trigger arrive at `/webhooks/{id}`: `WebhookTriggerController` hands them
     to `TelegramInteractivityHandler.handleFromTrigger` and never starts a run for a `callback_query`. There the token
@@ -406,7 +409,7 @@ Tasks inbox section). Load-bearing pieces:
 ## Questions in a Slack conversation
 
 An agent that a Slack message starts asks in the conversation of that message, and a typed reply there answers the
-question. Telegram does this too, see the next section. Not tried in a real Slack workspace.
+question. Telegram and WhatsApp do this too, see the next sections. Not tried in a real Slack workspace.
 
 - **The channel.** With Ask user question on, `AiAgentWorkflowUtils.buildConversationQuestionChannel` adds a question
   channel for each agent channel whose trigger declares a person (`agentRequest().personId(path)`) and whose approval
@@ -502,8 +505,8 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
   - A typed message that has claimed the row and then loses to a click is dropped: it neither answers nor starts a run.
     The log names the question, the job and the outcome.
   - When the resume still throws on Slack's last retry, the message is lost.
-- **Not built:** typed answers in messengers other than Slack and Telegram, to Ask and Wait and to the questions of a
-  schedule.
+- **Not built:** typed answers in messengers other than Slack, Telegram and WhatsApp (Meta), to Ask and Wait and to the
+  questions of a schedule.
 
 ## Questions in a Telegram chat
 
@@ -541,6 +544,43 @@ It works as in Slack except for what follows. Not tried with a real bot.
   - The age compares the server's clock with Telegram's. With a clock 60 seconds ahead, nothing is sent again.
   - In a group with topics the question appears in General, because the channel does not send `message_thread_id`.
   - Whether Telegram holds back other messages of the bot after a 503 was not tried.
+
+## Questions in a WhatsApp chat
+
+An agent that a message to a WhatsApp (Meta) number starts asks in that chat, and a typed message there answers the
+question. It works as in Slack except for what follows. Not tried with a real number.
+
+- **The person is the chat.** The trigger declares `personId(conversationId)`, and both are the sender's number as
+  digits. Group messages (`group_id`) pass on.
+- **The receipt** is returned for every question with a `questionPersonId` when the connection has an `appSecret`, also
+  when the message has only the link, so typing answers it too.
+- **Buttons.** `WhatsAppQuestionChoices` turns one single-choice question into up to 3 reply buttons (up to 20
+  characters each) or a list of up to 10 rows. The text of an option is `label: description`, so most questions become a
+  list. Everything else is a text with the link: also a body over 1,024 characters, more than 10 options, and options
+  that are the same after the cut to 24 characters. The button id is a `QuestionButtonPayload.pick`. A press whose id is
+  unknown or expired is told that the question is closed. The press is a message of type `interactive`, so `WhatsAppInteractivityHandler` takes it
+  before the typed answer is looked at, and the trigger ignores it (`WhatsAppIncomingMessageUtils.isRequestReply`).
+- **Which messages.** A signed POST to a `whatsApp/v1/messageReceived` trigger with exactly one message, of type `text`.
+  A batch passes on whole.
+- **Which connection.** Per stored question: the body must be signed with the `appSecret` of its connection, and
+  `metadata.phone_number_id` must be its `phoneNumberId`, because all numbers of a Meta app share the App secret.
+- **Which question.** WhatsApp message ids have no order, so time decides: the message must be from a later second than
+  `created_date`. A message of the same second passes on. A quote (`context.id`) of the question needs no later time. A
+  quote of another message of the business answers nothing. While a question has no `message_id` yet (for up to a
+  minute), a quote of any message of the business and any message from a later second wait. A quote of the person's own message and a forwarded message count as plain messages.
+- **Waiting and resending** work as in Telegram, but the age limit of a message is 10 minutes instead of 60 seconds.
+- **Nothing is edited** after an answer. The notes are text messages. With more than one open question, the note asks the
+  person to reply to the question.
+- **Known limits:**
+  - The question needs an open 24-hour window. The question channel has no Reply Template.
+  - A typed answer or a press does not reach the trigger, so `WhatsAppConversationUtils` does not count it as the
+    person's last message. A reply sent more than 24 hours after the last message that reached the trigger uses the Reply
+    Template, if one is set, although the window is still open.
+  - An answer that is dropped after 10 minutes of failures sends no text to the person.
+  - `created_date` is the server's clock and `timestamp` is Meta's, so the servers need a synchronised clock. When a
+    message from up to 30 seconds before the question passes on, the log says so.
+  - How often Meta sends a message again after a 503 was not measured.
+  - A repeated delivery is recognised only while the question's row exists.
 
 ## AI-agent approval gate
 
