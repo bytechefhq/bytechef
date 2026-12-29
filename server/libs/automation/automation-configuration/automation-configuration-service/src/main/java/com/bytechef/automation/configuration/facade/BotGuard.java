@@ -38,6 +38,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -48,6 +49,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
@@ -63,16 +65,20 @@ import org.springframework.transaction.support.TransactionTemplate;
  * @author Ivica Cardic
  */
 @Component
-public class MicrosoftTeamsBotGuard {
+public class BotGuard {
 
     private static final String AGENT_VIEW = "AGENT_VIEW";
+    private static final List<BotType> BOT_TYPES = List.of(
+        new BotType(
+            "microsoftTeamsBot", 1, "microsoftTeamsBot/v1/newMessage", "Microsoft Teams bot",
+            ProjectDeploymentErrorType.TEAMS_BOT_IN_USE, BotGuard::getMicrosoftTeamsAppId),
+        new BotType(
+            DiscordBot.COMPONENT_NAME, DiscordBot.COMPONENT_VERSION, DiscordBot.TRIGGER_TYPE, "Discord bot",
+            ProjectDeploymentErrorType.DISCORD_BOT_IN_USE, DiscordBotToken::getBotId));
     private static final String CLIENT_ID = "clientId";
-    private static final String COMPONENT_NAME = "microsoftTeamsBot";
-    private static final int COMPONENT_VERSION = 1;
-    private static final Logger log = LoggerFactory.getLogger(MicrosoftTeamsBotGuard.class);
+    private static final Logger log = LoggerFactory.getLogger(BotGuard.class);
     private static final Set<ProjectDeploymentOwner> OWNERS_WITHOUT_TRIGGERS = EnumSet.of(
         ProjectDeploymentOwner.A2A_SERVER, ProjectDeploymentOwner.API_COLLECTION, ProjectDeploymentOwner.MCP_SERVER);
-    private static final String TRIGGER_TYPE = "microsoftTeamsBot/v1/newMessage";
     private static final String WORKFLOW_VIEW = "WORKFLOW_VIEW";
 
     private final ConnectionService connectionService;
@@ -85,7 +91,7 @@ public class MicrosoftTeamsBotGuard {
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
-    public MicrosoftTeamsBotGuard(
+    public BotGuard(
         ConnectionService connectionService, ObjectProvider<PermissionService> permissionServiceProvider,
         PlatformTransactionManager platformTransactionManager, ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
@@ -105,7 +111,13 @@ public class MicrosoftTeamsBotGuard {
     }
 
     void checkBotNotInUse(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
-        Set<Long> connectionIds = getBotConnectionIds(projectDeploymentWorkflow);
+        for (BotType botType : BOT_TYPES) {
+            checkBotNotInUse(projectDeploymentWorkflow, botType);
+        }
+    }
+
+    private void checkBotNotInUse(ProjectDeploymentWorkflow projectDeploymentWorkflow, BotType botType) {
+        Set<Long> connectionIds = getBotConnectionIds(projectDeploymentWorkflow, botType);
         long projectDeploymentId = projectDeploymentWorkflow.getProjectDeploymentId();
 
         if (connectionIds.isEmpty() || !projectDeploymentService.isProjectDeploymentEnabled(projectDeploymentId)) {
@@ -114,14 +126,22 @@ public class MicrosoftTeamsBotGuard {
 
         checkBotsNotInUse(
             projectDeploymentId, Map.of(projectDeploymentWorkflow.getWorkflowId(), connectionIds),
-            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(projectDeploymentId));
+            projectDeploymentWorkflowService.getProjectDeploymentWorkflows(projectDeploymentId), botType);
     }
 
     void checkBotsNotInUse(long projectDeploymentId, List<ProjectDeploymentWorkflow> projectDeploymentWorkflows) {
+        for (BotType botType : BOT_TYPES) {
+            checkBotsNotInUse(projectDeploymentId, projectDeploymentWorkflows, botType);
+        }
+    }
+
+    private void checkBotsNotInUse(
+        long projectDeploymentId, List<ProjectDeploymentWorkflow> projectDeploymentWorkflows, BotType botType) {
+
         Map<String, Set<Long>> botConnectionIds = new HashMap<>();
 
         for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
-            Set<Long> connectionIds = getBotConnectionIds(projectDeploymentWorkflow);
+            Set<Long> connectionIds = getBotConnectionIds(projectDeploymentWorkflow, botType);
 
             if (!connectionIds.isEmpty()) {
                 botConnectionIds.put(projectDeploymentWorkflow.getWorkflowId(), connectionIds);
@@ -129,41 +149,43 @@ public class MicrosoftTeamsBotGuard {
         }
 
         if (!botConnectionIds.isEmpty()) {
-            checkBotsNotInUse(projectDeploymentId, botConnectionIds, projectDeploymentWorkflows);
+            checkBotsNotInUse(projectDeploymentId, botConnectionIds, projectDeploymentWorkflows, botType);
         }
     }
 
     private void checkBotsNotInUse(
         long projectDeploymentId, Map<String, Set<Long>> botConnectionIds,
-        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows) {
+        List<ProjectDeploymentWorkflow> projectDeploymentWorkflows, BotType botType) {
 
         if (isOwnerWithoutTriggers(projectDeploymentId)) {
             return;
         }
 
-        Map<Long, String> appIds = getAppIds();
+        Map<Long, String> botIds = getBotIds(botType);
 
         for (Map.Entry<String, Set<Long>> entry : botConnectionIds.entrySet()) {
             String workflowId = entry.getKey();
-            Set<Long> connectionIds = getSameBotConnectionIds(entry.getValue(), appIds);
+            Set<Long> connectionIds = getSameBotConnectionIds(entry.getValue(), botIds);
 
             Optional<String> siblingWorkflowIdOptional = projectDeploymentWorkflows.stream()
                 .filter(projectDeploymentWorkflow -> !Objects.equals(
                     projectDeploymentWorkflow.getWorkflowId(), workflowId))
-                .filter(projectDeploymentWorkflow -> isServedBy(projectDeploymentWorkflow, connectionIds))
+                .filter(projectDeploymentWorkflow -> isServedBy(projectDeploymentWorkflow, connectionIds, botType))
                 .map(ProjectDeploymentWorkflow::getWorkflowId)
                 .findFirst();
 
             siblingWorkflowIdOptional
-                .or(() -> fetchOtherDeploymentWorkflowId(projectDeploymentId, connectionIds))
+                .or(() -> fetchOtherDeploymentWorkflowId(projectDeploymentId, connectionIds, botType))
                 .ifPresent(usedByWorkflowId -> {
                     throw new ConfigurationException(
-                        getMessage(workflowId, usedByWorkflowId), ProjectDeploymentErrorType.TEAMS_BOT_IN_USE);
+                        getMessage(workflowId, usedByWorkflowId, botType), botType.errorType());
                 });
         }
     }
 
-    private Optional<String> fetchOtherDeploymentWorkflowId(long projectDeploymentId, Set<Long> connectionIds) {
+    private Optional<String> fetchOtherDeploymentWorkflowId(
+        long projectDeploymentId, Set<Long> connectionIds, BotType botType) {
+
         return connectionIds.stream()
             .sorted()
             .flatMap(connectionId -> projectDeploymentWorkflowService
@@ -171,44 +193,43 @@ public class MicrosoftTeamsBotGuard {
                 .stream())
             .filter(projectDeploymentWorkflow -> !Objects.equals(
                 projectDeploymentWorkflow.getProjectDeploymentId(), projectDeploymentId))
-            .filter(projectDeploymentWorkflow -> isServedBy(projectDeploymentWorkflow, connectionIds))
+            .filter(projectDeploymentWorkflow -> isServedBy(projectDeploymentWorkflow, connectionIds, botType))
             .filter(this::isDeploymentActive)
             .map(ProjectDeploymentWorkflow::getWorkflowId)
             .findFirst();
     }
 
-    private static @Nullable String getAppId(Connection connection) {
+    private static @Nullable String getBotId(Connection connection, BotType botType) {
+        Function<Connection, @Nullable String> botIdFunction = botType.botIdFunction();
+
         try {
-            Map<String, ?> parameters = connection.getParameters();
-
-            Object clientId = parameters.get(CLIENT_ID);
-
-            return clientId == null
-                ? null : StringUtils.stripToNull(StringUtils.lowerCase(clientId.toString(), Locale.ROOT));
+            return botIdFunction.apply(connection);
         } catch (RuntimeException exception) {
-            logUnreadable(exception);
+            logUnreadable(exception, botType);
 
             return null;
         }
     }
 
-    private Map<Long, String> getAppIds() {
-        Map<Long, String> appIds = new HashMap<>();
+    private Map<Long, String> getBotIds(BotType botType) {
+        Map<Long, String> botIds = new HashMap<>();
 
         for (PlatformType platformType : PlatformType.values()) {
-            for (Connection connection : getConnections(platformType)) {
-                String appId = getAppId(connection);
+            for (Connection connection : getConnections(platformType, botType)) {
+                String botId = getBotId(connection, botType);
 
-                if (appId != null) {
-                    appIds.put(connection.getId(), appId);
+                if (botId != null) {
+                    botIds.put(connection.getId(), botId);
                 }
             }
         }
 
-        return appIds;
+        return botIds;
     }
 
-    private Set<Long> getBotConnectionIds(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
+    private Set<Long> getBotConnectionIds(
+        ProjectDeploymentWorkflow projectDeploymentWorkflow, BotType botType) {
+
         List<ProjectDeploymentWorkflowConnection> connections = projectDeploymentWorkflow.getConnections();
 
         if (!projectDeploymentWorkflow.isEnabled() || connections.isEmpty()) {
@@ -219,7 +240,7 @@ public class MicrosoftTeamsBotGuard {
 
         Set<String> triggerNames = WorkflowTrigger.ofEnabled(workflow)
             .stream()
-            .filter(workflowTrigger -> Objects.equals(workflowTrigger.getType(), TRIGGER_TYPE))
+            .filter(workflowTrigger -> Objects.equals(workflowTrigger.getType(), botType.triggerType()))
             .map(WorkflowTrigger::getName)
             .collect(Collectors.toSet());
 
@@ -230,29 +251,38 @@ public class MicrosoftTeamsBotGuard {
             .collect(Collectors.toSet());
     }
 
-    private List<Connection> getConnections(PlatformType platformType) {
+    private List<Connection> getConnections(PlatformType platformType, BotType botType) {
         try {
             List<Connection> connections = nestedTransactionTemplate.execute(
                 transactionStatus -> connectionService.getConnections(
-                    COMPONENT_NAME, COMPONENT_VERSION, platformType));
+                    botType.componentName(), botType.componentVersion(), platformType));
 
             return connections == null ? List.of() : connections;
         } catch (RuntimeException exception) {
-            logUnreadable(exception);
+            logUnreadable(exception, botType);
 
             return List.of();
         }
     }
 
-    private String getMessage(String workflowId, String usedByWorkflowId) {
+    private static @Nullable String getMicrosoftTeamsAppId(Connection connection) {
+        Map<String, ?> parameters = connection.getParameters();
+
+        Object clientId = parameters.get(CLIENT_ID);
+
+        return clientId == null
+            ? null : StringUtils.stripToNull(StringUtils.lowerCase(clientId.toString(), Locale.ROOT));
+    }
+
+    private String getMessage(String workflowId, String usedByWorkflowId, BotType botType) {
         boolean agent = isAgent(projectWorkflowService.getWorkflowProjectWorkflow(workflowId));
         ProjectWorkflow usedByProjectWorkflow = projectWorkflowService.getWorkflowProjectWorkflow(usedByWorkflowId);
 
         boolean usedByAgent = isAgent(usedByProjectWorkflow);
 
         if (!isVisible(usedByProjectWorkflow.getProjectId(), usedByAgent)) {
-            return "The Microsoft Teams bot of this connection already serves another agent or workflow. One bot " +
-                "serves one workflow or agent: register another bot for this one.";
+            return ("The %s of this connection already serves another agent or workflow. One bot serves one workflow " +
+                "or agent: register another bot for this one.").formatted(botType.title());
         }
 
         Workflow usedByWorkflow = workflowService.getWorkflow(usedByWorkflowId);
@@ -260,24 +290,24 @@ public class MicrosoftTeamsBotGuard {
         String name = StringUtils.defaultIfBlank(usedByWorkflow.getLabel(), usedByWorkflowId);
 
         if (agent && usedByAgent) {
-            return ("The Microsoft Teams bot of this connection already serves agent '%s'. One bot serves one agent: " +
-                "register another bot for this agent.").formatted(name);
+            return ("The %s of this connection already serves agent '%s'. One bot serves one agent: register another " +
+                "bot for this agent.").formatted(botType.title(), name);
         }
 
-        return ("The Microsoft Teams bot of this connection already serves %s '%s'. One bot serves one workflow or " +
-            "agent: register another bot for this one.").formatted(usedByAgent ? "agent" : "workflow", name);
+        return ("The %s of this connection already serves %s '%s'. One bot serves one workflow or agent: register " +
+            "another bot for this one.").formatted(botType.title(), usedByAgent ? "agent" : "workflow", name);
     }
 
-    private static Set<Long> getSameBotConnectionIds(Set<Long> connectionIds, Map<Long, String> appIds) {
-        Set<String> ownAppIds = connectionIds.stream()
-            .map(appIds::get)
+    private static Set<Long> getSameBotConnectionIds(Set<Long> connectionIds, Map<Long, String> botIds) {
+        Set<String> ownBotIds = connectionIds.stream()
+            .map(botIds::get)
             .filter(Objects::nonNull)
             .collect(Collectors.toSet());
 
         Set<Long> sameBotConnectionIds = new HashSet<>(connectionIds);
 
-        for (Map.Entry<Long, String> entry : appIds.entrySet()) {
-            if (ownAppIds.contains(entry.getValue())) {
+        for (Map.Entry<Long, String> entry : botIds.entrySet()) {
+            if (ownBotIds.contains(entry.getValue())) {
                 sameBotConnectionIds.add(entry.getKey());
             }
         }
@@ -289,7 +319,7 @@ public class MicrosoftTeamsBotGuard {
         return projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT;
     }
 
-    private boolean isDeploymentActive(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
+    boolean isDeploymentActive(ProjectDeploymentWorkflow projectDeploymentWorkflow) {
         long projectDeploymentId = projectDeploymentWorkflow.getProjectDeploymentId();
 
         return projectDeploymentService.fetchProjectDeployment(projectDeploymentId)
@@ -306,8 +336,10 @@ public class MicrosoftTeamsBotGuard {
         return ownerReference != null && OWNERS_WITHOUT_TRIGGERS.contains(ownerReference.projectDeploymentOwner());
     }
 
-    private boolean isServedBy(ProjectDeploymentWorkflow projectDeploymentWorkflow, Set<Long> connectionIds) {
-        return getBotConnectionIds(projectDeploymentWorkflow).stream()
+    private boolean isServedBy(
+        ProjectDeploymentWorkflow projectDeploymentWorkflow, Set<Long> connectionIds, BotType botType) {
+
+        return getBotConnectionIds(projectDeploymentWorkflow, botType).stream()
             .anyMatch(connectionIds::contains);
     }
 
@@ -329,9 +361,14 @@ public class MicrosoftTeamsBotGuard {
             permissionService.hasWorkspaceScopeForProject(projectId, agent ? AGENT_VIEW : WORKFLOW_VIEW);
     }
 
-    private static void logUnreadable(RuntimeException exception) {
+    private static void logUnreadable(RuntimeException exception, BotType botType) {
         Class<? extends RuntimeException> exceptionClass = exception.getClass();
 
-        log.warn("Unable to read a Microsoft Teams Bot connection: {}", exceptionClass.getSimpleName());
+        log.warn("Unable to read a connection of a {}: {}", botType.title(), exceptionClass.getSimpleName());
+    }
+
+    private record BotType(
+        String componentName, int componentVersion, String triggerType, String title,
+        ProjectDeploymentErrorType errorType, Function<Connection, @Nullable String> botIdFunction) {
     }
 }

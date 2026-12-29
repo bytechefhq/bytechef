@@ -263,6 +263,7 @@ include("server:libs:platform:platform-data-storage:platform-data-storage-jdbc:p
 include("server:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-service")
 include("server:libs:platform:platform-data-table:platform-data-table-api")
 include("server:libs:platform:platform-data-table:platform-data-table-service")
+include("server:libs:platform:platform-discord-gateway:platform-discord-gateway-api")
 include("server:libs:platform:platform-external-invocation:platform-external-invocation-api")
 include("server:libs:platform:platform-external-invocation:platform-external-invocation-service")
 include("server:libs:platform:platform-file-storage:platform-file-storage-api")
