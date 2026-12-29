@@ -18,6 +18,7 @@ package com.bytechef.platform.component.domain;
 
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.platform.component.definition.PropertyFactory;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.util.SchemaUtils;
@@ -47,6 +48,7 @@ public final class TriggerDefinition {
     private List<? extends Property> properties;
     protected String title;
     protected TriggerType type;
+    private WebhookDeliveryId webhookDeliveryId;
     private boolean webhookRawBody;
     private boolean webhookResponse;
     private boolean workflowNodeDescriptionDefined;
@@ -84,6 +86,8 @@ public final class TriggerDefinition {
         this.properties = CollectionUtils.map(triggerDefinition.getProperties(), Property::toProperty);
         this.title = getTitle(triggerDefinition);
         this.type = Objects.requireNonNull(triggerDefinition.getType(), "type is required");
+        this.webhookDeliveryId = triggerDefinition.getWebhookDeliveryId()
+            .orElse(null);
         this.webhookRawBody = triggerDefinition.getWebhookRawBody();
         this.webhookResponse = triggerDefinition.getWebhookResponse()
             .isPresent();
@@ -113,7 +117,8 @@ public final class TriggerDefinition {
             Objects.equals(help, that.help) && Objects.equals(name, that.name) &&
             Objects.equals(outputResponse, that.outputResponse) &&
             Objects.equals(outputSchemaDefined, that.outputSchemaDefined) &&
-            Objects.equals(properties, that.properties) && Objects.equals(title, that.title) && type == that.type;
+            Objects.equals(properties, that.properties) && Objects.equals(title, that.title) && type == that.type &&
+            Objects.equals(webhookDeliveryId, that.webhookDeliveryId);
     }
 
     @Override
@@ -122,7 +127,7 @@ public final class TriggerDefinition {
             batch, description, componentName, componentVersion, help, name, outputFunctionDefined, outputDefined,
             outputResponse, outputSchemaDefined, properties, title, type, webhookRawBody, webhookResponse,
             workflowNodeDescriptionDefined, workflowSyncExecution, workflowSyncValidation,
-            workflowSyncOnEnableValidation);
+            workflowSyncOnEnableValidation, webhookDeliveryId);
     }
 
     public String getComponentName() {
@@ -160,6 +165,11 @@ public final class TriggerDefinition {
 
     public TriggerType getType() {
         return type;
+    }
+
+    @Nullable
+    public WebhookDeliveryId getWebhookDeliveryId() {
+        return webhookDeliveryId;
     }
 
     public boolean isBatch() {
@@ -221,6 +231,7 @@ public final class TriggerDefinition {
             ", outputFunctionDefined=" + outputFunctionDefined +
             ", outputResponse=" + outputResponse +
             ", outputResponseDefined=" + outputSchemaDefined +
+            ", webhookDeliveryId=" + webhookDeliveryId +
             ", webhookRawBody=" + webhookRawBody +
             ", webhookResponse=" + webhookResponse +
             ", workflowSyncExecution=" + workflowSyncExecution +

@@ -239,6 +239,17 @@ public interface TriggerDefinition {
     }
 
     /**
+     * Returns where a webhook request carries the id of its delivery, when the service that calls the webhook sends
+     * one.
+     *
+     * @return an {@link Optional} containing the location of the delivery id, or an empty {@link Optional} if none is
+     *         set
+     */
+    default Optional<WebhookDeliveryId> getWebhookDeliveryId() {
+        return Optional.empty();
+    }
+
+    /**
      * Returns the function that validates each incoming webhook request, when defined for a webhook trigger.
      *
      * @return an {@link Optional} containing the webhook-validate function, or an empty {@link Optional} if none is set
@@ -848,6 +859,45 @@ public interface TriggerDefinition {
      */
     @SuppressFBWarnings("EI")
     record PollOutput(List<?> records, Map<String, ?> closureParameters, boolean pollImmediately) {
+    }
+
+    /**
+     * Says where a webhook request carries the id of its delivery.
+     *
+     * @param source the part of the request that holds the id
+     * @param name   the name of the body property or header, or of the trigger property that holds the header name
+     */
+    record WebhookDeliveryId(Source source, String name) {
+
+        public WebhookDeliveryId {
+            if (source == null) {
+                throw new IllegalArgumentException("'source' must not be null");
+            }
+
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("'name' must not be blank");
+            }
+        }
+
+        public static WebhookDeliveryId bodyProperty(String name) {
+            return new WebhookDeliveryId(Source.BODY_PROPERTY, name);
+        }
+
+        public static WebhookDeliveryId header(String name) {
+            return new WebhookDeliveryId(Source.HEADER, name);
+        }
+
+        public static WebhookDeliveryId headerNamedBy(String propertyName) {
+            return new WebhookDeliveryId(Source.HEADER_NAMED_BY, propertyName);
+        }
+
+        /**
+         * The part of a webhook request that holds the delivery id: a property of the body, a header, or a header whose
+         * name the user enters in a trigger property.
+         */
+        public enum Source {
+            BODY_PROPERTY, HEADER, HEADER_NAMED_BY
+        }
     }
 
     /**

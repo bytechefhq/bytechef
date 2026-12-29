@@ -4338,6 +4338,7 @@ public final class ComponentDsl {
         private List<Property> properties = List.of();
         private String title;
         private TriggerType type;
+        private WebhookDeliveryId webhookDeliveryId;
         private Boolean webhookRawBody = Boolean.FALSE;
         private WebhookResponseFunction webhookResponseFunction;
         private WebhookValidateFunction webhookValidateFunction;
@@ -4491,6 +4492,12 @@ public final class ComponentDsl {
             return this;
         }
 
+        public ModifiableTriggerDefinition webhookDeliveryId(WebhookDeliveryId webhookDeliveryId) {
+            this.webhookDeliveryId = webhookDeliveryId;
+
+            return this;
+        }
+
         public ModifiableTriggerDefinition webhookDisable(WebhookDisableConsumer webhookDisable) {
             this.webhookDisableConsumer = webhookDisable;
 
@@ -4590,6 +4597,7 @@ public final class ComponentDsl {
                 Objects.equals(pollFunction, that.pollFunction) && Objects.equals(properties, that.properties) &&
                 Objects.equals(title, that.title) && type == that.type &&
                 Objects.equals(webhookRawBody, that.webhookRawBody) &&
+                Objects.equals(webhookDeliveryId, that.webhookDeliveryId) &&
                 Objects.equals(webhookResponseFunction, that.webhookResponseFunction) &&
                 Objects.equals(webhookValidateFunction, that.webhookValidateFunction) &&
                 Objects.equals(webhookValidateOnEnableFunction, that.webhookValidateOnEnableFunction) &&
@@ -4605,7 +4613,7 @@ public final class ComponentDsl {
                 listenerDisableConsumer, listenerEnableConsumer, name, outputDefinition, pollFunction, properties,
                 title, type, webhookRawBody, webhookResponseFunction, webhookValidateFunction,
                 webhookValidateOnEnableFunction, workflowNodeDescriptionFunction,
-                workflowSyncExecution);
+                workflowSyncExecution, webhookDeliveryId);
         }
 
         @Override
@@ -4631,6 +4639,11 @@ public final class ComponentDsl {
         @Override
         public Optional<DeduplicateFunction> getDeduplicate() {
             return Optional.ofNullable(deduplicateFunction);
+        }
+
+        @Override
+        public Optional<WebhookDeliveryId> getWebhookDeliveryId() {
+            return Optional.ofNullable(webhookDeliveryId);
         }
 
         @Override

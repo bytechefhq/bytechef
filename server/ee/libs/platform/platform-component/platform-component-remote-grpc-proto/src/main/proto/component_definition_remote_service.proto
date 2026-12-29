@@ -220,6 +220,12 @@ message RemoteTriggerDefinition {
   optional bool workflow_sync_on_enable_validation = 18;
   optional bool workflow_sync_validation = 19;
   optional bool webhook_response = 20;
+  optional RemoteWebhookDeliveryId webhook_delivery_id = 21;
+}
+
+message RemoteWebhookDeliveryId {
+  string source = 1;
+  string name = 2;
 }
 
 message RemoteTriggerDefinitions {

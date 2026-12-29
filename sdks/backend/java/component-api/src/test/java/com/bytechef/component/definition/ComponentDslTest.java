@@ -26,6 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.component.definition.ActionDefinition.PropertiesFunction;
 import com.bytechef.component.definition.ComponentDsl.ModifiableDynamicPropertiesProperty;
+import com.bytechef.component.definition.TriggerDefinition.WebhookDeliveryId;
 import com.bytechef.component.definition.TriggerDefinition.WebhookResponseFunction;
 import java.util.List;
 import java.util.Optional;
@@ -116,5 +117,28 @@ class ComponentDslTest {
         WebhookResponseFunction webhookResponseFunction = (inputParameters, context) -> null;
 
         assertNotEquals(trigger("t"), trigger("t").webhookResponse(webhookResponseFunction));
+    }
+
+    @Test
+    void testWebhookDeliveryId() {
+        assertEquals(
+            new WebhookDeliveryId(WebhookDeliveryId.Source.BODY_PROPERTY, "id"), WebhookDeliveryId.bodyProperty("id"));
+        assertEquals(
+            new WebhookDeliveryId(WebhookDeliveryId.Source.HEADER, "X-Id"), WebhookDeliveryId.header("X-Id"));
+        assertEquals(
+            new WebhookDeliveryId(WebhookDeliveryId.Source.HEADER_NAMED_BY, "idHeader"),
+            WebhookDeliveryId.headerNamedBy("idHeader"));
+
+        assertThrows(IllegalArgumentException.class, () -> WebhookDeliveryId.bodyProperty(null));
+        assertThrows(IllegalArgumentException.class, () -> WebhookDeliveryId.header(""));
+        assertThrows(IllegalArgumentException.class, () -> WebhookDeliveryId.headerNamedBy("  "));
+        assertThrows(IllegalArgumentException.class, () -> new WebhookDeliveryId(null, "id"));
+
+        assertEquals(Optional.empty(), trigger("t").getWebhookDeliveryId());
+        assertEquals(
+            Optional.of(WebhookDeliveryId.header("X-Id")),
+            trigger("t").webhookDeliveryId(WebhookDeliveryId.header("X-Id"))
+                .getWebhookDeliveryId());
+        assertNotEquals(trigger("t").webhookDeliveryId(WebhookDeliveryId.header("X-Id")), trigger("t"));
     }
 }
