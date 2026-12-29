@@ -295,14 +295,21 @@ By default, anyone who gets the message or the link can answer. With **Who Can A
 3. Choose the **Place** where the person answers, and enter their **ID** in that place.
 4. Optional: enter a **Name**. It only helps you recognize the person.
 
+The **Place** menu offers **ByteChef** and the places whose channel is attached to the step or the tool. To add a person from Slack, Telegram, Discord, WhatsApp (Meta) or a Microsoft Teams Bot, add that channel first.
+
 | Place | ID | Where to find it |
 |---|---|---|
 | **ByteChef** | The email of a ByteChef account | The account must exist and be activated. |
 | **Slack** | The member ID, such as `U012AB3CD` | When a Slack channel is attached to the step, search the person by name in the **ID** field. Otherwise, open the profile of the person in Slack and copy the member ID. |
 | **Telegram** | The numeric user ID | The `message.from.id` in the output of the Telegram **New Message** trigger. The @username does not work. |
 | **Discord** | The numeric user ID | In Discord, turn on **Developer Mode** in your settings. Then right-click the person and copy the user ID. |
-| **WhatsApp** | The phone number with the country code | Spaces and the plus sign do not matter. |
+| **WhatsApp** | The phone number with the country code | Spaces and the plus sign do not matter. Do not start with a zero: enter `+49 170 1234567`, not `0049 170 1234567` or `0170 1234567`. |
 | **Microsoft Teams Bot** | The Entra object ID | The `fromAadObjectId` in the output of the **New Message** trigger of the bot, or the page of the user in the [Microsoft Entra admin center](https://entra.microsoft.com). |
+
+The editor shows a warning on an entry in two cases. The entry stays saved in both:
+
+- **The place has no channel**, for example because you removed the channel. The person is not asked until you add the channel again.
+- **The ID cannot be right for the place**, for example a Telegram @username. An ID that comes from an expression is not checked.
 
 A person who can answer in two places needs two entries. If you remove the last person, anyone can answer again.
 
