@@ -18,6 +18,7 @@ package com.bytechef.platform.workflow.execution;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.constant.JobInputConstants;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,17 @@ import org.junit.jupiter.api.Test;
  * @author Ivica Cardic
  */
 class TriggerOutputsTest {
+
+    @Test
+    void testToJobInputsAddsTheRunOutputAndTheTriggerName() {
+        Map<String, ?> jobInputs = TriggerOutputs.toJobInputs(
+            Map.of("existingKey", "existingValue", "trigger1", "replaced"), "trigger1", "runOutput");
+
+        assertThat(jobInputs).isEqualTo(
+            Map.of(
+                "existingKey", "existingValue", "trigger1", "runOutput", JobInputConstants.TRIGGER_NAME_INPUT,
+                "trigger1"));
+    }
 
     @Test
     void testToRunOutputsNullGivesOneEmptyMap() {

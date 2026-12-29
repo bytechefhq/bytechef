@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.workflow.execution;
 
+import com.bytechef.commons.util.MapUtils;
+import com.bytechef.platform.constant.JobInputConstants;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -28,6 +30,11 @@ import org.jspecify.annotations.Nullable;
 public final class TriggerOutputs {
 
     private TriggerOutputs() {
+    }
+
+    public static Map<String, ?> toJobInputs(Map<String, Object> inputMap, String triggerName, Object runOutput) {
+        return MapUtils.concat(
+            inputMap, Map.of(triggerName, runOutput, JobInputConstants.TRIGGER_NAME_INPUT, triggerName));
     }
 
     public static List<?> toRunOutputs(boolean batch, @Nullable Object output) {

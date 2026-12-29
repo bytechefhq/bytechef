@@ -20,9 +20,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
-import com.bytechef.commons.util.MapUtils;
 import com.bytechef.file.storage.domain.FileEntry;
-import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.TriggerOutputs;
@@ -58,7 +56,6 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
 
     private static final Logger log = LoggerFactory.getLogger(TriggerDeliveryFacadeImpl.class);
 
-    // PostgreSQL and H2 quote the name of the constraint first; only then, or on the next line, follow the values.
     private static final Pattern CONSTRAINT_NAME_PATTERN = Pattern.compile("^[^\"\\n]*\"([\\w.]+)(?:\"| ON )");
     private static final int MAX_TRIES = 3;
 
@@ -85,7 +82,6 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
         this.triggerFileStorage = triggerFileStorage;
     }
 
-    // A start event may only follow committed runs, so no transaction may surround the tries.
     @Override
     @Transactional(propagation = Propagation.NEVER)
     public boolean createJobs(TriggerExecution triggerExecution, String deliveryId) {
@@ -126,7 +122,6 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
 
                 RuntimeException tryException = withoutDeliveryId(exception, triggerExecution);
 
-                // Any failure can hide existing runs: a taken row, a lock timeout or a commit whose answer was lost.
                 createdTriggerExecutionIdOptional = fetchTriggerExecutionIdAfterFailure(
                     workflowExecutionId, deliveryId, tryException);
 
@@ -285,7 +280,8 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
         for (Object runOutput : TriggerOutputs.toRunOutputs(triggerExecution.isBatch(), output)) {
             jobParametersDTOs.add(
                 new JobParametersDTO(
-                    workflowId, withTriggerInputs(inputMap, triggerExecution.getName(), runOutput), metadataMap));
+                    workflowId, TriggerOutputs.toJobInputs(inputMap, triggerExecution.getName(), runOutput),
+                    metadataMap));
         }
 
         return jobParametersDTOs;
@@ -321,7 +317,6 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
             Objects.equals(fileEntry.getUrl(), storedFileEntry.getUrl());
     }
 
-    // The message of a conflict contains the delivery id, which comes from outside and would end up in the logs.
     private static RuntimeException withoutDeliveryId(RuntimeException exception, TriggerExecution triggerExecution) {
         if (exception instanceof DuplicateKeyException duplicateKeyException) {
             return new IllegalStateException(
@@ -330,12 +325,5 @@ public class TriggerDeliveryFacadeImpl implements TriggerDeliveryFacade {
         }
 
         return exception;
-    }
-
-    private static Map<String, ?> withTriggerInputs(
-        Map<String, Object> inputMap, String triggerName, Object runOutput) {
-
-        return MapUtils.concat(
-            inputMap, Map.of(triggerName, runOutput, JobInputConstants.TRIGGER_NAME_INPUT, triggerName));
     }
 }

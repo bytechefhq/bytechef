@@ -53,6 +53,7 @@ import com.bytechef.platform.workflow.coordinator.trigger.dispatcher.TriggerDisp
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.tenant.TenantContext;
@@ -61,6 +62,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -94,6 +96,9 @@ class TriggerCoordinatorTest {
     private TriggerCompletionHandler triggerCompletionHandler;
 
     @Mock
+    private TriggerDeliveryFacade triggerDeliveryFacade;
+
+    @Mock
     private TriggerDispatcher triggerDispatcher;
 
     @Mock
@@ -120,7 +125,7 @@ class TriggerCoordinatorTest {
     void setUp() {
         triggerCoordinator = new TriggerCoordinator(
             List.of(), List.of(), evaluator, eventPublisher, jobPrincipalAccessorRegistry,
-            triggerCompletionHandler, triggerDispatcher, triggerExecutionService,
+            triggerCompletionHandler, triggerDeliveryFacade, triggerDispatcher, triggerExecutionService,
             triggerFileStorage, triggerScheduler, triggerStateFacade, workflowService);
     }
 
@@ -532,6 +537,52 @@ class TriggerCoordinatorTest {
             .get(MetadataConstants.WEBHOOK_DELIVERY_ID);
 
         assertThat(UUID.fromString(deliveryId)).isNotNull();
+
+        verifyNoInteractions(triggerDeliveryFacade);
+    }
+
+    @Test
+    void testOnTriggerWebhookEventSkipsADeliveryWhoseRunsExist() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubWebhookWorkflowTrigger();
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, "delivery-1"))
+            .thenReturn(OptionalLong.of(10L));
+
+        triggerCoordinator.onTriggerWebhookEvent(
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, "delivery-1")));
+
+        verifyNoInteractions(eventPublisher, triggerDispatcher, triggerExecutionService);
+    }
+
+    @Test
+    void testOnTriggerWebhookEventDispatchesWhenTheDeliveryLookupFails() {
+        TenantContext.setCurrentTenantId("test-tenant");
+
+        WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, 1L, "workflow-uuid", "trigger1");
+
+        stubSuccessfulWebhookDispatch();
+
+        when(triggerDeliveryFacade.fetchTriggerExecutionId(workflowExecutionId, "delivery-1"))
+            .thenThrow(new IllegalStateException("Database unavailable"));
+
+        triggerCoordinator.onTriggerWebhookEvent(
+            new TriggerWebhookEvent(
+                new TriggerWebhookEvent.WebhookParameters(workflowExecutionId, webhookRequest, "delivery-1")));
+
+        TriggerExecution triggerExecution = captureDispatchedTriggerExecution();
+
+        Map<String, ?> metadata = triggerExecution.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.WEBHOOK_DELIVERY_ID)).isEqualTo("delivery-1");
+
+        verifyNoInteractions(eventPublisher);
     }
 
     private TriggerExecution captureDispatchedTriggerExecution() {

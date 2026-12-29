@@ -42,6 +42,7 @@ import com.bytechef.platform.workflow.coordinator.trigger.dispatcher.TriggerDisp
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerStateFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.tenant.TenantContext;
@@ -51,9 +52,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalLong;
 import java.util.UUID;
 import org.apache.commons.lang3.Validate;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -73,6 +76,7 @@ public class TriggerCoordinator {
     private final ApplicationEventPublisher eventPublisher;
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
     private final TriggerCompletionHandler triggerCompletionHandler;
+    private final TriggerDeliveryFacade triggerDeliveryFacade;
     private final TriggerDispatcher triggerDispatcher;
     private final TriggerExecutionService triggerExecutionService;
     private final TriggerFileStorage triggerFileStorage;
@@ -85,9 +89,9 @@ public class TriggerCoordinator {
         List<ApplicationEventListener> applicationEventListeners, List<ErrorEventListener> errorEventListeners,
         Evaluator evaluator, ApplicationEventPublisher eventPublisher,
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, TriggerCompletionHandler triggerCompletionHandler,
-        TriggerDispatcher triggerDispatcher, TriggerExecutionService triggerExecutionService,
-        TriggerFileStorage triggerFileStorage, TriggerScheduler triggerScheduler,
-        TriggerStateFacade triggerStateFacade, WorkflowService workflowService) {
+        TriggerDeliveryFacade triggerDeliveryFacade, TriggerDispatcher triggerDispatcher,
+        TriggerExecutionService triggerExecutionService, TriggerFileStorage triggerFileStorage,
+        TriggerScheduler triggerScheduler, TriggerStateFacade triggerStateFacade, WorkflowService workflowService) {
 
         this.applicationEventListeners = applicationEventListeners;
         this.errorEventListeners = errorEventListeners;
@@ -95,6 +99,7 @@ public class TriggerCoordinator {
         this.eventPublisher = eventPublisher;
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
         this.triggerCompletionHandler = triggerCompletionHandler;
+        this.triggerDeliveryFacade = triggerDeliveryFacade;
         this.triggerDispatcher = triggerDispatcher;
         this.triggerExecutionService = triggerExecutionService;
         this.triggerFileStorage = triggerFileStorage;
@@ -270,6 +275,13 @@ public class TriggerCoordinator {
                 return;
             }
 
+            if (isRepeatedDelivery(workflowExecutionId, triggerWebhookEvent.getWebhookDeliveryId())) {
+                log.debug(
+                    "Skipping a repeated webhook delivery for workflowExecutionId='{}'", workflowExecutionId);
+
+                return;
+            }
+
             Map<String, Object> metadata = new HashMap<>();
 
             metadata.put(WebhookRequest.WEBHOOK_REQUEST, triggerWebhookEvent.getWebhookRequest());
@@ -372,6 +384,25 @@ public class TriggerCoordinator {
         return CollectionUtils.getFirst(
             WorkflowTrigger.of(workflow),
             workflowTrigger -> Objects.equals(workflowTrigger.getName(), workflowExecutionId.getTriggerName()));
+    }
+
+    private boolean isRepeatedDelivery(WorkflowExecutionId workflowExecutionId, @Nullable String deliveryId) {
+        if (deliveryId == null) {
+            return false;
+        }
+
+        try {
+            OptionalLong triggerExecutionIdOptional = triggerDeliveryFacade.fetchTriggerExecutionId(
+                workflowExecutionId, deliveryId);
+
+            return triggerExecutionIdOptional.isPresent();
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Failed to check whether a webhook delivery is repeated for workflowExecutionId='{}', processing it",
+                workflowExecutionId, exception);
+
+            return false;
+        }
     }
 
     private boolean isWorkflowDisabled(WorkflowExecutionId workflowExecutionId) {

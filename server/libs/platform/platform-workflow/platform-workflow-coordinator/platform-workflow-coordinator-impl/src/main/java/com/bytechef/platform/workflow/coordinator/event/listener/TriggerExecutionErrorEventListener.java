@@ -16,13 +16,17 @@
 
 package com.bytechef.platform.workflow.coordinator.event.listener;
 
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.workflow.coordinator.event.ErrorEvent;
 import com.bytechef.platform.workflow.coordinator.event.TriggerExecutionErrorEvent;
 import com.bytechef.platform.workflow.coordinator.trigger.error.TriggerErrorHandler;
 import com.bytechef.platform.workflow.execution.domain.TriggerExecution;
+import com.bytechef.platform.workflow.execution.facade.TriggerDeliveryFacade;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.OptionalLong;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,21 +40,31 @@ public class TriggerExecutionErrorEventListener implements ErrorEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(TriggerExecutionErrorEventListener.class);
 
-    private final TriggerExecutionService triggerExecutionService;
+    private final TriggerDeliveryFacade triggerDeliveryFacade;
     private final TriggerErrorHandler triggerErrorHandler;
+    private final TriggerExecutionService triggerExecutionService;
 
     @SuppressFBWarnings("EI")
     public TriggerExecutionErrorEventListener(
-        TriggerErrorHandler triggerErrorHandler, TriggerExecutionService triggerExecutionService) {
+        TriggerDeliveryFacade triggerDeliveryFacade, TriggerErrorHandler triggerErrorHandler,
+        TriggerExecutionService triggerExecutionService) {
 
-        this.triggerExecutionService = triggerExecutionService;
+        this.triggerDeliveryFacade = triggerDeliveryFacade;
         this.triggerErrorHandler = triggerErrorHandler;
+        this.triggerExecutionService = triggerExecutionService;
     }
 
     public void onErrorEvent(ErrorEvent errorEvent) {
         if (errorEvent instanceof TriggerExecutionErrorEvent triggerExecutionErrorEvent) {
             TriggerExecution triggerExecution = triggerExecutionErrorEvent.getTriggerExecution();
             ExecutionError error = Validate.notNull(triggerExecutionErrorEvent.getError(), "'error' must not be null");
+
+            String deliveryId = MapUtils.getString(
+                triggerExecution.getMetadata(), MetadataConstants.WEBHOOK_DELIVERY_ID);
+
+            if (deliveryId != null && handleExistingJobs(triggerExecution, deliveryId, error)) {
+                return;
+            }
 
             log.error(
                 "Trigger id={}: message={}\nstackTrace={}", triggerExecution.getId(), error.getMessage(),
@@ -62,7 +76,52 @@ public class TriggerExecutionErrorEventListener implements ErrorEventListener {
                 log.debug("Job creation during trigger error handling failed: {}", ex.getMessage(), ex);
             }
 
-            triggerExecutionService.update(triggerExecution);
+            if (deliveryId == null) {
+                triggerExecutionService.update(triggerExecution);
+            } else if (!triggerDeliveryFacade.failTriggerExecution(triggerExecution, deliveryId)) {
+                log.warn(
+                    "Trigger id={}: The runs were created after all; a failed run recorded for this error is an " +
+                        "additional one",
+                    triggerExecution.getId());
+            }
         }
+    }
+
+    private OptionalLong fetchCreatedTriggerExecutionId(TriggerExecution triggerExecution, String deliveryId) {
+        try {
+            return triggerDeliveryFacade.fetchTriggerExecutionId(
+                triggerExecution.getWorkflowExecutionId(), deliveryId);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Trigger id={}: Failed to check whether the runs of its delivery exist", triggerExecution.getId(),
+                exception);
+
+            return OptionalLong.empty();
+        }
+    }
+
+    private boolean handleExistingJobs(TriggerExecution triggerExecution, String deliveryId, ExecutionError error) {
+        OptionalLong createdTriggerExecutionIdOptional = fetchCreatedTriggerExecutionId(triggerExecution, deliveryId);
+
+        if (createdTriggerExecutionIdOptional.isEmpty()) {
+            return false;
+        }
+
+        long triggerExecutionId = Validate.notNull(triggerExecution.getId(), "id");
+        long createdTriggerExecutionId = createdTriggerExecutionIdOptional.getAsLong();
+
+        if (createdTriggerExecutionId == triggerExecutionId) {
+            log.warn(
+                "Trigger id={}: The runs were created, an error reported afterwards is ignored: message={}",
+                triggerExecutionId, error.getMessage());
+        } else {
+            log.debug(
+                "Trigger id={} failed, but trigger id={} created the runs of the same delivery: message={}",
+                triggerExecutionId, createdTriggerExecutionId, error.getMessage());
+
+            triggerDeliveryFacade.failTriggerExecution(triggerExecution, deliveryId);
+        }
+
+        return true;
     }
 }
