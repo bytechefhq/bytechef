@@ -595,10 +595,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             Map<String, Object> submittedData = toSubmittedData(job, jobResumeId, channelAnswer, data, responder);
 
-            String recordedApprovedBy = resumeMode == ResumeMode.STREAMING && isApprovalSuspendUnreadable(job)
-                ? null : tenantApprovedBy;
-
-            Map<String, Object> resumeData = normalizeResumeData(job, submittedData, recordedApprovedBy);
+            Map<String, Object> resumeData = normalizeResumeData(job, submittedData, tenantApprovedBy, resumeMode);
 
             if (isReviewerMissing(job, resumeData, resumeMode)) {
                 return JobResumeOutcome.REVIEWER_REQUIRED;
@@ -1312,8 +1309,8 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         return approvalTokens.resolveInnerToken(id);
     }
 
-    private static Map<String, Object> normalizeResumeData(
-        Job job, @Nullable Map<String, Object> data, @Nullable String approvedBy) {
+    private Map<String, Object> normalizeResumeData(
+        Job job, @Nullable Map<String, Object> data, @Nullable String approvedBy, ResumeMode resumeMode) {
 
         Map<String, Object> resumeData = data == null ? new HashMap<>() : new HashMap<>(data);
         boolean question = JobSuspends.isSuspendedForQuestion(job);
@@ -1324,6 +1321,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             resumeData.remove(QuestionFormInputs.ANSWERED_BY);
         } else if (JobSuspends.isSuspendedForApproval(job)) {
             resumeData.remove(APPROVED_BY);
+        }
+
+        if (resumeMode == ResumeMode.STREAMING && isApprovalSuspendUnreadable(job)) {
+            return resumeData;
         }
 
         if (approvedBy != null && !approvedBy.isBlank()) {
