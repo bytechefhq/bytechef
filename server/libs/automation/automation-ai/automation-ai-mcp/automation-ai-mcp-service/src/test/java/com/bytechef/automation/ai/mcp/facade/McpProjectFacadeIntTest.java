@@ -27,6 +27,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
@@ -670,15 +671,18 @@ class McpProjectFacadeIntTest {
     }
 
     private String createProjectVersionWebhookWorkflow() {
-        Workflow workflow = workflowService.create(
+        return createProjectWorkflow(
             """
                 {
                     "label": "Webhook",
                     "triggers": [{"name": "trigger_1", "type": "webhook/v1/autoRespondWithHTTP200"}],
                     "tasks": []
                 }
-                """,
-            Workflow.Format.JSON, Workflow.SourceType.JDBC);
+                """);
+    }
+
+    private String createProjectWorkflow(String definition) {
+        Workflow workflow = workflowService.create(definition, Workflow.Format.JSON, Workflow.SourceType.JDBC);
 
         projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, workflow.getId(), UUID.randomUUID()));
 
@@ -1106,6 +1110,46 @@ class McpProjectFacadeIntTest {
                     .satisfies(projectDeploymentWorkflow -> assertThat(projectDeploymentWorkflow.getConnections())
                         .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
                         .containsExactly(79L));
+        }
+
+        @Test
+        void testCreateMcpProjectLooksUpTheConnectionsWithThePublishedWorkflowId() {
+            String agentWorkflowId = createProjectWorkflow("""
+                {
+                    "label": "Agent",
+                    "triggers": [{"name": "newWorkflowCall_1", "type": "workflow/v1/newWorkflowCall"}],
+                    "tasks": [{"name": "aiAgent_1", "type": "aiAgent/v1/chat"}]
+                }
+                """);
+
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
+            when(componentConnectionFacade.getComponentConnections(eq(agentWorkflowId), any(WorkflowTrigger.class)))
+                .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", true)));
+            when(componentConnectionFacade.getComponentConnections(eq(agentWorkflowId), any(WorkflowTask.class)))
+                .thenReturn(List.of(new ComponentConnection("github", 1, "aiAgent_1", "github", true)));
+            stubConnection(90L, "slack", Environment.DEVELOPMENT);
+            stubConnection(91L, "github", Environment.DEVELOPMENT);
+
+            McpProject mcpProject = mcpProjectFacade.createMcpProject(
+                mcpServer.getId(), project.getId(), 1, List.of(agentWorkflowId),
+                List.of(
+                    new WorkflowConfigurationDTO(
+                        agentWorkflowId,
+                        List.of(
+                            new WorkflowConnectionDTO(90L, "slack", "newWorkflowCall_1"),
+                            new WorkflowConnectionDTO(91L, "github", "aiAgent_1")),
+                        Map.of())));
+
+            assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(
+                mcpProject.getProjectDeploymentId()))
+                    .singleElement()
+                    .satisfies(projectDeploymentWorkflow -> {
+                        assertThat(projectDeploymentWorkflow.getWorkflowId()).isEqualTo(agentWorkflowId);
+                        assertThat(projectDeploymentWorkflow.getConnections())
+                            .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
+                            .containsExactlyInAnyOrder(90L, 91L);
+                    });
         }
 
         @Test

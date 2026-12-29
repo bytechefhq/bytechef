@@ -36,6 +36,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
@@ -1003,6 +1004,46 @@ class A2aProjectFacadeIntTest {
                 .filter(projectDeploymentWorkflow -> workflowId.equals(projectDeploymentWorkflow.getWorkflowId()))
                 .findFirst()
                 .orElseThrow();
+        }
+
+        @Test
+        void testCreateA2aProjectLooksUpTheConnectionsWithThePublishedWorkflowId() {
+            String agentWorkflowId = createProjectWorkflow("""
+                {
+                    "label": "Agent",
+                    "triggers": [{"name": "newWorkflowCall_1", "type": "workflow/v1/newWorkflowCall"}],
+                    "tasks": [{"name": "aiAgent_1", "type": "aiAgent/v1/chat"}]
+                }
+                """);
+
+            doCallRealMethod().when(componentConnectionFacade)
+                .getRequiredComponentConnections(any());
+            when(componentConnectionFacade.getComponentConnections(eq(agentWorkflowId), any(WorkflowTrigger.class)))
+                .thenReturn(List.of(new ComponentConnection("slack", 1, "newWorkflowCall_1", "slack", true)));
+            when(componentConnectionFacade.getComponentConnections(eq(agentWorkflowId), any(WorkflowTask.class)))
+                .thenReturn(List.of(new ComponentConnection("github", 1, "aiAgent_1", "github", true)));
+            stubConnection(90L, "slack", Environment.DEVELOPMENT);
+            stubConnection(91L, "github", Environment.DEVELOPMENT);
+
+            A2aProject a2aProject = a2aProjectFacade.createA2aProject(
+                a2aServer.getId(), project.getId(), 1, List.of(agentWorkflowId),
+                List.of(
+                    new WorkflowConfigurationDTO(
+                        agentWorkflowId,
+                        List.of(
+                            new WorkflowConnectionDTO(90L, "slack", "newWorkflowCall_1"),
+                            new WorkflowConnectionDTO(91L, "github", "aiAgent_1")),
+                        Map.of())));
+
+            assertThat(projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(
+                a2aProject.getProjectDeploymentId()))
+                    .singleElement()
+                    .satisfies(projectDeploymentWorkflow -> {
+                        assertThat(projectDeploymentWorkflow.getWorkflowId()).isEqualTo(agentWorkflowId);
+                        assertThat(projectDeploymentWorkflow.getConnections())
+                            .extracting(ProjectDeploymentWorkflowConnection::getConnectionId)
+                            .containsExactlyInAnyOrder(90L, 91L);
+                    });
         }
 
         @Test
