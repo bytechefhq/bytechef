@@ -9,15 +9,20 @@ package com.bytechef.ee.ai.hub.agent;
 
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
@@ -35,11 +40,14 @@ class WorkflowChatHistory {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowChatHistory.class);
 
+    private static final String ANSWER_TO_EARLIER_REQUEST_PREFIX = "Answer to the earlier request: ";
     private static final String APPROVAL_DECISION_KIND = "approval-decision";
     private static final String APPROVAL_DECISION_TOOL_NAME = "decideWorkflowApproval";
     private static final String APPROVAL_REQUEST_KIND = "approval-request";
     private static final String APPROVAL_REQUEST_TOOL_NAME = "requestWorkflowApproval";
+    private static final String HAS_INPUTS = "hasInputs";
     private static final String JOB_ID = "jobId";
+    private static final String KIND = "kind";
     private static final String RESUME_ID = "resumeId";
     private static final String RESUME_URL = "resumeUrl";
     private static final String TOOL_CALL_ID_PREFIX = "workflow-chat-";
@@ -106,7 +114,7 @@ class WorkflowChatHistory {
         try {
             appendToolEvents(
                 aiHubSessionMemory.sessionRepository(), threadId, APPROVAL_DECISION_TOOL_NAME,
-                Map.of(outcomeKey, approved == null || approved, "kind", APPROVAL_DECISION_KIND, RESUME_ID, resumeId));
+                Map.of(outcomeKey, approved == null || approved, KIND, APPROVAL_DECISION_KIND, RESUME_ID, resumeId));
         } catch (RuntimeException exception) {
             log.warn("Failed to persist the approval decision for threadId {}", threadId, exception);
         }
@@ -144,6 +152,134 @@ class WorkflowChatHistory {
         }
 
         return Optional.ofNullable(approvalRequest);
+    }
+
+    void appendAnswer(String threadId, String resumeId, String text) {
+        SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
+
+        String strippedText = text.strip();
+        boolean followedByMessages = false;
+        boolean requested = false;
+
+        for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.active())) {
+            Message message = sessionEvent.getMessage();
+
+            if (isRequest(message, resumeId)) {
+                followedByMessages = false;
+                requested = true;
+            } else if (requested && message instanceof UserMessage) {
+                followedByMessages = true;
+            } else if (requested && message instanceof AssistantMessage && endsWith(message, strippedText)) {
+                return;
+            }
+        }
+
+        sessionRepository.appendEvent(
+            SessionEvent.builder()
+                .sessionId(threadId)
+                .message(
+                    new AssistantMessage(
+                        followedByMessages ? ANSWER_TO_EARLIER_REQUEST_PREFIX + strippedText : strippedText))
+                .build());
+    }
+
+    void appendRequest(String threadId, Map<String, Object> approvalRequest, long jobId) {
+        appendToolEvents(
+            aiHubSessionMemory.sessionRepository(), threadId, APPROVAL_REQUEST_TOOL_NAME,
+            toApprovalRequestResult(approvalRequest, jobId));
+    }
+
+    void closeRequest(String threadId, String resumeId, @Nullable ClosedRun closedRun) {
+        Map<String, Object> result = new HashMap<>();
+
+        result.put("closed", true);
+        result.put(KIND, APPROVAL_DECISION_KIND);
+        result.put(RESUME_ID, resumeId);
+
+        if (closedRun != null) {
+            result.put("closedRun", closedRun.name());
+        }
+
+        appendToolEvents(
+            aiHubSessionMemory.sessionRepository(), threadId, APPROVAL_DECISION_TOOL_NAME, result);
+    }
+
+    Set<String> getClosedResumeIds(String threadId) {
+        SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
+
+        Set<String> closedResumeIds = new LinkedHashSet<>();
+
+        for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.active())) {
+            for (Map<?, ?> result : getToolResults(sessionEvent.getMessage(), APPROVAL_DECISION_TOOL_NAME)) {
+                if (result.get(RESUME_ID) instanceof String resumeId) {
+                    closedResumeIds.add(resumeId);
+                }
+            }
+        }
+
+        return closedResumeIds;
+    }
+
+    List<OpenRequest> getOpenRequests(String threadId) {
+        SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
+
+        Map<String, OpenRequest> openRequests = new LinkedHashMap<>();
+
+        for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.active())) {
+            Message message = sessionEvent.getMessage();
+
+            for (Map<?, ?> result : getToolResults(message, APPROVAL_REQUEST_TOOL_NAME)) {
+                if (result.get(RESUME_ID) instanceof String resumeId) {
+                    openRequests.put(resumeId, toOpenRequest(resumeId, result, sessionEvent.getTimestamp()));
+                }
+            }
+
+            for (Map<?, ?> result : getToolResults(message, APPROVAL_DECISION_TOOL_NAME)) {
+                if (result.get(RESUME_ID) instanceof String resumeId) {
+                    openRequests.remove(resumeId);
+                }
+            }
+        }
+
+        return List.copyOf(openRequests.values());
+    }
+
+    private static boolean endsWith(Message message, String text) {
+        String messageText = message.getText();
+
+        return messageText != null && messageText.stripTrailing()
+            .endsWith(text);
+    }
+
+    private List<Map<?, ?>> getToolResults(Message message, String toolName) {
+        if (!(message instanceof ToolResponseMessage toolResponseMessage)) {
+            return List.of();
+        }
+
+        List<Map<?, ?>> results = new ArrayList<>();
+
+        for (ToolResponseMessage.ToolResponse toolResponse : toolResponseMessage.getResponses()) {
+            if (toolName.equals(toolResponse.name())) {
+                results.add(jsonMapper.readValue(toolResponse.responseData(), Map.class));
+            }
+        }
+
+        return results;
+    }
+
+    private boolean isRequest(Message message, String resumeId) {
+        return getToolResults(message, APPROVAL_REQUEST_TOOL_NAME)
+            .stream()
+            .anyMatch(result -> resumeId.equals(result.get(RESUME_ID)));
+    }
+
+    private static OpenRequest toOpenRequest(String resumeId, Map<?, ?> result, Instant requestedAt) {
+        String token = result.get(RESUME_URL) instanceof String resumeUrl && !resumeUrl.isBlank()
+            ? WebhookBridgeAgent.resumeIdOf(resumeUrl) : resumeId;
+
+        Long jobId = result.get(JOB_ID) instanceof Number jobIdNumber ? jobIdNumber.longValue() : null;
+
+        return new OpenRequest(resumeId, token, jobId, requestedAt);
     }
 
     private static @Nullable ApprovalRequest toApprovalRequest(Map<?, ?> result) {
@@ -223,8 +359,11 @@ class WorkflowChatHistory {
             result.put(JOB_ID, jobId);
         }
 
-        result.put("hasInputs", approvalRequest.get("inputs") instanceof List<?> inputs && !inputs.isEmpty());
-        result.put("kind", APPROVAL_REQUEST_KIND);
+        result.put(
+            HAS_INPUTS,
+            Boolean.TRUE.equals(approvalRequest.get(HAS_INPUTS)) ||
+                (approvalRequest.get("inputs") instanceof List<?> inputs && !inputs.isEmpty()));
+        result.put(KIND, APPROVAL_REQUEST_KIND);
 
         return result;
     }
@@ -239,7 +378,7 @@ class WorkflowChatHistory {
         questionResult.put("answerFormat", "plain");
         questionResult.put(
             "awaitingAnswer", askedQuestion.get("resumeUrl") instanceof String resumeUrl && !resumeUrl.isBlank());
-        questionResult.put("kind", "ask-user-question");
+        questionResult.put(KIND, "ask-user-question");
         questionResult.put("questions", questions);
 
         return questionResult;
@@ -272,5 +411,12 @@ class WorkflowChatHistory {
         ApprovalRequest toDecided() {
             return new ApprovalRequest(resumeUrl, jobId, true);
         }
+    }
+
+    enum ClosedRun {
+        ENDED, FINISHED
+    }
+
+    record OpenRequest(String resumeId, String token, @Nullable Long jobId, Instant requestedAt) {
     }
 }
