@@ -5,6 +5,7 @@ import AiHubComposerSkeleton from '@/ee/pages/automation/ai-hub/AiHubComposerSke
 import AiHubViewOnlyNotice from '@/ee/pages/automation/ai-hub/AiHubViewOnlyNotice';
 import AiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/AiHubArtifactsCard';
 import useAiHubArtifactsCard from '@/ee/pages/automation/ai-hub/artifacts/useAiHubArtifactsCard';
+import AiHubChatPresence from '@/ee/pages/automation/ai-hub/chats/AiHubChatPresence';
 import {getChatDisplayTitle, isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
@@ -107,7 +108,9 @@ const AiHubPanel = () => {
                     )}
                 </div>
 
-                <div className="flex items-center gap-1">
+                <div className="flex min-w-0 items-center gap-1">
+                    <AiHubChatPresence />
+
                     {artifactsAvailable && (
                         <Tooltip>
                             <TooltipTrigger asChild>
