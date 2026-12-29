@@ -1,0 +1,18 @@
+---
+label: "Read the file of a record"
+inputs:
+- name: "recordId"
+  type: "integer"
+- name: "columnName"
+  type: "string"
+tasks:
+- name: "getFile_1"
+  type: "dataTable/v1/getFile"
+  parameters:
+    table: "conversations"
+    id: "${recordId}"
+    column: "${columnName}"
+- name: "readFile_1"
+  type: "fileReader/v1/read"
+  parameters:
+    file: "${getFile_1}"

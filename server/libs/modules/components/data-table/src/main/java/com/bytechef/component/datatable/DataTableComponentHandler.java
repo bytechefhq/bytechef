@@ -25,6 +25,7 @@ import com.bytechef.component.datatable.action.DataTableClearTableAction;
 import com.bytechef.component.datatable.action.DataTableCreateRecordsAction;
 import com.bytechef.component.datatable.action.DataTableDeleteRecordsAction;
 import com.bytechef.component.datatable.action.DataTableFindRecordsAction;
+import com.bytechef.component.datatable.action.DataTableGetFileAction;
 import com.bytechef.component.datatable.action.DataTableGetRecordAction;
 import com.bytechef.component.datatable.action.DataTableUpdateRecordAction;
 import com.bytechef.component.datatable.action.DataTableUpdateRecordsAction;
@@ -40,6 +41,7 @@ import com.bytechef.platform.data.table.configuration.service.DataTableWebhookSe
 import com.bytechef.platform.data.table.domain.DataTableWorkspaceResolver;
 import com.bytechef.platform.data.table.execution.facade.DataTableRowFacade;
 import com.bytechef.platform.data.table.execution.service.DataTableRowService;
+import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import org.springframework.stereotype.Component;
 
 /**
@@ -55,11 +57,11 @@ public class DataTableComponentHandler implements ComponentHandler {
     public DataTableComponentHandler(
         DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
         DataTableRowService dataTableRowService, DataTableWebhookService dataTableWebhookService,
-        DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+        DataTableWorkspaceResolver dataTableWorkspaceResolver, DataTableFileFacade dataTableFileFacade) {
 
         this.componentDefinition = new DataTableComponentDefinitionImpl(
             dataTableService, dataTableRowFacade, dataTableRowService, dataTableWebhookService,
-            dataTableWorkspaceResolver);
+            dataTableWorkspaceResolver, dataTableFileFacade);
     }
 
     @Override
@@ -72,18 +74,18 @@ public class DataTableComponentHandler implements ComponentHandler {
         public DataTableComponentDefinitionImpl(
             DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
             DataTableRowService dataTableRowService, DataTableWebhookService dataTableWebhookService,
-            DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+            DataTableWorkspaceResolver dataTableWorkspaceResolver, DataTableFileFacade dataTableFileFacade) {
 
             super(
                 buildDefinition(
                     dataTableService, dataTableRowFacade, dataTableRowService, dataTableWebhookService,
-                    dataTableWorkspaceResolver));
+                    dataTableWorkspaceResolver, dataTableFileFacade));
         }
 
         private static ComponentDefinition buildDefinition(
             DataTableService dataTableService, DataTableRowFacade dataTableRowFacade,
             DataTableRowService dataTableRowService, DataTableWebhookService dataTableWebhookService,
-            DataTableWorkspaceResolver dataTableWorkspaceResolver) {
+            DataTableWorkspaceResolver dataTableWorkspaceResolver, DataTableFileFacade dataTableFileFacade) {
 
             ActionDefinition createRecordsAction = DataTableCreateRecordsAction.of(
                 dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
@@ -95,6 +97,8 @@ public class DataTableComponentHandler implements ComponentHandler {
                 dataTableService, dataTableRowFacade, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition getRecordAction = DataTableGetRecordAction.of(
                 dataTableService, dataTableRowService, dataTableWorkspaceResolver);
+            ActionDefinition getFileAction = DataTableGetFileAction.of(
+                dataTableFileFacade, dataTableService, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition findRecordsAction = DataTableFindRecordsAction.of(
                 dataTableService, dataTableRowService, dataTableWorkspaceResolver);
             ActionDefinition clearTableAction = DataTableClearTableAction.of(
@@ -111,6 +115,7 @@ public class DataTableComponentHandler implements ComponentHandler {
                     updateRecordAction,
                     updateRecordsAction,
                     getRecordAction,
+                    getFileAction,
                     findRecordsAction,
                     clearTableAction)
                 .clusterElements(
@@ -119,6 +124,7 @@ public class DataTableComponentHandler implements ComponentHandler {
                     tool(updateRecordAction),
                     tool(updateRecordsAction),
                     tool(getRecordAction),
+                    tool(getFileAction),
                     tool(findRecordsAction),
                     tool(clearTableAction))
                 .triggers(

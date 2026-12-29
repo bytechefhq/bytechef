@@ -9,5 +9,6 @@ dependencies {
 
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
     testImplementation(project(":server:libs:atlas:atlas-worker:atlas-worker-api"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-context:platform-component-context-api"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
 }

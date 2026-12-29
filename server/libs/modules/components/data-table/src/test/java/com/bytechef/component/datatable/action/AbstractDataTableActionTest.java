@@ -17,6 +17,7 @@
 package com.bytechef.component.datatable.action;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -26,6 +27,8 @@ import com.bytechef.component.definition.ActionDefinition.OptionsFunction;
 import com.bytechef.component.definition.ActionDefinition.PerformFunction;
 import com.bytechef.component.definition.ActionDefinition.PropertiesFunction;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
+import com.bytechef.component.definition.Context.ContextFunction;
+import com.bytechef.component.definition.Context.File;
 import com.bytechef.component.definition.DynamicOptionsProperty;
 import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.OptionsDataSource;
@@ -175,17 +178,35 @@ abstract class AbstractDataTableActionTest {
         return perform(actionDefinition, inputParameters, WORKFLOW_ID, null);
     }
 
-    private static Object perform(
-        ModifiableActionDefinition actionDefinition, Map<String, Object> inputParameters,
-        @Nullable String workflowId, @Nullable Long jobPrincipalId) throws Exception {
+    protected static Object perform(
+        ModifiableActionDefinition actionDefinition, Map<String, Object> inputParameters, ActionContext actionContext)
+        throws Exception {
 
         PerformFunction performFunction = (PerformFunction) actionDefinition.getPerform()
             .orElseThrow();
 
         Parameters parameters = MockParametersFactory.create(inputParameters);
 
-        return performFunction.apply(
-            parameters, MockParametersFactory.create(Map.of()), createActionContext(workflowId, jobPrincipalId));
+        return performFunction.apply(parameters, MockParametersFactory.create(Map.of()), actionContext);
+    }
+
+    protected static ActionContext createActionContext(File file) {
+        ActionContext actionContext = createActionContext(WORKFLOW_ID, null);
+
+        when(actionContext.file(any())).thenAnswer(invocation -> {
+            ContextFunction<File, ?> fileFunction = invocation.getArgument(0);
+
+            return fileFunction.apply(file);
+        });
+
+        return actionContext;
+    }
+
+    private static Object perform(
+        ModifiableActionDefinition actionDefinition, Map<String, Object> inputParameters,
+        @Nullable String workflowId, @Nullable Long jobPrincipalId) throws Exception {
+
+        return perform(actionDefinition, inputParameters, createActionContext(workflowId, jobPrincipalId));
     }
 
     private static ActionContext createActionContext(@Nullable String workflowId, @Nullable Long jobPrincipalId) {

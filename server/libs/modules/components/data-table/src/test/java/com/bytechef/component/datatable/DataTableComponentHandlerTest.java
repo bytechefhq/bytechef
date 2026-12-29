@@ -28,6 +28,6 @@ class DataTableComponentHandlerTest {
     void testGetDefinition() {
         JsonFileAssert.assertEquals(
             "definition/data-table_v1.json",
-            new DataTableComponentHandler(null, null, null, null, null).getDefinition());
+            new DataTableComponentHandler(null, null, null, null, null, null).getDefinition());
     }
 }
