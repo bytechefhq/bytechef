@@ -22,7 +22,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
@@ -41,6 +44,8 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  */
 public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
 
+    private static final Logger logger = LoggerFactory.getLogger(ContextLoggerAdvisor.class);
+
     private final ActionContext context;
 
     public ContextLoggerAdvisor(ActionContext context) {
@@ -51,14 +56,7 @@ public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
 
     @Override
     protected void logRequest(ChatClientRequest request) {
-        Map<String, @Nullable Object> requestLogEntry = new LinkedHashMap<>();
-
-        Prompt prompt = request.prompt();
-
-        requestLogEntry.put("messages", prompt.getInstructions());
-        requestLogEntry.put("chatOptions", toModelSettings(prompt.getOptions()));
-
-        context.log(log -> log.debug(JsonUtils.write(requestLogEntry)));
+        writeLogEntry("request", () -> toRequestLogEntry(request));
     }
 
     @Override
@@ -69,12 +67,37 @@ public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
             return;
         }
 
+        writeLogEntry("response", () -> toResponseLogEntry(chatResponse));
+    }
+
+    private void writeLogEntry(String entryName, Supplier<Map<String, @Nullable Object>> logEntrySupplier) {
+        try {
+            String logEntry = JsonUtils.write(logEntrySupplier.get());
+
+            context.log(log -> log.debug(logEntry));
+        } catch (RuntimeException exception) {
+            logger.warn("Could not log the model {}", entryName, exception);
+        }
+    }
+
+    private static Map<String, @Nullable Object> toRequestLogEntry(ChatClientRequest request) {
+        Map<String, @Nullable Object> requestLogEntry = new LinkedHashMap<>();
+
+        Prompt prompt = request.prompt();
+
+        requestLogEntry.put("messages", prompt.getInstructions());
+        requestLogEntry.put("chatOptions", toModelSettings(prompt.getOptions()));
+
+        return requestLogEntry;
+    }
+
+    private static Map<String, @Nullable Object> toResponseLogEntry(ChatResponse chatResponse) {
         Map<String, @Nullable Object> responseLogEntry = new LinkedHashMap<>();
 
         responseLogEntry.put("metadata", chatResponse.getMetadata());
         responseLogEntry.put("result", chatResponse.getResult());
 
-        context.log(log -> log.debug(JsonUtils.write(responseLogEntry)));
+        return responseLogEntry;
     }
 
     private static @Nullable Map<String, Object> toModelSettings(@Nullable ChatOptions chatOptions) {
