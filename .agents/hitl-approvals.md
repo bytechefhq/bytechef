@@ -397,8 +397,16 @@ Tasks inbox section). Load-bearing pieces:
     Tasks. An open chat with an undecided request asks for a look through `followAiHubWorkflowChatRequests`
     (`useFollowWorkflowChatRequests`), every 10 seconds and once a minute after five minutes.
     `WorkflowChatRequestFollower` compares each such request with its run. When the run used the request or ended, the
-    look stores a decision with `closed` in place of `approved` or `answered`, and then the run's answer or its next
-    request.
+    look stores the run's answer or its next request first, and last a decision with `closed` in place of `approved` or
+    `answered`. A look that fails halfway is repeated by the next one. The stored events have fixed ids, so nothing is
+    stored twice.
+    A next request gets a card, and a signed token, only when it was delivered to the chat. The steps that ask over
+    channels write the component names of the channels that delivered to `deliveredChannels` in the suspend's continue
+    parameters (`MetadataConstants.DELIVERED_CHANNELS`). Without `chat` in that list, or without the list (a run that
+    paused before the list existed), the look closes the old card and stores the text that a live turn shows for a run
+    that waits. The chat does not follow the run after that.
+    Requests are compared through `ApprovalTokens.resolveJobResumeIdForComparison`, which also reads a correctly signed
+    token that has expired. Never use it to answer a request.
     The run records that a request was used, not what the person decided, so the card never says yes or no.
     `closedRun` tells why no answer follows: `ENDED` or `FINISHED`. While the run still works nothing is stored, and
     the look names the request as working.
