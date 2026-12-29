@@ -1,38 +1,47 @@
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
+import {getUploadErrorMessage} from '@/shared/util/upload-error-utils';
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {toast} from 'sonner';
 
-const TEXT_MIME_TYPES_BY_EXTENSION: Record<string, string> = {
-    css: 'text/css',
-    csv: 'text/csv',
-    htm: 'text/html',
-    html: 'text/html',
-    java: 'text/x-java',
-    js: 'text/javascript',
-    json: 'application/json',
-    markdown: 'text/markdown',
-    md: 'text/markdown',
-    py: 'text/x-python',
-    txt: 'text/plain',
-    yaml: 'text/yaml',
-    yml: 'text/yaml',
-};
+const TEXT_EXTENSIONS = [
+    'css',
+    'csv',
+    'htm',
+    'html',
+    'java',
+    'js',
+    'json',
+    'markdown',
+    'md',
+    'py',
+    'txt',
+    'yaml',
+    'yml',
+];
 
 const ALLOWED_MIME_TYPES = [
-    ...new Set(Object.values(TEXT_MIME_TYPES_BY_EXTENSION)),
+    'application/json',
     'application/pdf',
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'image/gif',
     'image/jpeg',
     'image/png',
     'image/webp',
+    'text/css',
+    'text/csv',
+    'text/html',
+    'text/javascript',
+    'text/markdown',
+    'text/plain',
+    'text/x-java',
+    'text/x-python',
+    'text/yaml',
 ];
 
-export const ATTACHMENT_ACCEPT = [
-    ...ALLOWED_MIME_TYPES,
-    ...Object.keys(TEXT_MIME_TYPES_BY_EXTENSION).map((extension) => `.${extension}`),
-].join(',');
+export const ATTACHMENT_ACCEPT = [...ALLOWED_MIME_TYPES, ...TEXT_EXTENSIONS.map((extension) => `.${extension}`)].join(
+    ','
+);
 
 export interface AttachmentUploadI {
     error?: string;
@@ -48,31 +57,10 @@ interface UploadResponseI {
 
 const getAttachmentKey = (file: File) => `${file.name}-${file.size}-${file.lastModified}`;
 
-const toAttachmentFile = (file: File): File | undefined => {
+const isAttachable = (file: File): boolean => {
     const extension = file.name.split('.').pop()?.toLowerCase() ?? '';
-    const mimeType = TEXT_MIME_TYPES_BY_EXTENSION[extension] ?? file.type;
 
-    if (!ALLOWED_MIME_TYPES.includes(mimeType)) {
-        return undefined;
-    }
-
-    return mimeType === file.type
-        ? file
-        : new File([file], file.name, {lastModified: file.lastModified, type: mimeType});
-};
-
-const getErrorMessage = async (response: Response): Promise<string> => {
-    try {
-        const body = await response.json();
-
-        if (typeof body?.message === 'string') {
-            return body.message;
-        }
-    } catch (error) {
-        console.warn('The upload error response is not JSON', error);
-    }
-
-    return `Upload failed: ${response.status} ${response.statusText}`;
+    return TEXT_EXTENSIONS.includes(extension) || ALLOWED_MIME_TYPES.includes(file.type);
 };
 
 const uploadFile = async (
@@ -94,7 +82,7 @@ const uploadFile = async (
     });
 
     if (!response.ok) {
-        throw new Error(await getErrorMessage(response));
+        throw new Error(await getUploadErrorMessage(response));
     }
 
     return response.json();
@@ -155,7 +143,7 @@ export const useAiHubAttachmentUpload = (workspaceId: number | undefined, enviro
 
                 const message = error instanceof Error ? error.message : 'Upload failed';
 
-                toast.error(message);
+                toast.error(`${file.name}: ${message}`);
 
                 setUploads((previous) =>
                     previous.map((upload) =>
@@ -172,10 +160,8 @@ export const useAiHubAttachmentUpload = (workspaceId: number | undefined, enviro
             const rejectedNames: string[] = [];
 
             for (const file of files) {
-                const attachmentFile = toAttachmentFile(file);
-
-                if (attachmentFile) {
-                    void startUpload(attachmentFile);
+                if (isAttachable(file)) {
+                    void startUpload(file);
                 } else {
                     rejectedNames.push(file.name);
                 }

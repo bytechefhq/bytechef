@@ -37,6 +37,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useAiSkillsQuery} from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
@@ -140,6 +141,8 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
     const assetFileEnabled = useApplicationInfoStore((state) => state.assetFile.enabled);
 
+    const canCreateAssetFile = useHasWorkspaceScope(currentWorkspaceId, 'ASSET_FILE_CREATE');
+
     const currentChat = useCurrentAiHubChat();
     const removeContextTab = useRemoveContextTab();
 
@@ -196,7 +199,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
 
     const isWorkflowChat = isWebhookBridgedChat(currentChat?.kind);
 
-    const attachmentsEnabled = assetFileEnabled && !isWorkflowChat;
+    const attachmentsEnabled = assetFileEnabled && canCreateAssetFile && !isWorkflowChat;
 
     const contextTabs = useMemo(() => openTabs.filter(isTabInContext), [openTabs]);
 
@@ -489,6 +492,12 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     } else if (selectedSkills.length > 0) {
         placeholder = 'Add instructions (optional)';
     }
+
+    useEffect(() => {
+        aiHubComposerStore.getState().setAttachmentUploading(isUploading);
+
+        return () => aiHubComposerStore.getState().setAttachmentUploading(false);
+    }, [isUploading]);
 
     useEffect(() => {
         if (previousChatIdRef.current !== undefined && previousChatIdRef.current !== chatId) {
