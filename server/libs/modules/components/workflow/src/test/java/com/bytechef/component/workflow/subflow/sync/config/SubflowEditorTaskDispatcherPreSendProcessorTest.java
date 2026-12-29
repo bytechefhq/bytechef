@@ -90,6 +90,16 @@ class SubflowEditorTaskDispatcherPreSendProcessorTest {
     }
 
     @Test
+    void testAStepOfAnEditorRunGetsTheIdOfItsWorkflow() {
+        TaskExecution processedTaskExecution = processor.process(
+            mockTaskExecution(Map.of(MetadataConstants.EDITOR_ENVIRONMENT, true)));
+
+        Map<String, ?> metadata = processedTaskExecution.getMetadata();
+
+        assertThat(metadata.get(MetadataConstants.WORKFLOW_ID)).isEqualTo("workflow-1");
+    }
+
+    @Test
     void testAStepOfADeployedRunIsNotProcessed() {
         assertThat(processor.canProcess(mockTaskExecution(Map.of(MetadataConstants.ENVIRONMENT_ID, 1)))).isFalse();
     }

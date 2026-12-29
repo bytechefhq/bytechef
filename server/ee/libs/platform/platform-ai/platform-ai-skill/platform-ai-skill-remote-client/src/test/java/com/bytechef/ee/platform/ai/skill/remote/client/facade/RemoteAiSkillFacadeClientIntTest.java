@@ -269,6 +269,16 @@ class RemoteAiSkillFacadeClientIntTest {
         assertThat(recordedDownload.version()).isEqualTo(1);
         assertThat(recordedDownload.bytes()).startsWith((byte) 'P', (byte) 'K');
 
+        AiSkillVersionDownload recordedDownloadOfAJob = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector("workflow", 5L, null));
+
+        assertThat(recordedDownloadOfAJob.version()).isEqualTo(1);
+
+        AiSkillVersionDownload editorRunDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector(null, null, null));
+
+        assertThat(editorRunDownload.version()).isEqualTo(2);
+
         AiSkillVersionDownload pinnedDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
             id, new AiSkillVersionSelector("workflow", null, 2));
 

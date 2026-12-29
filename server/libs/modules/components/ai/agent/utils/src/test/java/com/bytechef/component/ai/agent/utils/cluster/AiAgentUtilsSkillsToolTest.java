@@ -24,10 +24,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
@@ -38,11 +41,17 @@ import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.agent.utils.test.util.AiAgentUtilsTestUtils;
 import com.bytechef.component.ai.agent.utils.workflow.connection.SkillComponentConnectionFactory;
 import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
+import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.ConnectionDefinition;
@@ -121,12 +130,12 @@ class AiAgentUtilsSkillsToolTest {
             AiAgentUtilsTestUtils.createSkillMd("Test Skill", "Do something useful."));
 
         when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(42L));
-        when(aiSkillFacade.getAiSkillDownload(42L)).thenReturn(zipBytes);
+        whenSkillVersion(42L, zipBytes);
 
         ToolCallbackProvider toolCallbackProvider = invokeApply();
 
         assertNotNull(toolCallbackProvider);
-        verify(aiSkillFacade).getAiSkillDownload(42L);
+        verify(aiSkillFacade).getAiSkillVersionDownload(eq(42L), any());
     }
 
     @Test
@@ -145,7 +154,7 @@ class AiAgentUtilsSkillsToolTest {
     @Test
     void testApplyWithSkillLoadFailureCollectsError() {
         when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(99L));
-        when(aiSkillFacade.getAiSkillDownload(99L))
+        when(aiSkillFacade.getAiSkillVersionDownload(eq(99L), any()))
             .thenThrow(new IllegalArgumentException("AiSkill not found with id: 99"));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class, this::invokeApply);
@@ -160,7 +169,7 @@ class AiAgentUtilsSkillsToolTest {
     void testApplyAccumulatesMultipleErrors() {
         when(inputParameters.getList("skills", Long.class, List.of()))
             .thenReturn(Arrays.asList(null, 77L));
-        when(aiSkillFacade.getAiSkillDownload(77L))
+        when(aiSkillFacade.getAiSkillVersionDownload(eq(77L), any()))
             .thenThrow(new IllegalArgumentException("AiSkill not found with id: 77"));
 
         IllegalStateException exception = assertThrows(IllegalStateException.class, this::invokeApply);
@@ -177,14 +186,14 @@ class AiAgentUtilsSkillsToolTest {
             AiAgentUtilsTestUtils.createSkillMd("Skill 2", "Second skill."));
 
         when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(1L, 2L));
-        when(aiSkillFacade.getAiSkillDownload(1L)).thenReturn(zipBytes1);
-        when(aiSkillFacade.getAiSkillDownload(2L)).thenReturn(zipBytes2);
+        whenSkillVersion(1L, zipBytes1);
+        whenSkillVersion(2L, zipBytes2);
 
         ToolCallbackProvider toolCallbackProvider = invokeApply();
 
         assertNotNull(toolCallbackProvider);
-        verify(aiSkillFacade).getAiSkillDownload(1L);
-        verify(aiSkillFacade).getAiSkillDownload(2L);
+        verify(aiSkillFacade).getAiSkillVersionDownload(eq(1L), any());
+        verify(aiSkillFacade).getAiSkillVersionDownload(eq(2L), any());
     }
 
     @Test
@@ -198,7 +207,7 @@ class AiAgentUtilsSkillsToolTest {
                 "release-notes/scripts/group_commits.js", script));
 
         when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(1L));
-        when(aiSkillFacade.getAiSkillDownload(1L)).thenReturn(zipBytes);
+        whenSkillVersion(1L, zipBytes);
         when(polyglotEngine.execute(
             eq(ScriptSandboxMode.STRICT), isNull(), eq("js"), any(Parameters.class), eq(Map.of()),
             eq(ScriptCaller.AGENT_SKILL),
@@ -241,7 +250,7 @@ class AiAgentUtilsSkillsToolTest {
                 "release-notes/scripts/group-commits.js", "function perform(input, context) {\n    return 1;\n}\n"));
 
         when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(1L));
-        when(aiSkillFacade.getAiSkillDownload(1L)).thenReturn(zipBytes);
+        whenSkillVersion(1L, zipBytes);
 
         ComponentConnection slackConnection = new ComponentConnection(
             "slack", 1, 2L, Map.of("token", "slack"), null);
@@ -335,6 +344,57 @@ class AiAgentUtilsSkillsToolTest {
                 "context.component.openAi_1.ask({}); context.component.gmail.sendEmail({});");
 
         assertThat(callScriptTool(clusterElementMap, agentConnections)).containsOnlyKeys("slack");
+    }
+
+    @Test
+    void testApplyAsksForTheVersionOfTheWorkflowAndJobOfAClusterElementContext() throws Exception {
+        when(context.getWorkflowId()).thenReturn("workflow");
+        when(context.getJobId()).thenReturn(5L);
+
+        assertThat(applyAndGetSelector(context)).isEqualTo(new AiSkillVersionSelector("workflow", 5L, null));
+    }
+
+    @Test
+    void testApplyAsksForTheVersionOfTheWorkflowAndJobOfAnActionContext() throws Exception {
+        assertThat(applyAndGetSelector(mockActionContext("workflow", 5L)))
+            .isEqualTo(new AiSkillVersionSelector("workflow", 5L, null));
+    }
+
+    @Test
+    void testApplyInANestedAgentAsksForTheVersionOfTheOuterWorkflow() throws Exception {
+        ActionContext outerActionContext = mockActionContext("workflow", 5L);
+        ActionContext nestedAgentContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        JobContextAware jobContextAware = (JobContextAware) nestedAgentContext;
+
+        when(jobContextAware.getJobId()).thenReturn(5L);
+        when(jobContextAware.toActionContext("aiAgentUtils", 1, "skillsTool", null)).thenReturn(outerActionContext);
+
+        assertThat(applyAndGetSelector(nestedAgentContext))
+            .isEqualTo(new AiSkillVersionSelector("workflow", 5L, null));
+    }
+
+    @Test
+    void testApplyInAnEditorRunLeavesOutTheIdOfTheTestJob() throws Exception {
+        when(context.getWorkflowId()).thenReturn("workflow");
+        when(context.isEditorEnvironment()).thenReturn(true);
+
+        assertThat(applyAndGetSelector(context)).isEqualTo(new AiSkillVersionSelector("workflow", null, null));
+
+        verify(context, never()).getJobId();
+    }
+
+    @Test
+    void testApplyWithoutAWorkflowIdAsksForTheVersionOfTheJob() throws Exception {
+        when(context.getJobId()).thenReturn(5L);
+
+        assertThat(applyAndGetSelector(context)).isEqualTo(new AiSkillVersionSelector(null, 5L, null));
+    }
+
+    @Test
+    void testApplyWithoutAJobAwareContextAsksForTheLatestVersion() throws Exception {
+        assertThat(applyAndGetSelector(mock(Context.class))).isEqualTo(new AiSkillVersionSelector(null, null, null));
     }
 
     @Test
@@ -469,31 +529,62 @@ class AiAgentUtilsSkillsToolTest {
     private void mockSkill(long skillId, String statements) {
         String skillName = "skill-" + skillId;
 
-        when(aiSkillFacade.getAiSkillDownload(skillId)).thenReturn(
-            AiAgentUtilsTestUtils.createZipWithEntries(
-                Map.of(
-                    skillName + "/SKILL.md", AiAgentUtilsTestUtils.createSkillMd(skillName, "Do the work."),
-                    skillName + "/scripts/main.js",
-                    "function perform(input, context) {\n    " + statements + "\n}\n")));
+        byte[] zipBytes = AiAgentUtilsTestUtils.createZipWithEntries(
+            Map.of(
+                skillName + "/SKILL.md", AiAgentUtilsTestUtils.createSkillMd(skillName, "Do the work."),
+                skillName + "/scripts/main.js", "function perform(input, context) {\n    " + statements + "\n}\n"));
+
+        lenient().when(aiSkillFacade.getAiSkillDownload(skillId))
+            .thenReturn(zipBytes);
+        whenSkillVersion(skillId, zipBytes);
+    }
+
+    private AiSkillVersionSelector applyAndGetSelector(Context applyContext) throws Exception {
+        byte[] zipBytes = AiAgentUtilsTestUtils.createZipWithMdFile(
+            "skill1/SKILL.md", AiAgentUtilsTestUtils.createSkillMd("Test Skill", "Do something useful."));
+
+        when(inputParameters.getList("skills", Long.class, List.of())).thenReturn(List.of(42L));
+
+        whenSkillVersion(42L, zipBytes);
+
+        assertNotNull(invokeApply(applyContext));
+
+        ArgumentCaptor<AiSkillVersionSelector> selectorArgumentCaptor = ArgumentCaptor.forClass(
+            AiSkillVersionSelector.class);
+
+        verify(aiSkillFacade).getAiSkillVersionDownload(eq(42L), selectorArgumentCaptor.capture());
+
+        return selectorArgumentCaptor.getValue();
     }
 
     private ToolCallbackProvider invokeApply() throws Exception {
-        return invokeApply(extensions, Map.of());
+        return invokeApply(context);
+    }
+
+    private ToolCallbackProvider invokeApply(Context applyContext) throws Exception {
+        return invokeApply(extensions, Map.of(), applyContext);
     }
 
     private ToolCallbackProvider invokeApply(
         Parameters extensions, Map<String, ComponentConnection> componentConnections) throws Exception {
 
+        return invokeApply(extensions, componentConnections, context);
+    }
+
+    private ToolCallbackProvider invokeApply(
+        Parameters extensions, Map<String, ComponentConnection> componentConnections, Context applyContext)
+        throws Exception {
+
         Method applyMethod = AiAgentUtilsSkillsTool.class.getDeclaredMethod(
             "apply", Parameters.class, Parameters.class, Parameters.class, Map.class,
-            com.bytechef.component.definition.Context.class);
+            Context.class);
 
         applyMethod.setAccessible(true);
 
         try {
             return (ToolCallbackProvider) applyMethod.invoke(
                 agentUtilsSkillsTool, inputParameters, connectionParameters, extensions, componentConnections,
-                context);
+                applyContext);
         } catch (java.lang.reflect.InvocationTargetException invocationTargetException) {
             Throwable cause = invocationTargetException.getCause();
 
@@ -509,4 +600,19 @@ class AiAgentUtilsSkillsToolTest {
         }
     }
 
+    private static ActionContext mockActionContext(String workflowId, long jobId) {
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+
+        lenient().when(actionContextAware.getWorkflowId())
+            .thenReturn(workflowId);
+        lenient().when(actionContextAware.getJobId())
+            .thenReturn(jobId);
+
+        return actionContextAware;
+    }
+
+    private void whenSkillVersion(long id, byte[] zipBytes) {
+        when(aiSkillFacade.getAiSkillVersionDownload(eq(id), any()))
+            .thenReturn(new AiSkillVersionDownload("Skill", null, 1, zipBytes));
+    }
 }

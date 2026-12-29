@@ -27,8 +27,12 @@ import com.bytechef.component.claude.code.workspace.ClaudeCodeWorkspaceResolver;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Option;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
+import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
+import com.bytechef.platform.ai.skill.repository.AiSkillVersionRepository;
+import com.bytechef.platform.ai.skill.repository.WorkflowAiSkillVersionRepository;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -67,11 +71,18 @@ class ClaudeCodeChatIntTest {
     @Autowired
     private AiSkillRepository aiSkillRepository;
 
+    @Autowired
+    private AiSkillVersionRepository aiSkillVersionRepository;
+
+    @Autowired
+    private WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository;
+
     @TempDir
     private Path basedir;
 
     @AfterEach
     void afterEach() {
+        workflowAiSkillVersionRepository.deleteAll();
         aiSkillRepository.deleteAll();
     }
 
@@ -105,6 +116,22 @@ class ClaudeCodeChatIntTest {
         assertThat(skillFiles).containsExactlyEntriesOf(new TreeMap<>(Map.of(
             "release-notes/SKILL.md", "Group the changes by type.",
             "release-notes/scripts/collect.py", "print('changes')")));
+    }
+
+    @Test
+    void testPerformWritesTheRecordedVersionOfAPublishedWorkflow() throws Exception {
+        AiSkill aiSkill = aiSkillFacade.createAiSkill(
+            "Release Notes", null, "release-notes.zip",
+            zip(Map.of("SKILL.md", "Group by type.", "notes.txt", "First")));
+
+        recordFirstVersion("published", aiSkill.getId());
+
+        aiSkillFacade.updateAiSkillContent(aiSkill.getId(), "notes.txt", "Second");
+
+        assertThat(getNotes(aiSkill.getId(), workflowContext("published", false))).isEqualTo("First");
+        assertThat(getNotes(aiSkill.getId(), workflowContext("published", true))).isEqualTo("First");
+        assertThat(getNotes(aiSkill.getId(), workflowContext("draft", false))).isEqualTo("Second");
+        assertThat(getNotes(aiSkill.getId(), testRunContext())).isEqualTo("Second");
     }
 
     @Test
@@ -146,6 +173,31 @@ class ClaudeCodeChatIntTest {
                 tuple(releaseNotes.getName(), releaseNotes.getId()), tuple(codeReview.getName(), codeReview.getId()));
     }
 
+    private String getNotes(long aiSkillId, ActionContextAware actionContextAware) throws Exception {
+        ClaudeCodeChat claudeCodeChat = new ClaudeCodeChat(
+            mock(ClusterElementDefinitionService.class), new ClaudeCodeSkillWriter(aiSkillFacade),
+            new ClaudeCodeWorkspaceResolver(basedir.toString(), 0),
+            (prompt, workingDirectory, mcpServerConfigs, hookRegistry) -> Files.readString(
+                workingDirectory.resolve(".claude/skills/release-notes/notes.txt")));
+
+        return claudeCodeChat.perform(
+            ParametersFactory.create(Map.of("script", "hello", "skills", List.of(aiSkillId))), Map.of(),
+            ParametersFactory.create(Map.of()), actionContextAware);
+    }
+
+    private void recordFirstVersion(String workflowId, long aiSkillId) {
+        AiSkillVersion aiSkillVersion = aiSkillVersionRepository.findByAiSkillIdAndVersion(aiSkillId, 1)
+            .orElseThrow();
+
+        WorkflowAiSkillVersion workflowAiSkillVersion = new WorkflowAiSkillVersion();
+
+        workflowAiSkillVersion.setWorkflowId(workflowId);
+        workflowAiSkillVersion.setAiSkillId(aiSkillId);
+        workflowAiSkillVersion.setAiSkillVersionId(aiSkillVersion.getId());
+
+        workflowAiSkillVersionRepository.save(workflowAiSkillVersion);
+    }
+
     private static Map<String, String> readFiles(Path directory) throws IOException {
         Map<String, String> files = new TreeMap<>();
 
@@ -171,6 +223,17 @@ class ClaudeCodeChatIntTest {
         ActionContextAware actionContextAware = mock(ActionContextAware.class);
 
         when(actionContextAware.getJobId()).thenReturn(7L);
+        when(actionContextAware.isEditorEnvironment()).thenReturn(true);
+
+        return actionContextAware;
+    }
+
+    private static ActionContextAware workflowContext(String workflowId, boolean editorEnvironment) {
+        ActionContextAware actionContextAware = mock(ActionContextAware.class);
+
+        when(actionContextAware.getJobId()).thenReturn(7L);
+        when(actionContextAware.getWorkflowId()).thenReturn(workflowId);
+        when(actionContextAware.isEditorEnvironment()).thenReturn(editorEnvironment);
 
         return actionContextAware;
     }

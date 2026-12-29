@@ -39,7 +39,9 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableArrayProperty;
 import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -110,7 +112,7 @@ public class ClaudeCodeChat {
             inputParameters.getRequiredString(SCRIPT), claudeCodeWorkspaceResolver.getQuota(workspace),
             () -> ClaudeCodeUtil.getMcpServerConfigs(
                 mcpServers, componentConnections, clusterElementDefinitionService, context),
-            skillsDirectory -> claudeCodeSkillWriter.write(skillIds, skillsDirectory),
+            skillsDirectory -> claudeCodeSkillWriter.write(skillIds, toSelector(context), skillsDirectory),
             claudeCodeExecutor);
     }
 
@@ -147,5 +149,15 @@ public class ClaudeCodeChat {
                     "and '_' only.")
             .defaultValue(DEFAULT_WORKSPACE_NAME)
             .advancedOption(true);
+    }
+
+    private static AiSkillVersionSelector toSelector(ActionContext context) {
+        if (!(context instanceof ActionContextAware actionContextAware)) {
+            return new AiSkillVersionSelector(null, null, null);
+        }
+
+        Long jobId = context.isEditorEnvironment() ? null : actionContextAware.getJobId();
+
+        return new AiSkillVersionSelector(actionContextAware.getWorkflowId(), jobId, null);
     }
 }

@@ -25,7 +25,8 @@ import com.bytechef.component.definition.Option;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
-import com.bytechef.platform.ai.skill.facade.AiSkillFacade.AiSkillDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -69,19 +70,19 @@ public class ClaudeCodeSkillWriter {
         return options;
     }
 
-    public void write(List<Long> skillIds, Path skillsDirectory) throws IOException {
+    public void write(List<Long> skillIds, AiSkillVersionSelector selector, Path skillsDirectory) throws IOException {
         for (Long skillId : skillIds) {
             if (skillId == null) {
                 throw new IllegalArgumentException("Unexpected null skill item in configuration");
             }
 
-            AiSkillDownload aiSkillDownload = aiSkillFacade.getAiSkillWithDownload(skillId);
+            AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(skillId, selector);
 
-            AiSkill aiSkill = aiSkillDownload.aiSkill();
+            String skillName = aiSkillVersionDownload.name();
 
-            Path skillDirectory = getSkillDirectory(skillsDirectory, aiSkill.getName(), skillId);
+            Path skillDirectory = getSkillDirectory(skillsDirectory, skillName, skillId);
 
-            extractSkill(aiSkillDownload.bytes(), skillDirectory, aiSkill.getName());
+            extractSkill(aiSkillVersionDownload.bytes(), skillDirectory, skillName);
         }
     }
 
