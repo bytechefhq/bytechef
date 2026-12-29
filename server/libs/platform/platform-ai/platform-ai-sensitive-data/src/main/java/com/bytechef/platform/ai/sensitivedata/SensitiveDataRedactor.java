@@ -23,8 +23,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -51,19 +54,24 @@ public class SensitiveDataRedactor {
     private final List<SensitiveDataDetector> detectors;
     private final DetectionBounds bounds;
     private final boolean strict;
+    private final boolean overlapRemaindersRedacted;
 
     public SensitiveDataRedactor(List<SensitiveDataDetector> detectors) {
         this(detectors, DetectionBounds.DEFAULTS);
     }
 
     public SensitiveDataRedactor(List<SensitiveDataDetector> detectors, DetectionBounds bounds) {
-        this(detectors, bounds, false);
+        this(detectors, bounds, false, false);
     }
 
-    private SensitiveDataRedactor(List<SensitiveDataDetector> detectors, DetectionBounds bounds, boolean strict) {
+    private SensitiveDataRedactor(
+        List<SensitiveDataDetector> detectors, DetectionBounds bounds, boolean strict,
+        boolean overlapRemaindersRedacted) {
+
         this.detectors = List.copyOf(detectors);
         this.bounds = Objects.requireNonNull(bounds, "bounds must not be null");
         this.strict = strict;
+        this.overlapRemaindersRedacted = overlapRemaindersRedacted;
     }
 
     public static SensitiveDataRedactor strict(List<SensitiveDataDetector> detectors) {
@@ -71,7 +79,11 @@ public class SensitiveDataRedactor {
     }
 
     public static SensitiveDataRedactor strict(List<SensitiveDataDetector> detectors, DetectionBounds bounds) {
-        return new SensitiveDataRedactor(detectors, bounds, true);
+        return new SensitiveDataRedactor(detectors, bounds, true, false);
+    }
+
+    public SensitiveDataRedactor withOverlapRemaindersRedacted() {
+        return new SensitiveDataRedactor(detectors, bounds, strict, true);
     }
 
     public record DetectionBounds(Duration timeout, int maxUnwindowableInput) {
@@ -105,7 +117,7 @@ public class SensitiveDataRedactor {
             return this;
         }
 
-        return new SensitiveDataRedactor(streamSafeDetectors, bounds, strict);
+        return new SensitiveDataRedactor(streamSafeDetectors, bounds, strict, overlapRemaindersRedacted);
     }
 
     public List<SensitiveSpan> detectCandidates(String text, @Nullable SensitiveDataMetrics metrics) {
@@ -235,7 +247,7 @@ public class SensitiveDataRedactor {
             return new RedactionResult(text, List.of());
         }
 
-        List<SensitiveSpan> accepted = resolve(candidates);
+        List<SensitiveSpan> accepted = resolve(candidates, overlapRemaindersRedacted ? text : null);
 
         return new RedactionResult(apply(text, accepted, replacer), accepted);
     }
@@ -281,6 +293,10 @@ public class SensitiveDataRedactor {
     }
 
     static List<SensitiveSpan> resolve(List<SensitiveSpan> candidates) {
+        return resolve(candidates, null);
+    }
+
+    private static List<SensitiveSpan> resolve(List<SensitiveSpan> candidates, @Nullable String remainderText) {
         if (candidates.isEmpty()) {
             return List.of();
         }
@@ -290,14 +306,80 @@ public class SensitiveDataRedactor {
         ordered.sort(RESOLUTION_ORDER);
 
         List<SensitiveSpan> accepted = new ArrayList<>();
+        NavigableMap<Integer, SensitiveSpan> acceptedByStart = new TreeMap<>();
 
         for (SensitiveSpan candidate : ordered) {
-            if (!overlapsAny(candidate, accepted)) {
+            List<SensitiveSpan> overlapping = getOverlapping(candidate, acceptedByStart);
+
+            if (overlapping.isEmpty()) {
                 accepted.add(candidate);
+                acceptedByStart.put(candidate.start(), candidate);
+            } else if (remainderText != null) {
+                for (SensitiveSpan remainder : getRemainders(candidate, overlapping, remainderText)) {
+                    accepted.add(remainder);
+                    acceptedByStart.put(remainder.start(), remainder);
+                }
             }
         }
 
         return accepted;
+    }
+
+    private static List<SensitiveSpan> getOverlapping(
+        SensitiveSpan candidate, NavigableMap<Integer, SensitiveSpan> acceptedByStart) {
+
+        List<SensitiveSpan> overlapping = new ArrayList<>();
+
+        Map.Entry<Integer, SensitiveSpan> previousEntry = acceptedByStart.lowerEntry(candidate.start());
+
+        if (previousEntry != null && candidate.overlaps(previousEntry.getValue())) {
+            overlapping.add(previousEntry.getValue());
+        }
+
+        NavigableMap<Integer, SensitiveSpan> startingInside = acceptedByStart.subMap(
+            candidate.start(), true, candidate.end(), false);
+
+        overlapping.addAll(startingInside.values());
+
+        return overlapping;
+    }
+
+    private static List<SensitiveSpan> getRemainders(
+        SensitiveSpan candidate, List<SensitiveSpan> overlapping, String text) {
+
+        List<SensitiveSpan> remainders = new ArrayList<>();
+        int position = candidate.start();
+
+        for (SensitiveSpan span : overlapping) {
+            addRemainder(candidate, position, span.start(), text, remainders);
+
+            position = Math.max(position, span.end());
+        }
+
+        addRemainder(candidate, position, candidate.end(), text, remainders);
+
+        return remainders;
+    }
+
+    private static void addRemainder(
+        SensitiveSpan candidate, int start, int end, String text, List<SensitiveSpan> remainders) {
+
+        int remainderStart = start;
+        int remainderEnd = end;
+
+        while (remainderStart < remainderEnd && Character.isWhitespace(text.charAt(remainderStart))) {
+            remainderStart++;
+        }
+
+        while (remainderStart < remainderEnd && Character.isWhitespace(text.charAt(remainderEnd - 1))) {
+            remainderEnd--;
+        }
+
+        if (remainderStart < remainderEnd) {
+            remainders.add(
+                new SensitiveSpan(
+                    candidate.kind(), candidate.category(), remainderStart, remainderEnd, candidate.confidence()));
+        }
     }
 
     static String apply(String text, List<SensitiveSpan> accepted) {
@@ -311,15 +393,19 @@ public class SensitiveDataRedactor {
 
         List<SensitiveSpan> ordered = new ArrayList<>(accepted);
 
-        ordered.sort(
-            Comparator.comparingInt(SensitiveSpan::start)
-                .reversed());
+        ordered.sort(Comparator.comparingInt(SensitiveSpan::start));
 
-        StringBuilder builder = new StringBuilder(text);
+        StringBuilder builder = new StringBuilder(text.length());
+        int position = 0;
 
         for (SensitiveSpan span : ordered) {
-            builder.replace(span.start(), span.end(), replacer.apply(span));
+            builder.append(text, position, span.start())
+                .append(replacer.apply(span));
+
+            position = span.end();
         }
+
+        builder.append(text, position, text.length());
 
         return builder.toString();
     }
@@ -394,15 +480,5 @@ public class SensitiveDataRedactor {
             throw new SensitiveDataDetectionException(
                 "Sensitive-data detector '" + detector.name() + "' " + reason, cause);
         }
-    }
-
-    private static boolean overlapsAny(SensitiveSpan candidate, List<SensitiveSpan> accepted) {
-        for (SensitiveSpan span : accepted) {
-            if (candidate.overlaps(span)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }
