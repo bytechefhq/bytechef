@@ -374,7 +374,12 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         List<IntegrationInstanceConfigurationWorkflow> integrationInstanceConfigurationWorkflows =
             integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflows(id);
 
-        List<Long> jobIds = principalJobService.getJobIds(id, PlatformType.EMBEDDED);
+        List<IntegrationInstance> integrationInstances = integrationInstanceService.getIntegrationInstances(id);
+
+        List<Long> jobIds = integrationInstances.stream()
+            .flatMap(integrationInstance -> CollectionUtils.stream(
+                principalJobService.getJobIds(integrationInstance.getId(), PlatformType.EMBEDDED)))
+            .toList();
 
         for (long jobId : jobIds) {
             triggerExecutionService.deleteJobTriggerExecution(jobId);
@@ -390,8 +395,6 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         for (long jobId : orderedJobIds) {
             jobFacade.deleteJob(jobId);
         }
-
-        List<IntegrationInstance> integrationInstances = integrationInstanceService.getIntegrationInstances(id);
 
         for (IntegrationInstance integrationInstance : integrationInstances) {
             integrationInstanceFacade.deleteIntegrationInstance(integrationInstance.getId());
