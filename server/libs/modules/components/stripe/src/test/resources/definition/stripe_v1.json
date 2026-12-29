@@ -13804,7 +13804,10 @@
     "properties": [ ],
     "title": "New Customer",
     "type": "DYNAMIC_WEBHOOK",
-    "webhookDeliveryId": null,
+    "webhookDeliveryId": {
+      "source": "BODY_PROPERTY",
+      "name": "id"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,
@@ -14146,7 +14149,10 @@
     "properties": [ ],
     "title": "New Invoice",
     "type": "DYNAMIC_WEBHOOK",
-    "webhookDeliveryId": null,
+    "webhookDeliveryId": {
+      "source": "BODY_PROPERTY",
+      "name": "id"
+    },
     "webhookDisable": { },
     "webhookEnable": { },
     "webhookRawBody": false,

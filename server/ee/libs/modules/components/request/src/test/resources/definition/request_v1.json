@@ -204,7 +204,10 @@
     } ],
     "title": "Auto Respond",
     "type": "STATIC_WEBHOOK",
-    "webhookDeliveryId": null,
+    "webhookDeliveryId": {
+      "source": "HEADER",
+      "name": "Idempotency-Key"
+    },
     "webhookDisable": null,
     "webhookEnable": null,
     "webhookRawBody": false,

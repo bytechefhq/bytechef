@@ -9300,6 +9300,7 @@
     } ],
     "title": "New Message to Bot",
     "type": "DYNAMIC_WEBHOOK",
+    "webhookDeliveryId": null,
     "webhookDisable": null,
     "webhookEnable": { },
     "webhookRawBody": false,
