@@ -65,6 +65,8 @@ import com.bytechef.automation.datasync.dto.DataSyncVersionDTO;
 import com.bytechef.automation.datasync.exception.DataSyncErrorType;
 import com.bytechef.automation.datasync.repository.DataSyncElementRepository;
 import com.bytechef.automation.datasync.repository.DataSyncRepository;
+import com.bytechef.automation.datasync.security.DataSyncElementVisibilityProvider;
+import com.bytechef.automation.datasync.security.DataSyncVisibilityProvider;
 import com.bytechef.automation.datasync.service.DataSyncService;
 import com.bytechef.automation.datasync.tool.DataSyncToolCallbacksFactory;
 import com.bytechef.automation.datasync.util.DataSyncWorkflowUtils;
@@ -82,6 +84,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfiguration;
 import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConnection;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.file.storage.SharedTemplateFileStorage;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -141,7 +144,13 @@ import tools.jackson.core.type.TypeReference;
 class DataSyncFacadeIntTest {
 
     @Autowired
+    private DataSyncElementVisibilityProvider dataSyncElementVisibilityProvider;
+
+    @Autowired
     private DataSyncFacade dataSyncFacade;
+
+    @Autowired
+    private DataSyncVisibilityProvider dataSyncVisibilityProvider;
 
     @Autowired
     private ProjectCodeWorkflowInfoSupplier projectCodeWorkflowInfoSupplier;
@@ -393,6 +402,42 @@ class DataSyncFacadeIntTest {
         assertThat(dataSyncFacade.getDataSyncs(workspaceId))
             .extracting(DataSyncDTO::draftWorkflowId)
             .containsExactlyInAnyOrder(first.draftWorkflowId(), second.draftWorkflowId());
+    }
+
+    @Test
+    void testDataSyncsFollowTheVisibilityOfTheirProject() {
+        DataSyncDTO sharedDataSyncDTO = dataSyncFacade.createDataSync("Shared", null, workspaceId, null);
+        DataSyncDTO privateDataSyncDTO = dataSyncFacade.createDataSync("Private", null, workspaceId, null);
+
+        long privateDataSyncId = dataSyncId(privateDataSyncDTO);
+
+        dataSyncFacade.setDataSyncElement(privateDataSyncId, Kind.SOURCE, "csvFile", 1, "read", Map.of(), 1L);
+
+        Project project = projectService.getProject(privateDataSyncDTO.projectId());
+
+        project.setVisibility(ResourceVisibility.PRIVATE);
+
+        projectRepository.save(project);
+
+        assertThat(dataSyncFacade.getDataSyncs(workspaceId)).extracting(this::dataSyncId)
+            .containsExactly(dataSyncId(sharedDataSyncDTO));
+
+        DataSyncElement element = dataSyncElementRepository.findAll()
+            .iterator()
+            .next();
+
+        assertThat(dataSyncVisibilityProvider.visibilityResourceType()).isEqualTo("Project");
+        assertThat(
+            List.of(
+                dataSyncVisibilityProvider.fetchVisibility(privateDataSyncId)
+                    .orElseThrow(),
+                dataSyncElementVisibilityProvider.fetchVisibility(element.getId())
+                    .orElseThrow()))
+                        .allSatisfy(visibilityRecord -> {
+                            assertThat(visibilityRecord.id()).isEqualTo(privateDataSyncDTO.projectId());
+                            assertThat(visibilityRecord.visibility()).isEqualTo(ResourceVisibility.PRIVATE);
+                        });
+        assertThat(dataSyncVisibilityProvider.fetchVisibility(Long.MAX_VALUE)).isEmpty();
     }
 
     @Test

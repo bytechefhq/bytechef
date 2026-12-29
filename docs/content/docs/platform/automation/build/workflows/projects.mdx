@@ -54,10 +54,10 @@ named.
 
 ### Everything in a project follows its visibility
 
-A project's workflows, deployments and workflow executions have no visibility of their own: they are
-exactly as visible as the project. When a project is private, a member who cannot see it
+A project's workflows, AI agents, data syncs, deployments and workflow executions have no visibility of
+their own: they are exactly as visible as the project. When a project is private, a member who cannot see it
 
-- does not find the project, its workflows, its deployments or its executions in any list or search, and
+- does not find the project, or anything in it, in any list or search, and
 - is refused (HTTP 403, or a GraphQL `FORBIDDEN` error) when opening any of them directly.
 
 Visibility comes on top of workspace roles, not instead of them: a member still needs the scope for

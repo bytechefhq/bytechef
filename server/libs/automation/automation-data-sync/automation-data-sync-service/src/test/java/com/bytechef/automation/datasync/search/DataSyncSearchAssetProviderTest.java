@@ -23,6 +23,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.service.DataSyncService;
@@ -39,8 +40,9 @@ class DataSyncSearchAssetProviderTest {
 
     private final DataSyncService dataSyncService = mock(DataSyncService.class);
     private final ProjectService projectService = mock(ProjectService.class);
+    private final ProjectVisibilityFilter projectVisibilityFilter = mock(ProjectVisibilityFilter.class);
     private final DataSyncSearchAssetProvider searchAssetProvider = new DataSyncSearchAssetProvider(
-        dataSyncService, projectService);
+        dataSyncService, projectService, projectVisibilityFilter);
 
     @BeforeEach
     void beforeEach() {
@@ -52,6 +54,8 @@ class DataSyncSearchAssetProviderTest {
         when(dataSyncService.getDataSyncs(10L)).thenReturn(dataSyncs);
         when(dataSyncService.getProjectIds(anyCollection())).thenReturn(Map.of(1L, 100L, 2L, 200L));
         when(projectService.getProjects(anyList())).thenReturn(projects);
+        when(projectVisibilityFilter.filterVisible(anyCollection())).thenAnswer(
+            invocation -> List.copyOf(invocation.getArgument(0)));
     }
 
     @Test
@@ -61,6 +65,15 @@ class DataSyncSearchAssetProviderTest {
         assertThat(results).containsExactly(
             new DataSyncSearchResult(2L, "Order lookup", null, 200L, "Helpdesk"),
             new DataSyncSearchResult(1L, "Support helper", null, 100L, "Orders"));
+    }
+
+    @Test
+    void testSearchLeavesOutHiddenProjects() {
+        List<Project> visibleProjects = List.of(createProject(200L, "Helpdesk"));
+
+        when(projectVisibilityFilter.filterVisible(anyCollection())).thenReturn(visibleProjects);
+
+        assertThat(searchAssetProvider.search("order", 10, Set.of(10L))).hasSize(1);
     }
 
     @Test

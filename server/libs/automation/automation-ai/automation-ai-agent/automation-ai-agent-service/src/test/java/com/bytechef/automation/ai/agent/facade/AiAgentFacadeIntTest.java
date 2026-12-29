@@ -40,6 +40,9 @@ import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.repository.AiAgentChannelRepository;
 import com.bytechef.automation.ai.agent.repository.AiAgentElementRepository;
 import com.bytechef.automation.ai.agent.repository.AiAgentRepository;
+import com.bytechef.automation.ai.agent.security.AiAgentChannelVisibilityProvider;
+import com.bytechef.automation.ai.agent.security.AiAgentElementVisibilityProvider;
+import com.bytechef.automation.ai.agent.security.AiAgentVisibilityProvider;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils;
 import com.bytechef.automation.configuration.domain.Project;
@@ -73,6 +76,7 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConne
 import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
@@ -120,6 +124,15 @@ class AiAgentFacadeIntTest {
 
     @Autowired
     private AiAgentFacade agentFacade;
+
+    @Autowired
+    private AiAgentChannelVisibilityProvider aiAgentChannelVisibilityProvider;
+
+    @Autowired
+    private AiAgentElementVisibilityProvider aiAgentElementVisibilityProvider;
+
+    @Autowired
+    private AiAgentVisibilityProvider aiAgentVisibilityProvider;
 
     @Autowired
     private AiAgentProjectPublishPreListener aiAgentProjectPublishPreListener;
@@ -250,6 +263,58 @@ class AiAgentFacadeIntTest {
         Project secondProject = projectService.getProject(secondAgentDTO.projectId());
 
         assertThat(secondProject.getName()).isEqualTo("Support Bot (2)");
+    }
+
+    @Test
+    void testGetAgentsHidesTheAgentsOfAPrivateProject() {
+        AiAgentDTO sharedAgentDTO = agentFacade.createAgent("Shared", null, workspaceId, null);
+        AiAgentDTO privateAgentDTO = agentFacade.createAgent("Private", null, workspaceId, null);
+
+        makeProjectPrivate(privateAgentDTO.projectId());
+
+        assertThat(agentFacade.getAgents(workspaceId)).extracting(this::agentId)
+            .containsExactly(agentId(sharedAgentDTO));
+    }
+
+    @Test
+    void testCreateAgentAvoidsTheNameOfAHiddenAgent() {
+        AiAgentDTO privateAgentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+
+        makeProjectPrivate(privateAgentDTO.projectId());
+
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+
+        AiAgent privateAgent = privateAgentDTO.agent();
+        AiAgent agent = agentDTO.agent();
+
+        assertThat(agent.getName()).isNotEqualTo(privateAgent.getName());
+    }
+
+    @Test
+    void testAgentTakesTheVisibilityOfItsProject() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+
+        makeProjectPrivate(agentDTO.projectId());
+
+        AiAgentChannel channel = agentDTO.channels()
+            .getFirst();
+        AiAgentElement element = agentDTO.elements()
+            .getFirst();
+
+        assertThat(aiAgentVisibilityProvider.visibilityResourceType()).isEqualTo("Project");
+        assertThat(
+            List.of(
+                aiAgentVisibilityProvider.fetchVisibility(agentId(agentDTO))
+                    .orElseThrow(),
+                aiAgentChannelVisibilityProvider.fetchVisibility(channel.getId())
+                    .orElseThrow(),
+                aiAgentElementVisibilityProvider.fetchVisibility(element.getId())
+                    .orElseThrow()))
+                        .allSatisfy(visibilityRecord -> {
+                            assertThat(visibilityRecord.id()).isEqualTo(agentDTO.projectId());
+                            assertThat(visibilityRecord.visibility()).isEqualTo(ResourceVisibility.PRIVATE);
+                        });
+        assertThat(aiAgentVisibilityProvider.fetchVisibility(Long.MAX_VALUE)).isEmpty();
     }
 
     @Test
@@ -526,6 +591,14 @@ class AiAgentFacadeIntTest {
             .hasMessageContaining("is a 'slack' connection");
 
         verifyNoInteractions(clusterElementDefinitionFacade);
+    }
+
+    private void makeProjectPrivate(long projectId) {
+        Project project = projectService.getProject(projectId);
+
+        project.setVisibility(ResourceVisibility.PRIVATE);
+
+        projectRepository.save(project);
     }
 
     private Map<String, Object> addMcpTool(Map<String, Object> toolParameters, Long connectionId) {
@@ -1452,6 +1525,24 @@ class AiAgentFacadeIntTest {
 
         assertThat(agentElementRepository.findAll())
             .noneMatch(element -> AiAgentElement.KIND_MODEL.equals(element.getKind()));
+    }
+
+    @Test
+    void testAnAgentOfAPrivateProjectCannotBeAddedAsASubAgent() {
+        AiAgent agent = agentFacade.createAgent("Support Bot", null, workspaceId, null)
+            .agent();
+        AiAgentDTO hiddenAgentDTO = agentFacade.createAgent("Hidden Bot", null, workspaceId, null);
+
+        makeProjectPrivate(hiddenAgentDTO.projectId());
+
+        long hiddenAgentId = agentId(hiddenAgentDTO);
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_SUB_AGENT, hiddenAgentId, Map.of(), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.REFERENCE_NOT_IN_WORKSPACE.getErrorKey()));
     }
 
     @Test

@@ -17,6 +17,7 @@
 package com.bytechef.automation.datasync.search;
 
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.datasync.domain.DataSync;
 import com.bytechef.automation.datasync.service.DataSyncService;
@@ -39,10 +40,15 @@ class DataSyncSearchAssetProvider implements SearchAssetProvider {
 
     private final DataSyncService dataSyncService;
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
 
-    DataSyncSearchAssetProvider(DataSyncService dataSyncService, ProjectService projectService) {
+    DataSyncSearchAssetProvider(
+        DataSyncService dataSyncService, ProjectService projectService,
+        ProjectVisibilityFilter projectVisibilityFilter) {
+
         this.dataSyncService = dataSyncService;
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
     }
 
     @Override
@@ -65,7 +71,8 @@ class DataSyncSearchAssetProvider implements SearchAssetProvider {
             .distinct()
             .toList();
 
-        Map<Long, String> projectNames = projectService.getProjects(distinctProjectIds)
+        Map<Long, String> projectNames = projectVisibilityFilter
+            .filterVisible(projectService.getProjects(distinctProjectIds))
             .stream()
             .collect(Collectors.toMap(Project::getId, Project::getName));
 
