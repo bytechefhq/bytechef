@@ -6,7 +6,6 @@ All URIs are relative to */api/embedded/internal*
 |------------- | ------------- | -------------|
 | [**changeIntegrationInstanceConfigurationConnectedUserVersion**](IntegrationInstanceConfigurationApi.md#changeintegrationinstanceconfigurationconnecteduserversion) | **POST** /integration-instance-configurations/{id}/change-version | Change the integration version of one connected user |
 | [**createIntegrationInstanceConfiguration**](IntegrationInstanceConfigurationApi.md#createintegrationinstanceconfiguration) | **POST** /integration-instance-configurations | Create a new integration instance configuration |
-| [**createIntegrationInstanceConfigurationWorkflowJob**](IntegrationInstanceConfigurationApi.md#createintegrationinstanceconfigurationworkflowjob) | **POST** /integration-instance-configurations/{id}/workflows/{workflowId}/jobs | Create a request for running a new job |
 | [**deleteIntegrationInstanceConfiguration**](IntegrationInstanceConfigurationApi.md#deleteintegrationinstanceconfiguration) | **DELETE** /integration-instance-configurations/{id} | Delete an integration instance configuration |
 | [**enableIntegrationInstanceConfiguration**](IntegrationInstanceConfigurationApi.md#enableintegrationinstanceconfiguration) | **PATCH** /integration-instance-configurations/{id}/enable/{enable} | Enable/disable an integration instance configuration |
 | [**enableIntegrationInstanceConfigurationWorkflow**](IntegrationInstanceConfigurationApi.md#enableintegrationinstanceconfigurationworkflow) | **PATCH** /integration-instance-configurations/{id}/workflows/{workflowId}/enable/{enable} | Enable/disable a workflow of an integration instance configuration |
@@ -156,76 +155,6 @@ No authorization required
 | Status code | Description | Response headers |
 |-------------|-------------|------------------|
 | **200** | The integration instance configuration id. |  -  |
-
-[[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
-
-
-## createIntegrationInstanceConfigurationWorkflowJob
-
-> CreateIntegrationInstanceConfigurationWorkflowJob200Response createIntegrationInstanceConfigurationWorkflowJob(id, workflowId)
-
-Create a request for running a new job
-
-Create a request for running a new job.
-
-### Example
-
-```ts
-import {
-  Configuration,
-  IntegrationInstanceConfigurationApi,
-} from '';
-import type { CreateIntegrationInstanceConfigurationWorkflowJobRequest } from '';
-
-async function example() {
-  console.log("🚀 Testing  SDK...");
-  const api = new IntegrationInstanceConfigurationApi();
-
-  const body = {
-    // number | The id of an integration instance configuration.
-    id: 789,
-    // string | The id of the workflow to execute.
-    workflowId: workflowId_example,
-  } satisfies CreateIntegrationInstanceConfigurationWorkflowJobRequest;
-
-  try {
-    const data = await api.createIntegrationInstanceConfigurationWorkflowJob(body);
-    console.log(data);
-  } catch (error) {
-    console.error(error);
-  }
-}
-
-// Run the test
-example().catch(console.error);
-```
-
-### Parameters
-
-
-| Name | Type | Description  | Notes |
-|------------- | ------------- | ------------- | -------------|
-| **id** | `number` | The id of an integration instance configuration. | [Defaults to `undefined`] |
-| **workflowId** | `string` | The id of the workflow to execute. | [Defaults to `undefined`] |
-
-### Return type
-
-[**CreateIntegrationInstanceConfigurationWorkflowJob200Response**](CreateIntegrationInstanceConfigurationWorkflowJob200Response.md)
-
-### Authorization
-
-No authorization required
-
-### HTTP request headers
-
-- **Content-Type**: Not defined
-- **Accept**: `application/json`
-
-
-### HTTP response details
-| Status code | Description | Response headers |
-|-------------|-------------|------------------|
-| **200** | The id of a created job. |  -  |
 
 [[Back to top]](#) [[Back to API list]](../README.md#api-endpoints) [[Back to Model list]](../README.md#models) [[Back to README]](../README.md)
 
