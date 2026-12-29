@@ -18,6 +18,9 @@ import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.WorkspaceScopedToolCallbackFactory;
 import com.bytechef.ai.tool.artifact.ToolArtifactRecorder;
 import com.bytechef.ai.tool.catalog.AgentToolCatalog;
+import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -74,6 +77,7 @@ import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
+import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import java.util.Set;
@@ -393,6 +397,10 @@ public class AiHubConfigurationContextIntTest {
             .withBean("workerExecutor", Executor.class, () -> Runnable::run)
             .withBean(CacheManager.class, ConcurrentMapCacheManager::new)
             .withBean(WebhookWorkflowExecutor.class, () -> mock(WebhookWorkflowExecutor.class))
+            .withBean(ApprovalTokens.class, () -> mock(ApprovalTokens.class))
+            .withBean(JobService.class, () -> mock(JobService.class))
+            .withBean(TaskExecutionService.class, () -> mock(TaskExecutionService.class))
+            .withBean(TaskFileStorage.class, () -> mock(TaskFileStorage.class))
             .withBean(ProjectDeploymentFacade.class, () -> aiHubAgentFixtures.projectDeploymentFacade)
             .withBean(WebSearchToolCallbacks.class, () -> mock(WebSearchToolCallbacks.class));
     }
