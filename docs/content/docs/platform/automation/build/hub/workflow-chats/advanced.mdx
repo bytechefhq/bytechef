@@ -24,6 +24,36 @@ A chat can pause a run only when the reply is streamed. If the workflow has no s
 after the pausing step, the chat shows an error that says the chat cannot pause the run for an
 approval or wait step. Add a streaming step, such as an AI Agent, after it.
 
+### Requests answered outside the chat
+
+This applies to workflow chats in the AI Hub. The **Chats** page keeps its conversation in the
+browser and does not follow answers from elsewhere.
+
+An approval or a form can also be answered outside the chat, for example on the approval page or
+in Slack. While the chat is open, the AI Hub notices this within about ten seconds, or within about
+a minute when the chat has been open for more than five minutes. The card then changes:
+
+- While the run continues, the card says that the request is closed and the agent is working.
+- When the run finishes, the card closes and the whole answer appears at the end of the chat. Text
+  that an AI Agent wrote before its last tool call is not part of it.
+- When the run finishes without a text, the card says that the run finished.
+- When the run fails, is stopped, or its request expires, the card says that the run ended without
+  an answer.
+- When the run asks for something else, a new card appears.
+
+The card does not say whether the request was approved or rejected.
+
+Older chats are checked when you open them. A card whose request expired or was abandoned closes
+and says that the run ended without an answer, and no message is added. If the run finished, its
+answer is added once, at the end of the chat.
+
+Some requests are not followed:
+
+- A question that an AI Agent asks in the chat as a message.
+- Cards from before the AI Hub stored which run a request belongs to. They do not change.
+- A request that was answered elsewhere while the chat was closed, when the run has paused at least
+  twice more since. Its card stays open until the run ends.
+
 ## Embedded chat
 
 Setting the trigger's **Mode** to **Embedded Chat** removes the workflow from the **Chats** page.
