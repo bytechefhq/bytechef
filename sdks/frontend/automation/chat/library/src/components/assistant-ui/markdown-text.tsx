@@ -16,6 +16,7 @@ import { TooltipIconButton } from "@/components/assistant-ui/tooltip-icon-button
 import { InsideMarkdownLinkContext } from "@/components/InsideMarkdownLinkContext";
 import { MarkdownPicture } from "@/components/MarkdownPicture";
 import { cn } from "@/utils/cn";
+import { getLinkTarget } from "@/utils/markdown-link-utils";
 
 const MarkdownTextImpl = () => {
   return (
@@ -149,6 +150,7 @@ const defaultComponents = memoizeMarkdownComponents({
         className,
       )}
       {...props}
+      {...getLinkTarget(props.href, document.baseURI)}
     >
       <InsideMarkdownLinkContext.Provider value={true}>
         {children}
