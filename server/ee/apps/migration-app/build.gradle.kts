@@ -20,9 +20,14 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
+val aiSkillServiceProject = project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-service")
 val dataTableServiceProject = project(":server:libs:platform:platform-data-table:platform-data-table-service")
 
 val syncLiquibaseCustomChanges by tasks.registering(Sync::class) {
+    from(aiSkillServiceProject.layout.projectDirectory.dir("src/main/java")) {
+        include("com/bytechef/platform/ai/skill/migration/**")
+    }
+
     from(dataTableServiceProject.layout.projectDirectory.dir("src/main/java")) {
         include("com/bytechef/platform/data/table/configuration/migration/**")
     }
@@ -44,6 +49,7 @@ dependencies {
     implementation(project(":server:ee:libs:core:tenant:tenant-multi-service"))
     implementation(project(":server:libs:config:liquibase-config"))
     implementation(project(":server:libs:core:commons:commons-data"))
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-skill:platform-ai-skill-api"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
 
