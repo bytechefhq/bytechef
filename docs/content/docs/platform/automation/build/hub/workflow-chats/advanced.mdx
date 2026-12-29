@@ -37,22 +37,30 @@ a minute when the chat has been open for more than five minutes. The card then c
 - When the run finishes, the card closes and the whole answer appears at the end of the chat. Text
   that an AI Agent wrote before its last tool call is not part of it.
 - When the run finishes without a text, the card says that the run finished.
-- When the run fails, is stopped, or its request expires, the card says that the run ended without
+- When the run fails or is stopped, or an approval expires, the card says that the run ended without
+  an answer. An expired form or question does not end the run, so its card changes as it does after
   an answer.
-- When the run asks for something else, a new card appears.
+- When the run asks for something else and sends that to the chat, a new card appears.
+- When the run asks for something else but does not send it to the chat, for example only to a
+  manager in Slack, the chat gets no card. It shows the text "The workflow is waiting for a response
+  before it can continue." From then on the chat does not follow this run, so the answer of the run
+  does not appear in it.
 
 The card does not say whether the request was approved or rejected.
 
-Older chats are checked when you open them. A card whose request expired or was abandoned closes
-and says that the run ended without an answer, and no message is added. If the run finished, its
-answer is added once, at the end of the chat.
+When a card closes, the chat loads its messages again. Text that you typed into another open card
+can be lost.
+
+Older chats are checked when you open them. A card whose approval expired or whose run was stopped
+closes and says that the run ended without an answer, and no message is added. If the run finished,
+its answer is added once, at the end of the chat.
 
 Some requests are not followed:
 
 - A question that an AI Agent asks in the chat as a message.
 - Cards from before the AI Hub stored which run a request belongs to. They do not change.
-- A request that was answered elsewhere while the chat was closed, when the run has paused at least
-  twice more since. Its card stays open until the run ends.
+- A request that was answered elsewhere, when the next request of the run was answered too before the
+  chat noticed the first answer. Its card stays open until the run ends.
 
 ## Embedded chat
 
