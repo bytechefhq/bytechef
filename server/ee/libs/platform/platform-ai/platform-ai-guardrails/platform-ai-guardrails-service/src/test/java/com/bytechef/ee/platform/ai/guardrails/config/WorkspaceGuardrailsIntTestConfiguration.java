@@ -16,6 +16,7 @@ import com.bytechef.ee.platform.audit.aspect.AuditAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditCaptureAspect;
 import com.bytechef.ee.platform.audit.aspect.AuditMapperResolver;
 import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
+import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.jackson.config.JacksonConfiguration;
@@ -25,6 +26,7 @@ import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
+import org.mockito.Mockito;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -40,7 +42,7 @@ import tools.jackson.databind.ObjectMapper;
  * @author Ivica Cardic
  */
 @ComponentScan(basePackages = {
-    "com.bytechef.ee.platform.ai.guardrails", "com.bytechef.encryption"
+    "com.bytechef.ee.platform.ai.guardrails", "com.bytechef.ee.platform.job.workspace", "com.bytechef.encryption"
 })
 @EnableAutoConfiguration
 @EnableMethodSecurity
@@ -59,6 +61,11 @@ public class WorkspaceGuardrailsIntTestConfiguration {
     @Bean
     EncryptionKey encryptionKey() {
         return () -> "tTB1/UBIbYLuCXVi4PPfzA==";
+    }
+
+    @Bean
+    JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor() {
+        return Mockito.mock(JobPrincipalWorkspaceAccessor.class);
     }
 
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

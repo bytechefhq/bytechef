@@ -1,0 +1,142 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.platform.ai.guardrails.engine;
+
+import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
+import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings;
+import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
+import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
+import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.sensitivedata.RegexPiiDetector;
+import com.bytechef.platform.ai.sensitivedata.RegexSecretDetector;
+import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
+import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
+import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.constant.PlatformType;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.EnumSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+@Component
+@ConditionalOnEEVersion
+public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvider {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceGuardrailsProviderImpl.class);
+
+    private final ApplicationProperties.Ai.Guardrails guardrailsProperties;
+    private final GuardrailsMetrics guardrailsMetrics;
+    private final JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor;
+    private final JobPrincipalWorkspaceResolver jobPrincipalWorkspaceResolver;
+    private final ObjectMapper objectMapper;
+    private final SensitiveDataRedactor sensitiveDataRedactor;
+    private final WorkspaceGuardrailsSettingsService workspaceGuardrailsSettingsService;
+
+    @SuppressFBWarnings("EI2")
+    public WorkspaceGuardrailsProviderImpl(
+        ApplicationProperties applicationProperties, GuardrailsMetrics guardrailsMetrics,
+        JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor,
+        JobPrincipalWorkspaceResolver jobPrincipalWorkspaceResolver, ObjectMapper objectMapper,
+        WorkspaceGuardrailsSettingsService workspaceGuardrailsSettingsService) {
+
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        this.guardrailsProperties = ai.getGuardrails();
+        this.guardrailsMetrics = guardrailsMetrics;
+        this.jobPrincipalWorkspaceAccessor = jobPrincipalWorkspaceAccessor;
+        this.jobPrincipalWorkspaceResolver = jobPrincipalWorkspaceResolver;
+        this.objectMapper = objectMapper;
+        this.sensitiveDataRedactor = SensitiveDataRedactor
+            .strict(List.of(new RegexPiiDetector(), new RegexSecretDetector()))
+            .withOverlapRemaindersRedacted();
+        this.workspaceGuardrailsSettingsService = workspaceGuardrailsSettingsService;
+    }
+
+    @Override
+    public Optional<WorkspaceGuardrails> getWorkspaceGuardrails(
+        @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId) {
+
+        GuardrailsPolicy guardrailsPolicy = createPolicy(
+            fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null));
+
+        if (guardrailsPolicy.isEmpty()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(
+            new WorkspaceGuardrailsImpl(guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper));
+    }
+
+    private GuardrailsPolicy createPolicy(@Nullable WorkspaceGuardrailsSettings settings) {
+        Set<String> blockedTerms = new LinkedHashSet<>(guardrailsProperties.getBlockedTerms());
+        Set<SensitiveKind> redactedKinds = EnumSet.noneOf(SensitiveKind.class);
+
+        if (guardrailsProperties.isRedactPii() || (settings != null && settings.redactPii())) {
+            redactedKinds.add(SensitiveKind.PII);
+        }
+
+        if (guardrailsProperties.isRedactSecrets() || (settings != null && settings.redactSecrets())) {
+            redactedKinds.add(SensitiveKind.SECRET);
+        }
+
+        if (settings != null) {
+            blockedTerms.addAll(settings.blockedTerms());
+        }
+
+        blockedTerms.removeIf(String::isBlank);
+
+        return new GuardrailsPolicy(
+            redactedKinds, guardrailsProperties.isScanResponses() || (settings != null && settings.scanResponses()),
+            List.copyOf(blockedTerms), settings == null ? BlockingMode.BLOCK : settings.blockingMode());
+    }
+
+    private Optional<WorkspaceGuardrailsSettings> fetchSettings(
+        @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId) {
+
+        Long workspaceId = jobPrincipalWorkspaceResolver.resolve(platformType, jobPrincipalId);
+
+        if (workspaceId != null && jobPrincipalId != null) {
+            return jobPrincipalWorkspaceAccessor.isEmbeddedJobPrincipal(jobPrincipalId)
+                ? Optional.empty() : workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(workspaceId);
+        }
+
+        workspaceId = jobPrincipalWorkspaceResolver.resolveByWorkflowId(platformType, workflowId);
+
+        if (workspaceId != null && workflowId != null) {
+            return jobPrincipalWorkspaceAccessor.isEmbeddedWorkflow(workflowId)
+                ? Optional.empty() : workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(workspaceId);
+        }
+
+        if (platformType != PlatformType.EMBEDDED) {
+            log.warn(
+                "The AI agent run has no workspace, only the guardrails of the installation apply (jobPrincipalId={}, "
+                    +
+                    "workflowId={})",
+                jobPrincipalId, workflowId);
+
+            guardrailsMetrics.record("workspace_unresolved");
+        }
+
+        return Optional.empty();
+    }
+}

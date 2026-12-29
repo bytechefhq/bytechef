@@ -1,0 +1,515 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the ByteChef Enterprise license (the "Enterprise License");
+ * you may not use this file except in compliance with the Enterprise License.
+ */
+
+package com.bytechef.ee.platform.ai.guardrails.engine;
+
+import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
+import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
+import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
+import com.bytechef.platform.ai.sensitivedata.SensitiveSpan;
+import com.bytechef.platform.ai.sensitivedata.tokenization.PiiTokenSession;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectReader;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * @version ee
+ *
+ * @author Ivica Cardic
+ */
+final class SensitiveTextGuard {
+
+    static final Duration DEFAULT_PROMPT_TIMEOUT = Duration.ofSeconds(15);
+
+    private static final Logger log = LoggerFactory.getLogger(SensitiveTextGuard.class);
+
+    private final GuardrailsMetrics guardrailsMetrics;
+    private final KnownValues knownValues = new KnownValues();
+    private final Set<String> learnedTexts = ConcurrentHashMap.newKeySet();
+    private final Set<String> numberTokens = ConcurrentHashMap.newKeySet();
+    private final ObjectMapper objectMapper;
+    private final ObjectReader objectReader;
+    private final PiiTokenSession piiTokenSession = PiiTokenSession.create();
+    private final Duration promptTimeout;
+    private final Set<SensitiveKind> redactedKinds;
+    private final Set<SensitiveKind> scannedReplyKinds;
+    private final SensitiveDataRedactor sensitiveDataRedactor;
+    private final Set<String> stringTokens = ConcurrentHashMap.newKeySet();
+
+    SensitiveTextGuard(
+        GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
+        GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper, Duration promptTimeout) {
+
+        this.guardrailsMetrics = guardrailsMetrics;
+        this.objectMapper = objectMapper;
+        this.objectReader = objectMapper.reader()
+            .with(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
+            .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
+        this.promptTimeout = promptTimeout;
+        this.redactedKinds = guardrailsPolicy.redactedKinds();
+        this.scannedReplyKinds = guardrailsPolicy.getScannedReplyKinds();
+        this.sensitiveDataRedactor = sensitiveDataRedactor;
+    }
+
+    List<String> hide(List<String> texts) {
+        if (redactedKinds.isEmpty()) {
+            return texts;
+        }
+
+        long deadline = System.nanoTime() + promptTimeout.toNanos();
+
+        for (String text : texts) {
+            if (learnedTexts.contains(text)) {
+                continue;
+            }
+
+            learn(text, deadline);
+
+            learnedTexts.add(text);
+        }
+
+        return texts.stream()
+            .map(this::hide)
+            .toList();
+    }
+
+    String restore(String text, boolean json) {
+        Pattern tokenPattern = getTokenPattern();
+
+        if (tokenPattern == null) {
+            return text;
+        }
+
+        Matcher matcher = tokenPattern.matcher(text);
+        Map<String, String> values = piiTokenSession.tokens();
+        StringBuilder sb = new StringBuilder(text.length());
+
+        while (matcher.find()) {
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(toRestoredText(matcher, values, json)));
+        }
+
+        matcher.appendTail(sb);
+
+        return sb.toString();
+    }
+
+    String restoreArguments(String arguments) {
+        Pattern tokenTracePattern = getTokenTracePattern();
+
+        if (tokenTracePattern == null) {
+            return arguments;
+        }
+
+        Matcher matcher = tokenTracePattern.matcher(arguments);
+
+        if (!matcher.find()) {
+            return arguments;
+        }
+
+        JsonNode jsonNode = parse(arguments);
+
+        if (jsonNode == null) {
+            throw createUnresolvedTokenException();
+        }
+
+        JsonNode restoredJsonNode = mapStrings(jsonNode, this::restoreArgument);
+        String restoredArguments = objectMapper.writeValueAsString(restoredJsonNode);
+
+        if (containsTokenTrace(restoredArguments)) {
+            throw createUnresolvedTokenException();
+        }
+
+        return restoredArguments;
+    }
+
+    String scanReply(String text, boolean json, boolean insideString) {
+        List<int[]> tokenRanges = getTokenRanges(text);
+
+        SensitiveDataRedactor.RedactionResult redactionResult = getReplyRedactor().redactWithSpans(
+            text, scannedReplyKinds, SensitiveDataRedactor.DEFAULT_MIN_CONFIDENCE, guardrailsMetrics, List.of(),
+            span -> toReplyReplacement(text, span, tokenRanges, json, insideString));
+
+        String scannedText = redactionResult.text();
+
+        if (!scannedText.equals(text)) {
+            guardrailsMetrics.record("reply_redacted");
+        }
+
+        return scannedText;
+    }
+
+    List<int[]> getReplyRanges(String text) {
+        List<int[]> ranges = getTokenRanges(text);
+
+        for (SensitiveSpan sensitiveSpan : getReplyRedactor().detectCandidates(text, guardrailsMetrics)) {
+            ranges.add(new int[] {
+                sensitiveSpan.start(), sensitiveSpan.end()
+            });
+        }
+
+        return ranges;
+    }
+
+    boolean hasTokens() {
+        Map<String, String> tokens = piiTokenSession.tokens();
+
+        return !tokens.isEmpty();
+    }
+
+    static boolean isInsideString(String text, int end, boolean insideString) {
+        boolean inside = insideString;
+
+        for (int index = 0; index < end; index++) {
+            char character = text.charAt(index);
+
+            if (character == '\\') {
+                index++;
+            } else if (character == '"') {
+                inside = !inside;
+            }
+        }
+
+        return inside;
+    }
+
+    private static List<SensitiveSpan> clipAndMerge(List<SensitiveSpan> sensitiveSpans, int start) {
+        List<SensitiveSpan> sortedSpans = sensitiveSpans.stream()
+            .filter(sensitiveSpan -> sensitiveSpan.end() > start)
+            .sorted(Comparator.comparingInt(SensitiveSpan::start))
+            .toList();
+        List<SensitiveSpan> mergedSpans = new ArrayList<>();
+
+        for (SensitiveSpan sensitiveSpan : sortedSpans) {
+            SensitiveSpan clippedSpan = new SensitiveSpan(
+                sensitiveSpan.kind(), sensitiveSpan.category(), Math.max(start, sensitiveSpan.start()),
+                sensitiveSpan.end(), sensitiveSpan.confidence());
+
+            SensitiveSpan previousSpan = mergedSpans.isEmpty() ? null : mergedSpans.getLast();
+
+            if (previousSpan == null || previousSpan.end() < clippedSpan.start()) {
+                mergedSpans.add(clippedSpan);
+
+                continue;
+            }
+
+            SensitiveSpan leadingSpan =
+                previousSpan.kind() != SensitiveKind.SECRET && clippedSpan.kind() == SensitiveKind.SECRET
+                    ? clippedSpan : previousSpan;
+
+            mergedSpans.set(
+                mergedSpans.size() - 1,
+                new SensitiveSpan(
+                    leadingSpan.kind(), leadingSpan.category(), previousSpan.start(),
+                    Math.max(previousSpan.end(), clippedSpan.end()), leadingSpan.confidence()));
+        }
+
+        return mergedSpans;
+    }
+
+    private boolean containsTokenTrace(String text) {
+        Pattern tokenTracePattern = getTokenTracePattern();
+
+        return tokenTracePattern != null && tokenTracePattern.matcher(text)
+            .find();
+    }
+
+    private GuardrailsViolationException createUnresolvedTokenException() {
+        guardrailsMetrics.record("token_unresolved");
+
+        return new GuardrailsViolationException(
+            "The model changed a protected value in a tool call, so the tool was not run");
+    }
+
+    private void detect(String context, String value, boolean serializedJson, long deadline) {
+        if (System.nanoTime() > deadline) {
+            throw new GuardrailsViolationException(
+                "The prompt is too large to be checked for sensitive data within %d seconds".formatted(
+                    promptTimeout.toSeconds()));
+        }
+
+        String text = context + value;
+
+        List<SensitiveSpan> sensitiveSpans = sensitiveDataRedactor
+            .redactWithSpans(text, redactedKinds, guardrailsMetrics)
+            .accepted();
+
+        Function<SensitiveSpan, String> replacer = piiTokenSession.replacerFor(text);
+
+        for (SensitiveSpan sensitiveSpan : clipAndMerge(sensitiveSpans, context.length())) {
+            String sensitiveValue = text.substring(sensitiveSpan.start(), sensitiveSpan.end());
+
+            if (serializedJson && containsJsonSyntax(sensitiveValue)) {
+                continue;
+            }
+
+            boolean partOfWord = KnownValues.isInsideWord(text, sensitiveSpan.start()) ||
+                KnownValues.isInsideWord(text, sensitiveSpan.end());
+
+            knownValues.add(sensitiveValue, replacer.apply(sensitiveSpan), partOfWord);
+
+            guardrailsMetrics.record(
+                sensitiveSpan.kind() == SensitiveKind.SECRET ? "secret_redacted" : "pii_tokenized");
+        }
+    }
+
+    private static boolean containsJsonSyntax(String text) {
+        return text.chars()
+            .anyMatch(character -> "\"\\{}[]".indexOf(character) >= 0);
+    }
+
+    private @Nullable String getSessionId() {
+        Map<String, String> tokens = piiTokenSession.tokens();
+
+        return tokens.keySet()
+            .stream()
+            .findFirst()
+            .map(token -> token.substring(token.lastIndexOf('_') + 1, token.length() - 1))
+            .orElse(null);
+    }
+
+    private @Nullable Pattern getTokenPattern() {
+        String sessionId = getSessionId();
+
+        if (sessionId == null) {
+            return null;
+        }
+
+        return Pattern.compile(
+            "(\"?)(\\\\{0,2}\\[PII(?:\\\\{0,2}_[A-Z0-9]+)+\\\\{0,2}_" + sessionId + "\\\\{0,2}])(\"?)");
+    }
+
+    private @Nullable Pattern getTokenTracePattern() {
+        String sessionId = getSessionId();
+
+        return sessionId == null ? null : Pattern.compile("PII[A-Z0-9_\\\\]*_" + sessionId);
+    }
+
+    private List<int[]> getTokenRanges(String text) {
+        List<int[]> ranges = new ArrayList<>();
+        Pattern tokenPattern = getTokenPattern();
+
+        if (tokenPattern == null) {
+            return ranges;
+        }
+
+        Matcher matcher = tokenPattern.matcher(text);
+
+        while (matcher.find()) {
+            ranges.add(new int[] {
+                matcher.start(), matcher.end()
+            });
+        }
+
+        return ranges;
+    }
+
+    private SensitiveDataRedactor getReplyRedactor() {
+        return sensitiveDataRedactor.streamSafeView();
+    }
+
+    private String hide(String text) {
+        JsonNode jsonNode = parse(text);
+
+        if (jsonNode == null) {
+            return knownValues.replaceIn(text, _ -> {});
+        }
+
+        JsonNode hiddenJsonNode = hide(jsonNode);
+
+        return hiddenJsonNode.equals(jsonNode) ? text : objectMapper.writeValueAsString(hiddenJsonNode);
+    }
+
+    private JsonNode hide(JsonNode jsonNode) {
+        JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
+
+        if (jsonNode.isObject()) {
+            ObjectNode objectNode = jsonNodeFactory.objectNode();
+
+            for (Map.Entry<String, JsonNode> property : jsonNode.properties()) {
+                objectNode.set(knownValues.replaceIn(property.getKey(), _ -> {}), hide(property.getValue()));
+            }
+
+            return objectNode;
+        }
+
+        if (jsonNode.isArray()) {
+            ArrayNode arrayNode = jsonNodeFactory.arrayNode();
+
+            for (JsonNode elementJsonNode : jsonNode) {
+                arrayNode.add(hide(elementJsonNode));
+            }
+
+            return arrayNode;
+        }
+
+        if (!jsonNode.isString() && !jsonNode.isNumber()) {
+            return jsonNode;
+        }
+
+        String value = jsonNode.asString();
+
+        String hiddenValue = knownValues.replaceIn(
+            value, jsonNode.isNumber() ? numberTokens::add : stringTokens::add);
+
+        return hiddenValue.equals(value) ? jsonNode : jsonNodeFactory.stringNode(hiddenValue);
+    }
+
+    private boolean isNumberToken(String token) {
+        return numberTokens.contains(token) && !stringTokens.contains(token);
+    }
+
+    private void learn(String text, long deadline) {
+        JsonNode jsonNode = parse(text);
+
+        detect("", text, jsonNode != null, deadline);
+
+        if (jsonNode != null) {
+            learn("", "", jsonNode, deadline);
+        }
+    }
+
+    private void learn(String parentName, String name, JsonNode jsonNode, long deadline) {
+        if (jsonNode.isObject()) {
+            for (Map.Entry<String, JsonNode> property : jsonNode.properties()) {
+                detect("", property.getKey(), false, deadline);
+
+                learn(name, property.getKey(), property.getValue(), deadline);
+            }
+        } else if (jsonNode.isArray()) {
+            for (JsonNode elementJsonNode : jsonNode) {
+                learn(parentName, name, elementJsonNode, deadline);
+            }
+        } else if (jsonNode.isString() || jsonNode.isNumber()) {
+            String context = (parentName + " " + name).strip();
+
+            detect(context.isEmpty() ? "" : context + ": ", jsonNode.asString(), false, deadline);
+        }
+    }
+
+    private JsonNode mapStrings(JsonNode jsonNode, Function<String, JsonNode> function) {
+        JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
+
+        if (jsonNode.isObject()) {
+            ObjectNode objectNode = jsonNodeFactory.objectNode();
+
+            for (Map.Entry<String, JsonNode> property : jsonNode.properties()) {
+                objectNode.set(restore(property.getKey(), false), mapStrings(property.getValue(), function));
+            }
+
+            return objectNode;
+        }
+
+        if (jsonNode.isArray()) {
+            ArrayNode arrayNode = jsonNodeFactory.arrayNode();
+
+            for (JsonNode elementJsonNode : jsonNode) {
+                arrayNode.add(mapStrings(elementJsonNode, function));
+            }
+
+            return arrayNode;
+        }
+
+        return jsonNode.isString() ? function.apply(jsonNode.asString()) : jsonNode;
+    }
+
+    private @Nullable JsonNode parse(String text) {
+        String strippedText = text.strip();
+
+        if (!strippedText.startsWith("{") && !strippedText.startsWith("[")) {
+            return null;
+        }
+
+        try {
+            return objectReader.readTree(strippedText);
+        } catch (JacksonException _) {
+            return null;
+        }
+    }
+
+    private JsonNode restoreArgument(String argument) {
+        JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
+
+        if (isNumberToken(argument)) {
+            Map<String, String> tokens = piiTokenSession.tokens();
+
+            return objectReader.readTree(tokens.get(argument));
+        }
+
+        JsonNode nestedJsonNode = parse(argument);
+
+        if (nestedJsonNode != null) {
+            return jsonNodeFactory.stringNode(
+                objectMapper.writeValueAsString(mapStrings(nestedJsonNode, this::restoreArgument)));
+        }
+
+        return jsonNodeFactory.stringNode(restore(argument, false));
+    }
+
+    private static String toReplyReplacement(
+        String text, SensitiveSpan sensitiveSpan, List<int[]> tokenRanges, boolean json, boolean insideString) {
+
+        for (int[] tokenRange : tokenRanges) {
+            if (sensitiveSpan.start() >= tokenRange[0] && sensitiveSpan.end() <= tokenRange[1]) {
+                return text.substring(sensitiveSpan.start(), sensitiveSpan.end());
+            }
+        }
+
+        if (json && !isInsideString(text, sensitiveSpan.start(), insideString)) {
+            return "\"" + sensitiveSpan.placeholder() + "\"";
+        }
+
+        return sensitiveSpan.placeholder();
+    }
+
+    private String toRestoredText(Matcher matcher, Map<String, String> values, boolean json) {
+        String openingQuote = matcher.group(1);
+        String closingQuote = matcher.group(3);
+
+        String token = matcher.group(2)
+            .replace("\\", "");
+
+        String value = values.get(token);
+
+        if (value == null) {
+            log.warn("The model returned a protected value that is not known in this run");
+
+            guardrailsMetrics.record("token_unresolved");
+
+            return matcher.group();
+        }
+
+        if (!json) {
+            return openingQuote + value + closingQuote;
+        }
+
+        if (!openingQuote.isEmpty() && !closingQuote.isEmpty() && isNumberToken(token)) {
+            return value;
+        }
+
+        String escapedValue = objectMapper.writeValueAsString(value);
+
+        return openingQuote + escapedValue.substring(1, escapedValue.length() - 1) + closingQuote;
+    }
+}

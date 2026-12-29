@@ -40,6 +40,15 @@ bytechef:
     firecrawl:
       base-url: https://api.firecrawl.dev/v2
       enabled: false
+    guardrails:
+      # Policy for every AI agent of the installation (EE); a workspace can add to it but not switch it off
+      blocked-terms: []
+      # Replace personal data with tokens before a model provider receives it
+      redact-pii: false
+      # Replace passwords, keys and other secrets with labels before a model provider receives them
+      redact-secrets: false
+      # Replace new personal data and secrets in model replies with labels
+      scan-responses: false
     hub:
       # Whether the AI Hub is enabled
       enabled: true
