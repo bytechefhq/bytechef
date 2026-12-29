@@ -22,15 +22,18 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
+import com.bytechef.platform.configuration.exception.WebhookTriggerTestErrorType;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -262,6 +265,12 @@ public class WebhookTriggerTestFacadeImpl implements WebhookTriggerTestFacade {
     private void executeTriggerEnable(
         WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
         Map<String, ?> triggerParameters, Long connectionId, long environmentId) {
+
+        if (DiscordBot.isDiscordBotTrigger(triggerWorkflowNodeType)) {
+            throw new ConfigurationException(
+                "Publish the workflow to try this trigger",
+                WebhookTriggerTestErrorType.TRIGGER_WORKS_ONLY_WHEN_PUBLISHED);
+        }
 
         TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
             triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(),

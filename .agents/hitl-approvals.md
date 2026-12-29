@@ -190,7 +190,7 @@ Tasks inbox section). Load-bearing pieces:
     outbound tokens (`BotFrameworkTokens`) go only to `BotFrameworkServiceUrls` hosts. Answered cards are
     remembered per instance (10 minutes, 1000 cards).
   - One Teams bot (App ID, case-insensitive) listens for one workflow or agent across all environments:
-    `MicrosoftTeamsBotGuard` refuses enabling or updating a second one (`TEAMS_BOT_IN_USE`). It does not see embedded
+    `BotGuard` refuses enabling or updating a second one (`TEAMS_BOT_IN_USE`). It does not see embedded
     integrations, replaced credentials, or two Teams triggers in one workflow. Sending is not limited.
 
   On `GONE`, `ApprovalResolutionLookup.describe` words the reply by how the approval closed: `EXPIRED` (the job's

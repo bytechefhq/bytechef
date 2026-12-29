@@ -426,7 +426,7 @@ goes out best-effort over 17 `APPROVAL_CHANNELS` elements: chat, Slack, Discord,
 Gmail, Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobip, approval task, Microsoft
 Teams (link only) and Microsoft Teams Bot. The step fails only when every configured channel fails. Besides the chat
 card, six resolve in place through an interactivity callback: Slack, Discord, Telegram, WhatsApp (Meta), Mattermost
-(unsigned) and Microsoft Teams Bot (one bot serves one workflow or agent, `MicrosoftTeamsBotGuard`).
+(unsigned) and Microsoft Teams Bot (one bot serves one workflow or agent, `BotGuard`).
 
 **Who Can Answer** (`respondents`) restricts a request to listed people: in-place presses are checked as a
 `Responder` (`NOT_ALLOWED` keeps the request open), and the hosted form needs a signed-in, listed account
