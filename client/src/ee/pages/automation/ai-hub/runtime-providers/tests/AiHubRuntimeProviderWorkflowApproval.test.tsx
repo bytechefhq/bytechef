@@ -11,7 +11,7 @@ import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {EventType} from '@ag-ui/core';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
-import {act, fireEvent, render, screen} from '@testing-library/react';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {ComponentProps, ReactNode} from 'react';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
@@ -19,6 +19,12 @@ import {AiHubRuntimeProvider} from '../AiHubRuntimeProvider';
 
 const hoisted = vi.hoisted(() => ({
     decideMutateAsync: vi.fn(),
+    fetcherMock: vi.fn(),
+}));
+
+vi.mock('@/shared/middleware/graphqlFetcher', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphqlFetcher')>()),
+    fetcher: (document: unknown) => () => hoisted.fetcherMock(String(document)),
 }));
 
 vi.mock('@assistant-ui/react', () => ({
@@ -114,6 +120,7 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
             mode: MODE.BUILD,
         });
 
+        hoisted.fetcherMock.mockRejectedValue(new Error('Not mocked'));
         hoisted.decideMutateAsync.mockResolvedValue({decideAiHubWorkflowChatApproval: 'run-2'});
     });
 
@@ -270,6 +277,63 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
         await act(() => vi.advanceTimersByTimeAsync(10000));
 
         expect(screen.getByRole('alert')).toHaveTextContent('A turn is already running in this chat.');
+    });
+
+    it('closes the card and shows the answer that was given elsewhere', async () => {
+        const toolEvents = [
+            ['requestWorkflowApproval', approvalData],
+            ['decideWorkflowApproval', {closed: true, kind: 'approval-decision', resumeId: 'token'}],
+        ].flatMap(([name, response], index) => [
+            {arguments: '{}', id: `call-${index}`, kind: 'call', name},
+            {id: `call-${index}`, kind: 'result', name, response: JSON.stringify(response)},
+        ]);
+
+        const answersByOperation: Record<string, unknown> = {
+            aiHubChatActiveRunId: {aiHubChatActiveRunId: null},
+            aiHubChatArtifactsByAiHubChat: {aiHubChatArtifactsByAiHubChat: []},
+            aiHubChatMessages: {
+                aiHubChatMessages: [
+                    {
+                        content: 'Send the report',
+                        id: 'm-1',
+                        role: 'USER',
+                        timestamp: 1,
+                        toolEventsJson: JSON.stringify(toolEvents),
+                    },
+                    {content: 'The report is sent.', id: 'm-2', role: 'ASSISTANT', timestamp: 2},
+                ],
+            },
+            aiHubChats: {
+                aiHubChats: [{id: '5', isOwner: true, kind: 'WORKFLOW_CHAT', status: 'ACTIVE', threadId: 'thread-1'}],
+            },
+            aiHubToolApprovals: {aiHubToolApprovals: []},
+            followAiHubWorkflowChatRequests: {
+                followAiHubWorkflowChatRequests: {
+                    closedResumeIds: ['token'],
+                    openResumeIds: [],
+                    workingResumeIds: [],
+                },
+            },
+        };
+
+        hoisted.fetcherMock.mockImplementation(async (document: string) => {
+            const operation = /(?:query|mutation) (\w+)/.exec(document)?.[1] ?? '';
+
+            if (!(operation in answersByOperation)) {
+                throw new Error(`Not mocked: ${operation}`);
+            }
+
+            return answersByOperation[operation];
+        });
+
+        renderCard();
+
+        await waitFor(() => expect(aiHubStore.getState().messages.at(-1)?.content).toBe('The report is sent.'));
+
+        expect(approvalParts()).toHaveLength(1);
+        expect(approvalParts()[0].data.closed).toBe(true);
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBeUndefined();
+        expect(FakeEventSource.instances).toHaveLength(0);
     });
 
     it('does not attach to the run when another chat was opened meanwhile', async () => {
