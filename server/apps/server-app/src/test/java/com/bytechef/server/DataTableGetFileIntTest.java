@@ -61,6 +61,13 @@ import com.bytechef.platform.data.table.file.facade.DataTableFileFacade;
 import com.bytechef.platform.data.table.file.storage.DataTableFileStorage;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -363,6 +370,15 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
         }
     }
 
+    @Test
+    void testPagesAndDrawingsRunNoScriptsAtThePublicAddress() throws Exception {
+        assertRunsNoScripts(
+            "page.html", "text/html", "<html><body><script>document.title = 'changed'</script></body></html>");
+        assertRunsNoScripts(
+            "drawing.svg", "image/svg+xml",
+            "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>document.title = 'changed'</script></svg>");
+    }
+
     private String addWorkflow(long workflowProjectId) {
         ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
             workflowProjectId, DEFINITION.replace("TABLE_NAME", tableName));
@@ -384,6 +400,36 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
     private static void assertNoStorageAddress(String text, StoredFile... storedFiles) {
         for (StoredFile storedFile : storedFiles) {
             assertThat(text).doesNotContain(storedFile.name(), storedFile.url());
+        }
+    }
+
+    private void assertRunsNoScripts(String name, String mimeType, String text) throws Exception {
+        byte[] content = text.getBytes(StandardCharsets.UTF_8);
+
+        FileEntry fileEntry = getFile(insertRow(dataTableId, name, mimeType, content), ENVIRONMENT_ID);
+
+        com.bytechef.file.storage.domain.FileEntry storedFileEntry = new com.bytechef.file.storage.domain.FileEntry(
+            fileEntry.getName(), fileEntry.getExtension(), fileEntry.getMimeType(), fileEntry.getUrl());
+
+        String id = URLEncoder.encode(storedFileEntry.toId(), StandardCharsets.UTF_8);
+
+        try (HttpClient httpClient = createHttpClient()) {
+            HttpRequest httpRequest = HttpRequest.newBuilder()
+                .uri(URI.create(baseUrl() + "/file-entries/" + id + "/content"))
+                .GET()
+                .build();
+
+            HttpResponse<byte[]> httpResponse = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
+
+            assertThat(httpResponse.statusCode()).isEqualTo(200);
+            assertThat(httpResponse.body()).isEqualTo(content);
+
+            HttpHeaders httpHeaders = httpResponse.headers();
+
+            assertThat(httpHeaders.firstValue("Content-Type"))
+                .hasValueSatisfying(contentType -> assertThat(contentType).startsWith(mimeType));
+            assertThat(httpHeaders.allValues("Content-Security-Policy")).contains("sandbox");
+            assertThat(httpHeaders.allValues("X-Content-Type-Options")).contains("nosniff");
         }
     }
 
