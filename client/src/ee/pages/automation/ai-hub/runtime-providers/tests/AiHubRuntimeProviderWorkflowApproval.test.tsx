@@ -380,6 +380,46 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
             expect(shownMessageCounts).not.toContain(0);
         });
 
+        it('looks again and shows the answer after a refused decision', async () => {
+            const follow = vi
+                .fn()
+                .mockReturnValueOnce({
+                    followAiHubWorkflowChatRequests: {
+                        closedResumeIds: [],
+                        openResumeIds: ['token'],
+                        workingResumeIds: [],
+                    },
+                })
+                .mockReturnValue({
+                    followAiHubWorkflowChatRequests: {
+                        closedResumeIds: ['token'],
+                        openResumeIds: [],
+                        workingResumeIds: [],
+                    },
+                });
+
+            answerOperations({followAiHubWorkflowChatRequests: follow});
+
+            hoisted.decideMutateAsync.mockRejectedValue(
+                new GraphQLResponseError('This approval has expired or was already resolved.', {
+                    classification: 'CONFLICT',
+                })
+            );
+
+            renderCard();
+
+            await advance(1);
+
+            expect(follow).toHaveBeenCalledTimes(1);
+
+            await clickButton('Approve');
+            await advance(1);
+
+            expect(follow).toHaveBeenCalledTimes(2);
+            expect(aiHubStore.getState().messages.at(-1)?.content).toBe('The report is sent.');
+            expect(approvalParts()[0].data.closed).toBe(true);
+        });
+
         it.each([
             ['a message was sent', () => aiHubStore.getState().addMessage({content: 'Something else', role: 'user'})],
             ['a turn was started', () => aiHubRunStateStore.getState().setChatRunning('thread-1', true)],

@@ -3,6 +3,7 @@ import {
     AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL,
     AI_HUB_CLOSED_REQUESTS_QUERY_KEY,
     AI_HUB_CLOSED_REQUESTS_SHORT_POLL_DURATION,
+    AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION,
     isWebhookBridgedChat,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
@@ -50,6 +51,7 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
     const openedAtRef = useRef<number | null>(null);
     const reloadedResumeIdsRef = useRef(new Set<string>());
     const reloadingRef = useRef(false);
+    const unknownSinceRef = useRef(new Map<string, number>());
 
     const threadId = useAiHubStore((state) => state.chatId);
     const messagesLoading = useAiHubStore((state) => state.messagesLoading);
@@ -78,6 +80,18 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
                 workspaceId: String(currentWorkspaceId),
             })();
 
+            const {closedResumeIds, openResumeIds, workingResumeIds} = followAiHubWorkflowChatRequests;
+
+            const knownResumeIds = new Set([...closedResumeIds, ...openResumeIds, ...workingResumeIds]);
+
+            undecidedResumeIds.forEach((resumeId) => {
+                if (knownResumeIds.has(resumeId)) {
+                    unknownSinceRef.current.delete(resumeId);
+                } else if (!unknownSinceRef.current.has(resumeId)) {
+                    unknownSinceRef.current.set(resumeId, Date.now());
+                }
+            });
+
             return {...followAiHubWorkflowChatRequests, threadId};
         },
         queryKey: [...AI_HUB_CLOSED_REQUESTS_QUERY_KEY, currentWorkspaceId, currentChatId, undecidedResumeIds],
@@ -86,8 +100,18 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
                 return false;
             }
 
+            const awaitingUnknownRequest = undecidedResumeIds.some((resumeId) => {
+                const unknownSince = unknownSinceRef.current.get(resumeId);
+
+                return (
+                    unknownSince !== undefined &&
+                    Date.now() - unknownSince < AI_HUB_CLOSED_REQUESTS_UNKNOWN_POLL_DURATION
+                );
+            });
+
             if (
                 state.data &&
+                !awaitingUnknownRequest &&
                 !state.data.openResumeIds.length &&
                 !state.data.workingResumeIds.length &&
                 !state.data.closedResumeIds.some(
