@@ -431,6 +431,11 @@ describe('AutomationChatProvider answers', () => {
             ['decimals and leading spaces', ['Costs ', '1.50', ' in', ' 2024'], 'Costs 1.50 in 2024'],
             ['true and null', ['It is ', 'true', ', not ', 'null'], 'It is true, not null'],
             ['brackets', ['const list = ', '[]', '; const map = ', '{}', ';'], 'const list = []; const map = {};'],
+            ['empty quotes', ['const name = ', '""', ';'], 'const name = "";'],
+            ['an escaped line break', ['join(', '"\\n"', ')'], 'join("\\n")'],
+            ['a quoted word', ['Answer ', '"yes"', '.'], 'Answer "yes".'],
+            ['an answer that is JSON text', ['{"text":"Hello"}'], '{"text":"Hello"}'],
+            ['an answer that is nested JSON text', ['{"message":{"id":1}}'], '{"message":{"id":1}}'],
         ])('keeps %s in the answer to a question', async (_, pieces, expected) => {
             renderProvider();
 
