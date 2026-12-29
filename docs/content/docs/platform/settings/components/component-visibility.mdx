@@ -35,7 +35,7 @@ Toggling a switch updates optimistically and rolls back if the mutation fails.
 | Layer | Effect |
 |---|---|
 | **Listing** | The component (or the individual action or trigger) disappears from component lists - builders no longer see it in the workflow editor palette. |
-| **Execution** | Any attempt to run it - as an action, a trigger, or an agent cluster element - is rejected. |
+| **Execution** | Any attempt to run it - as an action, a trigger, or a tool of an AI agent, an AI Hub chat, or an MCP server - is rejected. |
 
 The execution layer is what makes this a control rather than a UI filter. A workflow that already references a disabled component keeps its definition, but the referencing steps **fail at run time** while the policy is in place. Re-enabling restores them without any workflow change.
 
@@ -46,6 +46,17 @@ Component '<name>' is disabled by an administrator and cannot be executed.
 Action '<name>' of component '<component>' is disabled by an administrator and cannot be executed.
 Trigger '<name>' of component '<component>' is disabled by an administrator and cannot be executed.
 ```
+
+### Tools of AI agents
+
+A disabled tool does not end the agent's run. The agent gets the rejection message as the result of the tool call and can go on without the tool. Nobody is asked to approve a disabled tool.
+
+- Disabling an action also disables the tool that runs it.
+- A tool with no action behind it, such as the tools of an MCP server, follows the switch of its component.
+
+### What a policy does not stop
+
+Component policies do not yet stop a disabled component that serves an agent or a workflow in another role: a model, chat memory, a vector store or another retrieval element, a guardrail, a channel for approvals and questions, or the source, destination, or processor of a data stream. To stop one of these, remove it from the workflow or agent.
 
 If you disable something production workflows depend on, expect those executions to start failing within the cache window.
 
@@ -62,6 +73,6 @@ The tab is backed by four admin-only GraphQL operations:
 
 ## How it composes
 
-- **With roles.** [Roles](/platform/settings/users#roles-and-permissions) control *who* can do *what* with the resources they can reach; component policies control *which integration surface exists at all*. A user holding every role still cannot run a disabled component.
+- **With roles.** [Roles](/platform/settings/users#roles-and-permissions) control *who* can do *what* with the resources they can reach; component policies control *which integration surface exists at all*. A user holding every role still cannot run an action, a trigger, or a tool of a disabled component.
 - **With connection visibility.** [Visibility](/platform/settings/connections) governs who can reuse a credential; a component policy removes the component underneath it, so existing connections for a disabled component have nothing to run against until it is re-enabled.
 - **With custom components.** Policies apply to the component registry as a whole, so [custom components](/platform/settings/components/custom-components) and [API connectors](/platform/settings/components/api-connectors) can be toggled the same way as built-in ones.
