@@ -36,6 +36,10 @@ class AiAgentFacadeAuthorizationTest {
     private static final String AGENT_CREATE_BY_WORKSPACE_ID =
         "hasPermission(#workspaceId, 'Workspace', 'AGENT_CREATE')";
 
+    private static final String AGENT_CREATE_IN_PROJECT =
+        "hasPermission(#workspaceId, 'Workspace', 'AGENT_CREATE') and " +
+            "(#projectId == null or hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE'))";
+
     private static final String AGENT_VIEW_BY_WORKSPACE_ID =
         "hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')";
 
@@ -65,13 +69,13 @@ class AiAgentFacadeAuthorizationTest {
 
     @Test
     void testCreateAgentRequiresWorkspaceAgentCreator() {
-        assertExpression(AGENT_CREATE_BY_WORKSPACE_ID, "createAgent", String.class, String.class, long.class,
+        assertExpression(AGENT_CREATE_IN_PROJECT, "createAgent", String.class, String.class, long.class,
             Long.class);
     }
 
     @Test
     void testImportAgentRequiresWorkspaceAgentCreator() {
-        assertExpression(AGENT_CREATE_BY_WORKSPACE_ID, "importAgent", long.class, String.class, Long.class);
+        assertExpression(AGENT_CREATE_IN_PROJECT, "importAgent", long.class, String.class, Long.class);
     }
 
     @Test

@@ -279,7 +279,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         @AuditData(key = "workspaceId", value = "#workspaceId"),
         @AuditData(key = "projectId", value = "#result?.projectId")
     })
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_CREATE')")
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_CREATE') and " +
+        "(#projectId == null or hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE'))")
     public AiAgentDTO createAgent(String title, String description, long workspaceId, @Nullable Long projectId) {
         Objects.requireNonNull(title, "title");
 
@@ -640,7 +641,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         @AuditData(key = "workspaceId", value = "#workspaceId"),
         @AuditData(key = "projectId", value = "#result?.projectId")
     })
-    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_CREATE')")
+    @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_CREATE') and " +
+        "(#projectId == null or hasPermission(#projectId, 'Project', 'WORKFLOW_CREATE'))")
     public AiAgentDTO importAgent(long workspaceId, String json, @Nullable Long projectId) {
         Map<String, ?> exportedAgent;
 
@@ -2899,7 +2901,11 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         AiAgent targetAgent = agentService.getAgent(referenceId);
 
-        if (!Objects.equals(targetAgent.getWorkspaceId(), agent.getWorkspaceId())) {
+        Set<Long> visibleProjectIds = getVisibleProjectIds(List.of(agentService.getProjectId(targetAgent)));
+
+        if (visibleProjectIds.isEmpty()
+            || !Objects.equals(targetAgent.getWorkspaceId(), agent.getWorkspaceId())) {
+
             throw new ConfigurationException(
                 "Agent " + referenceId + " does not belong to the workspace of agent " + agentId,
                 AiAgentErrorType.REFERENCE_NOT_IN_WORKSPACE);

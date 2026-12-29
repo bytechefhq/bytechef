@@ -1528,6 +1528,24 @@ class AiAgentFacadeIntTest {
     }
 
     @Test
+    void testAnAgentOfAPrivateProjectCannotBeAddedAsASubAgent() {
+        AiAgent agent = agentFacade.createAgent("Support Bot", null, workspaceId, null)
+            .agent();
+        AiAgentDTO hiddenAgentDTO = agentFacade.createAgent("Hidden Bot", null, workspaceId, null);
+
+        makeProjectPrivate(hiddenAgentDTO.projectId());
+
+        long hiddenAgentId = agentId(hiddenAgentDTO);
+
+        assertThatThrownBy(
+            () -> agentFacade.addAgentElement(
+                agent.getId(), AiAgentElement.KIND_SUB_AGENT, hiddenAgentId, Map.of(), null))
+                    .isInstanceOf(ConfigurationException.class)
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.REFERENCE_NOT_IN_WORKSPACE.getErrorKey()));
+    }
+
+    @Test
     void testReferencesOutsideTheAgentWorkspaceAreRejected() {
         AiAgent agent = agentFacade.createAgent("Support Bot", null, workspaceId, null)
             .agent();
