@@ -41,10 +41,6 @@ To handle a failure instead of retrying it, wrap the step in an **Error Handler*
 
 ## Restart a failed run
 
-<Callout type="warn" title="Coming soon">
-    Restarting a failed run through the API, and listing or reading the runs of a user's automations with it, are not in the latest released version yet.
-</Callout>
-
 Your backend can restart a failed run of a connected user, so you can offer a "retry this run" button in your product. The same run continues: it keeps its id, its trigger input, its workflow version and the outputs of the steps that completed. The failed step runs again, and the workflow continues from there. A restart sets a new `startDate` and clears the `error`, so the run can move in a list that you filter by date.
 
 Send the request with an [API Key](/platform/embedded/administration/api-keys) of the run's environment. It has no body:
