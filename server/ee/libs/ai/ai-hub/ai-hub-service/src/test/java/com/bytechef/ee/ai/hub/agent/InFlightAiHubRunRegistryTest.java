@@ -13,6 +13,7 @@ import com.agui.core.event.BaseEvent;
 import com.agui.core.event.RunStartedEvent;
 import com.agui.core.event.TextMessageContentEvent;
 import com.agui.core.type.EventType;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.ActiveRun;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.tenant.TenantContext;
@@ -525,6 +526,30 @@ class InFlightAiHubRunRegistryTest {
 
         assertThat(firstServer.fetchActiveRunId("thread-1")).isEmpty();
         assertThat(secondServer.fetchActiveRunId("thread-1")).isEmpty();
+    }
+
+    @Test
+    void testFetchActiveRunReportsTheUserOnEveryServerAlsoAfterAHeartbeat() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager();
+
+        InFlightAiHubRunRegistry firstServer = new InFlightAiHubRunRegistry(cacheManager);
+        InFlightAiHubRunRegistry secondServer = new InFlightAiHubRunRegistry(cacheManager);
+
+        InFlightRun run = firstServer.tryStart("thread-1", "run-1", 11L)
+            .orElseThrow();
+
+        assertThat(firstServer.fetchActiveRun("thread-1")).contains(new ActiveRun("run-1", 11L));
+        assertThat(secondServer.fetchActiveRun("thread-1")).contains(new ActiveRun("run-1", 11L));
+
+        run.heartbeatAt(Instant.EPOCH);
+
+        firstServer.tick();
+
+        assertThat(secondServer.fetchActiveRun("thread-1")).contains(new ActiveRun("run-1", 11L));
+
+        run.complete();
+
+        assertThat(secondServer.fetchActiveRun("thread-1")).isEmpty();
     }
 
     @Test

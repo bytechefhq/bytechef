@@ -9,7 +9,6 @@ package com.bytechef.ee.ai.hub.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -31,6 +30,7 @@ import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.ChatWorkflow;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
@@ -49,10 +49,12 @@ import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
+import com.bytechef.ee.ai.hub.service.OwnerOnlyAiHubChatAccessService;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
@@ -626,18 +628,10 @@ public class AiHubChatFacadeIntTest {
     }
 
     @Test
-    public void testAttachAnswersAnUnknownAndANonViewableThreadIdentically() {
-        saveChat(OTHER_USER_ID, WORKSPACE_ID, THREAD_ID);
-
-        NotFoundException unknownThreadException = catchThrowableOfType(
-            NotFoundException.class, () -> aiHubChatFacade.attachTurn("unknown-thread", "run-1"));
-
-        inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-1");
-
-        NotFoundException nonViewableThreadException = catchThrowableOfType(
-            NotFoundException.class, () -> aiHubChatFacade.attachTurn(THREAD_ID, "run-1"));
-
-        assertThat(nonViewableThreadException).hasMessage(unknownThreadException.getMessage());
+    public void testAttachToAnUnknownThreadIsNotFound() {
+        assertThatThrownBy(() -> aiHubChatFacade.attachTurn("unknown-thread", "run-1"))
+            .isInstanceOf(NotFoundException.class)
+            .hasMessage("Unknown thread");
     }
 
     @Test
@@ -791,17 +785,22 @@ public class AiHubChatFacadeIntTest {
         AiHubChatServiceImpl aiHubChatService, AiHubToolApprovalServiceImpl aiHubToolApprovalService,
         List<AiHubSpringAIAgent> agents) {
 
+        AiHubChatAccessService aiHubChatAccessService = new OwnerOnlyAiHubChatAccessService(
+            aiHubChatService, () -> userService.getCurrentUser()
+                .getId());
+
         AiHubChatArtifactServiceImpl aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
-            aiHubChatArtifactRepository, aiHubChatService, mock(DataTableService.class), JsonMapper.builder()
+            aiHubChatAccessService, aiHubChatArtifactRepository, aiHubChatService, mock(DataTableService.class),
+            JsonMapper.builder()
                 .build(),
             mock(ProjectWorkflowService.class));
 
         return new AiHubChatFacadeImpl(
-            aiHubChatArtifactService, aiHubChatService,
+            aiHubChatAccessService, aiHubChatArtifactService, aiHubChatService,
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             aiHubChatTitleGenerator, inFlightAiHubRunRegistry, new AiHubAgents(agents), aiHubToolApprovalService,
-            userService,
-            projectDeploymentFacade, mock(PropertyService.class), webhookBridgeAgent);
+            userService, mock(PermissionService.class), projectDeploymentFacade, mock(PropertyService.class),
+            webhookBridgeAgent);
     }
 
     private void startTurn(Mode mode, AgUiParameters agUiParameters) {

@@ -11,6 +11,7 @@ import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.advisor.ResentUserMessageAdvisor;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -45,7 +46,17 @@ public class AiHubSessionMemory implements AutoCloseable {
 
     public static final String USER_MESSAGE_RESOURCES_PARAM = "ai_hub_user_message_resources";
 
+    public static final String USER_MESSAGE_AUTHOR_USER_ID_PARAM = "ai_hub_user_message_author_user_id";
+
+    public static final String CHAT_OWNER_USER_ID_PARAM = "ai_hub_chat_owner_user_id";
+
+    public static final String SYSTEM_MESSAGE_PARAM = "ai_hub_system_message";
+
+    public static final String AUTHOR_USER_ID_METADATA_KEY = "authorUserId";
+
     public static final String REFERENCED_RESOURCES_METADATA_KEY = "referencedResources";
+
+    public static final String REQUESTED_BY_USER_ID_METADATA_KEY = "requestedByUserId";
 
     private static final Logger log = LoggerFactory.getLogger(AiHubSessionMemory.class);
 
@@ -74,30 +85,41 @@ public class AiHubSessionMemory implements AutoCloseable {
         return new ResentUserMessageAdvisor(this, ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER - 1);
     }
 
+    public static @Nullable Long getAuthorUserId(SessionEvent event) {
+        return getUserId(event, AUTHOR_USER_ID_METADATA_KEY);
+    }
+
+    public static @Nullable Long getRequestedByUserId(SessionEvent event) {
+        return getUserId(event, REQUESTED_BY_USER_ID_METADATA_KEY);
+    }
+
+    public static boolean isSystemMessage(SessionEvent event) {
+        return getRequestedByUserId(event) != null;
+    }
+
+    public static Map<String, Object> systemMessageMetadata(long requestedByUserId) {
+        return Map.of(REQUESTED_BY_USER_ID_METADATA_KEY, requestedByUserId);
+    }
+
     String requestEventId(ChatClientRequest request, Message message) {
-        String userMessageId = userMessageId(request);
-
-        if (message.getMessageType() == MessageType.USER && userMessageId != null) {
-            Optional<SessionEvent> storedEvent = findStoredEvent(request, userMessageId);
-
-            if (storedEvent.isEmpty()) {
-                List<?> resources = userMessageResources(request);
-
-                if (!resources.isEmpty()) {
-                    sessionRepository.putPendingMetadata(
-                        userMessageId, Map.of(REFERENCED_RESOURCES_METADATA_KEY, resources));
-                }
-
-                return userMessageId;
-            }
-
-            if (isStoredCopy(storedEvent.get(), message)) {
-                return userMessageId;
-            }
+        if (message.getMessageType() != MessageType.USER) {
+            return newEventId();
         }
 
-        return UUID.randomUUID()
-            .toString();
+        String userMessageId = userMessageId(request);
+
+        Optional<SessionEvent> storedEvent = userMessageId == null
+            ? Optional.empty() : findStoredEvent(request, userMessageId);
+
+        if (storedEvent.isPresent() && isStoredCopy(request, storedEvent.get(), message)) {
+            return userMessageId;
+        }
+
+        String eventId = userMessageId == null || storedEvent.isPresent() ? newEventId() : userMessageId;
+
+        putUserMessageMetadata(request, eventId);
+
+        return eventId;
     }
 
     public boolean isResentUserMessage(ChatClientRequest request, Message message) {
@@ -107,8 +129,37 @@ public class AiHubSessionMemory implements AutoCloseable {
             return false;
         }
 
-        return findStoredEvent(request, userMessageId).filter(storedEvent -> isStoredCopy(storedEvent, message))
+        return findStoredEvent(request, userMessageId)
+            .filter(storedEvent -> isStoredCopy(request, storedEvent, message))
             .isPresent();
+    }
+
+    private void putUserMessageMetadata(ChatClientRequest request, String eventId) {
+        Map<String, Object> context = request.context();
+
+        if (!(context.get(ChatMemory.CONVERSATION_ID) instanceof String sessionId)) {
+            return;
+        }
+
+        Map<String, Object> metadata = new HashMap<>();
+
+        if (context.get(USER_MESSAGE_AUTHOR_USER_ID_PARAM) instanceof Long authorUserId) {
+            if (Boolean.TRUE.equals(context.get(SYSTEM_MESSAGE_PARAM))) {
+                metadata.putAll(systemMessageMetadata(authorUserId));
+            } else {
+                metadata.put(AUTHOR_USER_ID_METADATA_KEY, authorUserId);
+            }
+        }
+
+        List<?> resources = userMessageResources(request);
+
+        if (!resources.isEmpty()) {
+            metadata.put(REFERENCED_RESOURCES_METADATA_KEY, resources);
+        }
+
+        if (!metadata.isEmpty()) {
+            sessionRepository.putPendingMetadata(sessionId, eventId, metadata);
+        }
     }
 
     private Optional<SessionEvent> findStoredEvent(ChatClientRequest request, String eventId) {
@@ -124,10 +175,34 @@ public class AiHubSessionMemory implements AutoCloseable {
             .findFirst();
     }
 
-    private static boolean isStoredCopy(SessionEvent storedEvent, Message message) {
+    private static boolean isStoredCopy(ChatClientRequest request, SessionEvent storedEvent, Message message) {
         return !storedEvent.isArchived() && storedEvent.getMessageType() == MessageType.USER
             && Objects.equals(storedEvent.getMessage()
-                .getText(), message.getText());
+                .getText(), message.getText())
+            && isSameAuthor(request, storedEvent);
+    }
+
+    private static boolean isSameAuthor(ChatClientRequest request, SessionEvent storedEvent) {
+        Map<String, Object> context = request.context();
+
+        Object senderUserId = context.get(USER_MESSAGE_AUTHOR_USER_ID_PARAM);
+
+        Long storedUserId = isSystemMessage(storedEvent)
+            ? getRequestedByUserId(storedEvent) : getAuthorUserId(storedEvent);
+
+        return Objects.equals(
+            senderUserId, storedUserId == null ? context.get(CHAT_OWNER_USER_ID_PARAM) : storedUserId);
+    }
+
+    private static @Nullable Long getUserId(SessionEvent event, String metadataKey) {
+        Map<String, Object> metadata = event.getMetadata();
+
+        return metadata != null && metadata.get(metadataKey) instanceof Number userId ? userId.longValue() : null;
+    }
+
+    private static String newEventId() {
+        return UUID.randomUUID()
+            .toString();
     }
 
     private static @Nullable String userMessageId(ChatClientRequest request) {

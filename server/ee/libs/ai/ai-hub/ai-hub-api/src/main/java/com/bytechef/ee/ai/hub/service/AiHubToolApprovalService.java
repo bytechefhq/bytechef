@@ -26,6 +26,8 @@ public interface AiHubToolApprovalService {
 
     List<AiHubToolApproval> getExpiredPendingApprovals();
 
+    boolean hasPending(long chatId);
+
     List<AiHubToolApproval> list(long chatId);
 
     AiHubToolApproval get(long approvalId);

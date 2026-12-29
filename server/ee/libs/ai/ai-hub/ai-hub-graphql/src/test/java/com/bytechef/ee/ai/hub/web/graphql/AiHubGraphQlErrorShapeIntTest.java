@@ -32,6 +32,7 @@ import com.bytechef.ee.ai.hub.facade.AiHubChatArtifactFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
@@ -84,6 +85,9 @@ class AiHubGraphQlErrorShapeIntTest {
 
     @MockitoBean
     private AiHubAgents aiHubAgents;
+
+    @MockitoBean
+    private AiHubChatAccessService aiHubChatAccessService;
 
     @MockitoBean
     private AiHubChatArtifactService aiHubChatArtifactService;
@@ -178,7 +182,7 @@ class AiHubGraphQlErrorShapeIntTest {
 
     @Test
     void testCancelRunOnAnotherUsersChatIsNotFoundWithNoData() {
-        when(aiHubChatService.cancelAiHubRun(42L, 7L, "run-1"))
+        when(aiHubChatService.getChat(42L, 7L))
             .thenThrow(new NotFoundException("AiHubChat not found", AiHubChatErrorType.CHAT_NOT_FOUND));
 
         graphQlTester

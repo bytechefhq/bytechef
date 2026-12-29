@@ -45,6 +45,7 @@ import com.bytechef.ee.ai.hub.facade.AiHubDisabledToolFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubDisabledToolFacadeImpl;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacade;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalRuleFacadeImpl;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubDisabledToolService;
@@ -157,13 +158,13 @@ class AiHubFacadeMethodSecurityTest {
     }
 
     @Test
-    void testChatReadsNeedTheChatOwner() {
-        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
+    void testChatReadsNeedTheViewScopeOnTheChat() {
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
 
         assertThatThrownBy(() -> aiHubChatFacade.getChatMessages(WORKSPACE_ID, CHAT_ID))
             .isInstanceOf(AccessDeniedException.class);
 
-        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
 
         assertThat(aiHubChatFacade.getChatMessages(WORKSPACE_ID, CHAT_ID)).isEmpty();
 
@@ -297,7 +298,7 @@ class AiHubFacadeMethodSecurityTest {
         assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(NotFoundException.class);
 
-        verify(aiHubChatService).findByThreadIdAndUserId("thread-1", 10L);
+        verify(aiHubChatService).findNotDeletedByThreadId("thread-1");
     }
 
     @Test
@@ -323,7 +324,7 @@ class AiHubFacadeMethodSecurityTest {
         assertThatThrownBy(() -> aiHubChatFacade.attachTurn("thread-1", "run-1"))
             .isInstanceOf(AccessDeniedException.class);
 
-        verify(aiHubChatService, never()).findByThreadIdAndUserId(anyString(), anyLong());
+        verify(aiHubChatService, never()).findNotDeletedByThreadId(anyString());
     }
 
     @Test
@@ -440,6 +441,11 @@ class AiHubFacadeMethodSecurityTest {
         AiHubTurnSecurity.class, PlatformUserSecurity.class
     })
     static class MethodSecurityTestConfiguration {
+
+        @Bean
+        AiHubChatAccessService chatAccessService() {
+            return mock(AiHubChatAccessService.class);
+        }
 
         @Bean
         AiHubChatArtifactService chatArtifactService() {

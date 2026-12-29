@@ -21,6 +21,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.exception.AiHubToolApprovalErrorType;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.tool.AiHubApprovalGateToolCallback;
@@ -72,6 +73,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     private static final Logger log = LoggerFactory.getLogger(AiHubToolApprovalFacadeImpl.class);
 
     private final AiHubToolApprovalService aiHubToolApprovalService;
+    private final AiHubChatAccessService aiHubChatAccessService;
     private final AiHubChatService aiHubChatService;
     private final UserService userService;
     private final AiHubAgents aiHubAgents;
@@ -86,16 +88,18 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     @Autowired
     @SuppressFBWarnings("EI")
     public AiHubToolApprovalFacadeImpl(
-        AiHubToolApprovalService aiHubToolApprovalService, AiHubChatService aiHubChatService, UserService userService,
-        AiHubAgents aiHubAgents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        AiHubToolApprovalService aiHubToolApprovalService, AiHubChatAccessService aiHubChatAccessService,
+        AiHubChatService aiHubChatService, UserService userService, AiHubAgents aiHubAgents,
+        ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
         AiHubDisabledToolPolicy aiHubDisabledToolPolicy,
         AiHubContinuationStarter aiHubContinuationStarter,
         SecurityContextRehydrator securityContextRehydrator, PlatformTransactionManager transactionManager) {
 
         this(
-            aiHubToolApprovalService, aiHubChatService, userService, aiHubAgents, globalToolCatalogProvider,
-            clusterElementToolCallbacksProvider, aiHubDisabledToolPolicy, aiHubContinuationStarter,
+            aiHubToolApprovalService, aiHubChatAccessService, aiHubChatService, userService, aiHubAgents,
+            globalToolCatalogProvider, clusterElementToolCallbacksProvider, aiHubDisabledToolPolicy,
+            aiHubContinuationStarter,
             securityContextRehydrator,
             transactionManager,
             Clock.systemUTC());
@@ -103,8 +107,9 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
 
     @SuppressFBWarnings("EI")
     AiHubToolApprovalFacadeImpl(
-        AiHubToolApprovalService aiHubToolApprovalService, AiHubChatService aiHubChatService, UserService userService,
-        AiHubAgents aiHubAgents, ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
+        AiHubToolApprovalService aiHubToolApprovalService, AiHubChatAccessService aiHubChatAccessService,
+        AiHubChatService aiHubChatService, UserService userService, AiHubAgents aiHubAgents,
+        ObjectProvider<AiHubGlobalToolCatalog> globalToolCatalogProvider,
         ObjectProvider<AiHubClusterElementToolCallbacks> clusterElementToolCallbacksProvider,
         AiHubDisabledToolPolicy aiHubDisabledToolPolicy,
         AiHubContinuationStarter aiHubContinuationStarter,
@@ -112,6 +117,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         Clock clock) {
 
         this.aiHubToolApprovalService = aiHubToolApprovalService;
+        this.aiHubChatAccessService = aiHubChatAccessService;
         this.aiHubChatService = aiHubChatService;
         this.userService = userService;
         this.aiHubAgents = aiHubAgents;
@@ -125,7 +131,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#chatId, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#chatId, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#chatId, 'AiHubChat', 'AI_HUB_VIEW')")
     public List<AiHubToolApproval> list(long workspaceId, long chatId) {
         aiHubChatService.getChat(chatId, workspaceId);
 
@@ -282,7 +288,34 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
             return null;
         }
 
+        if (!canRequesterParticipate(requesterUserId, aiHubChat)) {
+            aiHubToolApproval.setStatus(AiHubToolApproval.Status.FAILED);
+            aiHubToolApproval.setExecutionError(
+                "Tool " + aiHubToolApproval.getToolName() + " cannot run: the user who asked for it can no longer"
+                    + " send messages in this chat");
+
+            return null;
+        }
+
         return call(aiHubToolApproval, aiHubChat, workspaceId, callbackOptional.get());
+    }
+
+    private boolean canRequesterParticipate(long requesterUserId, AiHubChat aiHubChat) {
+        Optional<User> activeUserOptional = userService.fetchUser(requesterUserId)
+            .filter(User::isActivated);
+
+        if (activeUserOptional.isEmpty()) {
+            return false;
+        }
+
+        Optional<AiHubChat> chatOptional = aiHubChatService.findNotDeletedByThreadId(aiHubChat.getThreadId());
+
+        if (chatOptional.isEmpty()) {
+            return false;
+        }
+
+        return securityContextRehydrator.withUserSecurityContext(
+            requesterUserId, () -> aiHubChatAccessService.canParticipate(chatOptional.get()));
     }
 
     private boolean isUnknownUser(long userId) {
@@ -393,6 +426,17 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
                 "Not starting the continuation turn for approval id={}: the security context of requesting user {}"
                     + " could not be established, and the turn must not run as the approver",
                 aiHubToolApproval.getId(), requesterUserId);
+
+            return null;
+        }
+
+        if (!canRequesterParticipate(requesterUserId, aiHubChat)) {
+            log.warn(
+                "Not starting the continuation turn for approval id={}: requesting user {} can no longer send in chat"
+                    + " id={}",
+                aiHubToolApproval.getId(), requesterUserId, aiHubChat.getId());
+
+            aiHubChatService.appendToolApprovalNotice(aiHubToolApproval);
 
             return null;
         }

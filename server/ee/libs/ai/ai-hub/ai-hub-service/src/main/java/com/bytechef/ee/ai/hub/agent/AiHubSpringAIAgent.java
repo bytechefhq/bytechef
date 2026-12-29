@@ -400,6 +400,8 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             advisorParams.put(ChatMemory.CONVERSATION_ID, threadId);
         }
 
+        putUserMessageParams(advisorParams, input.state());
+
         String userMessageId = lastUserMessageId(input.messages());
 
         if (userMessageId != null && !userMessageId.isBlank()) {
@@ -419,6 +421,28 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
 
         return advisorParams;
+    }
+
+    private static void putUserMessageParams(Map<String, Object> advisorParams, @Nullable State state) {
+        if (state == null) {
+            return;
+        }
+
+        Long userId = NumberUtils.asLong(state.get(AiHubStateKeys.AUTHENTICATED_USER_ID));
+
+        if (userId != null) {
+            advisorParams.put(AiHubSessionMemory.USER_MESSAGE_AUTHOR_USER_ID_PARAM, userId);
+        }
+
+        Long chatOwnerUserId = NumberUtils.asLong(state.get(AiHubStateKeys.CHAT_OWNER_USER_ID));
+
+        if (chatOwnerUserId != null) {
+            advisorParams.put(AiHubSessionMemory.CHAT_OWNER_USER_ID_PARAM, chatOwnerUserId);
+        }
+
+        if (Boolean.TRUE.equals(state.get(AiHubStateKeys.SYSTEM_MESSAGE))) {
+            advisorParams.put(AiHubSessionMemory.SYSTEM_MESSAGE_PARAM, true);
+        }
     }
 
     static List<Map<String, String>> referencedResources(@Nullable State state) {

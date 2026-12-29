@@ -26,6 +26,10 @@ public interface AiHubChatArtifactService {
         AiHubChatArtifactAction aiHubChatArtifactAction, String artifactId, String artifactName,
         @Nullable Map<String, Object> metadata);
 
+    void recordThreadReference(
+        String threadId, long userId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName);
+
     AiHubChatArtifact recordReference(
         long chatId, long workspaceId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
         String artifactName, @Nullable Map<String, Object> metadata);

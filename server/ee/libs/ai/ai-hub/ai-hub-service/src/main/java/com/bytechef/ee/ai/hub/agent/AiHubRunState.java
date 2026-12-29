@@ -23,13 +23,16 @@ public final class AiHubRunState {
     }
 
     public static void inject(
-        State state, long userId, long workspaceId, String threadId, long environmentId, String tenantId) {
+        State state, long userId, long chatOwnerUserId, long workspaceId, String threadId, long environmentId,
+        String tenantId) {
 
         state.set(AiHubStateKeys.AUTHENTICATED_USER_ID, userId);
         state.set(AiHubStateKeys.VERIFIED_WORKSPACE_ID, workspaceId);
         state.set(AiHubStateKeys.VERIFIED_THREAD_ID, threadId);
         state.set(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID, environmentId);
         state.set(AiHubStateKeys.VERIFIED_TENANT_ID, tenantId);
+        state.set(AiHubStateKeys.CHAT_OWNER_USER_ID, chatOwnerUserId);
+        state.set(AiHubStateKeys.SYSTEM_MESSAGE, false);
     }
 
     public static long resolveEnvironmentId(@Nullable Long rawEnvironmentId) {

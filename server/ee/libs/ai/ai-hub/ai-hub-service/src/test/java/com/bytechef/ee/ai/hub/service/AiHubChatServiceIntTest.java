@@ -448,7 +448,8 @@ public class AiHubChatServiceIntTest {
 
         AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()), inFlightAiHubRunRegistry,
-            new AiHubAgents(List.of(askAgent)), aiHubChatService);
+            new AiHubAgents(List.of(askAgent)),
+            new OwnerOnlyAiHubChatAccessService(aiHubChatService, () -> USER_ID), aiHubChatService);
 
         InFlightAiHubRunRegistry.InFlightRun runningTurn = inFlightAiHubRunRegistry.tryStart(THREAD_ID, "run-running")
             .orElseThrow();

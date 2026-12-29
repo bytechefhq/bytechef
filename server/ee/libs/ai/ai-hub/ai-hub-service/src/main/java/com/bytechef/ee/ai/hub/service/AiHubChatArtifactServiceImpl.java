@@ -23,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -48,6 +49,7 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
 
     private static final Logger log = LoggerFactory.getLogger(AiHubChatArtifactServiceImpl.class);
 
+    private final AiHubChatAccessService aiHubChatAccessService;
     private final AiHubChatArtifactRepository aiHubChatArtifactRepository;
     private final AiHubChatService aiHubChatService;
     private final Clock clock;
@@ -57,9 +59,11 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public AiHubChatArtifactServiceImpl(
-        AiHubChatArtifactRepository aiHubChatArtifactRepository, AiHubChatService aiHubChatService,
-        DataTableService dataTableService, JsonMapper jsonMapper, ProjectWorkflowService projectWorkflowService) {
+        AiHubChatAccessService aiHubChatAccessService, AiHubChatArtifactRepository aiHubChatArtifactRepository,
+        AiHubChatService aiHubChatService, DataTableService dataTableService, JsonMapper jsonMapper,
+        ProjectWorkflowService projectWorkflowService) {
 
+        this.aiHubChatAccessService = aiHubChatAccessService;
         this.aiHubChatArtifactRepository = aiHubChatArtifactRepository;
         this.aiHubChatService = aiHubChatService;
         this.clock = Clock.systemUTC();
@@ -74,7 +78,7 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         AiHubChatArtifactAction aiHubChatArtifactAction, String artifactId, String artifactName,
         @Nullable Map<String, Object> metadata) {
 
-        Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadIdAndUserId(threadId, userId);
+        Optional<AiHubChat> chatOptional = aiHubChatAccessService.fetchParticipantChat(threadId, userId);
 
         if (chatOptional.isEmpty()) {
             log.warn(
@@ -106,7 +110,7 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
             return;
         }
 
-        Optional<AiHubChat> chatOptional = aiHubChatService.findByThreadIdAndUserId(threadId, userId);
+        Optional<AiHubChat> chatOptional = aiHubChatAccessService.fetchParticipantChat(threadId, userId);
 
         if (chatOptional.isEmpty()) {
             log.warn(
@@ -129,6 +133,24 @@ public class AiHubChatArtifactServiceImpl implements AiHubChatArtifactService {
         saveArtifact(
             aiHubChat.getId(), AiHubChatArtifactType.WORKFLOW, aiHubChatArtifactAction, workflowId, workflowName,
             metadata);
+    }
+
+    @Override
+    public void recordThreadReference(
+        String threadId, long userId, AiHubChatArtifactType aiHubChatArtifactType, String artifactId,
+        String artifactName) {
+
+        Optional<AiHubChat> chatOptional = aiHubChatAccessService.fetchParticipantChat(threadId, userId);
+
+        if (chatOptional.isEmpty()) {
+            return;
+        }
+
+        AiHubChat aiHubChat = chatOptional.get();
+
+        recordReference(
+            aiHubChat.getId(), Objects.requireNonNull(aiHubChat.getWorkspaceId()), aiHubChatArtifactType, artifactId,
+            artifactName, null);
     }
 
     @Override

@@ -18,6 +18,7 @@ import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
 import com.bytechef.platform.audit.AuditOutcome;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -53,6 +54,10 @@ public class AiHubAuditMapper implements AuditMapper {
             case AiHubAuditEvents.AI_HUB_CHAT_CREATED -> fetchExistingChatId(auditInvocation);
             case AiHubAuditEvents.AI_HUB_CHAT_DELETED -> fetchThreadId(
                 (Long) auditInvocation.requireArgument("chatId"));
+            case AiHubAuditEvents.AI_HUB_CHAT_VISIBILITY_CHANGED -> aiHubChatService
+                .fetchChat((Long) auditInvocation.requireArgument("chatId"))
+                .map(AiHubChat::getVisibility)
+                .orElse(null);
             case AiHubAuditEvents.AI_HUB_TOOL_APPROVAL_RULE_CHANGED -> fetchRule(auditInvocation);
             default -> null;
         };
@@ -66,6 +71,11 @@ public class AiHubAuditMapper implements AuditMapper {
             case AiHubAuditEvents.AI_HUB_CHAT_DELETED -> {
                 if (auditInvocation.captured() instanceof String threadId) {
                     data.put("threadId", threadId);
+                }
+            }
+            case AiHubAuditEvents.AI_HUB_CHAT_VISIBILITY_CHANGED -> {
+                if (auditInvocation.captured() instanceof ResourceVisibility fromVisibility) {
+                    data.put("fromVisibility", fromVisibility.name());
                 }
             }
             case AiHubAuditEvents.AI_HUB_TOOL_APPROVAL_DECIDED -> putDecision(data, auditInvocation.result());

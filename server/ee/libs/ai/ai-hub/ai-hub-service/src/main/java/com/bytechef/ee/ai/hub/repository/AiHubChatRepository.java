@@ -47,6 +47,38 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
     List<AiHubChat> findByWorkspaceIdAndUserIdAndEnvironmentAndKindInAndStatus(
         long workspaceId, long userId, int environment, Collection<Integer> kinds, int status, int limit);
 
+    @Query("""
+        SELECT cct.* FROM ai_hub_chat cct
+        WHERE cct.workspace_id = :workspaceId
+          AND cct.visibility = :visibility
+          AND cct.status = :status
+          AND cct.environment = :environment
+          AND cct.user_id <> :userId
+        ORDER BY cct.updated_at DESC
+        LIMIT :limit
+        """)
+    List<AiHubChat> findOthersByWorkspaceIdAndVisibility(
+        long workspaceId, int visibility, long userId, int environment, int status, int limit);
+
+    @Query("""
+        SELECT cct.* FROM ai_hub_chat cct
+        WHERE cct.id IN (:ids)
+          AND cct.workspace_id = :workspaceId
+          AND cct.status = :status
+          AND cct.environment = :environment
+          AND cct.user_id <> :userId
+        ORDER BY cct.updated_at DESC
+        LIMIT :limit
+        """)
+    List<AiHubChat> findOthersByWorkspaceIdAndIdIn(
+        long workspaceId, Collection<Long> ids, long userId, int environment, int status, int limit);
+
+    @Query("SELECT cct.id FROM ai_hub_chat cct WHERE cct.id IN (:ids) AND cct.workspace_id = :workspaceId")
+    List<Long> findIdsByWorkspaceIdAndIdIn(long workspaceId, Collection<Long> ids);
+
+    @Query("SELECT cct.id FROM ai_hub_chat cct WHERE cct.workspace_id = :workspaceId AND cct.user_id = :userId")
+    List<Long> findIdsByWorkspaceIdAndUserId(long workspaceId, long userId);
+
     Optional<AiHubChat> findByThreadIdAndUserId(String threadId, long userId);
 
     Optional<AiHubChat> findByThreadId(String threadId);
@@ -78,4 +110,18 @@ public interface AiHubChatRepository extends CrudRepository<AiHubChat, Long> {
         WHERE id = :id AND status <> :deletedStatus
         """)
     int updateStatusUnlessDeleted(long id, int status, int deletedStatus, LocalDateTime updatedAt);
+
+    @Modifying
+    @Query("""
+        UPDATE ai_hub_chat SET visibility = :visibility, participation = :participation
+        WHERE id = :id AND status <> :deletedStatus
+        """)
+    int updateSharingUnlessDeleted(long id, int visibility, int participation, int deletedStatus);
+
+    @Modifying
+    @Query("""
+        UPDATE ai_hub_chat SET visibility = :visibility, participation = :participation
+        WHERE workspace_id = :workspaceId AND user_id = :userId
+        """)
+    int updateSharingByWorkspaceIdAndUserId(long workspaceId, long userId, int visibility, int participation);
 }

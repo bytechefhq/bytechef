@@ -7,11 +7,14 @@
 
 package com.bytechef.ee.ai.hub.facade;
 
+import com.agui.core.message.BaseMessage;
+import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.getting.started.constant.AutomationGettingStartedConstants;
 import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSignalRecorder;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
@@ -19,6 +22,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.ActiveRun;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
@@ -28,6 +32,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
@@ -74,6 +79,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     private static final String NO_IN_FLIGHT_RUN_MESSAGE = "No in-flight run for thread";
     private static final String UNKNOWN_THREAD_MESSAGE = "Unknown thread";
 
+    private final AiHubChatAccessService aiHubChatAccessService;
     private final AiHubChatArtifactService aiHubChatArtifactService;
     private final AiHubChatService aiHubChatService;
     private final AiHubChatStreamer aiHubChatStreamer;
@@ -83,19 +89,21 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     private final AiHubToolApprovalService aiHubToolApprovalService;
     private final AutomationGettingStartedSignalRecorder aiHubUsedSignalRecorder;
     private final UserService userService;
+    private final PermissionService permissionService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final WebhookBridgeAgent webhookBridgeAgent;
 
     @SuppressFBWarnings("EI")
     public AiHubChatFacadeImpl(
-        AiHubChatArtifactService aiHubChatArtifactService, AiHubChatService aiHubChatService,
-        AiHubChatStreamer aiHubChatStreamer,
+        AiHubChatAccessService aiHubChatAccessService, AiHubChatArtifactService aiHubChatArtifactService,
+        AiHubChatService aiHubChatService, AiHubChatStreamer aiHubChatStreamer,
         AiHubChatTitleGenerator aiHubChatTitleGenerator, InFlightAiHubRunRegistry inFlightAiHubRunRegistry,
         AiHubAgents aiHubAgents,
         AiHubToolApprovalService aiHubToolApprovalService, UserService userService,
-        ProjectDeploymentFacade projectDeploymentFacade, PropertyService propertyService,
-        WebhookBridgeAgent webhookBridgeAgent) {
+        PermissionService permissionService, ProjectDeploymentFacade projectDeploymentFacade,
+        PropertyService propertyService, WebhookBridgeAgent webhookBridgeAgent) {
 
+        this.aiHubChatAccessService = aiHubChatAccessService;
         this.aiHubChatArtifactService = aiHubChatArtifactService;
         this.aiHubChatService = aiHubChatService;
         this.aiHubChatStreamer = aiHubChatStreamer;
@@ -106,6 +114,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         this.aiHubUsedSignalRecorder = new AutomationGettingStartedSignalRecorder(
             AutomationGettingStartedConstants.AI_HUB_USED_PROPERTY_KEY, propertyService);
         this.userService = userService;
+        this.permissionService = permissionService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.webhookBridgeAgent = webhookBridgeAgent;
     }
@@ -114,7 +123,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @PreAuthorize("isPlatformUser() and hasPermission(#threadId, 'AiHubChatThread', 'AI_HUB_VIEW') "
         + "and hasPermission(#threadId, 'AiHubChatThread', aiHubTurnScope(#threadId, 'AI_HUB_VIEW'))")
     public SseEmitter attachTurn(String threadId, String runId) {
-        aiHubChatService.findByThreadIdAndUserId(threadId, currentUserId())
+        aiHubChatService.findNotDeletedByThreadId(threadId)
             .orElseThrow(() -> new NotFoundException(UNKNOWN_THREAD_MESSAGE, AiHubChatErrorType.CHAT_NOT_FOUND));
 
         return aiHubChatStreamer.attach(threadId, runId)
@@ -128,8 +137,28 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW')")
     public boolean cancelRun(long workspaceId, long id, @Nullable String runId) {
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        long currentUserId = currentUserId();
+
+        if (!isOwnerOrAdmin(aiHubChat, currentUserId)) {
+            Optional<ActiveRun> activeRunOptional = inFlightAiHubRunRegistry.fetchActiveRun(aiHubChat.getThreadId());
+
+            if (activeRunOptional.isEmpty()) {
+                return false;
+            }
+
+            ActiveRun activeRun = activeRunOptional.get();
+
+            if (!activeRun.runId()
+                .equals(runId) || !Objects.equals(activeRun.userId(), currentUserId)) {
+
+                throw new AccessDeniedException("Only your own turn can be stopped in this chat");
+            }
+        }
+
         return aiHubChatService.cancelAiHubRun(id, workspaceId, runId);
     }
 
@@ -181,7 +210,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         String runId = UUID.randomUUID()
             .toString();
 
-        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, runId)
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, runId, aiHubChat.getUserId())
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
@@ -193,7 +222,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             agUiParameters.setMessages(List.of());
 
             prepareParameters(
-                agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, aiHubChat.getEnvironmentId());
+                agUiParameters, aiHubChat.getUserId(), aiHubChat, workspaceId, aiHubChat.getEnvironmentId());
 
             aiHubChatStreamer.start(agent, agUiParameters, run);
 
@@ -212,7 +241,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW')")
     public Optional<String> fetchActiveRunId(long workspaceId, long id) {
         AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
 
@@ -257,13 +286,13 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW')")
     public List<AiHubChatArtifact> getChatArtifacts(long workspaceId, long id) {
         return aiHubChatArtifactService.listByChat(id, workspaceId);
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW')")
     public List<AiHubChatMessage> getChatMessages(long workspaceId, long id) {
         return aiHubChatService.loadMessages(id, workspaceId);
     }
@@ -306,11 +335,14 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         AiHubChat aiHubChat = openChat(workspaceId, threadId);
 
+        long currentUserId = currentUserId();
+
         AiHubChatKind aiHubChatKind = aiHubChat.getKind();
 
         LocalAgent agent = aiHubChatKind.isWebhookBridged() ? webhookBridgeAgent : aiHubAgents.get(mode);
 
-        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, agUiParameters.getRunId())
+        InFlightRun run = inFlightAiHubRunRegistry.tryStart(
+            threadId, agUiParameters.getRunId(), currentUserId)
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
@@ -321,7 +353,9 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
                 aiHubChatService.appendToolApprovalNotice(closedApproval);
             }
 
-            prepareParameters(agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, resolvedEnvironmentId);
+            prepareParameters(agUiParameters, currentUserId, aiHubChat, workspaceId, resolvedEnvironmentId);
+
+            aiHubChatService.recordTurn(aiHubChat.getId(), getLastUserMessageText(agUiParameters));
 
             SseEmitter sseEmitter = aiHubChatStreamer.stream(agent, agUiParameters, run);
 
@@ -336,9 +370,19 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     @Override
-    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
+    @PreAuthorize("isPlatformUser() and hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW')")
     public OptionalInt truncateChatMessages(long workspaceId, long id, String messageId, boolean keepMessage) {
-        return aiHubChatService.truncateMessages(id, workspaceId, messageId, keepMessage);
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        long currentUserId = currentUserId();
+
+        if (isOwnerOrAdmin(aiHubChat, currentUserId)) {
+            return aiHubChatService.truncateMessages(id, workspaceId, messageId, keepMessage);
+        }
+
+        requireParticipant(aiHubChat);
+
+        return aiHubChatService.truncateOwnMessages(id, workspaceId, messageId, keepMessage, currentUserId);
     }
 
     @Override
@@ -361,7 +405,9 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     }
 
     private static void prepareParameters(
-        AgUiParameters agUiParameters, long userId, long workspaceId, String threadId, long environmentId) {
+        AgUiParameters agUiParameters, long userId, AiHubChat aiHubChat, long workspaceId, long environmentId) {
+
+        String threadId = aiHubChat.getThreadId();
 
         agUiParameters.setThreadId(threadId);
         agUiParameters.setTools(List.of());
@@ -374,7 +420,9 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             agUiParameters.setState(state);
         }
 
-        AiHubRunState.inject(state, userId, workspaceId, threadId, environmentId, TenantContext.getCurrentTenantId());
+        AiHubRunState.inject(
+            state, userId, aiHubChat.getUserId(), workspaceId, threadId, environmentId,
+            TenantContext.getCurrentTenantId());
     }
 
     private AiHubChat openChat(long workspaceId, String threadId) {
@@ -385,13 +433,42 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubChat aiHubChat = aiHubChatService.findByThreadId(threadId)
             .orElseThrow(() -> new NotFoundException(CHAT_NOT_FOUND, AiHubChatErrorType.CHAT_NOT_FOUND));
 
-        if (aiHubChat.getStatus() == AiHubChatStatus.DELETED || aiHubChat.getUserId() != currentUserId()
-            || !Objects.equals(aiHubChat.getWorkspaceId(), workspaceId)) {
+        if (aiHubChat.getStatus() == AiHubChatStatus.DELETED
+            || !Objects.equals(aiHubChat.getWorkspaceId(), workspaceId)
+            || !aiHubChatAccessService.canView(aiHubChat)) {
 
             throw new NotFoundException(CHAT_NOT_FOUND, AiHubChatErrorType.CHAT_NOT_FOUND);
         }
 
+        requireParticipant(aiHubChat);
+
         return aiHubChat;
+    }
+
+    private void requireParticipant(AiHubChat aiHubChat) {
+        if (!aiHubChatAccessService.canParticipate(aiHubChat)) {
+            throw new AccessDeniedException("You can only view this chat");
+        }
+    }
+
+    private boolean isOwnerOrAdmin(AiHubChat aiHubChat, long userId) {
+        return aiHubChat.getUserId() == userId || permissionService.isTenantAdmin();
+    }
+
+    private static @Nullable String getLastUserMessageText(AgUiParameters agUiParameters) {
+        List<BaseMessage> messages = agUiParameters.getMessages();
+
+        if (messages == null) {
+            return null;
+        }
+
+        for (int index = messages.size() - 1; index >= 0; index--) {
+            if (messages.get(index) instanceof UserMessage userMessage) {
+                return userMessage.getContent();
+            }
+        }
+
+        return null;
     }
 
     private String generateTitle(AiHubChat aiHubChat, List<AiHubChatMessage> messages) {

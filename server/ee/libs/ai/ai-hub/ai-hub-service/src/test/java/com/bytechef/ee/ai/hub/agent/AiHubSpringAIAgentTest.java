@@ -237,7 +237,9 @@ class AiHubSpringAIAgentTest {
             "thread", "run", verifiedState(), List.of(), List.of(), List.of(), null);
 
         assertThat(createAgent().advisorParams(input))
-            .containsExactly(Map.entry(ChatMemory.CONVERSATION_ID, "thread"));
+            .containsOnly(
+                Map.entry(ChatMemory.CONVERSATION_ID, "thread"),
+                Map.entry(AiHubSessionMemory.USER_MESSAGE_AUTHOR_USER_ID_PARAM, 10L));
     }
 
     @Test
@@ -258,7 +260,23 @@ class AiHubSpringAIAgentTest {
 
         assertThat(createAgent().advisorParams(input)).containsOnly(
             Map.entry(ChatMemory.CONVERSATION_ID, "thread"),
+            Map.entry(AiHubSessionMemory.USER_MESSAGE_AUTHOR_USER_ID_PARAM, 10L),
             Map.entry(AiHubSessionMemory.USER_MESSAGE_ID_PARAM, "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"));
+    }
+
+    @Test
+    void testAdvisorParamsCarryTheChatOwnerAndTheSystemMessageFlag() throws AGUIException {
+        State state = verifiedState();
+
+        state.set(AiHubStateKeys.CHAT_OWNER_USER_ID, 11L);
+        state.set(AiHubStateKeys.SYSTEM_MESSAGE, true);
+
+        RunAgentInput input = new RunAgentInput("thread", "run", state, List.of(), List.of(), List.of(), null);
+
+        assertThat(createAgent().advisorParams(input))
+            .containsEntry(AiHubSessionMemory.USER_MESSAGE_AUTHOR_USER_ID_PARAM, 10L)
+            .containsEntry(AiHubSessionMemory.CHAT_OWNER_USER_ID_PARAM, 11L)
+            .containsEntry(AiHubSessionMemory.SYSTEM_MESSAGE_PARAM, true);
     }
 
     @Test
