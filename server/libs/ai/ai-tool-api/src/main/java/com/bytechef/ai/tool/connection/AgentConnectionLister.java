@@ -78,6 +78,11 @@ public interface AgentConnectionLister {
         @Nullable String componentName, @Nullable Integer connectionVersion) {
     }
 
-    record AgentConnection(long id, String name, int environmentId, boolean active) {
+    record AgentConnection(
+        long id, String name, int environmentId, boolean active, boolean executable, boolean privateToOtherUser) {
+
+        public AgentConnection(long id, String name, int environmentId, boolean active) {
+            this(id, name, environmentId, active, true, false);
+        }
     }
 }

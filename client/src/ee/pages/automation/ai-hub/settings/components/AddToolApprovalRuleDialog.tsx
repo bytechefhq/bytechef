@@ -12,6 +12,7 @@ import {
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
+import {MCP_CLIENT_COMPONENT_NAME} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {AiHubToolApprovalRuleMode} from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
@@ -61,7 +62,11 @@ const AddToolApprovalRuleDialog = ({
         () => [
             {label: 'Other tool', value: OTHER_TOOL_VALUE},
             ...(componentDefinitions ?? [])
-                .filter((definition) => (definition.clusterElementsCount?.TOOLS ?? 0) > 0)
+                .filter(
+                    (definition) =>
+                        definition.name !== MCP_CLIENT_COMPONENT_NAME &&
+                        (definition.clusterElementsCount?.TOOLS ?? 0) > 0
+                )
                 .map((definition) => ({
                     icon: definition.icon,
                     label: definition.title || definition.name,

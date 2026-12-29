@@ -65,6 +65,17 @@ public class AiHubDisabledToolPolicy {
         return isDisabled(getDisabledTools(invocationContext), clusterElementToolCallback);
     }
 
+    public boolean isMcpServerDisabled(AgentToolInvocationContext invocationContext, long connectionId) {
+        String serverToolName = String.valueOf(connectionId);
+
+        return getDisabledTools(invocationContext).stream()
+            .filter(disabledTool -> AiHubMcpServers.MCP_CLIENT_COMPONENT_NAME.equals(disabledTool.getComponentName()))
+            .map(AiHubDisabledTool::getToolName)
+            .anyMatch(
+                toolName -> toolName == null || toolName.equals(AiHubMcpServers.MCP_TOOLS_ELEMENT_NAME) ||
+                    toolName.equals(serverToolName));
+    }
+
     public ToolCallback wrap(ToolCallback toolCallback, ClusterElementToolCallback clusterElementToolCallback) {
         return new AiHubDisabledToolCallback(toolCallback, clusterElementToolCallback, this);
     }

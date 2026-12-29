@@ -3,6 +3,7 @@ import {Command, CommandGroup, CommandInput, CommandItem, CommandList} from '@/c
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import AiHubViewerLoading from '@/ee/pages/automation/ai-hub/AiHubViewerLoading';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import AddMcpServerDialog from '@/ee/pages/automation/ai-hub/components/AddMcpServerDialog';
 import ChatToolsBranch from '@/ee/pages/automation/ai-hub/resource-picker/ChatToolsBranch';
 import {PICKER_KINDS, type PickerKindType} from '@/ee/pages/automation/ai-hub/resource-picker/pickerKinds';
 import useAvailablePickerKinds from '@/ee/pages/automation/ai-hub/resource-picker/useAvailablePickerKinds';
@@ -174,6 +175,7 @@ const ResourcePickerMenu = ({
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [menuPath, setMenuPath] = useState<MenuPathType>([]);
+    const [addMcpServerOpen, setAddMcpServerOpen] = useState(false);
     const [aiAgentsShowCount, setAiAgentsShowCount] = useState(SECTION_INITIAL_CAP);
     const [resourceShowCounts, setResourceShowCounts] = useState<Partial<Record<PickerKindType, number>>>({});
     const [workflowsShowCount, setWorkflowsShowCount] = useState(SECTION_INITIAL_CAP);
@@ -334,261 +336,281 @@ const ResourcePickerMenu = ({
     };
 
     return (
-        <Popover onOpenChange={handleOpenChange} open={open}>
-            <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+        <>
+            <Popover onOpenChange={handleOpenChange} open={open}>
+                <PopoverTrigger asChild>{trigger}</PopoverTrigger>
 
-            <PopoverContent align="start" className="w-72 p-0">
-                <Command shouldFilter={false}>
-                    <div className="mt-1 pb-3">
-                        <CommandInput
-                            className="!border-0 !ring-0 !outline-none focus:!border-0 focus:!ring-0 focus:!outline-none"
-                            onValueChange={(value) => {
-                                setSearch(value);
-                                handleSearchChange(value);
-                            }}
-                            placeholder={menuPath[0] === 'tools' ? 'Search tools…' : 'Search resources…'}
-                            value={search}
-                        />
-                    </div>
+                <PopoverContent align="start" className="w-72 p-0">
+                    <Command shouldFilter={false}>
+                        <div className="mt-1 pb-3">
+                            <CommandInput
+                                className="!border-0 !ring-0 !outline-none focus:!border-0 focus:!ring-0 focus:!outline-none"
+                                onValueChange={(value) => {
+                                    setSearch(value);
+                                    handleSearchChange(value);
+                                }}
+                                placeholder={menuPath[0] === 'tools' ? 'Search tools…' : 'Search resources…'}
+                                value={search}
+                            />
+                        </div>
 
-                    <CommandList className="max-h-[min(36rem,calc(var(--radix-popover-content-available-height)-4.5rem))] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40">
-                        {isRootMenu ? (
-                            <CommandGroup>
-                                {developmentEnvironment && (
-                                    <CommandItem
-                                        className="cursor-pointer"
-                                        onSelect={() => navigateTo(['workflows'])}
-                                        value="root-workflows"
-                                    >
-                                        <WorkflowIcon className="mr-2 size-3.5" />
-
-                                        <span className="flex-1">Workflows</span>
-
-                                        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-                                    </CommandItem>
-                                )}
-
-                                {developmentEnvironment && (
-                                    <CommandItem onSelect={() => navigateTo(['aiAgents'])} value="root-ai-agents">
-                                        <BotIcon className="mr-2 size-3.5" />
-
-                                        <span className="flex-1">AI Agents</span>
-
-                                        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-                                    </CommandItem>
-                                )}
-
-                                {availableKinds.map((kind) => {
-                                    const {icon: ResourceIcon, pluralLabel} = PICKER_KINDS[kind];
-
-                                    return (
+                        <CommandList className="max-h-[min(36rem,calc(var(--radix-popover-content-available-height)-4.5rem))] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/40">
+                            {isRootMenu ? (
+                                <CommandGroup>
+                                    {developmentEnvironment && (
                                         <CommandItem
                                             className="cursor-pointer"
-                                            key={`root-${kind}`}
-                                            onSelect={() => navigateTo([kind])}
-                                            value={`root-${kind}`}
+                                            onSelect={() => navigateTo(['workflows'])}
+                                            value="root-workflows"
                                         >
-                                            <ResourceIcon className="mr-2 size-3.5" />
+                                            <WorkflowIcon className="mr-2 size-3.5" />
 
-                                            <span className="flex-1">{pluralLabel}</span>
+                                            <span className="flex-1">Workflows</span>
 
                                             <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                                         </CommandItem>
-                                    );
-                                })}
+                                    )}
 
-                                <CommandItem
-                                    className="cursor-pointer"
-                                    onSelect={() => navigateTo(['tools'])}
-                                    value="root-tools"
-                                >
-                                    <WrenchIcon className="mr-2 size-3.5" />
+                                    {developmentEnvironment && (
+                                        <CommandItem onSelect={() => navigateTo(['aiAgents'])} value="root-ai-agents">
+                                            <BotIcon className="mr-2 size-3.5" />
 
-                                    <span className="flex-1">Tools</span>
+                                            <span className="flex-1">AI Agents</span>
 
-                                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
-                                </CommandItem>
-                            </CommandGroup>
-                        ) : (
-                            <>
-                                {menuPath.length > 0 && (
-                                    <CommandGroup>
-                                        <CommandItem
-                                            className="cursor-pointer"
-                                            onSelect={() => navigateTo(menuPath.length === 2 ? ['workflows'] : [])}
-                                            value="back-to-root"
-                                        >
-                                            <ChevronLeftIcon className="mr-2 size-3.5" />
-
-                                            <span className="flex-1 text-muted-foreground">Back</span>
+                                            <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                                         </CommandItem>
-                                    </CommandGroup>
-                                )}
+                                    )}
 
-                                {menuPath[0] === 'tools' && (
-                                    <ChatToolsBranch
-                                        onClose={() => handleOpenChange(false)}
-                                        search={lowerSearch}
-                                        workspaceId={workspaceId}
-                                    />
-                                )}
+                                    {availableKinds.map((kind) => {
+                                        const {icon: ResourceIcon, pluralLabel} = PICKER_KINDS[kind];
 
-                                {showsAiAgents && (
-                                    <CommandGroup heading="AI Agents">
-                                        {filteredAiAgents.length === 0 && (
-                                            <EmptyOrLoading
-                                                loading={aiAgentsLoading}
-                                                message={aiAgentsError ? 'Failed to load AI Agents.' : 'No AI Agents.'}
-                                            />
-                                        )}
-
-                                        {filteredAiAgents.slice(0, aiAgentsShowCount).map((aiAgent) => (
-                                            <CommandItem
-                                                key={`ai-agent-${aiAgent.id}`}
-                                                onSelect={() =>
-                                                    handleSelect({id: aiAgent.id, kind: 'aiAgent', name: aiAgent.title})
-                                                }
-                                                value={`ai-agent-${aiAgent.id}-${aiAgent.title}`}
-                                            >
-                                                <BotIcon className="mr-2 size-3.5" />
-
-                                                {aiAgent.title}
-                                            </CommandItem>
-                                        ))}
-
-                                        {filteredAiAgents.length > aiAgentsShowCount && (
-                                            <CommandItem
-                                                key="ai-agents-show-more"
-                                                onSelect={() =>
-                                                    setAiAgentsShowCount((count) => count + SECTION_EXPAND_INCREMENT)
-                                                }
-                                                value="ai-agents-show-more"
-                                            >
-                                                <span className="text-xs text-muted-foreground">
-                                                    {`Show ${Math.min(SECTION_EXPAND_INCREMENT, filteredAiAgents.length - aiAgentsShowCount)} more…`}
-                                                </span>
-                                            </CommandItem>
-                                        )}
-                                    </CommandGroup>
-                                )}
-
-                                {showsWorkflowProjects && (
-                                    <CommandGroup heading="Workflows (pick a project)">
-                                        {filteredWorkflowProjects.length === 0 && (
-                                            <EmptyOrLoading
-                                                loading={projectsLoading}
-                                                message={
-                                                    projectsError
-                                                        ? 'Failed to load projects.'
-                                                        : 'No projects with workflows.'
-                                                }
-                                            />
-                                        )}
-
-                                        {filteredWorkflowProjects.map((project) => (
+                                        return (
                                             <CommandItem
                                                 className="cursor-pointer"
-                                                key={`workflow-project-${project.id}`}
-                                                onSelect={() => navigateTo(['workflows', String(project.id)])}
-                                                value={`workflow-project-${project.id}-${project.name}`}
+                                                key={`root-${kind}`}
+                                                onSelect={() => navigateTo([kind])}
+                                                value={`root-${kind}`}
                                             >
-                                                <WorkflowIcon className="mr-2 size-3.5" />
+                                                <ResourceIcon className="mr-2 size-3.5" />
 
-                                                <span className="flex-1">{project.name}</span>
-
-                                                <span className="mr-2 text-xs text-muted-foreground">
-                                                    {project.projectWorkflowIds?.length ?? 0}
-                                                </span>
+                                                <span className="flex-1">{pluralLabel}</span>
 
                                                 <ChevronRightIcon className="size-3.5 text-muted-foreground" />
                                             </CommandItem>
-                                        ))}
-                                    </CommandGroup>
-                                )}
+                                        );
+                                    })}
 
-                                {visibleKinds.map((kind) => (
-                                    <ResourcePickerResourceSection
-                                        key={kind}
-                                        kind={kind}
-                                        onSelect={handleSelect}
-                                        onShowMore={() =>
-                                            setResourceShowCounts((showCounts) => ({
-                                                ...showCounts,
-                                                [kind]:
-                                                    (showCounts[kind] ?? SECTION_INITIAL_CAP) +
-                                                    SECTION_EXPAND_INCREMENT,
-                                            }))
-                                        }
-                                        search={lowerSearch}
-                                        section={resourceSections[kind]}
-                                        showCount={resourceShowCounts[kind] ?? SECTION_INITIAL_CAP}
-                                    />
-                                ))}
-
-                                {searchLoading && <AiHubViewerLoading className="py-6" label="Searching…" />}
-
-                                {nothingFound && <EmptyMessage>No matching resources.</EmptyMessage>}
-
-                                {searchedOlderKinds.length > 0 && (
-                                    <CommandGroup>
-                                        {searchedOlderKinds.map((kind) => (
-                                            <LoadMoreItem
-                                                isLoadingMore={resourceSections[kind].isLoadingMore}
-                                                key={kind}
-                                                kind={kind}
-                                                onLoadMore={() => resourceSections[kind].onLoadMore?.()}
-                                            />
-                                        ))}
-                                    </CommandGroup>
-                                )}
-
-                                {selectedProjectId != null && (
-                                    <CommandGroup
-                                        heading={`Workflows in ${selectedWorkflowProject?.name ?? selectedProjectId}`}
+                                    <CommandItem
+                                        className="cursor-pointer"
+                                        onSelect={() => navigateTo(['tools'])}
+                                        value="root-tools"
                                     >
-                                        {filteredWorkflows.length === 0 ? (
-                                            <EmptyOrLoading loading={projectWorkflowsLoading} message="No workflows." />
-                                        ) : (
-                                            <>
-                                                {filteredWorkflows.slice(0, workflowsShowCount).map((workflow) => (
-                                                    <CommandItem
-                                                        className="cursor-pointer"
-                                                        key={`workflow-${workflow.id}`}
-                                                        onSelect={() => handleSelect(workflow)}
-                                                        value={`workflow-${workflow.id}-${workflow.name}`}
-                                                    >
-                                                        <WorkflowIcon className="mr-2 size-3.5" />
+                                        <WrenchIcon className="mr-2 size-3.5" />
 
-                                                        {workflow.name}
-                                                    </CommandItem>
-                                                ))}
+                                        <span className="flex-1">Tools</span>
 
-                                                {filteredWorkflows.length > workflowsShowCount && (
-                                                    <CommandItem
-                                                        className="cursor-pointer"
-                                                        key="workflows-show-more"
-                                                        onSelect={() =>
-                                                            setWorkflowsShowCount(
-                                                                (count) => count + SECTION_EXPAND_INCREMENT
-                                                            )
-                                                        }
-                                                        value="workflows-show-more"
-                                                    >
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {`Show ${Math.min(SECTION_EXPAND_INCREMENT, filteredWorkflows.length - workflowsShowCount)} more…`}
-                                                        </span>
-                                                    </CommandItem>
-                                                )}
-                                            </>
-                                        )}
-                                    </CommandGroup>
-                                )}
-                            </>
-                        )}
-                    </CommandList>
-                </Command>
-            </PopoverContent>
-        </Popover>
+                                        <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                                    </CommandItem>
+                                </CommandGroup>
+                            ) : (
+                                <>
+                                    {menuPath.length > 0 && (
+                                        <CommandGroup>
+                                            <CommandItem
+                                                className="cursor-pointer"
+                                                onSelect={() => navigateTo(menuPath.length === 2 ? ['workflows'] : [])}
+                                                value="back-to-root"
+                                            >
+                                                <ChevronLeftIcon className="mr-2 size-3.5" />
+
+                                                <span className="flex-1 text-muted-foreground">Back</span>
+                                            </CommandItem>
+                                        </CommandGroup>
+                                    )}
+
+                                    {menuPath[0] === 'tools' && (
+                                        <ChatToolsBranch
+                                            onAddMcpServer={() => {
+                                                handleOpenChange(false);
+
+                                                setAddMcpServerOpen(true);
+                                            }}
+                                            onClose={() => handleOpenChange(false)}
+                                            search={lowerSearch}
+                                            workspaceId={workspaceId}
+                                        />
+                                    )}
+
+                                    {showsAiAgents && (
+                                        <CommandGroup heading="AI Agents">
+                                            {filteredAiAgents.length === 0 && (
+                                                <EmptyOrLoading
+                                                    loading={aiAgentsLoading}
+                                                    message={
+                                                        aiAgentsError ? 'Failed to load AI Agents.' : 'No AI Agents.'
+                                                    }
+                                                />
+                                            )}
+
+                                            {filteredAiAgents.slice(0, aiAgentsShowCount).map((aiAgent) => (
+                                                <CommandItem
+                                                    key={`ai-agent-${aiAgent.id}`}
+                                                    onSelect={() =>
+                                                        handleSelect({
+                                                            id: aiAgent.id,
+                                                            kind: 'aiAgent',
+                                                            name: aiAgent.title,
+                                                        })
+                                                    }
+                                                    value={`ai-agent-${aiAgent.id}-${aiAgent.title}`}
+                                                >
+                                                    <BotIcon className="mr-2 size-3.5" />
+
+                                                    {aiAgent.title}
+                                                </CommandItem>
+                                            ))}
+
+                                            {filteredAiAgents.length > aiAgentsShowCount && (
+                                                <CommandItem
+                                                    key="ai-agents-show-more"
+                                                    onSelect={() =>
+                                                        setAiAgentsShowCount(
+                                                            (count) => count + SECTION_EXPAND_INCREMENT
+                                                        )
+                                                    }
+                                                    value="ai-agents-show-more"
+                                                >
+                                                    <span className="text-xs text-muted-foreground">
+                                                        {`Show ${Math.min(SECTION_EXPAND_INCREMENT, filteredAiAgents.length - aiAgentsShowCount)} more…`}
+                                                    </span>
+                                                </CommandItem>
+                                            )}
+                                        </CommandGroup>
+                                    )}
+
+                                    {showsWorkflowProjects && (
+                                        <CommandGroup heading="Workflows (pick a project)">
+                                            {filteredWorkflowProjects.length === 0 && (
+                                                <EmptyOrLoading
+                                                    loading={projectsLoading}
+                                                    message={
+                                                        projectsError
+                                                            ? 'Failed to load projects.'
+                                                            : 'No projects with workflows.'
+                                                    }
+                                                />
+                                            )}
+
+                                            {filteredWorkflowProjects.map((project) => (
+                                                <CommandItem
+                                                    className="cursor-pointer"
+                                                    key={`workflow-project-${project.id}`}
+                                                    onSelect={() => navigateTo(['workflows', String(project.id)])}
+                                                    value={`workflow-project-${project.id}-${project.name}`}
+                                                >
+                                                    <WorkflowIcon className="mr-2 size-3.5" />
+
+                                                    <span className="flex-1">{project.name}</span>
+
+                                                    <span className="mr-2 text-xs text-muted-foreground">
+                                                        {project.projectWorkflowIds?.length ?? 0}
+                                                    </span>
+
+                                                    <ChevronRightIcon className="size-3.5 text-muted-foreground" />
+                                                </CommandItem>
+                                            ))}
+                                        </CommandGroup>
+                                    )}
+
+                                    {visibleKinds.map((kind) => (
+                                        <ResourcePickerResourceSection
+                                            key={kind}
+                                            kind={kind}
+                                            onSelect={handleSelect}
+                                            onShowMore={() =>
+                                                setResourceShowCounts((showCounts) => ({
+                                                    ...showCounts,
+                                                    [kind]:
+                                                        (showCounts[kind] ?? SECTION_INITIAL_CAP) +
+                                                        SECTION_EXPAND_INCREMENT,
+                                                }))
+                                            }
+                                            search={lowerSearch}
+                                            section={resourceSections[kind]}
+                                            showCount={resourceShowCounts[kind] ?? SECTION_INITIAL_CAP}
+                                        />
+                                    ))}
+
+                                    {searchLoading && <AiHubViewerLoading className="py-6" label="Searching…" />}
+
+                                    {nothingFound && <EmptyMessage>No matching resources.</EmptyMessage>}
+
+                                    {searchedOlderKinds.length > 0 && (
+                                        <CommandGroup>
+                                            {searchedOlderKinds.map((kind) => (
+                                                <LoadMoreItem
+                                                    isLoadingMore={resourceSections[kind].isLoadingMore}
+                                                    key={kind}
+                                                    kind={kind}
+                                                    onLoadMore={() => resourceSections[kind].onLoadMore?.()}
+                                                />
+                                            ))}
+                                        </CommandGroup>
+                                    )}
+
+                                    {selectedProjectId != null && (
+                                        <CommandGroup
+                                            heading={`Workflows in ${selectedWorkflowProject?.name ?? selectedProjectId}`}
+                                        >
+                                            {filteredWorkflows.length === 0 ? (
+                                                <EmptyOrLoading
+                                                    loading={projectWorkflowsLoading}
+                                                    message="No workflows."
+                                                />
+                                            ) : (
+                                                <>
+                                                    {filteredWorkflows.slice(0, workflowsShowCount).map((workflow) => (
+                                                        <CommandItem
+                                                            className="cursor-pointer"
+                                                            key={`workflow-${workflow.id}`}
+                                                            onSelect={() => handleSelect(workflow)}
+                                                            value={`workflow-${workflow.id}-${workflow.name}`}
+                                                        >
+                                                            <WorkflowIcon className="mr-2 size-3.5" />
+
+                                                            {workflow.name}
+                                                        </CommandItem>
+                                                    ))}
+
+                                                    {filteredWorkflows.length > workflowsShowCount && (
+                                                        <CommandItem
+                                                            className="cursor-pointer"
+                                                            key="workflows-show-more"
+                                                            onSelect={() =>
+                                                                setWorkflowsShowCount(
+                                                                    (count) => count + SECTION_EXPAND_INCREMENT
+                                                                )
+                                                            }
+                                                            value="workflows-show-more"
+                                                        >
+                                                            <span className="text-xs text-muted-foreground">
+                                                                {`Show ${Math.min(SECTION_EXPAND_INCREMENT, filteredWorkflows.length - workflowsShowCount)} more…`}
+                                                            </span>
+                                                        </CommandItem>
+                                                    )}
+                                                </>
+                                            )}
+                                        </CommandGroup>
+                                    )}
+                                </>
+                            )}
+                        </CommandList>
+                    </Command>
+                </PopoverContent>
+            </Popover>
+
+            {addMcpServerOpen && <AddMcpServerDialog onClose={() => setAddMcpServerOpen(false)} />}
+        </>
     );
 };
 

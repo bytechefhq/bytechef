@@ -101,6 +101,10 @@ public class ToolSearchCatalogFeeder {
         Map<String, CatalogEntry> writeEntries = new LinkedHashMap<>();
 
         for (ClusterElementDefinition clusterElementDefinition : clusterElementDefinitions) {
+            if (AiHubClusterElementToolCallbacks.isMcpClientElement(clusterElementDefinition)) {
+                continue;
+            }
+
             String summary = buildSummary(clusterElementDefinition);
 
             if (summary == null) {

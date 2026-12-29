@@ -23,6 +23,7 @@ import com.bytechef.component.definition.Authorization;
 import com.bytechef.component.definition.Authorization.ApplyFunction;
 import com.bytechef.component.definition.Authorization.ApplyResponse;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
+import com.bytechef.component.definition.ConnectionDefinition.BaseUriFunction;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import java.util.HashMap;
@@ -55,6 +56,27 @@ class McpClientConnectionTest {
         ApplyResponse applyResponse = applyApiKey("x-api-key", "secret-key", " ");
 
         assertThat(applyResponse.getHeaders()).containsExactly(Map.entry("x-api-key", List.of("secret-key")));
+    }
+
+    @Test
+    void testBaseUriHasOnlyTheOriginOfTheServerUrl() {
+        assertThat(getBaseUri("https://user:pass@mcp.example.com:8443/token-abc/mcp?key=secret"))
+            .isEqualTo("https://mcp.example.com:8443");
+        assertThat(getBaseUri("https://mcp.example.com/mcp")).isEqualTo("https://mcp.example.com");
+        assertThat(getBaseUri("not a url")).isNull();
+        assertThat(getBaseUri(null)).isNull();
+    }
+
+    private static String getBaseUri(String url) {
+        Map<String, Object> connectionParameterMap = new HashMap<>();
+
+        connectionParameterMap.put("url", url);
+
+        Optional<BaseUriFunction> baseUriFunctionOptional = McpClientConnection.CONNECTION_DEFINITION.getBaseUri();
+
+        BaseUriFunction baseUriFunction = baseUriFunctionOptional.orElseThrow();
+
+        return baseUriFunction.apply(MockParametersFactory.create(connectionParameterMap), mock(Context.class));
     }
 
     private static ApplyResponse applyApiKey(String headerName, String value, String valuePrefix) throws Exception {

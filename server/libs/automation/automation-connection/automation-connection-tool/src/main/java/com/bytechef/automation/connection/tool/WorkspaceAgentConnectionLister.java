@@ -19,10 +19,14 @@ package com.bytechef.automation.connection.tool;
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.automation.configuration.facade.WorkspaceConnectionFacade;
 import com.bytechef.platform.component.tool.PropertyOptionsResolver;
+import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
+import com.bytechef.platform.security.domain.ResourceVisibility;
+import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -47,15 +51,28 @@ public class WorkspaceAgentConnectionLister implements AgentConnectionLister {
 
     @Override
     public List<AgentConnection> listConnections(AgentConnectionRequest request) {
-        List<ConnectionDTO> connectionDTOs = propertyOptionsResolver.withUserSecurityContext(
+        return propertyOptionsResolver.withUserSecurityContext(
             request.userId(),
-            () -> workspaceConnectionFacade.getConnections(
-                Objects.requireNonNull(request.workspaceId()), request.componentName(), request.connectionVersion(),
-                (long) request.environmentId(), null));
+            () -> {
+                List<ConnectionDTO> connectionDTOs = workspaceConnectionFacade.getConnections(
+                    Objects.requireNonNull(request.workspaceId()), request.componentName(),
+                    request.connectionVersion(), (long) request.environmentId(), null);
 
-        return connectionDTOs.stream()
-            .map(connectionDTO -> new AgentConnection(
-                connectionDTO.id(), connectionDTO.name(), connectionDTO.environmentId(), connectionDTO.active()))
-            .toList();
+                String currentUserLogin = SecurityUtils.fetchCurrentUserLogin()
+                    .orElse(null);
+
+                return connectionDTOs.stream()
+                    .map(connectionDTO -> toAgentConnection(connectionDTO, currentUserLogin))
+                    .toList();
+            });
+    }
+
+    private static AgentConnection toAgentConnection(ConnectionDTO connectionDTO, @Nullable String currentUserLogin) {
+        boolean ownedByCurrentUser = currentUserLogin != null && currentUserLogin.equals(connectionDTO.createdBy());
+
+        return new AgentConnection(
+            connectionDTO.id(), connectionDTO.name(), connectionDTO.environmentId(), connectionDTO.active(),
+            connectionDTO.status() == ConnectionStatus.ACTIVE,
+            connectionDTO.visibility() == ResourceVisibility.PRIVATE && !ownedByCurrentUser);
     }
 }

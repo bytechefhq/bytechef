@@ -7,7 +7,9 @@
 
 package com.bytechef.ee.ai.hub.agent;
 
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.tool.CallMcpServerToolToolCallback;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
 
@@ -18,6 +20,7 @@ import org.jspecify.annotations.Nullable;
  */
 public final class AiHubToolApprovalMessages {
 
+    private static final int MAX_REMOTE_TOOL_NAME_LENGTH = 200;
     private static final String REQUEST_AGAIN = " Request it again only if the user still wants it.";
 
     private AiHubToolApprovalMessages() {
@@ -41,6 +44,15 @@ public final class AiHubToolApprovalMessages {
             .append(decision)
             .append("]\nTool: ")
             .append(aiHubToolApproval.getToolName());
+
+        if (CallMcpServerToolToolCallback.TOOL_NAME.equals(aiHubToolApproval.getToolName())) {
+            String remoteToolName = CallMcpServerToolToolCallback.readRemoteToolName(aiHubToolApproval.getArguments());
+
+            if (remoteToolName != null) {
+                text.append("\nMCP server tool: ")
+                    .append(toQuotedToolName(remoteToolName));
+            }
+        }
 
         String undecidedReason = undecidedReason(status);
 
@@ -67,6 +79,12 @@ public final class AiHubToolApprovalMessages {
         }
 
         return text.toString();
+    }
+
+    private static String toQuotedToolName(String remoteToolName) {
+        return JsonUtils.write(
+            remoteToolName.length() > MAX_REMOTE_TOOL_NAME_LENGTH
+                ? remoteToolName.substring(0, MAX_REMOTE_TOOL_NAME_LENGTH) : remoteToolName);
     }
 
     private static @Nullable String undecidedReason(AiHubToolApproval.Status status) {

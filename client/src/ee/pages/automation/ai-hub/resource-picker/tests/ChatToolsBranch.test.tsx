@@ -7,9 +7,11 @@ import {beforeEach, expect, it, vi} from 'vitest';
 import ChatToolsBranch from '../ChatToolsBranch';
 
 const hoisted = vi.hoisted(() => ({
+    addMcpServerAllowed: true,
     components: [] as {name: string; title: string}[],
     disabledTools: [] as {componentName: string; id: string; threadId?: string | null; toolName?: string | null}[],
     disabledToolsVariables: undefined as unknown,
+    mcpServers: [] as {connectionId: number; title: string}[],
     mutate: vi.fn(),
 }));
 
@@ -23,17 +25,23 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     useUpdateAiHubToolEnabledMutation: () => ({mutate: hoisted.mutate}),
 }));
 
+vi.mock('@/ee/pages/automation/ai-hub/hooks/useAddMcpServerAllowed', () => ({
+    useAddMcpServerAllowed: () => hoisted.addMcpServerAllowed,
+}));
+
 vi.mock('@/ee/pages/automation/ai-hub/hooks/useConnectedToolComponents', () => ({
     useConnectedToolComponents: () => ({
         connectedToolComponents: hoisted.components,
         errors: [null, null],
         loading: false,
+        mcpServers: hoisted.mcpServers,
         toolComponents: hoisted.components,
     }),
 }));
 
 const CurrentPath = () => <div data-testid="path">{useLocation().pathname}</div>;
 
+const onAddMcpServer = vi.fn();
 const onClose = vi.fn();
 
 const renderBranch = (search = '') =>
@@ -41,7 +49,12 @@ const renderBranch = (search = '') =>
         <MemoryRouter>
             <Command shouldFilter={false}>
                 <CommandList>
-                    <ChatToolsBranch onClose={onClose} search={search} workspaceId={7} />
+                    <ChatToolsBranch
+                        onAddMcpServer={onAddMcpServer}
+                        onClose={onClose}
+                        search={search}
+                        workspaceId={7}
+                    />
                 </CommandList>
             </Command>
 
@@ -58,7 +71,9 @@ beforeEach(() => {
         {name: 'gmail', title: 'Gmail'},
         {name: 'slack', title: 'Slack'},
     ];
+    hoisted.addMcpServerAllowed = true;
     hoisted.disabledTools = [];
+    hoisted.mcpServers = [];
 
     aiHubStore.setState({chatId: 'thread-1'});
 });
@@ -133,4 +148,80 @@ it('opens the Tools settings', async () => {
 
     expect(onClose).toHaveBeenCalled();
     expect(screen.getByTestId('path')).toHaveTextContent('/automation/settings/ai/hub/tools');
+});
+
+it('turns one MCP server off in this chat only', async () => {
+    hoisted.mcpServers = [
+        {connectionId: 11, title: 'My GitHub'},
+        {connectionId: 12, title: 'My Linear'},
+    ];
+
+    const user = userEvent.setup();
+
+    renderBranch();
+
+    await user.click(getComponent('My GitHub'));
+
+    expect(hoisted.mutate).toHaveBeenCalledTimes(1);
+    expect(hoisted.mutate).toHaveBeenCalledWith({
+        componentName: 'mcpClient',
+        enabled: false,
+        threadId: 'thread-1',
+        toolName: '11',
+        workspaceId: '7',
+    });
+});
+
+it('locks an MCP server that is off in the settings', () => {
+    hoisted.mcpServers = [
+        {connectionId: 11, title: 'My GitHub'},
+        {connectionId: 12, title: 'My Linear'},
+    ];
+    hoisted.disabledTools = [{componentName: 'mcpClient', id: '1', threadId: null, toolName: '11'}];
+
+    renderBranch();
+
+    expect(getComponent('My GitHub')).toHaveAttribute('aria-disabled', 'true');
+    expect(getComponent('My GitHub')).toHaveTextContent('Off in settings');
+    expect(getComponent('My Linear')).toHaveAttribute('aria-checked', 'true');
+});
+
+it('offers to add an MCP server only to users who can create connections', async () => {
+    const user = userEvent.setup();
+
+    const {unmount} = renderBranch();
+
+    await user.click(screen.getByRole('option', {name: 'Add MCP server'}));
+
+    expect(onAddMcpServer).toHaveBeenCalled();
+
+    unmount();
+
+    hoisted.addMcpServerAllowed = false;
+
+    renderBranch();
+
+    expect(screen.queryByRole('option', {name: 'Add MCP server'})).not.toBeInTheDocument();
+});
+
+it('turns the MCP servers of this chat back on only through the switch for all of them', async () => {
+    hoisted.mcpServers = [{connectionId: 11, title: 'My GitHub'}];
+    hoisted.disabledTools = [{componentName: 'mcpClient', id: '1', threadId: 'thread-1', toolName: 'mcpTools'}];
+
+    const user = userEvent.setup();
+
+    renderBranch();
+
+    expect(getComponent('My GitHub')).toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(getComponent('All MCP servers'));
+
+    expect(hoisted.mutate).toHaveBeenCalledTimes(1);
+    expect(hoisted.mutate).toHaveBeenCalledWith({
+        componentName: 'mcpClient',
+        enabled: true,
+        threadId: 'thread-1',
+        toolName: 'mcpTools',
+        workspaceId: '7',
+    });
 });

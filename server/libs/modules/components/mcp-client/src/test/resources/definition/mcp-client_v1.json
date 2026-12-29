@@ -987,7 +987,7 @@
       "tokenUrl": null,
       "type": "OAUTH2_CLIENT_CREDENTIALS"
     } ],
-    "baseUri": null,
+    "baseUri": { },
     "help": null,
     "processErrorResponse": null,
     "properties": [ {

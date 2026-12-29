@@ -77,6 +77,7 @@ public class AiHubToolApprovalRuleFacadeImpl implements AiHubToolApprovalRuleFac
             .map(toolCallback -> toolCallback.getToolDefinition()
                 .name())
             .filter(aiHubToolApprovalPolicy::isGatedByDefault)
+            .filter(toolName -> !AiHubToolApprovalPolicy.isAlwaysGated(toolName))
             .distinct()
             .sorted()
             .toList();
@@ -95,6 +96,11 @@ public class AiHubToolApprovalRuleFacadeImpl implements AiHubToolApprovalRuleFac
 
         if (toolName == null || toolName.isBlank()) {
             throw new IllegalArgumentException("toolName is required");
+        }
+
+        if (AiHubToolApprovalPolicy.isAlwaysGated(toolName.trim())) {
+            throw new IllegalArgumentException(
+                "Every call of " + toolName.trim() + " needs an approval, so it cannot have a rule");
         }
 
         AiHubToolApprovalRule aiHubToolApprovalRule = new AiHubToolApprovalRule();

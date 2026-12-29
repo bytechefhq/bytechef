@@ -99,6 +99,22 @@ public class AiHubToolApprovalPolicyIntTest {
     }
 
     @Test
+    public void testAnExemptRuleDoesNotOpenTheMcpServerTool() {
+        AiHubToolApprovalRule aiHubToolApprovalRule = new AiHubToolApprovalRule();
+
+        aiHubToolApprovalRule.setWorkspaceId(WORKSPACE_ID);
+        aiHubToolApprovalRule.setToolName(CallMcpServerToolToolCallback.TOOL_NAME);
+        aiHubToolApprovalRule.setMode(AiHubToolApprovalRule.Mode.EXEMPT);
+
+        aiHubToolApprovalRuleRepository.save(aiHubToolApprovalRule);
+
+        AiHubToolApprovalPolicy.Decision decision = aiHubToolApprovalPolicy.decide(WORKSPACE_ID);
+
+        assertThat(decision.isGated(CallMcpServerToolToolCallback.TOOL_NAME)).isTrue();
+        assertThat(decision.isGated(ListMcpServerToolsToolCallback.TOOL_NAME)).isFalse();
+    }
+
+    @Test
     public void testPrefixMatchGatesAnUnlistedDestructiveName() {
         assertThat(ToolApprovalDefaults.isGatedByPrefix("deleteSomethingNew")).isTrue();
         assertThat(ToolApprovalDefaults.isGatedByPrefix("promoteSomethingNew")).isTrue();

@@ -14,6 +14,7 @@ import com.bytechef.commons.util.MemoizationUtils;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.ai.hub.util.ToolNameNormalizer;
+import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -60,6 +61,11 @@ public final class AiHubClusterElementToolCallbacks {
         return !ToolApprovalDefaults.isComponentToolGatedByDefault(clusterElementName);
     }
 
+    public static boolean isMcpClientElement(ClusterElementDefinition clusterElementDefinition) {
+        return McpToolPermissions.isMcpClientElement(
+            clusterElementDefinition.getComponentName(), clusterElementDefinition.getName());
+    }
+
     public Map<String, ClusterElementToolCallback> toolCallbacks(Mode mode) {
         return mode == Mode.BUILD ? allSupplier.get() : readOnlySupplier.get();
     }
@@ -82,6 +88,10 @@ public final class AiHubClusterElementToolCallbacks {
         Map<String, ClusterElementToolCallback> toolCallbacks = new LinkedHashMap<>();
 
         for (ClusterElementDefinition clusterElementDefinition : clusterElementDefinitions) {
+            if (isMcpClientElement(clusterElementDefinition)) {
+                continue;
+            }
+
             String summary = ToolSearchCatalogFeeder.buildSummary(clusterElementDefinition);
 
             if (summary == null) {

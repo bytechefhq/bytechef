@@ -2,6 +2,9 @@ import {ToolFallbackApproval} from '@/components/assistant-ui/tool-fallback';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
 import {type ToolApprovalArtifactI} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import McpServerToolApprovalTitle, {
+    CALL_MCP_SERVER_TOOL_NAME,
+} from '@/ee/pages/automation/ai-hub/messages/McpServerToolApprovalTitle';
 import {type ToolApprovalResponse, type ToolCallMessagePartProps} from '@assistant-ui/react';
 import {WrenchIcon} from 'lucide-react';
 import {useState} from 'react';
@@ -9,6 +12,14 @@ import {useState} from 'react';
 const ARGUMENT_COLLAPSE_LENGTH = 200;
 
 const formatArgumentValue = (value: unknown): string => (typeof value === 'string' ? value : JSON.stringify(value));
+
+const toArgumentsObject = (value: unknown): Record<string, unknown> | undefined => {
+    if (value == null) {
+        return undefined;
+    }
+
+    return typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {arguments: value};
+};
 
 const resolvedStatusMessage = (
     status: string | undefined,
@@ -70,7 +81,9 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
     const [submitAttempt, setSubmitAttempt] = useState(0);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
-    const toolArguments = args ?? {};
+    const mcpServerTool = toolName === CALL_MCP_SERVER_TOOL_NAME;
+
+    const toolArguments = (mcpServerTool ? toArgumentsObject(args?.arguments) : args) ?? {};
     const statusMessage =
         artifact.resolutionNote ?? resolvedStatusMessage(artifact.resolvedStatus, artifact.executionError);
 
@@ -97,7 +110,13 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
             </div>
 
             <div className="text-sm font-semibold">
-                {artifact.componentName ? `${artifact.componentName}/${toolName}` : toolName}
+                {mcpServerTool ? (
+                    <McpServerToolApprovalTitle connectionId={args?.connectionId} remoteToolName={args?.toolName} />
+                ) : artifact.componentName ? (
+                    `${artifact.componentName}/${toolName}`
+                ) : (
+                    toolName
+                )}
             </div>
 
             {Object.keys(toolArguments).length > 0 && (

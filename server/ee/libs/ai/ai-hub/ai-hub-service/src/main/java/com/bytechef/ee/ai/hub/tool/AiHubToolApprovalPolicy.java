@@ -46,6 +46,10 @@ public class AiHubToolApprovalPolicy {
         this.aiHubToolApprovalRuleRepository = aiHubToolApprovalRuleRepository;
     }
 
+    public static boolean isAlwaysGated(String toolName) {
+        return CallMcpServerToolToolCallback.TOOL_NAME.equals(toolName);
+    }
+
     @Transactional(readOnly = true)
     public Decision decide(long workspaceId) {
         Set<String> required = new HashSet<>(getDefaultToolNames());
@@ -66,7 +70,8 @@ public class AiHubToolApprovalPolicy {
     public boolean isGatedByDefault(String toolName) {
         Set<String> toolNames = getDefaultToolNames();
 
-        return toolNames.contains(toolName) || ToolApprovalDefaults.isGatedByPrefix(toolName);
+        return isAlwaysGated(toolName) || toolNames.contains(toolName) ||
+            ToolApprovalDefaults.isGatedByPrefix(toolName);
     }
 
     private Set<String> getDefaultToolNames() {
@@ -96,6 +101,10 @@ public class AiHubToolApprovalPolicy {
         }
 
         public boolean isGated(String toolName) {
+            if (isAlwaysGated(toolName)) {
+                return true;
+            }
+
             if (exempt.contains(toolName)) {
                 return false;
             }
