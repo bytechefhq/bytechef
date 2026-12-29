@@ -46,7 +46,8 @@ class TelegramInteractivityConfigurationTest {
                 mock(OpenQuestionService.class), beanFactory.getBeanProvider(ApprovalTokens.class));
 
         assertThat(telegramTypedAnswerHandler)
-            .hasFieldOrPropertyWithValue("pauseTime", Duration.ofMillis(500))
-            .hasFieldOrPropertyWithValue("waitTime", Duration.ofSeconds(3));
+            .hasFieldOrPropertyWithValue("typedAnswerRetry.maxResendAge", Duration.ofSeconds(60))
+            .hasFieldOrPropertyWithValue("typedAnswerRetry.pauseTime", Duration.ofMillis(500))
+            .hasFieldOrPropertyWithValue("typedAnswerRetry.waitTime", Duration.ofSeconds(3));
     }
 }
