@@ -155,6 +155,7 @@ describe('AiHubRuntimeProvider skills', () => {
         aiHubRunStateStore.getState().reset();
         aiHubTabsStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(9);
         aiHubChatsStore.getState().setCurrentChatId(9);
         aiChatToolCallStore.setState({order: [], toolCalls: {}});
         aiHubStore.setState({chatId: 'thread-9', messages: []});
@@ -326,6 +327,7 @@ describe('AiHubRuntimeProvider skills', () => {
         renderProvider();
 
         act(() => {
+            aiHubChatsStore.getState().setOwnChatId(10);
             aiHubChatsStore.getState().setCurrentChatId(10);
         });
 

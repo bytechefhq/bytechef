@@ -11,6 +11,8 @@ import {
     AiHubChatArtifactI,
     AiHubChatI,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {getAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
+import {fetchAiHubChatStatus} from '@/ee/pages/automation/ai-hub/chats/aiHubChatStatusClient';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {toAuthorMetadata} from '@/ee/pages/automation/ai-hub/chats/messageAuthor';
 import {
@@ -20,6 +22,12 @@ import {
     isToolApprovalRequestPart,
 } from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {
+    INTERACTIVE_DATA_PART_TYPES,
+    hasOpenCard,
+    hasSameReplies,
+    hasSameUserMessagesAndApprovals,
+} from '@/ee/pages/automation/ai-hub/chats/transcriptComparison';
 import {
     WORKFLOW_APPROVAL_DECISION_TOOL_NAME,
     WORKFLOW_APPROVAL_REQUEST_TOOL_NAME,
@@ -40,11 +48,13 @@ import {
     aiHubRunStateStore,
     hasLocalOperation,
     isChatRunning,
+    isOwnRunId,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {parseJson, toToolResultDataPart} from '@/shared/components/ai-chat/messages/toToolResultDataPart';
+import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {
     AiHubChatActiveRunIdDocument,
@@ -62,6 +72,7 @@ import {
     AiHubToolApprovalsQueryVariables,
 } from '@/shared/middleware/graphql';
 import {fetcher} from '@/shared/middleware/graphqlFetcher';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {ThreadMessageLike} from '@assistant-ui/react';
 import {QueryClient, useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
@@ -102,13 +113,6 @@ const PICK_SUFFIX_DATA_PART_TYPES: Record<string, string> = {
 };
 
 const TOOL_APPROVAL_CONTINUATION_PATTERN = /^\[tool-approval #(\d+)[\s\]]/;
-
-const INTERACTIVE_DATA_PART_TYPES = new Set([
-    'data-ask-user-question',
-    'data-create-connection',
-    'data-select-connection',
-    'data-select-property-option',
-]);
 
 function parseRestoredToolEvents(toolEventsJson: string | null): RestoredToolEventI[] {
     if (!toolEventsJson) {
@@ -744,6 +748,26 @@ async function fetchActiveRunId(chatId: number, workspaceId: number): Promise<st
     }
 }
 
+async function recordOwnRun(threadId: string, activeRunId: string): Promise<void> {
+    if (isOwnRunId(aiHubRunStateStore.getState(), threadId, activeRunId)) {
+        return;
+    }
+
+    try {
+        const chatStatus = await fetchAiHubChatStatus(threadId);
+
+        if (
+            chatStatus?.activeRunId === activeRunId &&
+            chatStatus.activeRunUserId != null &&
+            chatStatus.activeRunUserId === authenticationStore.getState().account?.id
+        ) {
+            aiHubRunStateStore.getState().setOwnChatRunId(threadId, activeRunId);
+        }
+    } catch {
+        console.warn('[AiHubChats] Could not read who started the active run');
+    }
+}
+
 export async function showChat(
     chat: Pick<AiHubChatI, 'id' | 'threadId'>,
     workspaceId: number,
@@ -766,6 +790,10 @@ export async function showChat(
             loadChatTranscript({chatId: chat.id, queryClient, workspaceId}),
             fetchActiveRunId(chat.id, workspaceId),
         ]);
+
+        if (activeRunId) {
+            await recordOwnRun(chat.threadId, activeRunId);
+        }
 
         if (aiHubStore.getState().chatId === chat.threadId) {
             if (activeRunId) {
@@ -809,17 +837,21 @@ function findLastUserMessageId(messages: ThreadMessageLike[]): string | undefine
     return messages.findLast((message) => message.role === 'user')?.id;
 }
 
+export type ChatRefreshResultType = 'failed' | 'postponed' | 'refreshed' | 'unchanged';
+
 export async function refreshChat({
     activeRunId,
     chat,
+    ownRunEnded = false,
     queryClient,
     workspaceId,
 }: {
     activeRunId?: string | null;
     chat: Pick<AiHubChatI, 'id' | 'threadId'>;
+    ownRunEnded?: boolean;
     queryClient: QueryClient;
     workspaceId: number;
-}): Promise<boolean> {
+}): Promise<ChatRefreshResultType> {
     const {transcriptGeneration} = aiHubStore.getState();
 
     let loadedMessages: ThreadMessageLike[];
@@ -829,7 +861,7 @@ export async function refreshChat({
 
         loadedMessages = await loadChatTranscript({chatId: chat.id, queryClient, workspaceId});
     } catch {
-        return false;
+        return 'failed';
     }
 
     const aiHubState = aiHubStore.getState();
@@ -841,7 +873,17 @@ export async function refreshChat({
         hasLocalOperation(aiHubRunState, chat.threadId) ||
         isChatRunning(aiHubRunState, chat.threadId)
     ) {
-        return false;
+        return 'failed';
+    }
+
+    if (!activeRunId && hasSameUserMessagesAndApprovals(aiHubState.messages, loadedMessages)) {
+        if (ownRunEnded && hasSameReplies(aiHubState.messages, loadedMessages)) {
+            return 'unchanged';
+        }
+
+        if (getAiHubChatAccess().canParticipate && hasOpenCard(aiHubState.messages) && hasOpenCard(loadedMessages)) {
+            return 'postponed';
+        }
     }
 
     if (activeRunId) {
@@ -860,6 +902,7 @@ export async function refreshChat({
         findLastUserMessageId(aiHubState.messages) === findLastUserMessageId(loadedMessages) &&
         findTrailingRunError(loadedMessages) === undefined;
 
+    aiChatRetryableErrorStore.getState().clearError();
     aiChatToolCallStore.getState().resetForChat(chat.threadId);
 
     aiHubStore.setState({
@@ -867,7 +910,7 @@ export async function refreshChat({
         transcriptGeneration: transcriptGeneration + 1,
     });
 
-    return true;
+    return 'refreshed';
 }
 
 export function useSwitchChat() {
@@ -889,7 +932,11 @@ export function useSwitchChat() {
                 return true;
             }
 
-            aiHubChatsStore.getState().setSharedChat(chat.isOwner ? undefined : chat);
+            if (chat.isOwner) {
+                aiHubChatsStore.getState().setOwnChatId(chat.id);
+            } else {
+                aiHubChatsStore.getState().setSharedChat(chat);
+            }
 
             return showChat(chat, currentWorkspaceId, queryClient, () =>
                 navigate(`/automation/ai-hub/chats/${chat.id}`)

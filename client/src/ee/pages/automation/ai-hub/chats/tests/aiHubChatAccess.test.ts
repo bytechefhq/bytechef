@@ -21,9 +21,29 @@ describe('getAiHubChatAccess', () => {
     it('treats a new chat and an own chat as owned', () => {
         expect(getAiHubChatAccess()).toEqual({canParticipate: true, isOwner: true});
 
-        aiHubChatsStore.setState({currentChatId: 8, sharedChat: SHARED_CHAT});
+        aiHubChatsStore.getState().setOwnChatId(8);
+        aiHubChatsStore.getState().setCurrentChatId(8);
 
         expect(getAiHubChatAccess()).toEqual({canParticipate: true, isOwner: true});
+    });
+
+    it('gives no access to a chat that is neither known as own nor as shared', () => {
+        aiHubChatsStore.setState({currentChatId: 8, sharedChat: SHARED_CHAT});
+
+        expect(getAiHubChatAccess()).toEqual({canParticipate: false, isOwner: false});
+    });
+
+    it('forgets the own chat when a shared chat opens, and the other way round', () => {
+        aiHubChatsStore.getState().setOwnChatId(7);
+        aiHubChatsStore.getState().setSharedChat(SHARED_CHAT);
+        aiHubChatsStore.getState().setCurrentChatId(7);
+
+        expect(getAiHubChatAccess().isOwner).toBe(false);
+
+        aiHubChatsStore.getState().setOwnChatId(7);
+
+        expect(aiHubChatsStore.getState().sharedChat).toBeUndefined();
+        expect(getAiHubChatAccess().isOwner).toBe(true);
     });
 
     it('reports the owner and the participation of an open shared chat', () => {

@@ -87,6 +87,7 @@ function createDeferred<T>() {
 
 const switchToOtherChat = () =>
     act(() => {
+        aiHubChatsStore.getState().setOwnChatId(9);
         aiHubChatsStore.getState().setCurrentChatId(9);
         aiHubStore.setState({chatId: 'thread-2', messages: OTHER_CHAT_MESSAGES});
     });
@@ -109,11 +110,13 @@ describe('AiHubRuntimeProvider when a response arrives after the user switched c
     });
 
     it('does not save the finished turn preview on the chat the user switched to', async () => {
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({chatId: 'thread-1', messages: [], mode: MODE.ASK});
 
         fetchSpy.mockImplementation(async (input) => {
             if (String(input).includes('/ai_hub')) {
+                aiHubChatsStore.getState().setOwnChatId(9);
                 aiHubChatsStore.getState().setCurrentChatId(9);
                 aiHubStore.setState((state) => ({
                     chatId: 'thread-2',
@@ -213,6 +216,7 @@ describe('AiHubRuntimeProvider when a response arrives after the user switched c
     });
 
     it('does not write a late approval resolution into the chat the user switched to', async () => {
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({
             chatId: 'thread-1',

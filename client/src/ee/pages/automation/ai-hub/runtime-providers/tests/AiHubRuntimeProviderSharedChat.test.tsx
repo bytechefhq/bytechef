@@ -135,7 +135,7 @@ describe('AiHubRuntimeProvider in a chat that someone else shared', () => {
     });
 
     it('still updates and titles an own chat after a turn', async () => {
-        aiHubChatsStore.setState({currentChatId: 9});
+        aiHubChatsStore.setState({currentChatId: 9, ownChatId: 9});
         renderProvider();
 
         await send('Thanks');
@@ -201,7 +201,7 @@ describe('AiHubRuntimeProvider in a chat that someone else shared', () => {
     });
 
     it('keeps the message id and the author when the owner refreshes the reply to another person', async () => {
-        aiHubChatsStore.setState({currentChatId: 9});
+        aiHubChatsStore.setState({currentChatId: 9, ownChatId: 9});
         authenticationStore.setState({account: {id: 2} as never});
         renderProvider();
 

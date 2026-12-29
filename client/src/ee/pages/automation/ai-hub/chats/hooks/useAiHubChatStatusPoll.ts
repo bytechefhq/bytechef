@@ -22,6 +22,7 @@ import {aiHubStore, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/use
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {AiHubChatVisibility, useAiHubChatGrantsQuery} from '@/shared/middleware/graphql';
 import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
+import {type ThreadMessageLike} from '@assistant-ui/react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
 import {useCallback, useEffect, useRef} from 'react';
 import {toast} from 'sonner';
@@ -30,9 +31,21 @@ export const AI_HUB_CHAT_STATUS_POLL_INTERVAL = 5_000;
 
 export const AI_HUB_SHARED_CHATS_POLL_INTERVAL = 15_000;
 
+interface OpenedChatI {
+    chatId: number | undefined;
+    openedAt: number;
+}
+
+interface PostponedRefreshI {
+    eventVersion: number;
+    messages: ThreadMessageLike[];
+    pendingApproval: boolean;
+}
+
 interface ShownStatusI {
     eventVersion: number;
     pendingApproval: boolean;
+    settledOwnRunId?: string;
     threadId: string;
 }
 
@@ -43,6 +56,8 @@ const isBusyHere = (threadId: string): boolean => {
 };
 
 export function useAiHubChatStatusPoll(): void {
+    const openedChatRef = useRef<OpenedChatI>({chatId: undefined, openedAt: 0});
+    const postponedRefreshRef = useRef<PostponedRefreshI | null>(null);
     const refreshingRef = useRef(false);
     const shownStatusRef = useRef<ShownStatusI | null>(null);
 
@@ -56,7 +71,11 @@ export function useAiHubChatStatusPoll(): void {
 
     const queryClient = useQueryClient();
 
-    const {data: sharedChats} = useAiHubSharedChats(isOwner ? false : AI_HUB_SHARED_CHATS_POLL_INTERVAL);
+    const {
+        data: sharedChats,
+        dataUpdatedAt: sharedChatsUpdatedAt,
+        isSuccess: sharedChatsLoaded,
+    } = useAiHubSharedChats(isOwner ? false : AI_HUB_SHARED_CHATS_POLL_INTERVAL);
 
     const canBeShared = isOwner && currentChat != null && !isWebhookBridgedChat(currentChat.kind);
 
@@ -96,7 +115,7 @@ export function useAiHubChatStatusPoll(): void {
         toast.info(
             getAiHubChatAccess().isOwner
                 ? 'This chat is no longer available.'
-                : 'This chat is no longer shared with you, or it was deleted.'
+                : 'This chat is no longer shared with you, or it was archived or deleted.'
         );
 
         leaveCurrentChat();
@@ -109,11 +128,6 @@ export function useAiHubChatStatusPoll(): void {
         async (nextStatus: AiHubChatStatusI) => {
             const nextThreadId = nextStatus.threadId;
             const chatId = aiHubChatsStore.getState().currentChatId;
-            const nextShownStatus = {
-                eventVersion: nextStatus.eventVersion,
-                pendingApproval: nextStatus.pendingApproval,
-                threadId: nextThreadId,
-            };
 
             if (
                 nextStatus.activeRunId &&
@@ -123,11 +137,21 @@ export function useAiHubChatStatusPoll(): void {
                 aiHubRunStateStore.getState().setOwnChatRunId(nextThreadId, nextStatus.activeRunId);
             }
 
+            const runState = aiHubRunStateStore.getState();
+            const ownRunId = runState.ownRunIdByChat[nextThreadId];
+
+            const nextShownStatus: ShownStatusI = {
+                eventVersion: nextStatus.eventVersion,
+                pendingApproval: nextStatus.pendingApproval,
+                settledOwnRunId: isChatRunning(runState, nextThreadId) ? undefined : ownRunId,
+                threadId: nextThreadId,
+            };
+
             if (shownStatusRef.current?.threadId !== nextThreadId) {
                 shownStatusRef.current = nextShownStatus;
+                postponedRefreshRef.current = null;
             }
 
-            const runState = aiHubRunStateStore.getState();
             const knownRunId = runState.runIdByChat[nextThreadId];
 
             if (
@@ -152,17 +176,41 @@ export function useAiHubChatStatusPoll(): void {
                 return;
             }
 
+            const {messages} = aiHubStore.getState();
+            const postponedRefresh = postponedRefreshRef.current;
+
+            if (
+                !nextStatus.activeRunId &&
+                postponedRefresh?.messages === messages &&
+                postponedRefresh.eventVersion === nextStatus.eventVersion &&
+                postponedRefresh.pendingApproval === nextStatus.pendingApproval
+            ) {
+                return;
+            }
+
             refreshingRef.current = true;
 
             try {
-                const refreshed = await refreshChat({
+                const refreshResult = await refreshChat({
                     activeRunId: nextStatus.activeRunId,
                     chat: {id: chatId, threadId: nextThreadId},
+                    ownRunEnded: ownRunId !== shownStatus.settledOwnRunId,
                     queryClient,
                     workspaceId: currentWorkspaceId,
                 });
 
-                if (refreshed && shownStatusRef.current?.threadId === nextThreadId) {
+                if (shownStatusRef.current?.threadId !== nextThreadId || refreshResult === 'failed') {
+                    return;
+                }
+
+                if (refreshResult === 'postponed') {
+                    postponedRefreshRef.current = {
+                        eventVersion: nextStatus.eventVersion,
+                        messages,
+                        pendingApproval: nextStatus.pendingApproval,
+                    };
+                } else {
+                    postponedRefreshRef.current = null;
                     shownStatusRef.current = nextShownStatus;
                 }
             } finally {
@@ -173,12 +221,38 @@ export function useAiHubChatStatusPoll(): void {
     );
 
     useEffect(() => {
-        const openSharedChat = sharedChats?.find((chat) => chat.id === currentChatId);
-
-        if (!isOwner && openSharedChat) {
-            setSharedChat(openSharedChat);
+        if (openedChatRef.current.chatId !== currentChatId) {
+            openedChatRef.current = {chatId: currentChatId, openedAt: Date.now()};
         }
-    }, [currentChatId, isOwner, setSharedChat, sharedChats]);
+    }, [currentChatId]);
+
+    useEffect(() => {
+        if (isOwner || aiHubChatsStore.getState().sharedChat?.id !== currentChatId) {
+            return;
+        }
+
+        const listedChat = sharedChats?.find((chat) => chat.id === currentChatId);
+
+        if (listedChat) {
+            setSharedChat(listedChat);
+        } else if (
+            sharedChatsLoaded &&
+            sharedChatsUpdatedAt > openedChatRef.current.openedAt &&
+            threadId != null &&
+            !isBusyHere(threadId)
+        ) {
+            leaveUnavailableChat();
+        }
+    }, [
+        currentChatId,
+        isOwner,
+        leaveUnavailableChat,
+        setSharedChat,
+        sharedChats,
+        sharedChatsLoaded,
+        sharedChatsUpdatedAt,
+        threadId,
+    ]);
 
     useEffect(() => {
         if (!isPolled) {

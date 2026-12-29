@@ -171,7 +171,7 @@ describe('AiHubChatComposer', () => {
         };
 
         aiHubStore.setState({chatId: 'thread-7', messages: [], mode: MODE.BUILD});
-        aiHubChatsStore.setState({currentChatId: 7});
+        aiHubChatsStore.setState({currentChatId: 7, ownChatId: 7});
         aiHubRunStateStore.getState().reset();
         aiHubComposerStore.setState({resourcePickerOpen: false});
         aiHubTabsStore.getState().reset();

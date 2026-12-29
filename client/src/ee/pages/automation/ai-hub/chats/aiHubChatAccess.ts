@@ -8,25 +8,36 @@ export interface AiHubChatAccessI {
     owner?: AiHubChatUserI | null;
 }
 
+interface OpenChatI {
+    currentChatId: number | undefined;
+    ownChatId: number | undefined;
+    sharedChat: AiHubChatI | undefined;
+}
+
+const NO_ACCESS: AiHubChatAccessI = {canParticipate: false, isOwner: false};
+
 const OWNER_ACCESS: AiHubChatAccessI = {canParticipate: true, isOwner: true};
 
-const toChatAccess = (currentChatId: number | undefined, sharedChat: AiHubChatI | undefined): AiHubChatAccessI => {
-    if (sharedChat == null || sharedChat.id !== currentChatId) {
+const toChatAccess = ({currentChatId, ownChatId, sharedChat}: OpenChatI): AiHubChatAccessI => {
+    if (currentChatId == null || currentChatId === ownChatId) {
         return OWNER_ACCESS;
+    }
+
+    if (sharedChat?.id !== currentChatId) {
+        return NO_ACCESS;
     }
 
     return {canParticipate: sharedChat.canParticipate === true, isOwner: false, owner: sharedChat.owner};
 };
 
 export function getAiHubChatAccess(): AiHubChatAccessI {
-    const {currentChatId, sharedChat} = aiHubChatsStore.getState();
-
-    return toChatAccess(currentChatId, sharedChat);
+    return toChatAccess(aiHubChatsStore.getState());
 }
 
 export function useAiHubChatAccess(): AiHubChatAccessI {
     const currentChatId = useAiHubChatsStore((state) => state.currentChatId);
+    const ownChatId = useAiHubChatsStore((state) => state.ownChatId);
     const sharedChat = useAiHubChatsStore((state) => state.sharedChat);
 
-    return useMemo(() => toChatAccess(currentChatId, sharedChat), [currentChatId, sharedChat]);
+    return useMemo(() => toChatAccess({currentChatId, ownChatId, sharedChat}), [currentChatId, ownChatId, sharedChat]);
 }

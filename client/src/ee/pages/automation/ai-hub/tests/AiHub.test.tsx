@@ -304,7 +304,7 @@ describe('AiHub', () => {
         it('renders the chat panel for the active chat', () => {
             chatsQueryRef.current = {data: [buildChat()], error: null, isLoading: false};
 
-            aiHubChatsStore.setState({currentChatId: 7});
+            aiHubChatsStore.setState({currentChatId: 7, ownChatId: 7});
 
             renderAt('/automation/ai-hub/chats/7');
 
@@ -315,7 +315,7 @@ describe('AiHub', () => {
         it('mirrors the active chat into the tabs store', () => {
             chatsQueryRef.current = {data: [buildChat()], error: null, isLoading: false};
 
-            aiHubChatsStore.setState({currentChatId: 7});
+            aiHubChatsStore.setState({currentChatId: 7, ownChatId: 7});
 
             renderAt('/automation/ai-hub/chats/7');
 

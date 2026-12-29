@@ -53,6 +53,7 @@ describe('AiHubRuntimeProvider when the chat of the turn no longer exists', () =
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({chatId: 'thread-1', messages: []});
         aiChatRetryableErrorStore.setState({currentError: undefined});

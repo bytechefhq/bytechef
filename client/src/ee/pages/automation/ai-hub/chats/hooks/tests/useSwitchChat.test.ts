@@ -1,14 +1,18 @@
 import {AiHubChatArtifactI, AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {canReplaceTurn} from '@/ee/pages/automation/ai-hub/chats/messageAuthor';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
 import {
     aiHubRunStateStore,
     isChatRunning,
+    isOwnRun,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {aiChatRetryableErrorStore} from '@/shared/components/ai-chat/stores/useAiChatRetryableErrorStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
 import {ReactNode, createElement} from 'react';
@@ -1171,7 +1175,7 @@ describe('useSwitchChat', () => {
         const streamingReply = {content: 'partial answer', id: 'streaming-reply', role: 'assistant' as const};
 
         aiHubStore.setState({chatId: 'thread-target', messages: [streamingReply], messagesLoading: false});
-        aiHubChatsStore.setState({currentChatId: 7});
+        aiHubChatsStore.setState({currentChatId: 7, ownChatId: 7});
 
         const transcriptGeneration = aiHubStore.getState().transcriptGeneration;
 
@@ -1499,11 +1503,66 @@ describe('useSwitchChat', () => {
     });
 });
 
+describe('the user of an active run', () => {
+    const switchToRunningChat = async (activeRunUserId: number | null) => {
+        mockGetActiveRunId.mockResolvedValue('run-1');
+        mockGetChatMessages.mockResolvedValue([]);
+        mockGetChatArtifacts.mockResolvedValue([]);
+        mockGetToolApprovals.mockResolvedValue([]);
+
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async () =>
+                activeRunUserId === null
+                    ? new Response(null, {status: 503})
+                    : new Response(
+                          JSON.stringify([
+                              {
+                                  activeRunId: 'run-1',
+                                  activeRunUserId,
+                                  eventVersion: 1,
+                                  pendingApproval: false,
+                                  threadId: 'thread-target',
+                              },
+                          ])
+                      )
+            )
+        );
+
+        authenticationStore.setState({account: {id: 1} as never});
+        aiHubChatsStore.getState().reset();
+        aiHubRunStateStore.getState().reset();
+        aiHubStore.setState({chatId: 'thread-other', messages: []});
+
+        const {result} = renderHook(() => useSwitchChat(), {
+            wrapper: ({children}: {children: ReactNode}) =>
+                createElement(QueryClientProvider, {client: new QueryClient()}, children),
+        });
+
+        await act(() => result.current(buildChat()));
+
+        vi.unstubAllGlobals();
+
+        return isOwnRun(aiHubRunStateStore.getState(), 'thread-target');
+    };
+
+    it.each([
+        ['the current user', 1, true],
+        ['another person', 2, false],
+        ['nobody it can name', null, false],
+    ])('is %s', async (_name, activeRunUserId, own) => {
+        await expect(switchToRunningChat(activeRunUserId)).resolves.toBe(own);
+
+        expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(true);
+    });
+});
+
 describe('refreshChat', () => {
-    const refresh = (activeRunId: string | null = null) =>
+    const refresh = (activeRunId: string | null = null, ownRunEnded = false) =>
         refreshChat({
             activeRunId,
             chat: {id: 7, threadId: 'thread-target'},
+            ownRunEnded,
             queryClient: new QueryClient({defaultOptions: {queries: {retry: false}}}),
             workspaceId: 99,
         });
@@ -1530,7 +1589,7 @@ describe('refreshChat', () => {
 
         const unsubscribe = aiHubStore.subscribe((state) => loadingStates.push(state.messagesLoading));
 
-        await expect(refresh()).resolves.toBe(true);
+        await expect(refresh()).resolves.toBe('refreshed');
 
         unsubscribe();
 
@@ -1552,7 +1611,7 @@ describe('refreshChat', () => {
 
         aiHubRunStateStore.getState().setChatRunning('thread-target', true);
 
-        await expect(refreshing).resolves.toBe(false);
+        await expect(refreshing).resolves.toBe('failed');
 
         expect(messageIds()).toEqual(['event-old']);
     });
@@ -1560,7 +1619,7 @@ describe('refreshChat', () => {
     it('keeps the transcript when the load fails', async () => {
         mockGetChatMessages.mockRejectedValue(new Error('offline'));
 
-        await expect(refresh()).resolves.toBe(false);
+        await expect(refresh()).resolves.toBe('failed');
 
         expect(messageIds()).toEqual(['event-old']);
     });
@@ -1577,5 +1636,149 @@ describe('refreshChat', () => {
         await refresh();
 
         expect(messageIds()).toEqual(['event-new', 'run-error']);
+    });
+
+    it('clears the retry banner, which belongs to the replaced transcript', async () => {
+        aiChatRetryableErrorStore
+            .getState()
+            .setError({errorMessage: 'No model', lastUserMessage: 'hi', toolName: 'buildWorkflow'});
+
+        await refresh();
+
+        expect(aiChatRetryableErrorStore.getState().currentError).toBeUndefined();
+    });
+
+    describe('after an own run or with an open card', () => {
+        const questions = [{header: 'Source', options: [], question: 'Which source?'}];
+
+        const questionResult = JSON.stringify({awaitingAnswer: true, kind: 'ask-user-question', questions});
+
+        const questionCard = {
+            content: [{data: {questions}, type: 'data-ask-user-question' as const}],
+            id: 'local-card',
+            role: 'assistant' as const,
+        };
+
+        const localTurn = [
+            {content: 'Score the leads', id: 'event-mine', role: 'user' as const},
+            {content: 'One question.', id: 'local-reply', role: 'assistant' as const},
+            questionCard,
+        ];
+
+        const savedTurn = (reply = 'One question.') => [
+            buildMessage({content: 'Score the leads', id: 'event-mine'}),
+            buildMessage({
+                content: reply,
+                id: 'event-reply',
+                role: 'assistant',
+                toolEventsJson: JSON.stringify([
+                    {arguments: '{}', id: 'call-1', kind: 'call', name: 'askUserQuestion'},
+                    {id: 'call-1', kind: 'result', name: 'askUserQuestion', response: questionResult},
+                ]),
+            }),
+        ];
+
+        beforeEach(() => {
+            aiHubStore.setState({messages: localTurn});
+        });
+
+        it('keeps the transcript when only the own run changed the chat', async () => {
+            mockGetChatMessages.mockResolvedValue(savedTurn());
+
+            await expect(refresh(null, true)).resolves.toBe('unchanged');
+
+            expect(aiHubStore.getState().messages).toBe(localTurn);
+        });
+
+        it('postpones the reload while the open card is still the one to answer', async () => {
+            mockGetChatMessages.mockResolvedValue(savedTurn('One more question.'));
+
+            await expect(refresh(null, true)).resolves.toBe('postponed');
+            await expect(refresh()).resolves.toBe('postponed');
+
+            expect(aiHubStore.getState().messages).toBe(localTurn);
+        });
+
+        it('does not postpone for a viewer, who cannot fill in the card', async () => {
+            aiHubChatsStore.getState().setSharedChat(buildChat({canParticipate: false, isOwner: false}));
+            aiHubChatsStore.getState().setCurrentChatId(7);
+            mockGetChatMessages.mockResolvedValue(savedTurn('One more question.'));
+
+            await expect(refresh()).resolves.toBe('refreshed');
+        });
+
+        it('shows a message that another person sent after the own run', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                ...savedTurn(),
+                buildMessage({
+                    author: {displayName: 'Ana Horvat', id: '2'},
+                    content: 'The CRM',
+                    id: 'event-ana',
+                }),
+            ]);
+
+            await expect(refresh(null, true)).resolves.toBe('refreshed');
+
+            expect(messageIds()).toContain('event-ana');
+        });
+
+        it('replaces the card when the saved reply no longer asks', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({content: 'Score the leads', id: 'event-mine'}),
+                buildMessage({content: 'Scored.', id: 'event-reply', role: 'assistant'}),
+            ]);
+
+            await expect(refresh()).resolves.toBe('refreshed');
+        });
+
+        it('shows the decision on a tool approval that the own run left pending', async () => {
+            const approvalCard = {
+                content: [
+                    {
+                        data: {approvalId: 4, awaitingApproval: true, toolName: 'deleteWorkflow'},
+                        type: 'data-tool-approval-request' as const,
+                    },
+                ],
+                id: 'local-approval',
+                role: 'assistant' as const,
+            };
+
+            const pendingApproval = {
+                arguments: '{}',
+                decidedByUserId: null,
+                executionError: null,
+                expiresAt: null,
+                id: '4',
+                status: 'PENDING',
+                toolName: 'deleteWorkflow',
+            };
+
+            aiHubStore.setState({messages: [localTurn[0], approvalCard]});
+            mockGetChatMessages.mockResolvedValue([buildMessage({content: 'Score the leads', id: 'event-mine'})]);
+            mockGetToolApprovals.mockResolvedValue([pendingApproval]);
+
+            await expect(refresh(null, true)).resolves.toBe('unchanged');
+
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({content: 'Score the leads', id: 'event-mine'}),
+                buildMessage({
+                    content: '[tool-approval #4] rejected',
+                    id: 'event-decision',
+                    systemMessage: true,
+                }),
+            ]);
+            mockGetToolApprovals.mockResolvedValue([{...pendingApproval, decidedByUserId: 2, status: 'REJECTED'}]);
+
+            await expect(refresh(null, true)).resolves.toBe('refreshed');
+
+            expect(
+                canReplaceTurn({
+                    access: {canParticipate: true, isOwner: false},
+                    currentUserId: 1,
+                    messageIndex: 0,
+                    messages: aiHubStore.getState().messages,
+                })
+            ).toBe(true);
+        });
     });
 });

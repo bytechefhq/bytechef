@@ -105,6 +105,7 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubChatsStore.getState().setActivityState('thread-1', 'paused');
         aiHubStore.setState({

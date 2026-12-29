@@ -36,6 +36,7 @@ describe('AiHubRuntimeProvider when the server answers 409 TURN_IN_FLIGHT', () =
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({chatId: 'thread-1', messages: [{content: 'earlier', role: 'user'}]});
 

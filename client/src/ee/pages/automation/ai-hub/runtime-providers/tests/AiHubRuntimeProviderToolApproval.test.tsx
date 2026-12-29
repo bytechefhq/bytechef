@@ -103,6 +103,7 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({
             chatId: 'thread-1',
@@ -247,6 +248,7 @@ describe('AiHubRuntimeProvider when an approval can no longer be decided', () =>
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({
             chatId: 'thread-1',
@@ -368,6 +370,7 @@ describe('AiHubRuntimeProvider sending a message while an approval is pending', 
 
         aiHubRunStateStore.getState().reset();
         aiHubChatsStore.getState().reset();
+        aiHubChatsStore.getState().setOwnChatId(5);
         aiHubChatsStore.getState().setCurrentChatId(5);
         aiHubStore.setState({
             chatId: 'thread-1',

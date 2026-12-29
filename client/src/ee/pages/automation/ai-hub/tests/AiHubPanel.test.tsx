@@ -177,6 +177,7 @@ describe('AiHubPanel', () => {
 
         writeLastUsedModel(1, 'ai.provider.anthropic', 'claude-nonexistent-9');
 
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
 
         renderPanel();
@@ -187,6 +188,7 @@ describe('AiHubPanel', () => {
     });
 
     it("shows the chat's explicit pick as is", () => {
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
         aiHubChatsStore.getState().setChatLlmSelection(41, 'ai.provider.openAi', 'gpt-5');
 
@@ -200,6 +202,7 @@ describe('AiHubPanel', () => {
 
     it("renders the chat's title and its model picker", () => {
         mockChatsDataRef.current = [buildChat({id: 41, title: 'Quarterly report'})];
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
 
         renderPanel();
@@ -210,6 +213,7 @@ describe('AiHubPanel', () => {
 
     it('passes the workflow chat launchers to the model picker', () => {
         mockChatsDataRef.current = [buildChat({id: 41, title: 'Some chat'})];
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
 
         renderPanel();
@@ -247,6 +251,7 @@ describe('AiHubPanel', () => {
     it('shows the composer of a workflow chat before the provider catalog has loaded', () => {
         providerCatalogPendingRef.current = true;
         mockChatsDataRef.current = [buildChat({id: 43, kind: AiHubChatKind.WorkflowChat, title: 'Acme - Support'})];
+        aiHubChatsStore.getState().setOwnChatId(43);
         aiHubChatsStore.getState().setCurrentChatId(43);
 
         renderPanel();
@@ -257,6 +262,7 @@ describe('AiHubPanel', () => {
     it('keeps a workflow chat usable when no provider is enabled', () => {
         providerEnabledRef.current = false;
         mockChatsDataRef.current = [buildChat({id: 42, kind: AiHubChatKind.WorkflowChat, title: 'Acme - Support'})];
+        aiHubChatsStore.getState().setOwnChatId(42);
         aiHubChatsStore.getState().setCurrentChatId(42);
 
         renderPanel();
@@ -267,6 +273,7 @@ describe('AiHubPanel', () => {
 
     it('hides the model picker and the suggestions in a workflow chat and shows the workflow badge', () => {
         mockChatsDataRef.current = [buildChat({id: 41, kind: AiHubChatKind.WorkflowChat, title: 'Acme - Support'})];
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
         modelPickerPropsRef.current = undefined;
 
@@ -280,6 +287,7 @@ describe('AiHubPanel', () => {
 
     it('shows no workflow badge and keeps the suggestions in a standard chat', () => {
         mockChatsDataRef.current = [buildChat({id: 41, title: 'Some chat'})];
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
 
         renderPanel();
@@ -319,6 +327,7 @@ describe('AiHubPanel', () => {
 describe('AiHubPanel header', () => {
     it('has no chat options menu for a chat the caller owns', () => {
         mockChatsDataRef.current = [buildChat({id: 41, title: 'Some chat'})];
+        aiHubChatsStore.getState().setOwnChatId(41);
         aiHubChatsStore.getState().setCurrentChatId(41);
 
         renderPanel();
@@ -331,6 +340,7 @@ describe('AiHubPanel header', () => {
         mockArchivedChatsDataRef.current = [
             buildChat({id: 43, status: AiHubChatStatus.Archived, title: 'Archived chat'}),
         ];
+        aiHubChatsStore.getState().setOwnChatId(43);
         aiHubChatsStore.getState().setCurrentChatId(43);
 
         renderPanel();

@@ -76,15 +76,13 @@ export const hasLocalOperation = (
     threadId: string
 ): boolean => (state.localOperationCountByChat[threadId] ?? 0) > 0;
 
+export const isOwnRunId = (
+    state: Pick<AiHubRunStateI, 'ownRunIdByChat'>,
+    threadId: string,
+    runId: string | undefined
+): boolean => runId != null && runId === state.ownRunIdByChat[threadId];
+
 export const isOwnRun = (
     state: Pick<AiHubRunStateI, 'ownRunIdByChat' | 'runIdByChat'>,
     threadId: string | undefined
-): boolean => {
-    if (threadId == null) {
-        return false;
-    }
-
-    const runId = state.runIdByChat[threadId];
-
-    return runId != null && runId === state.ownRunIdByChat[threadId];
-};
+): boolean => threadId != null && isOwnRunId(state, threadId, state.runIdByChat[threadId]);

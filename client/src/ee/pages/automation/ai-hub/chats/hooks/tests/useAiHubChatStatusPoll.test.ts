@@ -15,11 +15,17 @@ import {ReactNode, createElement} from 'react';
 import {toast} from 'sonner';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {grantsRef, ownChatRef, refreshChatMock, sharedChatsRef} = vi.hoisted(() => ({
+const {grantsRef, ownChatRef, refreshChatMock, sharedChatsQueryRef} = vi.hoisted(() => ({
     grantsRef: {current: [] as Array<{displayName: string; id: string}>},
     ownChatRef: {current: undefined as AiHubChatI | undefined},
     refreshChatMock: vi.fn(),
-    sharedChatsRef: {current: [] as AiHubChatI[]},
+    sharedChatsQueryRef: {
+        current: {data: undefined, dataUpdatedAt: 0, isSuccess: false} as {
+            data: AiHubChatI[] | undefined;
+            dataUpdatedAt: number;
+            isSuccess: boolean;
+        },
+    },
 }));
 
 vi.mock('sonner', () => ({toast: {error: vi.fn(), info: vi.fn()}}));
@@ -32,7 +38,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useSwitchChat', () => ({refreshChat: refreshChatMock}));
 
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useAiHubSharedChats', () => ({
-    default: () => ({data: sharedChatsRef.current}),
+    default: () => sharedChatsQueryRef.current,
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', async () => {
@@ -91,9 +97,9 @@ describe('useAiHubChatStatusPoll', () => {
         chatStatuses = [buildStatus()];
         grantsRef.current = [];
         ownChatRef.current = undefined;
-        sharedChatsRef.current = [];
+        sharedChatsQueryRef.current = {data: undefined, dataUpdatedAt: 0, isSuccess: false};
 
-        refreshChatMock.mockResolvedValue(true);
+        refreshChatMock.mockResolvedValue('refreshed');
 
         authenticationStore.setState({account: {id: 1} as never});
         aiHubChatsStore.getState().reset();
@@ -111,7 +117,7 @@ describe('useAiHubChatStatusPoll', () => {
     const openOwnChat = (visibility: AiHubChatVisibility) => {
         ownChatRef.current = {...openSharedChat(), isOwner: true, visibility};
 
-        aiHubChatsStore.setState({sharedChat: undefined});
+        aiHubChatsStore.getState().setOwnChatId(9);
     };
 
     it('polls a chat of another person and refreshes on a new event version only', async () => {
@@ -156,7 +162,7 @@ describe('useAiHubChatStatusPoll', () => {
 
         await renderPoll();
 
-        refreshChatMock.mockResolvedValueOnce(false);
+        refreshChatMock.mockResolvedValueOnce('failed');
         chatStatuses = [buildStatus({eventVersion: 5})];
 
         await pollAgain();
@@ -213,7 +219,9 @@ describe('useAiHubChatStatusPoll', () => {
 
         await pollAgain();
 
-        expect(toast.info).toHaveBeenCalledWith('This chat is no longer shared with you, or it was deleted.');
+        expect(toast.info).toHaveBeenCalledWith(
+            'This chat is no longer shared with you, or it was archived or deleted.'
+        );
         expect(aiHubChatsStore.getState().currentChatId).toBeUndefined();
         expect(aiHubStore.getState().chatId).not.toBe('thread-9');
     });
@@ -294,10 +302,141 @@ describe('useAiHubChatStatusPoll', () => {
     it('takes over a changed participation from the shared chats', async () => {
         const sharedChat = openSharedChat();
 
-        sharedChatsRef.current = [{...sharedChat, canParticipate: false}];
+        sharedChatsQueryRef.current = {
+            data: [{...sharedChat, canParticipate: false}],
+            dataUpdatedAt: Date.now(),
+            isSuccess: true,
+        };
 
         await renderPoll();
 
         expect(aiHubChatsStore.getState().sharedChat?.canParticipate).toBe(false);
+    });
+
+    describe('after an own run', () => {
+        const finishOwnRun = () => {
+            aiHubRunStateStore.getState().setChatRunId('thread-9', 'run-mine');
+            aiHubRunStateStore.getState().setOwnChatRunId('thread-9', 'run-mine');
+            aiHubRunStateStore.getState().setChatRunning('thread-9', false);
+        };
+
+        it('asks to keep the transcript, takes the new baseline and reloads on the next change', async () => {
+            openSharedChat();
+
+            await renderPoll();
+
+            finishOwnRun();
+
+            refreshChatMock.mockResolvedValueOnce('unchanged');
+            chatStatuses = [buildStatus({eventVersion: 6})];
+
+            await pollAgain();
+            await pollAgain();
+
+            expect(refreshChatMock).toHaveBeenCalledTimes(1);
+            expect(refreshChatMock.mock.calls[0][0]).toMatchObject({ownRunEnded: true});
+
+            chatStatuses = [buildStatus({eventVersion: 7})];
+
+            await pollAgain();
+
+            expect(refreshChatMock).toHaveBeenCalledTimes(2);
+            expect(refreshChatMock.mock.calls[1][0]).toMatchObject({ownRunEnded: false});
+        });
+
+        it('recognizes an own run that was already running at the first status', async () => {
+            openSharedChat();
+            aiHubRunStateStore.setState({
+                ownRunIdByChat: {'thread-9': 'run-mine'},
+                runIdByChat: {'thread-9': 'run-mine'},
+                runningByChat: {'thread-9': true},
+            });
+
+            await renderPoll();
+
+            finishOwnRun();
+
+            chatStatuses = [buildStatus({eventVersion: 6})];
+
+            await pollAgain();
+
+            expect(refreshChatMock.mock.calls[0][0]).toMatchObject({ownRunEnded: true});
+        });
+
+        it('tries a postponed reload again when the chat changes or the transcript does', async () => {
+            openSharedChat();
+
+            await renderPoll();
+
+            refreshChatMock.mockResolvedValue('postponed');
+            chatStatuses = [buildStatus({eventVersion: 6})];
+
+            await pollAgain();
+            await pollAgain();
+
+            expect(refreshChatMock).toHaveBeenCalledTimes(1);
+
+            chatStatuses = [buildStatus({eventVersion: 7})];
+
+            await pollAgain();
+
+            expect(refreshChatMock).toHaveBeenCalledTimes(2);
+
+            aiHubStore.setState({messages: [{content: 'The CRM', id: 'event-mine', role: 'user'}]});
+
+            await pollAgain();
+
+            expect(refreshChatMock).toHaveBeenCalledTimes(3);
+        });
+    });
+
+    describe('when the open shared chat is not in the shared chats', () => {
+        const renderWithSharedChats = async (
+            sharedChatsQuery: Partial<(typeof sharedChatsQueryRef)['current']>,
+            prepare?: () => void
+        ) => {
+            openSharedChat();
+            prepare?.();
+
+            sharedChatsQueryRef.current = {data: [], dataUpdatedAt: 0, isSuccess: true};
+
+            await renderPoll();
+
+            sharedChatsQueryRef.current = {...sharedChatsQueryRef.current, ...sharedChatsQuery};
+
+            await pollAgain();
+        };
+
+        it('leaves the chat with a message', async () => {
+            await renderWithSharedChats({dataUpdatedAt: Date.now() + 1_000});
+
+            expect(toast.info).toHaveBeenCalledExactlyOnceWith(
+                'This chat is no longer shared with you, or it was archived or deleted.'
+            );
+            expect(aiHubChatsStore.getState().currentChatId).toBeUndefined();
+        });
+
+        it.each([
+            ['the list was read before the chat was opened', {}],
+            ['the list did not load', {data: undefined, isSuccess: false}],
+            ['the last read of the list failed', {dataUpdatedAt: Date.now() + 1_000, isSuccess: false}],
+        ])('stays in the chat when %s', async (_name, sharedChatsQuery) => {
+            await renderWithSharedChats(sharedChatsQuery);
+
+            expect(aiHubChatsStore.getState().currentChatId).toBe(9);
+            expect(toast.info).not.toHaveBeenCalled();
+        });
+
+        it('lets an own run end first', async () => {
+            await renderWithSharedChats({dataUpdatedAt: Date.now() + 1_000}, () =>
+                aiHubRunStateStore.setState({
+                    ownRunIdByChat: {'thread-9': 'run-mine'},
+                    runIdByChat: {'thread-9': 'run-mine'},
+                    runningByChat: {'thread-9': true},
+                })
+            );
+
+            expect(aiHubChatsStore.getState().currentChatId).toBe(9);
+        });
     });
 });
