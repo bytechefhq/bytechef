@@ -143,8 +143,19 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
             builder.setPinnedVersion(pinnedVersion);
         }
 
-        AiSkillVersionDownloadResponse aiSkillVersionDownloadResponse = call(
-            () -> getStub().getAiSkillVersionDownload(builder.build()));
+        AiSkillVersionDownloadResponse aiSkillVersionDownloadResponse;
+
+        try {
+            aiSkillVersionDownloadResponse = call(() -> getStub().getAiSkillVersionDownload(builder.build()));
+        } catch (StatusRuntimeException statusRuntimeException) {
+            Status status = statusRuntimeException.getStatus();
+
+            if (status.getCode() == Status.Code.FAILED_PRECONDITION) {
+                throw new IllegalStateException(status.getDescription(), statusRuntimeException);
+            }
+
+            throw statusRuntimeException;
+        }
 
         ByteString archive = aiSkillVersionDownloadResponse.getArchive();
 

@@ -176,6 +176,24 @@ class AiSkillVersionResolutionIntTest {
     }
 
     @Test
+    void testRecordedVersionRunsAfterItIsDeleted() {
+        long id = createAiSkillWithTwoVersions();
+
+        saveRow(id, 1, 0);
+
+        AiSkillVersion aiSkillVersion = getVersion(id, 1);
+
+        aiSkillVersion.setDeleted(true);
+
+        aiSkillVersionRepository.save(aiSkillVersion);
+
+        AiSkillVersionDownload download = getDownload(id, WORKFLOW_ID, null, null);
+
+        assertThat(download.version()).isEqualTo(1);
+        assertThat(download.bytes()).isEqualTo(readVersionBytes(id, 1));
+    }
+
+    @Test
     void testDraftPinnedToADeletedVersionFails() {
         long id = createAiSkillWithTwoVersions();
 

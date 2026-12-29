@@ -244,7 +244,7 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         Long jobId = selector.jobId();
 
         if (workflowId == null && jobId != null) {
-            workflowId = getJobWorkflowId(id, jobId);
+            workflowId = getJobWorkflowId(jobId, selector.toUnknownWorkflowMessage(id));
         }
 
         AiSkillVersion aiSkillVersion = aiSkillVersionService.getAiSkillVersion(
@@ -539,14 +539,11 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         return updatedAiSkill;
     }
 
-    private String getJobWorkflowId(long aiSkillId, long jobId) {
-        String message = "Cannot determine the workflow of job " + jobId + ", so the version of skill " + aiSkillId +
-            " is unknown";
-
+    private String getJobWorkflowId(long jobId, String unknownWorkflowMessage) {
         JobService jobService = jobServiceProvider.getIfUnique();
 
         if (jobService == null) {
-            throw new IllegalStateException(message);
+            throw new IllegalStateException(unknownWorkflowMessage);
         }
 
         String workflowId;
@@ -556,11 +553,11 @@ class AiSkillFacadeImpl implements AiSkillFacade {
 
             workflowId = job.getWorkflowId();
         } catch (RuntimeException exception) {
-            throw new IllegalStateException(message, exception);
+            throw new IllegalStateException(unknownWorkflowMessage, exception);
         }
 
         if (workflowId == null) {
-            throw new IllegalStateException(message);
+            throw new IllegalStateException(unknownWorkflowMessage);
         }
 
         return workflowId;

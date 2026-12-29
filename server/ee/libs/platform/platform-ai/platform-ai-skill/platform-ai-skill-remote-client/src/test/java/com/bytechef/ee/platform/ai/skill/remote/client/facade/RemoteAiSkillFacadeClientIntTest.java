@@ -291,6 +291,20 @@ class RemoteAiSkillFacadeClientIntTest {
     }
 
     @Test
+    void testAnUnknownWorkflowOfAJobIsRejectedAsAnIllegalState() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions("jobless", null, "Run.", null);
+
+        long id = aiSkill.getId();
+
+        assertThatThrownBy(
+            () -> remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+                id, new AiSkillVersionSelector(null, 5L, null)))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage(
+                        "Cannot determine the workflow of job 5, so the version of skill " + id + " is unknown");
+    }
+
+    @Test
     void testTagsAreStoredAndResolved() {
         AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions("tagged", null, "Tag me.", null);
 

@@ -23,4 +23,9 @@ import org.jspecify.annotations.Nullable;
  */
 public record AiSkillVersionSelector(
     @Nullable String workflowId, @Nullable Long jobId, @Nullable Integer pinnedVersion) {
+
+    public String toUnknownWorkflowMessage(long aiSkillId) {
+        return "Cannot determine the workflow of job " + jobId + ", so the version of skill " + aiSkillId +
+            " is unknown";
+    }
 }

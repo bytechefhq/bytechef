@@ -34,7 +34,10 @@ import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Empty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.grpc.Status;
 import io.grpc.stub.StreamObserver;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @version ee
@@ -43,6 +46,8 @@ import io.grpc.stub.StreamObserver;
  */
 public class AiSkillFacadeRemoteServiceGrpcServer
     extends AiSkillFacadeRemoteServiceGrpc.AiSkillFacadeRemoteServiceImplBase {
+
+    private static final Logger log = LoggerFactory.getLogger(AiSkillFacadeRemoteServiceGrpcServer.class);
 
     private final AiSkillFacade aiSkillFacade;
     private final AiSkillProtoMapper aiSkillProtoMapper;
@@ -130,8 +135,25 @@ public class AiSkillFacadeRemoteServiceGrpcServer
             request.hasWorkflowId() ? request.getWorkflowId() : null, request.hasJobId() ? request.getJobId() : null,
             request.hasPinnedVersion() ? request.getPinnedVersion() : null);
 
-        AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
-            request.getId(), selector);
+        AiSkillVersionDownload aiSkillVersionDownload;
+
+        try {
+            aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(request.getId(), selector);
+        } catch (IllegalStateException illegalStateException) {
+            String unknownWorkflowMessage = selector.toUnknownWorkflowMessage(request.getId());
+
+            if (!unknownWorkflowMessage.equals(illegalStateException.getMessage())) {
+                throw illegalStateException;
+            }
+
+            log.warn(unknownWorkflowMessage, illegalStateException);
+
+            responseObserver.onError(
+                Status.FAILED_PRECONDITION.withDescription(unknownWorkflowMessage)
+                    .asRuntimeException());
+
+            return;
+        }
 
         AiSkillVersionDownloadResponse.Builder builder = AiSkillVersionDownloadResponse.newBuilder()
             .setArchive(ByteString.copyFrom(aiSkillVersionDownload.bytes()))
