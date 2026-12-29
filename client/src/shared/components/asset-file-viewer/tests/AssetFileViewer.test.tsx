@@ -86,6 +86,32 @@ describe('AssetFileViewer markdown preview', () => {
 
         expect(preview.querySelector('input[type="checkbox"]')).not.toBeNull();
     });
+
+    it('shows a picture from another site as a link', () => {
+        mockContent('![Chart](https://attacker.example/a.png?q=secret)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const link = screen.getByRole('link', {name: 'Chart'});
+
+        expect(link).toHaveAttribute('href', 'https://attacker.example/a.png?q=secret');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('shows a picture inside a link as the text of that link', () => {
+        mockContent('[![Chart](https://attacker.example/a.png)](https://other.example)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const link = screen.getByRole('link');
+
+        expect(link).toHaveTextContent('Chart');
+        expect(link).toHaveAttribute('href', 'https://other.example');
+        expect(link).not.toHaveAttribute('node');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
 });
 
 describe('AssetFileViewer states', () => {
