@@ -123,8 +123,12 @@ public final class ApprovalTokensImpl implements ApprovalTokens {
     }
 
     @Override
-    @SuppressWarnings("PMD.EmptyCatchBlock")
     public Optional<String> parseSignedToken(String token) {
+        return parseSignedTokenIgnoringExpiry(token).filter(innerToken -> !isExpired(token));
+    }
+
+    @Override
+    public Optional<String> parseSignedTokenIgnoringExpiry(String token) {
         if (allSecrets.isEmpty() || !looksLikeSignedToken(token)) {
             return Optional.empty();
         }
@@ -132,22 +136,6 @@ public final class ApprovalTokensImpl implements ApprovalTokens {
         String[] parts = token.split("\\.", -1);
 
         if (parts.length != 4) {
-            return Optional.empty();
-        }
-
-        long exp;
-
-        try {
-            exp = Long.parseLong(parts[1]);
-        } catch (NumberFormatException numberFormatException) {
-            return Optional.empty();
-        }
-
-        long now = clock.instant()
-            .getEpochSecond();
-        long skewSeconds = clockSkew.toSeconds();
-
-        if (now > exp + skewSeconds) {
             return Optional.empty();
         }
 
@@ -324,6 +312,20 @@ public final class ApprovalTokensImpl implements ApprovalTokens {
     @Override
     public boolean isSignedTokenRequired() {
         return signedTokenRequired;
+    }
+
+    private boolean isExpired(String token) {
+        String[] parts = token.split("\\.", -1);
+
+        try {
+            long exp = Long.parseLong(parts[1]);
+
+            Instant instant = clock.instant();
+
+            return instant.getEpochSecond() > exp + clockSkew.toSeconds();
+        } catch (NumberFormatException numberFormatException) {
+            return true;
+        }
     }
 
     private static byte @Nullable [] decodeSecret(@Nullable String secret) {

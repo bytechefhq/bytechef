@@ -1015,6 +1015,11 @@ class AiAgentChatActionIntTest {
         }
 
         @Override
+        public Optional<String> parseSignedTokenIgnoringExpiry(String token) {
+            return parseSignedToken(token);
+        }
+
+        @Override
         public Optional<String> toShortToken(String token) {
             return Optional.empty();
         }
