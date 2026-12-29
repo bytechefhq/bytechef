@@ -459,6 +459,8 @@ export type AiDefaultModel = {
  */
 export type AiHubChat = {
   __typename?: 'AiHubChat';
+  /** Whether the caller may send messages in the chat. */
+  canParticipate: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   /** Whether the current caller is this chat's owner. */
   isOwner: Scalars['Boolean']['output'];
@@ -470,9 +472,15 @@ export type AiHubChat = {
    */
   kind: AiHubChatKind;
   lastPreview?: Maybe<Scalars['String']['output']>;
+  /** The user the chat belongs to, or null when that user no longer exists. */
+  owner?: Maybe<AiHubChatUser>;
+  /** What the users the chat is shared with may do. */
+  participation: AiHubChatParticipation;
   status: AiHubChatStatus;
   threadId: Scalars['String']['output'];
   title?: Maybe<Scalars['String']['output']>;
+  /** Who can open the chat besides its owner. PRIVATE chats can still be shared with users by name. */
+  visibility: AiHubChatVisibility;
   /** Composite WorkflowExecutionId string the chat is bound to. Non-null when {@code kind = WORKFLOW_CHAT}. */
   workflowExecutionId?: Maybe<Scalars['String']['output']>;
 };
@@ -504,6 +512,8 @@ export enum AiHubChatKind {
  */
 export type AiHubChatMessage = {
   __typename?: 'AiHubChatMessage';
+  /** The user who sent this row. Null for rows no user wrote: assistant rows and rows with {@code systemMessage}. */
+  author?: Maybe<AiHubChatUser>;
   content: Scalars['String']['output'];
   /**
    * The id of the session event behind this row. A user row sent through the AI Hub keeps the AG-UI message id it
@@ -516,6 +526,8 @@ export type AiHubChatMessage = {
    */
   referencedResourcesJson?: Maybe<Scalars['String']['output']>;
   role: Scalars['String']['output'];
+  /** Whether this user row was written by the server, such as the outcome of a tool approval. */
+  systemMessage: Scalars['Boolean']['output'];
   timestamp: Scalars['Long']['output'];
   /**
    * Nullable JSON array of the tool activity that followed this row before the next visible row. Entries are
@@ -524,6 +536,11 @@ export type AiHubChatMessage = {
    */
   toolEventsJson?: Maybe<Scalars['String']['output']>;
 };
+
+export enum AiHubChatParticipation {
+  Participate = 'PARTICIPATE',
+  View = 'VIEW'
+}
 
 export type AiHubChatPatchInput = {
   id: Scalars['ID']['input'];
@@ -537,6 +554,17 @@ export enum AiHubChatStatus {
   Active = 'ACTIVE',
   Archived = 'ARCHIVED',
   Deleted = 'DELETED'
+}
+
+export type AiHubChatUser = {
+  __typename?: 'AiHubChatUser';
+  displayName: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+};
+
+export enum AiHubChatVisibility {
+  Private = 'PRIVATE',
+  Workspace = 'WORKSPACE'
 }
 
 export type AiHubDisabledTool = {
@@ -3260,6 +3288,8 @@ export type Mutation = {
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
+  /** Gives a workspace member access to the chat. Only the owner of the chat may do it. Workflow chats cannot be shared. */
+  grantAiHubChatAccess: AiHubChat;
   /** Grant a named workspace member access to a connection its owner has withheld. Idempotent. (owner or admin, EE only) */
   grantConnectionAccess: Scalars['Boolean']['output'];
   /** Grant a named workspace member access to a project its owner has withheld. Idempotent. (owner or admin, EE only) */
@@ -3337,6 +3367,8 @@ export type Mutation = {
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
+  /** Removes the access of a user the chat was shared with. Only the owner of the chat may do it. */
+  revokeAiHubChatAccess: AiHubChat;
   /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
   revokeConnectionAccess: Scalars['Boolean']['output'];
   /** Revoke a grant. Silent when no grant exists. (owner or admin, EE only) */
@@ -3356,6 +3388,11 @@ export type Mutation = {
   saveComponentRule: ComponentRule;
   saveWorkflowTestConfigurationConnection?: Maybe<Scalars['Boolean']['output']>;
   sendTriggerSubscriptionTestEvent: TriggerSubscriptionTestEventResult;
+  /**
+   * Sets who can open the chat and whether they may send messages. Going from WORKSPACE back to PRIVATE also removes
+   * the access given by name. Only the owner of the chat may do it. Workflow chats cannot be shared.
+   */
+  setAiHubChatVisibility: AiHubChat;
   /** Set a connection's reach. PRIVATE withholds it from the workspace; WORKSPACE shares it. ORGANIZATION is set through createOrganizationConnection instead and is rejected here. Narrowing to PRIVATE fails while any deployment references the connection. (owner or admin, EE only) */
   setConnectionVisibility: Scalars['Boolean']['output'];
   setDataSyncElement: DataSyncElement;
@@ -4339,6 +4376,13 @@ export type MutationGenerateWorkflowDescriptionArgs = {
 };
 
 
+export type MutationGrantAiHubChatAccessArgs = {
+  chatId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationGrantConnectionAccessArgs = {
   connectionId: Scalars['ID']['input'];
   userId: Scalars['ID']['input'];
@@ -4541,6 +4585,13 @@ export type MutationRestoreAutomationProjectVersionArgs = {
 };
 
 
+export type MutationRevokeAiHubChatAccessArgs = {
+  chatId: Scalars['ID']['input'];
+  userId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type MutationRevokeConnectionAccessArgs = {
   connectionId: Scalars['ID']['input'];
   userId: Scalars['ID']['input'];
@@ -4624,6 +4675,14 @@ export type MutationSaveWorkflowTestConfigurationConnectionArgs = {
 
 export type MutationSendTriggerSubscriptionTestEventArgs = {
   environmentId: Scalars['ID']['input'];
+};
+
+
+export type MutationSetAiHubChatVisibilityArgs = {
+  chatId: Scalars['ID']['input'];
+  participation: AiHubChatParticipation;
+  visibility: AiHubChatVisibility;
+  workspaceId: Scalars['ID']['input'];
 };
 
 
@@ -5776,6 +5835,8 @@ export type Query = {
    * not found.
    */
   aiHubChatArtifactsByAiHubChat: Array<AiHubChatArtifact>;
+  /** Returns the users the chat is shared with by name. Only the owner of the chat may ask. */
+  aiHubChatGrants: Array<AiHubChatUser>;
   /** Returns the message history for a chat. A chat the caller may not view is reported as not found. */
   aiHubChatMessages: Array<AiHubChatMessage>;
   /**
@@ -5793,6 +5854,11 @@ export type Query = {
    * server.
    */
   aiHubRunningChatIds: Array<Scalars['ID']['output']>;
+  /**
+   * Lists the active chats of other users the caller can open: those shared with the caller by name and those shared
+   * with the workspace, most recently updated first.
+   */
+  aiHubSharedChats: Array<AiHubChat>;
   aiHubToolApprovalDefaultToolNames: Array<Scalars['String']['output']>;
   aiHubToolApprovalRules: Array<AiHubToolApprovalRule>;
   aiHubToolApprovals: Array<AiHubToolApproval>;
@@ -6235,6 +6301,12 @@ export type QueryAiHubChatArtifactsByAiHubChatArgs = {
 };
 
 
+export type QueryAiHubChatGrantsArgs = {
+  chatId: Scalars['ID']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type QueryAiHubChatMessagesArgs = {
   id: Scalars['ID']['input'];
   workspaceId: Scalars['ID']['input'];
@@ -6255,6 +6327,12 @@ export type QueryAiHubDisabledToolsArgs = {
 
 
 export type QueryAiHubRunningChatIdsArgs = {
+  environment: Scalars['Int']['input'];
+  workspaceId: Scalars['ID']['input'];
+};
+
+
+export type QueryAiHubSharedChatsArgs = {
   environment: Scalars['Int']['input'];
   workspaceId: Scalars['ID']['input'];
 };

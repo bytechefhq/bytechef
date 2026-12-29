@@ -6,5 +6,10 @@ query aiHubChatMessages($workspaceId: ID!, $id: ID!) {
         referencedResourcesJson
         timestamp
         toolEventsJson
+        systemMessage
+        author {
+            id
+            displayName
+        }
     }
 }
