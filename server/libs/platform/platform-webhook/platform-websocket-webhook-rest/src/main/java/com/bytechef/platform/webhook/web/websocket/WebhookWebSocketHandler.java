@@ -58,8 +58,8 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * WebSocket handler for webhook connections with workflow execution streaming support. Establishes connections at
- * /webhooks/{id} and streams workflow execution events in real-time using the JobSyncExecutor bridge pattern similar to
- * SSE streaming.
+ * /webhooks/{id}/wss and streams workflow execution events in real-time using the JobSyncExecutor bridge pattern
+ * similar to SSE streaming.
  *
  * <p>
  * When a WebSocket connection is established with a callSid, the handler reads the websocket subflow definition from
@@ -520,6 +520,9 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /**
+     * Returns the path segment that follows {@code webhooks}, which is the id in {@code /webhooks/{id}/wss}.
+     */
     private static String extractId(URI uri) {
         if (uri == null) {
             return null;
@@ -533,11 +536,9 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
 
         String[] segments = path.split("/");
 
-        for (int i = segments.length - 1; i >= 0; i--) {
-            String segment = segments[i];
-
-            if (!segment.isEmpty() && !"webhooks".equals(segment)) {
-                return segment;
+        for (int i = 0; i < segments.length - 1; i++) {
+            if ("webhooks".equals(segments[i])) {
+                return segments[i + 1];
             }
         }
 

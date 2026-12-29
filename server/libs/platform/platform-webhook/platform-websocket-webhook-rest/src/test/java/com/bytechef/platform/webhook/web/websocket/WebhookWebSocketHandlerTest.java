@@ -111,7 +111,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testConnectionWithoutACallSidSendsTheConnectedEventWithTheWebhookId() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -154,7 +154,7 @@ class WebhookWebSocketHandlerTest {
         webhookWebSocketHandler.afterConnectionEstablished(existingWebSocketSession);
 
         WebSocketSession newWebSocketSession = mockWebSocketSession(
-            "session-2", "/webhooks/webhook-1?callSid=" + CALL_SID);
+            "session-2", "/webhooks/webhook-1/wss?callSid=" + CALL_SID);
 
         webhookWebSocketHandler.afterConnectionEstablished(newWebSocketSession);
 
@@ -209,7 +209,7 @@ class WebhookWebSocketHandlerTest {
         when(jobFacade.createJob(any(JobParametersDTO.class))).thenReturn(99L);
 
         WebSocketSession webSocketSession = mockWebSocketSession(
-            "session-1", "/webhooks/" + webhookId + "?callSid=" + CALL_SID);
+            "session-1", "/webhooks/" + webhookId + "/wss?callSid=" + CALL_SID);
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -241,7 +241,7 @@ class WebhookWebSocketHandlerTest {
         when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(workflow);
 
         WebSocketSession webSocketSession = mockWebSocketSession(
-            "session-1", "/webhooks/" + webhookId + "?callSid=" + CALL_SID);
+            "session-1", "/webhooks/" + webhookId + "/wss?callSid=" + CALL_SID);
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -266,7 +266,7 @@ class WebhookWebSocketHandlerTest {
         });
 
         WebSocketSession webSocketSession = mockWebSocketSession(
-            "session-1", "/webhooks/" + createWebhookId("tenant1") + "?callSid=" + CALL_SID);
+            "session-1", "/webhooks/" + createWebhookId("tenant1") + "/wss?callSid=" + CALL_SID);
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -288,7 +288,7 @@ class WebhookWebSocketHandlerTest {
         when(workflowService.getWorkflow(WORKFLOW_ID)).thenReturn(workflow);
 
         WebSocketSession webSocketSession = mockWebSocketSession(
-            "session-1", "/webhooks/" + webhookId + "?callSid=" + CALL_SID);
+            "session-1", "/webhooks/" + webhookId + "/wss?callSid=" + CALL_SID);
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -306,7 +306,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testTextMessageWithoutTheExecuteActionIsAcknowledged() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
         String payload = "{\"action\":\"ping\"}";
 
         webhookWebSocketHandler.handleTextMessage(webSocketSession, new TextMessage(payload));
@@ -318,7 +318,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testTextMessageThatIsNotJsonIsAnsweredWithAnError() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.handleTextMessage(webSocketSession, new TextMessage("not json"));
 
@@ -334,7 +334,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteWithoutAWorkflowExecutionIdIsAnsweredWithAnError() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.handleTextMessage(webSocketSession, new TextMessage("{\"action\":\"execute\"}"));
 
@@ -347,7 +347,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteWithAWorkflowExecutionIdStartsTheWorkflowWithTheParsedId() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.handleTextMessage(
             webSocketSession,
@@ -373,7 +373,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteStreamsTheWorkflowInTheTenantOfTheWorkflowExecutionId() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
         AtomicReference<String> streamTenantIdReference = new AtomicReference<>();
 
         when(webhookWorkflowExecutor.stream(any(WorkflowExecutionId.class), any(WebhookRequest.class), any()))
@@ -394,7 +394,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteWithAnInvalidWorkflowExecutionIdIsAnsweredWithAnError() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.handleTextMessage(
             webSocketSession, new TextMessage("{\"action\":\"execute\",\"workflowExecutionId\":\"invalid\"}"));
@@ -408,7 +408,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteWithANonStringWorkflowExecutionIdIsAnsweredWithAnError() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.handleTextMessage(
             webSocketSession, new TextMessage("{\"action\":\"execute\",\"workflowExecutionId\":42}"));
@@ -422,7 +422,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteFromASessionWithoutACallSidStreamsTheEventsAndTheCompletionToThatSession() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -444,7 +444,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteFromASessionWithoutACallSidStreamsAnErrorToThatSession() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         SseStreamBridge sseStreamBridge = execute(webSocketSession);
 
@@ -483,7 +483,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteDoesNotStreamToASessionThatHasClosed() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         SseStreamBridge sseStreamBridge = execute(webSocketSession);
 
@@ -500,7 +500,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testConcurrentSendsFromTheHandlerAndTheStreamBridgeAreAllDeliveredOneAtATime() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
         AtomicBoolean sendInProgress = new AtomicBoolean();
         List<String> deliveredPayloads = new CopyOnWriteArrayList<>();
 
@@ -566,7 +566,7 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testMessagesAreNotSentToAClosedSession() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
 
         when(webSocketSession.isOpen()).thenReturn(false);
 
@@ -692,7 +692,7 @@ class WebhookWebSocketHandlerTest {
 
         webhookWebSocketHandler.afterConnectionEstablished(callWebSocketSession);
 
-        WebSocketSession webSocketSession = mockWebSocketSession("session-2", "/webhooks/webhook-1");
+        WebSocketSession webSocketSession = mockWebSocketSession("session-2", "/webhooks/webhook-1/wss");
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
@@ -732,7 +732,7 @@ class WebhookWebSocketHandlerTest {
         });
 
         WebSocketSession webSocketSession = mockWebSocketSession(
-            "session-1", "/webhooks/" + createWebhookId("tenant1") + "?callSid=" + CALL_SID);
+            "session-1", "/webhooks/" + createWebhookId("tenant1") + "/wss?callSid=" + CALL_SID);
 
         webhookWebSocketHandler.afterConnectionEstablished(webSocketSession);
 
