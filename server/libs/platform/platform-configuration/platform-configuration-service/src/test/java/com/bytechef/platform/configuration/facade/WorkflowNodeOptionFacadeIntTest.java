@@ -478,7 +478,7 @@ class WorkflowNodeOptionFacadeIntTest {
 
         when(clusterElementDefinitionFacade.executeOptions(
             eq("deepgram"), eq(1), eq("voiceAgent"), eq("model"), anyMap(), anyMap(), anyList(), isNull(), isNull(),
-            anyMap(), anyMap()))
+            anyMap(), anyMap(), eq(workflow.getId())))
                 .thenReturn(expectedOptions);
 
         List<Option> options = workflowNodeOptionFacade.getClusterElementNodeOptions(

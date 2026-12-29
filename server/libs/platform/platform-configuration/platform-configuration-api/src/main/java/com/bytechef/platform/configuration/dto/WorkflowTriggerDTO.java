@@ -38,7 +38,8 @@ public record WorkflowTriggerDTO(
 
         this(
             clusterElements, clusterRoot, connections, workflowTrigger.getDescription(),
-            workflowTrigger.isDisabled(), workflowTrigger.getMetadata(), workflowTrigger.getName(), workflowTrigger.getLabel(),
+            workflowTrigger.isDisabled(), workflowTrigger.getMetadata(), workflowTrigger.getName(),
+            workflowTrigger.getLabel(),
             workflowTrigger.getParameters(), workflowTrigger.getTimeout(), workflowTrigger.getType());
     }
 }
