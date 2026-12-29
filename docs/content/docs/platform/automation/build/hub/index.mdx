@@ -87,6 +87,8 @@ Voice - the microphone button in the composer starts a spoken interaction instea
 
 - **Tools** - the assistant can call the tools of your workspace's connected components, such as sending a Slack message. Ask mode has only the tools that read. They are all on by default. Turn a component or a single tool off on the **Tools** tab of **Settings → Current Workspace → AI → Hub**, and the assistant no longer finds or calls it. The switches are yours alone: they do not change the chats of other users. The tab lists only components that have a connection in the selected environment; **Add connection** connects another one. To turn a component off in one chat only, open the **+** menu of the message box and choose **Tools**. A chat cannot turn on a component that is off in the settings.
 
+- **Helper progress** - some requests, such as building a workflow, are handed to a helper that works in several steps. While it runs, its current step is shown under the tool line in the chat, and you can expand the earlier steps. If the helper fails, the line shows the step it failed at.
+
 {/* @coming-soon Skills come with a later AI Hub phase.
 - **Skills** - type `/` at the start of the composer to open a picker over your [skills](/platform/settings/ai/skills) (the same set as the **AI → Skills** page), or use the Resources menu's **Skills** branch. Either way the picked skill becomes a chip above the input rather than text in the message, so several skills can be armed for one turn, and the assistant consults their content to steer the run. */}
 
