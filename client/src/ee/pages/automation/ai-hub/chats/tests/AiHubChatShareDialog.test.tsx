@@ -91,7 +91,9 @@ describe('AiHubChatShareDialog', () => {
         expect(screen.getByText(/see everything in this chat/)).toHaveTextContent(
             'results of tools that ran with your access'
         );
-        expect(screen.getByText(/runs with their own access/)).toBeInTheDocument();
+        expect(screen.getByText(/runs with their own access/)).toHaveTextContent(
+            "visible to everyone who can open the chat, including what the assistant read from that person's private memories or connections"
+        );
     });
 
     it('shares with the workspace and keeps the participation', async () => {

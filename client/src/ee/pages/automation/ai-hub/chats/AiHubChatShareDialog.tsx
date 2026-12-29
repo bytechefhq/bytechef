@@ -86,9 +86,12 @@ const AiHubChatShareDialog = ({chat, onClose, workspaceId}: AiHubChatShareDialog
                             </p>
 
                             <p>
-                                A message someone else sends runs with their own access, and you see its results. Only
-                                you or an admin can approve or reject a pending tool call.
+                                A message someone else sends runs with their own access. Its results are visible to
+                                everyone who can open the chat, including what the assistant read from that
+                                person&apos;s private memories or connections.
                             </p>
+
+                            <p>Only you or an admin can approve or reject a pending tool call.</p>
                         </div>
                     </DialogBody>
                 </DialogMain>
