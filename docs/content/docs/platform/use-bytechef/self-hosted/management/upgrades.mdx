@@ -119,6 +119,14 @@ bucket. Workflows keep their steps, but existing connections no longer work:
    index is created on first use.
 3. Load your documents again. The content of the former JSON file is not carried over.
 
+### Skill versions
+
+Starting with this release, a published workflow keeps using the version of each [skill](/platform/settings/ai/skills) that it was published with. Editing a skill no longer changes workflows that are already published.
+
+- **Workflows published before the upgrade** keep the skill text they have at the time of the upgrade, until you publish them again. The upgrade sets this up for you.
+- **During a rolling upgrade**, do not edit skills or publish anything until every server runs the new version. A server that still runs the old version does not record which skill version a published workflow uses.
+- **If a published workflow cannot be read**, the upgrade skips it, writes a warning with the workflow's ID to the server log, and continues. That workflow keeps following the latest text of its skills until you publish it again.
+
 ## Before every upgrade
 
 - Take a database backup - and confirm you have a *tested* restore procedure, not just a dump file.
