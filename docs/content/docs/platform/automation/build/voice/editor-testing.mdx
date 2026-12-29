@@ -39,7 +39,7 @@ doesn't need - connections for the trigger's Voice Agent (and any Tools) are res
 workflow's **test configuration** for that environment, not from a deployment's connection
 bindings. The session token is minted from
 `POST /api/platform/internal/workflow-tests/{workflowId}/voice-session-token?environmentId=…`,
-which requires permission to edit the workflow in that environment, and the token is bound to it:
+which requires a signed-in user, and the token is bound to that environment:
 the session runs in the environment the token was minted for. An embedded user confined to one
 environment always gets a token for their own environment, whatever the request names, and an
 `environmentId` on the socket upgrade itself is ignored.
