@@ -54,7 +54,7 @@ class ClusterRootComponentConnectionFactoryTest {
             List.of(), componentDefinitionService);
 
         List<ComponentConnection> connections = factory.create(
-            "trigger_1",
+            "trigger_1", Map.of(),
             Map.of(
                 "clusterElements", Map.of(
                     "voiceAgent", Map.of(

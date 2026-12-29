@@ -77,6 +77,7 @@ import java.util.Map;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -379,8 +380,8 @@ class WorkflowNodeTestOutputFacadeIntTest {
             .thenReturn(
                 new ClusterElementType(
                     "TOOLS", TriggerClusterRootWorkflowFixture.TOOLS_TYPE_NAME, "Tools", true, false));
-        when(clusterElementDefinitionService.executeTool(
-            eq("shopify"), eq(1), eq("getOrder"), anyMap(), isNull(), eq(true)))
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("shopify"), eq(1), eq("getOrder"), anyMap(), isNull(), eq(ENVIRONMENT_ID), isNull(), eq(true)))
                 .thenReturn(Map.of("id", "42"));
 
         WorkflowNodeTestOutput workflowNodeTestOutput = workflowNodeTestOutputFacade.saveClusterElementTestOutput(
@@ -391,8 +392,9 @@ class WorkflowNodeTestOutputFacadeIntTest {
 
         ArgumentCaptor<Map<String, ?>> inputParametersArgumentCaptor = ArgumentCaptor.forClass(Map.class);
 
-        verify(clusterElementDefinitionService).executeTool(
-            eq("shopify"), eq(1), eq("getOrder"), inputParametersArgumentCaptor.capture(), isNull(), eq(true));
+        verify(clusterElementDefinitionFacade).executeTool(
+            eq("shopify"), eq(1), eq("getOrder"), inputParametersArgumentCaptor.capture(), isNull(),
+            eq(ENVIRONMENT_ID), isNull(), eq(true));
 
         Map<String, ?> inputParameters = inputParametersArgumentCaptor.getValue();
 
