@@ -40,7 +40,9 @@ tool with a wrong value.
 ### Hide secrets
 
 The provider gets a label such as `[REDACTED_SECRET]`. A label cannot be turned back into the secret, so a model cannot
-pass a secret on to a tool.
+pass a secret on to a tool. When the model puts the label into a tool call, ByteChef does not run the tool, does not ask
+for an approval, and tells the model why. The run continues, so the model can try without the secret. Keep the secrets
+that a tool needs in the connection of the tool.
 
 ### Chat memory
 
@@ -59,6 +61,9 @@ as usual. With this setting on, a streamed reply appears with a short delay.
 
 If neither **Hide personal data** nor **Hide secrets** is on, both kinds are checked in the reply. Otherwise only the
 kinds you hide in prompts are checked.
+
+When secrets are checked in the reply, a tool call that contains the label of a secret is refused, as described under
+**Hide secrets**.
 
 ### Blocked terms
 
@@ -139,6 +144,7 @@ The `bytechef_ai_guardrails` counter has an `event` tag:
 | `reply_redacted` | A reply contained new personal data or a new secret. |
 | `blocked_term` | A message contained a blocked term. |
 | `token_unresolved` | The model returned a token that does not belong to a value. |
+| `tool_call_refused` | A tool was not run because its input contained a hidden secret. |
 | `workspace_unresolved` | A run had no workspace. |
 | `detector_failed`, `detector_timed_out`, `detector_skipped_oversize` | A check could not run on a text. |
 
