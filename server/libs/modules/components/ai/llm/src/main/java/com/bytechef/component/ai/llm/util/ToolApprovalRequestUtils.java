@@ -115,8 +115,10 @@ public final class ToolApprovalRequestUtils {
                 new IllegalStateException("No resume URL is available"));
         }
 
+        List<String> deliveredComponentNames;
+
         try {
-            deliverApprovalRequest(request, respondents, approvalLinks);
+            deliveredComponentNames = deliverApprovalRequest(request, respondents, approvalLinks);
         } catch (RuntimeException exception) {
             throw new ToolSuspensionException(
                 "The approval request for tool '" + request.toolName() + "' could not be sent: " +
@@ -128,7 +130,11 @@ public final class ToolApprovalRequestUtils {
             request.toolName(), request.toolInput(),
             new ApprovalRequest(request.formTitle(), request.formDescription(), approvalLinks.formUrl(), now));
 
-        return suspend(request, gatedToolSuspension.toContinueParameters());
+        Map<String, Object> continueParameters = gatedToolSuspension.toContinueParameters();
+
+        continueParameters.put(MetadataConstants.DELIVERED_CHANNELS, deliveredComponentNames);
+
+        return suspend(request, continueParameters);
     }
 
     private static String suspendTestRun(Request request) {
@@ -193,7 +199,7 @@ public final class ToolApprovalRequestUtils {
         return channelComponentNames;
     }
 
-    private static void deliverApprovalRequest(
+    private static List<String> deliverApprovalRequest(
         Request request, @Nullable List<Respondent> respondents, ApprovalLinks approvalLinks) {
 
         ActionContextAware actionContext = request.actionContext();
@@ -219,7 +225,7 @@ public final class ToolApprovalRequestUtils {
                 CHAT_APPROVAL_CHANNEL_COMPONENT, 1, CHAT_APPROVAL_CHANNEL_NAME, requestParameters, formUrl, null,
                 actionContext);
 
-            return;
+            return List.of(CHAT_APPROVAL_CHANNEL_COMPONENT);
         }
 
         DeliveryResult deliveryResult = ApprovalChannelDeliveryUtils.deliverAll(
@@ -237,5 +243,7 @@ public final class ToolApprovalRequestUtils {
             throw new IllegalStateException(
                 deliveryResult.describeFailure(message), deliveryResult.lastException());
         }
+
+        return deliveredComponentNames;
     }
 }
