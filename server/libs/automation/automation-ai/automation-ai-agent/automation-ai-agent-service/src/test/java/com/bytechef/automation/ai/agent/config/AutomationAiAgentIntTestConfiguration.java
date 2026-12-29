@@ -25,11 +25,14 @@ import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.callback.ProjectWorkflowCallback;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.knowledgebase.domain.WorkspaceKnowledgeBase;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
@@ -48,6 +51,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
 import com.bytechef.platform.scheduler.TriggerScheduler;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -57,6 +61,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import org.mockito.Mockito;
 import org.quartz.Scheduler;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
@@ -79,6 +84,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableCaching
 @Import({
     LiquibaseConfiguration.class, JacksonConfiguration.class, ProjectServiceImpl.class,
+    ProjectVisibilityFilter.class,
     ProjectWorkflowServiceImpl.class, ProjectDeploymentServiceImpl.class, ProjectDeploymentWorkflowServiceImpl.class,
     ProjectWorkflowCallback.class, WorkflowTestConfigurationServiceImpl.class
 })
@@ -97,6 +103,15 @@ public class AutomationAiAgentIntTestConfiguration {
     @Bean
     ProjectCallback projectCallback() {
         return new ProjectCallback();
+    }
+
+    @Bean
+    ResourceVisibilityResolver resourceVisibilityResolver() {
+        return (resourceType, workspaceId, candidates) -> candidates.stream()
+            .filter(visibilityRecord -> visibilityRecord.visibility()
+                .isAtLeast(ResourceVisibility.WORKSPACE))
+            .map(VisibilityRecord::id)
+            .collect(Collectors.toSet());
     }
 
     @Bean

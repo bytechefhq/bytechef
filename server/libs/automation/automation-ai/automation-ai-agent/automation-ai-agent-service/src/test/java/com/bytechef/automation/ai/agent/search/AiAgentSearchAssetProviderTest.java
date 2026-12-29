@@ -25,6 +25,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.service.AiAgentService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectService;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +40,9 @@ class AiAgentSearchAssetProviderTest {
 
     private final AiAgentService aiAgentService = mock(AiAgentService.class);
     private final ProjectService projectService = mock(ProjectService.class);
+    private final ProjectVisibilityFilter projectVisibilityFilter = mock(ProjectVisibilityFilter.class);
     private final AiAgentSearchAssetProvider searchAssetProvider = new AiAgentSearchAssetProvider(
-        aiAgentService, projectService);
+        aiAgentService, projectService, projectVisibilityFilter);
 
     @BeforeEach
     void beforeEach() {
@@ -51,6 +53,8 @@ class AiAgentSearchAssetProviderTest {
         when(aiAgentService.getAgents(10L)).thenReturn(aiAgents);
         when(aiAgentService.getProjectIds(anyCollection())).thenReturn(Map.of(1L, 100L, 2L, 200L));
         when(projectService.getProjects(anyList())).thenReturn(projects);
+        when(projectVisibilityFilter.filterVisible(anyCollection())).thenAnswer(
+            invocation -> List.copyOf(invocation.getArgument(0)));
     }
 
     @Test
@@ -60,6 +64,15 @@ class AiAgentSearchAssetProviderTest {
         assertThat(results).containsExactly(
             new AiAgentSearchResult(2L, "Order lookup", null, 200L, "Helpdesk"),
             new AiAgentSearchResult(1L, "Support helper", null, 100L, "Orders"));
+    }
+
+    @Test
+    void testSearchLeavesOutHiddenProjects() {
+        List<Project> visibleProjects = List.of(createProject(200L, "Helpdesk"));
+
+        when(projectVisibilityFilter.filterVisible(anyCollection())).thenReturn(visibleProjects);
+
+        assertThat(searchAssetProvider.search("order", 10, Set.of(10L))).hasSize(1);
     }
 
     @Test

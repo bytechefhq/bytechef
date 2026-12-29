@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.ownership.ProjectOwnerContributor;
 import com.bytechef.automation.configuration.repository.WorkspaceConnectionRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.security.ProjectVisibilityPolicy;
 import com.bytechef.automation.configuration.security.ProjectWorkflowConnectionAccessResolver;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
@@ -37,6 +38,8 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentServiceImp
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.automation.configuration.service.ProjectWorkflowServiceImpl;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
+import com.bytechef.automation.configuration.service.ResourceVisibilityResolver.VisibilityRecord;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionService;
 import com.bytechef.automation.configuration.service.WorkspaceConnectionServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.EncryptedMapWrapperToStringConverter;
@@ -63,6 +66,7 @@ import com.bytechef.platform.configuration.service.WorkflowTestConfigurationServ
 import com.bytechef.platform.connection.service.ConnectionServiceImpl;
 import com.bytechef.platform.scheduler.QuartzTriggerScheduler;
 import com.bytechef.platform.scheduler.TriggerScheduler;
+import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
@@ -70,6 +74,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.mockito.Mockito;
 import org.quartz.Scheduler;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -94,6 +99,7 @@ import tools.jackson.databind.json.JsonMapper;
 @EnableCaching
 @Import({
     LiquibaseConfiguration.class, JacksonConfiguration.class, ProjectServiceImpl.class,
+    ProjectVisibilityFilter.class,
     ProjectWorkflowServiceImpl.class, ProjectDeploymentServiceImpl.class, ProjectDeploymentWorkflowServiceImpl.class,
     ProjectWorkflowCallback.class, WorkflowTestConfigurationServiceImpl.class, WorkflowNodeTestOutputServiceImpl.class,
     ProjectWorkflowConnectionAccessResolver.class, ConnectionServiceImpl.class, WorkspaceConnectionServiceImpl.class
@@ -123,6 +129,15 @@ public class AutomationDataSyncIntTestConfiguration {
     @Bean
     Encryption encryption() {
         return new EncryptionImpl(() -> "tTB1/UBIbYLuCXVi4PPfzA==");
+    }
+
+    @Bean
+    ResourceVisibilityResolver resourceVisibilityResolver() {
+        return (resourceType, workspaceId, candidates) -> candidates.stream()
+            .filter(visibilityRecord -> visibilityRecord.visibility()
+                .isAtLeast(ResourceVisibility.WORKSPACE))
+            .map(VisibilityRecord::id)
+            .collect(Collectors.toSet());
     }
 
     @Bean

@@ -55,6 +55,7 @@ import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
@@ -102,6 +103,7 @@ import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -203,6 +205,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     private final PlatformTransactionManager platformTransactionManager;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
     private final ProjectWorkflowService projectWorkflowService;
     private final ProjectDeploymentService projectDeploymentService;
     private final ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
@@ -227,7 +230,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
         EnvironmentService environmentService, PlatformTransactionManager platformTransactionManager,
         ProjectOwnershipService projectOwnershipService,
-        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+        ProjectService projectService, ProjectVisibilityFilter projectVisibilityFilter,
+        ProjectWorkflowService projectWorkflowService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         TriggerDefinitionService triggerDefinitionService, TriggerScheduler triggerScheduler,
@@ -252,6 +256,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         this.platformTransactionManager = platformTransactionManager;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
         this.projectWorkflowService = projectWorkflowService;
         this.projectDeploymentService = projectDeploymentService;
         this.projectDeploymentWorkflowService = projectDeploymentWorkflowService;
@@ -2358,10 +2363,21 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         Map<Long, Long> projectIds = agentService.getProjectIds(agents);
 
+        Set<Long> visibleProjectIds = getVisibleProjectIds(projectIds.values());
+
         return agents.stream()
-            .filter(agent -> projectIds.containsKey(agent.getId()))
+            .filter(agent -> visibleProjectIds.contains(projectIds.get(agent.getId())))
             .map(agent -> new ProjectAgent(agent, projectIds.get(agent.getId())))
             .toList();
+    }
+
+    private Set<Long> getVisibleProjectIds(Collection<Long> projectIds) {
+        List<Long> distinctProjectIds = projectIds.stream()
+            .distinct()
+            .toList();
+
+        return new HashSet<>(
+            projectVisibilityFilter.visibleProjectIds(projectService.getProjects(distinctProjectIds)));
     }
 
     private AiAgentDeploymentDTO toAgentDeploymentDTO(

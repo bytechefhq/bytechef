@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.WorkspaceConnection;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
+import com.bytechef.automation.configuration.security.ProjectVisibilityFilter;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier.CodeWorkflowInfo;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
@@ -81,9 +82,11 @@ import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -129,6 +132,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
     private final ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider;
     private final ProjectOwnershipService projectOwnershipService;
     private final ProjectService projectService;
+    private final ProjectVisibilityFilter projectVisibilityFilter;
     private final ProjectWorkflowService projectWorkflowService;
     private final ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers;
     private final TriggerScheduler triggerScheduler;
@@ -147,7 +151,8 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ObjectProvider<ProjectCodeWorkflowInfoSupplier> projectCodeWorkflowInfoSupplierProvider,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
-        ProjectWorkflowService projectWorkflowService, TriggerScheduler triggerScheduler,
+        ProjectVisibilityFilter projectVisibilityFilter, ProjectWorkflowService projectWorkflowService,
+        TriggerScheduler triggerScheduler,
         ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers,
         List<WorkflowPreDeleteListener> workflowPreDeleteListeners, WorkflowService workflowService,
         WorkflowTestConfigurationService workflowTestConfigurationService,
@@ -167,6 +172,7 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
         this.projectCodeWorkflowInfoSupplierProvider = projectCodeWorkflowInfoSupplierProvider;
         this.projectOwnershipService = projectOwnershipService;
         this.projectService = projectService;
+        this.projectVisibilityFilter = projectVisibilityFilter;
         this.projectWorkflowService = projectWorkflowService;
         this.triggerScheduler = triggerScheduler;
         this.workflowConnectionAccessResolvers = workflowConnectionAccessResolvers;
@@ -1180,9 +1186,21 @@ public class DataSyncFacadeImpl implements DataSyncFacade {
 
         Map<Long, Long> projectIds = dataSyncService.getProjectIds(dataSyncs);
 
+        Set<Long> visibleProjectIds = getVisibleProjectIds(projectIds.values());
+
         return dataSyncs.stream()
+            .filter(dataSync -> visibleProjectIds.contains(projectIds.get(dataSync.getId())))
             .map(dataSync -> new ProjectDataSync(dataSync, projectIds.get(dataSync.getId())))
             .toList();
+    }
+
+    private Set<Long> getVisibleProjectIds(Collection<Long> projectIds) {
+        List<Long> distinctProjectIds = projectIds.stream()
+            .distinct()
+            .toList();
+
+        return new HashSet<>(
+            projectVisibilityFilter.visibleProjectIds(projectService.getProjects(distinctProjectIds)));
     }
 
     private static String slugify(String title) {
