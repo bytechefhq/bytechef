@@ -5,6 +5,7 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {AutomationChatProvider} from '@/components/AutomationChatProvider';
 import {ApprovalResolutionContextI, useApprovalResolution} from '@/components/approvalResolutionContext';
+import {useAutomationChatConfig} from '@/hooks/useAutomationChatConfig';
 import type {UseSSEOptionsType} from '@/hooks/useSSE';
 import {useChatStore} from '@/stores/useChatStore';
 
@@ -619,5 +620,29 @@ describe('AutomationChatProvider failures', () => {
 
         expect(getLastMessage()).toEqual({content: ERROR_MESSAGE, role: 'assistant'});
         expect(getRuntimeOptions().isRunning).toBe(false);
+    });
+});
+
+describe('AutomationChatProvider ByteChef origin', () => {
+    function ByteChefOrigin() {
+        const {byteChefOrigin} = useAutomationChatConfig();
+
+        return <output>{byteChefOrigin}</output>;
+    }
+
+    it.each([
+        [WEBHOOK_URL, 'https://bytechef.example.com'],
+        ['/webhooks/123', window.location.origin],
+        ['http://[', ''],
+    ])('takes the origin of %s', (webhookUrl, byteChefOrigin) => {
+        useSSEMock.mockReturnValue({connectionState: 'CLOSED', error: null});
+
+        const {container} = render(
+            <AutomationChatProvider config={{webhookUrl}}>
+                <ByteChefOrigin />
+            </AutomationChatProvider>
+        );
+
+        expect(container.querySelector('output')?.textContent).toBe(byteChefOrigin);
     });
 });
