@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.Assert;
 
@@ -88,6 +89,12 @@ public class TriggerExecutionServiceImpl implements TriggerExecutionService {
     @Transactional(readOnly = true)
     public TriggerExecution getTriggerExecution(long id) {
         return OptionalUtils.get(triggerExecutionRepository.findById(id));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TriggerExecution getTriggerExecutionForUpdate(long id) {
+        return OptionalUtils.get(triggerExecutionRepository.findByIdForUpdate(id));
     }
 
     @Override

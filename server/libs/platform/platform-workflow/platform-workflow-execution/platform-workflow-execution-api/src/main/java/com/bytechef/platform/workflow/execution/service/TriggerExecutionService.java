@@ -39,5 +39,7 @@ public interface TriggerExecutionService {
 
     TriggerExecution getTriggerExecution(long id);
 
+    TriggerExecution getTriggerExecutionForUpdate(long id);
+
     TriggerExecution update(TriggerExecution triggerExecution);
 }
