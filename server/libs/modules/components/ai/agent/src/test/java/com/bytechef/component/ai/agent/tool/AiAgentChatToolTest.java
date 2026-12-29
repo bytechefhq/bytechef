@@ -80,6 +80,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -703,9 +704,10 @@ class AiAgentChatToolTest {
                 return createResponse(new AssistantMessage(toText(toolResponse.responseData())));
             }
 
-            ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) prompt.getOptions();
+            ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) Objects.requireNonNull(
+                prompt.getOptions());
 
-            List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+            List<ToolCallback> toolCallbacks = Objects.requireNonNull(toolCallingChatOptions.getToolCallbacks());
 
             ToolCallback toolCallback = toolCallbacks.getFirst();
 
