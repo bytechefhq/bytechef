@@ -29,6 +29,7 @@ dependencies {
     testImplementation(project(":server:libs:core:commons:commons-data"))
     testImplementation(project(":server:libs:core:commons:commons-util"))
     testImplementation(project(":server:libs:core:file-storage:file-storage-base64-impl"))
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:modules:components:beamer"))
     testImplementation(project(":server:libs:modules:components:schedule"))
     testImplementation(project(":server:libs:modules:components:webhook"))
