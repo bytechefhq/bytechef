@@ -228,9 +228,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             .map(ProjectWorkflow::getWorkflowId)
             .toList();
 
-        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
-            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
-        }
+        notifyPublishedWorkflowsDelete(workflowIds);
 
         projectWorkflowService.delete(
             projectWorkflows.stream()
@@ -273,9 +271,7 @@ public class ProjectFacadeImpl implements ProjectFacade {
             .map(ProjectWorkflow::getWorkflowId)
             .toList();
 
-        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
-            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
-        }
+        notifyPublishedWorkflowsDelete(workflowIds);
 
         for (ProjectWorkflow projectWorkflow : projectWorkflows) {
             deleteProjectWorkflow(projectWorkflow);
@@ -1060,6 +1056,12 @@ public class ProjectFacadeImpl implements ProjectFacade {
         }
 
         return projectId;
+    }
+
+    private void notifyPublishedWorkflowsDelete(List<String> workflowIds) {
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners) {
+            workflowPublishListener.onPublishedWorkflowsDelete(workflowIds);
+        }
     }
 
     private int publishProjectVersion(
