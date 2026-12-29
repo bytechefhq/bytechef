@@ -1,5 +1,5 @@
 import {fireEvent, render, screen} from '@testing-library/react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AssetFileViewer from '../AssetFileViewer';
 import {toHtmlPreviewDocument} from '../htmlPreviewDocument';
@@ -190,6 +190,10 @@ describe('AssetFileViewer binary previews', () => {
 });
 
 describe('AssetFileViewer text previews', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('renders a sandboxed iframe for HTML files', () => {
         mockContent('<h1>hi</h1>', 'text/html');
 
@@ -210,6 +214,28 @@ describe('AssetFileViewer text previews', () => {
             'srcdoc',
             toHtmlPreviewDocument('<h1>hi</h1><img srcset="https://attacker.example/a.png 1x">', 'page.html')
         );
+    });
+
+    it('says that an HTML file that still changes after the last pass cannot be previewed', () => {
+        vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(() => {
+            const changingDocument = document.implementation.createHTMLDocument();
+
+            changingDocument.body.innerHTML = '<link>';
+
+            return changingDocument;
+        });
+
+        mockContent('<h1>hi</h1>', 'text/html');
+
+        render(<AssetFileViewer fileId="7" name="page.html" viewMode="preview" />);
+
+        expect(screen.getByText('This file cannot be previewed.')).toBeInTheDocument();
+        expect(screen.getByText('page.html')).toBeInTheDocument();
+        expect(screen.getByTestId('asset-file-download')).toHaveAttribute(
+            'href',
+            '/api/automation/internal/asset-files/7/content'
+        );
+        expect(screen.queryByTitle('page.html')).not.toBeInTheDocument();
     });
 
     it('renders plain text in a pre block', () => {

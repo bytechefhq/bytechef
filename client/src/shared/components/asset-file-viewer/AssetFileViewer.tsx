@@ -174,8 +174,61 @@ const CsvPreviewPane = ({content}: {content: string}) => {
     );
 };
 
-const HtmlPreviewPane = ({content, name}: {content: string; name: string}) => {
+const DownloadPane = ({
+    contentRevision,
+    description,
+    fileId,
+    name,
+}: {
+    contentRevision?: string;
+    description: string;
+    fileId: string;
+    name: string;
+}) => (
+    <div className="flex size-full flex-col items-center justify-center gap-3 p-8 text-center">
+        <FileTextIcon className="size-12 text-muted-foreground" />
+
+        <div>
+            <p className="text-sm font-medium">{name}</p>
+
+            <p className="text-xs text-muted-foreground">{description}</p>
+        </div>
+
+        <a
+            className="inline-flex items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-3 py-1.5 text-xs font-medium text-content-neutral-primary hover:bg-accent"
+            data-testid="asset-file-download"
+            download={name}
+            href={getAssetFileContentUrl(fileId, {contentRevision})}
+        >
+            <DownloadIcon className="size-3.5" />
+            Download / Open externally
+        </a>
+    </div>
+);
+
+const HtmlPreviewPane = ({
+    content,
+    contentRevision,
+    fileId,
+    name,
+}: {
+    content: string;
+    contentRevision?: string;
+    fileId: string;
+    name: string;
+}) => {
     const previewDocument = useMemo(() => toHtmlPreviewDocument(content, name), [content, name]);
+
+    if (previewDocument === undefined) {
+        return (
+            <DownloadPane
+                contentRevision={contentRevision}
+                description="This file cannot be previewed."
+                fileId={fileId}
+                name={name}
+            />
+        );
+    }
 
     return (
         <div className="size-full" data-testid="asset-file-html-preview">
@@ -210,30 +263,13 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
     }
 
     if (!isTextualMimeType(mimeType)) {
-        const downloadUrl = getAssetFileContentUrl(fileId, {contentRevision});
-
         return (
-            <div className="flex size-full flex-col items-center justify-center gap-3 p-8 text-center">
-                <FileTextIcon className="size-12 text-muted-foreground" />
-
-                <div>
-                    <p className="text-sm font-medium">{name}</p>
-
-                    <p className="text-xs text-muted-foreground">
-                        {mimeType === PPTX_MIME_TYPE ? 'PowerPoint presentation' : mimeType || 'Unknown type'}
-                    </p>
-                </div>
-
-                <a
-                    className="inline-flex items-center gap-1 rounded-md border border-stroke-neutral-secondary bg-surface-main px-3 py-1.5 text-xs font-medium text-content-neutral-primary hover:bg-accent"
-                    data-testid="asset-file-download"
-                    download={name}
-                    href={downloadUrl}
-                >
-                    <DownloadIcon className="size-3.5" />
-                    Download / Open externally
-                </a>
-            </div>
+            <DownloadPane
+                contentRevision={contentRevision}
+                description={mimeType === PPTX_MIME_TYPE ? 'PowerPoint presentation' : mimeType || 'Unknown type'}
+                fileId={fileId}
+                name={name}
+            />
         );
     }
 
@@ -255,7 +291,7 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
     }
 
     if (mimeType === 'text/html') {
-        return <HtmlPreviewPane content={content} name={name} />;
+        return <HtmlPreviewPane content={content} contentRevision={contentRevision} fileId={fileId} name={name} />;
     }
 
     return <pre className="size-full overflow-auto p-4 text-xs">{content}</pre>;
