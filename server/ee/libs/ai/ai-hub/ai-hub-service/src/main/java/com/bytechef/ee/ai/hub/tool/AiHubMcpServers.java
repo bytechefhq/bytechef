@@ -12,6 +12,7 @@ import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnection;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacade;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -24,6 +25,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,16 +51,19 @@ class AiHubMcpServers {
     private final ClusterElementDefinitionFacade clusterElementDefinitionFacade;
     private final List<ComponentRuleEnforcer> componentRuleEnforcers;
     private final AgentConnectionLister connectionLister;
+    private final @Nullable WorkspaceConnectionSharingFacade workspaceConnectionSharingFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     AiHubMcpServers(
         AiHubDisabledToolPolicy aiHubDisabledToolPolicy, ClusterElementDefinitionFacade clusterElementDefinitionFacade,
-        AgentConnectionLister connectionLister, List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        AgentConnectionLister connectionLister, List<ComponentRuleEnforcer> componentRuleEnforcers,
+        @Nullable WorkspaceConnectionSharingFacade workspaceConnectionSharingFacade) {
 
         this.aiHubDisabledToolPolicy = aiHubDisabledToolPolicy;
         this.clusterElementDefinitionFacade = clusterElementDefinitionFacade;
         this.componentRuleEnforcers = List.copyOf(componentRuleEnforcers);
         this.connectionLister = connectionLister;
+        this.workspaceConnectionSharingFacade = workspaceConnectionSharingFacade;
     }
 
     static boolean hasScope(AgentToolInvocationContext invocationContext) {
@@ -69,7 +75,12 @@ class AiHubMcpServers {
         List<AgentConnection> connections = connectionLister.listConnections(
             invocationContext.toConnectionRequest(MCP_CLIENT_COMPONENT_NAME, null));
 
+        Set<Long> grantedConnectionIds = getGrantedConnectionIds(invocationContext, connections);
+
         return connections.stream()
+            .filter(AgentConnection::executable)
+            .filter(
+                connection -> !connection.privateToOtherUser() || grantedConnectionIds.contains(connection.id()))
             .filter(connection -> !aiHubDisabledToolPolicy.isMcpServerDisabled(invocationContext, connection.id()))
             .toList();
     }
@@ -108,15 +119,61 @@ class AiHubMcpServers {
             result = clusterElementDefinitionFacade.callMcpTool(
                 MCP_CLIENT_COMPONENT_NAME, MCP_CLIENT_COMPONENT_VERSION, MCP_TOOLS_ELEMENT_NAME, Map.of(), server.id(),
                 toolName, arguments);
-        } catch (IllegalArgumentException exception) {
-            throw exception;
         } catch (RuntimeException exception) {
-            return serverFailure(server, exception);
+            return callFailure(server, toolName, exception);
         }
 
         ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, result);
 
         return JsonUtils.write(toResponse(server, toolName, result));
+    }
+
+    private String callFailure(AgentConnection server, String toolName, RuntimeException exception) {
+        if (isIllegalArgument(exception) && isToolMissing(server, toolName)) {
+            return ToolErrors.toolError(
+                "MCP server '" + server.name() + "' has no tool named '" + toolName + "'. Call " +
+                    ListMcpServerToolsToolCallback.TOOL_NAME + " with its connectionId to see its tools.");
+        }
+
+        log.warn("A tool call on MCP server connection {} failed", server.id(), exception);
+
+        return ToolErrors.toolError(
+            "MCP server '" + server.name() + "' did not confirm the call, so the action may or may not have run. " +
+                "Check whether it ran before you try again. The server may be slow or unreachable, or its login may " +
+                "have expired. The user can check its connection.");
+    }
+
+    private Set<Long> getGrantedConnectionIds(
+        AgentToolInvocationContext invocationContext, List<AgentConnection> connections) {
+
+        List<Long> privateConnectionIds = connections.stream()
+            .filter(AgentConnection::privateToOtherUser)
+            .map(AgentConnection::id)
+            .toList();
+
+        Long userId = invocationContext.userId();
+
+        if (privateConnectionIds.isEmpty() || userId == null || workspaceConnectionSharingFacade == null) {
+            return Set.of();
+        }
+
+        return workspaceConnectionSharingFacade.filterGrantedConnectionIds(userId, privateConnectionIds);
+    }
+
+    private static boolean isIllegalArgument(RuntimeException exception) {
+        return exception instanceof IllegalArgumentException ||
+            exception.getCause() instanceof IllegalArgumentException;
+    }
+
+    private boolean isToolMissing(AgentConnection server, String toolName) {
+        try {
+            return getTools(server).stream()
+                .noneMatch(mcpRemoteTool -> toolName.equals(mcpRemoteTool.name()));
+        } catch (RuntimeException exception) {
+            log.debug("Could not list the tools of MCP server connection {}", server.id(), exception);
+
+            return false;
+        }
     }
 
     static String serverFailure(AgentConnection server, RuntimeException exception) {

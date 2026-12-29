@@ -13,8 +13,10 @@ import com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharin
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.tag.domain.Tag;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /**
@@ -123,6 +125,11 @@ public class RemoteWorkspaceConnectionFacadeClient
 
     @Override
     public List<Long> getConnectionGrants(long workspaceId, long connectionId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Set<Long> filterGrantedConnectionIds(long userId, Collection<Long> connectionIds) {
         throw new UnsupportedOperationException();
     }
 }

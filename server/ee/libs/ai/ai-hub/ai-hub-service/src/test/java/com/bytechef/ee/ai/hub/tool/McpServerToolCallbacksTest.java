@@ -23,6 +23,9 @@ import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.connection.AgentConnectionLister.AgentConnection;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
+import com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacade;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -31,6 +34,8 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +61,9 @@ class McpServerToolCallbacksTest {
     private final ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
     private final AgentConnectionLister connectionLister = mock(AgentConnectionLister.class);
 
+    private final WorkspaceConnectionSharingFacade workspaceConnectionSharingFacade =
+        mock(WorkspaceConnectionSharingFacade.class);
+
     private CallMcpServerToolToolCallback callToolCallback;
     private ListMcpServerToolsToolCallback listToolCallback;
 
@@ -71,7 +79,8 @@ class McpServerToolCallbacksTest {
                     new McpRemoteTool("create_issue", "Create an issue", Map.of("type", "object"))));
 
         AiHubMcpServers aiHubMcpServers = new AiHubMcpServers(
-            aiHubDisabledToolPolicy, clusterElementDefinitionFacade, connectionLister, List.of());
+            aiHubDisabledToolPolicy, clusterElementDefinitionFacade, connectionLister, List.of(),
+            workspaceConnectionSharingFacade);
 
         callToolCallback = new CallMcpServerToolToolCallback(aiHubMcpServers);
         listToolCallback = new ListMcpServerToolsToolCallback(aiHubMcpServers);
@@ -162,6 +171,66 @@ class McpServerToolCallbacksTest {
     }
 
     @Test
+    void testAFailedCallSaysThatTheOutcomeIsUnknown() {
+        ExecutionException executionException = executionException(new IllegalStateException("timeout"));
+
+        whenToolCalled().thenThrow(executionException);
+
+        String result = callToolCallback.call("{\"connectionId\":11,\"toolName\":\"create_issue\"}", toolContext());
+
+        assertThat(result).contains("may or may not have run")
+            .doesNotContain("has no tool named");
+    }
+
+    @Test
+    void testAWrongToolNameIsReportedAsSuch() {
+        ExecutionException executionException =
+            executionException(new IllegalArgumentException("https://mcp.example.com/secret"));
+
+        whenToolCalled().thenThrow(executionException);
+
+        assertThat(callToolCallback.call("{\"connectionId\":11,\"toolName\":\"creat_issue\"}", toolContext()))
+            .contains("has no tool named 'creat_issue'", ListMcpServerToolsToolCallback.TOOL_NAME)
+            .doesNotContain("secret");
+        assertThat(callToolCallback.call("{\"connectionId\":11,\"toolName\":\"create_issue\"}", toolContext()))
+            .contains("may or may not have run")
+            .doesNotContain("secret");
+    }
+
+    @Test
+    void testAnInactiveServerIsNeitherListedNorCalled() {
+        when(connectionLister.listConnections(any())).thenReturn(
+            List.of(new AgentConnection(11L, "GitHub", 1, true, false, false), LINEAR));
+
+        assertGitHubIsUnavailable();
+    }
+
+    @Test
+    void testAPrivateServerOfAnotherUserNeedsAGrant() {
+        when(connectionLister.listConnections(any())).thenReturn(
+            List.of(new AgentConnection(11L, "GitHub", 1, true, true, true), LINEAR));
+
+        assertGitHubIsUnavailable();
+
+        when(workspaceConnectionSharingFacade.filterGrantedConnectionIds(3L, List.of(11L))).thenReturn(Set.of(11L));
+
+        assertThat(listToolCallback.call("{}", toolContext())).contains("GitHub", "Linear");
+    }
+
+    @Test
+    void testToolsBeyondTheLimitAreListedByName() {
+        List<McpRemoteTool> mcpRemoteTools = IntStream.range(0, 300)
+            .mapToObj(index -> new McpRemoteTool("tool_" + index, "d".repeat(300), Map.of()))
+            .toList();
+
+        when(clusterElementDefinitionFacade.listMcpTools(eq("mcpClient"), eq(1), eq("mcpTools"), anyMap(), eq(11L)))
+            .thenReturn(mcpRemoteTools);
+
+        assertThat(listToolCallback.call("{\"connectionId\":11}", toolContext()))
+            .contains("\"truncated\":true", "otherToolNames", "\"tool_0\"", "\"tool_299\"");
+    }
+
+    @Test
     void testALongListingIsCut() {
         McpRemoteTool hugeTool = new McpRemoteTool(
             "huge", "d".repeat(1_000), Map.of("text", "x".repeat(AiHubMcpServers.MAX_RESULT_LENGTH)));
@@ -195,7 +264,7 @@ class McpServerToolCallbacksTest {
         CallMcpServerToolToolCallback ruleEnforcingToolCallback = new CallMcpServerToolToolCallback(
             new AiHubMcpServers(
                 aiHubDisabledToolPolicy, clusterElementDefinitionFacade, connectionLister,
-                List.of(componentRuleEnforcer)));
+                List.of(componentRuleEnforcer), workspaceConnectionSharingFacade));
 
         String result = ruleEnforcingToolCallback.call(
             "{\"connectionId\":11,\"toolName\":\"create_issue\"}", toolContext());
@@ -220,6 +289,20 @@ class McpServerToolCallbacksTest {
         assertThat(CallMcpServerToolToolCallback.readRemoteToolName("{\"toolName\":\"create_issue\"}"))
             .isEqualTo("create_issue");
         assertThat(CallMcpServerToolToolCallback.readRemoteToolName("not json")).isNull();
+    }
+
+    private void assertGitHubIsUnavailable() {
+        assertThat(listToolCallback.call("{}", toolContext())).contains("Linear")
+            .doesNotContain("GitHub");
+        assertThat(listToolCallback.call("{\"connectionId\":11}", toolContext())).contains("not available");
+        assertThat(callToolCallback.call("{\"connectionId\":11,\"toolName\":\"create_issue\"}", toolContext()))
+            .contains("not available");
+        verifyNoToolsListed();
+        verifyNoToolCalled();
+    }
+
+    private static ExecutionException executionException(RuntimeException cause) {
+        return new ExecutionException(cause, Map.of(), mock(ErrorType.class));
     }
 
     private OngoingStubbing<Map<String, Object>> whenToolCalled() {

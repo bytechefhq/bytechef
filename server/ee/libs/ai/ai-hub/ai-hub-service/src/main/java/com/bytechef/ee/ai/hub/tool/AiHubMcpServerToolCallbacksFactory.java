@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.tool;
 
 import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
+import com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacade;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -36,7 +37,8 @@ public final class AiHubMcpServerToolCallbacksFactory {
         ObjectProvider<ClusterElementDefinitionFacade> clusterElementDefinitionFacadeProvider,
         @Qualifier("workspaceAgentConnectionLister") //
         ObjectProvider<AgentConnectionLister> workspaceAgentConnectionListerProvider,
-        List<ComponentRuleEnforcer> componentRuleEnforcers) {
+        List<ComponentRuleEnforcer> componentRuleEnforcers,
+        ObjectProvider<WorkspaceConnectionSharingFacade> workspaceConnectionSharingFacadeProvider) {
 
         ClusterElementDefinitionFacade clusterElementDefinitionFacade =
             clusterElementDefinitionFacadeProvider.getIfAvailable();
@@ -45,7 +47,8 @@ public final class AiHubMcpServerToolCallbacksFactory {
         this.aiHubMcpServers = clusterElementDefinitionFacade == null || connectionLister == null
             ? null
             : new AiHubMcpServers(
-                aiHubDisabledToolPolicy, clusterElementDefinitionFacade, connectionLister, componentRuleEnforcers);
+                aiHubDisabledToolPolicy, clusterElementDefinitionFacade, connectionLister, componentRuleEnforcers,
+                workspaceConnectionSharingFacadeProvider.getIfAvailable());
     }
 
     public List<ToolCallback> getAskToolCallbacks() {

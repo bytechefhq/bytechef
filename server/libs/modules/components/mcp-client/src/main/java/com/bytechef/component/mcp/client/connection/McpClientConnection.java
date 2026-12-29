@@ -41,6 +41,8 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableConnectionDefini
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.List;
 import java.util.Map;
 
@@ -63,6 +65,7 @@ public class McpClientConnection {
                     option("SSE", HTTP_SSE))
                 .defaultValue(HTTP_STREAMABLE)
                 .required(true))
+        .baseUri((connectionParameters, context) -> getServerOrigin(connectionParameters.getString(URL)))
         .authorizationRequired(false)
         .authorizations(
             authorization(AuthorizationType.OAUTH2_AUTHORIZATION_CODE_PKCE)
@@ -174,5 +177,23 @@ public class McpClientConnection {
         }
 
         return ApplyResponse.ofHeaders(Map.of(connectionParameters.getRequiredString(KEY), List.of(value)));
+    }
+
+    private static String getServerOrigin(String url) {
+        if (url == null) {
+            return null;
+        }
+
+        try {
+            URI uri = new URI(url.strip());
+
+            if (uri.getScheme() == null || uri.getHost() == null) {
+                return null;
+            }
+
+            return uri.getScheme() + "://" + uri.getHost() + (uri.getPort() == -1 ? "" : ":" + uri.getPort());
+        } catch (URISyntaxException exception) {
+            return null;
+        }
     }
 }

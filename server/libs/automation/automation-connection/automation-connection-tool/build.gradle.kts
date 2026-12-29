@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":server:libs:ai:ai-tool-api"))
     implementation(project(":server:libs:ai:ai-mcp:ai-mcp-server-api"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
+    implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-tool"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))

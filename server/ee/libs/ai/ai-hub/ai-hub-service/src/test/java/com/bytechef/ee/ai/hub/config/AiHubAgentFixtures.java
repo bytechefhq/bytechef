@@ -84,6 +84,7 @@ import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollection
 import com.bytechef.ee.automation.apiplatform.configuration.tool.ApiCollectionToolCallbacksFactory;
 import com.bytechef.ee.automation.apiplatform.configuration.tool.config.ApiCollectionAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
+import com.bytechef.ee.automation.configuration.facade.WorkspaceConnectionSharingFacade;
 import com.bytechef.ee.platform.ai.agent.eval.facade.AiAgentEvalFacade;
 import com.bytechef.ee.platform.ai.agent.eval.tool.AiAgentEvalToolCallbacksFactory;
 import com.bytechef.ee.platform.ai.agent.eval.tool.config.AiAgentEvalAgentToolCallbackContributorConfiguration;
@@ -241,7 +242,8 @@ public final class AiHubAgentFixtures {
     public final AiHubMcpServerToolCallbacksFactory aiHubMcpServerToolCallbacksFactory =
         new AiHubMcpServerToolCallbacksFactory(
             aiHubDisabledToolPolicy, availableProvider(mock(ClusterElementDefinitionFacade.class)),
-            availableProvider(mock(AgentConnectionLister.class)), List.of());
+            availableProvider(mock(AgentConnectionLister.class)), List.of(),
+            availableProvider(mock(WorkspaceConnectionSharingFacade.class)));
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));

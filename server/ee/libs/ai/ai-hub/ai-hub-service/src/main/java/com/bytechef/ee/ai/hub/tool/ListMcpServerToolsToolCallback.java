@@ -141,7 +141,9 @@ public class ListMcpServerToolsToolCallback implements ToolCallback {
         }
 
         List<Map<String, Object>> toolItems = new ArrayList<>();
+        List<String> otherToolNames = new ArrayList<>();
         int resultLength = 0;
+        int otherToolNamesLength = 0;
         boolean truncated = false;
 
         for (McpRemoteTool mcpRemoteTool : mcpRemoteTools) {
@@ -157,6 +159,14 @@ public class ListMcpServerToolsToolCallback implements ToolCallback {
 
             if (resultLength + toolItemJson.length() > AiHubMcpServers.MAX_RESULT_LENGTH) {
                 truncated = true;
+
+                String toolName = mcpRemoteTool.name();
+
+                if (otherToolNamesLength + toolName.length() <= AiHubMcpServers.MAX_RESULT_LENGTH) {
+                    otherToolNamesLength += toolName.length();
+
+                    otherToolNames.add(toolName);
+                }
 
                 continue;
             }
@@ -176,7 +186,9 @@ public class ListMcpServerToolsToolCallback implements ToolCallback {
             response.put("truncated", true);
             response.put(
                 "message",
-                "Some tools were left out because the list is too long. Ask for fewer tools with toolNames.");
+                "The list is too long, so otherToolNames gives only the names of the remaining tools. Ask for a few " +
+                    "of them at a time with toolNames.");
+            response.put("otherToolNames", otherToolNames);
         }
 
         return JsonUtils.write(response);

@@ -8,7 +8,9 @@
 package com.bytechef.ee.automation.configuration.facade;
 
 import com.bytechef.platform.security.domain.ResourceVisibility;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 
 /**
  * EE-only workspace connection visibility and sharing.
@@ -56,4 +58,6 @@ public interface WorkspaceConnectionSharingFacade {
      * not learn who else it was handed to.
      */
     List<Long> getConnectionGrants(long workspaceId, long connectionId);
+
+    Set<Long> filterGrantedConnectionIds(long userId, Collection<Long> connectionIds);
 }

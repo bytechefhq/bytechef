@@ -24,7 +24,9 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicyRegistry;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -139,6 +141,12 @@ public class WorkspaceConnectionSharingFacadeImpl implements WorkspaceConnection
         validateConnectionBelongsToWorkspace(workspaceId, connectionId);
 
         return resourceGrantService.getGrantedUserIds(CONNECTION, connectionId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<Long> filterGrantedConnectionIds(long userId, Collection<Long> connectionIds) {
+        return resourceGrantService.filterGrantedResourceIds(CONNECTION, userId, connectionIds);
     }
 
     private void validateConnectionBelongsToWorkspace(long workspaceId, long connectionId) {
