@@ -19,6 +19,7 @@ import {LIST_ROW_DATA_ATTRIBUTE} from '@/shared/components/list2/listViewTransit
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {LIST_ROW_ARRIVED_CLASS_NAME} from '@/shared/hooks/useListArrival';
 import {
     AutomationProjectConfigurationsQuery,
     AutomationProjectTagsQuery,
@@ -42,6 +43,7 @@ interface AutomationProjectRowProps extends Omit<
     'onCreateConfiguration' | 'onPublishProject' | 'project'
 > {
     activeTab?: AutomationProjectListItemTabType;
+    arrived?: boolean;
     dateKind: 'modified' | 'published';
     entry: AutomationProjectListEntryI;
     onCreateConfiguration: (project: AutomationProjectType) => void;
@@ -62,6 +64,7 @@ const pluralize = (count: number, singular: string) => `${count} ${singular}${co
 
 const AutomationProjectRow = ({
     activeTab,
+    arrived = false,
     dateKind,
     entry,
     onCreateConfiguration,
@@ -133,6 +136,7 @@ const AutomationProjectRow = ({
             className="border-b border-stroke-neutral-secondary bg-background last:border-b-0"
             data-automation-project-id={project.id}
             data-automation-project-name={project.name}
+            data-list-arrival={arrived || undefined}
             style={{viewTransitionName: `automation-project-${project.id}`}}
             {...{[LIST_ROW_DATA_ATTRIBUTE]: ''}}
         >
@@ -142,7 +146,8 @@ const AutomationProjectRow = ({
                         'group/list-row transition-colors',
                         open
                             ? 'bg-surface-neutral-secondary/20 dark:bg-surface-neutral-secondary/15'
-                            : 'hover:bg-surface-neutral-primary-hover'
+                            : 'hover:bg-surface-neutral-primary-hover',
+                        arrived && LIST_ROW_ARRIVED_CLASS_NAME
                     )}
                 >
                     <div

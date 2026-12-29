@@ -602,7 +602,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(2L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-2");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(jobService.getJob(2L)).thenReturn(job);
@@ -633,7 +633,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(3L);
-        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STARTED, Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STARTED, Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-3");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(jobService.getJob(3L)).thenReturn(job);
@@ -680,6 +680,19 @@ class AutomationMcpToolFacadeIntTest {
 
         assertThat((Map<String, Object>) result).containsEntry("status", "approval_reviewer_required");
         assertThat((String) ((Map<String, Object>) result).get("message")).contains("It is still open");
+        verify(jobService, never()).getJob(anyLong());
+    }
+
+    @Test
+    void testRestrictedRequestCannotBeAnsweredHere() {
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true))).thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        Object result = facade.resolveApprovalAndAwait("token", Map.of("approved", true), 4L);
+
+        assertThat((Map<String, Object>) result)
+            .containsEntry("status", "approval_not_allowed")
+            .containsEntry(
+                "message", "Only the people on this request's Who Can Answer list can answer it.");
         verify(jobService, never()).getJob(anyLong());
     }
 
@@ -1168,7 +1181,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
 
@@ -1205,7 +1218,7 @@ class AutomationMcpToolFacadeIntTest {
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider = mock(ObjectProvider.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -1246,7 +1259,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
 
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
@@ -1260,12 +1273,32 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testRunWaitingOnAQuestionSaysSo() {
+        Job job = mock(Job.class);
+
+        when(job.getId()).thenReturn(5L);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
+        when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
+        when(job.getMetadata(MetadataConstants.QUESTION_RESUME)).thenReturn(true);
+
+        ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
+
+        assertThat(toolCallback.call("{}"))
+            .contains("waiting")
+            .contains("The workflow run is paused until a person answers a question. It continues on its own " +
+                "after the answer, or when the question expires.")
+            .doesNotContain("wait step")
+            .doesNotContain("approval_required");
+        assertThat(captureRecordedExternalInvocationEvent().status()).isEqualTo(ExternalInvocationStatus.SUSPENDED);
+    }
+
+    @Test
     void testCallOfWorkflowToolSendsARuleApprovalToApprovalTasksInsteadOfTheForm() {
         Job job = mock(Job.class);
         TaskExecution taskExecution = mock(TaskExecution.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -1293,7 +1326,7 @@ class AutomationMcpToolFacadeIntTest {
     void testResolvePendingApprovalResumeTokenIsEmptyWhenRunIsPausedOnWaitStep() {
         Job job = mock(Job.class);
 
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-6");
         when(jobService.fetchJob(6L)).thenReturn(Optional.of(job));
 
@@ -1306,7 +1339,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(9L);
-        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-9");
         when(jobService.getJob(9L)).thenReturn(job);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenReturn(CompletableFuture.completedFuture(job));

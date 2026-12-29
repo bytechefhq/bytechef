@@ -15,6 +15,7 @@ import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.grpc.stub.StreamObserver;
+import java.util.Set;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.support.TransactionOperations;
 
@@ -40,7 +41,9 @@ public class ApprovalTaskEventRemoteServiceGrpcServer
     public void recordJobApprovalClosed(
         JobApprovalClosedRequest request, StreamObserver<EventRecorded> responseObserver) {
 
-        publish(new JobApprovalClosedEvent(request.getJobId()), responseObserver);
+        publish(
+            new JobApprovalClosedEvent(request.getJobId(), Set.copyOf(request.getJobResumeIdsList())),
+            responseObserver);
     }
 
     @Override

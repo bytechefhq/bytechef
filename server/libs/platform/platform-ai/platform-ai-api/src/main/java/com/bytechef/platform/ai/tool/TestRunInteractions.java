@@ -20,6 +20,8 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_FORM;
 
 import com.bytechef.platform.ai.constant.AiAgentSseEventType;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -69,6 +71,18 @@ public final class TestRunInteractions {
         interaction.put(EXPIRES_AT, expiresAt.toString());
         interaction.put(INPUTS, inputs);
         interaction.put(CHANNELS, channels);
+
+        return interaction;
+    }
+
+    public static Map<String, Object> form(
+        String formTitle, String formDescription, Instant expiresAt, List<Map<String, String>> channels,
+        List<?> inputs) {
+
+        Map<String, Object> interaction = approvalRequest(
+            formTitle, formDescription, expiresAt, channels, null, null, inputs);
+
+        interaction.put(REQUEST_KIND, REQUEST_KIND_FORM);
 
         return interaction;
     }

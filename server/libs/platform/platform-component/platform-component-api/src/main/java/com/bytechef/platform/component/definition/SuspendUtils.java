@@ -18,9 +18,13 @@ package com.bytechef.platform.component.definition;
 
 import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -79,6 +83,19 @@ public class SuspendUtils {
         }
 
         return null;
+    }
+
+    public static Optional<List<Respondent>> extractRespondents(Map<String, ?> taskExecutionMetadata) {
+        Map<?, ?> continueParameters = extractContinueParameters(taskExecutionMetadata);
+
+        return continueParameters == null ? Optional.empty() : Respondents.fromContinueParameters(continueParameters);
+    }
+
+    public static Set<Long> extractRespondentConnectionIds(Map<String, ?> taskExecutionMetadata) {
+        Map<?, ?> continueParameters = extractContinueParameters(taskExecutionMetadata);
+
+        return continueParameters == null
+            ? Set.of() : Respondents.connectionIdsFromContinueParameters(continueParameters);
     }
 
     private static @Nullable Map<?, ?> getSuspendMap(Map<String, ?> taskExecutionMetadata) {

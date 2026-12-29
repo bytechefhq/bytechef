@@ -10,6 +10,7 @@ package com.bytechef.ee.tenant.multi.security.web.authentication;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.authentication.TwoFactorAuthentication;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -86,7 +87,8 @@ public final class MultiTenantAuthenticationSuccessHandler implements Authentica
             twoFactorAuthenticationCustomizerProvider.getIfAvailable();
 
         if (twoFactorAuthenticationCustomizer != null &&
-            twoFactorAuthenticationCustomizer.isTotpEnabled(authentication)) {
+            TenantContext.callWithTenantId(
+                tenantId, () -> twoFactorAuthenticationCustomizer.isTotpEnabled(authentication))) {
 
             SecurityContext securityContext = SecurityContextHolder.getContext();
 

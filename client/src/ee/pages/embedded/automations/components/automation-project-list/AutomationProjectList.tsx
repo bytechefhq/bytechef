@@ -1,8 +1,10 @@
 import {Collapsible, CollapsibleContent} from '@/components/ui/collapsible';
+import {LIST_ROW_ARRIVED_CLASS_NAME, useListArrival} from '@/shared/hooks/useListArrival';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import {AutomationProjectTagsQuery, AutomationProjectsQuery} from '@/shared/middleware/graphql';
-import {useEffect} from 'react';
+import {useEffect, useMemo} from 'react';
 import {useSearchParams} from 'react-router-dom';
+import {twMerge} from 'tailwind-merge';
 
 import AutomationProjectListItem from './AutomationProjectListItem';
 import AutomationProjectListItemPanel from './AutomationProjectListItemPanel';
@@ -39,7 +41,7 @@ const AutomationProjectList = ({
     projects,
     tags,
 }: AutomationProjectListProps) => {
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const [activeTabs, setActiveTabs] = useRetainedListState<Record<string, AutomationProjectListItemTabType>>(
         'embeddedAutomationActiveTabs',
@@ -74,6 +76,36 @@ const AutomationProjectList = ({
     const {dialogs, openConfigurationDialog, openPublishDialog} =
         useAutomationProjectListDialogs(handleConfigurationSaved);
 
+    const projectIds = useMemo(() => projects.map((project) => project.id), [projects]);
+
+    const handleProjectArrive = (arrivedProjectId: string) => {
+        const requestedTab = searchParams.get('tab') === 'configurations' ? 'configurations' : 'workflows';
+
+        setActiveTabs((previousActiveTabs) => ({...previousActiveTabs, [arrivedProjectId]: requestedTab}));
+
+        setOpenProjectIds((previousOpenProjectIds) => new Set(previousOpenProjectIds).add(arrivedProjectId));
+    };
+
+    const {arrivedId: arrivedProjectId} = useListArrival({
+        itemIds: projectIds,
+        itemName: 'project',
+        onArrive: handleProjectArrive,
+        paramName: 'projectId',
+    });
+
+    useEffect(() => {
+        if (!searchParams.has('projectId') && !searchParams.has('tab')) {
+            return;
+        }
+
+        const remainingSearchParams = new URLSearchParams(searchParams);
+
+        remainingSearchParams.delete('projectId');
+        remainingSearchParams.delete('tab');
+
+        setSearchParams(remainingSearchParams, {replace: true});
+    }, [searchParams, setSearchParams]);
+
     useEffect(() => {
         if (newlyCreatedProjectId) {
             setOpenProjectIds((previousOpenProjectIds) => {
@@ -90,7 +122,11 @@ const AutomationProjectList = ({
         <div className="w-full self-start p-4 pt-0 3xl:mx-auto 3xl:w-4/5">
             {projects.map((project) => (
                 <Collapsible
-                    className="group mb-2 rounded border border-border/50"
+                    className={twMerge(
+                        'group mb-2 rounded border border-border/50',
+                        project.id === arrivedProjectId && LIST_ROW_ARRIVED_CLASS_NAME
+                    )}
+                    data-list-arrival={project.id === arrivedProjectId || undefined}
                     key={project.id}
                     onOpenChange={(open) => {
                         setOpenProjectIds((previousOpenProjectIds) => {

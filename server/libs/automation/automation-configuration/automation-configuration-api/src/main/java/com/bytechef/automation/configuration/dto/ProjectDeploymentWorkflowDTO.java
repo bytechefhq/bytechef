@@ -17,6 +17,7 @@
 package com.bytechef.automation.configuration.dto;
 
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -43,7 +44,8 @@ public record ProjectDeploymentWorkflowDTO(
             projectDeploymentWorkflow.getConnections(), projectDeploymentWorkflow.getCreatedBy(),
             projectDeploymentWorkflow.getCreatedDate(), projectDeploymentWorkflow.getInputs(),
             projectDeploymentWorkflow.isEnabled(), projectDeploymentWorkflow.getId(),
-            lastJob == null ? null : lastJob.getEndDate(), lastJob == null ? null : lastJob.getStartDate(),
+            lastJob == null ? null : SuspendedJobs.getLastExecutionDate(lastJob),
+            lastJob == null ? null : lastJob.getStartDate(),
             lastJob == null ? null : lastJob.getStatus(), projectDeploymentWorkflow.getLastModifiedBy(),
             projectDeploymentWorkflow.getLastModifiedDate(), projectDeploymentWorkflow.getProjectDeploymentId(),
             staticWebhookUrl, projectDeploymentWorkflow.getVersion(), projectDeploymentWorkflow.getWorkflowId(),

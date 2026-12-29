@@ -12,11 +12,11 @@ When a step in a connected user's workflow fails, the engine can retry the step,
 3. When retries are exhausted, the failure propagates: parent steps are marked failed and the run ends as `FAILED`.
 4. If the step is inside an **Error Handler** (`on-error`) task, that branch runs instead and the workflow continues.
 
-A run has one of these statuses: `CREATED`, `STARTED`, `COMPLETED`, `FAILED` or `STOPPED`. A run that is stopped while it waits on an approval ends as `CANCELLED`.
+A run has one of these statuses: `CREATED`, `STARTED`, `WAITING`, `COMPLETED`, `FAILED`, `STOPPED`, `CANCELLED` or `PAYMENT_REQUIRED`. A `WAITING` run is paused for an approval, a delay or a workflow it called, and continues by itself. A run that someone stops ends as `STOPPED`, also when it was waiting. `CANCELLED` means that the run was stopped before it started. `PAYMENT_REQUIRED` means that billing refused to start the run.
 
 ## Retries
 
-Retries are off by default. A step retries only when `maxRetries` is set on the task, or on the workflow (which applies to every task that does not set its own):
+Retries are off by default. A step retries only when `maxRetries` is set on its task, or on the workflow. The workflow value applies only to top-level steps that do not set their own. A step inside a flow control, such as a Loop, a Map or a Condition, does not inherit it and needs its own `maxRetries`:
 
 ```json
 {
@@ -39,6 +39,74 @@ Retries suit transient faults: a provider timeout, a 5xx response, or a rate-lim
 
 To handle a failure instead of retrying it, wrap the step in an **Error Handler** (`on-error`) task. The error is captured and the error branch runs, so the workflow can notify someone, write a fallback record, or exit cleanly instead of ending as `FAILED`. The branch is part of the workflow and applies to every connected user who runs it.
 
+## Restart a failed run
+
+Your backend can restart a failed run of a connected user, so you can offer a "retry this run" button in your product. The same run continues: it keeps its id, its trigger input, its workflow version and the outputs of the steps that completed. The failed step runs again, and the workflow continues from there. A restart sets a new `startDate` and clears the `error`, so the run can move in a list that you filter by date.
+
+Send the request with an [API Key](/platform/embedded/administration/api-keys) of the run's environment. It has no body:
+
+```bash
+curl -X POST "https://your-bytechef-host.example.com/api/embedded/v1/user-123/workflow-executions/1042/restart" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "X-Environment: PRODUCTION"
+```
+
+Restarting works only with an API Key. A browser token, the JWT signed with a [Signing Key](/platform/embedded/administration/signing-keys), gets `403`, so have your product's button call your backend.
+
+`202` means the restart was accepted, not that the run succeeded. The response has no body. Poll the run until its `status` is `COMPLETED`, `FAILED` or `STOPPED`. A run that reaches an approval or a **Wait** step shows `WAITING` and goes back to `STARTED` when it resumes. That can take a long time, so limit how long you poll:
+
+```bash
+curl "https://your-bytechef-host.example.com/api/embedded/v1/user-123/workflow-executions/1042" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "X-Environment: PRODUCTION"
+```
+
+### Find the failed runs
+
+`GET /{externalUserId}/workflow-executions` lists the runs of the user's integrations. To list the runs of the user's automations, add `source=AUTOMATION`:
+
+```bash
+curl -G "https://your-bytechef-host.example.com/api/embedded/v1/user-123/workflow-executions" \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "X-Environment: PRODUCTION" \
+  --data-urlencode "source=AUTOMATION" \
+  --data-urlencode "status=FAILED"
+```
+
+Without `source` the endpoint returns integration runs only. Use the `id` of an entry in the restart request. Reading one run and restarting it work the same way for both kinds. See the [API reference](/openapi/backend/embedded-workflow-execution).
+
+### Before you offer a restart
+
+<Callout type="warn" title="The failed step can repeat a write">
+    A step can fail after the provider has already saved the data, for example when the response times out. Restarting the run sends that write again, which can create a duplicate.
+</Callout>
+
+- **A failure inside a flow control reruns all of it.** When a step inside a loop, a branch or another flow control fails, the whole top-level flow control runs again, including the steps inside it that had succeeded.
+- **The run keeps its original workflow version.** A fix you published after the failure does not apply to it. To run the new version, fire the trigger again.
+- **A restart counts as a new start for billing.**
+
+### When a restart is refused
+
+| Status | Meaning |
+|---|---|
+| `401` | The API Key was rejected, or the connected user is disabled. |
+| `402` | Billing refused the start. The run stays `FAILED`, so you can send the same request again after payment. |
+| `403` | The caller used a browser token, or the run does not exist or belongs to another user or environment. The response does not say which. |
+| `409` | The run cannot be restarted now. The `reason` field of the response says why. |
+
+The `reason` is one of these:
+
+| `reason` | Meaning |
+|---|---|
+| `NOT_FAILED` | The run's status is not `FAILED`. Another request may have restarted it already. A run in `PAYMENT_REQUIRED` also gets this reason: this endpoint cannot restart it. |
+| `SUBFLOW_EXECUTION` | Another run started this one, as a subflow or as a workflow tool of an AI agent. |
+| `INSTANCE_DISABLED` | The user's integration instance, its instance configuration, or the deployment of the automation is disabled. |
+| `WORKFLOW_DISABLED` | The workflow is turned off, on the instance configuration or for this user. This also applies to a run that an MCP client started. |
+| `WORKFLOW_VERSION_UNAVAILABLE` | The workflow version of the run is no longer deployed. An integration run gets this reason after its instance configuration changed to another integration version, or after the user moved to a configuration that uses another integration version or does not include the workflow. An automation run can still be restarted after a newer version of its workflow was deployed. |
+| `CONNECTION_INVALID` | A connection the workflow uses has invalid credentials or no longer exists, even if only a completed step used it. If it is the user's own connection, have the user reconnect. If it is set on the instance configuration or the deployment, fix it there. Then send the request again. |
+
+A `409` without a `reason` means that other changes to the run got in the way. Send the request again.
+
 ## What your product can see
 
 Every attempt is recorded. A run's execution history shows each step with its inputs, outputs and error, including the retried attempts. See [Workflow Executions](/platform/embedded/monitor/workflow-executions).
@@ -55,14 +123,11 @@ The notification has these properties:
 
 Use it as an operational alert for your own team. To show a failure inside your product for the right customer, poll the executions and raise the alert yourself.
 
+{/* @coming-soon An automatic retry policy is coming soon - not in the latest released version. Tracked in .agents/coming-soon-inventory.md.
+
 ## Limitations
 
-<Callout type="warn" title="No replay from your product">
-    The embedded API has no endpoint to re-run a failed execution, so you cannot offer your customers a "retry this run" button. Fire the trigger again, or add retries to the workflow in advance.
-</Callout>
-
-{/* An automatic retry policy is coming soon - not in the latest released version. Tracked in .agents/coming-soon-inventory.md.
-One related gap worth planning around:
+One gap worth planning around:
 
 - **No automatic retry policy.** Retries are per-step and authored into the workflow. There is no deployment-wide or per-customer policy that retries failures you did not anticipate.
 

@@ -418,7 +418,7 @@ Agent Utils provides built-in tools you attach one by one. See [Agent Utils Tool
 | **Create AI Skill**, **Update AI Skill**, **Append Files to AI Skill**, **Remove File from AI Skill**, **Delete AI Skill** | Manage skills from within a conversation. |
 | **Todo Write Tool** | Keep a task list with state tracking during the run. |
 | **Task Tool** | Delegate work to **Subagent** elements you define, each with its own instructions, model and tools. |
-| **Ask User Question Tool** | Pause and ask the user clarifying questions; the run resumes with the answers. Requires the **Chat (stream)** action and a run started from a chat; in other runs, such as scheduled ones, the agent carries on without asking. |
+| **Ask User Question Tool** | Pause and ask a person clarifying questions; the run resumes with the answers. In a streamed chat the questions appear in the chat. In other runs, such as scheduled ones, they go to the channels you attach under the tool, and the agent carries on without asking when there are none. A run that nobody answers continues after the wait ends. |
 | **Approval Tool Gate** | Require a human approval before any tool placed inside it runs. |
 | **Auto Memory Tool** | Keep durable facts across conversations of the same deployment. See [Chat memory vs Auto Memory](#chat-memory-vs-auto-memory). |
 | **Smart Web Fetch Tool** | Fetch a web page and return a summary written by an attached **Model**, with caching. |
@@ -452,6 +452,7 @@ On **Chat (stream)**, rule-based output checks run on each chunk, and an LLM out
 | **Messages** | `messages` | ARRAY | | The conversation so far (Advanced format). |
 | **Response** > **Response Format** | `response.responseFormat` | STRING | `TEXT` | `TEXT` or `JSON`. |
 | **Response** > **Response Schema** | `response.responseSchema` | STRING | | JSON Schema for the structured reply. |
+| **Max Tool Calls** | `maxToolCalls` | INTEGER | | Maximum number of tool calls in one run, across all tools, from 1 to 1000. Empty means 150. One tool can be called at most 40 times in a run, whatever this limit is. |
 
 See [aiAgent/v1](/reference/components/ai-agent_v1) for the full property and output reference.
 
@@ -500,7 +501,7 @@ The reply is validated against the schema before it leaves the step, so a malfor
 2. **Chat memory load.** If a memory element is attached, earlier turns for the same conversation ID are added to the model context.
 3. **RAG retrieval.** If a RAG element is attached, it retrieves documents and adds them to the context.
 4. **Model call.** The model generates a reply, possibly with tool calls.
-5. **Tool execution.** The agent runs each requested tool, returns the results to the model and repeats until the model gives a final answer.
+5. **Tool execution.** The agent runs each requested tool, returns the results to the model and repeats until the model gives a final answer. A run that reaches the tool call limit stops and replies that the limit was exceeded. The count continues when a run resumes after an approval.
 6. **Output guardrails.** Checks with **Validate Output** run on the reply. Check For Violations blocks it, and Sanitize Text masks matches. A reply that contains only tool calls and no text is passed through unchanged.
 7. **Chat memory write.** The new turn is stored for the next call.
 

@@ -83,6 +83,7 @@ Use the switch and the ⋮ menu on a configuration row:
 - **Edit**: opens the **Edit Configuration** dialog to change the name, description, assignment rule, tags and connection parameters, or to [rotate shared credentials](#rotating-shared-credentials).
 - **Change Integration Version**: opens the **Change Version** wizard to move the configuration to another published version of the integration.
 - **Move Users…**: moves connected users to another configuration of the same integration and environment. See [Moving Users Between Configurations](#moving-users-between-configurations).
+- **Promote to environment…**: creates or updates the configuration in another environment. See [Promote between environments](/platform/automation/deploy/promotion#embedded-configurations).
 - **Delete**: removes the configuration after you confirm.
 
 Expand a configuration row to see its workflows. Each workflow has its own switch and an **Edit** action in its ⋮ menu. **Edit** opens the **Edit *Workflow name* Workflow** dialog, where you set the workflow's input values and connections for this configuration.

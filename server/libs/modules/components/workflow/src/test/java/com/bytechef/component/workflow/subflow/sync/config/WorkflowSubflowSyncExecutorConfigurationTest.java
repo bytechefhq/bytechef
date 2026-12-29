@@ -61,10 +61,10 @@ import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
@@ -126,7 +126,7 @@ class WorkflowSubflowSyncExecutorConfigurationTest {
 
         assertThatThrownBy(() -> subflowSyncExecutor.execute("uuid-1", "newWorkflowCall", Map.of(), false, 1L, null))
             .isInstanceOf(IllegalStateException.class)
-            .hasMessage(AgentSubflowLauncher.tooDeepMessage(MAX_SUBFLOW_DEPTH));
+            .hasMessage(SubflowErrorMessages.tooDeepMessage(MAX_SUBFLOW_DEPTH));
 
         verify(subflowResolver, never()).resolveSubflow(anyString(), anyString(), anyBoolean());
     }

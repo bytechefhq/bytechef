@@ -6,7 +6,7 @@ import {
 import {countTaskExecutions} from '@/shared/components/workflow-executions/util/countTaskExecutions';
 import {getWorkflowStatusType} from '@/shared/components/workflow-executions/util/workflowExecution-utils';
 import {Job, TriggerExecution} from '@/shared/middleware/platform/workflow/execution';
-import {CheckIcon, LoaderCircleIcon} from 'lucide-react';
+import {CheckIcon, ClockIcon, LoaderCircleIcon} from 'lucide-react';
 import {ReactNode} from 'react';
 
 interface WorkflowExecutionsHeaderProps {
@@ -60,6 +60,16 @@ const WorkflowExecutionsHeader = ({
                         <Badge
                             className="border-transparent"
                             label="Workflow stopped"
+                            styleType="secondary-outline"
+                            weight="semibold"
+                        />
+                    )}
+
+                    {workflowStatus === 'waiting' && (
+                        <Badge
+                            className="border-transparent"
+                            icon={<ClockIcon className="size-5" />}
+                            label="Waiting"
                             styleType="secondary-outline"
                             weight="semibold"
                         />

@@ -62,6 +62,7 @@ import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowErrorMessages;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver.Subflow;
@@ -85,7 +86,6 @@ import com.bytechef.task.dispatcher.map.completion.MapTaskCompletionHandler;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
@@ -173,7 +173,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 int depth = getSubflowDepth(jobService, callerJobId) + 1;
 
                 if (depth > maxSubflowDepth) {
-                    throw new IllegalStateException(AgentSubflowLauncher.tooDeepMessage(maxSubflowDepth));
+                    throw new IllegalStateException(SubflowErrorMessages.tooDeepMessage(maxSubflowDepth));
                 }
 
                 Subflow subflow = subflowResolver.resolveSubflow(workflowUuid, triggerName, editorEnvironment);

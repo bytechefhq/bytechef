@@ -1105,7 +1105,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
                 : toClusterElementTypeKeys(componentDefinition.getClusterElementTypes(), false);
         }
 
-        return componentDefinition.isClusterRoot() ? null : List.of();
+        return componentDefinition.isClusterRoot(operation) ? null : List.of();
     }
 
     private Set<String> findClusterElementSlotKeys(String clusterElementType) {

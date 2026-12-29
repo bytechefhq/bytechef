@@ -28,13 +28,13 @@ class AiAutoMemoryPatchTest {
 
     @Test
     void testRequiresAtLeastOneField() {
-        assertThatThrownBy(() -> new AiAutoMemoryPatch(null, null, null, null))
+        assertThatThrownBy(() -> new AiAutoMemoryPatch(null, null, null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("At least one of");
     }
 
     @Test
     void testAcceptsABlankDescriptionAlone() {
-        assertThatCode(() -> new AiAutoMemoryPatch(null, "", null, null)).doesNotThrowAnyException();
+        assertThatCode(() -> new AiAutoMemoryPatch(null, "", null)).doesNotThrowAnyException();
     }
 }

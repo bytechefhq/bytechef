@@ -31,33 +31,31 @@ class AutoMemoryFrontmatterTest {
         String content = "line one\n\n---\nline after a rule: with a colon\n";
 
         String rendered = AutoMemoryFrontmatter.render(
-            "user_profile", "Profile: role and tone", "What the user prefers", AiAutoMemoryType.FEEDBACK, content);
+            "user_profile", "Profile: role and tone", "What the user prefers", content);
 
         AutoMemoryFrontmatter.Parsed parsed = AutoMemoryFrontmatter.parse(rendered);
 
         assertThat(parsed.name()).isEqualTo("user_profile");
         assertThat(parsed.title()).isEqualTo("Profile: role and tone");
         assertThat(parsed.description()).isEqualTo("What the user prefers");
-        assertThat(parsed.memoryType()).isEqualTo(AiAutoMemoryType.FEEDBACK);
         assertThat(parsed.content()).isEqualTo(content);
     }
 
     @Test
     void testRenderPutsAMultiLineTitleAndDescriptionOnOneLine() {
         String rendered = AutoMemoryFrontmatter.render(
-            "legacy", "first\r\nsecond", "a\n---\nb", AiAutoMemoryType.USER, "body");
+            "legacy", "first\r\nsecond", "a\n---\nb", "body");
 
         AutoMemoryFrontmatter.Parsed parsed = AutoMemoryFrontmatter.parse(rendered);
 
         assertThat(parsed.title()).isEqualTo("first second");
         assertThat(parsed.description()).isEqualTo("a --- b");
-        assertThat(parsed.memoryType()).isEqualTo(AiAutoMemoryType.USER);
         assertThat(parsed.content()).isEqualTo("body");
     }
 
     @Test
     void testRenderOmitsBlankDescription() {
-        String rendered = AutoMemoryFrontmatter.render("note", "Note", " ", AiAutoMemoryType.PROJECT, "body");
+        String rendered = AutoMemoryFrontmatter.render("note", "Note", " ", "body");
 
         assertThat(rendered).doesNotContain("description:");
         assertThat(AutoMemoryFrontmatter.parse(rendered)
@@ -70,15 +68,15 @@ class AutoMemoryFrontmatterTest {
 
         assertThat(parsed.title()).isEqualTo("Only a title");
         assertThat(parsed.description()).isNull();
-        assertThat(parsed.memoryType()).isNull();
         assertThat(parsed.content()).isEqualTo("body");
     }
 
     @Test
-    void testParseAcceptsLowerCaseTypeAndWindowsLineEndings() {
-        AutoMemoryFrontmatter.Parsed parsed = AutoMemoryFrontmatter.parse("---\r\ntype: reference\r\n---\r\nbody");
+    void testParseAcceptsAndDropsATypeLineAndWindowsLineEndings() {
+        AutoMemoryFrontmatter.Parsed parsed = AutoMemoryFrontmatter.parse(
+            "---\r\ntitle: T\r\ntype: preference\r\n---\r\nbody");
 
-        assertThat(parsed.memoryType()).isEqualTo(AiAutoMemoryType.REFERENCE);
+        assertThat(parsed.title()).isEqualTo("T");
         assertThat(parsed.content()).isEqualTo("body");
     }
 
@@ -87,7 +85,7 @@ class AutoMemoryFrontmatterTest {
         String content = "first line\r\nsecond line\nthird line\r\n";
 
         AutoMemoryFrontmatter.Parsed parsed = AutoMemoryFrontmatter.parse(
-            AutoMemoryFrontmatter.render("crlf", "Title", "Description", AiAutoMemoryType.USER, content));
+            AutoMemoryFrontmatter.render("crlf", "Title", "Description", content));
 
         assertThat(parsed.title()).isEqualTo("Title");
         assertThat(parsed.description()).isEqualTo("Description");
@@ -127,14 +125,6 @@ class AutoMemoryFrontmatterTest {
         assertThatThrownBy(() -> AutoMemoryFrontmatter.parse("---\ntitel: T\n---\nbody"))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("titel");
-    }
-
-    @Test
-    void testParseRejectsAnUnknownType() {
-        assertThatThrownBy(() -> AutoMemoryFrontmatter.parse("---\ntype: preference\n---\nbody"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("preference")
-            .hasMessageContaining("USER|FEEDBACK|PROJECT|REFERENCE");
     }
 
     @Test

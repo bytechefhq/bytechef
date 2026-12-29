@@ -194,7 +194,7 @@ class A2AAgentExecutorTest {
         TaskExecution taskExecution = mock(TaskExecution.class);
 
         when(job.getId()).thenReturn(100L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(
             JobResumeId.of(100L)
                 .toString());
@@ -228,7 +228,7 @@ class A2AAgentExecutorTest {
             .toString();
 
         when(job.getId()).thenReturn(100L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(jobResumeId);
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
 
@@ -280,7 +280,7 @@ class A2AAgentExecutorTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(100L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(
             JobResumeId.of(100L)
                 .toString());
@@ -291,6 +291,31 @@ class A2AAgentExecutorTest {
             .join()).isInstanceOfSatisfying(
                 Working.class,
                 working -> assertThat(working.taskReference()).isEqualTo(agentRun.taskReference()));
+    }
+
+    @Test
+    void testRunWaitingOnAQuestionIsWorkingAndSaysSo() {
+        stubServer();
+        stubExposedWorkflow("wf1", 20L, Map.of());
+
+        Job job = mock(Job.class);
+
+        when(job.getId()).thenReturn(100L);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
+        when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(
+            JobResumeId.of(100L)
+                .toString());
+        when(job.getMetadata(MetadataConstants.QUESTION_RESUME)).thenReturn(true);
+
+        A2AAgentRun agentRun = start(CompletableFuture.completedFuture(job), null);
+
+        assertThat(agentRun.result()
+            .join()).isInstanceOfSatisfying(
+                Working.class,
+                working -> assertThat(working.text()).isEqualTo(
+                    "The workflow run is paused until a person answers a question. It continues on its own after " +
+                        "the answer, or when the question expires. Poll tasks/get with this task id for the " +
+                        "result."));
     }
 
     @Test
@@ -307,7 +332,7 @@ class A2AAgentExecutorTest {
         ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
 
         when(job.getId()).thenReturn(100L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(jobResumeId);
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -841,7 +866,7 @@ class A2AAgentExecutorTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(100L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(
             JobResumeId.of(100L)
                 .toString());
@@ -862,7 +887,7 @@ class A2AAgentExecutorTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(100L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn(
             JobResumeId.of(100L)
                 .toString());

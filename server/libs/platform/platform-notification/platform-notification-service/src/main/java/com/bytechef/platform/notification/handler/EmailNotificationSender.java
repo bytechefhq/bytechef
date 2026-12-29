@@ -56,12 +56,10 @@ public class EmailNotificationSender implements NotificationSender<EmailNotifica
                 "Notification " + notification.getId() + " has no email address configured");
         }
 
-        mailService.sendEmail(
+        return mailService.sendEmail(
             email, emailNotificationHandler.getSubject(notificationHandlerContext),
             emailNotificationHandler.getContent(notificationHandlerContext), false,
             emailNotificationHandler.isHtml());
-
-        return CompletableFuture.completedFuture(null);
     }
 
     @Override

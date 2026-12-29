@@ -10,10 +10,15 @@ package com.bytechef.ee.platform.workflow.execution.remote.grpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.JobResumeFacadeRemoteServiceGrpc;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.QuestionTextFieldsResponse;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResponderRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobResponse;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithAnswersRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithChoicesRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithReplyRequest;
 import com.bytechef.ee.remote.grpc.GrpcRemoteExceptionHandler;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -24,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 /**
  * @version ee
@@ -52,8 +58,27 @@ public class JobResumeFacadeRemoteServiceGrpcServer
     }
 
     @Override
-    public void isApprovalResumeId(ResumeJobRequest request, StreamObserver<BoolResponse> responseObserver) {
-        reply(jobResumeFacade.isApprovalResumeId(request.getId()), responseObserver);
+    public void checkResponder(ResponderRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
+        reply(
+            () -> jobResumeFacade.checkResponder(
+                request.getId(), platformWorkflowExecutionProtoMapper.toResponder(request.getResponder())),
+            responseObserver);
+    }
+
+    @Override
+    public void fetchQuestionTextFields(
+        ResponderRequest request, StreamObserver<QuestionTextFieldsResponse> responseObserver) {
+
+        responseObserver.onNext(
+            platformWorkflowExecutionProtoMapper.toProto(
+                jobResumeFacade.fetchQuestionTextFields(
+                    request.getId(), platformWorkflowExecutionProtoMapper.toResponder(request.getResponder()))));
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void isHumanResponseResumeId(ResumeJobRequest request, StreamObserver<BoolResponse> responseObserver) {
+        reply(jobResumeFacade.isHumanResponseResumeId(request.getId()), responseObserver);
     }
 
     @Override
@@ -79,23 +104,45 @@ public class JobResumeFacadeRemoteServiceGrpcServer
         Map<String, Object> data = Objects.requireNonNullElse(
             platformWorkflowExecutionProtoMapper.toMap(request.getData()), Map.of());
 
-        JobResumeOutcome jobResumeOutcome;
+        reply(
+            () -> request.hasResponder()
+                ? jobResumeFacade.resumeJob(
+                    request.getId(), data, platformWorkflowExecutionProtoMapper.toResponder(request.getResponder()))
+                : jobResumeFacade.resumeJob(request.getId(), data),
+            responseObserver);
+    }
 
-        try {
-            jobResumeOutcome = request.hasApprovedBy()
-                ? jobResumeFacade.resumeJob(request.getId(), data, request.getApprovedBy())
-                : jobResumeFacade.resumeJob(request.getId(), data);
-        } catch (ApprovalInputException approvalInputException) {
-            responseObserver.onError(ApprovalInputErrors.toStatusException(approvalInputException));
+    @Override
+    public void resumeJobWithAnswers(
+        ResumeJobWithAnswersRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
 
-            return;
-        }
+        reply(
+            () -> jobResumeFacade.resumeJobWithAnswers(
+                request.getId(), platformWorkflowExecutionProtoMapper.toChoices(request.getChoicesMap()),
+                request.getTextsMap(), platformWorkflowExecutionProtoMapper.toResponder(request.getResponder())),
+            responseObserver);
+    }
 
-        responseObserver.onNext(
-            ResumeJobResponse.newBuilder()
-                .setOutcome(String.valueOf(jobResumeOutcome))
-                .build());
-        responseObserver.onCompleted();
+    @Override
+    public void resumeJobWithChoices(
+        ResumeJobWithChoicesRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
+
+        reply(
+            () -> jobResumeFacade.resumeJobWithChoices(
+                request.getId(), platformWorkflowExecutionProtoMapper.toChoices(request.getChoicesMap()),
+                platformWorkflowExecutionProtoMapper.toResponder(request.getResponder())),
+            responseObserver);
+    }
+
+    @Override
+    public void resumeJobWithReply(
+        ResumeJobWithReplyRequest request, StreamObserver<ResumeJobResponse> responseObserver) {
+
+        reply(
+            () -> jobResumeFacade.resumeJobWithReply(
+                request.getId(), request.getReply(),
+                platformWorkflowExecutionProtoMapper.toResponder(request.getResponder())),
+            responseObserver);
     }
 
     @Override
@@ -137,6 +184,26 @@ public class JobResumeFacadeRemoteServiceGrpcServer
         responseObserver.onNext(
             BoolResponse.newBuilder()
                 .setValue(value)
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    private static void reply(
+        Supplier<JobResumeOutcome> jobResumeOutcomeSupplier, StreamObserver<ResumeJobResponse> responseObserver) {
+
+        JobResumeOutcome jobResumeOutcome;
+
+        try {
+            jobResumeOutcome = jobResumeOutcomeSupplier.get();
+        } catch (ApprovalInputException approvalInputException) {
+            responseObserver.onError(ApprovalInputErrors.toStatusException(approvalInputException));
+
+            return;
+        }
+
+        responseObserver.onNext(
+            ResumeJobResponse.newBuilder()
+                .setOutcome(String.valueOf(jobResumeOutcome))
                 .build());
         responseObserver.onCompleted();
     }

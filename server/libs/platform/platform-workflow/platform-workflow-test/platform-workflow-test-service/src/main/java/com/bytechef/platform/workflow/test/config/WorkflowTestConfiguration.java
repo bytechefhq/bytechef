@@ -74,6 +74,10 @@ import com.bytechef.platform.workflow.test.facade.TestWorkflowExecutorImpl;
 import com.bytechef.platform.workflow.test.registry.TransientTestWorkflows;
 import com.bytechef.platform.workflow.test.service.TransientTestWorkflowService;
 import com.bytechef.platform.workflow.test.subflow.TestRunChildJobPrincipalFactory;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentBatchFailureListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentSubflowLaunchListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.AgentSubflowResumeListener;
+import com.bytechef.task.dispatcher.agentsubflow.event.listener.StoppedAgentApplicationEventListener;
 import com.bytechef.task.dispatcher.approval.WaitForApprovalTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.BranchTaskDispatcher;
 import com.bytechef.task.dispatcher.branch.completion.BranchTaskCompletionHandler;
@@ -96,9 +100,6 @@ import com.bytechef.task.dispatcher.on.error.completition.OnErrorTaskCompletionH
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentBatchFailureListener;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowLauncher;
-import com.bytechef.task.dispatcher.subflow.event.listener.AgentSubflowResumeListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.terminate.TerminateTaskDispatcher;
@@ -292,12 +293,13 @@ public class WorkflowTestConfiguration {
         return List.of(
             new SubflowJobStatusEventListener(
                 evaluator, coordinatorEventPublisher, jobService, taskExecutionService, taskFileStorage),
-            new AgentSubflowLauncher(
+            new AgentSubflowLaunchListener(
                 coordinatorEventPublisher, childJobPrincipalFactory, jobFacade, jobResumeFacadeProvider, jobService,
                 maxSubflowDepth, taskExecutionService, taskFileStorage, taskStateFacade),
             new AgentSubflowResumeListener(
                 coordinatorEventPublisher, jobFacade, jobService, taskExecutionService, taskFileStorage),
-            new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService));
+            new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
+            new StoppedAgentApplicationEventListener(jobFacade, jobResumeFacadeProvider, jobService));
     }
 
     private static int getMaxSubflowDepth(ApplicationProperties applicationProperties) {

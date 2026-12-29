@@ -1,0 +1,31 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.25/MicrosoftTeams.schema.json",
+    "manifestVersion": "1.25",
+    "version": "1.0.0",
+    "id": "{{APP_ID}}",
+    "developer": {
+        "name": "{{BOT_NAME}}",
+        "websiteUrl": "https://{{PUBLIC_HOST}}",
+        "privacyUrl": "https://{{PUBLIC_HOST}}",
+        "termsOfUseUrl": "https://{{PUBLIC_HOST}}"
+    },
+    "name": {
+        "short": "{{BOT_NAME}}"
+    },
+    "description": {
+        "short": "Answers messages and asks for approvals.",
+        "full": "Answers messages in chats and channels, and sends approval requests, questions and forms that you can answer in Microsoft Teams."
+    },
+    "icons": {
+        "color": "color.png",
+        "outline": "outline.png"
+    },
+    "accentColor": "#1274ED",
+    "bots": [
+        {
+            "botId": "{{APP_ID}}",
+            "scopes": ["personal", "team", "groupChat"]
+        }
+    ],
+    "supportsChannelFeatures": "tier1"
+}

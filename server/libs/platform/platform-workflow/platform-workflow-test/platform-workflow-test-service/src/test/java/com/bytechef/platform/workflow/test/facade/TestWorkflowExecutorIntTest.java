@@ -2463,7 +2463,7 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(() -> {
             Job job = jobService.getJob(jobId);
 
-            return job.getStatus() == Job.Status.CANCELLED;
+            return job.getStatus() == Job.Status.STOPPED;
         })).isTrue();
 
         assertThat(resumeRun(jobId, Map.of("approved", true), new RecordingSseStreamBridge()))
@@ -2822,7 +2822,7 @@ class TestWorkflowExecutorIntTest {
         assertThat(waitUntil(taskGate::isInterrupted)).isTrue();
         assertThat(getResult(sseStreamBridge).job()
             .status()).isEqualTo(Job.Status.STOPPED);
-        assertThat(getJobStatuses(sseStreamBridge)).doesNotContain(Job.Status.STOPPED.name());
+        assertThat(getJobStatuses(sseStreamBridge)).contains(Job.Status.STOPPED.name());
         assertThat(jobService.fetchJob(jobId)).isEmpty();
     }
 
@@ -2980,6 +2980,62 @@ class TestWorkflowExecutorIntTest {
         assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
         assertThat(getTaskOutputs(jobDTO))
             .containsEntry("approve", Map.of("approved", true, "reason", "Budget"));
+    }
+
+    @Test
+    void testFormIsAnsweredWithoutADecision() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getApprovalFormWorkflowDefinition().replace(
+                "\"type\": \"approval_request\",", "\"type\": \"approval_request\", \"requestKind\": \"FORM\","));
+
+        RecordingSseStreamBridge sseStreamBridge = new RecordingSseStreamBridge();
+
+        long jobId = startPausableRun(workflowId, sseStreamBridge);
+
+        assertThat(getApprovalRequestPayloads(sseStreamBridge).getFirst()).containsEntry("requestKind", "FORM");
+
+        RecordingSseStreamBridge refusedSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThatExceptionOfType(ApprovalInputException.class)
+            .isThrownBy(() -> resumeRun(jobId, Map.of("approved", true), refusedSseStreamBridge))
+            .satisfies(exception -> assertThat(exception.getErrors()).containsExactly("'Reason' is required"));
+
+        assertThat(getPausedTestRuns().peek(jobId)).isPresent();
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(
+            resumeRun(
+                jobId, Map.of("approved", true, "answeredBy", "someone", "reason", "Snow"), resumeSseStreamBridge))
+                    .isEqualTo(TestRunResumeOutcome.RESUMED);
+
+        JobDTO jobDTO = getResult(resumeSseStreamBridge).job();
+
+        assertThat(jobDTO.status()).isEqualTo(Job.Status.COMPLETED);
+        assertThat(getTaskOutputs(jobDTO)).containsEntry("approve", Map.of("answered", true, "reason", "Snow"));
+    }
+
+    @Test
+    void testDecisionDoesNotAnswerAFormWithOptionalFields() throws InterruptedException {
+        String workflowId = createWorkflow(
+            getApprovalFormWorkflowDefinition()
+                .replace(
+                    "\"type\": \"approval_request\",", "\"type\": \"approval_request\", \"requestKind\": \"FORM\",")
+                .replace("\"required\": true", "\"required\": false"));
+
+        long jobId = startPausableRun(workflowId, new RecordingSseStreamBridge());
+
+        assertThatExceptionOfType(ApprovalInputException.class)
+            .isThrownBy(() -> resumeRun(jobId, Map.of("approved", false), new RecordingSseStreamBridge()))
+            .satisfies(exception -> assertThat(exception.getErrors()).containsExactly("Send the form to answer it"));
+
+        assertThat(getPausedTestRuns().peek(jobId)).isPresent();
+
+        RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
+
+        assertThat(resumeRun(jobId, Map.of(), resumeSseStreamBridge)).isEqualTo(TestRunResumeOutcome.RESUMED);
+        assertThat(getResult(resumeSseStreamBridge).job()
+            .status()).isEqualTo(Job.Status.COMPLETED);
     }
 
     @Test
@@ -3290,11 +3346,7 @@ class TestWorkflowExecutorIntTest {
 
         JobService jobService = getJobService();
 
-        Job job = jobService.getJob(jobId);
-
-        SuspendedJobs.clearSuspends(job);
-
-        jobService.update(job);
+        jobService.setStatusToStopped(jobId);
 
         RecordingSseStreamBridge resumeSseStreamBridge = new RecordingSseStreamBridge();
 

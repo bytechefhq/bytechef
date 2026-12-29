@@ -471,7 +471,7 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
 
         ToolCallback toolCallback = getSingleAutomationToolCallback();
 
-        Job approvalJob = job(Job.Status.STOPPED);
+        Job approvalJob = job(Job.Status.WAITING);
 
         approvalJob.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
@@ -486,7 +486,7 @@ class EmbeddedMcpToolFacadeAutomationIntTest {
             .containsEntry("status", "approval_required")
             .containsEntry("jobId", 5);
 
-        Job suspendedJob = job(Job.Status.STOPPED);
+        Job suspendedJob = job(Job.Status.WAITING);
 
         suspendedJob.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-2", MetadataConstants.TASK_EXECUTION_RESUME_ID, 12L));

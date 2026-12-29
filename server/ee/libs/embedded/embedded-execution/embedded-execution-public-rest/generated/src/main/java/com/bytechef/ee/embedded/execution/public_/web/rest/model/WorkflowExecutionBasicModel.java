@@ -4,6 +4,7 @@ import java.net.URI;
 import java.util.Objects;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.ExecutionErrorModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.IntegrationReferenceModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionSourceModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionStatusModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowReferenceModel;
 import com.fasterxml.jackson.annotation.JsonProperty;
@@ -29,10 +30,12 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "WorkflowExecutionBasic", description = "A workflow execution list row. Never carries execution data - fetch the execution by id for inputs, outputs and task executions.")
 @JsonTypeName("WorkflowExecutionBasic")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-13T15:39:02.294934+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-28T12:30:22.250238+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class WorkflowExecutionBasicModel {
 
   private Long id;
+
+  private @Nullable WorkflowExecutionSourceModel source;
 
   private @Nullable WorkflowExecutionStatusModel status;
 
@@ -78,6 +81,27 @@ public class WorkflowExecutionBasicModel {
   @JsonProperty("id")
   public void setId(Long id) {
     this.id = id;
+  }
+
+  public WorkflowExecutionBasicModel source(@Nullable WorkflowExecutionSourceModel source) {
+    this.source = source;
+    return this;
+  }
+
+  /**
+   * Get source
+   * @return source
+   */
+  @Valid 
+  @Schema(name = "source", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("source")
+  public @Nullable WorkflowExecutionSourceModel getSource() {
+    return source;
+  }
+
+  @JsonProperty("source")
+  public void setSource(@Nullable WorkflowExecutionSourceModel source) {
+    this.source = source;
   }
 
   public WorkflowExecutionBasicModel status(@Nullable WorkflowExecutionStatusModel status) {
@@ -216,6 +240,7 @@ public class WorkflowExecutionBasicModel {
     }
     WorkflowExecutionBasicModel workflowExecutionBasic = (WorkflowExecutionBasicModel) o;
     return Objects.equals(this.id, workflowExecutionBasic.id) &&
+        Objects.equals(this.source, workflowExecutionBasic.source) &&
         Objects.equals(this.status, workflowExecutionBasic.status) &&
         Objects.equals(this.startDate, workflowExecutionBasic.startDate) &&
         Objects.equals(this.endDate, workflowExecutionBasic.endDate) &&
@@ -226,7 +251,7 @@ public class WorkflowExecutionBasicModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, status, startDate, endDate, error, integration, workflow);
+    return Objects.hash(id, source, status, startDate, endDate, error, integration, workflow);
   }
 
   @Override
@@ -234,6 +259,7 @@ public class WorkflowExecutionBasicModel {
     StringBuilder sb = new StringBuilder();
     sb.append("class WorkflowExecutionBasicModel {\n");
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
+    sb.append("    source: ").append(toIndentedString(source)).append("\n");
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("    startDate: ").append(toIndentedString(startDate)).append("\n");
     sb.append("    endDate: ").append(toIndentedString(endDate)).append("\n");

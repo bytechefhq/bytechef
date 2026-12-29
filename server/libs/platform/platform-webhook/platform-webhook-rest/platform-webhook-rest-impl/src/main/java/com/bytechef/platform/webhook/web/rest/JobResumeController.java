@@ -20,7 +20,6 @@ import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
 import com.bytechef.platform.webhook.executor.SuspendedJobResumer;
-import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -138,6 +137,10 @@ public class JobResumeController {
             return reviewerRequired();
         }
 
+        if (outcome == JobResumeOutcome.NOT_ALLOWED) {
+            return NotAllowedProblem.toResponseEntity();
+        }
+
         return ResponseEntity.status(getErrorStatus(outcome))
             .build();
     }
@@ -185,6 +188,10 @@ public class JobResumeController {
             return reviewerRequired();
         }
 
+        if (outcome == JobResumeOutcome.NOT_ALLOWED) {
+            return NotAllowedProblem.toResponseEntity();
+        }
+
         return ResponseEntity.status(getErrorStatus(outcome))
             .build();
     }
@@ -198,13 +205,14 @@ public class JobResumeController {
             return false;
         }
 
-        boolean approvalResumeId = jobResumeFacade.isApprovalResumeId(id);
+        boolean humanResponseResumeId = jobResumeFacade.isHumanResponseResumeId(id);
 
-        if (approvalResumeId) {
-            log.debug("Ignored a GET of an approval resume link; an approval is resolved only by a POST");
+        if (humanResponseResumeId) {
+            log.debug(
+                "Ignored a GET of an approval or question resume link; only a POST resolves an approval or a question");
         }
 
-        return approvalResumeId;
+        return humanResponseResumeId;
     }
 
     private static ResponseEntity<ProblemDetail> invalidApprovalInput(ApprovalInputException approvalInputException) {
@@ -220,9 +228,9 @@ public class JobResumeController {
 
     private static ResponseEntity<ProblemDetail> reviewerRequired() {
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
-            HttpStatus.FORBIDDEN, WebhookWorkflowExecutor.REVIEWER_REQUIRED_MESSAGE);
+            HttpStatus.FORBIDDEN, JobResumeFacade.REVIEWER_REQUIRED_TEXT);
 
-        problemDetail.setTitle("Approver required");
+        problemDetail.setTitle(JobResumeFacade.REVIEWER_REQUIRED_TITLE);
 
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
             .contentType(MediaType.APPLICATION_PROBLEM_JSON)
@@ -241,7 +249,7 @@ public class JobResumeController {
             case GONE -> HttpStatus.GONE;
             case JOB_FAILED -> HttpStatus.UNPROCESSABLE_CONTENT;
             case NOT_YET_SUSPENDED -> HttpStatus.CONFLICT;
-            case REVIEWER_REQUIRED -> HttpStatus.FORBIDDEN;
+            case NOT_ALLOWED, REVIEWER_REQUIRED -> HttpStatus.FORBIDDEN;
             case STREAMING_NOT_ALLOWED -> HttpStatus.NOT_ACCEPTABLE;
             case OK -> throw new IllegalArgumentException("A successful resume has no error status");
         };

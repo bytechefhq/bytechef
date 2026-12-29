@@ -11,6 +11,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.exception.WorkflowErrorType;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
@@ -1304,7 +1305,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         return OptionalUtils.mapOrElse(
             principalJobService.fetchLastWorkflowJobId(projectDeploymentId, workflowIds, PlatformType.AUTOMATION),
-            this::getJobEndDate, null);
+            this::getJobLastExecutionDate, null);
     }
 
     private List<WorkflowTriggerDTO> getReferenceWorkflowTriggers(ConnectedUserProjectWorkflow reference) {
@@ -1431,15 +1432,16 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
         return workflowComponentResolver.getComponents(workflow);
     }
 
-    private Instant getJobEndDate(Long jobId) {
+    private Instant getJobLastExecutionDate(Long jobId) {
         Job job = jobService.getJob(jobId);
 
-        return job.getEndDate();
+        return SuspendedJobs.getLastExecutionDate(job);
     }
 
     private Instant getProjectDeploymentLastExecutionDate(long projectDeploymentId) {
         return OptionalUtils.mapOrElse(
-            principalJobService.fetchLastJobId(projectDeploymentId, PlatformType.AUTOMATION), this::getJobEndDate,
+            principalJobService.fetchLastJobId(projectDeploymentId, PlatformType.AUTOMATION),
+            this::getJobLastExecutionDate,
             null);
     }
 

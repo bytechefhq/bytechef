@@ -53,6 +53,9 @@ public class PersistentToken implements Persistable<String> {
     @Column("user_agent")
     private String userAgent;
 
+    @Column("two_factor_verified")
+    private boolean twoFactorVerified;
+
     private AggregateReference<User, Long> userId;
 
     @Override
@@ -88,6 +91,10 @@ public class PersistentToken implements Persistable<String> {
         return userId.getId();
     }
 
+    public boolean isTwoFactorVerified() {
+        return twoFactorVerified;
+    }
+
     @Override
     public boolean isNew() {
         return isNew;
@@ -111,6 +118,10 @@ public class PersistentToken implements Persistable<String> {
         } else {
             this.userAgent = userAgent;
         }
+    }
+
+    public void setTwoFactorVerified(boolean twoFactorVerified) {
+        this.twoFactorVerified = twoFactorVerified;
     }
 
     public void setTokenValue(String tokenValue) {

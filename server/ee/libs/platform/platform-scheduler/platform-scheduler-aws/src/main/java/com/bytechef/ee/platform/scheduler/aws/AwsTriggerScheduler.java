@@ -19,13 +19,17 @@ import com.bytechef.ee.platform.scheduler.aws.constant.AwsTriggerSchedulerConsta
 import com.bytechef.ee.platform.scheduler.aws.util.AwsScheduleNameUtils;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.JobResumeId;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import software.amazon.awssdk.services.scheduler.SchedulerClient;
@@ -49,6 +53,7 @@ public class AwsTriggerScheduler implements TriggerScheduler {
     private static final String SCHEDULE_TRIGGER = "ScheduleTrigger";
     private static final String POLLING_TRIGGER = "PollingTrigger";
     private static final String ONE_TIME_TASK = "OneTimeTask";
+    private static final String ONE_TIME_TASK_NAME_PREFIX = ONE_TIME_TASK + "_resume_";
 
     private final int pollingTriggerCheckPeriod;
     private final SchedulerClient schedulerClient;
@@ -87,14 +92,18 @@ public class AwsTriggerScheduler implements TriggerScheduler {
 
     @Override
     public void cancelOneTimeTask(long jobId) {
+        String oneTimeTaskName = getOneTimeTaskName(jobId);
+
         try {
             schedulerClient.deleteSchedule(request -> request.groupName(ONE_TIME_TASK)
-                .name(getOneTimeTaskName(jobId)));
+                .name(oneTimeTaskName));
         } catch (ResourceNotFoundException e) {
             if (log.isDebugEnabled()) {
                 log.debug("One-time task schedule already deleted: {}", jobId);
             }
         }
+
+        deleteLegacyOneTimeTask(jobId);
     }
 
     @Override
@@ -168,12 +177,18 @@ public class AwsTriggerScheduler implements TriggerScheduler {
     public void scheduleOneTimeTask(Instant executeAt, Map<String, ?> output, long jobId) {
         cancelOneTimeTask(jobId);
 
-        String jobIdString = String.valueOf(jobId);
+        Map<String, Object> parameters = output == null ? new HashMap<>() : new HashMap<>(output);
 
-        String input = AwsTriggerSchedulerConstants.ONE_TIME_TASK_MESSAGE_PREFIX + jobIdString;
+        String tenantId = TenantContext.getCurrentTenantId();
 
-        if (output != null && !output.isEmpty()) {
-            input = input + AwsTriggerSchedulerConstants.SPLITTER + JsonUtils.write(output);
+        if (!TenantContext.DEFAULT_TENANT_ID.equals(tenantId)) {
+            parameters.put(AwsTriggerSchedulerConstants.ONE_TIME_TASK_TENANT_ID_PARAMETER, tenantId);
+        }
+
+        String input = AwsTriggerSchedulerConstants.ONE_TIME_TASK_MESSAGE_PREFIX + jobId;
+
+        if (!parameters.isEmpty()) {
+            input = input + AwsTriggerSchedulerConstants.SPLITTER + JsonUtils.write(parameters);
         }
 
         String finalInput = input;
@@ -184,9 +199,12 @@ public class AwsTriggerScheduler implements TriggerScheduler {
             .input(finalInput)
             .build();
 
-        schedulerClient.createSchedule(request -> request.clientToken(jobIdString + "_" + executeAt.toEpochMilli())
+        String clientToken = getTenantJobId(jobId) + "_" + executeAt.toEpochMilli();
+        String oneTimeTaskName = getOneTimeTaskName(jobId);
+
+        schedulerClient.createSchedule(request -> request.clientToken(clientToken)
             .groupName(ONE_TIME_TASK)
-            .name(getOneTimeTaskName(jobId))
+            .name(oneTimeTaskName)
             .actionAfterCompletion(ActionAfterCompletion.DELETE)
             .target(sqsTarget)
             .flexibleTimeWindow(mode -> mode.mode(FlexibleTimeWindowMode.OFF))
@@ -260,6 +278,46 @@ public class AwsTriggerScheduler implements TriggerScheduler {
         }
     }
 
+    /**
+     * Deletes the job's task when it was scheduled before the name carried the tenant. Another tenant's job with the
+     * same id has the same legacy name, so the task is deleted only when its resume id names the current tenant. A
+     * failure is only logged: a task that stays behind resumes the job only while it still waits on that suspend.
+     */
+    private void deleteLegacyOneTimeTask(long jobId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        if (TenantContext.DEFAULT_TENANT_ID.equals(tenantId)) {
+            return;
+        }
+
+        String legacyOneTimeTaskName = ONE_TIME_TASK_NAME_PREFIX + jobId;
+
+        try {
+            GetScheduleResponse getScheduleResponse = schedulerClient.getSchedule(
+                request -> request.groupName(ONE_TIME_TASK)
+                    .name(legacyOneTimeTaskName));
+
+            if (getScheduleResponse == null || getScheduleResponse.target() == null) {
+                return;
+            }
+
+            Target target = getScheduleResponse.target();
+
+            if (!isOneTimeTaskOfTenant(target.input(), tenantId)) {
+                return;
+            }
+
+            schedulerClient.deleteSchedule(request -> request.groupName(ONE_TIME_TASK)
+                .name(legacyOneTimeTaskName));
+        } catch (ResourceNotFoundException exception) {
+            if (log.isDebugEnabled()) {
+                log.debug("No legacy one-time task schedule to delete for job {}", jobId);
+            }
+        } catch (SchedulerException exception) {
+            log.warn("Failed to delete legacy one-time task schedule {}", legacyOneTimeTaskName, exception);
+        }
+    }
+
     private void deleteLegacySchedule(String groupName, String workflowExecutionId) {
         String legacyScheduleName = AwsScheduleNameUtils.getLegacyScheduleName(groupName, workflowExecutionId);
 
@@ -306,7 +364,45 @@ public class AwsTriggerScheduler implements TriggerScheduler {
     }
 
     private static String getOneTimeTaskName(long jobId) {
-        return ONE_TIME_TASK + "_resume_" + jobId;
+        return ONE_TIME_TASK_NAME_PREFIX + getTenantJobId(jobId);
+    }
+
+    private static String getTenantJobId(long jobId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        if (TenantContext.DEFAULT_TENANT_ID.equals(tenantId)) {
+            return String.valueOf(jobId);
+        }
+
+        return tenantId + "_" + jobId;
+    }
+
+    private static boolean isOneTimeTaskOfTenant(String scheduleInput, String tenantId) {
+        if (scheduleInput == null) {
+            return false;
+        }
+
+        String[] parts = scheduleInput.split(AwsTriggerSchedulerConstants.SPLITTER, 2);
+
+        if (parts.length < 2) {
+            return false;
+        }
+
+        try {
+            Map<String, Object> parameters = JsonUtils.readMap(parts[1], Object.class);
+
+            if (!(parameters.get(JobResumeId.TIMEOUT_TASK_PARAMETER) instanceof String jobResumeId)) {
+                return false;
+            }
+
+            JobResumeId parsedJobResumeId = JobResumeId.parse(jobResumeId);
+
+            return Objects.equals(parsedJobResumeId.getTenantId(), tenantId);
+        } catch (RuntimeException exception) {
+            log.warn("Unable to read the tenant of a legacy one-time task schedule", exception);
+
+            return false;
+        }
     }
 
     private static boolean isScheduleOfWorkflow(String scheduleInput, String workflowExecutionId) {

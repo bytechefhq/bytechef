@@ -71,9 +71,6 @@ class ProjectFacadeCodeWorkflowFlagTest {
     private static final long PROJECT_ID = 42L;
 
     @Mock
-    private ApplicationProperties applicationProperties;
-
-    @Mock
     private ComponentDefinitionHelper componentDefinitionHelper;
 
     @Mock
@@ -99,8 +96,9 @@ class ProjectFacadeCodeWorkflowFlagTest {
     @BeforeEach
     void setUp() {
         projectFacade = new ProjectFacadeImpl(
-            applicationProperties, mock(CategoryService.class), componentDefinitionHelper, preBuiltTemplateService,
-            projectCodeWorkflowInfoSupplierProvider, projectWorkflowService, mock(ProjectDeploymentService.class),
+            new ApplicationProperties(), mock(CategoryService.class), componentDefinitionHelper,
+            preBuiltTemplateService, projectCodeWorkflowInfoSupplierProvider, projectWorkflowService,
+            mock(ProjectDeploymentService.class),
             mock(ProjectOwnershipService.class), projectService, mock(ProjectVersionWorkflowChangeFacade.class),
             mock(ProjectDeploymentFacade.class),
             mock(ProjectWorkflowFacade.class),

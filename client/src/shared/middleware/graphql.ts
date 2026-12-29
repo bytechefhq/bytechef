@@ -332,7 +332,7 @@ export type DecideAiHubWorkflowChatApprovalMutationVariables = Exact<{
   workspaceId: string | number;
   id: string | number;
   resumeId: string;
-  approved: boolean;
+  approved?: boolean | null | undefined;
   data?: any;
 }>;
 
@@ -441,12 +441,11 @@ export type ResolveAiHubToolApprovalMutation = { resolveAiHubToolApproval: { run
 export type AiAutoMemoriesQueryVariables = Exact<{
   workspaceId: string | number;
   environment: number;
-  memoryType?: Types.AiAutoMemoryType | null | undefined;
   principal?: Types.AiAutoMemoryPrincipalInput | null | undefined;
 }>;
 
 
-export type AiAutoMemoriesQuery = { aiAutoMemories: Array<{ id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, environmentId: any, createdAt: any, updatedAt: any, version: any }> };
+export type AiAutoMemoriesQuery = { aiAutoMemories: Array<{ id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, environmentId: any, createdAt: any, updatedAt: any, version: any, workflowUuid: string | null }> };
 
 export type AiAutoMemoryQueryVariables = Exact<{
   workspaceId: string | number;
@@ -456,7 +455,7 @@ export type AiAutoMemoryQueryVariables = Exact<{
 }>;
 
 
-export type AiAutoMemoryQuery = { aiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } | null };
+export type AiAutoMemoryQuery = { aiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any, workflowUuid: string | null } | null };
 
 export type AiAutoMemoryPrincipalsQueryVariables = Exact<{
   workspaceId: string | number;
@@ -481,7 +480,7 @@ export type UpdateAiAutoMemoryMutationVariables = Exact<{
 }>;
 
 
-export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } };
+export type UpdateAiAutoMemoryMutation = { updateAiAutoMemory: { id: string, workspaceId: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, name: string, title: string, description: string | null, content: string, environmentId: any, createdAt: any, updatedAt: any, version: any } };
 
 export type AiSkillQueryVariables = Exact<{
   id: string | number;
@@ -1840,11 +1839,10 @@ export type DeleteEmbeddedAiAutoMemoryMutation = { deleteEmbeddedAiAutoMemory: b
 export type EmbeddedAiAutoMemoriesQueryVariables = Exact<{
   environment: number;
   connectedUserId?: string | number | null | undefined;
-  memoryType?: Types.AiAutoMemoryType | null | undefined;
 }>;
 
 
-export type EmbeddedAiAutoMemoriesQuery = { embeddedAiAutoMemories: Array<{ id: string, name: string, title: string, description: string | null, memoryType: Types.AiAutoMemoryType, content: string, environmentId: any, version: any, createdAt: any, updatedAt: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, connectedUser: { id: string, name: string | null, email: string | null, externalId: string } | null, integration: { id: string, name: string | null, componentName: string | null } | null, automation: { id: string, name: string | null } | null }> };
+export type EmbeddedAiAutoMemoriesQuery = { embeddedAiAutoMemories: Array<{ id: string, name: string, title: string, description: string | null, content: string, environmentId: any, version: any, createdAt: any, updatedAt: any, principalType: Types.AiAutoMemoryPrincipalType, principalId: any, connectedUser: { id: string, name: string | null, email: string | null, externalId: string } | null, integration: { id: string, name: string | null, componentName: string | null } | null, automation: { id: string, name: string | null } | null }> };
 
 export type EmbeddedAiAutoMemoryConnectedUsersQueryVariables = Exact<{
   environment: number;
@@ -2188,7 +2186,7 @@ export type CreateAutomationProjectConfigurationMutationVariables = Exact<{
 export type CreateAutomationProjectConfigurationMutation = { createAutomationProjectConfiguration: string };
 
 export type CreateEmbeddedMcpComponentMutationVariables = Exact<{
-  input: Types.McpComponentWithToolsInput;
+  input: Types.EmbeddedMcpComponentWithToolsInput;
   integrationId: string | number;
 }>;
 
@@ -2323,7 +2321,7 @@ export type EmbeddedMcpComponentsByServerIdQueryVariables = Exact<{
 }>;
 
 
-export type EmbeddedMcpComponentsByServerIdQuery = { embeddedMcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, integrationId: string | null, lastModifiedDate: any, mcpServerId: string, requiredAuthorities: Array<string>, version: number | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
+export type EmbeddedMcpComponentsByServerIdQuery = { embeddedMcpComponentsByServerId: Array<{ id: string, componentName: string, componentVersion: number, title: string | null, connectionId: string | null, integrationId: string | null, lastModifiedDate: any, mcpServerId: string, version: number | null, mcpTools: Array<{ id: string, enabled: boolean, mcpComponentId: string, name: string, parameters: any, title: string | null, version: number | null } | null> | null } | null> | null };
 
 export type EmbeddedMcpServerTagsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -2787,7 +2785,7 @@ export type UpdateAutomationProjectConfigurationWorkflowMutation = { updateAutom
 
 export type UpdateEmbeddedMcpComponentMutationVariables = Exact<{
   id: string | number;
-  input: Types.McpComponentWithToolsInput;
+  input: Types.EmbeddedMcpComponentWithToolsInput;
   integrationId?: string | number | null | undefined;
 }>;
 
@@ -2796,7 +2794,7 @@ export type UpdateEmbeddedMcpComponentMutation = { updateEmbeddedMcpComponent: {
 
 export type UpdateEmbeddedMcpServerMutationVariables = Exact<{
   id: string | number;
-  input: Types.McpServerUpdateInput;
+  input: Types.EmbeddedMcpServerUpdateInput;
 }>;
 
 
@@ -2907,10 +2905,15 @@ export type EmbeddedSearchQueryVariables = Exact<{
 
 
 export type EmbeddedSearchQuery = { embeddedSearch: Array<
+    | { projectId: string, projectName: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { codeWorkflow: boolean, projectId: string, projectName: string, workflowUuid: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { integrationId: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
     | { id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
+    | { codeWorkflow: boolean, integrationId: string, integrationName: string, id: string, name: string, description: string | null, type: Types.EmbeddedSearchAssetType }
   > };
 
 export type ExternalInvocationLogsQueryVariables = Exact<{
@@ -5172,7 +5175,7 @@ export const useCreateWorkflowChatAiHubChatMutation = <
     )};
 
 export const DecideAiHubWorkflowChatApprovalDocument = new TypedDocumentString(`
-    mutation decideAiHubWorkflowChatApproval($workspaceId: ID!, $id: ID!, $resumeId: String!, $approved: Boolean!, $data: Map) {
+    mutation decideAiHubWorkflowChatApproval($workspaceId: ID!, $id: ID!, $resumeId: String!, $approved: Boolean, $data: Map) {
   decideAiHubWorkflowChatApproval(
     workspaceId: $workspaceId
     id: $id
@@ -5508,11 +5511,10 @@ export const useResolveAiHubToolApprovalMutation = <
     )};
 
 export const AiAutoMemoriesDocument = new TypedDocumentString(`
-    query aiAutoMemories($workspaceId: ID!, $environment: Int!, $memoryType: AiAutoMemoryType, $principal: AiAutoMemoryPrincipalInput) {
+    query aiAutoMemories($workspaceId: ID!, $environment: Int!, $principal: AiAutoMemoryPrincipalInput) {
   aiAutoMemories(
     workspaceId: $workspaceId
     environment: $environment
-    memoryType: $memoryType
     principal: $principal
   ) {
     id
@@ -5522,11 +5524,11 @@ export const AiAutoMemoriesDocument = new TypedDocumentString(`
     name
     title
     description
-    memoryType
     environmentId
     createdAt
     updatedAt
     version
+    workflowUuid
   }
 }
     `);
@@ -5562,12 +5564,12 @@ export const AiAutoMemoryDocument = new TypedDocumentString(`
     name
     title
     description
-    memoryType
     content
     environmentId
     createdAt
     updatedAt
     version
+    workflowUuid
   }
 }
     `);
@@ -5649,7 +5651,6 @@ export const UpdateAiAutoMemoryDocument = new TypedDocumentString(`
     name
     title
     description
-    memoryType
     content
     environmentId
     createdAt
@@ -10411,17 +10412,15 @@ export const useDeleteEmbeddedAiAutoMemoryMutation = <
     )};
 
 export const EmbeddedAiAutoMemoriesDocument = new TypedDocumentString(`
-    query embeddedAiAutoMemories($environment: Int!, $connectedUserId: ID, $memoryType: AiAutoMemoryType) {
+    query embeddedAiAutoMemories($environment: Int!, $connectedUserId: ID) {
   embeddedAiAutoMemories(
     environment: $environment
     connectedUserId: $connectedUserId
-    memoryType: $memoryType
   ) {
     id
     name
     title
     description
-    memoryType
     content
     environmentId
     version
@@ -11753,7 +11752,7 @@ export const useCreateAutomationProjectConfigurationMutation = <
     )};
 
 export const CreateEmbeddedMcpComponentDocument = new TypedDocumentString(`
-    mutation createEmbeddedMcpComponent($input: McpComponentWithToolsInput!, $integrationId: ID!) {
+    mutation createEmbeddedMcpComponent($input: EmbeddedMcpComponentWithToolsInput!, $integrationId: ID!) {
   createEmbeddedMcpComponent(input: $input, integrationId: $integrationId) {
     id
     componentName
@@ -12204,7 +12203,6 @@ export const EmbeddedMcpComponentsByServerIdDocument = new TypedDocumentString(`
       title
       version
     }
-    requiredAuthorities
     version
   }
 }
@@ -13927,7 +13925,7 @@ export const useUpdateAutomationProjectConfigurationWorkflowMutation = <
     )};
 
 export const UpdateEmbeddedMcpComponentDocument = new TypedDocumentString(`
-    mutation updateEmbeddedMcpComponent($id: ID!, $input: McpComponentWithToolsInput!, $integrationId: ID) {
+    mutation updateEmbeddedMcpComponent($id: ID!, $input: EmbeddedMcpComponentWithToolsInput!, $integrationId: ID) {
   updateEmbeddedMcpComponent(
     id: $id
     input: $input
@@ -13963,7 +13961,7 @@ export const useUpdateEmbeddedMcpComponentMutation = <
     )};
 
 export const UpdateEmbeddedMcpServerDocument = new TypedDocumentString(`
-    mutation updateEmbeddedMcpServer($id: ID!, $input: McpServerUpdateInput!) {
+    mutation updateEmbeddedMcpServer($id: ID!, $input: EmbeddedMcpServerUpdateInput!) {
   updateEmbeddedMcpServer(id: $id, input: $input) {
     id
     name
@@ -14302,8 +14300,23 @@ export const EmbeddedSearchDocument = new TypedDocumentString(`
     name
     description
     type
+    ... on AutomationProjectConfigurationSearchResult {
+      projectId
+      projectName
+    }
+    ... on AutomationWorkflowSearchResult {
+      codeWorkflow
+      projectId
+      projectName
+      workflowUuid
+    }
     ... on IntegrationInstanceConfigurationSearchResult {
       integrationId
+    }
+    ... on IntegrationWorkflowSearchResult {
+      codeWorkflow
+      integrationId
+      integrationName
     }
   }
 }

@@ -1,8 +1,9 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {render, screen, userEvent, within} from '@/shared/util/test-utils';
+import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore';
+import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
-import {MemoryRouter} from 'react-router-dom';
+import {Link, MemoryRouter, useLocation} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import Automations2 from '../Automations2';
@@ -91,7 +92,14 @@ const PROJECTS = [
 ];
 
 const hoisted = vi.hoisted(() => ({
+    categoriesIsLoading: false,
     projects: [] as unknown[],
+    toast: vi.fn(),
+}));
+
+vi.mock('sonner', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('sonner')>()),
+    toast: hoisted.toast,
 }));
 
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
@@ -104,7 +112,7 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
             ],
         },
         error: null,
-        isLoading: false,
+        isLoading: hoisted.categoriesIsLoading,
     }),
     useAutomationProjectTagsQuery: () => ({
         data: {automationProjectTags: [{id: '5', name: 'crm'}]},
@@ -156,12 +164,22 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
     ),
 }));
 
+const LocationDisplay = () => {
+    const location = useLocation();
+
+    return <div data-testid="location-search">{location.search}</div>;
+};
+
 const renderPage = (initialEntry = '/embedded/automations2') =>
     render(
         <QueryClientProvider client={new QueryClient()}>
             <TooltipProvider>
                 <MemoryRouter initialEntries={[initialEntry]}>
+                    <Link to="/embedded/automations2?projectId=10&tab=configurations">Pick Alpha configurations</Link>
+
                     <Automations2 />
+
+                    <LocationDisplay />
                 </MemoryRouter>
             </TooltipProvider>
         </QueryClientProvider>
@@ -174,7 +192,11 @@ const getRowNames = (container: HTMLElement = document.body) =>
 
 describe('Automations2', () => {
     beforeEach(() => {
+        useRetainedListStateStore.setState({retainedListStates: {}});
+
+        hoisted.categoriesIsLoading = false;
         hoisted.projects = PROJECTS;
+        hoisted.toast.mockClear();
     });
 
     it('lists the projects by name with their contents and publish state', () => {
@@ -242,6 +264,64 @@ describe('Automations2', () => {
         await userEvent.click(screen.getByRole('button', {name: 'Toggle Alpha'}));
 
         expect(screen.getByTestId('project-panel')).toHaveTextContent('Alpha workflows');
+    });
+
+    it('opens and marks a project picked in the Command Bar while the list is already shown', async () => {
+        const scrollIntoView = vi.spyOn(Element.prototype, 'scrollIntoView');
+
+        renderPage();
+
+        expect(screen.queryByTestId('project-panel')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('link', {name: 'Pick Alpha configurations'}));
+
+        const alphaRow = screen.getByRole('listitem', {name: 'Alpha'});
+
+        expect(screen.getByTestId('project-panel')).toHaveTextContent('Alpha configurations');
+        expect(alphaRow).toHaveAttribute('data-list-arrival');
+        expect(screen.getByRole('listitem', {name: 'Beta'})).not.toHaveAttribute('data-list-arrival');
+
+        await waitFor(() => expect(scrollIntoView.mock.contexts).toContain(alphaRow));
+
+        expect(screen.getByTestId('location-search')).toBeEmptyDOMElement();
+
+        scrollIntoView.mockRestore();
+    });
+
+    it('opens the workflows of a picked project when no tab is asked for', () => {
+        renderPage('/embedded/automations2?projectId=10');
+
+        expect(screen.getByTestId('project-panel')).toHaveTextContent('Alpha workflows');
+    });
+
+    it('waits for the categories before it opens the picked project', () => {
+        hoisted.categoriesIsLoading = true;
+
+        renderPage('/embedded/automations2?projectId=10&tab=configurations');
+
+        expect(screen.getByTestId('location-search')).toHaveTextContent('?projectId=10&tab=configurations');
+    });
+
+    it('clears the search that hides the project picked in the Command Bar', async () => {
+        renderPage();
+
+        const searchbox = screen.getByRole('searchbox', {name: 'Search projects'});
+
+        await userEvent.type(searchbox, 'beta');
+
+        await waitFor(() => expect(getRowNames()).toEqual(['Beta']));
+
+        await userEvent.click(screen.getByRole('link', {name: 'Pick Alpha configurations'}));
+
+        expect(searchbox).toHaveValue('');
+        expect(screen.getByRole('listitem', {name: 'Alpha'})).toHaveAttribute('data-list-arrival');
+    });
+
+    it('says when the picked project is not in the list', () => {
+        renderPage('/embedded/automations2?projectId=99');
+
+        expect(hoisted.toast).toHaveBeenCalledWith(expect.stringContaining('The project is not in this list.'));
+        expect(screen.queryByTestId('project-panel')).not.toBeInTheDocument();
     });
 
     it('hides the sidebar and invites the first project when there are none', () => {

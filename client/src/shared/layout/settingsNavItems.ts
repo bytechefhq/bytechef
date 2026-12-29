@@ -75,6 +75,7 @@ const embeddedSectionNavItems: SettingsNavItemI[] = [
         title: 'AI',
     },
     {
+        badge: 'Beta',
         href: `${EMBEDDED_SETTINGS_PATH}/trusted-logins`,
         title: 'Trusted Logins',
     },

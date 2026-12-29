@@ -3,7 +3,6 @@ import {
     AiAutoMemoryPrincipalType,
     AiAutoMemoryPrincipalsQuery,
     AiAutoMemoryQuery,
-    AiAutoMemoryType,
     UpdateAiAutoMemoryInput,
     useAiAutoMemoriesQuery as useGeneratedAiAutoMemoriesQuery,
     useAiAutoMemoryPrincipalsQuery as useGeneratedAiAutoMemoryPrincipalsQuery,
@@ -12,24 +11,6 @@ import {
     useUpdateAiAutoMemoryMutation as useGeneratedUpdateAiAutoMemoryMutation,
 } from '@/shared/middleware/graphql';
 import {QueryClient, useQueryClient} from '@tanstack/react-query';
-
-export type AiAutoMemoryTypeType = `${AiAutoMemoryType}`;
-
-export const AI_AUTO_MEMORY_TYPE_META: Record<AiAutoMemoryTypeType, {label: string; order: number}> = {
-    FEEDBACK: {label: 'Feedback', order: 1},
-    PROJECT: {label: 'Project', order: 2},
-    REFERENCE: {label: 'Reference', order: 3},
-    USER: {label: 'User', order: 0},
-};
-
-export const AI_AUTO_MEMORY_TYPES = (Object.keys(AI_AUTO_MEMORY_TYPE_META) as AiAutoMemoryTypeType[]).sort(
-    (left, right) => AI_AUTO_MEMORY_TYPE_META[left].order - AI_AUTO_MEMORY_TYPE_META[right].order
-);
-
-const AI_AUTO_MEMORY_TYPE_META_BY_NAME: Partial<Record<string, {label: string}>> = AI_AUTO_MEMORY_TYPE_META;
-
-export const getAiAutoMemoryTypeLabel = (memoryType: string): string =>
-    AI_AUTO_MEMORY_TYPE_META_BY_NAME[memoryType]?.label || memoryType;
 
 export type AiAutoMemoryPrincipalTypeType = `${AiAutoMemoryPrincipalType}`;
 
@@ -45,13 +26,13 @@ export interface AiAutoMemoryI {
     description: string | null;
     environmentId: number;
     id: number;
-    memoryType: AiAutoMemoryTypeType;
     name: string;
     principalId: number;
     principalType: AiAutoMemoryPrincipalTypeType;
     title: string;
     updatedAt: string;
     version: number;
+    workflowUuid?: string | null;
     workspaceId: number;
 }
 
@@ -62,7 +43,6 @@ export interface AiAutoMemoryDetailI extends AiAutoMemoryI {
 export interface AiAutoMemoryPatchI {
     content?: string;
     description?: string;
-    memoryType?: AiAutoMemoryTypeType;
     title?: string;
 }
 
@@ -75,13 +55,13 @@ function toMemory(memory: GraphQlMemoryType): AiAutoMemoryI {
         description: memory.description ?? null,
         environmentId: Number(memory.environmentId),
         id: Number(memory.id),
-        memoryType: memory.memoryType as AiAutoMemoryTypeType,
         name: memory.name,
         principalId: Number(memory.principalId),
         principalType: memory.principalType as AiAutoMemoryPrincipalTypeType,
         title: memory.title,
         updatedAt: memory.updatedAt != null ? new Date(Number(memory.updatedAt)).toISOString() : '',
         version: Number(memory.version),
+        workflowUuid: memory.workflowUuid ?? null,
         workspaceId: Number(memory.workspaceId),
     };
 }
@@ -113,7 +93,6 @@ export const AiAutoMemoriesKeys = {
     list: (
         workspaceId: number | undefined,
         environmentId: number,
-        memoryType?: AiAutoMemoryTypeType,
         principalType?: AiAutoMemoryPrincipalTypeType,
         principalId?: number
     ) =>
@@ -122,7 +101,6 @@ export const AiAutoMemoriesKeys = {
             'list',
             workspaceId,
             environmentId,
-            memoryType ?? 'ALL',
             principalType ?? 'ALL_OWNERS',
             principalId ?? 'ALL_OWNERS',
         ] as const,
@@ -135,14 +113,12 @@ export const AiAutoMemoriesKeys = {
 export function useAiAutoMemoriesQuery(
     workspaceId: number | undefined,
     environmentId: number,
-    memoryType?: AiAutoMemoryTypeType,
     principalType?: AiAutoMemoryPrincipalTypeType,
     principalId?: number
 ) {
     return useGeneratedAiAutoMemoriesQuery<AiAutoMemoryI[], Error>(
         {
             environment: environmentId,
-            memoryType: memoryType as AiAutoMemoryType | undefined,
             principal:
                 principalType !== undefined && principalId !== undefined
                     ? {principalId, principalType: principalType as AiAutoMemoryPrincipalType}
@@ -151,7 +127,7 @@ export function useAiAutoMemoriesQuery(
         },
         {
             enabled: workspaceId !== undefined && workspaceId > 0,
-            queryKey: AiAutoMemoriesKeys.list(workspaceId, environmentId, memoryType, principalType, principalId),
+            queryKey: AiAutoMemoriesKeys.list(workspaceId, environmentId, principalType, principalId),
             select: (data: AiAutoMemoriesQuery) => data.aiAutoMemories.map(toMemory),
             staleTime: 60_000,
         }

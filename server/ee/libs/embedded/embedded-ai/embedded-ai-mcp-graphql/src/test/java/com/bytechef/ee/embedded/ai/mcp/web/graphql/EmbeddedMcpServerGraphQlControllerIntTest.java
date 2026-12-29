@@ -28,7 +28,6 @@ import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.test.config.graphql.GraphQLScalarTypes;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -92,7 +91,7 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
 
         @Test
         void testUpdateEmbeddedMcpServer() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpServer(1L, "Renamed", false, null, null))
+            when(embeddedMcpServerFacade.updateEmbeddedMcpServer(1L, "Renamed", false, null))
                 .thenReturn(createMcpServer("Renamed"));
 
             graphQlTester.document("""
@@ -108,18 +107,17 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
                 .entity(String.class)
                 .isEqualTo("Renamed");
 
-            verify(embeddedMcpServerFacade).updateEmbeddedMcpServer(1L, "Renamed", false, null, null);
+            verify(embeddedMcpServerFacade).updateEmbeddedMcpServer(1L, "Renamed", false, null);
         }
 
         @Test
-        void testUpdateEmbeddedMcpServerAuthenticationSwitches() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpServer(1L, null, null, true, true))
+        void testUpdateEmbeddedMcpServerAuthenticationRequired() {
+            when(embeddedMcpServerFacade.updateEmbeddedMcpServer(1L, null, null, true))
                 .thenReturn(createMcpServer("Server"));
 
             graphQlTester.document("""
                 mutation {
-                    updateEmbeddedMcpServer(
-                        id: "1", input: {enforceToolAuthorization: true, authenticationRequired: true}) {
+                    updateEmbeddedMcpServer(id: "1", input: {authenticationRequired: true}) {
                         id
                     }
                 }
@@ -129,12 +127,12 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
                 .entity(String.class)
                 .isEqualTo("1");
 
-            verify(embeddedMcpServerFacade).updateEmbeddedMcpServer(1L, null, null, true, true);
+            verify(embeddedMcpServerFacade).updateEmbeddedMcpServer(1L, null, null, true);
         }
 
         @Test
         void testUpdateEmbeddedMcpServerReportsDeniedAccess() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpServer(1L, null, true, null, null))
+            when(embeddedMcpServerFacade.updateEmbeddedMcpServer(1L, null, true, null))
                 .thenThrow(new AccessDeniedException("denied"));
 
             graphQlTester.document("""
@@ -320,7 +318,7 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
 
         @Test
         void testUpdateEmbeddedMcpComponent() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpComponent(any(), any(), any(), anyList()))
+            when(embeddedMcpServerFacade.updateEmbeddedMcpComponent(any(), any(), anyList()))
                 .thenReturn(createMcpComponent());
 
             graphQlTester.document("""
@@ -340,7 +338,7 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
             ArgumentCaptor<McpComponent> mcpComponentArgumentCaptor = ArgumentCaptor.forClass(McpComponent.class);
 
             verify(embeddedMcpServerFacade).updateEmbeddedMcpComponent(
-                mcpComponentArgumentCaptor.capture(), isNull(), isNull(), eq(List.of()));
+                mcpComponentArgumentCaptor.capture(), isNull(), eq(List.of()));
 
             McpComponent mcpComponent = mcpComponentArgumentCaptor.getValue();
 
@@ -350,55 +348,8 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
         }
 
         @Test
-        void testUpdateEmbeddedMcpComponentWithEmptyRequiredAuthorities() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpComponent(any(), any(), any(), anyList()))
-                .thenReturn(createMcpComponent());
-
-            graphQlTester.document("""
-                mutation {
-                    updateEmbeddedMcpComponent(id: "2", input: {
-                        componentName: "gmail", componentVersion: 1, mcpServerId: "1", requiredAuthorities: [],
-                        tools: [], version: 3
-                    }) {
-                        id
-                    }
-                }
-                """)
-                .execute()
-                .path("updateEmbeddedMcpComponent.id")
-                .entity(String.class)
-                .isEqualTo("2");
-
-            verify(embeddedMcpServerFacade).updateEmbeddedMcpComponent(any(), isNull(), eq(Set.of()), eq(List.of()));
-        }
-
-        @Test
-        void testUpdateEmbeddedMcpComponentWithRequiredAuthorities() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpComponent(any(), any(), any(), anyList()))
-                .thenReturn(createMcpComponent());
-
-            graphQlTester.document("""
-                mutation {
-                    updateEmbeddedMcpComponent(id: "2", input: {
-                        componentName: "gmail", componentVersion: 1, mcpServerId: "1",
-                        requiredAuthorities: ["ROLE_ADMIN"], tools: [], version: 3
-                    }) {
-                        id
-                    }
-                }
-                """)
-                .execute()
-                .path("updateEmbeddedMcpComponent.id")
-                .entity(String.class)
-                .isEqualTo("2");
-
-            verify(embeddedMcpServerFacade).updateEmbeddedMcpComponent(
-                any(), isNull(), eq(Set.of("ROLE_ADMIN")), eq(List.of()));
-        }
-
-        @Test
         void testUpdateEmbeddedMcpComponentBindsTheIntegration() {
-            when(embeddedMcpServerFacade.updateEmbeddedMcpComponent(any(), any(), any(), anyList()))
+            when(embeddedMcpServerFacade.updateEmbeddedMcpComponent(any(), any(), anyList()))
                 .thenReturn(createMcpComponent());
 
             graphQlTester.document("""
@@ -415,7 +366,7 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
                 .entity(String.class)
                 .isEqualTo("2");
 
-            verify(embeddedMcpServerFacade).updateEmbeddedMcpComponent(any(), eq(5L), isNull(), eq(List.of()));
+            verify(embeddedMcpServerFacade).updateEmbeddedMcpComponent(any(), eq(5L), eq(List.of()));
         }
 
         @Test
@@ -478,7 +429,7 @@ class EmbeddedMcpServerGraphQlControllerIntTest {
                 .errors()
                 .satisfy(errors -> assertThat(errors).hasSize(1));
 
-            verify(embeddedMcpServerFacade, never()).updateEmbeddedMcpComponent(any(), any(), any(), anyList());
+            verify(embeddedMcpServerFacade, never()).updateEmbeddedMcpComponent(any(), any(), anyList());
         }
 
         @Test

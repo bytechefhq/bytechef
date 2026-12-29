@@ -23,7 +23,6 @@ import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalCount;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.ai.auto.memory.DuplicateAiAutoMemoryNameException;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.io.IOException;
@@ -44,8 +43,8 @@ class RemoteAiAutoMemoryServiceClientTest {
     private static final AiAutoMemoryOwner OWNER = new AiAutoMemoryOwner(
         1L, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 2L, Environment.PRODUCTION);
     private static final AiAutoMemory AI_AUTO_MEMORY = AiAutoMemory.restore(
-        OWNER, 3L, "tone", "Tone", null, AiAutoMemoryType.values()[0], "Be brief", LocalDateTime.of(2026, 1, 2, 3, 4),
-        null, 4L);
+        OWNER, 3L, "tone", "Tone", null, "Be brief", LocalDateTime.of(2026, 1, 2, 3, 4),
+        null, 4L, "0b5a5f0e-0000-0000-0000-000000000001");
 
     private final AiAutoMemoryService aiAutoMemoryService = mock(AiAutoMemoryService.class);
 
@@ -69,19 +68,35 @@ class RemoteAiAutoMemoryServiceClientTest {
     @Test
     void testCreate() {
         when(aiAutoMemoryService.create(
-            OWNER, "tone", "Tone", null, AiAutoMemoryType.values()[0], "Be brief"))
+            OWNER, "tone", "Tone", null, "Be brief", "0b5a5f0e-0000-0000-0000-000000000001"))
                 .thenReturn(AI_AUTO_MEMORY);
 
         assertThat(
             remoteAiAutoMemoryServiceClient.create(
-                OWNER, "tone", "Tone", null, AiAutoMemoryType.values()[0], "Be brief"))
+                OWNER, "tone", "Tone", null, "Be brief", "0b5a5f0e-0000-0000-0000-000000000001"))
                     .usingRecursiveComparison()
                     .isEqualTo(AI_AUTO_MEMORY);
     }
 
     @Test
+    void testCreateWithoutAWorkflowUuid() {
+        AiAutoMemory aiAutoMemory = AiAutoMemory.restore(
+            OWNER, 5L, "voice", "Voice", null, "Be kind", LocalDateTime.of(2026, 1, 2, 3, 4), null, 0L, null);
+
+        when(aiAutoMemoryService.create(OWNER, "voice", "Voice", null, "Be kind", null)).thenReturn(aiAutoMemory);
+
+        AiAutoMemory createdAiAutoMemory = remoteAiAutoMemoryServiceClient.create(
+            OWNER, "voice", "Voice", null, "Be kind", null);
+
+        assertThat(createdAiAutoMemory)
+            .usingRecursiveComparison()
+            .isEqualTo(aiAutoMemory);
+        assertThat(createdAiAutoMemory.getWorkflowUuid()).isNull();
+    }
+
+    @Test
     void testExceptionsOfTheServiceReachTheCaller() {
-        AiAutoMemoryPatch patch = new AiAutoMemoryPatch("Voice", null, null, null);
+        AiAutoMemoryPatch patch = new AiAutoMemoryPatch("Voice", null, null);
 
         when(aiAutoMemoryService.delete(OWNER, "tone")).thenThrow(new AiAutoMemoryNotFoundException("No such memory"));
         when(aiAutoMemoryService.rename(OWNER, "tone", "voice"))
@@ -109,9 +124,9 @@ class RemoteAiAutoMemoryServiceClientTest {
 
     @Test
     void testList() {
-        when(aiAutoMemoryService.list(OWNER, null)).thenReturn(List.of(AI_AUTO_MEMORY));
+        when(aiAutoMemoryService.list(OWNER)).thenReturn(List.of(AI_AUTO_MEMORY));
 
-        assertThat(remoteAiAutoMemoryServiceClient.list(OWNER, null))
+        assertThat(remoteAiAutoMemoryServiceClient.list(OWNER))
             .usingRecursiveComparison()
             .isEqualTo(List.of(AI_AUTO_MEMORY));
     }
