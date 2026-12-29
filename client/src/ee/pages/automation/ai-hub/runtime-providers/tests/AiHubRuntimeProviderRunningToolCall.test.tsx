@@ -310,7 +310,49 @@ describe('a live AI Hub turn running buildWorkflow', () => {
             const {toolCalls} = aiChatToolCallStore.getState();
 
             expect(toolCalls['call-other'].progress).toEqual([]);
-            expect(toolCalls['call-build'].progress.map((step) => step.text)).toEqual(['Other chat']);
+            expect(toolCalls['call-build'].progress).toEqual([]);
+        });
+
+        it('keeps the steps of two running helpers on their own calls', () => {
+            const subscriber = buildSubscriber();
+
+            startBuildWorkflow(subscriber);
+
+            aiChatToolCallStore.getState().startToolCall('call-second', 'buildWorkflow', 1, 'thread-1');
+
+            subscriber.onCustomEvent!(
+                progressEvent({phase: 'step', subagentName: 'buildWorkflow', text: 'First', toolCallId: 'call-build'})
+            );
+            subscriber.onCustomEvent!(
+                progressEvent({phase: 'step', subagentName: 'buildWorkflow', text: 'Second', toolCallId: 'call-second'})
+            );
+
+            const {toolCalls} = aiChatToolCallStore.getState();
+
+            expect(toolCalls['call-build'].progress.map((step) => step.text)).toEqual(['First']);
+            expect(toolCalls['call-second'].progress.map((step) => step.text)).toEqual(['Second']);
+        });
+
+        it('lists each step once when a run is replayed', () => {
+            const subscriber = buildSubscriber();
+
+            startBuildWorkflow(subscriber);
+
+            const events = [
+                progressEvent({
+                    phase: 'started',
+                    subagentName: 'buildWorkflow',
+                    text: 'Build it',
+                    toolCallId: 'call-build',
+                }),
+                progressEvent({phase: 'step', subagentName: 'buildWorkflow', text: 'First', toolCallId: 'call-build'}),
+            ];
+
+            [...events, ...events].forEach((event) => subscriber.onCustomEvent!(event));
+
+            const {toolCalls} = aiChatToolCallStore.getState();
+
+            expect(toolCalls['call-build'].progress.map((step) => step.text)).toEqual(['First']);
         });
 
         it('drops progress that arrives after the user switched to another chat', () => {
