@@ -46,6 +46,7 @@ import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.microsoft.teams.bot.MicrosoftTeamsBotComponentHandler;
 import com.bytechef.component.slack.SlackComponentHandler;
 import com.bytechef.component.telegram.TelegramComponentHandler;
+import com.bytechef.component.whatsapp.WhatsAppComponentHandler;
 import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -2314,6 +2315,29 @@ class AiAgentWorkflowUtilsTest {
             entry("questionPersonId", "${telegram_1.message.from.id}"), entry("questionTriggerName", "telegram_1"));
 
         assertClusterElementConnectionsBlock(questionChannel, "telegram");
+    }
+
+    @Test
+    void testWhatsAppAgentAsksInItsChat() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("whatsapp", 20L, 0, Map.of())), List.of(),
+            createComponentChannelResolver(new WhatsAppComponentHandler()));
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels).hasSize(1);
+
+        Map<String, Object> questionChannel = questionChannels.getFirst();
+
+        assertThat(questionChannel.get("name")).isEqualTo("whatsapp_1_question");
+        assertThat(questionChannel.get("type")).isEqualTo("whatsApp/v1/whatsApp");
+        assertThat(parameters(questionChannel)).containsOnly(
+            entry("questionConversationId", "${whatsapp_1.conversationId}"),
+            entry("questionPersonId", "${whatsapp_1.conversationId}"), entry("questionTriggerName", "whatsapp_1"),
+            entry("to", "${whatsapp_1.conversationId}"));
+
+        assertClusterElementConnectionsBlock(questionChannel, "whatsApp");
     }
 
     @Test
