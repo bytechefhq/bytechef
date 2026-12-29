@@ -35,6 +35,7 @@ import com.bytechef.platform.workflow.execution.ApprovalId;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.domain.TenantDeletion;
@@ -258,8 +259,11 @@ class TenantDeletionIntTest {
 
         Map<String, Object> decision = Map.of("approved", true, "approvedBy", "reviewer");
 
+        Responder responder = Responder.byteChef("reviewer", "Reviewer");
+
         assertRefused(() -> jobResumeFacade.resumeJob(signedResumeToken, decision));
-        assertRefused(() -> jobResumeFacade.resumeJob(signedResumeToken, decision, "reviewer"));
+        assertRefused(() -> jobResumeFacade.resumeJob(signedResumeToken, decision, responder));
+        assertRefused(() -> jobResumeFacade.resumeJobWithReply(signedResumeToken, "yes", responder));
         assertRefused(() -> jobResumeFacade.resumeJobStreaming(signedResumeToken, decision, startedJobId -> {}));
         assertRefused(() -> jobResumeFacade.resumeApproval(signedApprovalToken));
         assertRefused(() -> jobResumeFacade.resumeExpiredJob(jobResumeId));
@@ -333,7 +337,7 @@ class TenantDeletionIntTest {
         assertThat(tenantService.tenantIdsByUserEmailExist(email)).isFalse();
         assertThat(getPublicTables()).isEqualTo(publicTables);
         assertThat(tenantService.getTenantIds()).contains(otherTenantId);
-        assertThat(getJob(otherTenantId, otherJobId)).containsEntry("status", Job.Status.STOPPED.ordinal());
+        assertThat(getJob(otherTenantId, otherJobId)).containsEntry("status", Job.Status.WAITING.ordinal());
     }
 
     private static void assertRefused(ThrowingCallable throwingCallable) {
@@ -379,7 +383,7 @@ class TenantDeletionIntTest {
         return TenantContext.callWithTenantId(tenantId, () -> {
             Job job = new Job();
 
-            job.setStatus(Job.Status.STOPPED);
+            job.setStatus(Job.Status.WAITING);
             job.setWorkflowId("workflow-1");
 
             job = jobRepository.save(job);
