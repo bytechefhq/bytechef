@@ -79,6 +79,7 @@ import com.bytechef.ee.embedded.configuration.service.AutomationProjectService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserConnectionService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectService;
+import com.bytechef.ee.embedded.configuration.service.ConnectedUserProjectWorkflowService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.connected.user.domain.ConnectedUser;
@@ -237,6 +238,12 @@ class ConnectedUserProjectFacadeIntTest {
          "tasks":[{"name":"postMessage1","type":"slack/v1/postMessage","parameters":{}}]}
         """;
 
+    private static final String SLACK_TRIGGER_WORKFLOW_DEFINITION = """
+        {"label":"On message","description":"Runs on a new message",
+         "triggers":[{"label":"New message","name":"trigger_1","type":"slack/v1/newMessage","parameters":{}}],
+         "tasks":[]}
+        """;
+
     private static final String SLACK_WORKFLOW_WITH_CHANNEL_INPUT_DEFINITION = """
         {"label":"Post","inputs":[{"name":"channel","label":"Channel","type":"string","required":true}],
          "triggers":[],"tasks":[{"name":"postMessage1","type":"slack/v1/postMessage","parameters":{}}]}
@@ -282,6 +289,9 @@ class ConnectedUserProjectFacadeIntTest {
     @Autowired
     private ConnectedUserProjectWorkflowRepository connectedUserProjectWorkflowRepository;
 
+    @Autowired
+    private ConnectedUserProjectWorkflowService connectedUserProjectWorkflowService;
+
     @MockitoSpyBean
     private ConnectedUserService connectedUserService;
 
@@ -320,6 +330,9 @@ class ConnectedUserProjectFacadeIntTest {
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
+    private TriggerLifecycleFacade triggerLifecycleFacade;
 
     @MockitoBean
     private WorkflowPublishListener workflowPublishListener;
@@ -1349,7 +1362,7 @@ class ConnectedUserProjectFacadeIntTest {
     }
 
     @Test
-    void testDeleteConnectedUserProjectsReleasesAllWorkflowsFirst() {
+    void testDeleteConnectedUserProjectsReleasesAllWorkflowsAtOnce() {
         createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
         createPublishedCopy(externalUserId, SLACK_WORKFLOW_DEFINITION);
 
@@ -1370,6 +1383,68 @@ class ConnectedUserProjectFacadeIntTest {
         assertThat(releasedWorkflowIds)
             .first()
             .isEqualTo(workflowIds);
+    }
+
+    @Test
+    void testDeleteConnectedUserProjectsDisablesEverythingBeforeTheFirstRelease() {
+        long automationProjectId = createAutomationProject("Delete Everything");
+
+        String automationUuid = addAutomation(automationProjectId, SLACK_TRIGGER_WORKFLOW_DEFINITION);
+
+        publishAndPinProject(automationProjectId);
+
+        ConnectedUserProjectWorkflow reference = connectedUserWorkflowReferenceFacade.getOrCreateReference(
+            externalUserId, automationUuid, Environment.PRODUCTION);
+
+        connectedUserProjectFacade.enableProjectWorkflow(externalUserId, automationUuid, true, null);
+
+        for (int index = 0; index < 2; index++) {
+            String workflowUuid = createPublishedCopy(externalUserId, SLACK_TRIGGER_WORKFLOW_DEFINITION);
+
+            connectedUserProjectFacade.enableProjectWorkflow(externalUserId, workflowUuid, true, null);
+        }
+
+        long projectId = getCopyProjectId(externalUserId);
+        long projectDeploymentId = getCopyProjectDeploymentId(externalUserId);
+
+        List<String> workflowIds = projectWorkflowService.getProjectWorkflows(projectId)
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        ConnectedUser connectedUser = connectedUserService.getConnectedUser(externalUserId, Environment.PRODUCTION);
+        List<String> events = recordDisablesAndReleases();
+
+        connectedUserProjectFacade.deleteConnectedUserProjects(connectedUser.getId());
+
+        assertThat(events)
+            .startsWith("disable", "disable", "disable", "release")
+            .filteredOn("disable"::equals)
+            .hasSize(3);
+
+        verify(workflowPublishListener).onPublishedWorkflowsDelete(workflowIds);
+
+        assertThat(connectedUserProjectWorkflowRepository.findById(reference.getId())).isEmpty();
+        assertThat(projectDeploymentService.fetchProjectDeployment(reference.getProjectDeploymentId())).isEmpty();
+        assertThat(projectDeploymentService.fetchProjectDeployment(projectDeploymentId)).isEmpty();
+        assertThat(projectWorkflowService.getProjectWorkflows(projectId)).isEmpty();
+        assertThat(connectedUserProjectWorkflowService.getAllConnectedUserProjectWorkflows(connectedUser.getId()))
+            .isEmpty();
+        assertThat(workflowIds)
+            .allSatisfy(workflowId -> assertThat(workflowService.fetchWorkflow(workflowId)).isEmpty());
+    }
+
+    @Test
+    void testDeleteProjectWorkflowDisablesBeforeItReleases() {
+        String workflowUuid = createPublishedCopy(externalUserId, SLACK_TRIGGER_WORKFLOW_DEFINITION);
+
+        connectedUserProjectFacade.enableProjectWorkflow(externalUserId, workflowUuid, true, null);
+
+        List<String> events = recordDisablesAndReleases();
+
+        connectedUserProjectFacade.deleteProjectWorkflow(externalUserId, workflowUuid, Environment.PRODUCTION);
+
+        assertThat(events).containsExactly("disable", "release");
     }
 
     @Test
@@ -1627,6 +1702,19 @@ class ConnectedUserProjectFacadeIntTest {
         connectedUserProjectFacade.publishProjectWorkflow(copyExternalUserId, workflowUuid, "published", null);
 
         return workflowUuid;
+    }
+
+    private List<String> recordDisablesAndReleases() {
+        List<String> events = new ArrayList<>();
+
+        doAnswer(invocation -> events.add("disable"))
+            .when(triggerLifecycleFacade)
+            .executeTriggerDisable(any(), any(), any(), any(), any());
+        doAnswer(invocation -> events.add("release"))
+            .when(workflowPublishListener)
+            .onPublishedWorkflowsDelete(anyList());
+
+        return events;
     }
 
     private long getCopyProjectId(String copyExternalUserId) {

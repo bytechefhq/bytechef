@@ -341,11 +341,22 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         ConnectedUserProject connectedUserProject = fetchedConnectedUserProject.get();
 
-        notifyPublishedWorkflowsDelete(
-            projectWorkflowService.getProjectWorkflows(connectedUserProject.getProjectId()));
-
         List<ConnectedUserProjectWorkflow> connectedUserProjectWorkflows = connectedUserProjectWorkflowService
             .getConnectedUserProjectWorkflows(connectedUserProject.getId());
+
+        for (ConnectedUserProjectWorkflow connectedUserProjectWorkflow : connectedUserProjectWorkflows) {
+            String automationUuid = connectedUserProjectWorkflow.getAutomationUuid();
+
+            if (automationUuid != null) {
+                connectedUserWorkflowReferenceFacade.deleteReference(
+                    connectedUser.getExternalId(), automationUuid, connectedUser.getEnvironment());
+            }
+        }
+
+        disableProjectDeploymentWorkflows(connectedUserProject.getProjectId());
+
+        notifyPublishedWorkflowsDelete(
+            projectWorkflowService.getProjectWorkflows(connectedUserProject.getProjectId()));
 
         for (ConnectedUserProjectWorkflow connectedUserProjectWorkflow : connectedUserProjectWorkflows) {
             Optional<ConnectedUserProjectWorkflow> existingConnectedUserProjectWorkflow =
@@ -353,7 +364,13 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
                     .fetchConnectedUserProjectWorkflow(connectedUserProjectWorkflow.getId());
 
             if (existingConnectedUserProjectWorkflow.isPresent()) {
-                deleteProjectWorkflow(connectedUserProjectWorkflow.getId());
+                ProjectWorkflow projectWorkflow = projectWorkflowService.getProjectWorkflow(
+                    connectedUserProjectWorkflow.getProjectWorkflowId());
+
+                List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(
+                    connectedUserProject.getProjectId(), projectWorkflow.getUuidAsString());
+
+                deleteProjectWorkflows(connectedUserProject.getId(), projectWorkflows);
             }
         }
 
@@ -375,14 +392,7 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
 
         notifyPublishedWorkflowsDelete(projectWorkflows);
 
-        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
-            connectedUserProjectWorkflowService
-                .fetchConnectedUserProjectWorkflow(connectedUserProject.getId(), projectWorkflow.getId())
-                .ifPresent(connectedUserProjectWorkflow -> connectedUserProjectWorkflowService
-                    .delete(connectedUserProjectWorkflow.getId()));
-
-            projectWorkflowFacade.deleteWorkflow(projectWorkflow.getWorkflowId());
-        }
+        deleteProjectWorkflows(connectedUserProject.getId(), projectWorkflows);
     }
 
     @Override
@@ -1411,6 +1421,31 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
                 input.name(), input.label(), input.type(), input.required(),
                 new WorkflowInput(input).getComponentInputReference()))
             .toList();
+    }
+
+    private void deleteProjectWorkflows(long connectedUserProjectId, List<ProjectWorkflow> projectWorkflows) {
+        for (ProjectWorkflow projectWorkflow : projectWorkflows) {
+            connectedUserProjectWorkflowService
+                .fetchConnectedUserProjectWorkflow(connectedUserProjectId, projectWorkflow.getId())
+                .ifPresent(connectedUserProjectWorkflow -> connectedUserProjectWorkflowService
+                    .delete(connectedUserProjectWorkflow.getId()));
+
+            projectWorkflowFacade.deleteWorkflow(projectWorkflow.getWorkflowId());
+        }
+    }
+
+    private void disableProjectDeploymentWorkflows(long projectId) {
+        for (ProjectDeployment projectDeployment : projectDeploymentService.getAllProjectDeployments(projectId)) {
+            List<ProjectDeploymentWorkflow> projectDeploymentWorkflows = projectDeploymentWorkflowService
+                .getProjectDeploymentWorkflows(projectDeployment.getId());
+
+            for (ProjectDeploymentWorkflow projectDeploymentWorkflow : projectDeploymentWorkflows) {
+                if (projectDeploymentWorkflow.isEnabled()) {
+                    projectDeploymentFacade.enableProjectDeploymentWorkflow(
+                        projectDeployment.getId(), projectDeploymentWorkflow.getWorkflowId(), false);
+                }
+            }
+        }
     }
 
     private void disableProjectDeploymentWorkflow(long projectDeploymentId, String workflowUuid) {
