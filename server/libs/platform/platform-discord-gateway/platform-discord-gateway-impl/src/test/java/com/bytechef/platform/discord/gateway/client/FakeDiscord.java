@@ -43,6 +43,8 @@ import tools.jackson.databind.json.JsonMapper;
 })
 public final class FakeDiscord implements AutoCloseable {
 
+    private static final long ANSWERED_HEARTBEAT_INTERVAL = 1000;
+
     private final BlockingQueue<Client> clients = new LinkedBlockingQueue<>();
     private final JsonMapper jsonMapper;
     private final MockWebServer mockWebServer = new MockWebServer();
@@ -118,6 +120,7 @@ public final class FakeDiscord implements AutoCloseable {
     public final class Client extends WebSocketListener {
 
         private volatile boolean answersClose = true;
+        private volatile boolean answersHeartbeats;
         private final BlockingQueue<Integer> closeCodes = new LinkedBlockingQueue<>();
         private volatile boolean dropped;
         private volatile boolean failed;
@@ -134,9 +137,11 @@ public final class FakeDiscord implements AutoCloseable {
         }
 
         public void drop() {
-            dropped = true;
+            if (!answersHeartbeats) {
+                throw new IllegalStateException("Only a connection with answered heartbeats can be dropped");
+            }
 
-            send("{\"op\": 1}");
+            dropped = true;
         }
 
         public boolean hasFailed() {
@@ -157,6 +162,12 @@ public final class FakeDiscord implements AutoCloseable {
 
         public void sendHello(long heartbeatInterval) {
             send("{\"op\": 10, \"d\": {\"heartbeat_interval\": " + heartbeatInterval + "}}");
+        }
+
+        public void sendHelloAndAnswerHeartbeats() {
+            answersHeartbeats = true;
+
+            sendHello(ANSWERED_HEARTBEAT_INTERVAL);
         }
 
         public void sendMessage(int sequence, String id, String content) {
@@ -208,7 +219,13 @@ public final class FakeDiscord implements AutoCloseable {
                 throw new IllegalStateException("The connection is dropped");
             }
 
-            payloads.add(jsonMapper.readValue(text, new TypeReference<Map<String, Object>>() {}));
+            Map<String, Object> payload = jsonMapper.readValue(text, new TypeReference<Map<String, Object>>() {});
+
+            payloads.add(payload);
+
+            if (answersHeartbeats && Objects.equals(payload.get("op"), 1)) {
+                send("{\"op\": 11}");
+            }
         }
 
         @Override

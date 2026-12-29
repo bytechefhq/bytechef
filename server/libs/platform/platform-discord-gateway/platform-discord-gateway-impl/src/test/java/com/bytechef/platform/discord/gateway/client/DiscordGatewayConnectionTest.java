@@ -38,6 +38,7 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -187,7 +188,7 @@ class DiscordGatewayConnectionTest {
 
     @Test
     void testDroppedSocketResumesWithTheSession() throws InterruptedException {
-        FakeDiscord.Client client = connect();
+        FakeDiscord.Client client = connectWithHeartbeats();
 
         client.sendMessage(5, "m1", "Hello");
 
@@ -396,7 +397,7 @@ class DiscordGatewayConnectionTest {
 
     @Test
     void testReconnectReadsTheTokenAgain() throws InterruptedException {
-        FakeDiscord.Client client = connect();
+        FakeDiscord.Client client = connectWithHeartbeats();
 
         token.set("token-2");
 
@@ -418,7 +419,7 @@ class DiscordGatewayConnectionTest {
 
         FakeDiscord.Client client = fakeDiscord.takeClient();
 
-        client.sendHello(LONG_INTERVAL);
+        client.sendHelloAndAnswerHeartbeats();
         client.takePayload(2);
         client.send(
             """
@@ -463,7 +464,7 @@ class DiscordGatewayConnectionTest {
 
     @Test
     void testAResumeThatIsNeverConfirmedEndsInANewSession() throws InterruptedException {
-        FakeDiscord.Client client = connect();
+        FakeDiscord.Client client = connectWithHeartbeats();
 
         client.drop();
 
@@ -544,14 +545,14 @@ class DiscordGatewayConnectionTest {
                     Duration.ofSeconds(10), Duration.ofHours(1), Duration.ofHours(1), () -> 0),
                 recordingScheduledExecutorService);
 
-            FakeDiscord.Client client = connect();
+            FakeDiscord.Client client = connectWithHeartbeats();
 
             for (int count = 0; count < 3; count++) {
                 client.drop();
 
                 client = fakeDiscord.takeClient();
 
-                client.sendHello(LONG_INTERVAL);
+                client.sendHelloAndAnswerHeartbeats();
                 client.takePayload(6);
                 client.send("{\"op\": 0, \"s\": 7, \"t\": \"RESUMED\", \"d\": {}}");
 
@@ -581,7 +582,7 @@ class DiscordGatewayConnectionTest {
 
     @Test
     void testLogsHoldNoSecrets() throws InterruptedException {
-        FakeDiscord.Client client = connect();
+        FakeDiscord.Client client = connectWithHeartbeats();
 
         client.sendMessage(2, "fail", "message-text");
         client.sendMessage(3, "m2", "message-text");
@@ -625,17 +626,26 @@ class DiscordGatewayConnectionTest {
     }
 
     private FakeDiscord.Client connect() throws InterruptedException {
+        return connect(client -> client.sendHello(LONG_INTERVAL));
+    }
+
+    private FakeDiscord.Client connect(Consumer<FakeDiscord.Client> helloConsumer) throws InterruptedException {
         connection.start();
 
         FakeDiscord.Client client = fakeDiscord.takeClient();
 
-        client.sendHello(LONG_INTERVAL);
+        helloConsumer.accept(client);
+
         client.takePayload(2);
         client.sendReady(1, "session-1");
 
         awaitStatus(DiscordGatewayStatus.CONNECTED);
 
         return client;
+    }
+
+    private FakeDiscord.Client connectWithHeartbeats() throws InterruptedException {
+        return connect(FakeDiscord.Client::sendHelloAndAnswerHeartbeats);
     }
 
     private DiscordGatewayConnection createConnection(Duration failedRetryDelay, Duration tokenCheckInterval) {

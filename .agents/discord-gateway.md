@@ -50,6 +50,11 @@ during the restart are lost**. The user accepted this.
 A connection that Discord does not confirm with READY or RESUMED within 30 seconds is closed and tried again. After 8
 unconfirmed resumes the session is dropped. From the fifth try in a row each try logs a warning.
 
+Java's WebSocket client loses a hang-up without a close code when it arrives while a message is still being handled
+(JDK 25: `TransportImpl` reaches the end of the stream without demand, and `acknowledgeReception` throws before the
+loss is reported). The next unanswered heartbeat finds it, so never remove that check. A test drops a connection with
+`FakeDiscord.Client.drop()`, which hangs up at the next heartbeat, when the client is idle.
+
 Close codes: 4004 (token refused), 4010, 4011 (the bot is in too many servers for one connection, which is not
 supported), 4012 and 4013 stop the bot until the token changes (checked every minute), the list entry changes, or an
 hour has passed. 4014 means that Message Content is off in the Developer Portal: the client connects again without it,
