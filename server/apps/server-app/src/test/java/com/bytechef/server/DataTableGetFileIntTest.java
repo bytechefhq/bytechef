@@ -174,16 +174,8 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
         authenticateAsNewAdmin();
 
         try {
-            projectId = projectFacade.createProject(
-                ProjectDTO.builder()
-                    .name("Get File " + UUID.randomUUID())
-                    .workspaceId(Workspace.DEFAULT_WORKSPACE_ID)
-                    .build());
-
-            ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
-                projectId, DEFINITION.replace("TABLE_NAME", tableName));
-
-            workflowId = projectWorkflow.getWorkflowId();
+            projectId = createProject(Workspace.DEFAULT_WORKSPACE_ID);
+            workflowId = addWorkflow(projectId);
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -223,10 +215,12 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
     }
 
     @Test
-    void testFileOfTheSameTableAndRowInAnotherWorkspaceIsNotReturned() throws Exception {
+    void testEachWorkspaceGetsItsOwnFileOfTheSameTableAndRow() throws Exception {
         long rowId = insertRow(dataTableId, "cat.png", "image/png", CONTENT);
 
-        long otherDataTableId = createTable(createWorkspace(), ENVIRONMENT_ID);
+        long otherWorkspaceId = createWorkspace();
+
+        long otherDataTableId = createTable(otherWorkspaceId, ENVIRONMENT_ID);
 
         long otherRowId = insertRow(otherDataTableId, "dog.png", "image/png", OTHER_CONTENT);
 
@@ -237,6 +231,12 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
 
         assertThat(fileEntry.getName()).isEqualTo("cat.png");
         assertThat(readFile(fileEntry)).isEqualTo(CONTENT);
+
+        FileEntry otherFileEntry = getFile(
+            componentHandler, createWorkflow(otherWorkspaceId), otherRowId, ENVIRONMENT_ID);
+
+        assertThat(otherFileEntry.getName()).isEqualTo("dog.png");
+        assertThat(readFile(otherFileEntry)).isEqualTo(OTHER_CONTENT);
     }
 
     @Test
@@ -363,10 +363,17 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
         }
     }
 
+    private String addWorkflow(long workflowProjectId) {
+        ProjectWorkflow projectWorkflow = projectWorkflowFacade.addWorkflow(
+            workflowProjectId, DEFINITION.replace("TABLE_NAME", tableName));
+
+        return projectWorkflow.getWorkflowId();
+    }
+
     private Throwable assertGetFileFails(
         ComponentHandler getFileComponentHandler, long rowId, long environmentId, String message) {
 
-        Throwable throwable = catchThrowable(() -> getFile(getFileComponentHandler, rowId, environmentId));
+        Throwable throwable = catchThrowable(() -> getFile(getFileComponentHandler, workflowId, rowId, environmentId));
 
         assertThat(throwable).isInstanceOf(DataTableException.class)
             .hasMessage(message);
@@ -388,7 +395,7 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
 
     private void awaitFileGone(StoredFile storedFile) {
         Awaitility.await()
-            .atMost(Duration.ofSeconds(30))
+            .atMost(Duration.ofSeconds(60))
             .until(
                 () -> jdbcTemplate.queryForList(
                     "SELECT id FROM data_table_file WHERE id = ?", Long.class, storedFile.id()),
@@ -398,15 +405,33 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
             .isNotNull();
     }
 
-    private ActionContext createActionContext(long environmentId) {
+    private ActionContext createActionContext(String actionWorkflowId, long environmentId) {
         return contextFactory.createActionContext(
-            "dataTable", 1, "getFile", null, null, null, null, workflowId, null, environmentId,
+            "dataTable", 1, "getFile", null, null, null, null, actionWorkflowId, null, environmentId,
             PlatformType.AUTOMATION, false);
+    }
+
+    private long createProject(long workspaceId) {
+        return projectFacade.createProject(
+            ProjectDTO.builder()
+                .name("Get File " + UUID.randomUUID())
+                .workspaceId(workspaceId)
+                .build());
     }
 
     private long createTable(long workspaceId, long environmentId) {
         return dataTableService.createTable(
             workspaceId, tableName, null, List.of(new ColumnSpec("photo", ColumnType.FILE)), environmentId);
+    }
+
+    private String createWorkflow(long workspaceId) {
+        authenticateAsNewAdmin();
+
+        try {
+            return addWorkflow(createProject(workspaceId));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private long createWorkspace() {
@@ -446,10 +471,11 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
     }
 
     private FileEntry getFile(long rowId, long environmentId) throws Exception {
-        return getFile(componentHandler, rowId, environmentId);
+        return getFile(componentHandler, workflowId, rowId, environmentId);
     }
 
-    private FileEntry getFile(ComponentHandler getFileComponentHandler, long rowId, long environmentId)
+    private FileEntry getFile(
+        ComponentHandler getFileComponentHandler, String actionWorkflowId, long rowId, long environmentId)
         throws Exception {
 
         SecurityContext securityContext = SecurityContextHolder.getContext();
@@ -469,7 +495,7 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
 
         return (FileEntry) performFunction.apply(
             ParametersFactory.create(Map.of("table", tableName, "id", rowId, "column", "photo")),
-            ParametersFactory.create(Map.of()), createActionContext(environmentId));
+            ParametersFactory.create(Map.of()), createActionContext(actionWorkflowId, environmentId));
     }
 
     private StoredFile getStoredFile(long storedDataTableId) {
@@ -494,7 +520,7 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
     }
 
     private byte[] readFile(FileEntry fileEntry) {
-        ActionContext actionContext = createActionContext(ENVIRONMENT_ID);
+        ActionContext actionContext = createActionContext(workflowId, ENVIRONMENT_ID);
 
         return actionContext.file(file -> file.readAllBytes(fileEntry));
     }

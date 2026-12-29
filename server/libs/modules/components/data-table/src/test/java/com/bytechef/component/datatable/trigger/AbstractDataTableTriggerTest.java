@@ -184,7 +184,7 @@ abstract class AbstractDataTableTriggerTest {
             .containsExactly(
                 tuple("id", Type.INTEGER), tuple("name", Type.STRING), tuple("size", Type.INTEGER),
                 tuple("type", Type.STRING), tuple("isPicture", Type.BOOLEAN));
-        assertThat(getSampleOutput(outputResponse))
+        assertThat(outputResponse.getSampleOutput())
             .isEqualTo(Map.of("id", 7L, "title", "Plum", "photo", FILE_VALUE));
     }
 
@@ -193,7 +193,7 @@ abstract class AbstractDataTableTriggerTest {
         OutputResponse outputResponse = outputOfTableWithFileColumn(List.of(createFileRow(null)));
 
         assertThat(getFileProperties(outputResponse)).hasSize(5);
-        assertThat(getSampleOutput(outputResponse)).isEqualTo(
+        assertThat(outputResponse.getSampleOutput()).isEqualTo(
             Map.of(
                 "id", 7L, "title", "Plum", "photo",
                 Map.of("id", 1L, "name", "photo.jpg", "size", 1024L, "type", "image/jpeg", "isPicture", true)));
@@ -204,7 +204,8 @@ abstract class AbstractDataTableTriggerTest {
         OutputResponse outputResponse = outputOfTableWithFileColumn(List.of());
 
         assertThat(getFileProperties(outputResponse)).hasSize(5);
-        assertThat(getSampleOutput(outputResponse)).isEqualTo(
+        assertThat(outputResponse.getSampleOutput()).isNull();
+        assertThat(SchemaUtils.getSampleOutput(outputResponse.getOutputSchema())).isEqualTo(
             Map.of(
                 "id", 57, "title", "sample title", "photo",
                 Map.of("id", 57, "name", "sample name", "size", 57, "type", "sample type", "isPicture", true)));
@@ -269,16 +270,6 @@ abstract class AbstractDataTableTriggerTest {
             .orElseThrow();
 
         return fileProperty.getProperties();
-    }
-
-    private static Object getSampleOutput(OutputResponse outputResponse) {
-        Object sampleOutput = outputResponse.getSampleOutput();
-
-        if (sampleOutput == null) {
-            return SchemaUtils.getSampleOutput(outputResponse.getOutputSchema());
-        }
-
-        return sampleOutput;
     }
 
     private OutputResponse outputOfTableWithFileColumn(List<DataTableRow> dataTableRows) throws Exception {

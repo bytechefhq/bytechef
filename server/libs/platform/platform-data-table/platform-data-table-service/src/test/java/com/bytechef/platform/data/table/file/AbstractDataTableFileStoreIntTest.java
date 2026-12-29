@@ -1174,18 +1174,25 @@ abstract class AbstractDataTableFileStoreIntTest {
 
     @Test
     void testFetchFileContentOfAFileThatIsRemovedMeanwhileIsEmpty(CapturedOutput capturedOutput) {
-        DataTableFileInfo dataTableFileInfo = getFileInfo(storeAttachedFile());
+        long fileId = storeAttachedFile();
+
+        DataTableFile dataTableFile = getFile(fileId);
+        DataTableFileInfo dataTableFileInfo = getFileInfo(fileId);
+        String storageUrl = jdbcTemplate.queryForObject("SELECT storage_url FROM data_table_file", String.class);
 
         doAnswer(invocation -> {
             jdbcTemplate.update("UPDATE data_table_file SET state = ?", DataTableFileState.DELETED.ordinal());
 
-            throw new FileStorageException("Failed to open file");
+            FileEntry fileEntry = invocation.getArgument(1);
+
+            throw new FileStorageException("Failed to open file " + fileEntry.getUrl());
         })
             .when(filesystemFileStorageService)
             .readFileToBytes(anyString(), any(FileEntry.class));
 
         assertThat(dataTableFileFacade.fetchFileContent(dataTableId, ENVIRONMENT_ID, dataTableFileInfo)).isEmpty();
-        assertThat(capturedOutput).doesNotContain("could not be read");
+        assertThat(capturedOutput).doesNotContain(
+            "could not be read", dataTableFile.getStorageName(), storageUrl, DIRECTORY, "Failed to open file");
     }
 
     private void assertCheckRefusesSpace() {
