@@ -57,15 +57,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 class SkillVersionRunIntTest {
 
     private static final String AGENT_DEFINITION = """
-        {"tasks": [{"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {"tools": [%s]}}]}
-        """;
+        {"tasks": [{"name": "aiAgent_1", "type": "aiAgent/v1/chat", "clusterElements": {"tools": [%s]}}]}""";
     private static final String NESTED_AGENT = """
-        {"name": "aiAgent_2", "type": "aiAgent/v1/aiAgent", "clusterElements": {"tools": [%s]}}
-        """;
+        {"name": "aiAgent_2", "type": "aiAgent/v1/aiAgent", "clusterElements": {"tools": [%s]}}""";
     private static final String NOTES = "notes.txt";
     private static final String SKILLS_TOOL = """
-        {"name": "skillsTool_1", "type": "aiAgentUtils/v1/skillsTool", "parameters": {"skills": [%s]}}
-        """;
+        {"name": "skillsTool_1", "type": "aiAgentUtils/v1/skillsTool", "parameters": {"skills": [%s]}}""";
 
     private long aiSkillId;
 

@@ -366,15 +366,15 @@ class AiSkillWorkflowPublishListenerIntTest {
 
     private static String pinnedSkillsTask(String name, long aiSkillId, int version) {
         return """
-            {"name": "%s", "type": "aiAgentUtils/v1/skillsTool", "parameters":
-            {"skills": [%s], "skillVersions": [{"skillId": %s, "version": %s}]}}
-            """.formatted(name, aiSkillId, aiSkillId, version);
+            {"name": "%s", "type": "aiAgentUtils/v1/skillsTool", "parameters": \
+            {"skills": [%s], "skillVersions": [{"skillId": %s, "version": %s}]}}""".formatted(name, aiSkillId,
+            aiSkillId, version);
     }
 
     private static String skillsTask(String name, boolean disabled, Long... aiSkillIds) {
         return """
-            {"name": "%s", "type": "aiAgentUtils/v1/skillsTool", "disabled": %s, "parameters": {"skills": %s}}
-            """.formatted(name, disabled, List.of(aiSkillIds));
+            {"name": "%s", "type": "aiAgentUtils/v1/skillsTool", "disabled": %s, "parameters": {"skills": %s}}"""
+            .formatted(name, disabled, List.of(aiSkillIds));
     }
 
     private void whenWorkflow(String workflowId, String... tasks) {
