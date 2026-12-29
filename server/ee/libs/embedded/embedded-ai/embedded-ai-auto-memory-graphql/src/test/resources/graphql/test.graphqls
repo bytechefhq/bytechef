@@ -10,13 +10,6 @@ type Mutation {
 
 scalar Long
 
-enum AiAutoMemoryType {
-    USER
-    FEEDBACK
-    PROJECT
-    REFERENCE
-}
-
 enum AiAutoMemoryPrincipalType {
     USER
     PROJECT_DEPLOYMENT

@@ -9,11 +9,9 @@ import {
     AiAutoMemoryDetailI,
     AiAutoMemoryI,
     AiAutoMemoryPrincipalTypeType,
-    AiAutoMemoryTypeType,
 } from '@/pages/automation/ai/memories/hooks/useAiAutoMemories';
 import {
     AiAutoMemoryPrincipalType,
-    AiAutoMemoryType,
     EmbeddedAiAutoMemoriesQuery,
     EmbeddedAiAutoMemoryConnectedUsersQuery,
     useDeleteEmbeddedAiAutoMemoryMutation as useGeneratedDeleteEmbeddedAiAutoMemoryMutation,
@@ -92,7 +90,6 @@ function toEmbeddedMemory(memory: GraphQlEmbeddedMemoryType): EmbeddedAiAutoMemo
                   name: memory.integration.name ?? null,
               }
             : null,
-        memoryType: memory.memoryType as AiAutoMemoryTypeType,
         name: memory.name,
         principalId: Number(memory.principalId),
         principalType: memory.principalType as AiAutoMemoryPrincipalTypeType,
@@ -107,29 +104,18 @@ export const EmbeddedAiAutoMemoriesKeys = {
     all: ['embeddedAiAutoMemories'] as const,
     connectedUsers: (environmentId: number) =>
         [...EmbeddedAiAutoMemoriesKeys.all, 'connectedUsers', environmentId] as const,
-    list: (environmentId: number, connectedUserId?: number, memoryType?: AiAutoMemoryTypeType) =>
-        [
-            ...EmbeddedAiAutoMemoriesKeys.all,
-            'list',
-            environmentId,
-            connectedUserId ?? 'ALL',
-            memoryType ?? 'ALL',
-        ] as const,
+    list: (environmentId: number, connectedUserId?: number) =>
+        [...EmbeddedAiAutoMemoriesKeys.all, 'list', environmentId, connectedUserId ?? 'ALL'] as const,
 };
 
-export function useEmbeddedAiAutoMemoriesQuery(
-    environmentId: number,
-    connectedUserId?: number,
-    memoryType?: AiAutoMemoryTypeType
-) {
+export function useEmbeddedAiAutoMemoriesQuery(environmentId: number, connectedUserId?: number) {
     return useGeneratedEmbeddedAiAutoMemoriesQuery<EmbeddedAiAutoMemoryI[], Error>(
         {
             connectedUserId: connectedUserId === undefined ? undefined : String(connectedUserId),
             environment: environmentId,
-            memoryType: memoryType as AiAutoMemoryType | undefined,
         },
         {
-            queryKey: EmbeddedAiAutoMemoriesKeys.list(environmentId, connectedUserId, memoryType),
+            queryKey: EmbeddedAiAutoMemoriesKeys.list(environmentId, connectedUserId),
             select: (data: EmbeddedAiAutoMemoriesQuery) => data.embeddedAiAutoMemories.map(toEmbeddedMemory),
             staleTime: 60_000,
         }
@@ -214,7 +200,6 @@ function useEmbeddedUpdateMemory(): MemoryMutationResultI<MemoryUpdateRequestI> 
                         environment: environmentId,
                         expectedVersion,
                         id: String(memory.id),
-                        memoryType: patch.memoryType as AiAutoMemoryType | undefined,
                         principalId: String(memory.principalId),
                         principalType: memory.principalType as AiAutoMemoryPrincipalType,
                         title: patch.title,

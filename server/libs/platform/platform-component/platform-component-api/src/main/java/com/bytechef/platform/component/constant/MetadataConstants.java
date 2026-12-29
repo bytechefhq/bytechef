@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.component.constant;
 
+import com.bytechef.platform.component.definition.Respondents;
+
 /**
  * @author Ivica Cardic
  */
@@ -41,7 +43,10 @@ public class MetadataConstants {
     public static final String JOB_RESUME_ID = "jobResumeId";
     public static final String LAST_RESUMED_TASK_EXECUTION_ID = "lastResumedTaskExecutionId";
     public static final String PAUSABLE_TEST_RUN = "pausableTestRun";
+    public static final String QUESTION_RESUME = "__BYTECHEF_QUESTION_RESUME__";
     public static final String QUEUED_SUSPENDS = "queuedSuspends";
+    public static final String RESPONDENT_CONNECTION_IDS = Respondents.RESPONDENT_CONNECTION_IDS;
+    public static final String RESPONDENTS = Respondents.RESPONDENTS;
     public static final String RESTARTED_BY = "restartedBy";
     public static final String RESUME_DATA = "__resumeData";
     public static final String STREAMING_RESUME = "__BYTECHEF_STREAMING_RESUME__";

@@ -115,7 +115,7 @@ class AiAutoMemoryFacadeAuditIntTest {
     void testUpdateOfOwnMemoryRecordsTheMemoryButNotItsContent() {
         String content = "remember " + UUID.randomUUID();
 
-        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch(null, null, null, content);
+        AiAutoMemoryPatch aiAutoMemoryPatch = new AiAutoMemoryPatch(null, null, content);
 
         AiAutoMemoryOwner aiAutoMemoryOwner = new AiAutoMemoryOwner(
             WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, USER_ID, Environment.PRODUCTION);

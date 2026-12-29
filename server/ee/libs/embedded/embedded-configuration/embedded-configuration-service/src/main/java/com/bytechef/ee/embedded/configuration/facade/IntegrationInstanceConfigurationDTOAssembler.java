@@ -9,6 +9,7 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
@@ -214,16 +215,16 @@ public class IntegrationInstanceConfigurationDTOAssembler {
         return integration.getCategoryId() == null ? null : categoryService.getCategory(integration.getCategoryId());
     }
 
-    private Instant getJobEndDate(Long jobId) {
+    private Instant getJobLastExecutionDate(Long jobId) {
         Job job = jobService.getJob(jobId);
 
-        return job.getEndDate();
+        return SuspendedJobs.getLastExecutionDate(job);
     }
 
     private Instant getWorkflowLastExecutionDate(long integrationInstanceConfigurationId, List<String> workflowIds) {
         return principalJobService.fetchLastWorkflowJobId(
             integrationInstanceConfigurationId, workflowIds, PlatformType.EMBEDDED)
-            .map(this::getJobEndDate)
+            .map(this::getJobLastExecutionDate)
             .orElse(null);
     }
 

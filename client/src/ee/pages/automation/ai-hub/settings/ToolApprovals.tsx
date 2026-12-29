@@ -92,7 +92,11 @@ const ToolApprovals = () => {
 
     return (
         <>
-            <PageLoader errors={[rulesError, defaultToolNamesError]} loading={rulesLoading || defaultToolNamesLoading}>
+            <PageLoader
+                className="min-h-0 flex-1"
+                errors={[rulesError, defaultToolNamesError]}
+                loading={rulesLoading || defaultToolNamesLoading}
+            >
                 <Tabs
                     className="flex-1"
                     onValueChange={(value) => setActiveTab(value as ToolApprovalsTabType)}

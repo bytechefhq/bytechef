@@ -198,7 +198,8 @@ class ComponentProtoMapperTest {
         }
 
         ComponentHandler aiAgentComponentHandler = new AiAgentComponentHandler(
-            mock(AiAgentToolFacade.class), mock(ClusterElementDefinitionService.class), mock(ToolCallingManager.class),
+            mock(AiAgentToolFacade.class), mock(ClusterElementDefinitionService.class),
+            _ -> mock(ToolCallingManager.class),
             List.of());
         ComponentHandler scheduleComponentHandler = new ScheduleComponentHandler(mock(TriggerScheduler.class));
 

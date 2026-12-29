@@ -59,16 +59,6 @@ type McpComponent {
     mcpServerId: ID!
 }
 
-input McpComponentWithToolsInput {
-    componentName: String!
-    componentVersion: Int!
-    mcpServerId: ID!
-    connectionId: ID
-    requiredAuthorities: [String!]
-    tools: [McpToolInputForComponent!]!
-    version: Int
-}
-
 input McpToolInputForComponent {
     name: String!
     parameters: Map
@@ -80,13 +70,6 @@ type McpServer {
     type: PlatformType!
     enabled: Boolean!
     secretKey: String!
-}
-
-input McpServerUpdateInput {
-    name: String
-    enabled: Boolean
-    enforceToolAuthorization: Boolean
-    authenticationRequired: Boolean
 }
 
 type McpTool {

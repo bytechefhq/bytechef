@@ -39,6 +39,8 @@ public class TenantContext {
     private static final Logger log = LoggerFactory.getLogger(TenantContext.class);
 
     public static <V> V callWithTenantId(String tenantId, Callable<V> callable) {
+        validateTenantId(tenantId);
+
         String curTenantId = getCurrentTenantId();
 
         try {
@@ -81,6 +83,8 @@ public class TenantContext {
     }
 
     public static void runWithTenantId(String tenantId, Runnable runnable) {
+        validateTenantId(tenantId);
+
         String curTenantId = getCurrentTenantId();
 
         try {
@@ -113,11 +117,17 @@ public class TenantContext {
     }
 
     public static void setCurrentTenantId(String tenantId) {
-        Assert.notNull(tenantId, "tenantId must not be null");
+        validateTenantId(tenantId);
 
         currentTenant.set(tenantId);
 
         MDC.put("tenantId", tenantId);
+    }
+
+    private static void validateTenantId(String tenantId) {
+        Assert.notNull(tenantId, "tenantId must not be null");
+
+        TenantIdValidator.validate(tenantId);
     }
 
     @FunctionalInterface

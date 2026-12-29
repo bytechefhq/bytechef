@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 import static com.bytechef.component.discord.constant.DiscordConstants.CONTENT;
 import static com.bytechef.component.discord.constant.DiscordConstants.GUILD_ID;
@@ -37,10 +38,14 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalButtonPayload;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.discord.util.DiscordQuestionComponents;
+import com.bytechef.component.discord.util.DiscordQuestionComponents.Message;
 import com.bytechef.component.discord.util.DiscordUtils;
 import com.bytechef.messaging.commons.ApprovalMessageUtils;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -70,50 +75,92 @@ public class DiscordApprovalChannel {
             .object(() -> DiscordApprovalChannel::perform);
 
     private static final int MAX_DESCRIPTION_LENGTH = 1_300;
+    private static final String PLACE = "DISCORD";
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
 
+        boolean respondentsRestricted = ApprovalMessageUtils.isRestricted(inputParameters);
+        boolean placeListed = ApprovalMessageUtils.isPlaceListed(inputParameters, PLACE);
+
+        ApprovalMessageUtils.checkRespondents(
+            respondentsRestricted && placeListed, connectionParameters.getString(PUBLIC_KEY),
+            "the Application Public Key");
+
         String channelId = inputParameters.getRequiredString(CHANNEL_ID);
 
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
+        boolean approvalWithoutInputs =
+            inputs.isEmpty() && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND));
+
         String content = buildSummaryText(inputParameters, formUrl);
 
-        Http.Body body;
+        String requestKind = inputParameters.getString(REQUEST_KIND);
+
+        boolean answerRequest = ApprovalChannelFunction.isAnswerRequest(requestKind);
+
+        Map<String, Object> message = new LinkedHashMap<>();
+
+        if (answerRequest) {
+            message.put("allowed_mentions", Map.of("parse", List.of()));
+        }
 
         if (formUrl == null || formUrl.isBlank()) {
-            body = Http.Body.of(
-                CONTENT, content + "\nThe approval form link is unavailable because no public URL is configured.");
+            ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Discord");
+
+            message.put(CONTENT, content + "\n" + ApprovalMessageUtils.unavailableLinkText(requestKind));
         } else {
             String publicKey = connectionParameters.getString(PUBLIC_KEY);
 
-            boolean inPlace = publicKey != null && !publicKey.isBlank();
+            boolean inPlace = publicKey != null && !publicKey.isBlank() &&
+                (!respondentsRestricted || placeListed);
 
-            String shortId = inputs.isEmpty() && inPlace
+            String shortId = approvalWithoutInputs && inPlace
                 ? getShortResumeId(inputParameters)
                 : null;
 
-            List<Map<String, Object>> buttons;
+            List<Map<String, Object>> rows;
 
-            if (shortId != null) {
-                buttons = List.of(
-                    interactionButton("Approve", 1, ApprovalButtonPayload.encode(shortId, true)),
-                    interactionButton("Discard", 4, ApprovalButtonPayload.encode(shortId, false)));
-                content = content + "\nApprove or Discard below, or open the form: " + formUrl;
-            } else if (inputs.isEmpty()) {
-                buttons = List.of(
-                    linkButton("Approve", formUrl + "?approved=true"),
-                    linkButton("Discard", formUrl + "?approved=false"));
-            } else {
-                buttons = List.of(linkButton("Open Approval Form", formUrl));
+            Optional<Message> questionMessage = Optional.empty();
+
+            if (inPlace && answerRequest) {
+                questionMessage = DiscordQuestionComponents.of(
+                    inputs, content, getShortResumeId(inputParameters), formUrl, requestKind);
             }
 
-            body = Http.Body.of(
-                CONTENT, content,
-                "components", List.of(Map.of("type", 1, "components", buttons)));
+            if (questionMessage.isPresent()) {
+                Message question = questionMessage.get();
+
+                content = question.content();
+                rows = question.rows();
+            } else if (shortId != null) {
+                rows = List.of(
+                    actionRow(
+                        List.of(
+                            interactionButton("Approve", 1, ApprovalButtonPayload.encode(shortId, true)),
+                            interactionButton("Discard", 4, ApprovalButtonPayload.encode(shortId, false)))));
+                content = content + "\nApprove or Discard below, or open the form: " + formUrl;
+            } else if (approvalWithoutInputs && !respondentsRestricted) {
+                rows = List.of(
+                    actionRow(
+                        List.of(
+                            linkButton("Approve", formUrl + "?approved=true"),
+                            linkButton("Discard", formUrl + "?approved=false"))));
+            } else {
+                ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Discord");
+
+                String linkLabel = ApprovalMessageUtils.formLinkLabel(requestKind);
+
+                rows = List.of(actionRow(List.of(linkButton(linkLabel, formUrl))));
+            }
+
+            message.put(CONTENT, content);
+            message.put("components", rows);
         }
+
+        Http.Body body = Http.Body.of(message);
 
         return context
             .http(http -> http.post("/channels/" + channelId + "/messages"))
@@ -121,6 +168,10 @@ public class DiscordApprovalChannel {
             .configuration(responseType(Http.ResponseType.JSON))
             .execute()
             .getBody(new TypeReference<>() {});
+    }
+
+    private static Map<String, Object> actionRow(List<Map<String, Object>> buttons) {
+        return Map.of("type", 1, "components", buttons);
     }
 
     private static Map<String, Object> linkButton(String label, String url) {
@@ -174,7 +225,7 @@ public class DiscordApprovalChannel {
         return builder.toString();
     }
 
-    static String escapeMarkdown(String text) {
+    public static String escapeMarkdown(String text) {
         return text.replace("\\", "\\\\")
             .replace("[", "\\[")
             .replace("]", "\\]")

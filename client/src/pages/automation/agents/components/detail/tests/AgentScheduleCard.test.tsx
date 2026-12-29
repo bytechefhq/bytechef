@@ -3,12 +3,52 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, fireEvent, render, screen, within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {ReactNode} from 'react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {beforeAll, beforeEach, describe, expect, it, vi} from 'vitest';
 
-const {addAgentChannelMutate, deleteAgentChannelMutate, updateAgentChannelMutate} = vi.hoisted(() => ({
+beforeAll(() => {
+    Element.prototype.hasPointerCapture = vi.fn(() => false);
+    Element.prototype.scrollIntoView = vi.fn();
+    Element.prototype.setPointerCapture = vi.fn();
+    Element.prototype.releasePointerCapture = vi.fn();
+});
+
+const {addAgentChannelMutate, deleteAgentChannelMutate, submittedValues, updateAgentChannelMutate} = vi.hoisted(() => ({
     addAgentChannelMutate: vi.fn(),
     deleteAgentChannelMutate: vi.fn(),
+    submittedValues: {current: {connectionId: null as string | null, parameters: {} as object}},
     updateAgentChannelMutate: vi.fn(),
+}));
+
+vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
+    default: ({
+        onSubmit,
+        picker,
+    }: {
+        onSubmit: (values: {connectionId: string | null; parameters: object}) => void;
+        picker?: ReactNode;
+    }) => (
+        <div>
+            {picker}
+
+            <button onClick={() => onSubmit(submittedValues.current)} type="button">
+                Save channel
+            </button>
+        </div>
+    ),
+}));
+
+vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
+    useWorkspaceStore: vi.fn((selector) => selector({currentWorkspaceId: 7})),
+}));
+
+vi.mock('@/shared/queries/platform/clusterElementDefinitions.queries', () => ({
+    useGetRootComponentClusterElementDefinitions: () => ({
+        data: [
+            {componentName: 'chat', componentVersion: 1, name: 'chatApprovalChannel', title: 'Chat'},
+            {componentName: 'slack', componentVersion: 2, name: 'slackApprovalChannel', title: 'Slack'},
+            {componentName: 'email', componentVersion: 1, name: 'emailApprovalChannel', title: 'Email'},
+        ],
+    }),
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -23,6 +63,21 @@ const scheduleChannel = {
     id: 'schedule-1',
     parameters: {expression: '0 9 * * *', prompt: 'Summarize yesterday', timezone: 'UTC'},
     position: 0,
+};
+
+const scheduleChannelWithQuestionChannel = {
+    ...scheduleChannel,
+    connectionId: '7',
+    parameters: {
+        ...scheduleChannel.parameters,
+        expression: '0 9 * * ?',
+        questionChannel: {
+            clusterElementName: 'slackApprovalChannel',
+            componentName: 'slack',
+            componentVersion: 2,
+            parameters: {channel: 'C1'},
+        },
+    },
 };
 
 const slackChannel = {
@@ -43,6 +98,8 @@ beforeEach(() => {
     addAgentChannelMutate.mockReset();
     deleteAgentChannelMutate.mockReset();
     updateAgentChannelMutate.mockReset();
+
+    submittedValues.current = {connectionId: null, parameters: {}};
 });
 
 describe('AgentScheduleCard', () => {
@@ -139,6 +196,160 @@ describe('AgentScheduleCard', () => {
             },
             {onSuccess: expect.any(Function)}
         );
+    });
+
+    it('saves a schedule with its question channel and connection', async () => {
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[]} />);
+
+        submittedValues.current = {connectionId: '7', parameters: {channel: 'C1'}};
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add schedule'}));
+
+        fireEvent.change(screen.getByLabelText('Time'), {target: {value: '09:00'}});
+        fireEvent.change(screen.getByLabelText('Prompt'), {target: {value: 'Summarise yesterday'}});
+
+        await userEvent.click(screen.getByRole('button', {name: 'Choose a channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Add'}));
+
+        expect(addAgentChannelMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    agentId: 'agent-1',
+                    channelType: 'schedule',
+                    connectionId: '7',
+                    parameters: {
+                        expression: '0 9 * * ?',
+                        frequencyKind: 'DAILY',
+                        name: '',
+                        prompt: 'Summarise yesterday',
+                        questionChannel: {
+                            clusterElementName: 'slackApprovalChannel',
+                            componentName: 'slack',
+                            componentVersion: 2,
+                            parameters: {channel: 'C1'},
+                        },
+                        timeOfDay: '09:00',
+                        timezone: 'UTC',
+                    },
+                },
+            },
+            {onSuccess: expect.any(Function)}
+        );
+    });
+
+    it('keeps the question channel when only the prompt changes', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[scheduleChannelWithQuestionChannel] as any} />);
+
+        await userEvent.click(screen.getByRole('button', {name: /edit schedule/i}));
+
+        expect(screen.getByText('Slack')).toBeInTheDocument();
+
+        fireEvent.change(screen.getByLabelText('Prompt'), {target: {value: 'Summarize the week'}});
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(updateAgentChannelMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    connectionId: '7',
+                    id: 'schedule-1',
+                    parameters: {
+                        cronExpression: '0 9 * * ?',
+                        expression: '0 9 * * ?',
+                        frequencyKind: 'CUSTOM_CRON',
+                        name: '',
+                        prompt: 'Summarize the week',
+                        questionChannel: {
+                            clusterElementName: 'slackApprovalChannel',
+                            componentName: 'slack',
+                            componentVersion: 2,
+                            parameters: {channel: 'C1'},
+                        },
+                        timezone: 'UTC',
+                    },
+                },
+            },
+            {onSuccess: expect.any(Function)}
+        );
+    });
+
+    it('removes the question channel', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[scheduleChannelWithQuestionChannel] as any} />);
+
+        await userEvent.click(screen.getByRole('button', {name: /edit schedule/i}));
+        await userEvent.click(screen.getByRole('button', {name: 'Remove Slack channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(updateAgentChannelMutate).toHaveBeenCalledWith(
+            {
+                input: {
+                    connectionId: null,
+                    id: 'schedule-1',
+                    parameters: {
+                        cronExpression: '0 9 * * ?',
+                        expression: '0 9 * * ?',
+                        frequencyKind: 'CUSTOM_CRON',
+                        name: '',
+                        prompt: 'Summarize yesterday',
+                        timezone: 'UTC',
+                    },
+                },
+            },
+            {onSuccess: expect.any(Function)}
+        );
+    });
+
+    it('sends the connection of the new channel when the question channel is replaced', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[scheduleChannelWithQuestionChannel] as any} />);
+
+        submittedValues.current = {connectionId: '9', parameters: {channel: 'C2'}};
+
+        await userEvent.click(screen.getByRole('button', {name: /edit schedule/i}));
+        await userEvent.click(screen.getByRole('button', {name: 'Remove Slack channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Choose a channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        expect(updateAgentChannelMutate.mock.calls[0][0].input).toEqual(
+            expect.objectContaining({
+                connectionId: '9',
+                parameters: expect.objectContaining({
+                    questionChannel: expect.objectContaining({parameters: {channel: 'C2'}}),
+                }),
+            })
+        );
+    });
+
+    it('never sends the connection of the old channel when the question channel is switched to one without a connection', async () => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        wrap(<AgentScheduleCard agentId="agent-1" channels={[scheduleChannelWithQuestionChannel] as any} />);
+
+        submittedValues.current = {connectionId: null, parameters: {port: 25}};
+
+        await userEvent.click(screen.getByRole('button', {name: /edit schedule/i}));
+        await userEvent.click(screen.getByRole('button', {name: 'Remove Slack channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Choose a channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+        await userEvent.click(screen.getByRole('option', {name: 'Email'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Save'}));
+
+        const {input} = updateAgentChannelMutate.mock.calls[0][0];
+
+        expect(input.connectionId).toBeNull();
+        expect(input.parameters.questionChannel).toEqual({
+            clusterElementName: 'emailApprovalChannel',
+            componentName: 'email',
+            componentVersion: 1,
+            parameters: {port: 25},
+        });
     });
 
     it('refuses a cron expression the scheduler cannot run and explains it while it is typed', async () => {

@@ -18,6 +18,7 @@ package com.bytechef.atlas.execution.domain;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -27,70 +28,79 @@ import org.junit.jupiter.api.Test;
 class SuspendedJobsTest {
 
     @Test
-    void testIsSuspendedWhenStoppedWithResumeId() {
-        assertThat(SuspendedJobs.isSuspended(createJob(Job.Status.STOPPED, true))).isTrue();
+    void testLastExecutionDateOfAWaitingJobIsItsStart() {
+        Instant startDate = Instant.parse("2026-01-01T10:00:00Z");
+        Instant endDate = Instant.parse("2026-01-01T10:05:00Z");
+
+        Job job = new Job(1L);
+
+        job.setStartDate(startDate);
+        job.setStatus(Job.Status.WAITING);
+
+        assertThat(SuspendedJobs.getLastExecutionDate(job)).isEqualTo(startDate);
+
+        job.setStatus(Job.Status.STARTED);
+
+        assertThat(SuspendedJobs.getLastExecutionDate(job)).isNull();
+
+        job.setEndDate(endDate);
+        job.setStatus(Job.Status.COMPLETED);
+
+        assertThat(SuspendedJobs.getLastExecutionDate(job)).isEqualTo(endDate);
     }
 
     @Test
-    void testIsSuspendedWhenStoppedWithoutResumeId() {
-        assertThat(SuspendedJobs.isSuspended(createJob(Job.Status.STOPPED, false))).isFalse();
-    }
+    void testOnlyAWaitingJobIsSuspended() {
+        Map<String, Object> metadata = Map.of(
+            SuspendedJobs.JOB_RESUME_ID, "resume-id", SuspendedJobs.WAIT_FOR_APPROVAL, true);
 
-    @Test
-    void testIsSuspendedWhenStartedWithResumeId() {
-        assertThat(SuspendedJobs.isSuspended(createJob(Job.Status.STARTED, true))).isFalse();
-    }
-
-    @Test
-    void testIsStoppedByUserWhenStoppedWithoutResumeId() {
-        assertThat(SuspendedJobs.isStoppedByUser(createJob(Job.Status.STOPPED, false))).isTrue();
-    }
-
-    @Test
-    void testIsStoppedByUserWhenSuspended() {
-        assertThat(SuspendedJobs.isStoppedByUser(createJob(Job.Status.STOPPED, true))).isFalse();
-    }
-
-    @Test
-    void testIsStoppedByUserWhenWaitingForApproval() {
-        Job job = createJob(Job.Status.STOPPED, false);
-
-        job.setMetadata(Map.of(SuspendedJobs.WAIT_FOR_APPROVAL, true));
-
-        assertThat(SuspendedJobs.isStoppedByUser(job)).isFalse();
-    }
-
-    @Test
-    void testIsStoppedByUserWhenCompleted() {
-        assertThat(SuspendedJobs.isStoppedByUser(createJob(Job.Status.COMPLETED, false))).isFalse();
-    }
-
-    private static Job createJob(Job.Status status, boolean withResumeId) {
-        Job job = new Job();
-
-        job.setStatus(status);
-
-        if (withResumeId) {
-            job.setMetadata(Map.of(SuspendedJobs.JOB_RESUME_ID, "abc"));
+        for (Job.Status status : Job.Status.values()) {
+            assertThat(SuspendedJobs.isSuspended(createJob(status, metadata)))
+                .as(status.name())
+                .isEqualTo(status == Job.Status.WAITING);
         }
-
-        return job;
     }
 
     @Test
-    void testStoppedJobWithResumeIdIsSuspended() {
-        Job job = createJob(Job.Status.STOPPED, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
+    void testAWaitingJobCanRunTheTasksOfItsOtherBranches() {
+        Job job = createJob(Job.Status.WAITING, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 
-        assertThat(SuspendedJobs.isSuspended(job)).isTrue();
         assertThat(SuspendedJobs.canRunTasks(job)).isTrue();
     }
 
     @Test
-    void testStoppedJobWithoutResumeIdIsNotSuspended() {
-        Job job = createJob(Job.Status.STOPPED, Map.of());
+    void testAStoppedJobCannotRunTasksWhateverItsMetadata() {
+        Job job = createJob(
+            Job.Status.STOPPED,
+            Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id", SuspendedJobs.WAIT_FOR_APPROVAL, true));
 
-        assertThat(SuspendedJobs.isSuspended(job)).isFalse();
         assertThat(SuspendedJobs.canRunTasks(job)).isFalse();
+    }
+
+    @Test
+    void testClosingACancelledWaitSpendsTheResumeId() {
+        Job job = createJob(
+            Job.Status.WAITING,
+            Map.of(
+                SuspendedJobs.JOB_RESUME_ID, "resume-id", SuspendedJobs.TASK_EXECUTION_RESUME_ID, 7L,
+                SuspendedJobs.WAIT_FOR_APPROVAL, true, "type", "AUTOMATION"));
+
+        SuspendedJobs.closeCancelledWait(job);
+
+        assertThat(job.getMetadata()).isEqualTo(
+            Map.of(
+                SuspendedJobs.CANCELLED_JOB_RESUME_ID, "resume-id", SuspendedJobs.CONSUMED_JOB_RESUME_ID, "resume-id",
+                SuspendedJobs.JOB_RESUME_ID, "resume-id", SuspendedJobs.LAST_RESUMED_TASK_EXECUTION_ID, 7L,
+                SuspendedJobs.TASK_EXECUTION_RESUME_ID, 7L, "type", "AUTOMATION"));
+    }
+
+    @Test
+    void testClosingACancelledWaitWithoutAResumeIdOnlyForgetsTheApproval() {
+        Job job = createJob(Job.Status.WAITING, Map.of(SuspendedJobs.WAIT_FOR_APPROVAL, true));
+
+        SuspendedJobs.closeCancelledWait(job);
+
+        assertThat(job.getMetadata()).isEmpty();
     }
 
     @Test
@@ -104,7 +114,7 @@ class SuspendedJobsTest {
     @Test
     void testEndedJobsCannotRunTasksEvenWithAResumeId() {
         for (Job.Status status : new Job.Status[] {
-            Job.Status.CANCELLED, Job.Status.COMPLETED, Job.Status.FAILED
+            Job.Status.CANCELLED, Job.Status.COMPLETED, Job.Status.FAILED, Job.Status.STOPPED
         }) {
             Job job = createJob(status, Map.of(SuspendedJobs.JOB_RESUME_ID, "resume-id"));
 

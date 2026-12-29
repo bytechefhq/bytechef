@@ -48,7 +48,7 @@ public record ResolvedAgentChannel(
         @Nullable String replyMessageProperty, @Nullable String replyConversationIdProperty,
         @Nullable String replyAttachmentsProperty, Map<String, String> replyChannelParameters,
         Map<String, Object> replyFixedParameters, @Nullable String messageIdPath, @Nullable String threadIdPath,
-        @Nullable String replyThreadIdProperty) {
+        @Nullable String replyThreadIdProperty, @Nullable String personIdPath) {
 
         public Binding {
             replyChannelParameters = orderedCopyOf(replyChannelParameters);
@@ -56,7 +56,13 @@ public record ResolvedAgentChannel(
         }
     }
 
-    public record ApprovalDelivery(String componentName, String elementName, boolean connectionRequired) {
+    @SuppressFBWarnings("EI")
+    public record ApprovalDelivery(
+        String componentName, String elementName, boolean connectionRequired, Set<String> propertyNames) {
+
+        public ApprovalDelivery {
+            propertyNames = Collections.unmodifiableSet(new LinkedHashSet<>(propertyNames));
+        }
     }
 
     @SuppressFBWarnings("EI")

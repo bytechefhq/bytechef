@@ -50,6 +50,11 @@ public class ApiConnectorToolConfiguration {
             public boolean isAdminRequired(String toolName) {
                 return true;
             }
+
+            @Override
+            public boolean isPlatformWide() {
+                return true;
+            }
         };
     }
 

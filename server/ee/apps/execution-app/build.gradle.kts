@@ -61,6 +61,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-service"))
     implementation(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-service"))
     implementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-impl"))
+    implementation(project(":server:libs:platform:platform-open-question:platform-open-question-service"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-rest:platform-workflow-execution-rest-impl"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-service"))
     implementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-token-service"))
@@ -100,6 +101,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-security:platform-security-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-user:platform-user-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-data-storage:platform-data-storage-jdbc:platform-data-storage-jdbc-remote-grpc"))
+    implementation(project(":server:ee:libs:platform:platform-open-question:platform-open-question-remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-scheduler:platform-scheduler-remote-client"))
     implementation(project(":server:ee:libs:platform:platform-external-invocation-log:platform-external-invocation-log-remote-grpc"))
     implementation(project(":server:ee:libs:platform:platform-external-invocation-log:platform-external-invocation-log-service"))
@@ -128,5 +130,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-api"))
+    testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

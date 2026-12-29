@@ -26,6 +26,7 @@ dependencies {
     testImplementation(project(":server:libs:modules:components:ai:agent:guardrails"))
     testImplementation(project(":server:libs:modules:components:approval"))
     testImplementation(project(":server:libs:modules:components:workflow"))
+    testImplementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     testImplementation(project(":server:libs:modules:task-dispatchers:subflow"))
     testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:platform:platform-component:platform-component-test-int-support"))
@@ -34,6 +35,8 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-data-storage:platform-data-storage-api"))
     testImplementation(project(":server:libs:platform:platform-file-storage:platform-file-storage-api"))
     testImplementation(project(":server:libs:platform:platform-job-sync"))
+    testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
+    testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-api"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-execution:platform-workflow-execution-service"))
 

@@ -141,7 +141,7 @@ example().catch(console.error);
 |------------- | ------------- | ------------- | -------------|
 | **externalUserId** | `string` | The external user id. | [Defaults to `undefined`] |
 | **xEnvironment** | `Environment` | The environment. | [Optional] [Defaults to `undefined`] [Enum: DEVELOPMENT, STAGING, PRODUCTION] |
-| **status** | `WorkflowExecutionStatus` | The status of an execution. | [Optional] [Defaults to `undefined`] [Enum: CREATED, STARTED, STOPPED, CANCELLED, FAILED, COMPLETED, PAYMENT_REQUIRED] |
+| **status** | `WorkflowExecutionStatus` | The status of an execution. | [Optional] [Defaults to `undefined`] [Enum: CREATED, STARTED, STOPPED, CANCELLED, FAILED, COMPLETED, PAYMENT_REQUIRED, WAITING] |
 | **startDate** | `Date` | Return only executions that started on the calendar date of this instant, in the server\&#39;s time zone. | [Optional] [Defaults to `undefined`] |
 | **endDate** | `Date` | Return only executions that ended on the calendar date of this instant, in the server\&#39;s time zone. A running execution has not ended. | [Optional] [Defaults to `undefined`] |
 | **integrationInstanceConfigurationId** | `number` | The id of an integration instance configuration. | [Optional] [Defaults to `undefined`] |

@@ -95,10 +95,11 @@ const EmbeddedMemories2 = () => {
                 memories={memories}
                 renderRow={(memory) => (
                     <MemoryRow2
+                        deletable
+                        editable
                         gridClassName={EMBEDDED_MEMORY_ROW_GRID_CLASS_NAME}
                         key={memory.id}
                         memory={memory}
-                        mutable
                         onDelete={(target) => dialogTargets.setDeleteTargetId(target.id)}
                         onEdit={(target) => dialogTargets.setEditTargetId(target.id)}
                         onView={(target) => dialogTargets.setViewTargetId(target.id)}

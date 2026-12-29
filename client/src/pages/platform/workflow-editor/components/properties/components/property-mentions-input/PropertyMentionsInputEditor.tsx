@@ -6,6 +6,7 @@ import {
 } from '@/pages/platform/workflow-editor/components/properties/components/property-mentions-input/propertyMentionsInputEditorSuggestionOptions';
 import {registerPendingSave} from '@/pages/platform/workflow-editor/components/properties/pendingPropertySaves';
 import {isSingleDataPill} from '@/pages/platform/workflow-editor/components/properties/propertyInputMode';
+import {isEmptyExpressionValue} from '@/pages/platform/workflow-editor/components/properties/respondentsProperty';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowNodeDetailsPanelStore from '@/pages/platform/workflow-editor/stores/useWorkflowNodeDetailsPanelStore';
 import {resolveArrayIndexTemplate} from '@/pages/platform/workflow-editor/utils/dataPillArrayIndex';
@@ -76,6 +77,7 @@ interface PropertyMentionsInputEditorProps {
     onFormulaKey?: () => void;
     onSinglePillAbandoned?: () => boolean | void;
     onValueChange?: (value: string | number) => void;
+    onValueClear?: () => void;
     pillRequired?: boolean;
     placeholder?: string;
     setIsFormulaMode?: (isFormulaMode: boolean) => void;
@@ -143,6 +145,7 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
             onFormulaKey,
             onSinglePillAbandoned,
             onValueChange,
+            onValueClear,
             path,
             pillRequired = false,
             placeholder,
@@ -172,6 +175,7 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
         const isFormulaModeRef = useRef(isFormulaMode);
         const setIsFormulaModeRef = useRef(setIsFormulaMode);
         const onFormulaKeyRef = useRef(onFormulaKey);
+        const onValueClearRef = useRef(onValueClear);
         const restoreFocusAfterExitRef = useRef(false);
         const appliedFocusTokenRef = useRef<number | undefined>(undefined);
         const previousFormulaModeRef = useRef(isFormulaMode);
@@ -180,6 +184,7 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
         isFormulaModeRef.current = isFormulaMode;
         setIsFormulaModeRef.current = setIsFormulaMode;
         onFormulaKeyRef.current = onFormulaKey;
+        onValueClearRef.current = onValueClear;
 
         const {currentNode} = useWorkflowNodeDetailsPanelStore(
             useShallow((state) => ({
@@ -214,6 +219,12 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
                             !(updateWorkflowNodeParameterMutation || updateClusterElementParameterMutation) ||
                             !path
                         ) {
+                            return;
+                        }
+
+                        if (onValueClearRef.current) {
+                            onValueClearRef.current();
+
                             return;
                         }
 
@@ -406,16 +417,20 @@ const PropertyMentionsInputEditor = forwardRef<Editor, PropertyMentionsInputEdit
                         return;
                     }
 
+                    const clearValue = isEmptyExpressionValue(valueToSave) ? onValueClearRef.current : undefined;
+
                     savingRef.current = Promise.resolve(
-                        saveProperty({
-                            includeInMetadata: true,
-                            path,
-                            type,
-                            updateClusterElementParameterMutation,
-                            updateWorkflowNodeParameterMutation,
-                            value: valueToSave,
-                            workflowId,
-                        })
+                        clearValue
+                            ? clearValue()
+                            : saveProperty({
+                                  includeInMetadata: true,
+                                  path,
+                                  type,
+                                  updateClusterElementParameterMutation,
+                                  updateWorkflowNodeParameterMutation,
+                                  value: valueToSave,
+                                  workflowId,
+                              })
                     )
                         .then(() => {
                             lastSavedRef.current = valueToSave;

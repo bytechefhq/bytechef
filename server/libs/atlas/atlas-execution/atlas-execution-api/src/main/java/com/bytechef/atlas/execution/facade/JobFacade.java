@@ -40,12 +40,13 @@ public interface JobFacade {
     @Deprecated
     void resumeApproval(long jobId, String uuid, boolean approved);
 
-    void resumeJob(long id);
-
-    void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data);
+    /**
+     * Restarts a STOPPED, FAILED or PAYMENT_REQUIRED job from its current step. A WAITING job is refused.
+     */
+    void restartJob(long id);
 
     /**
-     * Continues a job the caller has already moved from STOPPED to STARTED.
+     * Continues a job the caller has already moved from WAITING to STARTED.
      *
      * @param id              the job id
      * @param taskExecutionId the suspended task execution id, or null

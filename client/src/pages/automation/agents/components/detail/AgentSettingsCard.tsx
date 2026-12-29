@@ -16,7 +16,7 @@ import {
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {useQueryClient} from '@tanstack/react-query';
-import {useState} from 'react';
+import {FocusEvent, useState} from 'react';
 import {toast} from 'sonner';
 
 type WebSearchProviderType = 'BRAVE' | 'FIRECRAWL' | 'NATIVE';
@@ -63,6 +63,8 @@ const THINKING_MODEL_PROVIDERS = [
 const REASONING_EFFORTS: ReasoningEffortType[] = ['LOW', 'MEDIUM', 'HIGH'];
 
 const DEFAULT_MAX_TOOL_CALLS = 150;
+const MAX_CALLS_PER_TOOL = 40;
+const TOOL_CALLS_UPPER_LIMIT = 1000;
 
 type ReasoningEffortType = 'HIGH' | 'LOW' | 'MEDIUM';
 
@@ -216,10 +218,15 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
         commit(builtInTools, {...topLevelSettings, reasoningEffort: value as ReasoningEffortType});
     };
 
-    const handleMaxToolCallsBlur = (value: string) => {
-        const trimmed = value.trim();
+    const handleMaxToolCallsBlur = (event: FocusEvent<HTMLInputElement>) => {
+        const trimmed = event.target.value.trim();
         const parsed = trimmed === '' ? null : Number(trimmed);
-        const maxToolCalls = parsed != null && Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : null;
+        const maxToolCalls =
+            parsed != null && Number.isFinite(parsed) && parsed >= 1
+                ? Math.min(Math.floor(parsed), TOOL_CALLS_UPPER_LIMIT)
+                : null;
+
+        event.target.value = maxToolCalls == null ? '' : String(maxToolCalls);
 
         if (maxToolCalls === topLevelSettings.maxToolCalls) {
             return;
@@ -273,7 +280,7 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
                         />
                     }
                     controlId="agent-settings-ask-user-question"
-                    description="Lets the agent pause a run to ask the user a clarifying question."
+                    description="Lets the agent ask a person a clarifying question. It asks in the chat, or in the place chosen on a schedule."
                     label="Ask user question"
                 />
 
@@ -451,15 +458,15 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
                             className="w-56"
                             defaultValue={topLevelSettings.maxToolCalls ?? ''}
                             id="agent-settings-max-tool-calls"
-                            max={1000}
+                            max={TOOL_CALLS_UPPER_LIMIT}
                             min={1}
-                            onBlur={(event) => handleMaxToolCallsBlur(event.target.value)}
+                            onBlur={handleMaxToolCallsBlur}
                             placeholder={String(DEFAULT_MAX_TOOL_CALLS)}
                             type="number"
                         />
                     }
                     controlId="agent-settings-max-tool-calls"
-                    description={`Across all tools in one run. Leave empty for ${DEFAULT_MAX_TOOL_CALLS}.`}
+                    description={`Across all tools in one run. Leave empty for ${DEFAULT_MAX_TOOL_CALLS}. One tool can be called at most ${MAX_CALLS_PER_TOOL} times.`}
                     label="Max tool calls"
                 />
             </fieldset>

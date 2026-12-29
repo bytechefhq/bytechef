@@ -1,5 +1,5 @@
+import {EmbeddedMcpComponentType} from '@/ee/pages/embedded/mcp-servers/embeddedMcpComponent.types';
 import {
-    McpComponent,
     useEmbeddedMcpComponentsByServerIdQuery,
     useMcpComponentDefinitionsQuery,
     useMcpComponentIntegrationsQuery,
@@ -13,7 +13,7 @@ const getComponentKey = (name: string, version: number | null | undefined) => `$
 const useMcpComponentDialogComponentSelectionStep = (
     open: boolean,
     mcpServerId: string,
-    mcpComponent?: McpComponent
+    mcpComponent?: EmbeddedMcpComponentType
 ) => {
     const [searchTerm, setSearchTerm] = useState('');
 

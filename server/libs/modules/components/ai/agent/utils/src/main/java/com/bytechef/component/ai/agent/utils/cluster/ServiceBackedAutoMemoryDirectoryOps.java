@@ -45,7 +45,7 @@ public final class ServiceBackedAutoMemoryDirectoryOps implements AutoMemoryDire
 
     @Override
     public String list(String path) {
-        List<AiAutoMemory> memories = aiAutoMemoryService.list(owner, null);
+        List<AiAutoMemory> memories = aiAutoMemoryService.list(owner);
 
         if (memories.isEmpty()) {
             return "MEMORY index is empty. Create entries with MemoryCreate.";
@@ -59,10 +59,7 @@ public final class ServiceBackedAutoMemoryDirectoryOps implements AutoMemoryDire
         for (AiAutoMemory memory : memories) {
             stringBuilder.append("- ")
                 .append(memory.getName())
-                .append(".md — [")
-                .append(memory.getMemoryType()
-                    .name())
-                .append("] ")
+                .append(".md — ")
                 .append(AutoMemoryFrontmatter.toSingleLine(memory.getTitle()));
 
             String description = memory.getDescription();
