@@ -2456,8 +2456,9 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
     (this key only). Resume and restart keep both keys. A new place that creates called runs must copy it too.
   - **What reads it.** `AppRuns` (`aiAgentUtils`): the Auto Memory tool is unavailable and the five skill actions refuse,
     also when the job cannot be read. `ComponentRuleApprovalRouteResolver` reads `STARTED_BY`, see
-    [component rules](component-rules.md). For an action tool of a nested agent, `AiAgentToolFacade` passes the run of the
-    outer agent on; without it the skill actions would see no run and allow the change.
+    [component rules](component-rules.md). For an action tool of a nested agent, and for an agent that a nested agent
+    calls, `AiAgentToolFacade` passes the run of the outer agent on; without it the skill actions would see no run and
+    allow the change.
   - **Not marked, known limits.** Runs an app only sets off: a data table trigger after the app changes a row, or a
     webhook that the app's code or an action calls. Runs that an agent of an app run starts over A2A or MCP. Runs
     started by the **Run Workflow Now** action.
