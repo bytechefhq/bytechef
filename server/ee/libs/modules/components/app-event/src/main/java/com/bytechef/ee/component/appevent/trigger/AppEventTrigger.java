@@ -55,7 +55,9 @@ public class AppEventTrigger {
                 integer(APP_EVENT_ID)
                     .label("App Event Id")
                     .description("The Id of an app event.")
-                    .options((TriggerDefinition.OptionsFunction<Long>) appEventTrigger::getOptions))
+                    .options((TriggerDefinition.OptionsFunction<Long>) appEventTrigger::getOptions)
+                    .required(true)
+                    .expressionEnabled(false))
             .output(appEventTrigger::output)
             .webhookRequest(appEventTrigger::webhookRequest);
     }
