@@ -332,4 +332,31 @@ class ClusterElementDefinitionServiceVisibilityTest {
             return "sent";
         }
     }
+
+    @Test
+    void testExecuteToolInARunRejectsDisabledComponent() {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+        ComponentConnection componentConnection = mock(ComponentConnection.class);
+
+        assertThatThrownBy(
+            () -> service.executeTool("slack", 1, "sendMessage", Map.of(), componentConnection, actionContext))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("disabled");
+
+        verifyNoInteractions(actionContext);
+    }
+
+    @Test
+    void testExecuteToolMultipleConnectionsInARunRejectsDisabledComponent() {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+        Map<String, ComponentConnection> componentConnections = Map.of();
+
+        assertThatThrownBy(
+            () -> service.executeTool(
+                "slack", 1, "sendMessage", Map.of(), Map.of(), componentConnections, actionContext))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("disabled");
+
+        verifyNoInteractions(actionContext);
+    }
 }
