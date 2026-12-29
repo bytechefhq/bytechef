@@ -26,15 +26,13 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.error.ExecutionError;
-import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.message.broker.MessageBroker;
-import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
+import com.bytechef.platform.workflow.execution.JobReplies;
 import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -113,14 +111,16 @@ public class SseStreamApplicationEventListener implements ApplicationEventListen
         String message;
 
         try {
-            message = readWebhookResponseMessage(jobId);
+            message = JobReplies.fetchWebhookResponseMessage(
+                taskExecutionService.getJobTaskExecutions(jobId), taskFileStorage::readTaskExecutionOutput)
+                .orElse(null);
         } catch (Exception exception) {
             log.warn("Failed to read the final reply of job {}", jobId, exception);
 
             return;
         }
 
-        if (message == null || message.isEmpty()) {
+        if (message == null) {
             return;
         }
 
@@ -130,48 +130,6 @@ public class SseStreamApplicationEventListener implements ApplicationEventListen
         sseStreamEvent.putMetadata(TenantContext.CURRENT_TENANT_ID, TenantContext.getCurrentTenantId());
 
         messageBroker.send(SseStreamMessageRoute.SSE_STREAM_EVENTS, sseStreamEvent);
-    }
-
-    private @Nullable String readWebhookResponseMessage(long jobId) {
-        TaskExecution lastTaskExecution = taskExecutionService.getJobTaskExecutions(jobId)
-            .stream()
-            .filter(taskExecution -> taskExecution.getMetadata()
-                .containsKey(MetadataConstants.WEBHOOK_RESPONSE))
-            .filter(taskExecution -> taskExecution.getOutput() != null)
-            .max(Comparator
-                .comparing(TaskExecution::getEndDate, Comparator.nullsFirst(Comparator.naturalOrder()))
-                .thenComparing(TaskExecution::getId, Comparator.nullsFirst(Comparator.naturalOrder())))
-            .orElse(null);
-
-        if (lastTaskExecution == null) {
-            return null;
-        }
-
-        FileEntry outputFileEntry = lastTaskExecution.getOutput();
-
-        if (outputFileEntry == null) {
-            return null;
-        }
-
-        return extractMessage(taskFileStorage.readTaskExecutionOutput(outputFileEntry));
-    }
-
-    private static @Nullable String extractMessage(@Nullable Object output) {
-        if (!(output instanceof Map<?, ?> outputMap)) {
-            return null;
-        }
-
-        Object body = outputMap.get("body");
-
-        if (body instanceof String bodyText) {
-            return bodyText;
-        }
-
-        if (body instanceof Map<?, ?> bodyMap && bodyMap.get("message") instanceof String messageText) {
-            return messageText;
-        }
-
-        return null;
     }
 
     private boolean isAwaitingSubflow(long jobId) {
