@@ -497,6 +497,14 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     @Override
+    public JobResumeOutcome resumeJobStreaming(
+        String id, Map<String, Object> data, Responder responder, LongConsumer jobIdConsumer) {
+
+        return resumeJob(
+            id, data, null, responder.displayName(), responder, ResumeMode.STREAMING, jobIdConsumer);
+    }
+
+    @Override
     public JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder) {
         return resumeJob(
             id, data, null, responder.displayName(), responder, ResumeMode.RESTRICTED, jobId -> {});
@@ -523,8 +531,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
             return JobResumeOutcome.INVALID_ID;
         }
 
-        Responder tenantResponder = resumeMode == ResumeMode.RESTRICTED && !isCurrentTenant(jobResumeId)
-            ? null : responder;
+        boolean otherTenant = resumeMode != ResumeMode.DEFAULT && !isCurrentTenant(jobResumeId);
+
+        String tenantApprovedBy = otherTenant ? null : approvedBy;
+        Responder tenantResponder = otherTenant ? null : responder;
 
         AtomicReference<List<String>> approvalInputErrorsReference = new AtomicReference<>();
 
@@ -585,7 +595,10 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
             Map<String, Object> submittedData = toSubmittedData(job, jobResumeId, channelAnswer, data, responder);
 
-            Map<String, Object> resumeData = normalizeResumeData(job, submittedData, approvedBy);
+            String recordedApprovedBy = resumeMode == ResumeMode.STREAMING && isApprovalSuspendUnreadable(job)
+                ? null : tenantApprovedBy;
+
+            Map<String, Object> resumeData = normalizeResumeData(job, submittedData, recordedApprovedBy);
 
             if (isReviewerMissing(job, resumeData, resumeMode)) {
                 return JobResumeOutcome.REVIEWER_REQUIRED;
@@ -931,6 +944,16 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
         }
     }
 
+    private boolean isApprovalSuspendUnreadable(Job job) {
+        if (!JobSuspends.isSuspendedForApproval(job)) {
+            return false;
+        }
+
+        TaskExecution taskExecution = fetchSuspendedTaskExecution(job).orElse(null);
+
+        return SuspendUtils.extractContinueParameters(readMetadata(job, taskExecution)) == null;
+    }
+
     private static boolean isCurrentTenant(JobResumeId jobResumeId) {
         return Objects.equals(jobResumeId.getTenantId(), TenantContext.getCurrentTenantId());
     }
@@ -945,7 +968,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
     }
 
     private boolean isReviewerMissing(Job job, Map<String, Object> resumeData, ResumeMode resumeMode) {
-        boolean reviewerNamed = resumeMode != ResumeMode.RESTRICTED && resumeData.containsKey(APPROVED_BY);
+        boolean reviewerNamed = resumeMode == ResumeMode.DEFAULT && resumeData.containsKey(APPROVED_BY);
 
         if (!Boolean.TRUE.equals(resumeData.get(APPROVED)) || reviewerNamed ||
             !JobSuspends.isSuspendedForApproval(job)) {
