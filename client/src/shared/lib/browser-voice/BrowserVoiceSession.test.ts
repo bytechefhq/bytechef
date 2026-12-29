@@ -1,6 +1,11 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import {BrowserVoiceSession, type VoiceEventI, type VoiceSessionStatusType} from './BrowserVoiceSession';
+import {
+    BrowserVoiceSession,
+    type VoiceEventI,
+    type VoiceSessionStatusType,
+    checkVoiceSupport,
+} from './BrowserVoiceSession';
 
 class FakeWebSocket {
     static readonly CONNECTING = 0;
@@ -737,5 +742,311 @@ describe('BrowserVoiceSession', () => {
         expect(events).toContainEqual({event: 'error', message: 'bad token', type: 'error'});
 
         session.stop();
+    });
+
+    describe('audio', () => {
+        interface FakeSourceI {
+            buffer: unknown;
+            connect: ReturnType<typeof vi.fn>;
+            disconnect: ReturnType<typeof vi.fn>;
+            onended: (() => void) | null;
+            start: ReturnType<typeof vi.fn>;
+            stop: ReturnType<typeof vi.fn>;
+        }
+
+        const channelData = new Float32Array(1600);
+        let sources: FakeSourceI[];
+        let workletPort: {onmessage: ((event: {data: ArrayBuffer}) => void) | null};
+        let createBuffer: ReturnType<typeof vi.fn>;
+
+        beforeEach(() => {
+            vi.useFakeTimers();
+            vi.advanceTimersByTime(1000);
+            stubAudioGlobals();
+
+            channelData.fill(0);
+            sources = [];
+            workletPort = {onmessage: null};
+            createBuffer = vi.fn((channels: number, length: number, sampleRate: number) => ({
+                duration: length / sampleRate,
+                getChannelData: () => channelData,
+            }));
+
+            const audioContext = {
+                audioWorklet: {addModule: vi.fn().mockResolvedValue(undefined)},
+                close: vi.fn().mockResolvedValue(undefined),
+                createBuffer,
+                createBufferSource: vi.fn(() => {
+                    const source: FakeSourceI = {
+                        buffer: null,
+                        connect: vi.fn(),
+                        disconnect: vi.fn(),
+                        onended: null,
+                        start: vi.fn(),
+                        stop: vi.fn(),
+                    };
+
+                    sources.push(source);
+
+                    return source;
+                }),
+                createMediaStreamSource: vi.fn(() => ({connect: vi.fn()})),
+                currentTime: 0,
+                destination: {},
+            };
+
+            vi.stubGlobal(
+                'AudioContext',
+                vi.fn(function AudioContext() {
+                    return audioContext;
+                })
+            );
+            vi.stubGlobal(
+                'AudioWorkletNode',
+                vi.fn(function AudioWorkletNode() {
+                    return {connect: vi.fn(), disconnect: vi.fn(), port: workletPort};
+                })
+            );
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        async function openSession(options: Partial<ConstructorParameters<typeof BrowserVoiceSession>[0]> = {}) {
+            const session = new BrowserVoiceSession({
+                mintToken: async () => 'tok-1',
+                url: 'ws://host/webhooks/1/wss',
+                ...options,
+            });
+
+            await session.start();
+
+            const ws = FakeWebSocket.lastInstance!;
+
+            ws.open();
+
+            return {session, ws};
+        }
+
+        it('sends microphone frames only while the session is not muted', async () => {
+            const {session, ws} = await openSession();
+            const frame = new ArrayBuffer(8);
+
+            workletPort.onmessage!({data: frame});
+
+            expect(ws.send.mock.calls).toEqual([[frame]]);
+
+            session.setMuted(true);
+            workletPort.onmessage!({data: frame});
+
+            expect(ws.send).toHaveBeenCalledTimes(1);
+
+            session.setMuted(false);
+            workletPort.onmessage!({data: frame});
+
+            expect(ws.send).toHaveBeenCalledTimes(2);
+
+            session.stop();
+
+            expect(workletPort.onmessage).toBeNull();
+        });
+
+        it('does not send microphone frames before the socket is open', async () => {
+            const session = new BrowserVoiceSession({
+                mintToken: async () => 'tok-1',
+                url: 'ws://host/webhooks/1/wss',
+            });
+
+            await session.start();
+
+            workletPort.onmessage!({data: new ArrayBuffer(8)});
+
+            expect(FakeWebSocket.lastInstance!.send).not.toHaveBeenCalled();
+
+            session.stop();
+        });
+
+        it('reports the volume of microphone frames at most once every 50 ms', async () => {
+            const onVolume = vi.fn();
+            const {session} = await openSession({onVolume});
+            const halfVolumeFrame = new Int16Array([0x4000, -0x4000]).buffer;
+
+            workletPort.onmessage!({data: halfVolumeFrame});
+            workletPort.onmessage!({data: halfVolumeFrame});
+
+            expect(onVolume.mock.calls).toEqual([[0.5]]);
+
+            vi.advanceTimersByTime(50);
+            workletPort.onmessage!({data: new ArrayBuffer(0)});
+
+            expect(onVolume).toHaveBeenLastCalledWith(0);
+
+            session.stop();
+        });
+
+        it('plays assistant frames one after another at the output sample rate', async () => {
+            const {session, ws} = await openSession();
+
+            ws.onmessage?.({data: JSON.stringify({event: 'connected', outputSampleRate: 8000, sessionId: 's-1'})});
+            ws.onmessage?.({data: new Int16Array(800).fill(0x4000).buffer});
+            ws.onmessage?.({data: new Int16Array(800).buffer});
+
+            expect(createBuffer).toHaveBeenNthCalledWith(1, 1, 800, 8000);
+            expect(sources[0].start.mock.calls[0][0]).toBeCloseTo(0.02);
+            expect(sources[1].start.mock.calls[0][0]).toBeCloseTo(0.12);
+
+            session.stop();
+        });
+
+        it('converts assistant frames from 16-bit integers to floats', async () => {
+            const {session, ws} = await openSession();
+
+            ws.onmessage?.({data: new Int16Array([0x4000, -0x8000]).buffer});
+
+            expect(Array.from(channelData.slice(0, 2))).toEqual([0.5, -1]);
+
+            session.stop();
+        });
+
+        it('stops only the frames that are still playing when the user starts to speak', async () => {
+            const {session, ws} = await openSession();
+
+            ws.onmessage?.({data: new ArrayBuffer(8)});
+            ws.onmessage?.({data: new ArrayBuffer(8)});
+
+            sources[0].onended!();
+            sources[1].stop.mockImplementation(() => {
+                throw new Error('already stopped');
+            });
+
+            ws.onmessage?.({data: JSON.stringify({type: 'speech_start'})});
+
+            expect(sources[0].stop).not.toHaveBeenCalled();
+            expect(sources[1].stop).toHaveBeenCalledTimes(1);
+            expect(sources[1].disconnect).toHaveBeenCalledTimes(1);
+
+            session.stop();
+        });
+
+        it('reports speaking while assistant frames arrive and silence shortly after the last one', async () => {
+            const onSpeakingChange = vi.fn();
+            const {session, ws} = await openSession({onSpeakingChange});
+
+            vi.advanceTimersByTime(200);
+
+            expect(onSpeakingChange).not.toHaveBeenCalled();
+
+            ws.onmessage?.({data: new ArrayBuffer(8)});
+            vi.advanceTimersByTime(200);
+
+            expect(onSpeakingChange.mock.calls).toEqual([[true]]);
+
+            vi.advanceTimersByTime(300);
+
+            expect(onSpeakingChange.mock.calls).toEqual([[true], [false]]);
+
+            session.stop();
+        });
+
+        it('ends the session when the server sends a session_end frame', async () => {
+            const onEvent = vi.fn();
+            const {session, ws} = await openSession({onEvent});
+
+            ws.onmessage?.({data: JSON.stringify({reason: 'session_limit', type: 'session_end'})});
+
+            expect(onEvent).toHaveBeenCalledWith({reason: 'session_limit', type: 'session_end'});
+            expect(session.getStatus()).toBe('closed');
+        });
+
+        it('reports a frame that is not JSON as an error', async () => {
+            const onEvent = vi.fn();
+            const {session, ws} = await openSession({onEvent});
+
+            ws.onmessage?.({data: 'not json'});
+
+            expect(onEvent).toHaveBeenCalledWith({message: 'not json', type: 'error'});
+
+            session.stop();
+        });
+
+        it('ignores a second start while the session is running', async () => {
+            const {session, ws} = await openSession();
+
+            await session.start();
+
+            expect(FakeWebSocket.lastInstance).toBe(ws);
+            expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+
+            session.stop();
+        });
+
+        it.each([
+            [new Error('Permission denied'), 'Permission denied'],
+            ['denied', 'Failed to start voice session'],
+        ])('ends with an error when the microphone is refused with %s', async (reason, message) => {
+            const onEvent = vi.fn();
+
+            vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValue(reason);
+
+            const session = new BrowserVoiceSession({
+                mintToken: async () => 'tok-1',
+                onEvent,
+                url: 'ws://host/webhooks/1/wss',
+            });
+
+            await session.start();
+
+            expect(onEvent.mock.calls).toEqual([[{message, type: 'error'}]]);
+            expect(session.getStatus()).toBe('error');
+        });
+
+        it('ends with an error and releases the audio when the first token cannot be created', async () => {
+            const onEvent = vi.fn();
+            const session = new BrowserVoiceSession({
+                mintToken: async () => {
+                    throw new Error('Token refused');
+                },
+                onEvent,
+                url: 'ws://host/webhooks/1/wss',
+            });
+
+            await session.start();
+
+            expect(onEvent.mock.calls).toEqual([[{message: 'Token refused', type: 'error'}]]);
+            expect(session.getStatus()).toBe('error');
+            expect(workletPort.onmessage).toBeNull();
+            expect(FakeWebSocket.lastInstance).toBeNull();
+        });
+    });
+
+    describe('checkVoiceSupport', () => {
+        beforeEach(() => {
+            stubAudioGlobals();
+            vi.stubGlobal('AudioContext', vi.fn());
+            vi.stubGlobal('AudioWorklet', vi.fn());
+            vi.stubGlobal('isSecureContext', true);
+        });
+
+        afterEach(() => {
+            vi.unstubAllGlobals();
+        });
+
+        it('returns null when the browser supports voice', () => {
+            expect(checkVoiceSupport()).toBeNull();
+        });
+
+        it.each([
+            ['AudioContext', undefined, 'Web Audio API'],
+            ['AudioWorklet', undefined, 'AudioWorklet'],
+            ['navigator', {}, 'microphone access'],
+            ['WebSocket', undefined, 'does not support WebSocket'],
+            ['isSecureContext', false, 'secure (https://) context'],
+            ['window', undefined, 'outside a browser environment'],
+        ])('explains what is missing when %s is %s', (name, value, message) => {
+            vi.stubGlobal(name, value);
+
+            expect(checkVoiceSupport()).toContain(message);
+        });
     });
 });
