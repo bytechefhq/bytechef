@@ -44,6 +44,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -242,7 +243,7 @@ class DataTableGetFileActionTest extends AbstractDataTableActionTest {
             .thenReturn(Optional.of(new DataTableFileContent(FILE_INFO, CONTENT)));
     }
 
-    private void stubRow(Map<String, Object> fileValue) {
+    private void stubRow(@Nullable Map<String, Object> fileValue) {
         Map<String, Object> values = new HashMap<>();
 
         values.put("title", "Plum");

@@ -248,6 +248,29 @@ class DataTableUtilsTest {
     }
 
     @Test
+    void testFetchFileInfoIsEmptyWithoutAReadableIdOrSize() {
+        List<Map<String, Object>> fileValues = List.of(
+            Map.of("name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true),
+            Map.of("id", "first", "name", "photo.jpg", "size", 1024, "type", "image/jpeg", "isPicture", true),
+            Map.of("id", 5, "name", "photo.jpg", "type", "image/jpeg", "isPicture", true),
+            Map.of("id", 5, "name", "photo.jpg", "size", "large", "type", "image/jpeg", "isPicture", true));
+
+        for (Map<String, Object> fileValue : fileValues) {
+            assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", fileValue)), "photo"))
+                .isEmpty();
+        }
+    }
+
+    @Test
+    void testFetchFileInfoOfAFileThatIsNoPicture() {
+        Map<String, Object> fileValue = Map.of(
+            "id", 5, "name", "scan.pdf", "size", 1024, "type", "application/pdf", "isPicture", false);
+
+        assertThat(DataTableUtils.fetchFileInfo(new DataTableRow(12L, Map.of("photo", fileValue)), "photo"))
+            .contains(new DataTableFileInfo(5L, "scan.pdf", "application/pdf", 1024L, false));
+    }
+
+    @Test
     void testRowObjectSchemaDescribesExpandedLink() {
         DataTableInfo dataTableInfo = new DataTableInfo(
             1L, "orders", 7L, null,

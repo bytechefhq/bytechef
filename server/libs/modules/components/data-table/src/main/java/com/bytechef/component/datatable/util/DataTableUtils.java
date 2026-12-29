@@ -156,13 +156,13 @@ public final class DataTableUtils {
     public static ActionDefinition.OptionsFunction<String> getActionLinkColumnOptions(
         DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
-        return getActionColumnOptions(dataTableService, dataTableWorkspaceResolver, ColumnType.LINK);
+        return getActionColumnOptionsOfType(dataTableService, dataTableWorkspaceResolver, ColumnType.LINK);
     }
 
     public static ActionDefinition.OptionsFunction<String> getActionFileColumnOptions(
         DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver) {
 
-        return getActionColumnOptions(dataTableService, dataTableWorkspaceResolver, ColumnType.FILE);
+        return getActionColumnOptionsOfType(dataTableService, dataTableWorkspaceResolver, ColumnType.FILE);
     }
 
     public static String getFileColumnName(DataTableInfo dataTableInfo, String columnName) {
@@ -711,7 +711,7 @@ public final class DataTableUtils {
         return updateValues;
     }
 
-    private static ActionDefinition.OptionsFunction<String> getActionColumnOptions(
+    private static ActionDefinition.OptionsFunction<String> getActionColumnOptionsOfType(
         DataTableService dataTableService, DataTableWorkspaceResolver dataTableWorkspaceResolver,
         ColumnType columnType) {
 
