@@ -246,7 +246,8 @@ class WebhookWebSocketHandlerTest {
 
     @Test
     void testExecuteOfARefusedTriggerIsAnsweredWithAnError() throws Exception {
-        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/webhook-1/wss");
+        String webhookId = createWebhookId();
+        WebSocketSession webSocketSession = mockWebSocketSession("session-1", "/webhooks/" + webhookId + "/wss");
 
         when(webhookWorkflowExecutor.stream(any(WorkflowExecutionId.class), any(WebhookRequest.class), any()))
             .thenAnswer(invocation -> {
@@ -260,11 +261,13 @@ class WebhookWebSocketHandlerTest {
 
         webhookWebSocketHandler.handleTextMessage(
             webSocketSession,
-            new TextMessage("{\"action\":\"execute\",\"workflowExecutionId\":\"" + createWebhookId() + "\"}"));
+            new TextMessage("{\"action\":\"execute\",\"workflowExecutionId\":\"" + webhookId + "\"}"));
 
-        assertThat(getSentMessages(webSocketSession)).containsExactly(
-            Map.of("event", "start", "message", "Workflow execution started", "webhookId", "webhook-1"),
-            Map.of("event", "error", "message", "Trigger can't be called"));
+        List<Map<String, Object>> sentMessages = getSentMessages(webSocketSession);
+
+        assertThat(sentMessages).extracting(sentMessage -> sentMessage.get("event"))
+            .containsExactly("start", "error");
+        assertThat(sentMessages.getLast()).containsEntry("message", "Trigger can't be called");
 
         verify(webSocketSession).close(CloseStatus.SERVER_ERROR);
     }

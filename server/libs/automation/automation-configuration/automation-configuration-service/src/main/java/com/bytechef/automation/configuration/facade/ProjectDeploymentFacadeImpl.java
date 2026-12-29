@@ -2281,9 +2281,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         for (WorkflowTrigger workflowTrigger : workflowTriggers) {
             WorkflowNodeType triggerWorkflowNodeType = WorkflowNodeType.ofType(workflowTrigger.getType());
 
-            if (Objects.equals(triggerWorkflowNodeType.name(), AppEventComponentDefinition.APP_EVENT) &&
-                Objects.equals(triggerWorkflowNodeType.operation(), AppEventComponentDefinition.NEW_EVENT)) {
-
+            if (AppEventComponentDefinition.isAppEventTrigger(triggerWorkflowNodeType)) {
                 continue;
             }
 
