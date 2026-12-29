@@ -11,6 +11,7 @@ Name | Type
 `clusterElements` | { [key: string]: any; }
 `connections` | [Array&lt;ComponentConnection&gt;](ComponentConnection.md)
 `description` | string
+`disabled` | boolean
 `label` | string
 `metadata` | { [key: string]: any; }
 `name` | string
@@ -29,6 +30,7 @@ const example = {
   "clusterElements": null,
   "connections": null,
   "description": null,
+  "disabled": null,
   "label": null,
   "metadata": null,
   "name": null,
