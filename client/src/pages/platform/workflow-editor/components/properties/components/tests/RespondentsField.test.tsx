@@ -42,6 +42,8 @@ const respondentsProperty = {
                     options: [
                         {label: 'Slack', value: 'SLACK'},
                         {label: 'Telegram', value: 'TELEGRAM'},
+                        {label: 'Discord', value: 'DISCORD'},
+                        {label: 'WhatsApp', value: 'WHATSAPP'},
                         {label: 'Microsoft Teams Bot', value: 'MICROSOFT_TEAMS_BOT'},
                         {label: 'ByteChef', value: 'BYTECHEF'},
                     ],
@@ -79,6 +81,12 @@ const unrelatedProperty = {
 } as unknown as PropertyAllType;
 
 const slackChannel = {name: 'slack_1', parameters: {channel: 'C1'}, type: 'slack/v1/slack'};
+const telegramChannel = {name: 'telegram_1', type: 'telegram/v1/telegram'};
+const discordChannel = {name: 'discord_1', type: 'discord/v1/discord'};
+const whatsAppChannel = {name: 'whatsApp_1', type: 'whatsApp/v1/whatsApp'};
+const teamsBotChannel = {name: 'microsoftTeamsBot_1', type: 'microsoftTeamsBot/v1/microsoftTeamsBot'};
+const allChannels = [slackChannel, telegramChannel, discordChannel, whatsAppChannel, teamsBotChannel];
+const allPlaces = ['Slack', 'Telegram', 'Discord', 'WhatsApp', 'Microsoft Teams Bot', 'ByteChef'];
 
 const queryMock = useGetClusterElementNodeOptionsQuery as unknown as Mock;
 const deleteMock = deleteProperty as unknown as Mock;
@@ -129,6 +137,24 @@ const setStep = ({
     } as unknown as Partial<ReturnType<typeof useWorkflowNodeDetailsPanelStore.getState>>);
 };
 
+const setChannels = (channels: Array<unknown>) =>
+    act(() =>
+        useWorkflowDataStore.setState((state) => ({
+            workflow: {
+                ...state.workflow,
+                definition: JSON.stringify({
+                    tasks: [
+                        {
+                            clusterElements: {approvalChannels: channels},
+                            name: 'approval_1',
+                            type: 'approval/v1/requestApproval',
+                        },
+                    ],
+                }),
+            },
+        }))
+    );
+
 const renderProperty = (property: PropertyAllType = respondentsProperty) =>
     render(
         <TooltipProvider>
@@ -147,6 +173,16 @@ const addPerson = async (user: ReturnType<typeof userEvent.setup>, place: string
     await user.click(await screen.findByRole('option', {name: place}));
 
     return row;
+};
+
+const getOfferedPlaces = async (user: ReturnType<typeof userEvent.setup>, position: number) => {
+    await user.click(within(getRow(position)).getByRole('combobox', {name: 'Place'}));
+
+    const places = (await screen.findAllByRole('option')).map((option) => option.textContent);
+
+    await user.keyboard('{Escape}');
+
+    return places;
 };
 
 const getRow = (position: number) => screen.getByRole('group', {name: `Person ${position}`});
@@ -182,6 +218,12 @@ const setAgentStep = (toolName: string, parameters: Record<string, unknown> = {}
                                     clusterElements: {approvalChannels: [{...slackChannel, name: 'slack_2'}]},
                                     name: 'askUserQuestion_1',
                                     type: 'aiAgentUtils/v1/askUserQuestion',
+                                },
+                                {name: 'askUserQuestion_2', type: 'aiAgentUtils/v1/askUserQuestion'},
+                                {
+                                    clusterElements: {approvalChannels: [discordChannel]},
+                                    name: 'requestApproval_1',
+                                    type: 'approval/v1/requestApproval',
                                 },
                             ],
                         },
@@ -283,7 +325,7 @@ describe('RespondentsField', () => {
     });
 
     it("searches Slack users through the step's Slack channel", async () => {
-        setStep({channels: [{name: 'telegram_1', type: 'telegram/v1/telegram'}, slackChannel]});
+        setStep({channels: [telegramChannel, slackChannel]});
 
         renderProperty();
 
@@ -622,18 +664,16 @@ describe('RespondentsField', () => {
     });
 
     it('without a Slack channel the ID is typed in', async () => {
-        setStep({channels: [{name: 'telegram_1', type: 'telegram/v1/telegram'}]});
+        setStep({channels: [telegramChannel], parameters: {respondents: [{id: 'U1', place: 'SLACK'}]}});
 
         renderProperty();
 
-        const row = await addPerson(user, 'Slack');
-
-        await user.type(within(row).getByLabelText('ID'), 'U1');
+        await user.type(within(getRow(1)).getByLabelText('ID'), '2');
         await user.tab();
 
         await flushSaves(1);
 
-        expect(getParameters()).toEqual({respondents: [{id: 'U1', place: 'SLACK'}]});
+        expect(getParameters()).toEqual({respondents: [{id: 'U12', place: 'SLACK'}]});
         expect(queryMock.mock.calls.every(([, enabled]) => !enabled)).toBe(true);
     });
 
@@ -1090,7 +1130,7 @@ describe('RespondentsField', () => {
     it('does not keep the ID of one place for another place', async () => {
         const respondents = [{id: 'U1', place: 'SLACK'}];
 
-        setStep({parameters: {respondents}});
+        setStep({channels: [telegramChannel], parameters: {respondents}});
 
         renderProperty();
 
@@ -1121,7 +1161,7 @@ describe('RespondentsField', () => {
     it('does not add the same Microsoft Teams person twice', async () => {
         const respondents = [{id: '0ab1c2d3-0000-4000-8000-00000000abcd', place: 'MICROSOFT_TEAMS_BOT'}];
 
-        setStep({parameters: {respondents}});
+        setStep({channels: [teamsBotChannel], parameters: {respondents}});
 
         renderProperty();
 
@@ -1266,6 +1306,243 @@ describe('RespondentsField', () => {
         await waitFor(() => expect(getParameters()).toEqual({}));
 
         expect(screen.queryByText(SAVE_FAILED_TEXT)).not.toBeInTheDocument();
+    });
+
+    describe('places without a channel', () => {
+        it('offers only ByteChef and says how to get more when the step has no channel', async () => {
+            setStep();
+
+            renderProperty();
+
+            expect(screen.queryByText(/^To add people from/)).not.toBeInTheDocument();
+
+            await user.click(screen.getByRole('button', {name: 'Add person'}));
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(['ByteChef']);
+            expect(
+                screen.getByText(
+                    'To add people from Slack, Telegram, Discord, WhatsApp or Microsoft Teams Bot, add that channel ' +
+                        'to the step first.'
+                )
+            ).toBeInTheDocument();
+        });
+
+        it.each([
+            [slackChannel, 'Slack'],
+            [telegramChannel, 'Telegram'],
+            [discordChannel, 'Discord'],
+            [whatsAppChannel, 'WhatsApp'],
+            [teamsBotChannel, 'Microsoft Teams Bot'],
+        ])('offers the place of the channel %j', async (channel, label) => {
+            setStep({channels: [{name: 'email_1', type: 'email/v1/email'}, channel]});
+
+            renderProperty();
+
+            await user.click(screen.getByRole('button', {name: 'Add person'}));
+
+            expect(await getOfferedPlaces(user, 1)).toEqual([label, 'ByteChef']);
+            expect(screen.getByText(/^To add people from/)).not.toHaveTextContent(label);
+        });
+
+        it('offers every place without the line when every channel is there', async () => {
+            setStep({channels: allChannels});
+
+            renderProperty();
+
+            await user.click(screen.getByRole('button', {name: 'Add person'}));
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(allPlaces);
+            expect(screen.queryByText(/^To add people from/)).not.toBeInTheDocument();
+        });
+
+        it('follows a channel that is added and removed', async () => {
+            const respondents = [{id: '42', place: 'TELEGRAM'}];
+
+            setStep({parameters: {respondents}});
+
+            renderProperty();
+
+            const warning = "This step has no Telegram channel, so this person won't be asked. Add one under Channels.";
+
+            expect(within(getRow(1)).getByText(warning)).toBeInTheDocument();
+
+            setChannels([telegramChannel, discordChannel]);
+
+            expect(screen.queryByText(warning)).not.toBeInTheDocument();
+            expect(await getOfferedPlaces(user, 1)).toEqual(['Telegram', 'Discord', 'ByteChef']);
+
+            setChannels([discordChannel]);
+
+            expect(within(getRow(1)).getByText(warning)).toBeInTheDocument();
+            expect(await getOfferedPlaces(user, 1)).toEqual(['Telegram', 'Discord', 'ByteChef']);
+            expect(saveMock).not.toHaveBeenCalled();
+            expect(deleteMock).not.toHaveBeenCalled();
+            expect(getParameters()).toEqual({respondents});
+        });
+
+        it('keeps a person without a channel when another one is added', async () => {
+            setStep({parameters: {respondents: [{id: '42', place: 'TELEGRAM'}]}});
+
+            renderProperty();
+
+            const placeSelect = within(getRow(1)).getByRole('combobox', {name: 'Place'});
+
+            expect(placeSelect).toHaveTextContent('Telegram');
+            expect(placeSelect).toBeValid();
+            expect(placeSelect).toHaveAccessibleDescription(/^This step has no Telegram channel/);
+
+            const row = await addPerson(user, 'ByteChef');
+
+            await user.type(within(row).getByLabelText('ID'), 'ana@example.com');
+            await user.tab();
+
+            await waitFor(() =>
+                expect(getParameters()).toEqual({
+                    respondents: [
+                        {id: '42', place: 'TELEGRAM'},
+                        {id: 'ana@example.com', place: 'BYTECHEF'},
+                    ],
+                })
+            );
+
+            expect(within(row).queryByText(/channel, so this person/)).not.toBeInTheDocument();
+        });
+
+        it('offers the saved place until another person is saved in its row', async () => {
+            setStep({parameters: {respondents: [{id: '42', place: 'TELEGRAM'}]}});
+
+            renderProperty();
+
+            await user.click(within(getRow(1)).getByRole('combobox', {name: 'Place'}));
+            await user.click(await screen.findByRole('option', {name: 'ByteChef'}));
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(['Telegram', 'ByteChef']);
+
+            await user.type(within(getRow(1)).getByLabelText('ID'), 'ana@example.com');
+            await user.tab();
+
+            await flushSaves(1);
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(['ByteChef']);
+        });
+
+        it.each([
+            ['approvalGate_1', ['Slack', 'ByteChef']],
+            ['requestApproval_1', ['Discord', 'ByteChef']],
+            ['askUserQuestion_1', ['Slack', 'ByteChef']],
+            ['askUserQuestion_2', ['ByteChef']],
+        ])('looks only at the channels under the %s tool of an agent', async (toolName, places) => {
+            setAgentStep(toolName, {respondents: [{id: '42', place: 'TELEGRAM'}]});
+
+            renderProperty();
+
+            await user.click(screen.getByRole('button', {name: 'Add person'}));
+
+            expect(await getOfferedPlaces(user, 2)).toEqual(places);
+            expect(
+                within(getRow(1)).getByText(
+                    "This tool has no Telegram channel, so this person won't be asked. Add one under Channels."
+                )
+            ).toBeInTheDocument();
+            expect(screen.getByText(/add that channel to the tool first\.$/)).toBeInTheDocument();
+        });
+
+        it.each([
+            ['no definition', undefined],
+            ['a definition that cannot be read', '{'],
+            ['a definition without the step', JSON.stringify({tasks: []})],
+        ])('offers every place and does not warn with %s', async (_reason, definition) => {
+            setStep({parameters: {respondents: [{id: '42', place: 'TELEGRAM'}]}});
+
+            useWorkflowDataStore.setState((state) => ({workflow: {...state.workflow, definition}}));
+
+            renderProperty();
+
+            expect(await getOfferedPlaces(user, 1)).toEqual(allPlaces);
+            expect(screen.queryByText(/channel, so this person/)).not.toBeInTheDocument();
+            expect(screen.queryByText(/^To add people from/)).not.toBeInTheDocument();
+        });
+
+        it('does not judge an expression as place', () => {
+            setStep({parameters: {respondents: [{id: 'U9', place: '=inputs.place'}, '${trigger_1.person}']}});
+
+            renderProperty();
+
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        });
+    });
+
+    describe('IDs that cannot be right', () => {
+        const discordText = 'A Discord ID is a number.';
+        const emailText = 'A ByteChef ID is an email address.';
+        const teamsText =
+            'A Microsoft Teams Bot ID is an Entra object ID, such as 0ab1c2d3-0000-4000-8000-00000000abcd.';
+        const telegramText = 'A Telegram ID is a number.';
+        const whatsAppText = 'A WhatsApp ID is a phone number that starts with the country code, not with a zero.';
+
+        it.each([
+            ['TELEGRAM', '@ana', telegramText],
+            ['TELEGRAM', '-100123', telegramText],
+            ['DISCORD', 'ana#1234', discordText],
+            ['DISCORD', '<@80351110224678912>', discordText],
+            ['BYTECHEF', 'admin', emailText],
+            ['WHATSAPP', 'ana', whatsAppText],
+            ['WHATSAPP', '0170 1234567', whatsAppText],
+            ['WHATSAPP', '0049 170 1234567', whatsAppText],
+            ['WHATSAPP', '12345', whatsAppText],
+            ['MICROSOFT_TEAMS_BOT', 'ana@example.com', teamsText],
+            ['MICROSOFT_TEAMS_BOT', '29:1abc', teamsText],
+        ])('warns about the saved %s ID %s', (place, id, text) => {
+            setStep({channels: allChannels, parameters: {respondents: [{id, place}]}});
+
+            renderProperty();
+
+            expect(within(getRow(1)).getByText(text)).toBeInTheDocument();
+            expect(within(getRow(1)).getByLabelText('ID')).toHaveAccessibleDescription(text);
+        });
+
+        it.each([
+            ['TELEGRAM', 42],
+            ['TELEGRAM', ' 42 '],
+            ['DISCORD', '80351110224678912'],
+            ['BYTECHEF', 'Admin@localhost'],
+            ['WHATSAPP', '+49 (170) 123-4567'],
+            ['WHATSAPP', 491701234567],
+            ['WHATSAPP', 'tel:+6834000'],
+            ['MICROSOFT_TEAMS_BOT', '0AB1C2D3-0000-0000-0000-00000000ABCD'],
+            ['SLACK', 'WENDY'],
+            ['TELEGRAM', '${trigger_1.userId}'],
+            ['BYTECHEF', '=trigger_1.email'],
+            ['WHATSAPP', '#{phone}'],
+        ])('does not warn about the %s ID %s', (place, id) => {
+            setStep({channels: allChannels, parameters: {respondents: [{id, place}]}});
+
+            renderProperty();
+
+            expect(screen.queryByRole('status')).not.toBeInTheDocument();
+        });
+
+        it('saves the entry and warns once it is saved', async () => {
+            setStep({channels: [telegramChannel]});
+
+            renderProperty();
+
+            const row = await addPerson(user, 'Telegram');
+
+            fireEvent.change(within(row).getByLabelText('ID'), {target: {value: '@ana'}});
+
+            expect(within(row).queryByText(telegramText)).not.toBeInTheDocument();
+
+            await flushSaves(1);
+
+            expect(getParameters()).toEqual({respondents: [{id: '@ana', place: 'TELEGRAM'}]});
+            expect(within(row).getByText(telegramText)).toBeInTheDocument();
+            expect(within(row).getByLabelText('ID')).toBeValid();
+
+            fireEvent.change(within(row).getByLabelText('Name'), {target: {value: 'Ana'}});
+
+            expect(within(row).getByText(telegramText)).toBeInTheDocument();
+        });
     });
 
     it('leaves an unrelated property called respondents to the usual list editor', async () => {

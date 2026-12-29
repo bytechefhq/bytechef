@@ -4,7 +4,7 @@ import LoadingIcon from '@/components/LoadingIcon';
 import {
     APPROVAL_CHANNELS,
     SlackChannelElementI,
-} from '@/pages/platform/workflow-editor/components/properties/hooks/useSlackChannelElement';
+} from '@/pages/platform/workflow-editor/components/properties/hooks/useRespondentChannels';
 import {isExpressionText} from '@/pages/platform/workflow-editor/components/properties/respondentRows';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import {useGetClusterElementNodeOptionsQuery} from '@/shared/queries/platform/workflowNodeOptions.queries';

@@ -3,15 +3,17 @@ import {Input} from '@/components/Input/Input';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
 import RespondentIdInput from '@/pages/platform/workflow-editor/components/properties/components/RespondentIdInput';
-import useSlackChannelElement, {
+import useRespondentChannels, {
     SlackChannelElementI,
-} from '@/pages/platform/workflow-editor/components/properties/hooks/useSlackChannelElement';
+} from '@/pages/platform/workflow-editor/components/properties/hooks/useRespondentChannels';
 import {registerPendingSave} from '@/pages/platform/workflow-editor/components/properties/pendingPropertySaves';
 import {
     RespondentProblemType,
     RespondentRowI,
     createRespondentRow,
     evaluateRespondentRows,
+    getSavedPlace,
+    hasImpossibleSavedId,
     isExpressionText,
     isSlackUserId,
     markRespondentRowsSaved,
@@ -34,6 +36,15 @@ import {useDebouncedCallback} from 'use-debounce';
 export const ANYONE_CAN_ANSWER_TEXT = 'Anyone who gets the request can answer.';
 export const SAVED_LIST_STAYS_TEXT = 'The saved list stays in use until you enter an expression.';
 
+const IMPOSSIBLE_ID_TEXTS: Record<string, string> = {
+    BYTECHEF: 'A ByteChef ID is an email address.',
+    DISCORD: 'A Discord ID is a number.',
+    MICROSOFT_TEAMS_BOT:
+        'A Microsoft Teams Bot ID is an Entra object ID, such as 0ab1c2d3-0000-4000-8000-00000000abcd.',
+    TELEGRAM: 'A Telegram ID is a number.',
+    WHATSAPP: 'A WhatsApp ID is a phone number that starts with the country code, not with a zero.',
+};
+
 const PROBLEM_TEXTS: Record<RespondentProblemType, string> = {
     duplicate: 'Not saved. This person is already in the list.',
     fromAi: 'Not saved. AI cannot choose who can answer.',
@@ -43,15 +54,19 @@ const PROBLEM_TEXTS: Record<RespondentProblemType, string> = {
     unconfirmed: 'Not saved yet. Pick a person, or enter a Slack user ID.',
 };
 
+const orListFormat = new Intl.ListFormat('en-GB', {type: 'disjunction'});
+
 interface PlaceOptionI {
     label: string;
     value: string;
 }
 
 interface RespondentRowProps {
+    channelOwner: string;
     onChange: (changes: Partial<RespondentRowI>, saveNow?: boolean) => void;
     onRemove: () => void;
     placeOptions: Array<PlaceOptionI>;
+    placesWithoutChannel: Array<string>;
     position: number;
     problem?: RespondentProblemType;
     row: RespondentRowI;
@@ -104,10 +119,15 @@ const getSavedEntries = (rows: Array<RespondentRowI>): ReadonlyMap<string, unkno
 const needsConfirmation = (id: string, searchable: boolean) =>
     searchable && !!id.trim() && !isExpressionText(id) && !isSlackUserId(id);
 
+const joinDescriptionIds = (...descriptionIds: Array<string | undefined>) =>
+    descriptionIds.filter((descriptionId) => !!descriptionId).join(' ') || undefined;
+
 const RespondentRow = ({
+    channelOwner,
     onChange,
     onRemove,
     placeOptions,
+    placesWithoutChannel,
     position,
     problem,
     row,
@@ -119,10 +139,15 @@ const RespondentRow = ({
 
     const rowSlackChannel = place === 'SLACK' ? slackChannel : undefined;
 
-    const visiblePlaceOptions =
-        place && !placeOptions.some((placeOption) => placeOption.value === place)
-            ? [...placeOptions, {label: place, value: place}]
-            : placeOptions;
+    const placeOption = placeOptions.find(({value}) => value === place);
+
+    const visiblePlaceOptions = placeOptions.filter(
+        ({value}) => !placesWithoutChannel.includes(value) || value === place || value === getSavedPlace(row)
+    );
+
+    if (place && !placeOption) {
+        visiblePlaceOptions.push({label: place, value: place});
+    }
 
     const problemText =
         problem && problem !== 'malformed' && savedEntry !== undefined
@@ -130,9 +155,13 @@ const RespondentRow = ({
             : problem && PROBLEM_TEXTS[problem];
 
     const placeInvalid =
-        problem === 'missingPlace' ||
-        (problem === 'malformed' && !isExpressionText(place) && !placeOptions.some(({value}) => value === place));
+        problem === 'missingPlace' || (problem === 'malformed' && !isExpressionText(place) && !placeOption);
 
+    const channelMissing = editable && !!placeOption && placesWithoutChannel.includes(place);
+    const idImpossible = !problem && hasImpossibleSavedId(row);
+
+    const channelWarningId = channelMissing ? `${fieldId}-channel-warning` : undefined;
+    const idWarningId = idImpossible ? `${fieldId}-id-warning` : undefined;
     const problemId = problemText ? `${fieldId}-problem` : undefined;
 
     const removeButton = (
@@ -173,7 +202,10 @@ const RespondentRow = ({
                             value={place}
                         >
                             <SelectTrigger
-                                aria-describedby={placeInvalid ? problemId : undefined}
+                                aria-describedby={joinDescriptionIds(
+                                    placeInvalid ? problemId : undefined,
+                                    channelWarningId
+                                )}
                                 aria-invalid={placeInvalid}
                                 aria-label="Place"
                                 className="w-full"
@@ -183,9 +215,9 @@ const RespondentRow = ({
                             </SelectTrigger>
 
                             <SelectContent>
-                                {visiblePlaceOptions.map((placeOption) => (
-                                    <SelectItem key={placeOption.value} value={placeOption.value}>
-                                        {placeOption.label}
+                                {visiblePlaceOptions.map(({label, value}) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -198,7 +230,7 @@ const RespondentRow = ({
                         </Label>
 
                         <RespondentIdInput
-                            describedBy={placeInvalid ? undefined : problemId}
+                            describedBy={joinDescriptionIds(placeInvalid ? undefined : problemId, idWarningId)}
                             inputId={`${fieldId}-id`}
                             invalid={!!problem && !placeInvalid}
                             onChange={(nextId) =>
@@ -250,6 +282,18 @@ const RespondentRow = ({
                         {problemText}
                     </p>
                 )}
+
+                {idImpossible && (
+                    <p className="text-xs text-content-warning-primary" id={idWarningId} role="status">
+                        {IMPOSSIBLE_ID_TEXTS[place]}
+                    </p>
+                )}
+
+                {channelMissing && (
+                    <p className="text-xs text-content-warning-primary" id={channelWarningId} role="status">
+                        {`This ${channelOwner} has no ${placeOption.label} channel, so this person won't be asked. Add one under Channels.`}
+                    </p>
+                )}
             </fieldset>
         </li>
     );
@@ -280,7 +324,7 @@ const RespondentsField = ({onHasItemsChange, path, property}: RespondentsFieldPr
         updateWorkflowNodeParameterMutation,
     } = useWorkflowEditor();
 
-    const slackChannel = useSlackChannelElement();
+    const {placesWithoutChannel, slackChannel} = useRespondentChannels();
 
     const parameters = currentNode?.parameters;
 
@@ -292,6 +336,11 @@ const RespondentsField = ({onHasItemsChange, path, property}: RespondentsFieldPr
 
     const {entries, problems} = useMemo(() => evaluateRespondentRows(rows, places), [places, rows]);
 
+    const missingPlaceLabels = placeOptions
+        .filter(({value}) => placesWithoutChannel.includes(value))
+        .map(({label}) => label);
+
+    const channelOwner = currentNode?.clusterElementType ? 'tool' : 'step';
     const hasRows = rows.length > 0;
     const hasSlackChannel = !!slackChannel;
     const storedExpression = typeof storedValue === 'string' && isExpressionText(storedValue);
@@ -480,10 +529,12 @@ const RespondentsField = ({onHasItemsChange, path, property}: RespondentsFieldPr
                 <ul className="space-y-3">
                     {rows.map((row, index) => (
                         <RespondentRow
+                            channelOwner={channelOwner}
                             key={row.key}
                             onChange={(changes, saveNow) => handleRowChange(row.key, changes, saveNow)}
                             onRemove={() => handleRowRemove(row.key)}
                             placeOptions={placeOptions}
+                            placesWithoutChannel={placesWithoutChannel}
                             position={index + 1}
                             problem={problems[row.key]}
                             row={row}
@@ -491,6 +542,12 @@ const RespondentsField = ({onHasItemsChange, path, property}: RespondentsFieldPr
                         />
                     ))}
                 </ul>
+            )}
+
+            {hasRows && missingPlaceLabels.length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                    {`To add people from ${orListFormat.format(missingPlaceLabels)}, add that channel to the ${channelOwner} first.`}
+                </p>
             )}
 
             {saveFailed && (

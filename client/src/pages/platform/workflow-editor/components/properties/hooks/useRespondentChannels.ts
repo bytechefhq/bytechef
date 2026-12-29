@@ -14,12 +14,25 @@ import {useMemo} from 'react';
 
 export const APPROVAL_CHANNELS = 'approvalChannels';
 
+const CHANNEL_PLACES: Record<string, string> = {
+    discord: 'DISCORD',
+    microsoftTeamsBot: 'MICROSOFT_TEAMS_BOT',
+    slack: 'SLACK',
+    telegram: 'TELEGRAM',
+    whatsApp: 'WHATSAPP',
+};
+
 export interface SlackChannelElementI {
     clusterElementWorkflowNodeName: string;
     workflowNodeName: string;
 }
 
-interface FindSlackChannelElementProps {
+interface RespondentChannelsI {
+    placesWithoutChannel: Array<string>;
+    slackChannel?: SlackChannelElementI;
+}
+
+interface FindRespondentChannelsProps {
     currentNode?: NodeDataType;
     definition?: string;
     rootClusterElementNodeData?: NodeDataType;
@@ -33,13 +46,15 @@ function parseTasks(definition: string): Array<WorkflowTask> {
     }
 }
 
-function findSlackChannelElement({
+const UNKNOWN_CHANNELS: RespondentChannelsI = {placesWithoutChannel: []};
+
+function findRespondentChannels({
     currentNode,
     definition,
     rootClusterElementNodeData,
-}: FindSlackChannelElementProps): SlackChannelElementI | undefined {
+}: FindRespondentChannelsProps): RespondentChannelsI {
     if (!currentNode?.workflowNodeName || !definition) {
-        return undefined;
+        return UNKNOWN_CHANNELS;
     }
 
     const workflowNodeName =
@@ -47,24 +62,33 @@ function findSlackChannelElement({
 
     const task = getTask({tasks: parseTasks(definition), workflowNodeName});
 
-    const taskClusterElements = task?.clusterElements as ClusterElementsType | undefined;
+    const taskClusterElements = (task?.clusterElements ?? {}) as ClusterElementsType;
 
-    if (!taskClusterElements) {
-        return undefined;
+    const element = currentNode.clusterElementType
+        ? getClusterElementByName(taskClusterElements, currentNode.workflowNodeName)
+        : task;
+
+    if (!element) {
+        return UNKNOWN_CHANNELS;
     }
 
-    const clusterElements = currentNode.clusterElementType
-        ? getClusterElementByName(taskClusterElements, currentNode.workflowNodeName)?.clusterElements
-        : taskClusterElements;
+    const clusterElements = element.clusterElements as ClusterElementsType | undefined;
 
-    const slackChannel = toClusterElementItems(clusterElements?.[APPROVAL_CHANNELS]).find(
-        (channel: ClusterElementItemType) => getTypeSegments(channel.type).componentName === 'slack'
-    );
+    const channels = toClusterElementItems(clusterElements?.[APPROVAL_CHANNELS]);
 
-    return slackChannel ? {clusterElementWorkflowNodeName: slackChannel.name, workflowNodeName} : undefined;
+    const getComponentName = (channel: ClusterElementItemType) => getTypeSegments(channel.type).componentName;
+
+    const channelPlaces = channels.map((channel) => CHANNEL_PLACES[getComponentName(channel)]);
+
+    const slackChannel = channels.find((channel) => getComponentName(channel) === 'slack');
+
+    return {
+        placesWithoutChannel: Object.values(CHANNEL_PLACES).filter((place) => !channelPlaces.includes(place)),
+        slackChannel: slackChannel && {clusterElementWorkflowNodeName: slackChannel.name, workflowNodeName},
+    };
 }
 
-const useSlackChannelElement = (): SlackChannelElementI | undefined => {
+const useRespondentChannels = (): RespondentChannelsI => {
     const definition = useWorkflowDataStore((state) => state.workflow.definition);
 
     const rootClusterElementNodeData = useWorkflowEditorStore((state) => state.rootClusterElementNodeData);
@@ -72,9 +96,9 @@ const useSlackChannelElement = (): SlackChannelElementI | undefined => {
     const currentNode = useWorkflowNodeDetailsPanelStore((state) => state.currentNode);
 
     return useMemo(
-        () => findSlackChannelElement({currentNode, definition, rootClusterElementNodeData}),
+        () => findRespondentChannels({currentNode, definition, rootClusterElementNodeData}),
         [currentNode, definition, rootClusterElementNodeData]
     );
 };
 
-export default useSlackChannelElement;
+export default useRespondentChannels;
