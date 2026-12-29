@@ -2082,7 +2082,7 @@ class DataSyncFacadeIntTest {
         List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
             projectId, oldProjectVersion);
 
-        int newProjectVersion = projectService.publishProject(projectId, description, false);
+        int newProjectVersion = projectService.publishProject(projectId, description, false, true);
 
         for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
             String oldWorkflowId = oldProjectWorkflow.getWorkflowId();

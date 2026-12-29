@@ -693,7 +693,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         inOrder.verify(projectFacade)
             .publishProject(PROJECT_ID, null, false);
 
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -742,7 +742,7 @@ class ProjectCodeWorkflowFacadeIntTest {
         verify(workflowService, never()).delete("draft-kept");
 
         verify(projectFacade).publishProject(PROJECT_ID, null, false);
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test

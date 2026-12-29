@@ -360,7 +360,7 @@ class ProjectVersionWorkflowChangeFacadeIntTest {
 
     private void createVersions(int lastVersion) {
         for (int version = 1; version < lastVersion; version++) {
-            projectService.publishProject(projectId, "v" + version, false);
+            projectService.publishProject(projectId, "v" + version, false, true);
         }
     }
 

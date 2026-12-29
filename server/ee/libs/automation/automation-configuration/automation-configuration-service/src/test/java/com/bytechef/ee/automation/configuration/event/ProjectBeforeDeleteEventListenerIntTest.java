@@ -14,6 +14,7 @@ import com.bytechef.automation.configuration.callback.ProjectCallback;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectServiceImpl;
 import com.bytechef.commons.data.jdbc.converter.FileEntryToStringConverter;
@@ -184,8 +185,11 @@ class ProjectBeforeDeleteEventListenerIntTest {
         }
 
         @Bean
-        ProjectService projectService(ApplicationContext applicationContext, ProjectRepository projectRepository) {
-            return new ProjectServiceImpl(applicationContext, projectRepository);
+        ProjectService projectService(
+            ApplicationContext applicationContext, ProjectRepository projectRepository,
+            ProjectWorkflowRepository projectWorkflowRepository) {
+
+            return new ProjectServiceImpl(applicationContext, projectRepository, projectWorkflowRepository);
         }
 
         @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

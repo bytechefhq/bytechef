@@ -19,12 +19,17 @@ package com.bytechef.platform.ai.skill.service;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.platform.ai.skill.repository.AiSkillVersionRepository;
 import com.bytechef.platform.ai.skill.repository.WorkflowAiSkillVersionRepository;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -74,9 +79,35 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     }
 
     @Override
+    public void deleteRecordedVersions(List<String> workflowIds) {
+        for (String workflowId : workflowIds) {
+            workflowAiSkillVersionRepository.deleteAllByWorkflowId(workflowId);
+        }
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public Optional<AiSkillVersion> fetchLatestVersion(long aiSkillId) {
         return aiSkillVersionRepository.findFirstByAiSkillIdAndDeletedFalseOrderByVersionDesc(aiSkillId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AiSkillVersion> fetchSelectableVersion(long aiSkillId, @Nullable Integer pinnedVersion) {
+        boolean selectable = aiSkillRepository.findById(aiSkillId)
+            .filter(aiSkill -> !aiSkill.isDeleted())
+            .isPresent();
+
+        if (!selectable) {
+            return Optional.empty();
+        }
+
+        if (pinnedVersion == null) {
+            return aiSkillVersionRepository.findFirstByAiSkillIdAndDeletedFalseOrderByVersionDesc(aiSkillId);
+        }
+
+        return aiSkillVersionRepository.findByAiSkillIdAndVersion(aiSkillId, pinnedVersion)
+            .filter(aiSkillVersion -> !aiSkillVersion.isDeleted());
     }
 
     @Override
@@ -119,6 +150,52 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
         return aiSkillRepository.findIdForUpdate(id)
             .flatMap(aiSkillRepository::findById)
             .orElseThrow(() -> toAiSkillNotFoundException(id));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Set<Long> lockExistingAiSkills(Collection<Long> ids) {
+        Set<Long> existingIds = new LinkedHashSet<>();
+
+        for (long id : new TreeSet<>(ids)) {
+            aiSkillRepository.findIdForUpdate(id)
+                .flatMap(aiSkillRepository::findById)
+                .filter(aiSkill -> !aiSkill.isDeleted())
+                .ifPresent(aiSkill -> existingIds.add(aiSkill.getId()));
+        }
+
+        return existingIds;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordVersion(String workflowId, long aiSkillId, @Nullable Integer pinnedVersion) {
+        int recordedPinnedVersion = pinnedVersion == null ? UNPINNED_VERSION : pinnedVersion;
+
+        Optional<WorkflowAiSkillVersion> recordedVersion =
+            workflowAiSkillVersionRepository.findByWorkflowIdAndAiSkillIdAndPinnedVersion(
+                workflowId, aiSkillId, recordedPinnedVersion);
+
+        if (recordedVersion.isPresent()) {
+            return;
+        }
+
+        Optional<AiSkillVersion> selectableVersion = fetchSelectableVersion(aiSkillId, pinnedVersion);
+
+        if (selectableVersion.isEmpty()) {
+            return;
+        }
+
+        AiSkillVersion aiSkillVersion = selectableVersion.get();
+
+        WorkflowAiSkillVersion workflowAiSkillVersion = new WorkflowAiSkillVersion();
+
+        workflowAiSkillVersion.setAiSkillId(aiSkillId);
+        workflowAiSkillVersion.setAiSkillVersionId(aiSkillVersion.getId());
+        workflowAiSkillVersion.setPinnedVersion(recordedPinnedVersion);
+        workflowAiSkillVersion.setWorkflowId(workflowId);
+
+        workflowAiSkillVersionRepository.save(workflowAiSkillVersion);
     }
 
     private Optional<AiSkillVersion> fetchRecordedVersion(long aiSkillId, String workflowId) {

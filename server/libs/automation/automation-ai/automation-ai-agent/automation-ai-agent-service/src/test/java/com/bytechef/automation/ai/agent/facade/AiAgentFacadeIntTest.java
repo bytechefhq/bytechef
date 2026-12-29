@@ -1739,7 +1739,7 @@ class AiAgentFacadeIntTest {
 
         assertThat(draftDefinition(agent)).doesNotContain("fresh instructions");
 
-        projectService.publishProject(projectId, "v1", false);
+        projectService.publishProject(projectId, "v1", false, true);
 
         Workflow publishedWorkflow = workflowService.getWorkflow(workflowId);
 
@@ -1752,7 +1752,7 @@ class AiAgentFacadeIntTest {
 
         long projectId = agentDTO.projectId();
 
-        assertThatThrownBy(() -> projectService.publishProject(projectId, "v1", false))
+        assertThatThrownBy(() -> projectService.publishProject(projectId, "v1", false, true))
             .isInstanceOf(ConfigurationException.class)
             .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
                 .isEqualTo(AiAgentErrorType.MODEL_MISSING.getErrorKey()));
@@ -4456,7 +4456,7 @@ class AiAgentFacadeIntTest {
         List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
             projectId, oldProjectVersion);
 
-        int newProjectVersion = projectService.publishProject(projectId, description, false);
+        int newProjectVersion = projectService.publishProject(projectId, description, false, true);
 
         for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
             String oldWorkflowId = oldProjectWorkflow.getWorkflowId();

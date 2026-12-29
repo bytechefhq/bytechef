@@ -105,7 +105,8 @@ class IntegrationFacadeCodeWorkflowFlagTest {
             integrationCodeWorkflowFacadeProvider, integrationCodeWorkflowService, integrationService,
             mock(IntegrationVersionWorkflowChangeFacade.class), integrationWorkflowService,
             integrationInstanceConfigurationFacade, integrationInstanceConfigurationService, tagService,
-            workflowService, workflowTestConfigurationService, workflowNodeTestOutputService, List.of());
+            workflowService, workflowTestConfigurationService, workflowNodeTestOutputService, List.of(),
+            List.of());
 
         integration = Integration.builder()
             .id(INTEGRATION_ID)

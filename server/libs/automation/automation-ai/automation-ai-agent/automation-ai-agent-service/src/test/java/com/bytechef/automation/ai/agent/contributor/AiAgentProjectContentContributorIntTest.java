@@ -547,7 +547,7 @@ class AiAgentProjectContentContributorIntTest {
         List<ProjectWorkflow> oldProjectWorkflows = projectWorkflowService.getProjectWorkflows(
             projectId, oldProjectVersion);
 
-        int newProjectVersion = projectService.publishProject(projectId, "first", false);
+        int newProjectVersion = projectService.publishProject(projectId, "first", false, true);
 
         for (ProjectWorkflow oldProjectWorkflow : oldProjectWorkflows) {
             String oldWorkflowId = oldProjectWorkflow.getWorkflowId();

@@ -76,6 +76,9 @@ public interface ProjectFacade {
 
     int publishProject(long id, @Nullable String description, boolean syncWithGit);
 
+    int publishProject(
+        long id, @Nullable String description, boolean syncWithGit, boolean failOnMissingReference);
+
     void restoreProjectVersion(long id, int projectVersion);
 
     void updateProject(ProjectDTO projectDTO);

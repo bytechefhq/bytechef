@@ -139,7 +139,9 @@ public class RemoteProjectServiceClient implements ProjectService {
     }
 
     @Override
-    public int publishProject(long id, String description, boolean syncWithGit) {
+    public int publishProject(
+        long id, String description, boolean syncWithGit, boolean failOnMissingReference) {
+
         throw new UnsupportedOperationException();
     }
 

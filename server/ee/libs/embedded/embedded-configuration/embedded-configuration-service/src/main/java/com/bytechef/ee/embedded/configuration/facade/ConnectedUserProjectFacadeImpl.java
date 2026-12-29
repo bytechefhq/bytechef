@@ -723,7 +723,8 @@ public class ConnectedUserProjectFacadeImpl implements ConnectedUserProjectFacad
                 workflowTestConfigurationConnection.getWorkflowNodeName()))
             .toList();
 
-        int newProjectVersion = projectFacade.publishProject(connectedUserProject.getProjectId(), description, false);
+        int newProjectVersion = projectFacade.publishProject(
+            connectedUserProject.getProjectId(), description, false, false);
 
         if (newProjectVersion == 2) {
             ProjectDeployment projectDeployment = new ProjectDeployment();

@@ -95,6 +95,7 @@ import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacad
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.event.ConnectionCredentialsInvalidatedEvent;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
@@ -268,6 +269,9 @@ class TriggerSubscriptionManagerIntTest {
     @MockitoSpyBean
     private TriggerSubscriptionService triggerSubscriptionService;
 
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
+
     private ConnectedUser connectedUser;
 
     @BeforeEach
@@ -303,6 +307,8 @@ class TriggerSubscriptionManagerIntTest {
 
         verify(triggerLifecycleFacade, times(1)).executeTriggerEnable(
             anyString(), any(), any(), anyMap(), any(), anyString(), anyLong());
+
+        verify(workflowPublishListener).onBeforeWorkflowsPublish(anyList(), eq(false));
 
         long projectId = Validate.notNull(triggerSubscription.getProjectId(), "projectId");
 

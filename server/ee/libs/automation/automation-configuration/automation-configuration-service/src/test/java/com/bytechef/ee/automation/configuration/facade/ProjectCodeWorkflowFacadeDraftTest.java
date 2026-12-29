@@ -111,7 +111,7 @@ class ProjectCodeWorkflowFacadeDraftTest {
             eq(draftCodeWorkflowContainer), any(), any(), any(), eq(PlatformType.AUTOMATION));
         verify(codeWorkflowContainerFacade, never()).create(any(), any(), any(), any(), any(), any());
         verify(codeWorkflowContainerFacade, never()).create(any(), any(), any(), any(), any(), any(), any());
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
         verify(projectCodeWorkflowService, never()).create(any(), any());
     }
 
@@ -185,7 +185,7 @@ class ProjectCodeWorkflowFacadeDraftTest {
             .isEqualTo(Map.of("wf-a", "draft-id"));
 
         verify(projectCodeWorkflowService).create(newCodeWorkflowContainer, project);
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     @Test
@@ -284,7 +284,7 @@ class ProjectCodeWorkflowFacadeDraftTest {
         assertThat(result).isEqualTo(createdProject);
 
         verify(projectCodeWorkflowService).create(newCodeWorkflowContainer, createdProject);
-        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean());
+        verify(projectService, never()).publishProject(anyLong(), any(), anyBoolean(), anyBoolean());
     }
 
     private static String jsScript(String name) {

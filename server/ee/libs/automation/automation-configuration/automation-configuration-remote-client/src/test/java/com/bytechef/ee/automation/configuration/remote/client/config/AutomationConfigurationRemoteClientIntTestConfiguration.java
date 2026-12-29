@@ -303,12 +303,15 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
             Mockito.mock(ProjectWorkflowFacade.class),
             Mockito.mock(SharedTemplateFileStorage.class), Mockito.mock(SharedTemplateService.class),
             Mockito.mock(TagService.class), workflowService, Mockito.mock(WorkflowTestConfigurationService.class),
-            Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of());
+            Mockito.mock(WorkflowNodeTestOutputService.class), List.of(), List.of(), List.of(), List.of());
     }
 
     @Bean
-    ProjectService projectService(ApplicationContext applicationContext, ProjectRepository projectRepository) {
-        return new ProjectServiceImpl(applicationContext, projectRepository);
+    ProjectService projectService(
+        ApplicationContext applicationContext, ProjectRepository projectRepository,
+        ProjectWorkflowRepository projectWorkflowRepository) {
+
+        return new ProjectServiceImpl(applicationContext, projectRepository, projectWorkflowRepository);
     }
 
     @Bean

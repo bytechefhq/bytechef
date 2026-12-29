@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.configuration.facade;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -108,6 +109,19 @@ class ProjectGitFacadeTest {
         projectGitFacade.pullProjectFromGit(PROJECT_ID);
 
         verify(projectFacade).publishProject(eq(PROJECT_ID), anyString(), eq(false));
+    }
+
+    @Test
+    void testPullIsStoppedWhenThePublishIsStopped() {
+        when(projectContentContributor.isProjectContentPublishable(PROJECT_ID)).thenReturn(true);
+        when(projectFacade.publishProject(eq(PROJECT_ID), anyString(), eq(false)))
+            .thenThrow(new IllegalStateException("stopped"));
+
+        assertThatThrownBy(() -> projectGitFacade.pullProjectFromGit(PROJECT_ID))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("stopped");
+
+        verify(projectFacade, never()).publishProject(anyLong(), anyString(), anyBoolean(), anyBoolean());
     }
 
     @Test

@@ -19,8 +19,10 @@ package com.bytechef.platform.ai.skill.service;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -31,11 +33,19 @@ public interface AiSkillVersionService {
     AiSkillVersion createVersion(
         AiSkill aiSkill, FileEntry skillFile, String contentHash, @Nullable Integer restoredFromVersion);
 
+    void deleteRecordedVersions(List<String> workflowIds);
+
     Optional<AiSkillVersion> fetchLatestVersion(long aiSkillId);
+
+    Optional<AiSkillVersion> fetchSelectableVersion(long aiSkillId, @Nullable Integer pinnedVersion);
 
     AiSkillVersion getAiSkillVersion(long aiSkillId, @Nullable String workflowId, @Nullable Integer pinnedVersion);
 
     List<AiSkillVersion> getVersions(long aiSkillId);
 
     AiSkill lockAiSkill(long id);
+
+    Set<Long> lockExistingAiSkills(Collection<Long> ids);
+
+    void recordVersion(String workflowId, long aiSkillId, @Nullable Integer pinnedVersion);
 }

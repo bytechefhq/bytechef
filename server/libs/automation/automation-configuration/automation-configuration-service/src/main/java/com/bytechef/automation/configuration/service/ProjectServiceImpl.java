@@ -19,14 +19,17 @@ package com.bytechef.automation.configuration.service;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.exception.ProjectErrorType;
 import com.bytechef.automation.configuration.listener.ProjectGitSyncEventListener;
 import com.bytechef.automation.configuration.listener.ProjectPublishPreListener;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
+import com.bytechef.automation.configuration.repository.ProjectWorkflowRepository;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
@@ -52,11 +55,16 @@ public class ProjectServiceImpl implements ProjectService {
 
     private final ApplicationContext applicationContext;
     private final ProjectRepository projectRepository;
+    private final ProjectWorkflowRepository projectWorkflowRepository;
 
     @SuppressFBWarnings("EI")
-    public ProjectServiceImpl(ApplicationContext applicationContext, ProjectRepository projectRepository) {
+    public ProjectServiceImpl(
+        ApplicationContext applicationContext, ProjectRepository projectRepository,
+        ProjectWorkflowRepository projectWorkflowRepository) {
+
         this.applicationContext = applicationContext;
         this.projectRepository = projectRepository;
+        this.projectWorkflowRepository = projectWorkflowRepository;
     }
 
     @Override
@@ -198,7 +206,9 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
-    public int publishProject(long id, String description, boolean syncWithGit) {
+    public int publishProject(
+        long id, String description, boolean syncWithGit, boolean failOnMissingReference) {
+
         Map<String, ProjectPublishPreListener> projectPublishPreListeners = applicationContext.getBeansOfType(
             ProjectPublishPreListener.class);
 
@@ -207,6 +217,8 @@ public class ProjectServiceImpl implements ProjectService {
         }
 
         Project project = getProject(id);
+
+        checkWorkflowsBeforePublish(project, failOnMissingReference);
 
         int newVersion = project.publish(description);
 
@@ -295,5 +307,24 @@ public class ProjectServiceImpl implements ProjectService {
             .orElse("system");
 
         projectRepository.updateLastModified(id, currentUserLogin, Instant.now());
+    }
+
+    private void checkWorkflowsBeforePublish(Project project, boolean failOnMissingReference) {
+        Map<String, WorkflowPublishListener> workflowPublishListeners = applicationContext.getBeansOfType(
+            WorkflowPublishListener.class);
+
+        if (workflowPublishListeners.isEmpty()) {
+            return;
+        }
+
+        List<String> workflowIds = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(project.getId(), project.getLastProjectVersion())
+            .stream()
+            .map(ProjectWorkflow::getWorkflowId)
+            .toList();
+
+        for (WorkflowPublishListener workflowPublishListener : workflowPublishListeners.values()) {
+            workflowPublishListener.onBeforeWorkflowsPublish(workflowIds, failOnMissingReference);
+        }
     }
 }

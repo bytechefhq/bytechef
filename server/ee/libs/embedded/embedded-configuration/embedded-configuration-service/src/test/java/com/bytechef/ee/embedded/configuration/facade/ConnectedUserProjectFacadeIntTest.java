@@ -103,6 +103,7 @@ import com.bytechef.platform.configuration.facade.WorkflowTestConfigurationFacad
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.configuration.service.WorkflowNodeTestOutputService;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
+import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
 import com.bytechef.platform.connection.facade.ConnectionFacade;
@@ -317,6 +318,9 @@ class ConnectedUserProjectFacadeIntTest {
 
     @Autowired
     private ProjectWorkflowService projectWorkflowService;
+
+    @MockitoBean
+    private WorkflowPublishListener workflowPublishListener;
 
     @Autowired
     private WorkflowService workflowService;
@@ -1525,6 +1529,8 @@ class ConnectedUserProjectFacadeIntTest {
                 .thenReturn(Optional.of(workflowTestConfiguration));
 
         connectedUserProjectFacade.publishProjectWorkflow(externalUserId, workflowUuid, "published", null);
+
+        verify(workflowPublishListener).onBeforeWorkflowsPublish(List.of(workflowId), false);
 
         ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowService
             .getProjectDeploymentWorkflow(

@@ -145,6 +145,13 @@ public class RemoteProjectFacadeClient implements ProjectFacade {
     }
 
     @Override
+    public int publishProject(
+        long id, String description, boolean syncWithGit, boolean failOnMissingReference) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void restoreProjectVersion(long id, int projectVersion) {
         throw new UnsupportedOperationException();
     }
