@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.config;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.bytechef.cache.SharedCaches;
+import com.bytechef.ee.ai.hub.agent.AiHubChatPresenceRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatGuard;
@@ -30,6 +31,7 @@ class AiHubCacheConfigurationTest {
 
         assertThat(sharedCaches.cacheNames())
             .containsExactlyInAnyOrder(
+                AiHubChatPresenceRegistry.CACHE_NAME,
                 InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, InFlightAiHubRunRegistry.LEASES_CACHE_NAME,
                 InFlightAiHubRunRegistry.PENDING_RUN_IDS_CACHE_NAME,
                 InFlightAiHubRunRegistry.RETIRED_THREAD_IDS_CACHE_NAME, InFlightAiHubRunRegistry.RUN_ERRORS_CACHE_NAME,
@@ -37,6 +39,7 @@ class AiHubCacheConfigurationTest {
                 WorkflowChatGuard.LAST_TURN_CACHE_NAME);
         assertThat(sharedCaches.timeToLives()).isEqualTo(
             Map.of(
+                AiHubChatPresenceRegistry.CACHE_NAME, Duration.ofSeconds(45),
                 InFlightAiHubRunRegistry.CANCELLED_RUN_IDS_CACHE_NAME, Duration.ofMinutes(2),
                 InFlightAiHubRunRegistry.LEASES_CACHE_NAME, Duration.ofSeconds(60),
                 InFlightAiHubRunRegistry.PENDING_RUN_IDS_CACHE_NAME, Duration.ofMinutes(30),

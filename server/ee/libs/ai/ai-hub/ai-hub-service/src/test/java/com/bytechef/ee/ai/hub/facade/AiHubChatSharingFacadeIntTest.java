@@ -39,6 +39,7 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
+import com.bytechef.ee.ai.hub.agent.AiHubChatPresenceRegistry;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
@@ -56,6 +57,8 @@ import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatParticipation;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.dto.AiHubChatPresenceDTO;
+import com.bytechef.ee.ai.hub.dto.AiHubChatPresenceState;
 import com.bytechef.ee.ai.hub.dto.AiHubChatStatusDTO;
 import com.bytechef.ee.ai.hub.dto.AiHubChatUserDTO;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacade.Resolution;
@@ -146,6 +149,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -394,6 +398,8 @@ public class AiHubChatSharingFacadeIntTest {
 
         assertThat(aiHubChatStatusDTO.activeRunId()).isEqualTo("run-guest");
         assertThat(aiHubChatStatusDTO.activeRunUserId()).isEqualTo(GUEST_USER_ID);
+        assertThat(aiHubChatStatusDTO.activeRunUserName()).isNotBlank();
+        assertThat(aiHubChatStatusDTO.presence()).isEmpty();
     }
 
     @Test
@@ -822,7 +828,7 @@ public class AiHubChatSharingFacadeIntTest {
         AiHubChatStatusDTO emptyStatus = aiHubChatStatusFacade.getChatStatuses(List.of(threadId, "thread-missing"))
             .getFirst();
 
-        assertThat(emptyStatus).isEqualTo(new AiHubChatStatusDTO(threadId, 0, null, null, false));
+        assertThat(emptyStatus).isEqualTo(new AiHubChatStatusDTO(threadId, 0, null, null, null, false, List.of()));
 
         pendingApproval(OWNER_USER_ID);
 
@@ -831,6 +837,50 @@ public class AiHubChatSharingFacadeIntTest {
 
         assertThat(aiHubChatStatusDTO.pendingApproval()).isTrue();
         assertThat(aiHubChatStatusDTO.eventVersion()).isPositive();
+    }
+
+    @Test
+    public void testStatusListsTheOtherPeopleInTheChat() {
+        share(ResourceVisibility.WORKSPACE, AiHubChatParticipation.PARTICIPATE);
+
+        assertThat(aiHubChatStatusFacade.updatePresence(threadId, "tab-1", AiHubChatPresenceState.VIEWING)).isTrue();
+
+        authenticate(MEMBER_USER_ID);
+
+        assertThat(aiHubChatStatusFacade.updatePresence(threadId, "tab-1", AiHubChatPresenceState.TYPING)).isTrue();
+        assertThat(getPresentUserIds()).containsExactly(OWNER_USER_ID);
+
+        authenticate(OWNER_USER_ID);
+
+        assertThat(aiHubChatStatusFacade.getChatStatuses(List.of(threadId))
+            .getFirst()
+            .presence()).singleElement()
+                .satisfies(aiHubChatPresenceDTO -> {
+                    assertThat(aiHubChatPresenceDTO.userId()).isEqualTo(MEMBER_USER_ID);
+                    assertThat(aiHubChatPresenceDTO.displayName()).isNotBlank();
+                    assertThat(aiHubChatPresenceDTO.typing()).isTrue();
+                });
+
+        authenticate(MEMBER_USER_ID);
+
+        aiHubChatStatusFacade.updatePresence(threadId, "tab-1", AiHubChatPresenceState.LEFT);
+
+        authenticate(OWNER_USER_ID);
+
+        assertThat(getPresentUserIds()).isEmpty();
+    }
+
+    @Test
+    public void testPresenceIsNotRecordedForAChatThePersonCannotOpen() {
+        authenticate(MEMBER_USER_ID);
+
+        assertThat(aiHubChatStatusFacade.updatePresence(threadId, "tab-1", AiHubChatPresenceState.VIEWING)).isFalse();
+        assertThat(aiHubChatStatusFacade.updatePresence("thread-missing", "tab-1", AiHubChatPresenceState.VIEWING))
+            .isFalse();
+
+        authenticate(OWNER_USER_ID);
+
+        assertThat(getPresentUserIds()).isEmpty();
     }
 
     private void appendUserMessage(String messageId, String text, @Nullable Long authorUserId) {
@@ -885,6 +935,15 @@ public class AiHubChatSharingFacadeIntTest {
         assertCannotShare();
 
         verify(askAgent, never()).runAgent(any(), any());
+    }
+
+    private List<Long> getPresentUserIds() {
+        return aiHubChatStatusFacade.getChatStatuses(List.of(threadId))
+            .getFirst()
+            .presence()
+            .stream()
+            .map(AiHubChatPresenceDTO::userId)
+            .toList();
     }
 
     private void assertCannotRead() {
@@ -1095,6 +1154,11 @@ public class AiHubChatSharingFacadeIntTest {
             when(toolCallback.getToolDefinition()).thenReturn(toolDefinition);
 
             return toolCallback;
+        }
+
+        @Bean
+        AiHubChatPresenceRegistry aiHubChatPresenceRegistry() {
+            return new AiHubChatPresenceRegistry(new ConcurrentMapCacheManager());
         }
 
         @Bean

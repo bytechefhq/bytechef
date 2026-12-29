@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.ai.hub.facade;
 
+import com.bytechef.ee.ai.hub.dto.AiHubChatPresenceState;
 import com.bytechef.ee.ai.hub.dto.AiHubChatStatusDTO;
 import java.util.Collection;
 import java.util.List;
@@ -19,4 +20,6 @@ import java.util.List;
 public interface AiHubChatStatusFacade {
 
     List<AiHubChatStatusDTO> getChatStatuses(Collection<String> threadIds);
+
+    boolean updatePresence(String threadId, String clientId, AiHubChatPresenceState presenceState);
 }
