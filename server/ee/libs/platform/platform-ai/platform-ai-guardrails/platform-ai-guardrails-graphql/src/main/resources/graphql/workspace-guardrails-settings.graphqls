@@ -1,0 +1,29 @@
+extend type Query {
+    workspaceGuardrailsSettings(workspaceId: ID!): WorkspaceGuardrailsSettings
+}
+
+extend type Mutation {
+    updateWorkspaceGuardrailsSettings(input: WorkspaceGuardrailsSettingsInput!): WorkspaceGuardrailsSettings!
+}
+
+enum WorkspaceGuardrailsBlockingMode {
+    BLOCK
+    REDACT_AND_CONTINUE
+}
+
+type WorkspaceGuardrailsSettings {
+    blockedTerms: [String!]!
+    blockingMode: WorkspaceGuardrailsBlockingMode!
+    redactPii: Boolean!
+    redactSecrets: Boolean!
+    scanResponses: Boolean!
+}
+
+input WorkspaceGuardrailsSettingsInput {
+    blockedTerms: [String!]!
+    blockingMode: WorkspaceGuardrailsBlockingMode!
+    redactPii: Boolean!
+    redactSecrets: Boolean!
+    scanResponses: Boolean!
+    workspaceId: ID!
+}

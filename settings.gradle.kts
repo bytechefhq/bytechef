@@ -827,6 +827,7 @@ include("server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage
 include("server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-remote-grpc-proto")
 include("server:ee:libs:platform:platform-ai:platform-ai-usage:platform-ai-usage-service")
 include("server:ee:libs:platform:platform-ai:platform-ai-guardrails:platform-ai-guardrails-api")
+include("server:ee:libs:platform:platform-ai:platform-ai-guardrails:platform-ai-guardrails-graphql")
 include("server:ee:libs:platform:platform-ai:platform-ai-guardrails:platform-ai-guardrails-service")
 include("server:ee:libs:platform:platform-ai:platform-ai-workspace-prompt:platform-ai-workspace-prompt-api")
 include("server:ee:libs:platform:platform-ai:platform-ai-workspace-prompt:platform-ai-workspace-prompt-graphql")
