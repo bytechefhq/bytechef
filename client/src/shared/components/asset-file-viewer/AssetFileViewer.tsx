@@ -64,6 +64,9 @@ const IMAGE_MIME_TYPES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image
 
 const PPTX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
+const HTML_PREVIEW_POLICY =
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">";
+
 const CSV_PREVIEW_MAX_ROWS = 500;
 
 const isCsvFile = (mimeType: string, name: string): boolean => mimeType === 'text/csv' || name.endsWith('.csv');
@@ -246,7 +249,7 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
     if (mimeType === 'text/html') {
         return (
             <div className="size-full" data-testid="asset-file-html-preview">
-                <iframe className="size-full border-0" sandbox="" srcDoc={content} title={name} />
+                <iframe className="size-full border-0" sandbox="" srcDoc={HTML_PREVIEW_POLICY + content} title={name} />
             </div>
         );
     }
