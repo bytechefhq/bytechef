@@ -14,26 +14,14 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
-
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
-
-import org.junit.jupiter.api.Test;
+package com.bytechef.platform.webhook.exception;
 
 /**
  * @author Ivica Cardic
  */
-class WorkflowTestVoiceSessionTokenControllerTest {
+public class VoiceUnavailableException extends RuntimeException {
 
-    private static final long DEVELOPMENT_ORDINAL = 0L;
-
-    @Test
-    void testIssueTokenBindsTheRequestedEnvironment() {
-        WorkflowTestVoiceSessionTokenService tokenService = mock(WorkflowTestVoiceSessionTokenService.class);
-
-        new WorkflowTestVoiceSessionTokenController(tokenService).issueToken("wf-1", DEVELOPMENT_ORDINAL);
-
-        verify(tokenService).issue("wf-1", DEVELOPMENT_ORDINAL);
+    public VoiceUnavailableException(String message) {
+        super(message);
     }
 }

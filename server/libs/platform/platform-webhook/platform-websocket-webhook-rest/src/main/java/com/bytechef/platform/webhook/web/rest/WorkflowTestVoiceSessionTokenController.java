@@ -14,9 +14,11 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
+import com.bytechef.platform.webhook.facade.WorkflowTestVoiceSessionTokenFacade;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -31,16 +33,17 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnCoordinator
 public class WorkflowTestVoiceSessionTokenController {
 
-    private final WorkflowTestVoiceSessionTokenService tokenService;
+    private final WorkflowTestVoiceSessionTokenFacade tokenFacade;
 
-    public WorkflowTestVoiceSessionTokenController(WorkflowTestVoiceSessionTokenService tokenService) {
-        this.tokenService = tokenService;
+    public WorkflowTestVoiceSessionTokenController(WorkflowTestVoiceSessionTokenFacade tokenFacade) {
+        this.tokenFacade = tokenFacade;
     }
 
     @PostMapping("/{workflowId}/voice-session-token")
-    public WorkflowTestVoiceSessionTokenService.Token issueToken(
+    public WorkflowTestVoiceSessionTokenFacade.Token issueToken(
         @PathVariable String workflowId, @RequestParam("environmentId") Long environmentId) {
 
-        return tokenService.issue(workflowId, environmentId);
+        return tokenFacade.issue(
+            workflowId, PrincipalEnvironment.resolveEffectiveEnvironmentId(environmentId));
     }
 }

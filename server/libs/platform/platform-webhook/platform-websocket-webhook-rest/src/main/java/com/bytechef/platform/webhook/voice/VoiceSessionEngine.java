@@ -34,6 +34,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
+import com.bytechef.platform.webhook.exception.NoVoiceAgentException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -88,8 +89,9 @@ public class VoiceSessionEngine {
 
     public VoiceSession start(
         Map<String, ?> triggerExtensions, Map<String, Long> connectionIds, Map<String, ?> sessionInputs,
-        @Nullable Long jobPrincipalId, @Nullable Long jobPrincipalWorkflowId, @Nullable Long environmentId,
-        @Nullable PlatformType type, boolean editorEnvironment, Consumer<WebSocketEmitter> bridge) {
+        @Nullable Long jobPrincipalId, @Nullable Long jobPrincipalWorkflowId, @Nullable String workflowId,
+        @Nullable Long environmentId, @Nullable PlatformType type, boolean editorEnvironment,
+        Consumer<WebSocketEmitter> bridge) {
 
         ContextFactory contextFactory = contextFactoryProvider.getIfAvailable();
 
@@ -100,7 +102,8 @@ public class VoiceSessionEngine {
         ClusterElementMap triggerClusterElements = ClusterElementMap.of(triggerExtensions);
 
         ClusterElement clusterElement = triggerClusterElements.fetchClusterElement(VoiceAgentFunction.VOICE_AGENT)
-            .orElseThrow(NoVoiceAgentException::new);
+            .orElseThrow(() -> new NoVoiceAgentException(
+                NO_VOICE_AGENT_MESSAGE + " Add a Voice Agent cluster element to the trigger."));
 
         VoiceAgentFunction voiceAgentFunction = clusterElementDefinitionService.getClusterElement(
             clusterElement.getComponentName(), clusterElement.getComponentVersion(),
@@ -114,7 +117,8 @@ public class VoiceSessionEngine {
 
         ActionContext actionContext = contextFactory.createActionContext(
             clusterElement.getComponentName(), clusterElement.getComponentVersion(), ELEMENT_NAME, jobPrincipalId,
-            jobPrincipalWorkflowId, null, null, null, componentConnection, environmentId, type, editorEnvironment);
+            jobPrincipalWorkflowId, null, null, workflowId, componentConnection, environmentId, type,
+            editorEnvironment);
 
         VoiceAgentToolset toolset = Optional.ofNullable(voiceAgentToolsetFactoryProvider.getIfAvailable())
             .map(factory -> factory.create(triggerExtensions, connections, actionContext))
@@ -232,12 +236,5 @@ public class VoiceSessionEngine {
     @SuppressFBWarnings("EI")
     public record VoiceSession(
         long sessionId, WebSocketEmitter emitter, int outputSampleRate, SessionTranscript transcript) {
-    }
-
-    public static class NoVoiceAgentException extends IllegalStateException {
-
-        public NoVoiceAgentException() {
-            super(NO_VOICE_AGENT_MESSAGE + " Add a Voice Agent cluster element to the trigger.");
-        }
     }
 }

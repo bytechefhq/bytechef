@@ -44,6 +44,7 @@ import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.webhook.exception.NoVoiceAgentException;
 import com.bytechef.platform.webhook.voice.VoiceSessionEngine.VoiceSession;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
@@ -168,13 +169,14 @@ class VoiceSessionEngineTest {
     }
 
     @Test
-    void testJobPrincipalAndEnvironmentReachTheActionContext() {
+    void testJobPrincipalWorkflowAndEnvironmentReachTheActionContext() {
         voiceSessionEngine.start(
-            triggerExtensions("{}"), Map.of(), Map.of("sessionId", "S-1"), 7L, 70L, 3L, PlatformType.AUTOMATION, false,
+            triggerExtensions("{}"), Map.of(), Map.of("sessionId", "S-1"), 7L, 70L, "wf-1", 3L, PlatformType.AUTOMATION,
+            false,
             this::attachBridge);
 
         verify(contextFactory).createActionContext(
-            eq("fake"), eq(1), eq("voiceAgent"), eq(7L), eq(70L), isNull(), isNull(), isNull(), isNull(), eq(3L),
+            eq("fake"), eq(1), eq("voiceAgent"), eq(7L), eq(70L), isNull(), isNull(), eq("wf-1"), isNull(), eq(3L),
             eq(PlatformType.AUTOMATION), eq(false));
     }
 
@@ -203,9 +205,9 @@ class VoiceSessionEngineTest {
     @Test
     void testMissingVoiceAgentElementFailsFast() {
         assertThatThrownBy(() -> voiceSessionEngine.start(
-            Map.of(), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, false,
+            Map.of(), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, null, false,
             emitter -> assertThat(emitter).isNotNull()))
-                .isInstanceOf(VoiceSessionEngine.NoVoiceAgentException.class)
+                .isInstanceOf(NoVoiceAgentException.class)
                 .hasMessageStartingWith(VoiceSessionEngine.NO_VOICE_AGENT_MESSAGE);
     }
 
@@ -229,7 +231,8 @@ class VoiceSessionEngineTest {
                     Map.of("name", "tools_1", "type", "slack/v1/sendMessage", "parameters", Map.of()))));
 
         voiceSessionEngine.start(
-            triggerExtensions, Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, false, this::attachBridge);
+            triggerExtensions, Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, null, false,
+            this::attachBridge);
 
         ClusterElementMap capturedClusterElementMap = ClusterElementMap.of(capturedExtensions.get());
 
@@ -250,7 +253,7 @@ class VoiceSessionEngineTest {
             SpelEvaluator.create(), webSocketEmitterRegistry, toolsetFactoryProvider);
 
         assertThatThrownBy(() -> engineWithoutContextFactory.start(
-            triggerExtensions("{}"), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, false,
+            triggerExtensions("{}"), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, null, false,
             this::attachBridge))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("Voice sessions are not available on this node: no ContextFactory");
@@ -274,7 +277,7 @@ class VoiceSessionEngineTest {
     @Test
     void testBridgeThatThrowsLeavesNoEmitterRegistered() {
         assertThatThrownBy(() -> voiceSessionEngine.start(
-            triggerExtensions("{}"), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, false,
+            triggerExtensions("{}"), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, null, false,
             emitter -> {
                 throw new IllegalStateException("bridge down");
             }))
@@ -302,7 +305,7 @@ class VoiceSessionEngineTest {
                     Map.of("name", "tools_2", "type", "shopify/v1/getOrder", "parameters", Map.of()))));
 
         voiceSessionEngine.start(
-            triggerExtensions, Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, false,
+            triggerExtensions, Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, null, false,
             this::attachBridge);
 
         ClusterElementMap capturedClusterElementMap = ClusterElementMap.of(capturedExtensions.get());
@@ -325,7 +328,8 @@ class VoiceSessionEngineTest {
 
     private VoiceSession start(String parametersJson) {
         return voiceSessionEngine.start(
-            triggerExtensions(parametersJson), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, false,
+            triggerExtensions(parametersJson), Map.of(), Map.of("sessionId", "S-1"), null, null, null, null, null,
+            false,
             this::attachBridge);
     }
 

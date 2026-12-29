@@ -48,7 +48,7 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 /**
  * @author Ivica Cardic
  */
-final class HandlerTestSupport {
+public final class HandlerTestSupport {
 
     static final String WEBHOOK_ID = WorkflowExecutionId.of(PlatformType.AUTOMATION, 7L, "wf-uuid", "trigger_1")
         .toString();
@@ -61,11 +61,17 @@ final class HandlerTestSupport {
     private HandlerTestSupport() {
     }
 
-    static Workflow voiceWorkflow() {
+    public static Workflow voiceWorkflow() {
+        return voiceWorkflow(false);
+    }
+
+    public static Workflow voiceWorkflow(boolean triggerDisabled) {
         Workflow workflow = mock(Workflow.class);
 
         WorkflowTrigger workflowTrigger = new WorkflowTrigger(
-            Map.of("name", "trigger_1", "type", "browser/v1/voiceSession", "parameters", Map.of()));
+            Map.of(
+                "disabled", triggerDisabled, "name", "trigger_1", "type", "browser/v1/voiceSession", "parameters",
+                Map.of()));
 
         when(workflow.getExtensions(eq(WorkflowExtConstants.TRIGGERS), eq(WorkflowTrigger.class), anyList()))
             .thenReturn(List.of(workflowTrigger));
@@ -76,7 +82,7 @@ final class HandlerTestSupport {
     static VoiceSession startLikeTheEngine(
         InvocationOnMock invocation, WebSocketEmitter emitter, long engineSessionId) {
 
-        Consumer<WebSocketEmitter> bridge = invocation.getArgument(8);
+        Consumer<WebSocketEmitter> bridge = invocation.getArgument(9);
 
         emitter.addErrorListener(
             throwable -> emitter.send(Map.of("type", "error", "message", String.valueOf(throwable.getMessage()))));

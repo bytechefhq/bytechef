@@ -14,13 +14,16 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
+import com.bytechef.platform.webhook.exception.InvalidWebhookException;
+import com.bytechef.platform.webhook.exception.VoiceUnavailableException;
+import com.bytechef.platform.webhook.voice.VoiceMetricsRecorder;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -34,16 +37,16 @@ import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.stereotype.Service;
+import org.springframework.stereotype.Component;
 
 /**
  * @author Ivica Cardic
  */
-@Service
+@Component
 @ConditionalOnWebhook
-public class BrowserVoiceSessionTokenService {
+public class BrowserVoiceSessionTokenFacade {
 
-    private static final Logger log = LoggerFactory.getLogger(BrowserVoiceSessionTokenService.class);
+    private static final Logger log = LoggerFactory.getLogger(BrowserVoiceSessionTokenFacade.class);
 
     private static final String VOICE_SESSION_TRIGGER_TYPE = "browser/v1/voiceSession";
 
@@ -60,7 +63,7 @@ public class BrowserVoiceSessionTokenService {
     private final WorkflowService workflowService;
 
     @SuppressFBWarnings("EI")
-    public BrowserVoiceSessionTokenService(
+    public BrowserVoiceSessionTokenFacade(
         JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry, VoiceMetricsRecorder metricsRecorder,
         WorkflowService workflowService, ObjectProvider<ContextFactory> contextFactoryProvider) {
 
@@ -144,7 +147,7 @@ public class BrowserVoiceSessionTokenService {
                 return Eligibility.NOT_VOICE;
             }
 
-            boolean enabled = jobPrincipalAccessor.isWorkflowEnabled(
+            boolean enabled = matchingTrigger.isEnabled() && jobPrincipalAccessor.isWorkflowEnabled(
                 workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getWorkflowUuid());
 
             return enabled ? Eligibility.VOICE : Eligibility.DISABLED;
@@ -184,19 +187,5 @@ public class BrowserVoiceSessionTokenService {
     }
 
     public record Token(String token, long expiresInSeconds) {
-    }
-
-    public static class VoiceUnavailableException extends RuntimeException {
-
-        public VoiceUnavailableException(String message) {
-            super(message);
-        }
-    }
-
-    public static class InvalidWebhookException extends RuntimeException {
-
-        public InvalidWebhookException(String message) {
-            super(message);
-        }
     }
 }

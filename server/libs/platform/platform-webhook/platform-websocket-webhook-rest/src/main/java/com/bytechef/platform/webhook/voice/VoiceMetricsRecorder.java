@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.webhook.web.websocket;
+package com.bytechef.platform.webhook.voice;
 
 import com.bytechef.platform.webhook.annotation.ConditionalOnWebhook;
 import io.micrometer.core.instrument.Counter;
