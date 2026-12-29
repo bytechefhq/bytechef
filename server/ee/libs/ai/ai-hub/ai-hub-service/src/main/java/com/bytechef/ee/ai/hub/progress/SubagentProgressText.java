@@ -26,8 +26,11 @@ public final class SubagentProgressText {
     private static final int MAX_NAME_LENGTH = 40;
 
     private static final Pattern CAMEL_CASE_BOUNDARY = Pattern.compile("(?<=[a-z0-9])(?=[A-Z])");
+    private static final Pattern BEARER_TOKEN = Pattern.compile("(?i)\\b(bearer\\s+)(?=\\S*\\d)\\S+");
     private static final Pattern CREDENTIAL_ASSIGNMENT = Pattern.compile(
-        "(?i)\\b(api[ _-]?key|access[ _-]?key|secret|token|password|passwd|bearer|authorization)\\b(\\s*[:=]\\s*)\\S+");
+        "(?i)([\\w-]{0,40}(?:api[ _-]?key|access[ _-]?key|secret|token|password|passwd|bearer|authorization)[\\w-]{0,40})"
+            +
+            "([\"']?\\s*[:=]\\s*)(?:(?:bearer|basic)\\s+)?\\S+");
     private static final Pattern LONG_TOKEN = Pattern.compile("[A-Za-z0-9_\\-+/=.]{24,}");
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
@@ -191,6 +194,9 @@ public final class SubagentProgressText {
         String masked = CREDENTIAL_ASSIGNMENT.matcher(text)
             .replaceAll("$1$2•••");
 
+        masked = BEARER_TOKEN.matcher(masked)
+            .replaceAll("$1•••");
+
         return LONG_TOKEN.matcher(masked)
             .replaceAll("•••");
     }
@@ -216,7 +222,9 @@ public final class SubagentProgressText {
         }
 
         try {
-            return JsonUtils.readMap(toolInput);
+            Map<String, ?> input = JsonUtils.readMap(toolInput);
+
+            return input == null ? Map.of() : input;
         } catch (RuntimeException exception) {
             return Map.of();
         }
