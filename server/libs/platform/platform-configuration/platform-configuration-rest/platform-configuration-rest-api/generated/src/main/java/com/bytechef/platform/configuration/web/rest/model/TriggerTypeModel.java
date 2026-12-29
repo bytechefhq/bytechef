@@ -20,7 +20,7 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * Gets or Sets TriggerType
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-07T07:54:45.094067+01:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T08:34:17.823082+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum TriggerTypeModel {
   
   CALLABLE("CALLABLE"),

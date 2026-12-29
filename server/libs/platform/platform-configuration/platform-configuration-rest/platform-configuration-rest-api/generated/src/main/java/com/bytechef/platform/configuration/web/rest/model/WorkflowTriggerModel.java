@@ -28,7 +28,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "WorkflowTrigger", description = "Represents a definition of a workflow trigger.")
 @JsonTypeName("WorkflowTrigger")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-07T07:46:28.366253+01:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T08:34:17.823082+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class WorkflowTriggerModel {
 
   private Boolean clusterRoot = false;
@@ -38,6 +38,8 @@ public class WorkflowTriggerModel {
   private List<@Valid ComponentConnectionModel> connections = new ArrayList<>();
 
   private @Nullable String description;
+
+  private @Nullable Boolean disabled;
 
   private @Nullable String label;
 
@@ -161,6 +163,27 @@ public class WorkflowTriggerModel {
   @JsonProperty("description")
   public void setDescription(@Nullable String description) {
     this.description = description;
+  }
+
+  public WorkflowTriggerModel disabled(@Nullable Boolean disabled) {
+    this.disabled = disabled;
+    return this;
+  }
+
+  /**
+   * When true, the trigger is not activated and does not start workflow executions.
+   * @return disabled
+   */
+  
+  @Schema(name = "disabled", description = "When true, the trigger is not activated and does not start workflow executions.", requiredMode = Schema.RequiredMode.NOT_REQUIRED)
+  @JsonProperty("disabled")
+  public @Nullable Boolean getDisabled() {
+    return disabled;
+  }
+
+  @JsonProperty("disabled")
+  public void setDisabled(@Nullable Boolean disabled) {
+    this.disabled = disabled;
   }
 
   public WorkflowTriggerModel label(@Nullable String label) {
@@ -318,6 +341,7 @@ public class WorkflowTriggerModel {
         Objects.equals(this.clusterElements, workflowTrigger.clusterElements) &&
         Objects.equals(this.connections, workflowTrigger.connections) &&
         Objects.equals(this.description, workflowTrigger.description) &&
+        Objects.equals(this.disabled, workflowTrigger.disabled) &&
         Objects.equals(this.label, workflowTrigger.label) &&
         Objects.equals(this.metadata, workflowTrigger.metadata) &&
         Objects.equals(this.name, workflowTrigger.name) &&
@@ -328,7 +352,7 @@ public class WorkflowTriggerModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(clusterRoot, clusterElements, connections, description, label, metadata, name, parameters, timeout, type);
+    return Objects.hash(clusterRoot, clusterElements, connections, description, disabled, label, metadata, name, parameters, timeout, type);
   }
 
   @Override
@@ -339,6 +363,7 @@ public class WorkflowTriggerModel {
     sb.append("    clusterElements: ").append(toIndentedString(clusterElements)).append("\n");
     sb.append("    connections: ").append(toIndentedString(connections)).append("\n");
     sb.append("    description: ").append(toIndentedString(description)).append("\n");
+    sb.append("    disabled: ").append(toIndentedString(disabled)).append("\n");
     sb.append("    label: ").append(toIndentedString(label)).append("\n");
     sb.append("    metadata: ").append(toIndentedString(metadata)).append("\n");
     sb.append("    name: ").append(toIndentedString(name)).append("\n");
