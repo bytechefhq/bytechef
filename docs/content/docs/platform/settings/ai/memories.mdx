@@ -20,6 +20,8 @@ Agents create memory entries. This page has no button to create one. Use it to r
 
 Auto Memory complements chat memory: chat memory replays the *current* conversation, while Auto Memory persists facts across *all* future conversations of the same scope. See [Chat memory vs Auto Memory](/platform/automation/build/workflows/ai/agent#chat-memory-vs-auto-memory) for the distinction.
 
+A run that an [app](/platform/automation/deploy/apps#workflows-that-an-app-runs) starts neither reads nor writes these memories, so the people who use the app don't see or change what an agent has stored.
+
 The agent sets each entry's name when it first stores the memory, and the name cannot be changed on this page. The title, description, and content are editable. To rename an entry, ask an agent that uses the Auto Memory tool to rename it (its `MemoryRename` tool).
 
 ---

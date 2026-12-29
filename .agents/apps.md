@@ -2446,6 +2446,21 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
   the principal is the project deployment, so licence usage, variables and the Executions list behave as for any
   deployment run. No `runAsSystem` (unlike the action lane): `createJob` has no authorization check and `createdBy`
   stays honest. Inputs are the deployment workflow's inputs plus `{<triggerName>: input, __triggerName: <triggerName>}`.
+- **A run that an app starts is marked.** `AppRunMetadata.of(AppPrincipal)` puts two keys of `MetadataConstants` in the
+  job metadata: `STARTED_FROM_APP` (`true`) and, when a person is signed in, `STARTED_BY` (their login). An app starts a
+  run in two ways: `AppWorkflowExecutionFacadeImpl.executeWorkflow`, and an API collection call through
+  `AppApiEndpointController`, which hands the metadata to `WebhookWorkflowExecutor.executeSync`. The metadata never comes
+  from the request, so no caller can set or drop the keys. An ordinary call of the same endpoint is not marked.
+  - **Where the mark is copied.** Every place that creates a called run copies `STARTED_FROM_APP`:
+    `SubflowChildJobLauncher` (all metadata), `AgentSubflowLaunchListener` and `WorkflowSubflowSyncExecutorConfiguration`
+    (this key only). Resume and restart keep both keys. A new place that creates called runs must copy it too.
+  - **What reads it.** `AppRuns` (`aiAgentUtils`): the Auto Memory tool is unavailable and the five skill actions refuse,
+    also when the job cannot be read. `ComponentRuleApprovalRouteResolver` reads `STARTED_BY`, see
+    [component rules](component-rules.md). For an action tool of a nested agent, `AiAgentToolFacade` passes the run of the
+    outer agent on; without it the skill actions would see no run and allow the change.
+  - **Not marked, known limits.** Runs an app only sets off: a data table trigger after the app changes a row, or a
+    webhook that the app's code or an action calls. Runs that an agent of an app run starts over A2A or MCP. Runs
+    started by the **Run Workflow Now** action.
 - **Shared result mapping.** `WorkflowCallResults` (`platform-workflow-execution-api`) holds the callable-response
   output, pending-approval and approval-form-URL helpers used by both `AutomationMcpToolFacade` and
   `AppWorkflowExecutionFacadeImpl`. Change them for both or neither. Status mapping: `CREATED`/`STARTED` -> `RUNNING`,

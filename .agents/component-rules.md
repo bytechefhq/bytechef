@@ -218,13 +218,15 @@ request.
   whoever restarts a run starts it again.
 - Otherwise it follows the parent task execution of a subflow, or the `AgentSubflowLink` metadata of a workflow an agent
   called as a tool.
-- At the root it uses `createdBy`. `system` and `anonymousUser` count as unknown, and then nothing is stored.
+- At the root it uses `MetadataConstants.STARTED_BY`, which a run that an app starts carries (`AppRunMetadata`), and
+  `createdBy` when the key is missing. `system` and `anonymousUser` count as unknown, and then nothing is stored.
 
 A lookup that fails denies the call and is audited as `BLOCKED` with the matching rules' ids. Known limits:
 
 - A channel handle is not a ByteChef login, so a self-approval made in Slack, Telegram, Discord or WhatsApp is not
   recognized.
-- A run started by a webhook, a schedule or an anonymous chat visitor has no known triggering user.
+- A run started by a webhook, a schedule or an anonymous chat visitor has no known triggering user. Neither has a run
+  that an app on its own host starts without a signed-in person.
 
 An editor test run keeps its job in memory, so `RuleEnforcingToolCallback` passes the enforcer no job or task execution
 id there: looking one up would fail, or name nothing that exists in the audit log.
