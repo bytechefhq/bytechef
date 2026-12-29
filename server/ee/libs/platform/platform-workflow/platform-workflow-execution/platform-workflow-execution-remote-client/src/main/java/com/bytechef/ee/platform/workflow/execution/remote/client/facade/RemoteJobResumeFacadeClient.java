@@ -268,6 +268,13 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
+    public JobResumeOutcome resumeJobStreaming(
+        String id, Map<String, Object> data, Responder responder, LongConsumer jobIdConsumer) {
+
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder) {
         throw new UnsupportedOperationException();
     }
