@@ -9,6 +9,7 @@ package com.bytechef.ee.migration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.bytechef.platform.ai.skill.migration.WorkflowAiSkillVersionBackfillMigrator;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -48,6 +49,56 @@ class MigrationApplicationIntTest {
             Integer.class);
 
         assertThat(count).isEqualTo(1);
+    }
+
+    @Test
+    void testSkillVersionBackfillReadsTriggersAndANestedSkill() {
+        jdbcTemplate.update(
+            "INSERT INTO workspace (id, name, created_date, created_by, last_modified_date, last_modified_by, " +
+                "version) VALUES (5001, 'backfill', now(), 'system', now(), 'system', 0)");
+        jdbcTemplate.update(
+            "INSERT INTO project (id, name, workspace_id, uuid, created_date, created_by, last_modified_date, " +
+                "last_modified_by, version) VALUES (5001, 'backfill', 5001, gen_random_uuid(), now(), 'system', " +
+                "now(), 'system', 0)");
+        jdbcTemplate.update("INSERT INTO project_version (project_id, version, status) VALUES (5001, 1, 1)");
+        jdbcTemplate.update(
+            "INSERT INTO workflow (id, definition, format, created_date, created_by, last_modified_date, " +
+                "last_modified_by, version) VALUES ('backfill-workflow', ?, 0, now(), 'system', now(), 'system', 0)",
+            """
+                {
+                    "triggers": [{"name": "trigger_1", "type": "manual/v1/manual"}],
+                    "tasks": [{
+                        "name": "aiAgent_1",
+                        "type": "aiAgent/v1/chat",
+                        "clusterElements": {"tools": [{
+                            "name": "skillsTool_1",
+                            "type": "aiAgentUtils/v1/skillsTool",
+                            "parameters": {"skills": [5001]}
+                        }]}
+                    }]
+                }
+                """);
+        jdbcTemplate.update(
+            "INSERT INTO project_workflow (project_id, project_version, workflow_id, uuid, created_date, " +
+                "created_by, last_modified_date, last_modified_by, version) VALUES (5001, 1, 'backfill-workflow', " +
+                "gen_random_uuid(), now(), 'system', now(), 'system', 0)");
+        jdbcTemplate.update(
+            "INSERT INTO ai_skill (id, name, skill_file, created_date, created_by, last_modified_date, " +
+                "last_modified_by, version) VALUES (5001, 'backfill', 'file', now(), 'system', now(), 'system', 0)");
+        jdbcTemplate.update(
+            "INSERT INTO ai_skill_version (id, ai_skill_id, version, name, skill_file, created_date, created_by) " +
+                "VALUES (5001, 5001, 1, 'backfill', 'file', now(), 'system')");
+
+        WorkflowAiSkillVersionBackfillMigrator workflowAiSkillVersionBackfillMigrator =
+            new WorkflowAiSkillVersionBackfillMigrator(jdbcTemplate);
+
+        workflowAiSkillVersionBackfillMigrator.migrate(null);
+
+        List<Long> aiSkillVersionIds = jdbcTemplate.queryForList(
+            "SELECT ai_skill_version_id FROM workflow_ai_skill_version WHERE workflow_id = 'backfill-workflow'",
+            Long.class);
+
+        assertThat(aiSkillVersionIds).containsExactly(5001L);
     }
 
     @Test
