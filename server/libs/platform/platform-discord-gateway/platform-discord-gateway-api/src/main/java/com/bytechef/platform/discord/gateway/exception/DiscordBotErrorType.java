@@ -14,20 +14,20 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.configuration.exception;
+package com.bytechef.platform.discord.gateway.exception;
 
 import com.bytechef.exception.AbstractErrorType;
-import com.bytechef.platform.configuration.facade.WebhookTriggerTestFacade;
+import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 
 /**
  * @author Ivica Cardic
  */
-public class WebhookTriggerTestErrorType extends AbstractErrorType {
+public class DiscordBotErrorType extends AbstractErrorType {
 
-    public static final WebhookTriggerTestErrorType TRIGGER_WORKS_ONLY_WHEN_PUBLISHED =
-        new WebhookTriggerTestErrorType(100);
+    public static final DiscordBotErrorType TRIGGER_WORKS_ONLY_IN_AUTOMATION = new DiscordBotErrorType(100);
+    public static final DiscordBotErrorType TRIGGER_WORKS_ONLY_WHEN_PUBLISHED = new DiscordBotErrorType(101);
 
-    private WebhookTriggerTestErrorType(int errorKey) {
-        super(WebhookTriggerTestFacade.class, errorKey);
+    private DiscordBotErrorType(int errorKey) {
+        super(DiscordBot.class, errorKey);
     }
 }
