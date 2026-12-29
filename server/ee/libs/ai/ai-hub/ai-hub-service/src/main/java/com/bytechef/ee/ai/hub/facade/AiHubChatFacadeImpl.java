@@ -147,7 +147,8 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             Optional<ActiveRun> activeRunOptional = inFlightAiHubRunRegistry.fetchActiveRun(aiHubChat.getThreadId());
 
             if (activeRunOptional.isEmpty()) {
-                return false;
+                return runId != null && !runId.isBlank() && aiHubChatAccessService.canParticipate(aiHubChat)
+                    && aiHubChatService.cancelAiHubRun(id, workspaceId, runId);
             }
 
             ActiveRun activeRun = activeRunOptional.get();

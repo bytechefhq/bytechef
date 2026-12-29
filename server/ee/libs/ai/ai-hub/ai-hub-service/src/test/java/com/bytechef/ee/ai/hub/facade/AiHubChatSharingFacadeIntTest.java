@@ -36,6 +36,7 @@ import com.bytechef.automation.configuration.security.WorkspaceOwnershipResolver
 import com.bytechef.automation.configuration.service.CurrentUserResolver;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.service.ResourceVisibilityResolver;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
@@ -49,6 +50,8 @@ import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
+import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactAction;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifactType;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatParticipation;
@@ -58,6 +61,7 @@ import com.bytechef.ee.ai.hub.dto.AiHubChatUserDTO;
 import com.bytechef.ee.ai.hub.facade.AiHubToolApprovalFacade.Resolution;
 import com.bytechef.ee.ai.hub.listener.AiHubChatGrantCleanupListener;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.ee.ai.hub.repository.AiHubChatArtifactRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.security.AiHubChatOwnershipResolver;
@@ -67,8 +71,10 @@ import com.bytechef.ee.ai.hub.security.AiHubChatVisibilityPolicy;
 import com.bytechef.ee.ai.hub.security.AiHubChatVisibilityProvider;
 import com.bytechef.ee.ai.hub.security.AiHubToolApprovalOwnershipResolver;
 import com.bytechef.ee.ai.hub.security.AiHubTurnSecurity;
+import com.bytechef.ee.ai.hub.service.AiHubChatAccessService;
 import com.bytechef.ee.ai.hub.service.AiHubChatAccessServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
+import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
@@ -93,6 +99,7 @@ import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.domain.ResourceVisibility;
 import com.bytechef.platform.security.domain.ResourceVisibilityPolicy;
@@ -115,6 +122,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -142,6 +150,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
+import org.springframework.data.domain.Limit;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -171,6 +180,7 @@ import tools.jackson.databind.json.JsonMapper;
 public class AiHubChatSharingFacadeIntTest {
 
     private static final long ADMIN_USER_ID = 14L;
+    private static final Set<Long> DEACTIVATED_USER_IDS = ConcurrentHashMap.newKeySet();
     private static final int ENVIRONMENT = 0;
     private static final long GUEST_USER_ID = 11L;
     private static final long MEMBER_USER_ID = 12L;
@@ -187,7 +197,13 @@ public class AiHubChatSharingFacadeIntTest {
     private AiHubAgents aiHubAgents;
 
     @Autowired
+    private AiHubChatAccessService aiHubChatAccessService;
+
+    @Autowired
     private AiHubChatArtifactFacade aiHubChatArtifactFacade;
+
+    @Autowired
+    private AiHubChatArtifactRepository aiHubChatArtifactRepository;
 
     @Autowired
     private AiHubChatFacade aiHubChatFacade;
@@ -240,6 +256,7 @@ public class AiHubChatSharingFacadeIntTest {
 
     @BeforeEach
     public void beforeEach() {
+        DEACTIVATED_USER_IDS.clear();
         workspaceMemberIds.clear();
         workspaceMemberIds.addAll(Set.of(GUEST_USER_ID, MEMBER_USER_ID, OWNER_USER_ID));
 
@@ -264,6 +281,7 @@ public class AiHubChatSharingFacadeIntTest {
     public void afterEach() {
         aiHubSessionMemory.sessionService()
             .delete(threadId);
+        aiHubChatArtifactRepository.deleteAll();
         aiHubToolApprovalRepository.deleteAll();
         aiHubChatRepository.deleteAll();
         resourceGrantRepository.deleteAll();
@@ -550,12 +568,61 @@ public class AiHubChatSharingFacadeIntTest {
         ownerRun.complete();
 
         assertThat(aiHubChatFacade.cancelRun(WORKSPACE_ID, chatId(), "run-later")).isFalse();
-        assertThat(inFlightAiHubRunRegistry.tryStart(threadId, "run-later", MEMBER_USER_ID))
+        assertThat(inFlightAiHubRunRegistry.tryStart(threadId, "run-member-own", MEMBER_USER_ID))
             .hasValueSatisfying(inFlightRun -> assertThat(inFlightRun.isTerminated()).isFalse());
 
         assertThatThrownBy(() -> aiHubChatFacade.cancelRun(WORKSPACE_ID, chatId(), null))
             .isInstanceOf(AccessDeniedException.class);
-        assertThat(aiHubChatFacade.cancelRun(WORKSPACE_ID, chatId(), "run-later")).isTrue();
+        assertThat(aiHubChatFacade.cancelRun(WORKSPACE_ID, chatId(), "run-member-own")).isTrue();
+    }
+
+    @Test
+    public void testParticipantStopsATurnThatHasNotStartedYet() {
+        share(ResourceVisibility.WORKSPACE, AiHubChatParticipation.PARTICIPATE);
+
+        authenticate(MEMBER_USER_ID);
+
+        assertThat(aiHubChatFacade.cancelRun(WORKSPACE_ID, chatId(), "run-early")).isFalse();
+        assertThat(inFlightAiHubRunRegistry.tryStart(threadId, "run-early", MEMBER_USER_ID))
+            .hasValueSatisfying(inFlightRun -> assertThat(inFlightRun.isTerminated()).isTrue());
+    }
+
+    @Test
+    public void testViewerCannotStopATurnThatHasNotStartedYet() {
+        share(ResourceVisibility.WORKSPACE, AiHubChatParticipation.VIEW);
+
+        authenticate(MEMBER_USER_ID);
+
+        assertThat(aiHubChatFacade.cancelRun(WORKSPACE_ID, chatId(), "run-viewer-early")).isFalse();
+        assertThat(inFlightAiHubRunRegistry.tryStart(threadId, "run-viewer-early", OWNER_USER_ID))
+            .hasValueSatisfying(inFlightRun -> assertThat(inFlightRun.isTerminated()).isFalse());
+    }
+
+    @Test
+    public void testArtifactsOfATurnAreRecordedOnlyForParticipants() {
+        AiHubChatArtifactService aiHubChatArtifactService = new AiHubChatArtifactServiceImpl(
+            aiHubChatAccessService, aiHubChatArtifactRepository, aiHubChatService, mock(DataTableService.class),
+            new JsonMapper(), mock(ProjectWorkflowService.class));
+
+        share(ResourceVisibility.PRIVATE, AiHubChatParticipation.PARTICIPATE);
+        grant(GUEST_USER_ID);
+
+        recordTurnArtifacts(aiHubChatArtifactService, GUEST_USER_ID, "guest");
+        recordTurnArtifacts(aiHubChatArtifactService, MEMBER_USER_ID, "member");
+
+        aiHubChatSharingFacade.revokeChatAccess(WORKSPACE_ID, chatId(), GUEST_USER_ID);
+
+        recordTurnArtifacts(aiHubChatArtifactService, GUEST_USER_ID, "revoked");
+
+        share(ResourceVisibility.WORKSPACE, AiHubChatParticipation.VIEW);
+
+        recordTurnArtifacts(aiHubChatArtifactService, MEMBER_USER_ID, "viewer");
+
+        List<AiHubChatArtifact> aiHubChatArtifacts = aiHubChatArtifactRepository.findByChatIdOrderByCreatedAtDesc(
+            chatId(), Limit.of(100));
+
+        assertThat(aiHubChatArtifacts).extracting(AiHubChatArtifact::getArtifactId)
+            .containsExactlyInAnyOrder("guest-file", "guest-workflow", "guest-reference");
     }
 
     @Test
@@ -703,6 +770,17 @@ public class AiHubChatSharingFacadeIntTest {
         AiHubToolApproval aiHubToolApproval = pendingApproval(MEMBER_USER_ID);
 
         workspaceMemberIds.remove(MEMBER_USER_ID);
+
+        assertApprovedCallFails(aiHubToolApproval);
+    }
+
+    @Test
+    public void testApprovedCallOfADeactivatedUserFails() {
+        share(ResourceVisibility.WORKSPACE, AiHubChatParticipation.PARTICIPATE);
+
+        AiHubToolApproval aiHubToolApproval = pendingApproval(MEMBER_USER_ID);
+
+        DEACTIVATED_USER_IDS.add(MEMBER_USER_ID);
 
         assertApprovedCallFails(aiHubToolApproval);
     }
@@ -898,6 +976,18 @@ public class AiHubChatSharingFacadeIntTest {
     private void recordArtifact() {
         aiHubChatArtifactFacade.recordReferencedArtifact(
             WORKSPACE_ID, chatId(), AiHubChatArtifactType.WORKFLOW, "wf-1", "Workflow", null);
+    }
+
+    private void recordTurnArtifacts(
+        AiHubChatArtifactService aiHubChatArtifactService, long userId, String artifactIdPrefix) {
+
+        aiHubChatArtifactService.record(
+            threadId, userId, AiHubChatArtifactType.BINARY_FILE, AiHubChatArtifactAction.CREATED,
+            artifactIdPrefix + "-file", "File", null);
+        aiHubChatArtifactService.recordWorkflowArtifact(
+            threadId, userId, AiHubChatArtifactAction.CREATED, artifactIdPrefix + "-workflow", 1L, null, "Workflow");
+        aiHubChatArtifactService.recordThreadReference(
+            threadId, userId, AiHubChatArtifactType.WORKFLOW, artifactIdPrefix + "-reference", "Reference");
     }
 
     private void share(ResourceVisibility visibility, AiHubChatParticipation participation) {
@@ -1126,7 +1216,7 @@ public class AiHubChatSharingFacadeIntTest {
 
             User user = new User();
 
-            user.setActivated(true);
+            user.setActivated(!DEACTIVATED_USER_IDS.contains(userId));
             user.setAuthorityIds(List.of());
             user.setId(userId);
             user.setLogin(login);
