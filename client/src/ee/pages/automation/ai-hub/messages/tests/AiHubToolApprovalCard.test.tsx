@@ -8,7 +8,10 @@ import AiHubToolApprovalCard from '../AiHubToolApprovalCard';
 
 vi.mock('@/shared/queries/automation/connections.queries', () => ({
     useGetWorkspaceConnectionsQuery: () => ({
-        data: [{connectionParameters: {url: 'https://mcp.example.com/mcp'}, id: 11, name: 'My GitHub'}],
+        data: [
+            {connectionParameters: {url: 'https://mcp.example.com/mcp'}, id: 11, name: 'My GitHub'},
+            {baseUri: 'https://shared.example.com', connectionParameters: {}, id: 12, name: 'Shared Linear'},
+        ],
     }),
 }));
 
@@ -55,6 +58,7 @@ describe('AiHubToolApprovalCard', () => {
 
     it.each([
         [11, 'My GitHub (mcp.example.com)'],
+        [12, 'Shared Linear (shared.example.com)'],
         [99, 'Unknown server (connection 99)'],
     ])('names the server and the tool of an MCP server call for connection %s', (connectionId, server) => {
         renderMcpServerCard(connectionId, 'create_issue');

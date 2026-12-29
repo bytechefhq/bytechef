@@ -1858,6 +1858,27 @@ describe('ConnectionDialog', () => {
         expect(screen.getByRole('radio', {name: /shared with workspace/i})).toBeInTheDocument();
     });
 
+    it('creates the connection with the initial visibility', async () => {
+        applicationInfoStore.setState({application: {edition: EditionType.EE}} as never);
+
+        const mutateAsync = vi.fn().mockResolvedValue(42);
+
+        renderDialog({
+            componentDefinition: {name: 'slack', title: 'Slack'} as never,
+            initialVisibility: 'PRIVATE',
+            platformType: PlatformType.AUTOMATION,
+            useCreateConnectionMutation: (() => ({isPending: false, mutateAsync, reset: vi.fn()})) as never,
+        });
+
+        const saveButton = screen.getByRole('button', {name: 'Save'});
+
+        await waitFor(() => expect(saveButton).toBeEnabled());
+
+        await userEvent.click(saveButton);
+
+        await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith(expect.objectContaining({visibility: 'PRIVATE'})));
+    });
+
     it('shows a fixed Organization visibility instead of the picker for an organization connection', () => {
         applicationInfoStore.setState({application: {edition: EditionType.EE}} as never);
 

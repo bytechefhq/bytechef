@@ -30,7 +30,7 @@ const McpServerToolApprovalTitle = ({connectionId, remoteToolName}: McpServerToo
 
     const connection = connections?.find(({id}) => String(id) === String(connectionId));
 
-    const host = getHost(connection?.connectionParameters?.url);
+    const host = getHost(connection?.connectionParameters?.url) ?? getHost(connection?.baseUri);
 
     return (
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
