@@ -170,6 +170,17 @@ describe('useSwitchChat', () => {
         aiHubChatsStore.setState({setCurrentChatId: originalSetId});
     });
 
+    it('returns to the open chat without loading it again', async () => {
+        const chat = buildChat();
+
+        aiHubStore.setState({chatId: chat.threadId});
+        aiHubChatsStore.setState({currentChatId: chat.id});
+
+        expect(await switchTo(chat)).toBe(true);
+        expect(navigateMock).toHaveBeenCalledWith(`/automation/ai-hub/chats/${chat.id}`);
+        expect(mockGetChatMessages).not.toHaveBeenCalled();
+    });
+
     it('restores the resources a user message was sent with', async () => {
         mockGetChatMessages.mockResolvedValue([
             buildMessage({

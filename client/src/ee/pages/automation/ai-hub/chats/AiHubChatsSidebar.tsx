@@ -32,6 +32,7 @@ import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
     ArchiveIcon,
     ArchiveRestoreIcon,
+    CalendarClockIcon,
     ChevronLeftIcon,
     Loader2Icon,
     MessageCircleQuestionIcon,
@@ -300,6 +301,7 @@ const AiHubChatsSidebar = () => {
     );
 
     const isOnNewChat = pathname === '/automation/ai-hub';
+    const isOnScheduledTasks = pathname === '/automation/ai-hub/scheduled';
 
     useEffect(() => {
         setVisibleCount(CHATS_PAGE_SIZE);
@@ -318,6 +320,18 @@ const AiHubChatsSidebar = () => {
                     <MessageSquarePlusIcon className="size-4 shrink-0 text-muted-foreground" />
 
                     <span>New Chat</span>
+                </Link>
+
+                <Link
+                    className={twMerge(
+                        'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
+                        isOnScheduledTasks && 'bg-accent font-semibold text-foreground'
+                    )}
+                    to="/automation/ai-hub/scheduled"
+                >
+                    <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" />
+
+                    <span>Scheduled Tasks</span>
                 </Link>
             </div>
 
@@ -371,7 +385,7 @@ const AiHubChatsSidebar = () => {
                     {visibleChats.map((chat) => (
                         <ChatItem
                             chat={chat}
-                            isCurrent={currentChatId === chat.id}
+                            isCurrent={!isOnScheduledTasks && currentChatId === chat.id}
                             isRunningOnServer={runningChatIds.has(chat.id)}
                             key={chat.id}
                             onArchive={() => chatActions.archiveChat(chat)}

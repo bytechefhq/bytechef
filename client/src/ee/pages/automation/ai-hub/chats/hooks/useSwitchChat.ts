@@ -801,6 +801,8 @@ export function useSwitchChat() {
                 aiHubStore.getState().chatId === chat.threadId &&
                 aiHubChatsStore.getState().currentChatId === chat.id
             ) {
+                navigate(`/automation/ai-hub/chats/${chat.id}`);
+
                 return true;
             }
 

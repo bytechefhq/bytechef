@@ -179,13 +179,34 @@ describe('AiHubChatsSidebar', () => {
         expect(screen.getAllByRole('tooltip')).toHaveLength(1);
     });
 
-    it('renders New Chat and nothing from the dropped menus', () => {
+    it('renders New Chat, Scheduled Tasks and nothing from the dropped menus', () => {
         renderSidebar();
 
         expect(screen.getByRole('link', {name: 'New Chat'})).toHaveAttribute('href', '/automation/ai-hub');
-        expect(screen.queryByText('Scheduled')).toBeNull();
+        expect(screen.getByRole('link', {name: 'Scheduled Tasks'})).toHaveAttribute(
+            'href',
+            '/automation/ai-hub/scheduled'
+        );
         expect(screen.queryByText('More')).toBeNull();
         expect(screen.queryByText('Shared with me')).toBeNull();
+    });
+
+    it('marks Scheduled Tasks instead of the open chat on the Scheduled Tasks page', () => {
+        mockChatsDataRef.current = [buildChat({id: 3, title: 'Open chat'})];
+
+        aiHubChatsStore.getState().setCurrentChatId(3);
+
+        const {container, unmount} = renderSidebar('/automation/ai-hub/chats/3');
+
+        expect(container.querySelectorAll('.bg-accent')).toHaveLength(1);
+        expect(screen.getByRole('link', {name: 'Scheduled Tasks'})).not.toHaveClass('bg-accent');
+
+        unmount();
+
+        const {container: scheduledContainer} = renderSidebar('/automation/ai-hub/scheduled');
+
+        expect(scheduledContainer.querySelectorAll('.bg-accent')).toHaveLength(1);
+        expect(screen.getByRole('link', {name: 'Scheduled Tasks'})).toHaveClass('bg-accent');
     });
 
     it('lists the active chats of the current workspace and environment', () => {
