@@ -3940,6 +3940,20 @@ export type WebSearchProvidersQueryVariables = Exact<{
 
 export type WebSearchProvidersQuery = { webSearchProviders: Array<{ apiKeyFromProperties: boolean, baseUrl: string, defaultBaseUrl: string, description: string, enabled: boolean, icon: string | null, label: string, maskedApiKey: string | null, name: string }> };
 
+export type UpdateWorkspaceGuardrailsSettingsMutationVariables = Exact<{
+  input: Types.WorkspaceGuardrailsSettingsInput;
+}>;
+
+
+export type UpdateWorkspaceGuardrailsSettingsMutation = { updateWorkspaceGuardrailsSettings: { blockedTerms: Array<string>, blockingMode: Types.WorkspaceGuardrailsBlockingMode, redactPii: boolean, redactSecrets: boolean, scanResponses: boolean } };
+
+export type WorkspaceGuardrailsSettingsQueryVariables = Exact<{
+  workspaceId: string | number;
+}>;
+
+
+export type WorkspaceGuardrailsSettingsQuery = { workspaceGuardrailsSettings: { blockedTerms: Array<string>, blockingMode: Types.WorkspaceGuardrailsBlockingMode, redactPii: boolean, redactSecrets: boolean, scanResponses: boolean } | null };
+
 export type UpdateWorkspaceSystemPromptMutationVariables = Exact<{
   input: Types.WorkspaceSystemPromptInput;
 }>;
@@ -18287,6 +18301,59 @@ export const useWebSearchProvidersQuery = <
       {
     queryKey: ['webSearchProviders', variables],
     queryFn: fetcher<WebSearchProvidersQuery, WebSearchProvidersQueryVariables>(WebSearchProvidersDocument, variables),
+    ...options
+  }
+    )};
+
+export const UpdateWorkspaceGuardrailsSettingsDocument = new TypedDocumentString(`
+    mutation UpdateWorkspaceGuardrailsSettings($input: WorkspaceGuardrailsSettingsInput!) {
+  updateWorkspaceGuardrailsSettings(input: $input) {
+    blockedTerms
+    blockingMode
+    redactPii
+    redactSecrets
+    scanResponses
+  }
+}
+    `);
+
+export const useUpdateWorkspaceGuardrailsSettingsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateWorkspaceGuardrailsSettingsMutation, TError, UpdateWorkspaceGuardrailsSettingsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateWorkspaceGuardrailsSettingsMutation, TError, UpdateWorkspaceGuardrailsSettingsMutationVariables, TContext>(
+      {
+    mutationKey: ['UpdateWorkspaceGuardrailsSettings'],
+    mutationFn: (variables?: UpdateWorkspaceGuardrailsSettingsMutationVariables) => fetcher<UpdateWorkspaceGuardrailsSettingsMutation, UpdateWorkspaceGuardrailsSettingsMutationVariables>(UpdateWorkspaceGuardrailsSettingsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const WorkspaceGuardrailsSettingsDocument = new TypedDocumentString(`
+    query WorkspaceGuardrailsSettings($workspaceId: ID!) {
+  workspaceGuardrailsSettings(workspaceId: $workspaceId) {
+    blockedTerms
+    blockingMode
+    redactPii
+    redactSecrets
+    scanResponses
+  }
+}
+    `);
+
+export const useWorkspaceGuardrailsSettingsQuery = <
+      TData = WorkspaceGuardrailsSettingsQuery,
+      TError = unknown
+    >(
+      variables: WorkspaceGuardrailsSettingsQueryVariables,
+      options?: Omit<UseQueryOptions<WorkspaceGuardrailsSettingsQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<WorkspaceGuardrailsSettingsQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<WorkspaceGuardrailsSettingsQuery, TError, TData>(
+      {
+    queryKey: ['WorkspaceGuardrailsSettings', variables],
+    queryFn: fetcher<WorkspaceGuardrailsSettingsQuery, WorkspaceGuardrailsSettingsQueryVariables>(WorkspaceGuardrailsSettingsDocument, variables),
     ...options
   }
     )};

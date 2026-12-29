@@ -3361,6 +3361,7 @@ export type Mutation = {
   updateUser: AdminUser;
   updateWebSearchProvider?: Maybe<Scalars['Boolean']['output']>;
   updateWorkspaceApiKey: Scalars['Boolean']['output'];
+  updateWorkspaceGuardrailsSettings: WorkspaceGuardrailsSettings;
   updateWorkspaceMcpToolEnabled?: Maybe<McpTool>;
   updateWorkspaceSystemPrompt?: Maybe<WorkspaceSystemPrompt>;
   upgradeAutomationProjectConfigurationConnectedUsers: ConfigurationMoveResult;
@@ -4895,6 +4896,11 @@ export type MutationUpdateWorkspaceApiKeyArgs = {
 };
 
 
+export type MutationUpdateWorkspaceGuardrailsSettingsArgs = {
+  input: WorkspaceGuardrailsSettingsInput;
+};
+
+
 export type MutationUpdateWorkspaceMcpToolEnabledArgs = {
   enabled: Scalars['Boolean']['input'];
   id: Scalars['ID']['input'];
@@ -5663,6 +5669,7 @@ export type Query = {
   workspaceChatAgents: Array<ChatAgent>;
   workspaceChatWorkflows: Array<ChatWorkflow>;
   workspaceExternalInvocationLogs: ExternalInvocationLogPageType;
+  workspaceGuardrailsSettings?: Maybe<WorkspaceGuardrailsSettings>;
   workspaceMcpServerTags?: Maybe<Array<Maybe<Tag>>>;
   workspaceMcpServers?: Maybe<Array<Maybe<McpServer>>>;
   workspaceProjectDeployments: Array<ProjectDeployment>;
@@ -6947,6 +6954,11 @@ export type QueryWorkspaceExternalInvocationLogsArgs = {
 };
 
 
+export type QueryWorkspaceGuardrailsSettingsArgs = {
+  workspaceId: Scalars['ID']['input'];
+};
+
+
 export type QueryWorkspaceMcpServerTagsArgs = {
   workspaceId: Scalars['ID']['input'];
 };
@@ -7641,6 +7653,29 @@ export type WorkflowValidationResult = {
   errors: Array<Scalars['String']['output']>;
   nodeIssues: Array<NodeValidationIssue>;
   warnings: Array<Scalars['String']['output']>;
+};
+
+export enum WorkspaceGuardrailsBlockingMode {
+  Block = 'BLOCK',
+  RedactAndContinue = 'REDACT_AND_CONTINUE'
+}
+
+export type WorkspaceGuardrailsSettings = {
+  __typename?: 'WorkspaceGuardrailsSettings';
+  blockedTerms: Array<Scalars['String']['output']>;
+  blockingMode: WorkspaceGuardrailsBlockingMode;
+  redactPii: Scalars['Boolean']['output'];
+  redactSecrets: Scalars['Boolean']['output'];
+  scanResponses: Scalars['Boolean']['output'];
+};
+
+export type WorkspaceGuardrailsSettingsInput = {
+  blockedTerms: Array<Scalars['String']['input']>;
+  blockingMode: WorkspaceGuardrailsBlockingMode;
+  redactPii: Scalars['Boolean']['input'];
+  redactSecrets: Scalars['Boolean']['input'];
+  scanResponses: Scalars['Boolean']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 export type WorkspaceSystemPrompt = {
