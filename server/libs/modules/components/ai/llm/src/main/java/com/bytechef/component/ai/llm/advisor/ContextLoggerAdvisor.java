@@ -19,13 +19,19 @@ package com.bytechef.component.ai.llm.advisor;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.ActionContext;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.client.advisor.SimpleLoggerAdvisor;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
  * Advisor that logs LLM request and response through ByteChef's {@link ActionContext#log} infrastructure, making
@@ -50,7 +56,7 @@ public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
         Prompt prompt = request.prompt();
 
         requestLogEntry.put("messages", prompt.getInstructions());
-        requestLogEntry.put("chatOptions", prompt.getOptions());
+        requestLogEntry.put("chatOptions", toModelSettings(prompt.getOptions()));
 
         context.log(log -> log.debug(JsonUtils.write(requestLogEntry)));
     }
@@ -69,5 +75,45 @@ public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
         responseLogEntry.put("result", chatResponse.getResult());
 
         context.log(log -> log.debug(JsonUtils.write(responseLogEntry)));
+    }
+
+    private static @Nullable Map<String, Object> toModelSettings(@Nullable ChatOptions chatOptions) {
+        if (chatOptions == null) {
+            return null;
+        }
+
+        Map<String, @Nullable Object> modelSettings = new LinkedHashMap<>();
+
+        modelSettings.put("frequencyPenalty", chatOptions.getFrequencyPenalty());
+        modelSettings.put("maxTokens", chatOptions.getMaxTokens());
+        modelSettings.put("model", chatOptions.getModel());
+        modelSettings.put("presencePenalty", chatOptions.getPresencePenalty());
+        modelSettings.put("stopSequences", chatOptions.getStopSequences());
+        modelSettings.put("temperature", chatOptions.getTemperature());
+        modelSettings.put("toolNames", getToolNames(chatOptions));
+        modelSettings.put("topK", chatOptions.getTopK());
+        modelSettings.put("topP", chatOptions.getTopP());
+
+        modelSettings.values()
+            .removeIf(Objects::isNull);
+
+        return modelSettings;
+    }
+
+    private static @Nullable List<String> getToolNames(ChatOptions chatOptions) {
+        if (!(chatOptions instanceof ToolCallingChatOptions toolCallingChatOptions)) {
+            return null;
+        }
+
+        List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+
+        if (toolCallbacks == null || toolCallbacks.isEmpty()) {
+            return null;
+        }
+
+        return toolCallbacks.stream()
+            .map(ToolCallback::getToolDefinition)
+            .map(ToolDefinition::name)
+            .toList();
     }
 }
