@@ -17,6 +17,7 @@
 package com.bytechef.component.ai.llm.tool;
 
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
@@ -31,12 +32,14 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -165,6 +168,16 @@ public class ClusterElementToolCallbacks {
         Map<String, ComponentConnection> componentConnections, @Nullable String subagentConversationId,
         ActionContext context) {
 
+        if (isToolCallbackProvider(clusterElementFunction)) {
+            Optional<ComponentDisabledException> disabledExceptionOptional = ToolEnabledUtils.fetchDisabledException(
+                clusterElement, clusterElementDefinitionService);
+
+            if (disabledExceptionOptional.isPresent()) {
+                return List.of(
+                    new DisabledToolCallback(clusterElement.getWorkflowNodeName(), disabledExceptionOptional.get()));
+            }
+        }
+
         if (clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction providerFunction) {
             try {
                 return getProviderToolCallbacks(
@@ -173,7 +186,7 @@ public class ClusterElementToolCallbacks {
                         getConnectionParameters(componentConnections, clusterElement),
                         ParametersFactory.create(clusterElement.getExtensions()),
                         componentConnections, context),
-                    context);
+                    clusterElement, context);
             } catch (Exception exception) {
                 throw initializationException(clusterElement, exception, context);
             }
@@ -186,7 +199,7 @@ public class ClusterElementToolCallbacks {
                     () -> toolCallbackProviderFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
                         ParametersFactory.create(componentConnection), context),
-                    context);
+                    clusterElement, context);
             } catch (Exception exception) {
                 throw initializationException(clusterElement, exception, context);
             }
@@ -205,9 +218,7 @@ public class ClusterElementToolCallbacks {
     private Function<Map<String, Object>, Map<String, ?>> getInputParametersResolver(
         Object clusterElementFunction, ClusterElement clusterElement) {
 
-        if (clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction ||
-            clusterElementFunction instanceof ToolCallbackProviderFunction) {
-
+        if (isToolCallbackProvider(clusterElementFunction)) {
             return inputParameters -> inputParameters;
         }
 
@@ -216,7 +227,32 @@ public class ClusterElementToolCallbacks {
         return inputParameters -> aiAgentToolFacade.resolveToolParameters(parameters, inputParameters);
     }
 
-    private static List<ToolCallback> getProviderToolCallbacks(
+    private static boolean isToolCallbackProvider(Object clusterElementFunction) {
+        return clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction ||
+            clusterElementFunction instanceof ToolCallbackProviderFunction;
+    }
+
+    private List<ToolCallback> getProviderToolCallbacks(
+        ToolCallbackProviderOpener toolCallbackProviderOpener, ClusterElement clusterElement, ActionContext context)
+        throws Exception {
+
+        return openToolCallbacks(toolCallbackProviderOpener, context).stream()
+            .map(toolCallback -> toEnabledToolCallback(toolCallback, clusterElement))
+            .toList();
+    }
+
+    private ToolCallback toEnabledToolCallback(ToolCallback toolCallback, ClusterElement clusterElement) {
+        if (toolCallback instanceof DelegatingToolCallback) {
+            return toolCallback;
+        }
+
+        return new EnabledToolCallback(
+            toolCallback,
+            toolDefinition -> ToolEnabledUtils.checkToolEnabled(
+                clusterElement, toolDefinition, clusterElementDefinitionService));
+    }
+
+    private static List<ToolCallback> openToolCallbacks(
         ToolCallbackProviderOpener toolCallbackProviderOpener, ActionContext context) throws Exception {
 
         ToolCallbackProvider toolCallbackProvider = toolCallbackProviderOpener.open();

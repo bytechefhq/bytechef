@@ -29,12 +29,14 @@ import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import java.util.List;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 public class AiAgentChatTool {
@@ -57,8 +59,7 @@ public class AiAgentChatTool {
                     RESPONSE_PROPERTY))
             .type(TOOLS)
             .object(
-                () -> (inputParameters, connectionParameters, extensions, componentConnections, context) -> performFn
-                    .apply(inputParameters, componentConnections, extensions, toActionContext(context)));
+                () -> new ChatToolFunction(actionDefinition.getName(), performFn));
     }
 
     private AiAgentChatTool() {
@@ -70,6 +71,31 @@ public class AiAgentChatTool {
         }
 
         return new ActionContextAdapter(context);
+    }
+
+    private static final class ChatToolFunction implements MultipleConnectionsToolFunction {
+
+        private final String actionName;
+        private final MultipleConnectionsPerformFunction performFunction;
+
+        private ChatToolFunction(String actionName, MultipleConnectionsPerformFunction performFunction) {
+            this.actionName = actionName;
+            this.performFunction = performFunction;
+        }
+
+        @Override
+        public String actionName() {
+            return actionName;
+        }
+
+        @Override
+        public Object apply(
+            Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
+            Map<String, ComponentConnection> componentConnections, ClusterElementContext context) throws Exception {
+
+            return performFunction.apply(
+                inputParameters, componentConnections, extensions, toActionContext(context));
+        }
     }
 
     private static class ActionContextAdapter implements ActionContext {

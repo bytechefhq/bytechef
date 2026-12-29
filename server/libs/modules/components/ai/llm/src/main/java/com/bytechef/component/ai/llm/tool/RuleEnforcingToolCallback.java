@@ -18,6 +18,7 @@ package com.bytechef.component.ai.llm.tool;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
@@ -116,6 +117,8 @@ public class RuleEnforcingToolCallback implements ToolCallback {
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
         AgentStopSignal.throwIfStopped(agentStopSignal);
+
+        ToolEnabledUtils.checkToolEnabled(clusterElement, getToolDefinition(), clusterElementDefinitionService);
 
         if (componentRuleEnforcers.isEmpty()) {
             return delegate.call(toolInput, toolContext);

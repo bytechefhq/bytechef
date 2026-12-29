@@ -23,6 +23,7 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ConnectionDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.component.util.JsonSchemaGeneratorUtils;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
@@ -168,7 +169,7 @@ public class ClusterElementToolCallback implements ToolCallback {
             return JsonUtils.write(result);
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
-        } catch (IllegalArgumentException exception) {
+        } catch (ComponentDisabledException | IllegalArgumentException exception) {
             return ToolErrors.toolError(String.valueOf(exception.getMessage()));
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(ClusterElementToolCallback.class, toolName, exception);

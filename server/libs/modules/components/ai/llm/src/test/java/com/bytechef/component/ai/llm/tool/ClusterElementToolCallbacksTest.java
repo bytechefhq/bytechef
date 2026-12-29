@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -32,6 +33,7 @@ import static org.mockito.Mockito.withSettings;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -44,6 +46,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.IOException;
@@ -69,6 +72,9 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ClusterElementToolCallbacksTest {
+
+    private static final String DISABLED_MESSAGE =
+        "Component 'mcpClient' is disabled by an administrator and cannot be executed.";
 
     private final AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
     private final ClusterElementDefinitionService clusterElementDefinitionService =
@@ -548,6 +554,58 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
+    void testAToolProviderOfADisabledComponentIsNotOpenedAndItsPlaceholderIsRefused() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        disableMcpTools();
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpClient_1"), Map.of(), mock(ActionContext.class));
+
+        assertThat(toolCallbacks).hasSize(1);
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+        assertThat(toolDefinition.name()).isEqualTo("mcpClient_1");
+        assertThat(toolDefinition.description()).isEqualTo(DISABLED_MESSAGE);
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage(DISABLED_MESSAGE);
+        assertThat(closeableToolCallbackProvider.openCount).hasValue(0);
+    }
+
+    @Test
+    void testAProviderToolOfAComponentDisabledDuringTheRunIsRefused() {
+        CloseableToolCallbackProvider closeableToolCallbackProvider = new CloseableToolCallbackProvider("search");
+
+        when(clusterElementDefinitionService.getClusterElement(anyString(), anyInt(), anyString()))
+            .thenReturn(closeableToolCallbackProvider.toolCallbackProviderFunction());
+
+        List<ToolCallback> toolCallbacks = clusterElementToolCallbacks.build(
+            clusterElement("mcpClient/v1/mcpTools", "mcpClient_1"), Map.of(), mock(ActionContext.class));
+
+        ToolCallback toolCallback = toolCallbacks.getFirst();
+
+        assertThat(toolCallback.call("{}")).isEqualTo("search result for {}");
+
+        int openCount = closeableToolCallbackProvider.openCount.get();
+
+        disableMcpTools();
+
+        assertThatThrownBy(() -> toolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage(DISABLED_MESSAGE);
+        assertThat(closeableToolCallbackProvider.callCount).hasValue(1);
+        assertThat(closeableToolCallbackProvider.openCount).hasValue(openCount);
+    }
+
+    @Test
     void testEnforcedElementWrapsEachCallbackAndCarriesTheResolvedConnectionId() {
         ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
         ClusterElementToolCallbacks enforcedClusterElementToolCallbacks = new ClusterElementToolCallbacks(
@@ -759,6 +817,13 @@ class ClusterElementToolCallbacksTest {
         assertThat(toolCall.jobId()).isEqualTo(11L);
         assertThat(toolCall.taskExecutionId()).isEqualTo(7L);
         assertThat(toolCall.approvedBy()).isEqualTo("@jane");
+    }
+
+    private void disableMcpTools() {
+        doThrow(new ComponentDisabledException(
+            DISABLED_MESSAGE, mock(ErrorType.class)))
+                .when(clusterElementDefinitionService)
+                .checkToolEnabled("mcpClient", 1, "mcpTools");
     }
 
     private static void assertDelegatesTo(List<ToolCallback> toolCallbacks, ToolCallback expectedToolCallback) {

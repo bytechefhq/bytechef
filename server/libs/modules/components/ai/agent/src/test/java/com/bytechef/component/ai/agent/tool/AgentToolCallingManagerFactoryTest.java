@@ -18,12 +18,31 @@ package com.bytechef.component.ai.agent.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
+import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
+import com.bytechef.component.definition.ActionContext;
+import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -34,7 +53,12 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallLimitExceededException;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor;
 import org.springframework.ai.tool.observation.ToolCallingObservationConvention;
 import org.springframework.ai.tool.resolution.ToolCallbackResolver;
@@ -43,6 +67,7 @@ import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AgentToolCallingManagerFactoryTest {
 
     private final DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
@@ -85,6 +110,74 @@ class AgentToolCallingManagerFactoryTest {
 
         assertThat(exception.getToolName()).isEqualTo("lookUp");
         assertThat(exception.getLimit()).isEqualTo(40);
+    }
+
+    @Test
+    void testTheModelIsToldThatAToolIsDisabledAndTheRunGoesOn() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinition.getComponentName()).thenReturn("slack");
+        when(clusterElementDefinition.getName()).thenReturn("sendMessage");
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+        when(clusterElementDefinitionService.executeTool(
+            any(), anyInt(), any(), any(), any(), any(ActionContextAware.class))).thenThrow(componentDisabledException);
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction = (
+            inputParameters, connectionParameters, context) -> ToolCallbackProvider.from();
+
+        when(clusterElementDefinitionService.getClusterElement("slack", 1, "sendMessage")).thenReturn(new Object());
+        when(clusterElementDefinitionService.getClusterElement("slack", 1, "slackTools"))
+            .thenReturn(toolCallbackProviderFunction);
+
+        doThrow(componentDisabledException).when(clusterElementDefinitionService)
+            .checkToolEnabled("slack", 1, "slackTools");
+
+        ClusterElementToolCallbacks clusterElementToolCallbacks = new ClusterElementToolCallbacks(
+            new AiAgentToolFacade(clusterElementDefinitionService, mock(Evaluator.class)),
+            clusterElementDefinitionService, List.of());
+
+        List<ToolCallback> toolCallbacks = new ArrayList<>();
+
+        for (String clusterElementName : List.of("sendMessage", "slackTools")) {
+            ClusterElement clusterElement = new ClusterElement(
+                null, null, Map.of(), null, "slack/v1/" + clusterElementName, Map.of(), clusterElementName + "_1");
+
+            toolCallbacks.addAll(
+                clusterElementToolCallbacks.build(
+                    clusterElement, Map.of(),
+                    mock(ActionContext.class, withSettings().extraInterfaces(ActionContextAware.class))));
+        }
+
+        assertThat(toolCallbacks).hasSize(2);
+
+        ToolCallingManager toolCallingManager = agentToolCallingManagerFactory.create(10);
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            Prompt prompt = new Prompt(
+                "go", ToolCallingChatOptions.builder()
+                    .toolCallbacks(toolCallback)
+                    .build());
+
+            ToolExecutionResult toolExecutionResult = toolCallingManager.executeToolCalls(
+                prompt, createChatResponse(toolDefinition.name()));
+
+            List<Message> messages = toolExecutionResult.conversationHistory();
+
+            ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
+
+            assertThat(toolResponseMessage.getResponses())
+                .extracting(ToolResponseMessage.ToolResponse::responseData)
+                .containsExactly(message);
+        }
     }
 
     private static Prompt createPrompt(int toolCallCount) {
