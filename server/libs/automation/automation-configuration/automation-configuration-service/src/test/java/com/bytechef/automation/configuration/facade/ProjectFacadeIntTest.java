@@ -1607,6 +1607,44 @@ public class ProjectFacadeIntTest {
     }
 
     @Test
+    public void testRegeneratedWorkflowIsSavedAfterAStoppedPublish() {
+        ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
+
+        projectFacadeInstanceHelper.addTestWorkflow(projectDTO);
+
+        String workflowId = getProjectVersionWorkflowIds(projectDTO.id(), 1).getFirst();
+
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        String definition = workflow.getDefinition();
+        int version = workflow.getVersion();
+
+        doAnswer(invocation -> {
+            workflowService.update(workflowId, "{\"label\":\"regenerated\",\"tasks\":[]}", version);
+
+            return null;
+        }).when(projectPublishPreListener)
+            .onBeforePublishProject(anyLong());
+        doThrow(new IllegalStateException("stopped")).when(workflowPublishListener)
+            .onBeforeWorkflowsPublish(anyList(), eq(true));
+
+        assertThatThrownBy(() -> projectFacade.publishProject(projectDTO.id(), "first", false))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("stopped");
+
+        Workflow currentWorkflow = workflowService.getWorkflow(workflowId);
+
+        assertThat(currentWorkflow.getDefinition()).isEqualTo(definition);
+        assertThat(currentWorkflow.getVersion()).isEqualTo(version);
+
+        Workflow savedWorkflow = workflowService.update(
+            workflowId, "{\"label\":\"saved\",\"tasks\":[]}", currentWorkflow.getVersion());
+
+        assertThat(savedWorkflow.getLabel()).isEqualTo("saved");
+        assertThat(savedWorkflow.getVersion()).isEqualTo(version + 1);
+    }
+
+    @Test
     public void testStoppedPublishDoesNotSyncWithGit() {
         ProjectDTO projectDTO = projectFacadeInstanceHelper.createProject(workspace.getId());
 

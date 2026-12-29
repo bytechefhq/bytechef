@@ -42,6 +42,8 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
 /**
@@ -96,6 +98,8 @@ public class WorkflowServiceImpl implements WorkflowService {
     @Override
     public void delete(String id) {
         Assert.notNull(id, "'id' must not be null");
+
+        evictCacheUnlessCommitted(id);
 
         workflowCrudRepositories
             .stream()
@@ -304,6 +308,8 @@ public class WorkflowServiceImpl implements WorkflowService {
     public void refreshCache(String id) {
         Assert.notNull(id, "'id' must not be null");
 
+        evictCacheUnlessCommitted(id);
+
         Workflow workflow = null;
 
         for (WorkflowRepository workflowRepository : workflowRepositories) {
@@ -369,6 +375,8 @@ public class WorkflowServiceImpl implements WorkflowService {
         Assert.notNull(id, "'id' must not be null");
         Assert.notNull(definition, "'definition' must not be null");
 
+        evictCacheUnlessCommitted(id);
+
         final Workflow workflow = getWorkflow(id);
 
         return CollectionUtils.getFirstFilter(
@@ -391,6 +399,18 @@ public class WorkflowServiceImpl implements WorkflowService {
         }
 
         return label1.compareTo(label2);
+    }
+
+    private void evictCacheUnlessCommitted(String id) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(
+            new RollbackCacheEviction(
+                Validate.notNull(cacheManager.getCache(WORKFLOW_CACHE), WORKFLOW_CACHE), TenantCacheKeyUtils.getKey(id),
+                Validate.notNull(cacheManager.getCache(WORKFLOWS_CACHE), WORKFLOWS_CACHE),
+                TenantCacheKeyUtils.getKey(WORKFLOWS_CACHE)));
     }
 
     private static Stream<Workflow> stream(WorkflowRepository workflowRepository) {
@@ -467,5 +487,20 @@ public class WorkflowServiceImpl implements WorkflowService {
         }
 
         return workflow;
+    }
+
+    private record RollbackCacheEviction(
+        Cache workflowCache, String tenantWorkflowCacheKey, Cache workflowsCache, String tenantWorkflowsCacheKey)
+        implements TransactionSynchronization {
+
+        @Override
+        public void afterCompletion(int status) {
+            if (status == STATUS_COMMITTED) {
+                return;
+            }
+
+            workflowCache.evict(tenantWorkflowCacheKey);
+            workflowsCache.evict(tenantWorkflowsCacheKey);
+        }
     }
 }
