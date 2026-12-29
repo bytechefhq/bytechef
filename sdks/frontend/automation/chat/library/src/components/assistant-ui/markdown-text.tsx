@@ -150,6 +150,7 @@ const defaultComponents = memoizeMarkdownComponents({
         className,
       )}
       {...props}
+      href={props.href || undefined}
       {...getLinkTarget(props.href, document.baseURI)}
     >
       <InsideMarkdownLinkContext.Provider value={true}>
