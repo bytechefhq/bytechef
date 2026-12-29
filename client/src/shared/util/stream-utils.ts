@@ -44,7 +44,7 @@ export function extractStreamChunk(data: unknown): string {
         record?.message ??
         (record?.content as Array<{text?: unknown}> | undefined)?.[0]?.text ??
         record?.content ??
-        '';
+        (typeof data === 'string' ? data : '');
 
     return typeof value === 'string' ? value : String(value ?? '');
 }

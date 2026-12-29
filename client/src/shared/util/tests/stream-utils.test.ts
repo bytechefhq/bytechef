@@ -223,6 +223,13 @@ describe('stream-utils', () => {
             expect(extractStreamChunk(' 2024')).toBe(' 2024');
         });
 
+        it.each(['[]', '{}', '[1, 2]', '{"name":"Ana"}'])(
+            'keeps the text chunk %s that carries no text field',
+            (data) => {
+                expect(extractStreamChunk(data)).toBe(data);
+            }
+        );
+
         it('unwraps JSON-quoted string chunks', () => {
             expect(extractStreamChunk('"quoted"')).toBe('quoted');
         });
