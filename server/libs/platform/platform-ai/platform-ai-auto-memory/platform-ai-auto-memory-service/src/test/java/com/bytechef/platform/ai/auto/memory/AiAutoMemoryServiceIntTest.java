@@ -84,8 +84,8 @@ class AiAutoMemoryServiceIntTest {
     @Test
     void testCreatePersistsWithTimestamps() {
         AiAutoMemory created = aiAutoMemoryService.create(
-            OWNER, "user_profile", "User Profile", "User preferences", AiAutoMemoryType.USER,
-            "Alice prefers concise replies");
+            OWNER, "user_profile", "User Profile", "User preferences",
+            "Alice prefers concise replies", "0b5a5f0e-0000-0000-0000-000000000001");
 
         assertThat(created.getId()).isNotNull();
 
@@ -94,19 +94,19 @@ class AiAutoMemoryServiceIntTest {
         assertThat(persisted.getName()).isEqualTo("user_profile");
         assertThat(persisted.getTitle()).isEqualTo("User Profile");
         assertThat(persisted.getDescription()).isEqualTo("User preferences");
-        assertThat(persisted.getMemoryType()).isEqualTo(AiAutoMemoryType.USER);
         assertThat(persisted.getContent()).isEqualTo("Alice prefers concise replies");
         assertThat(persisted.getCreatedAt()).isEqualTo(NOW);
         assertThat(persisted.getUpdatedAt()).isEqualTo(NOW);
         assertThat(persisted.getOwner()).isEqualTo(OWNER);
+        assertThat(persisted.getWorkflowUuid()).isEqualTo("0b5a5f0e-0000-0000-0000-000000000001");
     }
 
     @Test
     void testCreateRejectsDuplicateName() {
-        AiAutoMemory existing = saveMemory(OWNER, "dup", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "dup", NOW);
 
         assertThatThrownBy(
-            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, AiAutoMemoryType.USER, "content"))
+            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, "content", null))
                 .isInstanceOf(DuplicateAiAutoMemoryNameException.class);
 
         assertThat(aiAutoMemoryRepository.findAllByOwnerAndName(OWNER, "dup"))
@@ -118,8 +118,8 @@ class AiAutoMemoryServiceIntTest {
     @Test
     void testCreateTranslatesConcurrentDuplicateInsert() throws InterruptedException {
         Throwable failure = failureOfCallBlockedByConcurrentTransaction(
-            () -> saveMemory(OWNER, "dup", AiAutoMemoryType.USER, NOW),
-            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, AiAutoMemoryType.USER, "content"));
+            () -> saveMemory(OWNER, "dup", NOW),
+            () -> aiAutoMemoryService.create(OWNER, "dup", "title", null, "content", null));
 
         assertThat(failure)
             .isInstanceOf(DuplicateAiAutoMemoryNameException.class)
@@ -128,24 +128,15 @@ class AiAutoMemoryServiceIntTest {
     }
 
     @Test
-    void testCreateRequiresMemoryType() {
-        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "name", "title", null, null, "content"))
-            .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("memoryType");
-
-        assertThat(countRows()).isZero();
-    }
-
-    @Test
     void testCreateRejectsNamesTheEntityWouldRefuse() {
         String tooLongName = "a".repeat(65);
 
         assertThatThrownBy(
-            () -> aiAutoMemoryService.create(OWNER, tooLongName, "title", null, AiAutoMemoryType.USER, "content"))
+            () -> aiAutoMemoryService.create(OWNER, tooLongName, "title", null, "content", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("1-64 characters");
         assertThatThrownBy(
-            () -> aiAutoMemoryService.create(OWNER, "notes/today", "title", null, AiAutoMemoryType.USER, "content"))
+            () -> aiAutoMemoryService.create(OWNER, "notes/today", "title", null, "content", null))
                 .isInstanceOf(IllegalArgumentException.class);
 
         assertThat(countRows()).isZero();
@@ -157,9 +148,9 @@ class AiAutoMemoryServiceIntTest {
             WORKSPACE_ID, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, PRINCIPAL_ID, ENVIRONMENT);
 
         AiAutoMemory userMemory = aiAutoMemoryService.create(
-            OWNER, "notes", "t", null, AiAutoMemoryType.USER, "user-body");
+            OWNER, "notes", "t", null, "user-body", null);
         AiAutoMemory deploymentMemory = aiAutoMemoryService.create(
-            deploymentOwner, "notes", "t", null, AiAutoMemoryType.USER, "deployment-body");
+            deploymentOwner, "notes", "t", null, "deployment-body", null);
 
         assertThat(userMemory.getOwner()).isEqualTo(OWNER);
         assertThat(deploymentMemory.getOwner()).isEqualTo(deploymentOwner);
@@ -174,16 +165,16 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateRejectsAnEditBasedOnAnOlderVersion() {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW);
 
         long staleVersion = existing.getVersion();
 
         aiAutoMemoryService.update(
-            OWNER, "user_profile", staleVersion, new AiAutoMemoryPatch(null, null, null, "first edit"));
+            OWNER, "user_profile", staleVersion, new AiAutoMemoryPatch(null, null, "first edit"));
 
         assertThatThrownBy(
             () -> aiAutoMemoryService.update(
-                OWNER, "user_profile", staleVersion, new AiAutoMemoryPatch(null, null, null, "stale edit")))
+                OWNER, "user_profile", staleVersion, new AiAutoMemoryPatch(null, null, "stale edit")))
                     .isInstanceOf(AiAutoMemoryConcurrentModificationException.class);
 
         assertThat(findPersisted(OWNER, existing.getId()).getContent()).isEqualTo("first edit");
@@ -191,10 +182,10 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateAppliesAnEditBasedOnTheCurrentVersion() {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW);
 
         AiAutoMemory updated = aiAutoMemoryService.update(
-            OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, null, null, "current edit"));
+            OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, null, "current edit"));
 
         assertThat(updated.getContent()).isEqualTo("current edit");
         assertThat(findPersisted(OWNER, existing.getId()).getContent()).isEqualTo("current edit");
@@ -202,12 +193,12 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateTranslatesAnOptimisticLockFailure() throws InterruptedException {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW);
 
         Throwable failure = failureOfCallBlockedByConcurrentTransaction(
             () -> bumpVersion(existing.getId(), "concurrent edit"),
             () -> aiAutoMemoryService.update(
-                OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, null, null, "edit")));
+                OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, null, "edit")));
 
         assertThat(failure)
             .isInstanceOf(AiAutoMemoryConcurrentModificationException.class)
@@ -217,7 +208,7 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testDeleteTranslatesAnOptimisticLockFailure() throws InterruptedException {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW);
 
         Throwable failure = failureOfCallBlockedByConcurrentTransaction(
             () -> bumpVersion(existing.getId(), "concurrent edit"),
@@ -229,10 +220,10 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateAppliesPartialPatch() {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW.minusDays(1));
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW.minusDays(1));
 
         AiAutoMemory updated = aiAutoMemoryService.update(
-            OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, null, null, "new content"));
+            OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, null, "new content"));
 
         assertThat(updated.getContent()).isEqualTo("new content");
 
@@ -241,16 +232,15 @@ class AiAutoMemoryServiceIntTest {
         assertThat(persisted.getContent()).isEqualTo("new content");
         assertThat(persisted.getTitle()).isEqualTo("Title: user_profile");
         assertThat(persisted.getDescription()).isEqualTo("Description: user_profile");
-        assertThat(persisted.getMemoryType()).isEqualTo(AiAutoMemoryType.USER);
         assertThat(persisted.getUpdatedAt()).isEqualTo(NOW);
     }
 
     @Test
     void testUpdateWithBlankDescriptionClearsIt() {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW);
 
         AiAutoMemory updated = aiAutoMemoryService.update(
-            OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, "", null, null));
+            OWNER, "user_profile", existing.getVersion(), new AiAutoMemoryPatch(null, "", null));
 
         assertThat(updated.getDescription()).isNull();
         assertThat(findPersisted(OWNER, existing.getId()).getDescription()).isNull();
@@ -259,15 +249,15 @@ class AiAutoMemoryServiceIntTest {
     @Test
     void testUpdateReportsAMissingMemoryWithoutInternalIds() {
         assertThatThrownBy(
-            () -> aiAutoMemoryService.update(OWNER, "missing", 0L, new AiAutoMemoryPatch("title", null, null, null)))
+            () -> aiAutoMemoryService.update(OWNER, "missing", 0L, new AiAutoMemoryPatch("title", null, null)))
                 .isInstanceOf(AiAutoMemoryNotFoundException.class)
                 .hasMessage("Memory 'missing' not found");
     }
 
     @Test
     void testRenameRejectsExistingTarget() {
-        AiAutoMemory source = saveMemory(OWNER, "source", AiAutoMemoryType.USER, NOW);
-        AiAutoMemory target = saveMemory(OWNER, "target", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory source = saveMemory(OWNER, "source", NOW);
+        AiAutoMemory target = saveMemory(OWNER, "target", NOW);
 
         assertThatThrownBy(() -> aiAutoMemoryService.rename(OWNER, "source", "target"))
             .isInstanceOf(DuplicateAiAutoMemoryNameException.class);
@@ -278,7 +268,7 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testRenameTranslatesAnOptimisticLockFailure() throws InterruptedException {
-        AiAutoMemory source = saveMemory(OWNER, "source", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory source = saveMemory(OWNER, "source", NOW);
 
         Throwable failure = failureOfCallBlockedByConcurrentTransaction(
             () -> bumpVersion(source.getId(), "concurrent edit"),
@@ -292,10 +282,10 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testRenameTranslatesConcurrentDuplicateUpdate() throws InterruptedException {
-        AiAutoMemory source = saveMemory(OWNER, "source", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory source = saveMemory(OWNER, "source", NOW);
 
         Throwable failure = failureOfCallBlockedByConcurrentTransaction(
-            () -> saveMemory(OWNER, "target", AiAutoMemoryType.USER, NOW),
+            () -> saveMemory(OWNER, "target", NOW),
             () -> aiAutoMemoryService.rename(OWNER, "source", "target"));
 
         assertThat(failure)
@@ -306,7 +296,7 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testRenameChangesTheNameAndTouchesUpdatedAt() {
-        AiAutoMemory source = saveMemory(OWNER, "source", AiAutoMemoryType.USER, NOW.minusDays(1));
+        AiAutoMemory source = saveMemory(OWNER, "source", NOW.minusDays(1));
 
         AiAutoMemory renamed = aiAutoMemoryService.rename(OWNER, "source", "target");
 
@@ -321,7 +311,7 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testRenameToTheSameNameSavesNothing() {
-        AiAutoMemory existing = saveMemory(OWNER, "same", AiAutoMemoryType.USER, NOW.minusDays(1));
+        AiAutoMemory existing = saveMemory(OWNER, "same", NOW.minusDays(1));
 
         AiAutoMemory unchanged = aiAutoMemoryService.rename(OWNER, "same", "same");
 
@@ -341,20 +331,8 @@ class AiAutoMemoryServiceIntTest {
     }
 
     @Test
-    void testListFiltersByType() {
-        saveMemory(OWNER, "a", AiAutoMemoryType.FEEDBACK, NOW);
-        saveMemory(OWNER, "b", AiAutoMemoryType.USER, NOW);
-        saveMemory(OTHER_OWNER, "c", AiAutoMemoryType.FEEDBACK, NOW);
-
-        List<AiAutoMemory> result = aiAutoMemoryService.list(OWNER, AiAutoMemoryType.FEEDBACK);
-
-        assertThat(result).extracting(AiAutoMemory::getName)
-            .containsExactly("a");
-    }
-
-    @Test
     void testFindByIdReturnsTheRowForItsOwner() {
-        AiAutoMemory memory = saveMemory(OWNER, "mine", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory memory = saveMemory(OWNER, "mine", NOW);
 
         assertThat(aiAutoMemoryService.findById(OWNER, memory.getId())).isPresent();
         assertThat(aiAutoMemoryService.findById(OTHER_OWNER, memory.getId())).isEmpty();
@@ -362,10 +340,10 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateByIdUpdatesTheRowForItsOwner() {
-        AiAutoMemory memory = saveMemory(OWNER, "mine", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory memory = saveMemory(OWNER, "mine", NOW);
 
         AiAutoMemory updated = aiAutoMemoryService.updateById(
-            OWNER, memory.getId(), memory.getVersion(), new AiAutoMemoryPatch("New title", null, null, null));
+            OWNER, memory.getId(), memory.getVersion(), new AiAutoMemoryPatch("New title", null, null));
 
         assertThat(updated.getTitle()).isEqualTo("New title");
         assertThat(findPersisted(OWNER, memory.getId()).getTitle()).isEqualTo("New title");
@@ -373,16 +351,16 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateByIdRejectsAnEditBasedOnAnOlderVersion() {
-        AiAutoMemory memory = saveMemory(OWNER, "mine", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory memory = saveMemory(OWNER, "mine", NOW);
 
         long staleVersion = memory.getVersion();
 
         aiAutoMemoryService.updateById(
-            OWNER, memory.getId(), staleVersion, new AiAutoMemoryPatch(null, null, null, "first edit"));
+            OWNER, memory.getId(), staleVersion, new AiAutoMemoryPatch(null, null, "first edit"));
 
         assertThatThrownBy(
             () -> aiAutoMemoryService.updateById(
-                OWNER, memory.getId(), staleVersion, new AiAutoMemoryPatch(null, null, null, "stale edit")))
+                OWNER, memory.getId(), staleVersion, new AiAutoMemoryPatch(null, null, "stale edit")))
                     .isInstanceOf(AiAutoMemoryConcurrentModificationException.class)
                     .hasMessageContaining("'mine'");
 
@@ -391,10 +369,10 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateByIdAppliesAnEditBasedOnTheCurrentVersion() {
-        AiAutoMemory memory = saveMemory(OWNER, "mine", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory memory = saveMemory(OWNER, "mine", NOW);
 
         AiAutoMemory updated = aiAutoMemoryService.updateById(
-            OWNER, memory.getId(), memory.getVersion(), new AiAutoMemoryPatch(null, null, null, "current edit"));
+            OWNER, memory.getId(), memory.getVersion(), new AiAutoMemoryPatch(null, null, "current edit"));
 
         assertThat(updated.getContent()).isEqualTo("current edit");
         assertThat(findPersisted(OWNER, memory.getId()).getContent()).isEqualTo("current edit");
@@ -402,12 +380,12 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateByIdThrowsNotFoundWhenTheCallerOwnsNoSuchRow() {
-        AiAutoMemory foreignMemory = saveMemory(OTHER_OWNER, "theirs", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory foreignMemory = saveMemory(OTHER_OWNER, "theirs", NOW);
 
         assertThatThrownBy(
             () -> aiAutoMemoryService.updateById(
                 OWNER, foreignMemory.getId(), foreignMemory.getVersion(),
-                new AiAutoMemoryPatch("New title", null, null, null)))
+                new AiAutoMemoryPatch("New title", null, null)))
                     .isInstanceOf(AiAutoMemoryNotFoundException.class)
                     .hasMessage("Memory not found");
 
@@ -416,7 +394,7 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testDeleteByIdDeletesTheRowForItsOwner() {
-        AiAutoMemory memory = saveMemory(OWNER, "mine", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory memory = saveMemory(OWNER, "mine", NOW);
 
         aiAutoMemoryService.deleteById(OWNER, memory.getId());
 
@@ -425,7 +403,7 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testDeleteByIdThrowsNotFoundWhenTheCallerOwnsNoSuchRow() {
-        AiAutoMemory foreignMemory = saveMemory(OTHER_OWNER, "theirs", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory foreignMemory = saveMemory(OTHER_OWNER, "theirs", NOW);
 
         assertThatThrownBy(() -> aiAutoMemoryService.deleteById(OWNER, foreignMemory.getId()))
             .isInstanceOf(AiAutoMemoryNotFoundException.class)
@@ -435,34 +413,19 @@ class AiAutoMemoryServiceIntTest {
     }
 
     @Test
-    void testListAllOwnersPassesEnvironmentAndTypeThrough() {
+    void testListAllOwnersPassesTheEnvironmentThrough() {
         AiAutoMemoryOwner stagingOwner = new AiAutoMemoryOwner(
             WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID, Environment.STAGING);
         AiAutoMemoryOwner otherStagingOwner = new AiAutoMemoryOwner(
             WORKSPACE_ID, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, Environment.STAGING);
 
-        saveMemory(stagingOwner, "mine", AiAutoMemoryType.FEEDBACK, NOW);
-        saveMemory(otherStagingOwner, "theirs", AiAutoMemoryType.FEEDBACK, NOW);
-        saveMemory(stagingOwner, "wrong_type", AiAutoMemoryType.USER, NOW);
-        saveMemory(OWNER, "wrong_environment", AiAutoMemoryType.FEEDBACK, NOW);
+        saveMemory(stagingOwner, "mine", NOW);
+        saveMemory(otherStagingOwner, "theirs", NOW);
+        saveMemory(OWNER, "wrong_environment", NOW);
 
-        assertThat(aiAutoMemoryService.listAllOwners(WORKSPACE_ID, Environment.STAGING, AiAutoMemoryType.FEEDBACK))
+        assertThat(aiAutoMemoryService.listAllOwners(WORKSPACE_ID, Environment.STAGING))
             .extracting(AiAutoMemory::getName)
             .containsExactlyInAnyOrder("mine", "theirs");
-    }
-
-    @Test
-    void testListAllOwnersWithoutATypeListsEveryType() {
-        AiAutoMemoryOwner productionOwner = new AiAutoMemoryOwner(
-            WORKSPACE_ID, AiAutoMemoryPrincipalType.USER, PRINCIPAL_ID, Environment.PRODUCTION);
-
-        saveMemory(productionOwner, "feedback", AiAutoMemoryType.FEEDBACK, NOW);
-        saveMemory(productionOwner, "user", AiAutoMemoryType.USER, NOW);
-        saveMemory(OWNER, "wrong_environment", AiAutoMemoryType.USER, NOW);
-
-        assertThat(aiAutoMemoryService.listAllOwners(WORKSPACE_ID, Environment.PRODUCTION, null))
-            .extracting(AiAutoMemory::getName)
-            .containsExactlyInAnyOrder("feedback", "user");
     }
 
     @Test
@@ -472,9 +435,9 @@ class AiAutoMemoryServiceIntTest {
         AiAutoMemoryOwner developmentDeploymentOwner = new AiAutoMemoryOwner(
             WORKSPACE_ID, AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, Environment.DEVELOPMENT);
 
-        saveMemory(deploymentOwner, "first", AiAutoMemoryType.USER, NOW);
-        saveMemory(deploymentOwner, "second", AiAutoMemoryType.FEEDBACK, NOW);
-        saveMemory(developmentDeploymentOwner, "elsewhere", AiAutoMemoryType.USER, NOW);
+        saveMemory(deploymentOwner, "first", NOW);
+        saveMemory(deploymentOwner, "second", NOW);
+        saveMemory(developmentDeploymentOwner, "elsewhere", NOW);
 
         assertThat(aiAutoMemoryService.listPrincipals(WORKSPACE_ID, Environment.PRODUCTION))
             .containsExactly(new AiAutoMemoryPrincipalCount(AiAutoMemoryPrincipalType.PROJECT_DEPLOYMENT, 5L, 2));
@@ -482,13 +445,13 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testCreateRejectsABlankTitleOrContentBeforeAnyLookup() {
-        saveMemory(OWNER, "note", AiAutoMemoryType.USER, NOW);
+        saveMemory(OWNER, "note", NOW);
 
         // A name that already exists: a lookup before validation would surface DuplicateAiAutoMemoryNameException.
-        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", " ", null, AiAutoMemoryType.USER, "content"))
+        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", " ", null, "content", null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("title");
-        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", "Title", null, AiAutoMemoryType.USER, "\n"))
+        assertThatThrownBy(() -> aiAutoMemoryService.create(OWNER, "note", "Title", null, "\n", null))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("content");
 
@@ -497,10 +460,10 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testUpdateRejectsABlankTitleOrContentAndSavesNothing() {
-        AiAutoMemory existing = saveMemory(OWNER, "user_profile", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory existing = saveMemory(OWNER, "user_profile", NOW);
 
-        AiAutoMemoryPatch blankTitlePatch = new AiAutoMemoryPatch(" ", null, null, null);
-        AiAutoMemoryPatch blankContentPatch = new AiAutoMemoryPatch(null, null, null, "");
+        AiAutoMemoryPatch blankTitlePatch = new AiAutoMemoryPatch(" ", null, null);
+        AiAutoMemoryPatch blankContentPatch = new AiAutoMemoryPatch(null, null, "");
 
         assertThatThrownBy(
             () -> aiAutoMemoryService.update(OWNER, "user_profile", existing.getVersion(), blankTitlePatch))
@@ -528,8 +491,8 @@ class AiAutoMemoryServiceIntTest {
 
     @Test
     void testReadReturnsTheFirstOfSeveralMatches() {
-        AiAutoMemory first = saveMemory(OWNER, "dup", AiAutoMemoryType.USER, NOW);
-        AiAutoMemory second = saveMemory(OWNER, "dup_other", AiAutoMemoryType.USER, NOW);
+        AiAutoMemory first = saveMemory(OWNER, "dup", NOW);
+        AiAutoMemory second = saveMemory(OWNER, "dup_other", NOW);
 
         // The JDBC binding's unique constraint makes two same-named rows impossible in Postgres (only other
         // bindings can return several matches), so the spy returns two persisted rows for the one name.
@@ -618,14 +581,13 @@ class AiAutoMemoryServiceIntTest {
     }
 
     private AiAutoMemory saveMemory(
-        AiAutoMemoryOwner owner, String name, AiAutoMemoryType memoryType, LocalDateTime updatedAt) {
+        AiAutoMemoryOwner owner, String name, LocalDateTime updatedAt) {
 
         AiAutoMemory memory = new AiAutoMemory(owner);
 
         memory.setName(name);
         memory.setTitle("Title: " + name);
         memory.setDescription("Description: " + name);
-        memory.setMemoryType(memoryType);
         memory.setContent("body: " + name);
         memory.setCreatedAt(updatedAt);
         memory.setUpdatedAt(updatedAt);

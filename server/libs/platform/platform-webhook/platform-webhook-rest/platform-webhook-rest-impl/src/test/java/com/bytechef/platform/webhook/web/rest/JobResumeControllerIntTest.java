@@ -404,7 +404,7 @@ class JobResumeControllerIntTest {
 
     @Test
     void testGetOfAnApprovalResumeLinkDoesNotResolveTheApproval() throws Exception {
-        when(jobResumeFacade.isApprovalResumeId(RESUME_ID)).thenReturn(true);
+        when(jobResumeFacade.isHumanResponseResumeId(RESUME_ID)).thenReturn(true);
 
         mockMvc.perform(get("/job/resume/" + RESUME_ID))
             .andExpect(status().isMethodNotAllowed())
@@ -420,14 +420,26 @@ class JobResumeControllerIntTest {
     }
 
     @Test
+    void testGetOfAQuestionLinkIsRefused() throws Exception {
+        when(jobResumeFacade.isHumanResponseResumeId(RESUME_ID)).thenReturn(true);
+
+        mockMvc.perform(get("/job/resume/" + RESUME_ID).param("question_0", "option_0"))
+            .andExpect(status().isMethodNotAllowed())
+            .andExpect(header().string(HttpHeaders.ALLOW, "POST"));
+
+        verify(jobResumeFacade, never()).resumeJob(any(), any());
+        verify(jobResumeFacade, never()).resumeJobStreaming(any(), anyMap(), any(LongConsumer.class));
+    }
+
+    @Test
     void testHeadOfAResumeLinkNeverResumesTheJob() throws Exception {
-        when(jobResumeFacade.isApprovalResumeId(RESUME_ID)).thenReturn(true);
+        when(jobResumeFacade.isHumanResponseResumeId(RESUME_ID)).thenReturn(true);
 
         mockMvc.perform(head("/job/resume/" + RESUME_ID))
             .andExpect(status().isMethodNotAllowed())
             .andExpect(header().string(HttpHeaders.ALLOW, "POST"));
 
-        when(jobResumeFacade.isApprovalResumeId(RESUME_ID)).thenReturn(false);
+        when(jobResumeFacade.isHumanResponseResumeId(RESUME_ID)).thenReturn(false);
 
         mockMvc.perform(head("/job/resume/" + RESUME_ID))
             .andExpect(status().isMethodNotAllowed());
@@ -438,7 +450,7 @@ class JobResumeControllerIntTest {
 
     @Test
     void testGetOfAWaitResumeLinkResumesTheJob() throws Exception {
-        when(jobResumeFacade.isApprovalResumeId(RESUME_ID)).thenReturn(false);
+        when(jobResumeFacade.isHumanResponseResumeId(RESUME_ID)).thenReturn(false);
         when(jobResumeFacade.resumeJob(eq(RESUME_ID), any()))
             .thenReturn(JobResumeOutcome.OK);
 
@@ -460,7 +472,7 @@ class JobResumeControllerIntTest {
                     .content("{\"approved\":true}"))
             .andExpect(status().isNoContent());
 
-        verify(jobResumeFacade, never()).isApprovalResumeId(any());
+        verify(jobResumeFacade, never()).isHumanResponseResumeId(any());
     }
 
     @Test
@@ -636,6 +648,56 @@ class JobResumeControllerIntTest {
                     .content("{}"))
             .andExpect(status().isGone())
             .andExpect(request().asyncNotStarted());
+    }
+
+    @Test
+    void testResumeOfARequestForListedPeopleReturnsForbidden() throws Exception {
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), anyMap()))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        mockMvc
+            .perform(
+                post("/job/resume/" + RESUME_ID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"approved\":true}"))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void testResumeStreamingOfARequestForListedPeopleReturnsForbidden() throws Exception {
+        when(jobResumeFacade.resumeJobStreaming(eq(RESUME_ID), anyMap(), any(LongConsumer.class)))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        mockMvc
+            .perform(
+                post("/job/resume/" + RESUME_ID)
+                    .header(HttpHeaders.ACCEPT, MediaType.TEXT_EVENT_STREAM_VALUE)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"approved\":true}"))
+            .andExpect(status().isForbidden())
+            .andExpect(request().asyncNotStarted());
+    }
+
+    @Test
+    void testAnonymousPostToARestrictedQuestionIs403() throws Exception {
+        when(jobResumeFacade.resumeJob(eq(RESUME_ID), anyMap()))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+        when(jobResumeFacade.resumeJobStreaming(eq(RESUME_ID), anyMap(), any(LongConsumer.class)))
+            .thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        for (String accept : List.of(MediaType.ALL_VALUE, MediaType.TEXT_EVENT_STREAM_VALUE)) {
+            mockMvc
+                .perform(
+                    post("/job/resume/" + RESUME_ID)
+                        .header(HttpHeaders.ACCEPT, accept)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question_0\":\"option_0\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Not allowed"))
+                .andExpect(
+                    jsonPath("$.detail").value("You can't answer this. Ask the person who set it up for access."));
+        }
     }
 
     @Test

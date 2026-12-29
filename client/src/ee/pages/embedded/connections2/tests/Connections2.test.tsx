@@ -1,8 +1,8 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
-import {render, screen, userEvent, within} from '@/shared/util/test-utils';
+import {render, screen, userEvent, waitFor, within} from '@/shared/util/test-utils';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ReactNode} from 'react';
-import {MemoryRouter} from 'react-router-dom';
+import {Link, MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {Connections2} from '../Connections2';
@@ -78,6 +78,7 @@ const hoisted = vi.hoisted(() => ({
     connectedUser: undefined as unknown,
     connectedUserConnections: [] as unknown[],
     connections: [] as unknown[],
+    connectionsIsLoading: false,
     integrationConnectionWorkflows: [] as unknown[],
 }));
 
@@ -94,9 +95,9 @@ vi.mock('@/ee/shared/queries/embedded/connections.queries', () => ({
     }),
     useGetConnectionTagsQuery: () => ({data: [], error: null, isLoading: false}),
     useGetConnectionsQuery: (_request: unknown, enabled = true) => ({
-        data: enabled ? hoisted.connections : undefined,
+        data: enabled && !hoisted.connectionsIsLoading ? hoisted.connections : undefined,
         error: null,
-        isLoading: false,
+        isLoading: hoisted.connectionsIsLoading,
     }),
 }));
 
@@ -148,16 +149,19 @@ vi.mock('@/shared/layout/LayoutContainer', () => ({
     ),
 }));
 
-const renderPage = (initialEntry = '/embedded/connections2') =>
-    render(
-        <QueryClientProvider client={new QueryClient()}>
-            <TooltipProvider>
-                <MemoryRouter initialEntries={[initialEntry]}>
-                    <Connections2 />
-                </MemoryRouter>
-            </TooltipProvider>
-        </QueryClientProvider>
-    );
+const createPage = (initialEntry: string) => (
+    <QueryClientProvider client={new QueryClient()}>
+        <TooltipProvider>
+            <MemoryRouter initialEntries={[initialEntry]}>
+                <Link to="/embedded/connections2?connectionId=1">Pick Alpha Slack</Link>
+
+                <Connections2 />
+            </MemoryRouter>
+        </TooltipProvider>
+    </QueryClientProvider>
+);
+
+const renderPage = (initialEntry = '/embedded/connections2') => render(createPage(initialEntry));
 
 const getRowNames = (container: HTMLElement = document.body) =>
     Array.from(container.querySelectorAll('[data-connection-row]')).map(
@@ -169,6 +173,7 @@ describe('Connections2 (Embedded)', () => {
         hoisted.connectedUser = undefined;
         hoisted.connectedUserConnections = CONNECTED_USER_CONNECTIONS;
         hoisted.connections = CONNECTIONS;
+        hoisted.connectionsIsLoading = false;
         hoisted.integrationConnectionWorkflows = [
             {
                 id: 'w1',
@@ -221,6 +226,41 @@ describe('Connections2 (Embedded)', () => {
         expect(within(usage).getByText('Sync tickets')).toBeInTheDocument();
         expect(within(usage).getByText('Integration:')).toBeInTheDocument();
         expect(within(usage).getByText('Connected user:')).toBeInTheDocument();
+    });
+
+    it('marks and opens the connection picked in the Command Bar', () => {
+        renderPage('/embedded/connections2?connectionId=1');
+
+        expect(screen.getByTitle('Alpha Slack').closest('[data-list-arrival]')).toBeInTheDocument();
+        expect(screen.getByTitle('Beta Gmail').closest('[data-list-arrival]')).not.toBeInTheDocument();
+        expect(screen.getByRole('region', {name: 'Workflows that use Alpha Slack'})).toBeInTheDocument();
+    });
+
+    it('waits for the connections before it looks for the picked one', () => {
+        hoisted.connectionsIsLoading = true;
+
+        const {rerender} = renderPage('/embedded/connections2?connectionId=1');
+
+        hoisted.connectionsIsLoading = false;
+
+        rerender(createPage('/embedded/connections2?connectionId=1'));
+
+        expect(screen.getByTitle('Alpha Slack').closest('[data-list-arrival]')).toBeInTheDocument();
+    });
+
+    it('clears the search that hides the connection picked in the Command Bar', async () => {
+        renderPage();
+
+        const searchbox = screen.getByRole('searchbox');
+
+        await userEvent.type(searchbox, 'gmail');
+
+        await waitFor(() => expect(getRowNames()).toEqual(['Beta Gmail']));
+
+        await userEvent.click(screen.getByRole('link', {name: 'Pick Alpha Slack'}));
+
+        expect(searchbox).toHaveValue('');
+        expect(screen.getByTitle('Alpha Slack').closest('[data-list-arrival]')).toBeInTheDocument();
     });
 
     it('shows only unused connections under the unused status filter', () => {

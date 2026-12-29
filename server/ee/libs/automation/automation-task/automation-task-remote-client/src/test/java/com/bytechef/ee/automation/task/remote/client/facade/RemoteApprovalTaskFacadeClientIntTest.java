@@ -56,6 +56,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.event.JobApprovalClosedEvent;
@@ -164,7 +165,8 @@ class RemoteApprovalTaskFacadeClientIntTest {
         ApprovalTaskFacadeImpl approvalTaskFacade = new ApprovalTaskFacadeImpl(
             mock(ApprovalTaskRuleApprovalResolver.class), approvalTaskService, approvalTokens,
             new JobPrincipalAccessorRegistry(List.of()), mock(JobResumeFacade.class), jobService, principalJobService,
-            projectDeploymentService, PUBLIC_URL, taskExecutionService, mock(WorkflowService.class));
+            projectDeploymentService, PUBLIC_URL, taskExecutionService, mock(UserService.class),
+            mock(WorkflowService.class));
 
         String name = InProcessServerBuilder.generateName();
 

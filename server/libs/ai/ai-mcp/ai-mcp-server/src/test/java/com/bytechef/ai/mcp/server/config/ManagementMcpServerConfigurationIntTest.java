@@ -269,6 +269,32 @@ class ManagementMcpServerConfigurationIntTest {
     }
 
     @Test
+    void testInstructionsLeaveOutToolsOfADisabledPart() {
+        applicationContextRunner.run(context -> {
+            assertThat(context).hasNotFailed();
+
+            ApplicationProperties applicationProperties = new ApplicationProperties();
+
+            ApplicationProperties.Automation automation = applicationProperties.getAutomation();
+
+            automation.setEnabled(false);
+
+            List<McpServerToolCallbackContributor> contributors =
+                context.getBeanProvider(McpServerToolCallbackContributor.class)
+                    .orderedStream()
+                    .toList();
+            PropertyService propertyService = context.getBean(PropertyService.class);
+
+            ManagementMcpServerConfiguration configuration = new ManagementMcpServerConfiguration(
+                contributors, context.getBeanProvider(AgentToolCallbackContributor.class),
+                new ManagementMcpToolServiceImpl(applicationProperties, contributors, propertyService),
+                propertyService);
+
+            assertThat(configuration.instructions()).doesNotContain("getWorkflow shows a workflow's canvas");
+        });
+    }
+
+    @Test
     void testListToolsTakeAnOptionalQuery() {
         applicationContextRunner.run(context -> {
             assertThat(context).hasNotFailed();

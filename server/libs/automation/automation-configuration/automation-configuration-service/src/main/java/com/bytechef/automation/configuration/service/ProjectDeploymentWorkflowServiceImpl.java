@@ -112,6 +112,19 @@ public class ProjectDeploymentWorkflowServiceImpl implements ProjectDeploymentWo
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<ProjectDeploymentWorkflow> fetchDeployedProjectDeploymentWorkflow(
+        long projectDeploymentId, String workflowId) {
+
+        Assert.notNull(workflowId, "'workflowId' must not be null");
+
+        return projectDeploymentWorkflowRepository
+            .findByProjectDeploymentIdAndWorkflowId(projectDeploymentId, workflowId)
+            .or(() -> projectDeploymentWorkflowRepository
+                .findByProjectDeploymentIdAndWorkflowUuidOfEarlierWorkflowId(projectDeploymentId, workflowId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<ProjectDeploymentWorkflow> fetchProjectDeploymentWorkflow(
         long projectDeploymentId, String workflowId) {
 
@@ -163,19 +176,7 @@ public class ProjectDeploymentWorkflowServiceImpl implements ProjectDeploymentWo
     @Override
     @Transactional(readOnly = true)
     public ProjectDeploymentWorkflow getProjectDeploymentWorkflow(long projectDeploymentId, String workflowId) {
-        Assert.notNull(workflowId, "'workflowId' must not be null");
-
-        Optional<ProjectDeploymentWorkflow> projectDeploymentWorkflow =
-            projectDeploymentWorkflowRepository.findByProjectDeploymentIdAndWorkflowId(
-                projectDeploymentId, workflowId);
-
-        if (projectDeploymentWorkflow.isEmpty()) {
-            projectDeploymentWorkflow =
-                projectDeploymentWorkflowRepository.findByProjectDeploymentIdAndWorkflowUuidOfEarlierWorkflowId(
-                    projectDeploymentId, workflowId);
-        }
-
-        return OptionalUtils.get(projectDeploymentWorkflow);
+        return OptionalUtils.get(fetchDeployedProjectDeploymentWorkflow(projectDeploymentId, workflowId));
     }
 
     @Override

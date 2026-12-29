@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.configuration.remote.grpc;
 
+import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.BoolResponse;
@@ -14,6 +15,7 @@ import com.bytechef.ee.automation.configuration.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowConnectionResult;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRemoteServiceGrpc;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowRequest;
+import com.bytechef.ee.automation.configuration.remote.grpc.proto.ProjectDeploymentWorkflowResult;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteProjectDeploymentWorkflow;
 import com.bytechef.ee.automation.configuration.remote.grpc.proto.RemoteProjectDeploymentWorkflowConnections;
 import com.google.protobuf.Empty;
@@ -48,6 +50,25 @@ public class ProjectDeploymentWorkflowRemoteServiceGrpcServer
         projectDeploymentWorkflowService.disableProjectDeploymentWorkflowByConnectionId(request.getId());
 
         responseObserver.onNext(Empty.getDefaultInstance());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void fetchDeployedProjectDeploymentWorkflow(
+        ProjectDeploymentWorkflowRequest request,
+        StreamObserver<ProjectDeploymentWorkflowResult> responseObserver) {
+
+        Optional<ProjectDeploymentWorkflow> projectDeploymentWorkflow =
+            projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(
+                request.getProjectDeploymentId(), request.getWorkflowId());
+
+        ProjectDeploymentWorkflowResult.Builder builder = ProjectDeploymentWorkflowResult.newBuilder();
+
+        projectDeploymentWorkflow.ifPresent(
+            curProjectDeploymentWorkflow -> builder.setProjectDeploymentWorkflow(
+                automationConfigurationProtoMapper.toProto(curProjectDeploymentWorkflow)));
+
+        responseObserver.onNext(builder.build());
         responseObserver.onCompleted();
     }
 

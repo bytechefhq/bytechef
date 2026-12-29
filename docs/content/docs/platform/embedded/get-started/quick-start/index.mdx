@@ -41,7 +41,7 @@ Create an API Key if your backend calls the embedded API for your users without 
 2. Click **New API Key** and enter a name.
 3. Copy the **secret key**. It is shown only once.
 
-Send it as `Authorization: Bearer <secret>` to the public API routes that start with `/{externalUserId}`, for example `GET /api/embedded/v1/{externalUserId}/integrations`. With an API Key, the path segment identifies the connected user instead of a JWT `sub` claim, so a request without it is rejected. Workflow execution history is not part of the public API; view it in the ByteChef UI under **Embedded → Workflow Executions**.
+Send it as `Authorization: Bearer <secret>` to the public API routes that start with `/{externalUserId}`, for example `GET /api/embedded/v1/{externalUserId}/integrations`. With an API Key, the path segment identifies the connected user instead of a JWT `sub` claim, so a request without it is rejected. Your backend can list and read a connected user's runs, and [restart a failed one](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run). The ByteChef UI shows them under **Embedded → Workflow Executions**.
 
 ---
 

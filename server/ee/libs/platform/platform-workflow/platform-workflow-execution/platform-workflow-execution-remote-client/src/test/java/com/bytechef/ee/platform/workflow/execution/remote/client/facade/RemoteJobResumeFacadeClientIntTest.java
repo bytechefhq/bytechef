@@ -30,6 +30,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.grpc.ManagedChannel;
@@ -186,8 +187,10 @@ class RemoteJobResumeFacadeClientIntTest {
 
         String token = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
 
-        assertThat(remoteJobResumeFacadeClient.resumeJob(token, Map.of("approved", true), "admin@example.com"))
-            .isEqualTo(JobResumeOutcome.OK);
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJob(
+                token, Map.of("approved", true), Responder.byteChef("admin@example.com", "admin@example.com")))
+                    .isEqualTo(JobResumeOutcome.OK);
 
         List<ResumeJobEvent> resumeJobEvents = applicationEvents.stream(ResumeJobEvent.class)
             .toList();

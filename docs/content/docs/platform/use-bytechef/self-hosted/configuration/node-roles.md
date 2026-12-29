@@ -11,7 +11,7 @@ A ByteChef node can play three roles. Each role has its own switch, every switch
 |---|---|---|
 | **Coordinator** | `BYTECHEF_COORDINATOR_ENABLED` | The REST and GraphQL API, the UI, job coordination, and the Quartz scheduler that fires triggers. |
 | **Worker** | `BYTECHEF_WORKER_ENABLED` | Executes tasks. A worker serves no API. |
-| **Webhook node** | `BYTECHEF_WEBHOOK_ENABLED` | The public webhook endpoints: `/webhooks/{id}` (including `/webhooks/{id}/sse`, `/webhooks/*/wss` and `/webhooks/twilio/**`), `/callback`, `/approvals/{id}`, `/job/resume/{id}` and `/file-entries/{id}/content`. |
+| **Webhook node** | `BYTECHEF_WEBHOOK_ENABLED` | The public webhook endpoints: `/webhooks/{id}` (including `/webhooks/{id}/sse` and `/webhooks/*/wss`), `/callback`, `/approvals/{id}`, `/job/resume/{id}` and `/file-entries/{id}/content`. |
 
 A coordinator with `BYTECHEF_WEBHOOK_ENABLED=true` serves the webhook endpoints too, so a separate webhook node is optional. Add webhook nodes when webhook traffic needs its own capacity.
 

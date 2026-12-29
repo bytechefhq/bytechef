@@ -47,7 +47,9 @@ import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.coordinator.event.listener.ErrorEventListener;
+import com.bytechef.atlas.coordinator.event.listener.TaskExecutionErrorEventListener;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
+import com.bytechef.atlas.coordinator.task.completion.DefaultTaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.completion.TaskCompletionHandler;
 import com.bytechef.atlas.coordinator.task.dispatcher.TaskDispatcher;
 import com.bytechef.atlas.execution.domain.Context;
@@ -79,6 +81,7 @@ import com.bytechef.commons.data.jdbc.converter.StringToExecutionErrorConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToFileEntryConverter;
 import com.bytechef.commons.data.jdbc.converter.StringToMapWrapperConverter;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.error.ExecutionError;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.file.storage.base64.service.Base64FileStorageService;
@@ -755,6 +758,118 @@ public class TaskCoordinatorIntTest {
     }
 
     @Test
+    public void testRestartOfAFailedJobRunsOnlyTheFailedTask() {
+        long jobId = saveJob(Job.Status.CREATED, EncodingUtils.base64EncodeToString("resume-failed"), 0);
+
+        contextService.push(
+            jobId, Context.Classname.JOB, TASK_FILE_STORAGE.storeContextValue(jobId, Context.Classname.JOB, Map.of()));
+
+        TaskDispatcher<? super Task> firstAttemptTaskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator firstAttemptTaskCoordinator = createEngineTaskCoordinator(firstAttemptTaskDispatcher);
+
+        firstAttemptTaskCoordinator.onStartJobEvent(new StartJobEvent(jobId));
+
+        TaskExecution completedTaskExecution = getLastTaskExecution(jobId);
+
+        completedTaskExecution.setOutput(
+            TASK_FILE_STORAGE.storeTaskExecutionOutput(
+                jobId, Objects.requireNonNull(completedTaskExecution.getId()), "task 1 output"));
+
+        firstAttemptTaskCoordinator.onTaskExecutionCompleteEvent(
+            new TaskExecutionCompleteEvent(completedTaskExecution));
+
+        TaskExecution failedTaskExecution = getLastTaskExecution(jobId);
+
+        failedTaskExecution.setError(new ExecutionError("The provider was down", List.of()));
+
+        firstAttemptTaskCoordinator.onErrorEvent(new TaskExecutionErrorEvent(failedTaskExecution));
+
+        Job failedJob = getJob(jobId);
+
+        assertThat(failedJob.getStatus()).isEqualTo(Job.Status.FAILED);
+        assertThat(failedJob.getCurrentTask()).isEqualTo(1);
+
+        TaskDispatcher<? super Task> restartTaskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator restartTaskCoordinator = createEngineTaskCoordinator(restartTaskDispatcher);
+
+        jobService.restartToStatusStarted(jobId);
+
+        restartTaskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        ArgumentCaptor<TaskExecution> taskExecutionArgumentCaptor = ArgumentCaptor.forClass(TaskExecution.class);
+
+        verify(restartTaskDispatcher).dispatch(taskExecutionArgumentCaptor.capture());
+
+        TaskExecution restartedTaskExecution = taskExecutionArgumentCaptor.getValue();
+
+        assertThat(restartedTaskExecution.getName()).isEqualTo("task_2");
+        assertThat(restartedTaskExecution.getId()).isNotEqualTo(failedTaskExecution.getId());
+
+        Map<String, ?> parameters = restartedTaskExecution.getParameters();
+
+        assertThat(parameters).extractingByKey("value")
+            .isEqualTo("task 1 output");
+        assertThat(taskExecutionService.getJobTaskExecutions(jobId))
+            .extracting(TaskExecution::getId)
+            .containsExactlyInAnyOrder(
+                completedTaskExecution.getId(), failedTaskExecution.getId(), restartedTaskExecution.getId());
+        assertThat(getTaskExecutionStatus(completedTaskExecution)).isEqualTo(TaskExecution.Status.COMPLETED);
+        assertThat(getTaskExecutionStatus(failedTaskExecution)).isEqualTo(TaskExecution.Status.FAILED);
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.STARTED);
+    }
+
+    @Test
+    public void testRestartOfAJobThatFailedInsideAFlowControlRunsTheWholeFlowControl() {
+        long jobId = saveJob(
+            Job.Status.CREATED, EncodingUtils.base64EncodeToString("resume-failed-flow-control"), 0);
+
+        contextService.push(
+            jobId, Context.Classname.JOB, TASK_FILE_STORAGE.storeContextValue(jobId, Context.Classname.JOB, Map.of()));
+
+        TaskCoordinator firstAttemptTaskCoordinator = createEngineTaskCoordinator(newTaskDispatcher());
+
+        firstAttemptTaskCoordinator.onStartJobEvent(new StartJobEvent(jobId));
+
+        TaskExecution flowControlTaskExecution = getLastTaskExecution(jobId);
+
+        TaskExecution completedChildTaskExecution = saveTaskExecution(
+            jobId, flowControlTaskExecution.getId(), TaskExecution.Status.COMPLETED);
+        TaskExecution failedChildTaskExecution = saveTaskExecution(
+            jobId, flowControlTaskExecution.getId(), TaskExecution.Status.STARTED);
+
+        failedChildTaskExecution.setError(new ExecutionError("The provider was down", List.of()));
+
+        firstAttemptTaskCoordinator.onErrorEvent(new TaskExecutionErrorEvent(failedChildTaskExecution));
+
+        assertThat(getJob(jobId).getStatus()).isEqualTo(Job.Status.FAILED);
+        assertThat(getTaskExecutionStatus(flowControlTaskExecution)).isEqualTo(TaskExecution.Status.FAILED);
+
+        TaskDispatcher<? super Task> restartTaskDispatcher = newTaskDispatcher();
+
+        TaskCoordinator restartTaskCoordinator = createEngineTaskCoordinator(restartTaskDispatcher);
+
+        jobService.restartToStatusStarted(jobId);
+
+        restartTaskCoordinator.onResumeJobEvent(ResumeJobEvent.ofStartedJob(jobId));
+
+        ArgumentCaptor<TaskExecution> taskExecutionArgumentCaptor = ArgumentCaptor.forClass(TaskExecution.class);
+
+        verify(restartTaskDispatcher).dispatch(taskExecutionArgumentCaptor.capture());
+
+        TaskExecution restartedTaskExecution = taskExecutionArgumentCaptor.getValue();
+
+        assertThat(restartedTaskExecution.getName()).isEqualTo("loop_1");
+        assertThat(restartedTaskExecution.getParentId()).isNull();
+        assertThat(taskExecutionService.getJobTaskExecutions(jobId))
+            .extracting(TaskExecution::getId)
+            .containsExactlyInAnyOrder(
+                flowControlTaskExecution.getId(), completedChildTaskExecution.getId(),
+                failedChildTaskExecution.getId(), restartedTaskExecution.getId());
+    }
+
+    @Test
     public void testStopJobCancelsEveryUnfinishedTaskExecution() {
         long jobId = saveJob(Job.Status.STARTED, "aGVsbG8x", 0);
 
@@ -958,6 +1073,24 @@ public class TaskCoordinatorIntTest {
         assertThat(jobStatusApplicationEvent.getStatus()).isEqualTo(Job.Status.PAYMENT_REQUIRED);
     }
 
+    /**
+     * A coordinator with the real job executor, completion handler and error listener, so only the dispatch is mocked.
+     */
+    private TaskCoordinator createEngineTaskCoordinator(TaskDispatcher<? super Task> taskDispatcher) {
+        JobExecutor jobExecutor = newJobExecutor(taskDispatcher);
+
+        return createTaskCoordinator(
+            List.of(),
+            List.of(
+                new TaskExecutionErrorEventListener(
+                    mock(ApplicationEventPublisher.class), contextService, jobService, taskDispatcher,
+                    taskExecutionService, TASK_FILE_STORAGE)),
+            mock(ApplicationEventPublisher.class), jobExecutor,
+            new DefaultTaskCompletionHandler(
+                contextService, jobExecutor, jobService, taskExecutionService, TASK_FILE_STORAGE, workflowService),
+            taskDispatcher);
+    }
+
     private TaskCoordinator createTaskCoordinator(
         JobService jobService, TaskDispatcher<? super Task> taskDispatcher) {
 
@@ -978,6 +1111,11 @@ public class TaskCoordinatorIntTest {
 
     private Job getJob(long jobId) {
         return jobRepository.findById(jobId)
+            .orElseThrow();
+    }
+
+    private TaskExecution getLastTaskExecution(long jobId) {
+        return taskExecutionService.fetchLastJobTaskExecution(jobId)
             .orElseThrow();
     }
 

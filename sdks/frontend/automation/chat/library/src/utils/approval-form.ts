@@ -163,19 +163,13 @@ export function validateApprovalForm(
 }
 
 function toIsoDate(value: string, withTime: boolean): string | undefined {
-    if (withTime) {
-        const date = new Date(value);
-
-        return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+    if (!withTime) {
+        return DATE_ONLY_PATTERN.test(value) ? value : undefined;
     }
 
-    const [year, month, day] = value.split('-').map(Number);
+    const date = new Date(value);
 
-    if (!year || !month || !day) {
-        return undefined;
-    }
-
-    return new Date(year, month - 1, day).toISOString();
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
 }
 
 export function toApprovalFormData(

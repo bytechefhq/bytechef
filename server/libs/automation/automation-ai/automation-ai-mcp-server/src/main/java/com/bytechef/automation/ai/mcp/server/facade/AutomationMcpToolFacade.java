@@ -739,8 +739,11 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
         result.put("status", "waiting");
         result.put(
             "message",
-            "The workflow run is paused at a wait step and continues on its own when the wait ends; no action " +
-                "is required.");
+            JobSuspends.isSuspendedForQuestion(job)
+                ? "The workflow run is paused until a person answers a question. It continues on its own after " +
+                    "the answer, or when the question expires."
+                : "The workflow run is paused at a wait step and continues on its own when the wait ends; no " +
+                    "action is required.");
 
         if (job.getId() != null) {
             result.put("jobId", job.getId());
@@ -932,6 +935,12 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
                 "This approval needs an identified approver, and an MCP client does not name one. It is still open: an "
                     +
                     "administrator can approve it under Approval Tasks in ByteChef.");
+        }
+
+        if (status == JobResumeFacade.JobResumeOutcome.NOT_ALLOWED) {
+            return Map.of(
+                "status", "approval_not_allowed",
+                "message", "Only the people on this request's Who Can Answer list can answer it.");
         }
 
         if (status != JobResumeFacade.JobResumeOutcome.OK) {

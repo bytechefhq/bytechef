@@ -46,7 +46,7 @@ class WorkflowChatHistory {
     private static final String WORKFLOW_QUESTION_TOOL_NAME = "askWorkflowQuestion";
 
     private static final List<String> APPROVAL_REQUEST_KEYS = List.of(
-        "expiresAt", "formDescription", "formTitle", "formUrl", RESUME_ID, RESUME_URL);
+        "expiresAt", "formDescription", "formTitle", "formUrl", "requestKind", RESUME_ID, RESUME_URL);
 
     private final AiHubSessionMemory aiHubSessionMemory;
     private final JsonMapper jsonMapper;
@@ -100,11 +100,13 @@ class WorkflowChatHistory {
         }
     }
 
-    void persistApprovalDecision(String threadId, String resumeId, boolean approved) {
+    void persistApprovalDecision(String threadId, String resumeId, @Nullable Boolean approved) {
+        String outcomeKey = approved == null ? "answered" : "approved";
+
         try {
             appendToolEvents(
                 aiHubSessionMemory.sessionRepository(), threadId, APPROVAL_DECISION_TOOL_NAME,
-                Map.of("approved", approved, "kind", APPROVAL_DECISION_KIND, RESUME_ID, resumeId));
+                Map.of(outcomeKey, approved == null || approved, "kind", APPROVAL_DECISION_KIND, RESUME_ID, resumeId));
         } catch (RuntimeException exception) {
             log.warn("Failed to persist the approval decision for threadId {}", threadId, exception);
         }

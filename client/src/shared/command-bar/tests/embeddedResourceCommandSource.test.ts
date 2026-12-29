@@ -6,6 +6,7 @@ import {
 import {RESOURCE_RESULT_LIMIT} from '@/shared/command-bar/sources/resourceCommandSource';
 import {type CommandContextI} from '@/shared/command-bar/types';
 import {collectCommands} from '@/shared/command-bar/useCommandSourceRegistry';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {EmbeddedSearchAssetType, EmbeddedSearchDocument} from '@/shared/middleware/graphql';
 import {EditionType} from '@/shared/stores/useApplicationInfoStore';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -26,6 +27,8 @@ const context: CommandContextI = {
     workspaceId: 1049,
 };
 
+const developmentContext: CommandContextI = {...context, environmentId: DEVELOPMENT_ENVIRONMENT};
+
 const getOpenCommand = (type: EmbeddedSearchAssetType, commandContext: CommandContextI = context) =>
     embeddedResourceCommandSource
         .getCommands(commandContext)
@@ -37,11 +40,124 @@ describe('embeddedResourceCommandSource', () => {
     });
 
     it('shows one open command per Embedded type in Embedded mode of the Enterprise Edition', () => {
-        const ids = collectCommands([embeddedResourceCommandSource], context).map((command) => command.id);
+        const ids = collectCommands([embeddedResourceCommandSource], developmentContext).map((command) => command.id);
 
         expect(ids).toEqual(
             EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS.map((descriptor) => `embedded-resource.open.${descriptor.type}`)
         );
+    });
+
+    it('offers automations and workflows only in Development, where their pages exist', async () => {
+        fetcherMock.mockReturnValue(async () => ({embeddedSearch: []}));
+
+        const developmentOnlyTypes = [
+            EmbeddedSearchAssetType.AutomationProject,
+            EmbeddedSearchAssetType.AutomationWorkflow,
+            EmbeddedSearchAssetType.IntegrationWorkflow,
+        ];
+
+        const ids = collectCommands([embeddedResourceCommandSource], context).map((command) => command.id);
+
+        await embeddedResourceCommandSource.search!('sl', new AbortController().signal, context);
+
+        const searchedTypes = fetcherMock.mock.calls[0][1].types;
+
+        developmentOnlyTypes.forEach((type) => {
+            expect(ids).not.toContain(`embedded-resource.open.${type}`);
+            expect(searchedTypes).not.toContain(type);
+        });
+
+        expect(searchedTypes).toHaveLength(EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS.length - developmentOnlyTypes.length);
+    });
+
+    it('names the project or integration of a workflow before its description', async () => {
+        fetcherMock.mockReturnValue(async () => ({
+            embeddedSearch: [
+                {
+                    codeWorkflow: false,
+                    description: 'Every hour',
+                    id: '4',
+                    name: 'Sync contacts',
+                    projectId: '9',
+                    projectName: 'CRM',
+                    type: EmbeddedSearchAssetType.AutomationWorkflow,
+                    workflowUuid: 'uuid-4',
+                },
+                {
+                    codeWorkflow: false,
+                    description: null,
+                    id: '5',
+                    integrationId: '8',
+                    integrationName: 'Slack',
+                    name: 'Sync channels',
+                    type: EmbeddedSearchAssetType.IntegrationWorkflow,
+                },
+            ],
+        }));
+
+        const results = await embeddedResourceCommandSource.search!(
+            'sync',
+            new AbortController().signal,
+            developmentContext
+        );
+
+        expect(results).toMatchObject([
+            {
+                actions: [{to: '/embedded/automations/uuid-4/editor', type: 'navigate'}],
+                group: 'Workflows',
+                subtitle: 'CRM · Every hour',
+            },
+            {
+                actions: [{to: '/embedded/integrations/8/integration-workflows/5', type: 'navigate'}],
+                group: 'Workflows',
+                subtitle: 'Slack',
+            },
+        ]);
+    });
+
+    it('opens code workflows and automation configurations in the list of their project or integration', async () => {
+        fetcherMock.mockReturnValue(async () => ({
+            embeddedSearch: [
+                {
+                    codeWorkflow: true,
+                    id: '4',
+                    name: 'Sync contacts',
+                    projectId: '9',
+                    projectName: 'CRM',
+                    type: EmbeddedSearchAssetType.AutomationWorkflow,
+                    workflowUuid: 'uuid-4',
+                },
+                {
+                    codeWorkflow: true,
+                    id: '5',
+                    integrationId: '8',
+                    integrationName: 'Slack',
+                    name: 'Sync channels',
+                    type: EmbeddedSearchAssetType.IntegrationWorkflow,
+                },
+                {
+                    id: '6',
+                    name: 'Sync settings',
+                    projectId: '9',
+                    projectName: 'CRM',
+                    type: EmbeddedSearchAssetType.AutomationProjectConfiguration,
+                },
+            ],
+        }));
+
+        const signal = new AbortController().signal;
+
+        const developmentResults = await embeddedResourceCommandSource.search!('sync', signal, developmentContext);
+        const [, , configurationResult] = await embeddedResourceCommandSource.search!('sync', signal, context);
+
+        expect(developmentResults).toMatchObject([
+            {actions: [{to: '/embedded/automations?projectId=9'}]},
+            {actions: [{to: '/embedded/integrations?integrationId=8'}]},
+            {actions: [{to: '/embedded/automations?projectId=9&tab=configurations'}]},
+        ]);
+        expect(configurationResult).toMatchObject({
+            actions: [{to: '/embedded/automation-configurations?projectId=9'}],
+        });
     });
 
     it('hides the open commands in Automation mode and in the Community Edition', () => {
@@ -113,7 +229,7 @@ describe('embeddedResourceCommandSource', () => {
 
         const signal = new AbortController().signal;
 
-        const [result] = await embeddedResourceCommandSource.search!('sl', signal, context);
+        const [result] = await embeddedResourceCommandSource.search!('sl', signal, developmentContext);
 
         expect(result).toMatchObject({group: 'Integrations', title: 'Slack'});
         expect(fetcherMock.mock.calls[0][1].types).toHaveLength(EMBEDDED_RESOURCE_COMMAND_DESCRIPTORS.length);

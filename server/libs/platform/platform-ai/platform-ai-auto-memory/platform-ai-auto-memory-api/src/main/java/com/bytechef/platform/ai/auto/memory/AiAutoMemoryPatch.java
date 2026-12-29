@@ -22,13 +22,11 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public record AiAutoMemoryPatch(
-    @Nullable String title, @Nullable String description, @Nullable AiAutoMemoryType memoryType,
-    @Nullable String content) {
+    @Nullable String title, @Nullable String description, @Nullable String content) {
 
     public AiAutoMemoryPatch {
-        if (title == null && description == null && memoryType == null && content == null) {
-            throw new IllegalArgumentException(
-                "At least one of title, description, memoryType, content must be provided");
+        if (title == null && description == null && content == null) {
+            throw new IllegalArgumentException("At least one of title, description, content must be provided");
         }
     }
 }

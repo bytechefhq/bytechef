@@ -146,6 +146,19 @@ const APPROVAL_REQUEST_EVENT_NAME = 'approval_request';
 
 const ASK_WORKFLOW_QUESTION_EVENT_NAME = 'ask-workflow-question';
 
+export const SUBAGENT_PROGRESS_EVENT_NAME = 'subagent-progress';
+
+type SubagentProgressPhaseType = 'done' | 'failed' | 'started' | 'step';
+
+interface SubagentProgressEventI {
+    phase: SubagentProgressPhaseType;
+    subagentName: string;
+    text: string;
+    toolCallId?: string;
+}
+
+const SUBAGENT_PROGRESS_PHASES: ReadonlySet<string> = new Set(['done', 'failed', 'started', 'step']);
+
 const SKILL_RESOURCE_KIND = 'skill';
 
 const RUN_HELD_ELSEWHERE_MAX_WAIT_MS = 30 * 60 * 1000;
@@ -389,6 +402,30 @@ const toWorkflowQuestion = (value: unknown): AskUserQuestionDataI['questions'][n
         multiSelect: question.multiSelect === true,
         options,
         question: question.question,
+    };
+};
+
+const toSubagentProgressEvent = (value: unknown): SubagentProgressEventI | null => {
+    if (typeof value !== 'object' || value === null) {
+        return null;
+    }
+
+    const record = value as {phase?: unknown; subagentName?: unknown; text?: unknown; toolCallId?: unknown};
+
+    if (
+        typeof record.phase !== 'string' ||
+        !SUBAGENT_PROGRESS_PHASES.has(record.phase) ||
+        typeof record.subagentName !== 'string' ||
+        typeof record.text !== 'string'
+    ) {
+        return null;
+    }
+
+    return {
+        phase: record.phase as SubagentProgressPhaseType,
+        subagentName: record.subagentName,
+        text: record.text,
+        toolCallId: typeof record.toolCallId === 'string' ? record.toolCallId : undefined,
     };
 };
 
@@ -679,6 +716,44 @@ export const buildAiHubSubscriber = ({
         (subscriberChatId != null && useAiHubStore.getState().chatId !== subscriberChatId) ||
         useAiHubStore.getState().transcriptGeneration !== subscriberTranscriptGeneration;
 
+    const resolveSubagentToolCallId = (progressEvent: SubagentProgressEventI): string | undefined => {
+        const toolCallStore = aiChatToolCallStore.getState();
+
+        if (progressEvent.toolCallId !== undefined) {
+            const entry = toolCallStore.toolCalls[progressEvent.toolCallId];
+
+            return entry?.status === 'running' && (subscriberChatId == null || entry.chatId === subscriberChatId)
+                ? entry.toolCallId
+                : undefined;
+        }
+
+        return toolCallStore.findRunningToolCallByName(progressEvent.subagentName, subscriberChatId)?.toolCallId;
+    };
+
+    const applySubagentProgress = (value: unknown) => {
+        const progressEvent = toSubagentProgressEvent(value);
+
+        if (progressEvent === null) {
+            return;
+        }
+
+        const toolCallId = resolveSubagentToolCallId(progressEvent);
+
+        if (toolCallId === undefined) {
+            return;
+        }
+
+        const toolCallStore = aiChatToolCallStore.getState();
+
+        if (progressEvent.phase === 'started') {
+            toolCallStore.startProgress(toolCallId, progressEvent.text);
+        } else if (progressEvent.phase === 'step') {
+            toolCallStore.addProgress(toolCallId, progressEvent.text);
+        } else {
+            toolCallStore.finishProgress(toolCallId, progressEvent.phase);
+        }
+    };
+
     const recordToolFailure = (toolName: string, reason: string) => {
         unrecoveredToolFailures.delete(toolName);
         unrecoveredToolFailures.set(toolName, reason);
@@ -922,6 +997,12 @@ export const buildAiHubSubscriber = ({
 
             if (event.name === APPROVAL_REQUEST_EVENT_NAME) {
                 addApprovalRequest(event.value);
+
+                return;
+            }
+
+            if (event.name === SUBAGENT_PROGRESS_EVENT_NAME) {
+                applySubagentProgress(event.value);
 
                 return;
             }
@@ -1612,7 +1693,7 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
     );
 
     const resolveWorkflowApproval = useCallback(
-        async (resumeId: string, {approved, ...data}: Record<string, unknown>): Promise<void> => {
+        async (resumeId: string, payload: Record<string, unknown>): Promise<void> => {
             const currentThreadId = useAiHubStore.getState().chatId;
             const currentChatId = aiHubChatsStore.getState().currentChatId;
 
@@ -1620,13 +1701,16 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 throw new Error('No active chat');
             }
 
-            const decision = {approved: approved === true, resumeId};
+            const {approved, ...decisionData} = payload;
+
+            const deciding = typeof approved === 'boolean';
 
             const {decideAiHubWorkflowChatApproval: runId} = await retryWhileTurnInFlight(() =>
                 decideWorkflowApprovalMutateAsync({
-                    ...decision,
-                    data,
+                    ...(deciding ? {approved} : {}),
+                    data: deciding ? decisionData : payload,
                     id: String(currentChatId),
+                    resumeId,
                     workspaceId: String(currentWorkspaceId),
                 })
             );
@@ -1637,7 +1721,9 @@ export function AiHubRuntimeProvider({children}: Readonly<{children: ReactNode}>
                 return;
             }
 
-            useAiHubStore.getState().markWorkflowApprovalDecided(decision);
+            useAiHubStore
+                .getState()
+                .markWorkflowApprovalDecided(deciding ? {approved, resumeId} : {answered: true, resumeId});
 
             followContinuation(currentThreadId, runId);
         },

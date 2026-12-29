@@ -2,6 +2,7 @@ dependencies {
     compileOnly("com.github.spotbugs:spotbugs-annotations")
     implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("org.springframework.ai:spring-ai-client-chat")
+    implementation(project(":server:libs:platform:platform-ai:platform-ai-sensitive-data"))
 
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("org.assertj:assertj-core")

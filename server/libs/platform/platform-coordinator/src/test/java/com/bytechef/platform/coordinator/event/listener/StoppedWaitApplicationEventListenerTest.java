@@ -64,6 +64,24 @@ class StoppedWaitApplicationEventListenerTest {
     }
 
     @Test
+    void testStoppingAJobThatWaitedForAnAnswerDeletesItsStateAndClosesTheQuestion() {
+        Job job = new Job(JOB_ID);
+
+        job.setMetadata(
+            Map.of(MetadataConstants.JOB_RESUME_ID, jobResumeId.toString(), MetadataConstants.QUESTION_RESUME, true));
+        job.setStatus(Job.Status.STOPPED);
+
+        SuspendedJobs.closeCancelledWait(job);
+
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+
+        listener.onApplicationEvent(new JobStatusApplicationEvent(JOB_ID, Job.Status.STOPPED));
+
+        verify(taskStateFacade).delete(jobResumeId);
+        verify(eventPublisher).publishEvent(new JobApprovalClosedEvent(JOB_ID, Set.of(jobResumeId.toString())));
+    }
+
+    @Test
     void testStoppingAJobThatWaitedForATimerClosesNoApproval() {
         givenJob(Job.Status.STOPPED, true, false);
 

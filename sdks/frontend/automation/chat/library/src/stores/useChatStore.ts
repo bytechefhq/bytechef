@@ -6,7 +6,9 @@ export interface PendingApprovalI {
     expiresAt?: string;
     formDescription?: string;
     formTitle?: string;
+    formUrl?: string;
     inputs?: ApprovalFormInputI[];
+    requestKind?: string;
     resumeUrl: string;
 }
 

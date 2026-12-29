@@ -61,6 +61,15 @@ public final class JobSuspends {
         return Boolean.TRUE.equals(job.getMetadata(MetadataConstants.APPROVAL_RESUME));
     }
 
+    public static boolean isAwaitingQuestion(Job job) {
+        return isWaitingOnSuspend(job) && isSuspendedForQuestion(job);
+    }
+
+    public static boolean isSuspendedForQuestion(Job job) {
+        return !isSuspendedForApproval(job) &&
+            Boolean.TRUE.equals(job.getMetadata(MetadataConstants.QUESTION_RESUME));
+    }
+
     /**
      * True for a job that waits on a suspend with a resume id, false for one that waits on a waitForApproval/v1 task.
      */

@@ -1,0 +1,8 @@
+{
+  "$schema": "../../../../../../../.source/json-schema/docs.meta.json",
+  "title": "Human-in-the-Loop (Approval)",
+  "pagesIndex": "../human-in-the-loop",
+  "pages": [
+    "microsoft-teams-bot"
+  ]
+}

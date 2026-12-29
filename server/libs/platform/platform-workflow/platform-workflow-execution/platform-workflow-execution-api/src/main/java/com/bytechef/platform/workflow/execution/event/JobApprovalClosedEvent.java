@@ -22,8 +22,9 @@ import java.util.Objects;
 import java.util.Set;
 
 /**
- * Published when a run waiting on an approval ends without a decision, because the approval expired or the run was
- * stopped. It names the closed waits, because the run may have been restarted since and wait on a new approval.
+ * Published when a run waiting on an approval or a question ends without a decision or an answer, because the approval
+ * expired or the run was stopped. It names the closed waits, because the run may have been restarted since and wait on
+ * a new approval or question.
  *
  * @author Ivica Cardic
  */

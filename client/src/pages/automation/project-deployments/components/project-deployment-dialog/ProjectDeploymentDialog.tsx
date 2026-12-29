@@ -460,11 +460,7 @@ const ProjectDeploymentDialog = ({
         />
     );
 
-    const isBasicStepBlocked =
-        basicStepTab === 'change-version' &&
-        !projectDeploymentsLoading &&
-        (environmentProjectDeployments?.length ?? 0) === 0 &&
-        !!showTabs;
+    const isBasicStepBlocked = !!showTabs && basicStepTab === 'change-version' && !selectedExistingDeployment;
 
     const steps = useMemo<DialogStepI[]>(
         () => [

@@ -23,6 +23,7 @@ import {
 import {ConnectionKeys, useGetConnectionTagsQuery} from '@/shared/queries/automation/connections.queries';
 import {ComponentDefinitionKeys} from '@/shared/queries/platform/componentDefinitions.queries';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
+import getLatestComponentDefinition from '@/shared/util/getLatestComponentDefinition';
 import {useQueryClient} from '@tanstack/react-query';
 import {Link2OffIcon, Trash2Icon} from 'lucide-react';
 import {memo, useEffect, useMemo, useState} from 'react';
@@ -128,19 +129,10 @@ const ConnectionListItem = memo((props: ConnectionListItemProps) => {
         },
     });
 
-    const componentDefinition = useMemo(() => {
-        const matchingComponentDefinitions = componentDefinitions.filter(
-            (definition) => definition.name === connection.componentName
-        );
-
-        // The list normally holds a single entry per component, but if several
-        // versions are present resolve to the latest so the icon is picked
-        // deterministically instead of depending on array order.
-        return matchingComponentDefinitions.reduce<ComponentDefinitionBasic | undefined>(
-            (latest, definition) => (!latest || definition.version > latest.version ? definition : latest),
-            undefined
-        );
-    }, [componentDefinitions, connection.componentName]);
+    const componentDefinition = useMemo(
+        () => getLatestComponentDefinition(componentDefinitions, connection.componentName),
+        [componentDefinitions, connection.componentName]
+    );
 
     const connectionWorkflows = useMemo<ConnectionWorkflowI[] | undefined>(
         () =>

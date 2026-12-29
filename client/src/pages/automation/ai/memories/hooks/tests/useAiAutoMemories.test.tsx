@@ -55,13 +55,13 @@ const GRAPHQL_MEMORY = {
     description: null,
     environmentId: '1',
     id: '5',
-    memoryType: 'FEEDBACK',
     name: 'user_profile',
     principalId: '9',
     principalType: 'PROJECT_DEPLOYMENT',
     title: 'User profile',
     updatedAt: null,
     version: '3',
+    workflowUuid: 'sales-uuid',
     workspaceId: '7',
 };
 
@@ -70,13 +70,13 @@ const MAPPED_MEMORY = {
     description: null,
     environmentId: 1,
     id: 5,
-    memoryType: 'FEEDBACK',
     name: 'user_profile',
     principalId: 9,
     principalType: 'PROJECT_DEPLOYMENT',
     title: 'User profile',
     updatedAt: '',
     version: 3,
+    workflowUuid: 'sales-uuid',
     workspaceId: 7,
 };
 
@@ -90,31 +90,13 @@ beforeEach(() => {
 });
 
 describe('AiAutoMemoriesKeys', () => {
-    it('keys list scoped by workspaceId, environmentId, memoryType, and principal', () => {
-        expect(AiAutoMemoriesKeys.list(7, 0)).toEqual([
-            'aiAutoMemories',
-            'list',
-            7,
-            0,
-            'ALL',
-            'ALL_OWNERS',
-            'ALL_OWNERS',
-        ]);
-        expect(AiAutoMemoriesKeys.list(7, 1, 'FEEDBACK')).toEqual([
+    it('keys list scoped by workspaceId, environmentId, and principal', () => {
+        expect(AiAutoMemoriesKeys.list(7, 0)).toEqual(['aiAutoMemories', 'list', 7, 0, 'ALL_OWNERS', 'ALL_OWNERS']);
+        expect(AiAutoMemoriesKeys.list(7, 1, 'PROJECT_DEPLOYMENT', 9)).toEqual([
             'aiAutoMemories',
             'list',
             7,
             1,
-            'FEEDBACK',
-            'ALL_OWNERS',
-            'ALL_OWNERS',
-        ]);
-        expect(AiAutoMemoriesKeys.list(7, 1, undefined, 'PROJECT_DEPLOYMENT', 9)).toEqual([
-            'aiAutoMemories',
-            'list',
-            7,
-            1,
-            'ALL',
             'PROJECT_DEPLOYMENT',
             9,
         ]);
@@ -122,17 +104,17 @@ describe('AiAutoMemoriesKeys', () => {
 });
 
 describe('useAiAutoMemoriesQuery', () => {
-    it('passes workspaceId, environment, memoryType to the generated query', () => {
+    it('passes workspaceId, environment to the generated query', () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mockUseGeneratedMemoriesQuery.mockReturnValue({data: [], error: null} as any);
 
-        renderHook(() => useAiAutoMemoriesQuery(7, 1, 'FEEDBACK'), {wrapper: wrap(makeQueryClient())});
+        renderHook(() => useAiAutoMemoriesQuery(7, 1), {wrapper: wrap(makeQueryClient())});
 
         expect(mockUseGeneratedMemoriesQuery).toHaveBeenCalledWith(
-            {environment: 1, memoryType: 'FEEDBACK', workspaceId: '7'},
+            {environment: 1, workspaceId: '7'},
             expect.objectContaining({
                 enabled: true,
-                queryKey: AiAutoMemoriesKeys.list(7, 1, 'FEEDBACK'),
+                queryKey: AiAutoMemoriesKeys.list(7, 1),
             })
         );
     });
@@ -165,19 +147,18 @@ describe('useAiAutoMemoriesQuery', () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         mockUseGeneratedMemoriesQuery.mockReturnValue({data: [], error: null} as any);
 
-        renderHook(() => useAiAutoMemoriesQuery(7, 1, undefined, 'PROJECT_DEPLOYMENT', 9), {
+        renderHook(() => useAiAutoMemoriesQuery(7, 1, 'PROJECT_DEPLOYMENT', 9), {
             wrapper: wrap(makeQueryClient()),
         });
 
         expect(mockUseGeneratedMemoriesQuery).toHaveBeenCalledWith(
             {
                 environment: 1,
-                memoryType: undefined,
                 principal: {principalId: 9, principalType: 'PROJECT_DEPLOYMENT'},
                 workspaceId: '7',
             },
             expect.objectContaining({
-                queryKey: AiAutoMemoriesKeys.list(7, 1, undefined, 'PROJECT_DEPLOYMENT', 9),
+                queryKey: AiAutoMemoriesKeys.list(7, 1, 'PROJECT_DEPLOYMENT', 9),
             })
         );
     });
@@ -272,7 +253,7 @@ function seedMemoryCache(queryClient: QueryClient) {
         foreignWorkspaceList: AiAutoMemoriesKeys.list(8, 1),
         foreignWorkspacePrincipals: AiAutoMemoriesKeys.principals(8, 1),
         otherEnvironmentList: AiAutoMemoriesKeys.list(7, 2),
-        ownerList: AiAutoMemoriesKeys.list(7, 1, 'FEEDBACK', 'PROJECT_DEPLOYMENT', 9),
+        ownerList: AiAutoMemoriesKeys.list(7, 1, 'PROJECT_DEPLOYMENT', 9),
         principals: AiAutoMemoriesKeys.principals(7, 1),
         unfilteredList: AiAutoMemoriesKeys.list(7, 1),
     };
@@ -397,7 +378,6 @@ describe('useAiAutoMemoryDetailQuery', () => {
         description: null,
         environmentId: 1,
         id: 5,
-        memoryType: 'FEEDBACK',
         name: 'user_profile',
         principalId: 9,
         principalType: 'PROJECT_DEPLOYMENT',
