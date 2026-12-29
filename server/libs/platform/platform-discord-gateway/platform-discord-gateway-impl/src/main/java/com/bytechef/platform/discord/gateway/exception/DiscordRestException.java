@@ -24,6 +24,8 @@ import org.jspecify.annotations.Nullable;
  */
 public class DiscordRestException extends RuntimeException {
 
+    private static final int TOO_MANY_REQUESTS = 429;
+
     private final int code;
     private final @Nullable Duration retryAfter;
     private final int status;
@@ -70,5 +72,9 @@ public class DiscordRestException extends RuntimeException {
 
     public int getStatus() {
         return status;
+    }
+
+    public boolean isRefused() {
+        return status >= 400 && status < 500 && status != TOO_MANY_REQUESTS;
     }
 }

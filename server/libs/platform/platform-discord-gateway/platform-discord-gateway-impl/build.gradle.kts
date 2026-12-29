@@ -1,11 +1,25 @@
 dependencies {
     api(project(":server:libs:platform:platform-discord-gateway:platform-discord-gateway-api"))
 
+    implementation("com.github.ben-manes.caffeine:caffeine")
     implementation("org.slf4j:slf4j-api")
+    implementation("org.springframework:spring-context")
     implementation("tools.jackson.core:jackson-databind")
+    implementation(project(":sdks:backend:java:component-api"))
+    implementation(project(":server:libs:config:cache-config"))
+    implementation(project(":server:libs:core:message:message-broker:message-broker-api"))
+    implementation(project(":server:libs:core:tenant:tenant-api"))
+    implementation(project(":server:libs:platform:platform-component:platform-component-api"))
+    implementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
+    implementation(project(":server:libs:platform:platform-webhook:platform-webhook-api"))
 
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
+    testImplementation("io.lettuce:lettuce-core")
     testImplementation("org.awaitility:awaitility")
+    testImplementation("org.springframework.boot:spring-boot-data-redis")
+    testImplementation("org.springframework:spring-context-support")
+    testImplementation("org.testcontainers:junit-jupiter")
+    testImplementation(project(":server:ee:libs:config:cache-invalidation-config"))
     testImplementation(project(":server:libs:test:test-support"))
 }
