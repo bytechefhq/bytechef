@@ -151,12 +151,26 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @Override
     public @Nullable Object executeSync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
-        return executeSync(workflowExecutionId, webhookRequest, jobId -> {});
+        return executeSync(workflowExecutionId, webhookRequest, Map.of(), jobId -> {});
     }
 
     @Override
     public @Nullable Object executeSync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, LongConsumer jobIdListener) {
+
+        return executeSync(workflowExecutionId, webhookRequest, Map.of(), jobIdListener);
+    }
+
+    @Override
+    public @Nullable Object executeSync(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata) {
+
+        return executeSync(workflowExecutionId, webhookRequest, metadata, jobId -> {});
+    }
+
+    private @Nullable Object executeSync(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata,
+        LongConsumer jobIdListener) {
 
         checkTriggerCallable(workflowExecutionId);
 
@@ -183,8 +197,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
                 AtomicReference<@Nullable Object> collectedWebhookResponse = new AtomicReference<>();
 
                 Job job = executeSyncJob(
-                    workflowExecutionId, workflowId, inputMap, triggerOutputValue, collectedWebhookResponse, timeout,
-                    jobIdListener);
+                    workflowExecutionId, workflowId, inputMap, triggerOutputValue, metadata, collectedWebhookResponse,
+                    timeout, jobIdListener);
 
                 Object webhookResponse = collectedWebhookResponse.get();
 
@@ -204,7 +218,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             AtomicReference<@Nullable Object> collectedWebhookResponse = new AtomicReference<>();
 
             Job job = executeSyncJob(
-                workflowExecutionId, workflowId, inputMap, triggerOutput.value(), collectedWebhookResponse, timeout,
+                workflowExecutionId, workflowId, inputMap, triggerOutput.value(), metadata, collectedWebhookResponse,
+                timeout,
                 jobIdListener);
 
             Object webhookResponse = collectedWebhookResponse.get();
@@ -398,11 +413,11 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     private Job executeSyncJob(
         WorkflowExecutionId workflowExecutionId, String workflowId, Map<String, ?> inputMap, Object triggerOutputValue,
-        AtomicReference<@Nullable Object> collectedWebhookResponse, @Nullable Duration timeout,
-        LongConsumer jobIdListener) {
+        Map<String, ?> metadata, AtomicReference<@Nullable Object> collectedWebhookResponse,
+        @Nullable Duration timeout, LongConsumer jobIdListener) {
 
         long jobId = jobSyncExecutor.startJob(
-            createJobParameters(workflowExecutionId, workflowId, inputMap, triggerOutputValue),
+            createJobParameters(workflowExecutionId, workflowId, inputMap, triggerOutputValue, metadata),
             jobParameters -> principalJobFacade.createSyncJob(
                 jobParameters, workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getType()));
 
@@ -490,7 +505,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @SuppressWarnings("unchecked")
     private static JobParametersDTO createJobParameters(
         WorkflowExecutionId workflowExecutionId, String workflowId, Map<String, ?> inputMap,
-        Object triggerOutputValue) {
+        Object triggerOutputValue, Map<String, ?> metadata) {
 
         Map<String, Object> concat = MapUtils.concat(
             (Map<String, Object>) inputMap,
@@ -498,7 +513,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
                 workflowExecutionId.getTriggerName(), triggerOutputValue,
                 JobInputConstants.TRIGGER_NAME_INPUT, workflowExecutionId.getTriggerName()));
 
-        return new JobParametersDTO(workflowId, concat);
+        return new JobParametersDTO(workflowId, concat, metadata);
     }
 
     private Map<String, ?> getInputMap(WorkflowExecutionId workflowExecutionId) {

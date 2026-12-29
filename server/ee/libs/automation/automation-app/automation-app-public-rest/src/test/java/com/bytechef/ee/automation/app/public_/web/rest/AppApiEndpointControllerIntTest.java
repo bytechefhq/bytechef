@@ -10,6 +10,7 @@ package com.bytechef.ee.automation.app.public_.web.rest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -41,6 +42,7 @@ import com.bytechef.ee.automation.app.facade.AppExecutionFacade;
 import com.bytechef.ee.automation.app.facade.AppWorkflowExecutionFacade;
 import com.bytechef.ee.automation.app.public_.web.rest.config.AppExecutionRestTestConfiguration;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ExecutionException;
@@ -175,6 +177,30 @@ class AppApiEndpointControllerIntTest {
     }
 
     @Test
+    void testRunOfASignedInPersonNamesThePerson() throws Exception {
+        AppPrincipal appPrincipal = new AppPrincipal(
+            "public", 5L, APP_INSTANCE_ID, 7L, Environment.DEVELOPMENT, new AppUser(9L, "ada"));
+
+        TestSecurityContextHolder.setAuthentication(new TestingAuthenticationToken(appPrincipal, null, "ROLE_APP"));
+
+        mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
+            .andExpect(status().isCreated());
+
+        verify(webhookWorkflowExecutor).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class),
+            eq(Map.of("startedFromApp", true, "startedBy", "ada")));
+    }
+
+    @Test
+    void testRunWithoutAPersonNamesNobody() throws Exception {
+        mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
+            .andExpect(status().isCreated());
+
+        verify(webhookWorkflowExecutor).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), eq(Map.of("startedFromApp", true)));
+    }
+
+    @Test
     void testWorkflowChosenStatusAndHeadersPassThrough() throws Exception {
         stubWorkflowResponse(WebhookResponse.json(Map.of("error", "name is required"), Map.of("X-Foo", "bar"), 400));
 
@@ -215,8 +241,9 @@ class AppApiEndpointControllerIntTest {
 
     @Test
     void testFailedWorkflowReturnsMarked500() throws Exception {
-        when(webhookWorkflowExecutor.executeSync(any(WorkflowExecutionId.class), any(WebhookRequest.class)))
-            .thenThrow(new IllegalStateException("Job failed"));
+        when(webhookWorkflowExecutor.executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap()))
+                .thenThrow(new IllegalStateException("Job failed"));
 
         mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
             .andExpect(status().isInternalServerError())
@@ -226,8 +253,9 @@ class AppApiEndpointControllerIntTest {
 
     @Test
     void testTimedOutWorkflowReturnsMarked504() throws Exception {
-        when(webhookWorkflowExecutor.executeSync(any(WorkflowExecutionId.class), any(WebhookRequest.class)))
-            .thenThrow(new RuntimeException(new TimeoutException("Job did not complete")));
+        when(webhookWorkflowExecutor.executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap()))
+                .thenThrow(new RuntimeException(new TimeoutException("Job did not complete")));
 
         mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
             .andExpect(status().isGatewayTimeout())
@@ -248,14 +276,16 @@ class AppApiEndpointControllerIntTest {
             .andExpect(header().string("X-ByteChef-App-Error", "true"))
             .andExpect(jsonPath("$.code").value("APP_EXECUTION_FAILED"));
 
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     @Test
     void testComponentFailureReturnsMarked422() throws Exception {
-        when(webhookWorkflowExecutor.executeSync(any(WorkflowExecutionId.class), any(WebhookRequest.class)))
-            .thenThrow(
-                new ExecutionException("perform failed", new AbstractErrorType(ActionDefinition.class, 104) {}));
+        when(webhookWorkflowExecutor.executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap()))
+                .thenThrow(
+                    new ExecutionException("perform failed", new AbstractErrorType(ActionDefinition.class, 104) {}));
 
         mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
             .andExpect(status().isUnprocessableEntity())
@@ -273,7 +303,8 @@ class AppApiEndpointControllerIntTest {
             .andExpect(header().string("X-ByteChef-App-Error", "true"))
             .andExpect(jsonPath("$.code").value("APP_API_ENDPOINT_NOT_FOUND"));
 
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     @Test
@@ -288,7 +319,8 @@ class AppApiEndpointControllerIntTest {
             .andExpect(header().string("X-ByteChef-App-Error", "true"))
             .andExpect(jsonPath("$.code").value("APP_API_ENDPOINT_NOT_FOUND"));
 
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
 
         mockMvc.perform(get("/api/app/v1/api/v1/crm/contacts/42"))
             .andExpect(status().isCreated());
@@ -305,7 +337,8 @@ class AppApiEndpointControllerIntTest {
             .andExpect(jsonPath("$.code").value("APP_API_ENDPOINT_NOT_FOUND"));
 
         verify(apiCollectionEndpointService, never()).getApiEndpoints(22L);
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     @Test
@@ -318,7 +351,8 @@ class AppApiEndpointControllerIntTest {
             .andExpect(header().string("X-ByteChef-App-Error", "true"))
             .andExpect(jsonPath("$.code").value("APP_API_COLLECTION_UNAVAILABLE"));
 
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     @Test
@@ -336,7 +370,8 @@ class AppApiEndpointControllerIntTest {
             .andExpect(header().string("X-ByteChef-App-Error", "true"))
             .andExpect(jsonPath("$.code").value("APP_API_ENDPOINT_NOT_FOUND"));
 
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     @Test
@@ -396,21 +431,24 @@ class AppApiEndpointControllerIntTest {
             .andExpect(header().string("X-ByteChef-App-Error", "true"))
             .andExpect(jsonPath("$.code").value("APP_DISABLED"));
 
-        verify(webhookWorkflowExecutor, never()).executeSync(any(), any());
+        verify(webhookWorkflowExecutor, never()).executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap());
     }
 
     private WorkflowExecutionId captureWorkflowExecutionId() {
         ArgumentCaptor<WorkflowExecutionId> workflowExecutionIdArgumentCaptor =
             ArgumentCaptor.forClass(WorkflowExecutionId.class);
 
-        verify(webhookWorkflowExecutor).executeSync(workflowExecutionIdArgumentCaptor.capture(), any());
+        verify(webhookWorkflowExecutor).executeSync(
+            workflowExecutionIdArgumentCaptor.capture(), any(WebhookRequest.class), anyMap());
 
         return workflowExecutionIdArgumentCaptor.getValue();
     }
 
     private void stubWorkflowResponse(WebhookResponse webhookResponse) {
-        when(webhookWorkflowExecutor.executeSync(any(WorkflowExecutionId.class), any(WebhookRequest.class)))
-            .thenReturn(Map.of(MetadataConstants.WEBHOOK_RESPONSE, webhookResponse));
+        when(webhookWorkflowExecutor.executeSync(
+            any(WorkflowExecutionId.class), any(WebhookRequest.class), anyMap()))
+                .thenReturn(Map.of(MetadataConstants.WEBHOOK_RESPONSE, webhookResponse));
     }
 
     private static ApiCollection apiCollection(long id, String contextPath) {

@@ -130,6 +130,12 @@ public abstract class AbstractWebhookTriggerController {
         return responseEntity;
     }
 
+    protected @Nullable Object executeWorkflowSync(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
+
+        return webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest);
+    }
+
     protected WebhookRequest getWebhookRequest(
         HttpServletRequest httpServletRequest, WebhookTriggerFlags webhookTriggerFlags)
         throws IOException, ServletException {
@@ -276,7 +282,7 @@ public abstract class AbstractWebhookTriggerController {
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest,
         HttpServletRequest httpServletRequest, HttpServletResponse httpServletResponse) throws IOException {
 
-        Object outputs = webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest);
+        Object outputs = executeWorkflowSync(workflowExecutionId, webhookRequest);
 
         if (outputs instanceof Map<?, ?> responseMap && responseMap.containsKey(MetadataConstants.WEBHOOK_RESPONSE)) {
             @SuppressWarnings("unchecked")
