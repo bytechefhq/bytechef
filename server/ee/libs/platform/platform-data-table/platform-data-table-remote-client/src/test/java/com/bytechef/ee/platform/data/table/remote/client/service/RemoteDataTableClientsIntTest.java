@@ -31,6 +31,7 @@ import com.bytechef.platform.data.table.configuration.domain.DataTable;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileContent;
 import com.bytechef.platform.data.table.configuration.domain.DataTableFileInfo;
 import com.bytechef.platform.data.table.configuration.domain.DataTableWebhookType;
+import com.bytechef.platform.data.table.configuration.exception.DataTableErrorType;
 import com.bytechef.platform.data.table.configuration.exception.DataTableException;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.data.table.configuration.service.DataTableWebhookService;
@@ -58,8 +59,6 @@ import io.grpc.Server;
 import io.grpc.ServerBuilder;
 import io.grpc.ServerInterceptors;
 import io.grpc.ServerServiceDefinition;
-import io.grpc.Status;
-import io.grpc.StatusRuntimeException;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
@@ -72,11 +71,16 @@ import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.grpc.server.exception.GrpcExceptionHandlerInterceptor;
 import org.springframework.util.unit.DataSize;
 import tools.jackson.databind.ObjectMapper;
@@ -91,6 +95,7 @@ import tools.jackson.databind.ObjectMapper;
     properties = {
         "bytechef.data-table.file.max-size-bytes=1024", "bytechef.data-table.file.removal-concurrency-limit=4"
     })
+@ExtendWith(OutputCaptureExtension.class)
 class RemoteDataTableClientsIntTest {
 
     private static final long APP_INSTANCE_ID = 9;
@@ -528,7 +533,7 @@ class RemoteDataTableClientsIntTest {
     }
 
     @Test
-    void testFetchFileContentCarriesTenMegabytesOverARealChannel() throws IOException {
+    void testFetchFileContentCarriesTenMegabytesOverARealChannel(CapturedOutput capturedOutput) throws IOException {
         byte[] content = new byte[10_485_760];
 
         for (int index = 0; index < content.length; index++) {
@@ -550,7 +555,7 @@ class RemoteDataTableClientsIntTest {
 
         try {
             try (ManagedGrpcChannels managedGrpcChannels = createManagedGrpcChannels(
-                networkServer.getPort(), DataSize.ofMegabytes(64))) {
+                networkServer.getPort(), DataSize.ofMegabytes(64), Duration.ofSeconds(60))) {
 
                 RemoteDataTableFileFacadeClient networkClient = new RemoteDataTableFileFacadeClient(
                     managedGrpcChannels, objectMapper);
@@ -563,7 +568,7 @@ class RemoteDataTableClientsIntTest {
             }
 
             try (ManagedGrpcChannels managedGrpcChannels = createManagedGrpcChannels(
-                networkServer.getPort(), DataSize.ofMegabytes(4))) {
+                networkServer.getPort(), DataSize.ofMegabytes(4), Duration.ofSeconds(60))) {
 
                 RemoteDataTableFileFacadeClient networkClient = new RemoteDataTableFileFacadeClient(
                     managedGrpcChannels, objectMapper);
@@ -571,13 +576,69 @@ class RemoteDataTableClientsIntTest {
                 assertThatThrownBy(
                     () -> networkClient.fetchFileContent(dataTableId, ENVIRONMENT_ID, dataTableFileInfo))
                         .isInstanceOfSatisfying(
-                            StatusRuntimeException.class,
-                            statusRuntimeException -> assertThat(statusRuntimeException.getStatus()
-                                .getCode()).isEqualTo(Status.Code.RESOURCE_EXHAUSTED));
+                            DataTableException.class,
+                            dataTableException -> assertThat(dataTableException.getErrorType())
+                                .isEqualTo(DataTableErrorType.FILE_NOT_READ))
+                        .hasMessage(
+                            "The file is too large to be sent between the apps of ByteChef. Ask your administrator " +
+                                "to raise bytechef.remote.grpc.max-inbound-message-size")
+                        .hasNoCause();
             }
         } finally {
             networkServer.shutdownNow();
         }
+
+        assertThat(capturedOutput.getOut())
+            .contains(
+                "File 3 of data table %s in environment %s could not be read: RESOURCE_EXHAUSTED"
+                    .formatted(dataTableId, ENVIRONMENT_ID))
+            .contains("bytechef.remote.grpc.max-inbound-message-size")
+            .doesNotContain("exceeds maximum");
+    }
+
+    @Test
+    void testFetchFileContentSaysThatReadingTookTooLong(CapturedOutput capturedOutput) throws IOException {
+        DataTableFileInfo dataTableFileInfo = new DataTableFileInfo(3, "scan.pdf", "application/pdf", 1, false);
+        CountDownLatch answerCountDownLatch = new CountDownLatch(1);
+        DataTableFileFacade slowDataTableFileFacade = mock(DataTableFileFacade.class);
+
+        when(slowDataTableFileFacade.fetchFileContent(anyLong(), anyLong(), any())).thenAnswer(invocation -> {
+            assertThat(answerCountDownLatch.await(1, TimeUnit.MINUTES)).isTrue();
+
+            return Optional.empty();
+        });
+
+        Server networkServer = ServerBuilder.forPort(0)
+            .addService(createServerServiceDefinition(slowDataTableFileFacade))
+            .build()
+            .start();
+
+        try (ManagedGrpcChannels managedGrpcChannels = createManagedGrpcChannels(
+            networkServer.getPort(), DataSize.ofMegabytes(64), Duration.ofMillis(500))) {
+
+            RemoteDataTableFileFacadeClient networkClient = new RemoteDataTableFileFacadeClient(
+                managedGrpcChannels, objectMapper);
+
+            assertThatThrownBy(
+                () -> networkClient.fetchFileContent(dataTableId, ENVIRONMENT_ID, dataTableFileInfo))
+                    .isInstanceOfSatisfying(
+                        DataTableException.class,
+                        dataTableException -> assertThat(dataTableException.getErrorType())
+                            .isEqualTo(DataTableErrorType.FILE_NOT_READ))
+                    .hasMessage("Reading the file took too long. Run the step again")
+                    .hasNoCause();
+        } finally {
+            answerCountDownLatch.countDown();
+
+            networkServer.shutdownNow();
+        }
+
+        assertThat(capturedOutput.getOut())
+            .contains(
+                "File 3 of data table %s in environment %s could not be read: DEADLINE_EXCEEDED"
+                    .formatted(dataTableId, ENVIRONMENT_ID))
+            .contains("bytechef.remote.grpc.deadline")
+            .doesNotContain("CallOptions deadline");
     }
 
     @Test
@@ -598,14 +659,16 @@ class RemoteDataTableClientsIntTest {
             null, name, null, List.of(new ColumnSpec("photo", ColumnType.FILE)), ENVIRONMENT_ID);
     }
 
-    private static ManagedGrpcChannels createManagedGrpcChannels(int port, DataSize maxInboundMessageSize) {
+    private static ManagedGrpcChannels createManagedGrpcChannels(
+        int port, DataSize maxInboundMessageSize, Duration deadline) {
+
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
         ApplicationProperties.Remote remote = applicationProperties.getRemote();
 
         ApplicationProperties.Remote.Grpc grpc = remote.getGrpc();
 
-        grpc.setDeadline(Duration.ofSeconds(10));
+        grpc.setDeadline(deadline);
         grpc.setMaxInboundMessageSize(maxInboundMessageSize);
         grpc.setPlaintext(true);
         grpc.setServiceToken("token");
