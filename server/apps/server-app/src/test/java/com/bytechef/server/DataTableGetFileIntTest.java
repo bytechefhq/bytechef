@@ -40,6 +40,7 @@ import com.bytechef.component.definition.ActionDefinition;
 import com.bytechef.component.definition.ActionDefinition.PerformFunction;
 import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.component.definition.FileEntry;
+import com.bytechef.component.definition.Parameters;
 import com.bytechef.ee.automation.configuration.service.WorkspaceService;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -356,8 +357,9 @@ class DataTableGetFileIntTest extends AbstractAppSignInIntTest {
 
             Map<String, ?> outputs = taskFileStorage.readJobOutputs(Objects.requireNonNull(job.getOutputs()));
 
-            FileEntry fileEntry = ParametersFactory.create(outputs)
-                .getRequiredFileEntry("file");
+            Parameters outputParameters = ParametersFactory.create(outputs);
+
+            FileEntry fileEntry = outputParameters.getRequiredFileEntry("file");
 
             assertThat(fileEntry.getName()).isEqualTo("cat.png");
             assertThat(readFile(fileEntry)).isEqualTo(CONTENT);
