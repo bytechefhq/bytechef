@@ -27,7 +27,7 @@ Version: 1
 |:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
 | systemUserAccessToken | System user access token | STRING |  | true |
 | phoneNumberId | Phone number ID | STRING |  | true |
-| appSecret | App secret | STRING | The Meta app's secret. The Message Received trigger needs it to verify that incoming messages come from Meta. When set, approval request messages also use in-place Approve/Discard reply buttons; leave empty to deliver approval links to the hosted form. | false |
+| appSecret | App secret | STRING | The Meta app's secret. The Message Received trigger needs it to verify that incoming messages come from Meta. When set, people can also approve requests with the Approve and Discard buttons, and answer an agent's question in WhatsApp. Leave empty to send only links to the hosted form. | false |
 | businessAccountId | WhatsApp Business Account ID | STRING | Needed to choose and list message templates, and to subscribe the Meta app to incoming messages when a trigger is enabled. | false |
 
 
@@ -71,7 +71,9 @@ WhatsApp delivers a normal message only within 24 hours after the person's last 
 
 ## Answer in WhatsApp
 
-People can approve requests with the **Approve** and **Discard** buttons of a WhatsApp message. Without this setup, the message has links to a page instead. Approvals with form fields, questions and forms always have a link to the page.
+People can approve requests with the **Approve** and **Discard** buttons of a WhatsApp message, and answer a question of an agent with a button or a list. Without this setup, the message has links to a page instead. Approvals with form fields, forms, messages with several questions and questions that take more than one option have only a link to the page.
+
+When the phone number is the channel of an agent, people can also [type the answer](/platform/automation/build/ai-agents#answer-a-question-in-whatsapp) to a question of the agent.
 
 If the phone number of the connection also starts a workflow or is the channel of an agent, you need only step 1. Its button replies arrive at that trigger, and ByteChef handles them there, as long as both use a connection with the same **App secret**.
 
@@ -278,7 +280,7 @@ Type: OBJECT
 ### Message Received
 Name: messageReceived
 
-`Triggers when your WhatsApp number receives a new message: text, a photo, document, video, audio or a reply to a button. Status updates, reactions and answers to approval requests are ignored.`
+`Triggers when your WhatsApp number receives a new message: text, a photo, document, video, audio or a reply to a button. Status updates, reactions and button replies to approval requests and questions are ignored.`
 
 Type: DYNAMIC_WEBHOOK
 
