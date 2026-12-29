@@ -10,9 +10,11 @@ package com.bytechef.ee.platform.ai.guardrails.engine;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings;
+import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.sensitivedata.RegexPiiDetector;
@@ -73,18 +75,61 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
     }
 
     @Override
+    public Optional<WorkspaceGuardrails> getWorkspaceGuardrails(GuardrailsTarget guardrailsTarget) {
+        return createWorkspaceGuardrails(createPolicy(guardrailsTarget));
+    }
+
+    @Override
     public Optional<WorkspaceGuardrails> getWorkspaceGuardrails(
         @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId) {
 
-        GuardrailsPolicy guardrailsPolicy = createPolicy(
-            fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null));
+        return createWorkspaceGuardrails(
+            createPolicy(fetchSettings(platformType, jobPrincipalId, workflowId).orElse(null)));
+    }
 
+    private void checkUnresolvedTarget() {
+        log.warn("A model call has no workspace");
+
+        guardrailsMetrics.record("workspace_unresolved");
+
+        GuardrailsPolicy installationPolicy = createPolicy((WorkspaceGuardrailsSettings) null);
+        List<WorkspaceGuardrailsSettings> settings =
+            workspaceGuardrailsSettingsService.getWorkspaceGuardrailsSettings();
+
+        boolean policySwitchedOn = !installationPolicy.isEmpty() || settings.stream()
+            .map(this::createPolicy)
+            .anyMatch(guardrailsPolicy -> !guardrailsPolicy.isEmpty());
+
+        if (policySwitchedOn) {
+            throw new GuardrailsViolationException(
+                "The workspace guardrails cannot be applied because the model call has no workspace");
+        }
+    }
+
+    private Optional<WorkspaceGuardrails> createWorkspaceGuardrails(GuardrailsPolicy guardrailsPolicy) {
         if (guardrailsPolicy.isEmpty()) {
             return Optional.empty();
         }
 
         return Optional.of(
             new WorkspaceGuardrailsImpl(guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper));
+    }
+
+    private GuardrailsPolicy createPolicy(GuardrailsTarget guardrailsTarget) {
+        if (guardrailsTarget.isUnresolved()) {
+            checkUnresolvedTarget();
+        }
+
+        GuardrailsPolicy guardrailsPolicy = createPolicy(fetchSettings(guardrailsTarget).orElse(null));
+        GuardrailsTarget parentGuardrailsTarget = guardrailsTarget.parent();
+
+        if (parentGuardrailsTarget == null) {
+            return guardrailsPolicy;
+        }
+
+        GuardrailsPolicy parentGuardrailsPolicy = createPolicy(parentGuardrailsTarget);
+
+        return parentGuardrailsPolicy.union(guardrailsPolicy);
     }
 
     private GuardrailsPolicy createPolicy(@Nullable WorkspaceGuardrailsSettings settings) {
@@ -114,6 +159,23 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
             List.copyOf(blockedTerms), List.copyOf(maskedTerms));
     }
 
+    private Optional<WorkspaceGuardrailsSettings> fetchSettings(GuardrailsTarget guardrailsTarget) {
+        if (guardrailsTarget.isUnresolved() || guardrailsTarget.installationScoped() ||
+            guardrailsTarget.connectedUserId() != null || guardrailsTarget.platformType() == PlatformType.EMBEDDED) {
+
+            return Optional.empty();
+        }
+
+        Long workspaceId = guardrailsTarget.workspaceId();
+
+        if (guardrailsTarget.jobPrincipalId() == null && workspaceId != null) {
+            return workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(workspaceId);
+        }
+
+        return fetchSettings(
+            guardrailsTarget.platformType(), guardrailsTarget.jobPrincipalId(), guardrailsTarget.workflowId());
+    }
+
     private Optional<WorkspaceGuardrailsSettings> fetchSettings(
         @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId) {
 
@@ -133,7 +195,7 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
         if (platformType != PlatformType.EMBEDDED) {
             log.warn(
-                "The AI agent run has no workspace, only the guardrails of the installation apply (jobPrincipalId={}, "
+                "The run has no workspace, only the guardrails of the installation apply (jobPrincipalId={}, "
                     +
                     "workflowId={})",
                 jobPrincipalId, workflowId);

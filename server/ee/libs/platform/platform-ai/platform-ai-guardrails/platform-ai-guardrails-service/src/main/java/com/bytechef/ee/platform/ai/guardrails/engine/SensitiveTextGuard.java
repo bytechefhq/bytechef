@@ -83,7 +83,7 @@ final class SensitiveTextGuard {
             .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
         this.promptTimeout = promptTimeout;
         this.redactedKinds = guardrailsPolicy.redactedKinds();
-        this.scannedReplyKinds = guardrailsPolicy.getScannedReplyKinds();
+        this.scannedReplyKinds = guardrailsPolicy.scannedReplyKinds();
         this.secretMasked = guardrailsPolicy.isSecretMasked();
         this.sensitiveDataRedactor = sensitiveDataRedactor;
     }

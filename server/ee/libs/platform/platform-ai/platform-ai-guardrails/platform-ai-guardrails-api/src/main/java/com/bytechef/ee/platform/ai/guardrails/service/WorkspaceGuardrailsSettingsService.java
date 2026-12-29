@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.ai.guardrails.service;
 
 import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -18,6 +19,8 @@ import java.util.Optional;
 public interface WorkspaceGuardrailsSettingsService {
 
     Optional<WorkspaceGuardrailsSettings> fetchWorkspaceGuardrailsSettings(long workspaceId);
+
+    List<WorkspaceGuardrailsSettings> getWorkspaceGuardrailsSettings();
 
     WorkspaceGuardrailsSettings saveWorkspaceGuardrailsSettings(
         long workspaceId, WorkspaceGuardrailsSettings settings);

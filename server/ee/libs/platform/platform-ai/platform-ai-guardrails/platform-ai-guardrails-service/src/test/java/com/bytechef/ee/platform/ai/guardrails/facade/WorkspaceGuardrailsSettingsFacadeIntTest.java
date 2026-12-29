@@ -14,6 +14,7 @@ import com.bytechef.ee.platform.ai.guardrails.audit.WorkspaceGuardrailsAuditEven
 import com.bytechef.ee.platform.ai.guardrails.config.WorkspaceGuardrailsIntTestConfiguration;
 import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings;
+import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
 import com.bytechef.ee.platform.audit.domain.AuditEventFilter;
 import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
@@ -68,6 +69,9 @@ public class WorkspaceGuardrailsSettingsFacadeIntTest {
     @Autowired
     private WorkspaceGuardrailsSettingsFacade workspaceGuardrailsSettingsFacade;
 
+    @Autowired
+    private WorkspaceGuardrailsSettingsService workspaceGuardrailsSettingsService;
+
     @BeforeEach
     public void beforeEach() {
         persistenceAuditEventRepository.deleteAll();
@@ -94,6 +98,18 @@ public class WorkspaceGuardrailsSettingsFacadeIntTest {
         assertThat(workspaceGuardrailsSettingsFacade.fetchWorkspaceGuardrailsSettings(WORKSPACE_ID))
             .contains(settings);
         assertThat(workspaceGuardrailsSettingsFacade.fetchWorkspaceGuardrailsSettings(OTHER_WORKSPACE_ID)).isEmpty();
+    }
+
+    @Test
+    public void testSettingsOfEveryWorkspaceAreRead() {
+        WorkspaceGuardrailsSettings settings = createSettings(List.of("falcon"));
+        WorkspaceGuardrailsSettings otherSettings = createSettings(List.of("eagle"));
+
+        workspaceGuardrailsSettingsFacade.saveWorkspaceGuardrailsSettings(WORKSPACE_ID, settings);
+        workspaceGuardrailsSettingsFacade.saveWorkspaceGuardrailsSettings(OTHER_WORKSPACE_ID, otherSettings);
+
+        assertThat(workspaceGuardrailsSettingsService.getWorkspaceGuardrailsSettings())
+            .containsExactlyInAnyOrder(settings, otherSettings);
     }
 
     @Test

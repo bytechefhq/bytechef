@@ -25,6 +25,10 @@ import org.jspecify.annotations.Nullable;
  */
 public interface WorkspaceGuardrailsProvider {
 
+    default Optional<WorkspaceGuardrails> getWorkspaceGuardrails(GuardrailsTarget guardrailsTarget) {
+        throw new UnsupportedOperationException("The guardrails of a workspace cannot be read");
+    }
+
     Optional<WorkspaceGuardrails> getWorkspaceGuardrails(
         @Nullable PlatformType platformType, @Nullable Long jobPrincipalId, @Nullable String workflowId);
 }
