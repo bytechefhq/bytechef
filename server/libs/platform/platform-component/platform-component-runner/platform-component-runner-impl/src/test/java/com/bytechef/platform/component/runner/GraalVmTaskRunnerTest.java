@@ -50,6 +50,8 @@ public class GraalVmTaskRunnerTest {
 
     private static final String SCRIPT = "function perform(input, context) { return null; }";
     private static final Duration TIMEOUT = Duration.ofMinutes(5);
+    private static final String TRUSTED_MODE_NOT_AVAILABLE =
+        "Trusted mode is not available on this server. In the Task Runner settings, set Mode to Strict.";
 
     private final PolyglotEngine polyglotEngine = mock(PolyglotEngine.class);
     private final GraalVmTaskRunner graalVmTaskRunner = newTaskRunner(false);
@@ -272,14 +274,14 @@ public class GraalVmTaskRunnerTest {
 
         assertThatThrownBy(() -> disallowingTaskRunner.validate(newRequest(Map.of("mode", "trusted"))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("bytechef.script.trusted.enabled");
+            .hasMessage(TRUSTED_MODE_NOT_AVAILABLE);
     }
 
     @Test
     public void testValidateRejectsTrustedWhenTrustedPropertyAbsent() {
         assertThatThrownBy(() -> graalVmTaskRunner.validate(newRequest(Map.of("mode", "trusted"))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("bytechef.script.trusted.enabled");
+            .hasMessage(TRUSTED_MODE_NOT_AVAILABLE);
     }
 
     @Test
@@ -289,7 +291,7 @@ public class GraalVmTaskRunnerTest {
 
         assertThatThrownBy(() -> unconfiguredTaskRunner.validate(newRequest(Map.of("mode", "trusted"))))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("bytechef.script.trusted.enabled");
+            .hasMessage(TRUSTED_MODE_NOT_AVAILABLE);
     }
 
     @Test
