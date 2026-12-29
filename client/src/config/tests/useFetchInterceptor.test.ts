@@ -537,6 +537,24 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('skips toast for a failed file upload, which the uploader reports itself', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            const response = createMockResponse({
+                jsonData: {detail: 'The file is too large', title: 'Error'},
+                status: 413,
+                url: 'http://localhost/api/automation/internal/asset-files/upload',
+            });
+
+            hoisted.registeredHandlers!.response(response);
+
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it('skips toast for a failed AI Hub status poll', async () => {
             renderHook(() => useFetchInterceptor());
 

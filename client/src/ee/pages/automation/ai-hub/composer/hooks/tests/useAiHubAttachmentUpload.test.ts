@@ -69,10 +69,10 @@ describe('useAiHubAttachmentUpload', () => {
     });
 
     it.each([
-        ['orders.csv', 'application/vnd.ms-excel', 'text/csv'],
-        ['notes.md', '', 'text/markdown'],
-        ['config.yaml', 'application/x-yaml', 'text/yaml'],
-    ])('sends %s with a text type the assistant can read', async (name, browserType, expectedType) => {
+        ['orders.csv', 'application/vnd.ms-excel'],
+        ['notes.md', ''],
+        ['config.yaml', 'application/x-yaml'],
+    ])('accepts %s whatever type the browser reports', async (name, browserType) => {
         fetchMock.mockResolvedValue(okResponse(8, name));
 
         const {result} = renderUploadHook();
@@ -81,7 +81,8 @@ describe('useAiHubAttachmentUpload', () => {
 
         await waitFor(() => expect(result.current.uploads).toHaveLength(0));
 
-        expect((getSentFormData().get('file') as File).type).toBe(expectedType);
+        expect((getSentFormData().get('file') as File).name).toBe(name);
+        expect(toastErrorMock).not.toHaveBeenCalled();
     });
 
     it('uploads the supported files and names the unsupported ones once', async () => {
@@ -116,7 +117,7 @@ describe('useAiHubAttachmentUpload', () => {
 
         expect(result.current.uploads[0].error).toBe('The workspace storage is full');
         expect(result.current.isUploading).toBe(false);
-        expect(toastErrorMock).toHaveBeenCalledWith('The workspace storage is full');
+        expect(toastErrorMock).toHaveBeenCalledWith('diagram.png: The workspace storage is full');
         expect(aiHubTabsStore.getState().openTabs).toHaveLength(0);
 
         act(() => void result.current.retry(result.current.uploads[0].file));
@@ -124,6 +125,31 @@ describe('useAiHubAttachmentUpload', () => {
         await waitFor(() => expect(result.current.uploads).toHaveLength(0));
 
         expect(aiHubTabsStore.getState().openTabs[0]).toMatchObject({resourceId: '7'});
+    });
+
+    it.each([
+        ['detail', 'You do not have access'],
+        ['error', 'Asset file not found'],
+    ])('shows the reason from the %s field of the error response', async (field, reason) => {
+        fetchMock.mockResolvedValue(errorResponse(async () => ({[field]: reason})));
+
+        const {result} = renderUploadHook();
+
+        act(() => result.current.upload([PNG_FILE]));
+
+        await waitFor(() => expect(result.current.uploads[0].error).toBe(reason));
+    });
+
+    it('aborts a running upload when the composer goes away', () => {
+        fetchMock.mockReturnValue(new Promise<Response>(() => undefined));
+
+        const {result, unmount} = renderUploadHook();
+
+        act(() => result.current.upload([PNG_FILE]));
+
+        unmount();
+
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     it('shows the status when the error response is not JSON', async () => {
