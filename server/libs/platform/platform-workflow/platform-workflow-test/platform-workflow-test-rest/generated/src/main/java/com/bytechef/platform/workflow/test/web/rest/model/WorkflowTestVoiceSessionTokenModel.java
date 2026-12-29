@@ -22,7 +22,7 @@ import jakarta.annotation.Generated;
 
 @Schema(name = "WorkflowTestVoiceSessionToken", description = "Single-use short-lived token authorizing a browser to open a workflow-test voice WebSocket.")
 @JsonTypeName("WorkflowTestVoiceSessionToken")
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-11-07T08:08:52.355269+01:00[Europe/Zagreb]", comments = "Generator version: 7.26.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T08:34:33.552634+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public class WorkflowTestVoiceSessionTokenModel {
 
   private @Nullable String token;
