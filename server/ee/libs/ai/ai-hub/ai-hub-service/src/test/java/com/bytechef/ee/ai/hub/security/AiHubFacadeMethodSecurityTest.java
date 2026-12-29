@@ -123,6 +123,9 @@ class AiHubFacadeMethodSecurityTest {
     @Autowired
     private UserService userService;
 
+    @Autowired
+    private WebhookBridgeAgent webhookBridgeAgent;
+
     @BeforeEach
     void setUp() {
         reset(
@@ -269,6 +272,22 @@ class AiHubFacadeMethodSecurityTest {
         assertThatThrownBy(
             () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
                 .isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
+    void testDecideWorkflowChatApprovalIsDeniedForACallerWhoIsNotAPlatformUser() {
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "WORKFLOW_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        authenticateRestrictedPrincipal();
+
+        assertThatThrownBy(
+            () -> aiHubChatFacade.decideWorkflowChatApproval(WORKSPACE_ID, CHAT_ID, "token", true, Map.of()))
+                .isInstanceOf(AccessDeniedException.class);
+
+        verify(aiHubChatService, never()).getChat(anyLong(), anyLong());
+        verifyNoInteractions(webhookBridgeAgent);
     }
 
     @Test

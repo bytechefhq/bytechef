@@ -62,6 +62,7 @@ import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorReg
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
@@ -87,6 +88,7 @@ import org.springframework.dao.OptimisticLockingFailureException;
 @ExtendWith(ObjectMapperSetupExtension.class)
 public class WebhookWorkflowExecutorTest {
 
+    private static final Responder ADMIN = Responder.byteChef("admin@localhost.com", "admin");
     private static final long JOB_ID = 42L;
     private static final WebhookTriggerFlags TRIGGER_FLAGS =
         new WebhookTriggerFlags(false, false, true, true, false);
@@ -162,6 +164,41 @@ public class WebhookWorkflowExecutorTest {
         completion.complete(null);
 
         verify(handle).close();
+    }
+
+    @Test
+    public void testResumeStreamingPassesThePersonOn() {
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        when(sseStreamBridgeRegistry.registerForResume(JOB_ID, sseStreamBridge))
+            .thenReturn(new Registration(mock(AutoCloseable.class), new CompletableFuture<>()));
+
+        when(jobResumeFacade.resumeJobStreaming(eq("resume-id"), any(), any(), any())).thenAnswer(invocation -> {
+            LongConsumer jobIdConsumer = invocation.getArgument(3);
+
+            jobIdConsumer.accept(JOB_ID);
+
+            return JobResumeOutcome.OK;
+        });
+
+        assertThat(
+            webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of("approved", true), ADMIN, sseStreamBridge))
+                .isEqualTo(JobResumeOutcome.OK);
+
+        verify(jobResumeFacade).resumeJobStreaming(eq("resume-id"), eq(Map.of("approved", true)), eq(ADMIN), any());
+        verify(jobResumeFacade, never()).resumeJobStreaming(any(), any(), any());
+        verify(sseStreamBridgeRegistry).registerForResume(JOB_ID, sseStreamBridge);
+    }
+
+    @Test
+    public void testResumeStreamingWithoutAPersonCallsTheMethodWithoutOne() {
+        when(jobResumeFacade.resumeJobStreaming(eq("resume-id"), any(), any())).thenReturn(JobResumeOutcome.GONE);
+
+        assertThat(
+            webhookWorkflowExecutor.resumeStreaming("resume-id", Map.of(), null, mock(SseStreamBridge.class)))
+                .isEqualTo(JobResumeOutcome.GONE);
+
+        verify(jobResumeFacade, never()).resumeJobStreaming(any(), any(), any(), any());
     }
 
     @Test

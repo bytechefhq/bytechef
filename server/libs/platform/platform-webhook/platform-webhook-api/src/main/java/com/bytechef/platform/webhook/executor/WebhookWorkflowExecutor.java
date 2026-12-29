@@ -24,6 +24,7 @@ import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -128,6 +129,9 @@ public interface WebhookWorkflowExecutor {
      * @return the outcome of the resume; only {@link JobResumeOutcome#OK} streams events to the bridge
      */
     JobResumeOutcome resumeStreaming(String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge);
+
+    JobResumeOutcome resumeStreaming(
+        String resumeId, Map<String, Object> data, @Nullable Responder responder, SseStreamBridge sseStreamBridge);
 
     /**
      * Returns the trigger flags associated with the workflow's webhook trigger. Cached lookup — the underlying

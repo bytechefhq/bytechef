@@ -51,6 +51,7 @@ import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -273,11 +274,18 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     public JobResumeOutcome resumeStreaming(
         String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge) {
 
+        return resumeStreaming(resumeId, data, null, sseStreamBridge);
+    }
+
+    @Override
+    public JobResumeOutcome resumeStreaming(
+        String resumeId, Map<String, Object> data, @Nullable Responder responder, SseStreamBridge sseStreamBridge) {
+
         if (suspendedJobResumer == null) {
             throw new IllegalStateException("Resuming a suspended job is not available in this server");
         }
 
-        return suspendedJobResumer.resumeStreaming(resumeId, data, sseStreamBridge, registration -> {});
+        return suspendedJobResumer.resumeStreaming(resumeId, data, responder, sseStreamBridge, registration -> {});
     }
 
     @Override
