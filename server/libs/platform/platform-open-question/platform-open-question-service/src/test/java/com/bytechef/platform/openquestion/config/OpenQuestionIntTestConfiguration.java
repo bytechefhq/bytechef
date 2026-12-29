@@ -23,11 +23,14 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokensImpl;
 import com.bytechef.tenant.service.TenantService;
+import com.bytechef.tenant.sql.BaseDataSource;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
@@ -60,7 +63,29 @@ public class OpenQuestionIntTestConfiguration {
         return mock(TenantService.class);
     }
 
+    @Bean
+    static BeanPostProcessor tenantDataSourceBeanPostProcessor() {
+        return new BeanPostProcessor() {
+
+            @Override
+            public Object postProcessAfterInitialization(Object bean, String beanName) {
+                if (bean instanceof DataSource dataSource && !(bean instanceof TenantDataSource)) {
+                    return new TenantDataSource(dataSource);
+                }
+
+                return bean;
+            }
+        };
+    }
+
     @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")
     public static class OpenQuestionIntTestJdbcConfiguration extends AbstractIntTestJdbcConfiguration {
+    }
+
+    private static final class TenantDataSource extends BaseDataSource {
+
+        private TenantDataSource(DataSource dataSource) {
+            super(dataSource);
+        }
     }
 }

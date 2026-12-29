@@ -39,22 +39,28 @@ import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
+import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -69,12 +75,18 @@ public class OpenQuestionCloseListenerIntTest {
     private static final String ANSWER_MESSAGE_ID = "answer1";
     private static final long JOB_ID = 1L;
     private static final long OTHER_JOB_ID = 2L;
+    private static final String OTHER_TENANT_ID = "000002";
+    private static final String TENANT_ID = "000001";
+    private static final JobResumeId TENANT_JOB_RESUME_ID = JobResumeId.of(TENANT_ID, JOB_ID);
 
     @Autowired
     private ApplicationEventPublisher applicationEventPublisher;
 
     @Autowired
     private ApprovalTokens approvalTokens;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private OpenQuestionRepository openQuestionRepository;
@@ -85,9 +97,26 @@ public class OpenQuestionCloseListenerIntTest {
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
 
+    @BeforeEach
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    public void beforeEach() {
+        JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
+
+        for (String tenantId : List.of(TENANT_ID, OTHER_TENANT_ID)) {
+            String databaseSchema = TenantContext.callWithTenantId(tenantId, TenantContext::getCurrentDatabaseSchema);
+
+            jdbcTemplate.execute("CREATE SCHEMA IF NOT EXISTS " + databaseSchema);
+            jdbcTemplate.execute(
+                "CREATE TABLE IF NOT EXISTS " + databaseSchema +
+                    ".open_question (LIKE public.open_question INCLUDING ALL)");
+        }
+    }
+
     @AfterEach
     public void afterEach() {
-        openQuestionRepository.deleteAll();
+        for (String tenantId : List.of(TenantContext.DEFAULT_TENANT_ID, TENANT_ID, OTHER_TENANT_ID)) {
+            TenantContext.runWithTenantId(tenantId, () -> openQuestionRepository.deleteAll());
+        }
     }
 
     @Test
@@ -314,6 +343,26 @@ public class OpenQuestionCloseListenerIntTest {
         assertOpenQuestion(openQuestion, null, false);
     }
 
+    @ParameterizedTest
+    @MethodSource("tenantEvents")
+    public void testEventClosesOnlyTheQuestionsOfItsTenant(Object event) {
+        String token = toSignedToken(TENANT_JOB_RESUME_ID);
+
+        OpenQuestion openQuestion = TenantContext.callWithTenantId(
+            TENANT_ID, () -> createOpenQuestion(JOB_ID, token));
+        OpenQuestion otherTenantOpenQuestion = TenantContext.callWithTenantId(
+            OTHER_TENANT_ID, () -> createOpenQuestion(JOB_ID, token));
+        OpenQuestion defaultTenantOpenQuestion = createOpenQuestion(JOB_ID, token);
+
+        TenantContext.runWithTenantId(TENANT_ID, () -> publishAndCommit(event));
+
+        TenantContext.runWithTenantId(TENANT_ID, () -> assertOpenQuestion(openQuestion, null, true));
+        TenantContext.runWithTenantId(
+            OTHER_TENANT_ID, () -> assertOpenQuestion(otherTenantOpenQuestion, null, false));
+
+        assertOpenQuestion(defaultTenantOpenQuestion, null, false);
+    }
+
     @Test
     public void testSuspendedJobLeavesItsQuestionsOpen() {
         OpenQuestion openQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
@@ -487,6 +536,14 @@ public class OpenQuestionCloseListenerIntTest {
 
         transactionTemplate.executeWithoutResult(
             transactionStatus -> applicationEventPublisher.publishEvent(event));
+    }
+
+    private static Stream<Object> tenantEvents() {
+        return Stream.of(
+            new JobApprovalClosedEvent(JOB_ID, Set.of(TENANT_JOB_RESUME_ID.toString())),
+            new JobResumedEvent(TENANT_JOB_RESUME_ID.toString()),
+            new JobStatusApplicationEvent(JOB_ID, Job.Status.COMPLETED),
+            new StopJobEvent(JOB_ID));
     }
 
     private String toSignedToken(JobResumeId jobResumeId) {
