@@ -90,7 +90,7 @@
     "@types/three": "^0.185.4",
     "algoliasearch": "5.57.0",
     "browserslist-config-baseline": "^0.5.0",
-    "bun": "^1.4.0",
+    "bun": "^1.4.4",
     "eslint": "^10.9.0",
     "gray-matter": "^4.0.3",
     "mcp-handler": "^2.1.1",
