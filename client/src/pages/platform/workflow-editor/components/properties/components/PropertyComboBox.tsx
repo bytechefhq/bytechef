@@ -346,6 +346,22 @@ const PropertyComboBox = ({
         [options, value]
     );
 
+    const unknownOptionValue = useMemo(() => {
+        const hasStaticOptions = !optionsDataSource && !optionsLoadedDynamically && options.length > 0;
+
+        if (!hasStaticOptions || currentOption || value == null || value === '') {
+            return undefined;
+        }
+
+        const stringValue = String(value);
+
+        if (stringValue.startsWith('=') || stringValue.includes('${')) {
+            return undefined;
+        }
+
+        return stringValue;
+    }, [currentOption, options.length, optionsDataSource, optionsLoadedDynamically, value]);
+
     const defaultOptionLabel = useMemo(() => {
         if (defaultValue === undefined || defaultValue === null || defaultValue === '') {
             return undefined;
@@ -564,7 +580,7 @@ const PropertyComboBox = ({
                             className={twMerge(
                                 'relative h-auto min-h-9 w-full justify-between py-1.5 font-normal whitespace-normal',
                                 showInputTypeSwitchButton && 'mt-0',
-                                error &&
+                                (error || unknownOptionValue) &&
                                     'border-stroke-destructive-secondary ring-[3px] ring-stroke-destructive-secondary focus-visible:border-stroke-destructive-secondary focus-visible:ring-stroke-destructive-secondary'
                             )}
                             disabled={
@@ -618,6 +634,15 @@ const PropertyComboBox = ({
                                             )}
 
                                             {currentOption?.label}
+                                        </span>
+                                    ) : unknownOptionValue ? (
+                                        <span
+                                            className={twMerge(
+                                                'flex w-full items-center text-left font-normal text-content-destructive-primary',
+                                                leadingIcon && 'ml-9'
+                                            )}
+                                        >
+                                            {unknownOptionValue}
                                         </span>
                                     ) : (
                                         !refetchingWithoutOptions && (
@@ -734,6 +759,12 @@ const PropertyComboBox = ({
             {error && !optionsLoadedDynamically && (
                 <p className="mt-2 text-sm text-content-destructive-primary" id={`${name}-error`} role="alert">
                     {errorMessage || ERROR_MESSAGES.PROPERTY.FIELD_REQUIRED}
+                </p>
+            )}
+
+            {!error && unknownOptionValue && (
+                <p className="mt-2 text-sm text-content-destructive-primary" id={`${name}-error`} role="alert">
+                    {ERROR_MESSAGES.PROPERTY.OPTION_NOT_AVAILABLE(unknownOptionValue)}
                 </p>
             )}
         </fieldset>

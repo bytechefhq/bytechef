@@ -10,6 +10,8 @@ export const ERROR_MESSAGES = {
         INCORRECT_VALUE: 'Incorrect value',
         MAX_DECIMAL_PLACES: (max: number): string => `Maximum ${max} decimal places allowed`,
         MIN_DECIMAL_PLACES: (min: number): string => `At least ${min} decimal places required`,
+        OPTION_NOT_AVAILABLE: (value: string): string =>
+            `'${value}' is not available. Select one of the available options.`,
         VALUE_DOES_NOT_MATCH_PATTERN: 'Value does not match the required pattern',
         VALUE_MUST_BE_VALID_INTEGER: 'Value must be a valid integer',
         VALUE_MUST_BE_VALID_NUMBER: 'Value must be a valid number',

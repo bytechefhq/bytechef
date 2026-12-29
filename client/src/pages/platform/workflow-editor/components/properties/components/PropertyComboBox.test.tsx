@@ -161,6 +161,28 @@ describe('PropertyComboBox', () => {
         expect(screen.getByText('Alpha')).toBeInTheDocument();
     });
 
+    it('should show a stored value that is not one of the options as not available', () => {
+        render(<PropertyComboBox {...defaultProps} defaultValue="alpha" value="trusted" />);
+
+        expect(screen.getByText('trusted')).toBeInTheDocument();
+        expect(screen.queryByText('Default (Alpha)')).not.toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(
+            "'trusted' is not available. Select one of the available options."
+        );
+    });
+
+    it('should not show an expression value as not available', () => {
+        render(<PropertyComboBox {...defaultProps} value="${trigger_1.mode}" />);
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('should not show a value as not available while the options come from a data source', () => {
+        render(<PropertyComboBox {...defaultProps} optionsDataSource={{optionsLookupDependsOn: []}} value="trusted" />);
+
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
     it('should handle null initial value without crashing', () => {
         // This tests the fix for null.toString() crash - uses != null instead of !== undefined
         expect(() => {
