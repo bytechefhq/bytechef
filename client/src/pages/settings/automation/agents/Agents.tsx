@@ -1,4 +1,5 @@
 import {Tabs, TabsContent, TabsList, TabsTrigger} from '@/components/ui/tabs';
+import GuardrailsPanel from '@/ee/pages/settings/automation/ai/guardrails/GuardrailsPanel';
 import AgentRulesPanel from '@/ee/pages/settings/automation/ai/rules/AgentRulesPanel';
 import SystemPromptPanel from '@/ee/pages/settings/automation/ai/system-prompt/SystemPromptPanel';
 import {
@@ -14,6 +15,7 @@ import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
 import {
+    GUARDRAILS_SETTINGS_PATH,
     MEMORIES_SETTINGS_PATH,
     SYSTEM_PROMPT_SETTINGS_PATH,
     WORKSPACE_AGENT_RULES_SETTINGS_PATH,
@@ -22,15 +24,17 @@ import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicati
 import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {useNavigate} from 'react-router-dom';
 
-export type AgentsTabType = 'memories' | 'rules' | 'system-prompt';
+export type AgentsTabType = 'guardrails' | 'memories' | 'rules' | 'system-prompt';
 
 const DESCRIPTIONS: Record<AgentsTabType, string> = {
+    guardrails: 'What AI agents in this workspace may send to model providers.',
     memories: 'Facts agents stored while working in this workspace.',
     rules: "Choose which tool calls AI agents in this workspace may make. The organization's rules apply here too.",
     'system-prompt': 'Instructions every AI agent in this workspace follows in addition to its own.',
 };
 
 const TAB_PATHS: Record<AgentsTabType, string> = {
+    guardrails: GUARDRAILS_SETTINGS_PATH,
     memories: MEMORIES_SETTINGS_PATH,
     rules: WORKSPACE_AGENT_RULES_SETTINGS_PATH,
     'system-prompt': SYSTEM_PROMPT_SETTINGS_PATH,
@@ -40,6 +44,7 @@ const TABS: {label: string; value: AgentsTabType}[] = [
     {label: 'Memories', value: 'memories'},
     {label: 'Agent Rules', value: 'rules'},
     {label: 'System Prompt', value: 'system-prompt'},
+    {label: 'Guardrails', value: 'guardrails'},
 ];
 
 interface AgentsProps {
@@ -110,6 +115,10 @@ const Agents = ({tab}: AgentsProps) => {
 
                     <TabsContent className="flex flex-col" value="system-prompt">
                         <SystemPromptPanel />
+                    </TabsContent>
+
+                    <TabsContent className="flex flex-col" value="guardrails">
+                        <GuardrailsPanel />
                     </TabsContent>
                 </ComponentsTabToolbarProvider>
             </Tabs>

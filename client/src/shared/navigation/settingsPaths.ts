@@ -41,6 +41,8 @@ export const AGENTS_SETTINGS_PATH = '/automation/settings/ai/agents';
 
 export const WORKSPACE_AGENT_RULES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/rules`;
 
+export const GUARDRAILS_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/guardrails`;
+
 export const SYSTEM_PROMPT_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/system-prompt`;
 
 export const MEMORIES_SETTINGS_PATH = `${AGENTS_SETTINGS_PATH}/memories`;
