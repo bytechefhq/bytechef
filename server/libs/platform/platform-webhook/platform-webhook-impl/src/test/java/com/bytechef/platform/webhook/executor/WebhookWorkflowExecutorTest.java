@@ -54,8 +54,10 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.webhook.exception.WebhookErrorType;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registration;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -69,11 +71,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.LongConsumer;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.springframework.cache.CacheManager;
@@ -281,6 +286,8 @@ public class WebhookWorkflowExecutorTest {
 
     @Test
     public void testExecuteAsyncWithStreamBridgeMarksTheJobAsStreamed() {
+        givenTrigger(Map.of());
+
         Registration registration = mock(Registration.class);
 
         when(registration.completion()).thenReturn(new CompletableFuture<>());
@@ -301,6 +308,8 @@ public class WebhookWorkflowExecutorTest {
     @Test
     public void testStreamOfADisabledWorkflowReportsAnErrorWithoutRunningTheTrigger() {
         SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        givenTrigger(Map.of());
 
         when(jobPrincipalAccessor.isWorkflowEnabled(anyLong(), anyString())).thenReturn(false);
 
@@ -539,6 +548,10 @@ public class WebhookWorkflowExecutorTest {
         private void givenWorkflow(WorkflowTask... workflowTasks) {
             Workflow workflow = mock(Workflow.class);
 
+            when(workflow.getExtensions(any(), any(), any())).thenReturn(
+                List.of(
+                    new WorkflowTrigger(
+                        Map.of("name", "trigger_1", "type", "webhook/v1/awaitWorkflowAndRespond"))));
             when(workflow.getTasks(true)).thenReturn(List.of(workflowTasks));
             when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
         }
@@ -546,6 +559,145 @@ public class WebhookWorkflowExecutorTest {
         private static WorkflowTask workflowTask(String name, String type) {
             return new WorkflowTask(Map.of("name", name, "type", type));
         }
+    }
+
+    @Nested
+    class AppEventTrigger {
+
+        @BeforeEach
+        void beforeEach() {
+            givenTrigger("trigger_1", "appEvent/v1/newEvent", false);
+        }
+
+        @Test
+        void testExecuteAsyncRefusesTheTrigger() {
+            assertTriggerNotCallable(() -> webhookWorkflowExecutor.executeAsync(workflowExecutionId, webhookRequest));
+        }
+
+        @Test
+        void testExecuteAsyncWithStreamBridgeRefusesTheTrigger() {
+            SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+            assertTriggerNotCallable(
+                () -> webhookWorkflowExecutor.executeAsync(workflowExecutionId, webhookRequest, sseStreamBridge));
+
+            verifyNoInteractions(sseStreamBridge);
+        }
+
+        @Test
+        void testExecuteSyncRefusesTheTrigger() {
+            assertTriggerNotCallable(() -> webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest));
+        }
+
+        @Test
+        void testExecuteSyncWithJobIdListenerRefusesTheTrigger() {
+            LongConsumer jobIdListener = mock(LongConsumer.class);
+
+            assertTriggerNotCallable(
+                () -> webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest, jobIdListener));
+
+            verifyNoInteractions(jobIdListener);
+        }
+
+        @Test
+        void testStreamReportsTheRefusedTriggerToTheBridge() {
+            SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+            CompletableFuture<Void> future = webhookWorkflowExecutor.stream(
+                workflowExecutionId, webhookRequest, sseStreamBridge);
+
+            assertThat(future).isCompleted();
+
+            ArgumentCaptor<Throwable> throwableArgumentCaptor = ArgumentCaptor.forClass(Throwable.class);
+
+            verify(sseStreamBridge).onError(throwableArgumentCaptor.capture());
+            verify(sseStreamBridge, never()).onEvent(any());
+            verify(sseStreamBridge, never()).onComplete();
+
+            assertThat(throwableArgumentCaptor.getValue()).satisfies(this::isTriggerNotCallable);
+
+            verifyNothingStarted();
+        }
+
+        @Test
+        void testIsWorkflowDisabledStillReadsTheTrigger() {
+            assertThat(webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId)).isFalse();
+
+            givenTrigger("trigger_1", "appEvent/v1/newEvent", true);
+
+            assertThat(webhookWorkflowExecutor.isWorkflowDisabled(workflowExecutionId)).isTrue();
+        }
+
+        private void assertTriggerNotCallable(ThrowingCallable throwingCallable) {
+            assertThatThrownBy(throwingCallable).satisfies(this::isTriggerNotCallable);
+
+            verifyNothingStarted();
+        }
+
+        private void isTriggerNotCallable(Throwable throwable) {
+            assertThat(throwable).isInstanceOfSatisfying(
+                ConfigurationException.class,
+                configurationException -> {
+                    assertThat(configurationException.getEntityClass()).isEqualTo(WebhookErrorType.class);
+                    assertThat(configurationException.getErrorKey())
+                        .isEqualTo(WebhookErrorType.TRIGGER_NOT_CALLABLE.getErrorKey());
+                });
+        }
+
+        private void verifyNothingStarted() {
+            verifyNoInteractions(
+                eventPublisher, jobSyncExecutor, principalJobFacade, sseStreamBridgeRegistry,
+                webhookWorkflowSyncExecutor);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "apiPlatform/v1/newApiRequest", "request/v1/autoRespondWithHTTP200", "webhook/v1/autoRespondWithHTTP200"
+        })
+    void testExecuteAsyncPublishesTheEventOfOtherTriggers(String type) {
+        givenTrigger("trigger_1", type, false);
+
+        webhookWorkflowExecutor.executeAsync(workflowExecutionId, webhookRequest);
+
+        verify(eventPublisher).publishEvent(any(TriggerWebhookEvent.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "apiPlatform/v1/newApiRequest", "request/v1/autoRespondWithHTTP200", "webhook/v1/autoRespondWithHTTP200"
+        })
+    void testExecuteSyncRunsTheJobOfOtherTriggers(String type) {
+        stubSyncExecution(Map.of());
+        givenTrigger("trigger_1", type, false);
+
+        webhookWorkflowExecutor.executeSync(workflowExecutionId, webhookRequest);
+
+        verify(jobSyncExecutor).startJob(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "apiPlatform/v1/newApiRequest", "request/v1/autoRespondWithHTTP200", "webhook/v1/autoRespondWithHTTP200"
+        })
+    void testStreamStartsTheJobOfOtherTriggers(String type) {
+        givenTrigger("trigger_1", type, false);
+
+        Registration registration = mock(Registration.class);
+        SseStreamBridge sseStreamBridge = mock(SseStreamBridge.class);
+
+        when(registration.completion()).thenReturn(CompletableFuture.completedFuture(null));
+        when(sseStreamBridgeRegistry.register(anyLong(), any())).thenReturn(registration);
+        when(webhookWorkflowSyncExecutor.execute(any(), any())).thenReturn(new TriggerOutput(Map.of(), null, false));
+
+        webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, sseStreamBridge);
+
+        verify(principalJobFacade).createJob(any(), anyLong(), any());
+        verify(sseStreamBridge).onComplete();
+        verify(sseStreamBridge, never()).onError(any());
     }
 
     @Test
