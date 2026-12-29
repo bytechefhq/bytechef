@@ -6,6 +6,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 import {getAssetFileContentUrl} from './assetFileContentUrl';
+import {toHtmlPreviewDocument} from './htmlPreviewDocument';
 import useAssetFileContent from './useAssetFileContent';
 
 export type AssetFileViewerModeType = 'editor' | 'preview' | 'split';
@@ -63,9 +64,6 @@ const noop = () => {};
 const IMAGE_MIME_TYPES = new Set(['image/gif', 'image/jpeg', 'image/png', 'image/svg+xml', 'image/webp']);
 
 const PPTX_MIME_TYPE = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-
-const HTML_PREVIEW_POLICY =
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">";
 
 const CSV_PREVIEW_MAX_ROWS = 500;
 
@@ -176,6 +174,16 @@ const CsvPreviewPane = ({content}: {content: string}) => {
     );
 };
 
+const HtmlPreviewPane = ({content, name}: {content: string; name: string}) => {
+    const previewDocument = useMemo(() => toHtmlPreviewDocument(content, name), [content, name]);
+
+    return (
+        <div className="size-full" data-testid="asset-file-html-preview">
+            <iframe className="size-full border-0" sandbox="" srcDoc={previewDocument} title={name} />
+        </div>
+    );
+};
+
 const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePropsI) => {
     if (IMAGE_MIME_TYPES.has(mimeType)) {
         return (
@@ -247,11 +255,7 @@ const PreviewPane = ({content, contentRevision, fileId, mimeType, name}: PanePro
     }
 
     if (mimeType === 'text/html') {
-        return (
-            <div className="size-full" data-testid="asset-file-html-preview">
-                <iframe className="size-full border-0" sandbox="" srcDoc={HTML_PREVIEW_POLICY + content} title={name} />
-            </div>
-        );
+        return <HtmlPreviewPane content={content} name={name} />;
     }
 
     return <pre className="size-full overflow-auto p-4 text-xs">{content}</pre>;

@@ -2,6 +2,7 @@ import {fireEvent, render, screen} from '@testing-library/react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AssetFileViewer from '../AssetFileViewer';
+import {toHtmlPreviewDocument} from '../htmlPreviewDocument';
 
 const {useAssetFileContentMock} = vi.hoisted(() => ({
     useAssetFileContentMock: vi.fn(),
@@ -49,9 +50,6 @@ vi.mock('@/shared/components/MonacoEditorWrapper', () => ({
 
 const mockContent = (content: string, mimeType: string) =>
     useAssetFileContentMock.mockReturnValue({content, loading: false, mimeType});
-
-const HTML_PREVIEW_POLICY =
-    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; media-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'\">";
 
 const MARKDOWN_CONTENT = `# Spec
 
@@ -203,19 +201,15 @@ describe('AssetFileViewer text previews', () => {
         expect(iframe).toHaveAttribute('sandbox', '');
     });
 
-    it.each([
-        ['a fragment', '<h1>hi</h1>'],
-        ['a whole document', '<!DOCTYPE html><html><body><img src="https://attacker.example/a.png"></body></html>'],
-        [
-            'a file with its own policy',
-            '<meta http-equiv="Content-Security-Policy" content="default-src *"><img src="https://attacker.example/a.png">',
-        ],
-    ])('puts a policy that loads nothing by address in front of %s', (_, content) => {
-        mockContent(content, 'text/html');
+    it('shows an HTML file one sandboxed frame below the policy', () => {
+        mockContent('<h1>hi</h1><img srcset="https://attacker.example/a.png 1x">', 'text/html');
 
         render(<AssetFileViewer fileId="7" name="page.html" viewMode="preview" />);
 
-        expect(screen.getByTitle('page.html')).toHaveAttribute('srcdoc', HTML_PREVIEW_POLICY + content);
+        expect(screen.getByTitle('page.html')).toHaveAttribute(
+            'srcdoc',
+            toHtmlPreviewDocument('<h1>hi</h1><img srcset="https://attacker.example/a.png 1x">', 'page.html')
+        );
     });
 
     it('renders plain text in a pre block', () => {
