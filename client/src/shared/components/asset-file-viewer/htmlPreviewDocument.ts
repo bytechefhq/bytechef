@@ -7,55 +7,48 @@ const FILE_START = '<meta http-equiv="x-dns-prefetch-control" content="off"><bas
 
 const FILE_FRAME_STYLE = 'border:0;height:100%;left:0;position:fixed;top:0;width:100%';
 
+const LOADING_ELEMENTS = 'embed, frame, iframe, link, object';
+
 const MAX_PASSES = 10;
 
 const escapeAttribute = (value: string): string => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
 
-const removeConnectionHints = (root: Document | DocumentFragment): boolean => {
-    let changed = false;
+const removeLoadingElements = (root: Document | DocumentFragment): boolean => {
+    const elements = root.querySelectorAll(LOADING_ELEMENTS);
 
-    root.querySelectorAll('link').forEach((link) => {
-        link.remove();
+    let changed = elements.length > 0;
 
-        changed = true;
-    });
-
-    root.querySelectorAll('iframe[srcdoc]').forEach((frame) => {
-        const frameHtml = frame.getAttribute('srcdoc') || '';
-        const cleanFrameHtml = withoutConnectionHints(frameHtml);
-
-        if (cleanFrameHtml !== frameHtml) {
-            frame.setAttribute('srcdoc', cleanFrameHtml);
-
-            changed = true;
-        }
-    });
+    elements.forEach((element) => element.remove());
 
     root.querySelectorAll('template').forEach((template) => {
-        changed = removeConnectionHints(template.content) || changed;
+        changed = removeLoadingElements(template.content) || changed;
     });
 
     return changed;
 };
 
-const withoutConnectionHints = (html: string): string => {
-    let content = html.startsWith(FILE_START) ? html.slice(FILE_START.length) : html;
+const withoutLoadingElements = (html: string): string | undefined => {
+    let content = html;
 
     for (let pass = 0; pass < MAX_PASSES; pass++) {
         const parsedDocument = new DOMParser().parseFromString(`<!DOCTYPE html>${FILE_START}${content}`, 'text/html');
 
-        if (!removeConnectionHints(parsedDocument)) {
+        if (!removeLoadingElements(parsedDocument)) {
             return FILE_START + content;
         }
 
         content = parsedDocument.documentElement.outerHTML.replace(FILE_START, '');
     }
 
-    return '';
+    return undefined;
 };
 
-export const toHtmlPreviewDocument = (html: string, name: string): string => {
-    const fileHtml = escapeAttribute(withoutConnectionHints(html));
+export const toHtmlPreviewDocument = (html: string, name: string): string | undefined => {
+    const fileHtml = withoutLoadingElements(html);
 
-    return `${POLICY_META}<iframe sandbox="" srcdoc="${fileHtml}" style="${FILE_FRAME_STYLE}" title="${escapeAttribute(name)}"></iframe>`;
+    if (fileHtml === undefined) {
+        return undefined;
+    }
+
+    return `${POLICY_META}<iframe sandbox="" srcdoc="${escapeAttribute(fileHtml)}" style="${FILE_FRAME_STYLE}" title="${escapeAttribute(name)}"></iframe>`;
 };

@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {toHtmlPreviewDocument} from '../htmlPreviewDocument';
 
@@ -10,11 +10,15 @@ const HINT = '<link rel="preconnect" href="https://secret.attacker.example">';
 const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
 
 const getFrame = (html: string, name = 'page.html') =>
-    parse(toHtmlPreviewDocument(html, name)).querySelector('iframe') as HTMLIFrameElement;
+    parse(toHtmlPreviewDocument(html, name) as string).querySelector('iframe') as HTMLIFrameElement;
 
 const getFile = (html: string) => getFrame(html).getAttribute('srcdoc') as string;
 
 describe('toHtmlPreviewDocument', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('starts with the policy that loads nothing by address', () => {
         expect(toHtmlPreviewDocument('<h1>hi</h1>', 'page.html')).toMatch(
             new RegExp(`^<meta http-equiv="Content-Security-Policy" content="${POLICY}"><iframe `)
@@ -43,7 +47,7 @@ describe('toHtmlPreviewDocument', () => {
         ['a noscript element', '<noscript><p>no scripts</p></noscript>'],
         ['an attempt to leave the attribute', `"></iframe><img src="https://attacker.example/a.png">`],
     ])('keeps %s as it is, after a start that turns off name lookups and following links', (_, content) => {
-        const frames = parse(toHtmlPreviewDocument(content, 'page.html')).body.children;
+        const frames = parse(toHtmlPreviewDocument(content, 'page.html') as string).body.children;
 
         expect(frames).toHaveLength(1);
         expect(getFile(content)).toBe(FILE_START + content);
@@ -68,35 +72,66 @@ describe('toHtmlPreviewDocument', () => {
         expect(file.querySelectorAll('meta, base')).toHaveLength(2);
     });
 
-    it('removes link elements inside nested frames', () => {
-        const inner = `<p>Deep</p>${HINT}`.replaceAll('"', '&quot;');
-        const middle = `<iframe srcdoc="${inner}"></iframe>`.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+    it.each([
+        ['iframe', '<iframe srcdoc="<p>Inner</p>">Fallback</iframe>'],
+        ['object', '<object data="https://attacker.example/a.svg"><p>Fallback</p></object>'],
+        ['embed', '<embed src="https://attacker.example/a.svg">'],
+    ])('removes %s elements and keeps the rest', (_, element) => {
+        const file = parse(getFile(`<h1>Before</h1>${element}<p>After</p>`));
 
-        const middleHtml = parse(getFile(`<iframe srcdoc="${middle}"></iframe>`))
-            .querySelector('iframe')
-            ?.getAttribute('srcdoc') as string;
-        const innerHtml = parse(middleHtml).querySelector('iframe')?.getAttribute('srcdoc') as string;
-
-        expect(middleHtml.startsWith(FILE_START)).toBe(true);
-        expect(innerHtml.startsWith(FILE_START)).toBe(true);
-        expect(innerHtml).toContain('<p>Deep</p>');
-        expect(innerHtml).not.toContain('<link');
+        expect(file.head.innerHTML).toBe(FILE_START);
+        expect(file.body.innerHTML).toBe('<h1>Before</h1><p>After</p>');
     });
 
-    it('removes link elements inside templates', () => {
+    it('removes frame elements', () => {
+        const html = getFile('<frameset cols="50%,50%"><frame src="https://attacker.example/a"><frame></frameset>');
+
+        expect(html).toContain('<frameset cols="50%,50%"></frameset>');
+        expect(html).not.toContain('<frame ');
+        expect(html).not.toContain('<frame>');
+    });
+
+    it('removes a long chain of nested frames as one element', () => {
+        let chain = HINT;
+
+        for (let depth = 0; depth < 200; depth++) {
+            chain = `<iframe srcdoc="${chain.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`;
+        }
+
+        expect(parse(getFile(`<h1>Before</h1>${chain}<p>After</p>`)).body.innerHTML).toBe(
+            '<h1>Before</h1><p>After</p>'
+        );
+    });
+
+    it('removes link elements and nested frames inside templates', () => {
+        const nested = `${HINT}<iframe srcdoc="x"></iframe><object></object><embed>`;
         const html = getFile(
-            `<div><template shadowrootmode="open"><p>Shadow</p>${HINT}<template>${HINT}</template></template></div>`
+            `<div><template shadowrootmode="open"><p>Shadow</p>${nested}<template>${nested}</template></template></div>`
         );
 
-        expect(html).toContain('<p>Shadow</p>');
-        expect(html).not.toContain('<link');
+        expect(html).toContain('<p>Shadow</p><template></template>');
     });
 
     it('removes a link element that appears only after the file is written out and read again', () => {
         const html = getFile(
-            `<link><form><math><mtext></form><form><mglyph><style></math>${HINT}</style></mglyph></form>`
+            `<link><h1>Text</h1><form><math><mtext></form><form><mglyph><style></math>${HINT}</style></mglyph></form>`
         );
 
+        expect(html.startsWith(FILE_START)).toBe(true);
+        expect(html).toContain('<h1>Text</h1>');
         expect(parse(`<!DOCTYPE html>${html}`).querySelector('link')).toBeNull();
+    });
+
+    it('gives no document when the file still changes after the last pass', () => {
+        const parseFromString = vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(() => {
+            const changingDocument = document.implementation.createHTMLDocument();
+
+            changingDocument.body.innerHTML = HINT;
+
+            return changingDocument;
+        });
+
+        expect(toHtmlPreviewDocument('<h1>hi</h1>', 'page.html')).toBeUndefined();
+        expect(parseFromString).toHaveBeenCalledTimes(10);
     });
 });
