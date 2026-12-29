@@ -675,6 +675,31 @@ describe('useSwitchChat', () => {
             expect(findDataPart('tool-call')).toBeUndefined();
         });
 
+        it('restores a request that was closed elsewhere with the answer below it', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify([
+                        ...approvalRequestEvents,
+                        ...toToolEvents('workflow-chat-2', 'decideWorkflowApproval', {
+                            closed: true,
+                            kind: 'approval-decision',
+                            resumeId: 'token',
+                        }),
+                    ]),
+                }),
+                buildMessage({content: 'The report is sent.', role: 'ASSISTANT'}),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')?.data).toMatchObject({closed: true, resumeId: 'token'});
+            expect(findDataPart('tool-call')).toBeUndefined();
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+            expect(aiHubStore.getState().messages.at(-1)?.content).toBe('The report is sent.');
+        });
+
         const SLACK_PICKER = {
             awaitingAnswer: true,
             componentLabel: 'Slack',
