@@ -18,7 +18,8 @@ const renderTools = () =>
     );
 
 const hoisted = vi.hoisted(() => ({
-    connections: [] as {componentName: string}[],
+    addMcpServerAllowed: true,
+    connections: [] as {componentName: string; id?: number; name?: string}[],
     disabledTools: [] as {componentName: string; id: string; toolName?: string | null}[],
     mutate: vi.fn(),
 }));
@@ -27,6 +28,14 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useAiHubDisabledToolsQuery: () => ({data: {aiHubDisabledTools: hoisted.disabledTools}, isLoading: false}),
     useUpdateAiHubToolEnabledMutation: () => ({mutate: hoisted.mutate}),
+}));
+
+vi.mock('@/ee/pages/automation/ai-hub/hooks/useAddMcpServerAllowed', () => ({
+    useAddMcpServerAllowed: () => hoisted.addMcpServerAllowed,
+}));
+
+vi.mock('@/ee/pages/automation/ai-hub/components/AddMcpServerDialog', () => ({
+    default: () => <div role="dialog">Add MCP server dialog</div>,
 }));
 
 vi.mock('@/shared/queries/automation/connections.queries', async (importOriginal) => ({
@@ -40,6 +49,7 @@ vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
             {clusterElementsCount: {TOOLS: 2}, name: 'slack', title: 'Slack', version: 1},
             {clusterElementsCount: {TOOLS: 1}, name: 'gmail', title: 'Gmail', version: 1},
             {clusterElementsCount: {TOOLS: 1}, name: 'jira', title: 'Jira', version: 1},
+            {clusterElementsCount: {TOOLS: 1}, name: 'mcpClient', title: 'MCP Client', version: 1},
             {clusterElementsCount: {}, name: 'postgresql', title: 'PostgreSQL', version: 1},
         ],
         isLoading: false,
@@ -72,6 +82,7 @@ beforeEach(() => {
     vi.clearAllMocks();
 
     hoisted.connections = [{componentName: 'slack'}, {componentName: 'gmail'}, {componentName: 'postgresql'}];
+    hoisted.addMcpServerAllowed = true;
     hoisted.disabledTools = [];
 
     useWorkspaceStore.setState({currentWorkspaceId: 7});
@@ -161,4 +172,68 @@ it('offers only components with tools in the connection dialog', async () => {
     await user.click(screen.getByRole('button', {name: 'Add connection'}));
 
     expect(await screen.findByRole('dialog')).toHaveTextContent('gmail,jira,slack');
+});
+
+it('lists every MCP server with its own switch instead of the MCP client', async () => {
+    hoisted.connections = [
+        {componentName: 'mcpClient', id: 11, name: 'My GitHub'},
+        {componentName: 'mcpClient', id: 12, name: 'My Linear'},
+    ];
+    hoisted.disabledTools = [{componentName: 'mcpClient', id: '1', toolName: '12'}];
+
+    const user = userEvent.setup();
+
+    renderTools();
+
+    expect(screen.queryByRole('switch', {name: 'Use MCP Client'})).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', {name: 'Use My GitHub'})).toBeChecked();
+    expect(screen.getByRole('switch', {name: 'Use My Linear'})).not.toBeChecked();
+
+    await user.click(screen.getByRole('switch', {name: 'Use My GitHub'}));
+
+    expect(hoisted.mutate).toHaveBeenCalledWith({
+        componentName: 'mcpClient',
+        enabled: false,
+        toolName: '11',
+        workspaceId: '7',
+    });
+});
+
+it('opens the Add MCP server dialog', async () => {
+    const user = userEvent.setup();
+
+    renderTools();
+
+    await user.click(screen.getByRole('button', {name: 'Add MCP server'}));
+
+    expect(await screen.findByRole('dialog')).toHaveTextContent('Add MCP server dialog');
+});
+
+it('hides Add MCP server from users who cannot create connections', () => {
+    hoisted.addMcpServerAllowed = false;
+
+    renderTools();
+
+    expect(screen.queryByRole('button', {name: 'Add MCP server'})).not.toBeInTheDocument();
+});
+
+it('turns the MCP servers back on only through the switch for all of them', async () => {
+    hoisted.connections = [{componentName: 'mcpClient', id: 11, name: 'My GitHub'}];
+    hoisted.disabledTools = [{componentName: 'mcpClient', id: '1', toolName: null}];
+
+    const user = userEvent.setup();
+
+    renderTools();
+
+    expect(screen.getByRole('switch', {name: 'Use My GitHub'})).toBeDisabled();
+
+    await user.click(screen.getByRole('switch', {name: 'Use all MCP servers'}));
+
+    expect(hoisted.mutate).toHaveBeenCalledTimes(1);
+    expect(hoisted.mutate).toHaveBeenCalledWith({
+        componentName: 'mcpClient',
+        enabled: true,
+        toolName: undefined,
+        workspaceId: '7',
+    });
 });

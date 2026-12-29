@@ -120,6 +120,7 @@ interface ConnectionDialogProps {
     description?: string;
     fixedVisibility?: 'ORGANIZATION';
     initialPrefillValue?: string;
+    initialVisibility?: 'PRIVATE' | 'WORKSPACE';
     onClose?: () => void;
     onConnectionCreate?: (connectionId: number, connectionName: string) => void;
     platformType?: PlatformType;
@@ -157,6 +158,7 @@ const ConnectionDialog = ({
     description,
     fixedVisibility,
     initialPrefillValue,
+    initialVisibility = 'WORKSPACE',
     onClose,
     onConnectionCreate,
     platformType,
@@ -226,7 +228,7 @@ const ConnectionDialog = ({
                     ...tag,
                     label: tag.name,
                 })) || [],
-            visibility: 'WORKSPACE',
+            visibility: initialVisibility,
         },
         mode: 'onTouched',
     });

@@ -15,6 +15,7 @@ export type WorkspaceScopeType =
     | 'PROJECT_PUBLISH'
     | 'PROJECT_PUSH'
     | 'PROJECT_PULL'
+    | 'CONNECTION_CREATE'
     | 'CONNECTION_EDIT'
     | 'CONNECTION_DELETE'
     | 'DEPLOYMENT_CREATE'
