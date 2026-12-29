@@ -68,13 +68,13 @@ The Knowledge Base component also has actions that change a knowledge base:
 ### Load the files of a data table
 
 This workflow adds each new file of a [File column](/platform/automation/data/data-tables#file-columns) to a knowledge
-base. In the example the column is called `photo`. **Data Table** and **Knowledge Base** are on the **Helpers** tab when
+base. In the example the column is called `document`. **Data Table** and **Knowledge Base** are on the **Helpers** tab when
 you add a step, and **Condition** is on the **Flows** tab.
 
 1. Add a row with a file to the table, through an app. The editor uses this row to test the steps.
 2. Choose the **Data Table** trigger **Record Created**, and in **Table** the table with the File column.
 3. Add a **Condition**, so that rows without a file are left out. Set **Raw Expression** to **True** and write
-   `trigger_1.photo != null` in **Expression**.
+   `trigger_1.document != null` in **Expression**.
 4. On the **TRUE** side, add the **Data Table** action **Get File**. Choose the same **Table**. In **Record ID**, choose
    the data pill `id` of the trigger, `${trigger_1.id}`. In **File Column**, choose the column.
 5. On the **Output** tab of **Get File**, click **Test Action**. The file then appears in the **Data Pill Panel**. When the

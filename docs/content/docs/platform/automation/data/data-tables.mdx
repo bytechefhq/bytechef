@@ -168,14 +168,16 @@ The **Get File** action of the **Data Table** component reads the file of one ro
 - **Record ID** - the `id` of the row, for example `${trigger_1.id}` after **Record Created**.
 - **File Column** - the column to read. The list shows only the File columns of the table.
 
-The output of the step is the file itself. Give the whole output to the next step, for example `${dataTable_1}` in the **Attachments** of an email.
+The output of the step is the file itself. Give the whole output to the next step, for example `${dataTable_1}` in the **Attachments** of an email. The data pill appears in the **Data Pill Panel** after you click **Test Action** on the **Output** tab of **Get File**.
 
 - **When the file is optional,** put a **Condition** before **Get File**, because the step fails when the cell is empty. Set **Raw Expression** to **True** and write an **Expression** such as `trigger_1.photo != null`.
 - **For many rows,** use **Find Records** with the operation **Not Empty** on the column, then a **Loop** with **Get File** inside.
 - **Get File reads the file that is in the row at that moment.** When somebody replaces the file while the workflow waits, for example for an approval, the step gets the new one. To keep the first one, put **Get File** before the step that waits.
 - **After Record Deleted the file is gone.** The trigger still gives its name and size.
 
-The step makes a copy that belongs to the workflow. The copy stays when the row or its file is deleted, and it doesn't count towards the 1 GB for files of the workspace.
+The step makes a copy that belongs to the workflow. The copy stays when the row or its file is deleted, and it doesn't count towards the 1 GB for files of the workspace. ByteChef doesn't remove these copies by itself.
+
+The type of the copy follows from the name of the file. A file whose name has no ending, such as `scan`, becomes a file without a known type (`application/octet-stream`).
 
 <Callout title="Who can open the files" type="warn">
     Anyone who gets the link of the copy can open it without signing in, as with every file of a workflow. The output of
@@ -184,6 +186,9 @@ The step makes a copy that belongs to the workflow. The copy stays when the row 
 
     Whoever may edit workflows of the workspace can read the files of all its tables this way, also of tables whose files
     an app shows only to their owners.
+
+    When a webhook or a call to an API endpoint starts the workflow, don't take the table, the column or the row id from
+    the request without a check, because the step opens the file of any row it is given.
 </Callout>
 
 You can also give **Get File** to an [AI agent](/platform/automation/build/workflows/ai/agent) as a tool. The agent gets the name, the type and the address of the copy. The agent, and whoever it passes the address to, can fetch the file without signing in.
@@ -285,8 +290,8 @@ A workflow can also start in response to a row change:
 
 Every row change starts one run per changed row for each enabled trigger on that table, whether the change comes from
 a Data Table action (**Clear Table** included), from editing rows in the table, from a CSV import, from an app or from
-the public REST API. Runs start once the change is saved; a change that is rolled back starts none. The rows of one change may run in any order, and a run
-that fails shows up in the workflow's execution history like any other run.
+the public REST API. Runs start once the change is saved; a change that is rolled back starts none. The rows of one
+change may run in any order, and a run that fails shows up in the workflow's execution history like any other run.
 
 For example, a workflow with **Record Created** on a *Customers* table can send a welcome email for each new row.
 

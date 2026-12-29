@@ -304,6 +304,11 @@ In each environment, the data table needs the column too, and a person
     without a check. The workflow opens the file of any row it is given, in every table of the workspace and not only in
     those the app may use. Write the table and the column into the step, and check that the row belongs to the person who
     started the workflow.
+
+    ByteChef adds the id of that person to the input of the workflow as `__caller.id`, and the app can't change it. Read
+    the row with **Get Record** first, and put **Get File** on the **TRUE** side of a **Condition** with **Raw Expression**
+    set to **True** and the **Expression** `long(dataTable_1.requester) == trigger_1.__caller.id`, where `dataTable_1` is
+    the **Get Record** step and `requester` is the owner column.
 </Callout>
 
 **Add a file.** Click the field and choose a file. The upload starts at once, and the field shows how far it is. Until it
@@ -532,7 +537,8 @@ ByteChef tells you before you confirm what that means, for example: *Whoever the
     When the app starts a workflow that uses **Get File**, never take the table, the column or the row id from the input
     without a check. The workflow opens the file of any row it is given, in every table of the workspace and not only in
     those the app may use. Write the table and the column into the step, and check that the row belongs to the person who
-    started the workflow.
+    started the workflow. ByteChef doesn't tell the workflow who that person is, so the app's server has to check the row
+    before it starts the workflow.
 </Callout>
 
 **An app made from the app template** has ready parts: a field to add a file, a picture, and a button that downloads a file.

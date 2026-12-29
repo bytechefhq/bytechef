@@ -955,13 +955,18 @@ create the column, with a new table or later. Only apps add files: `AppTableExec
   row in the environment of the run, without a check of the owner of the row.
   - **Table** and **File Column** take expressions, so a workflow that an app starts must not take table, column or row id
     from its input unchecked: it would open files of every table of the workspace.
+  - For an app run by ByteChef the server sets `__caller` (`id`, `login`, `name`) in the input and drops what the app sent under that
+    name. Read the row first (**Get Record**) and go on when `long(dataTable_1.requester) == trigger_1.__caller.id`: without `long`
+    a text owner column never equals the id. For an app on its own host nothing is set, so its server checks.
   - Who edits workflows in one project reads the files of all tables of the workspace, also those behind an app they can't use.
   - An Embedded run has no resolver for its workspace and fails, as the other actions do.
 - **It reads the file of now,** when the step runs. A file replaced while the run waits gives the new one, a removed one
   fails the step.
 - **The only size limit is `max-size-bytes`.** The file is in memory while the step runs, and `DataTableFileReadLimiter` isn't
   used, because it counts people. On a distributed deployment the file is one gRPC answer: at most 64 MB
-  (`bytechef.remote.grpc.max-inbound-message-size`), within 10 seconds.
+  (`bytechef.remote.grpc.max-inbound-message-size`), within 10 seconds (`bytechef.remote.grpc.deadline`).
+  `RemoteDataTableFileFacadeClient` turns `RESOURCE_EXHAUSTED` and `DEADLINE_EXCEEDED` into a `DataTableException` with a
+  text for the person and no cause, because a run shows the text of the deepest cause. Other statuses stay as they are.
 - **The copy is an ordinary workflow file.** It outlives the row, and whoever has its `url` can open it at
   `/file-entries/{id}/content` without signing in. The storage address of the row's file never leaves the platform.
 - **Agents get it as a tool** with risk level `LOW`. The model sees the `url` of the copy, and with `JDBC` as file storage that is
