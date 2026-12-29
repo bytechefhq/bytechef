@@ -123,6 +123,19 @@ class AiSkillReferenceCollectorTest {
     }
 
     @Test
+    void testIgnoresDisabledInAPlainParameterMap() {
+        Map<String, Object> plainMap = Map.of("disabled", true, "agents", List.of(skillsTool("nested_1", List.of(12))));
+        Map<String, Object> task = Map.of(
+            "name", "claudeCode_1", "type", "claudeCode/v1/chat",
+            "parameters", Map.of("skills", List.of(15), "disabled", true, "options", plainMap));
+
+        assertThat(AiSkillReferenceCollector.collect(Map.of("tasks", List.of(task))))
+            .containsExactlyInAnyOrder(
+                new AiSkillReference(12, null, "nested_1", false),
+                new AiSkillReference(15, null, "claudeCode_1", false));
+    }
+
+    @Test
     void testReadsYamlDefinition() {
         String definition = """
             label: Skills
