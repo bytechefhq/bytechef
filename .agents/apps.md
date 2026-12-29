@@ -2446,6 +2446,10 @@ Plan: `docs/superpowers/plans/2026-10-07-apps-workflow-bindings.md`. Code: `AppW
   the principal is the project deployment, so licence usage, variables and the Executions list behave as for any
   deployment run. No `runAsSystem` (unlike the action lane): `createJob` has no authorization check and `createdBy`
   stays honest. Inputs are the deployment workflow's inputs plus `{<triggerName>: input, __triggerName: <triggerName>}`.
+- **Whose rights the steps have.** An `AppPrincipal` has no login, so `JobPrincipalAuthenticationRunner` treats the run
+  as unattended and runs its steps as the owner of the project deployment, as it does for a webhook run. Without an
+  active owner they run as `system` with no authorities. Don't read `AppPrincipal` in code that a step reaches; read the
+  job metadata below.
 - **A run that an app starts is marked.** `AppRunMetadata.of(AppPrincipal)` puts two keys of `MetadataConstants` in the
   job metadata: `STARTED_FROM_APP` (`true`) and, when a person is signed in, `STARTED_BY` (their login). An app starts a
   run in two ways: `AppWorkflowExecutionFacadeImpl.executeWorkflow`, and an API collection call through
