@@ -65,6 +65,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -103,8 +104,10 @@ public class AutomationTaskIntTestConfiguration {
     }
 
     @Bean
-    PrincipalJobService principalJobService(PrincipalJobRepository principalJobRepository) {
-        return new PrincipalJobServiceImpl(principalJobRepository);
+    PrincipalJobService principalJobService(
+        ApplicationEventPublisher eventPublisher, PrincipalJobRepository principalJobRepository) {
+
+        return new PrincipalJobServiceImpl(eventPublisher, principalJobRepository);
     }
 
     @Bean

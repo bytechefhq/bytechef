@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -27,6 +28,8 @@ import com.bytechef.platform.billing.client.StripeClient;
 import com.bytechef.platform.billing.config.BillingIntTestConfiguration;
 import com.bytechef.platform.billing.domain.BillingSubscription;
 import com.bytechef.platform.billing.repository.BillingSubscriptionRepository;
+import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -36,12 +39,15 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Matija Petanjek
@@ -65,16 +71,23 @@ class BillingUsageFacadeIntTest {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private PrincipalJobService principalJobService;
+
     @MockitoBean
     private StripeClient stripeClient;
 
     @MockitoBean
     private TenantService tenantService;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     @BeforeEach
     void beforeEach() {
         jdbcTemplate.update("DELETE FROM principal_job");
         jdbcTemplate.update("DELETE FROM job");
+        jdbcTemplate.update("DELETE FROM billing_deleted_job");
 
         billingSubscriptionRepository.deleteAll();
 
@@ -180,6 +193,83 @@ class BillingUsageFacadeIntTest {
         verify(stripeClient).reportMeterEvent("cus_123", 5, "sub_abc_" + scheduledFireTime.getEpochSecond());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = PlatformType.class, names = {
+        "AUTOMATION", "EMBEDDED"
+    })
+    void testReportUsageReportsRunsDeletedBeforeTheReport(PlatformType type) {
+        Instant periodStart = Instant.parse("2026-06-01T00:00:00Z");
+
+        saveSubscription("STARTER", "cus_123", "sub_abc", periodStart, null);
+
+        seedJobs(3, STATUS_COMPLETED, Instant.parse("2026-05-31T23:59:59Z"), true, type);
+        seedJobs(5, STATUS_COMPLETED, Instant.parse("2026-06-01T00:10:00Z"), true, type);
+        seedJobs(2, STATUS_FAILED, Instant.parse("2026-06-01T00:20:00Z"), true, type);
+        seedJobs(1, STATUS_STOPPED, Instant.parse("2026-06-01T00:30:00Z"), true, type);
+        seedJobs(4, STATUS_STARTED, Instant.parse("2026-06-01T00:40:00Z"), true, type);
+        seedJobs(6, STATUS_COMPLETED, Instant.parse("2026-06-01T01:00:00Z"), true, type);
+
+        deleteDeployedJobs(type);
+
+        seedJobs(7, STATUS_COMPLETED, Instant.parse("2026-06-01T00:50:00Z"), true, type);
+
+        Instant firstFireTime = Instant.parse("2026-06-01T01:00:00Z");
+
+        billingUsageFacade.reportUsage(firstFireTime);
+
+        verify(stripeClient).reportMeterEvent("cus_123", 15, "sub_abc_" + firstFireTime.getEpochSecond());
+
+        Instant secondFireTime = Instant.parse("2026-06-01T02:00:00Z");
+
+        billingUsageFacade.reportUsage(secondFireTime);
+
+        verify(stripeClient).reportMeterEvent("cus_123", 6, "sub_abc_" + secondFireTime.getEpochSecond());
+    }
+
+    @Test
+    void testReportUsageDoesNotReportRunsAgainWhenTheyAreDeletedAfterTheReport() {
+        saveSubscription("STARTER", "cus_123", "sub_abc", Instant.parse("2026-06-01T00:00:00Z"), null);
+
+        seedJobs(5, STATUS_COMPLETED, Instant.parse("2026-06-01T00:10:00Z"), true);
+
+        billingUsageFacade.reportUsage(Instant.parse("2026-06-01T01:00:00Z"));
+
+        deleteDeployedJobs(PlatformType.AUTOMATION);
+
+        billingUsageFacade.reportUsage(Instant.parse("2026-06-01T02:00:00Z"));
+
+        verify(stripeClient, times(1)).reportMeterEvent(anyString(), anyInt(), anyString());
+    }
+
+    @Test
+    void testReportUsageCountsRunsOnceWhenTheirDeletionRollsBack() {
+        saveSubscription("STARTER", "cus_123", "sub_abc", Instant.parse("2026-06-01T00:00:00Z"), null);
+
+        seedJobs(5, STATUS_COMPLETED, Instant.parse("2026-06-01T00:10:00Z"), true);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            deleteDeployedJobs(PlatformType.AUTOMATION);
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        Instant scheduledFireTime = Instant.parse("2026-06-01T01:00:00Z");
+
+        billingUsageFacade.reportUsage(scheduledFireTime);
+
+        verify(stripeClient).reportMeterEvent("cus_123", 5, "sub_abc_" + scheduledFireTime.getEpochSecond());
+    }
+
+    private void deleteDeployedJobs(PlatformType type) {
+        List<Long> jobIds = jdbcTemplate.queryForList("SELECT job_id FROM principal_job", Long.class);
+
+        for (long jobId : jobIds) {
+            principalJobService.deletePrincipalJobs(jobId, type);
+
+            jdbcTemplate.update("DELETE FROM job WHERE id = ?", jobId);
+        }
+    }
+
     private BillingSubscription findPersisted(BillingSubscription subscription) {
         return billingSubscriptionRepository.findById(subscription.getId())
             .orElseThrow();
@@ -208,6 +298,10 @@ class BillingUsageFacadeIntTest {
      * test-run jobs never do, which is what the usage query relies on to exclude them.
      */
     private void seedJobs(int count, int status, Instant endDate, boolean deployed) {
+        seedJobs(count, status, endDate, deployed, PlatformType.AUTOMATION);
+    }
+
+    private void seedJobs(int count, int status, Instant endDate, boolean deployed, PlatformType type) {
         String workflowId = UUID.randomUUID()
             .toString();
 
@@ -221,8 +315,8 @@ class BillingUsageFacadeIntTest {
 
         if (deployed) {
             jdbcTemplate.update(
-                "INSERT INTO principal_job (job_id, principal_id, type) SELECT id, 1, 0 FROM job WHERE workflow_id = ?",
-                workflowId);
+                "INSERT INTO principal_job (job_id, principal_id, type) SELECT id, 1, ? FROM job WHERE workflow_id = ?",
+                type.ordinal(), workflowId);
         }
     }
 }
