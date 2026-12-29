@@ -46,10 +46,10 @@ class SuspendedJobTenantTeardownContributorTest {
     @Test
     void testTearDownCancelsTheTimerOfEachPausedJob() {
         List<Job> jobs = List.of(
-            stoppedJob(1L, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1")), stoppedJob(2L, Map.of()),
-            stoppedJob(3L, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-3")));
+            waitingJob(1L, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1")), waitingJob(2L, Map.of()),
+            waitingJob(3L, Map.of(MetadataConstants.JOB_RESUME_ID, "resume-3")));
 
-        when(jobService.getStaleJobs(eq(Job.Status.STOPPED), any())).thenReturn(jobs);
+        when(jobService.getStaleJobs(eq(Job.Status.WAITING), any())).thenReturn(jobs);
 
         doThrow(new IllegalStateException("scheduler is down"))
             .when(triggerScheduler)
@@ -62,11 +62,11 @@ class SuspendedJobTenantTeardownContributorTest {
         verify(triggerScheduler).cancelOneTimeTask(3L);
     }
 
-    private static Job stoppedJob(long id, Map<String, Object> metadata) {
+    private static Job waitingJob(long id, Map<String, Object> metadata) {
         Job job = new Job(id);
 
         job.setMetadata(metadata);
-        job.setStatus(Job.Status.STOPPED);
+        job.setStatus(Job.Status.WAITING);
 
         return job;
     }
