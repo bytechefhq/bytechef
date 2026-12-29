@@ -22,6 +22,10 @@ interface EvaluatedRowsI {
 }
 
 const FROM_AI_CALL = 'fromAi(';
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+$/;
+const GUID_REGEX = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const NUMBER_REGEX = /^\d+$/;
+const PHONE_NUMBER_DIGITS_REGEX = /^[1-9]\d{6,14}$/;
 const SLACK_USER_ID_REGEX = /^[UW](?=[A-Z]*\d)[A-Z0-9]{8,}$/;
 
 const isOptionalText = (value: unknown) => value === undefined || value === null || typeof value === 'string';
@@ -34,6 +38,22 @@ export function isExpressionText(value: string): boolean {
 
 export function isSlackUserId(value: string): boolean {
     return SLACK_USER_ID_REGEX.test(value.trim());
+}
+
+function isPossibleId(place: string, id: string): boolean {
+    switch (place) {
+        case 'BYTECHEF':
+            return EMAIL_REGEX.test(id);
+        case 'DISCORD':
+        case 'TELEGRAM':
+            return NUMBER_REGEX.test(id);
+        case 'MICROSOFT_TEAMS_BOT':
+            return GUID_REGEX.test(id);
+        case 'WHATSAPP':
+            return PHONE_NUMBER_DIGITS_REGEX.test(id.replace(/[^0-9]/g, ''));
+        default:
+            return true;
+    }
 }
 
 export function createRespondentRow(): RespondentRowI {
@@ -54,6 +74,26 @@ export function toRespondentRow(savedEntry: unknown): RespondentRowI {
     }
 
     return {...row, id: toText(id), name: toText(name), place: toText(place)};
+}
+
+export function getSavedPlace({savedEntry}: RespondentRowI): string {
+    return isPlainObject(savedEntry) ? toText((savedEntry as Record<string, unknown>).place) : '';
+}
+
+export function hasImpossibleSavedId({editable, id, place, savedEntry}: RespondentRowI): boolean {
+    if (!editable || !isPlainObject(savedEntry)) {
+        return false;
+    }
+
+    const savedRow = savedEntry as Record<string, unknown>;
+
+    const idText = id.trim();
+
+    if (!idText || isExpressionText(idText) || savedRow.place !== place || toText(savedRow.id).trim() !== idText) {
+        return false;
+    }
+
+    return !isPossibleId(place, idText);
 }
 
 function getRowEntry({id, name, place, savedEntry}: RespondentRowI): Record<string, unknown> {
