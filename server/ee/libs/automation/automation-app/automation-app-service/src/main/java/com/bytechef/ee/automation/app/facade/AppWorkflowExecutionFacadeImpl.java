@@ -23,6 +23,7 @@ import com.bytechef.ee.automation.app.reach.AppReach;
 import com.bytechef.ee.automation.app.reach.AppReach.WorkflowReach;
 import com.bytechef.ee.automation.app.reach.AppReachResolver;
 import com.bytechef.ee.automation.app.security.AppPrincipal;
+import com.bytechef.ee.automation.app.security.AppRunMetadata;
 import com.bytechef.ee.automation.app.security.AppUser;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
@@ -175,8 +176,8 @@ public class AppWorkflowExecutionFacadeImpl implements AppWorkflowExecutionFacad
         long start = System.nanoTime();
 
         long jobId = principalJobFacade.createJob(
-            new JobParametersDTO(callableWorkflow.workflowId(), inputs), projectDeploymentId,
-            PlatformType.AUTOMATION);
+            new JobParametersDTO(callableWorkflow.workflowId(), inputs, AppRunMetadata.of(principal)),
+            projectDeploymentId, PlatformType.AUTOMATION);
 
         String runId = null;
         AppWorkflowRunDTO appWorkflowRunDTO;
