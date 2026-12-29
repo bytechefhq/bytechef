@@ -63,7 +63,7 @@ class WorkflowChatHistoryTest {
     @Test
     void testOnlyRequestsWithoutADecisionAreOpen() {
         for (String resumeId : List.of("approved", "answered", "closed", "open")) {
-            workflowChatHistory.appendRequest(THREAD_ID, approvalRequest(resumeId), JOB_ID);
+            workflowChatHistory.appendRequest(THREAD_ID, resumeId, approvalRequest(resumeId), JOB_ID);
         }
 
         workflowChatHistory.persistApprovalDecision(THREAD_ID, "approved", true);
@@ -105,14 +105,14 @@ class WorkflowChatHistoryTest {
 
         approvalRequest.put("expiresAt", "2020-01-01T00:00:00Z");
 
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest, JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest, JOB_ID);
 
         assertThat(workflowChatHistory.getOpenRequests(THREAD_ID)).hasSize(1);
     }
 
     @Test
     void testClosingStoresNeitherYesNorNo() {
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
         workflowChatHistory.closeRequest(THREAD_ID, RESUME_ID, null);
 
         assertThat(lastToolResult())
@@ -127,7 +127,7 @@ class WorkflowChatHistoryTest {
     @Test
     void testClosingKeepsHowTheRunEnded() {
         for (ClosedRun closedRun : ClosedRun.values()) {
-            workflowChatHistory.appendRequest(THREAD_ID, approvalRequest(closedRun.name()), JOB_ID);
+            workflowChatHistory.appendRequest(THREAD_ID, closedRun.name(), approvalRequest(closedRun.name()), JOB_ID);
             workflowChatHistory.closeRequest(THREAD_ID, closedRun.name(), closedRun);
 
             assertThat(lastToolResult()).containsEntry("closedRun", closedRun.name());
@@ -140,9 +140,9 @@ class WorkflowChatHistoryTest {
     void testTheAnswerComesAtTheEnd() {
         append(new UserMessage("Send the report"));
 
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
         workflowChatHistory.closeRequest(THREAD_ID, RESUME_ID, null);
-        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, "The report is sent.");
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "The report is sent.");
 
         assertThat(getTexts()).containsExactly("Send the report", "The report is sent.");
         assertThat(lastEvent().getMessage()).isInstanceOf(AssistantMessage.class);
@@ -150,11 +150,11 @@ class WorkflowChatHistoryTest {
 
     @Test
     void testALateAnswerNamesTheEarlierRequest() {
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
 
         append(new UserMessage("Something else"));
 
-        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, "The report is sent.");
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "The report is sent.");
 
         assertThat(getTexts())
             .containsExactly("Something else", "Answer to the earlier request: The report is sent.");
@@ -164,19 +164,67 @@ class WorkflowChatHistoryTest {
     void testTheSameAnswerIsStoredOnce() {
         append(new AssistantMessage("Done."));
 
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest(RESUME_ID), JOB_ID);
-        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, "Done.");
-        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, "Done.");
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "Done.");
 
-        assertThat(getTexts()).containsExactly("Done.", "Done.");
+        append(new UserMessage("Something else"));
 
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest("request-2"), JOB_ID);
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "Done.");
+
+        assertThat(getTexts()).containsExactly("Done.", "Done.", "Something else");
+    }
+
+    @Test
+    void testAnAnswerThatTheChatAlreadyShowedIsNotStoredAgain() {
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, "request-2", approvalRequest("request-2"), JOB_ID);
+        workflowChatHistory.persistApprovalDecision(THREAD_ID, "request-2", true);
 
         append(new AssistantMessage("Let me check.\n\nThe report is sent.\n"));
 
-        workflowChatHistory.appendAnswer(THREAD_ID, "request-2", "The report is sent.");
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "The report is sent.");
 
-        assertThat(getTexts()).hasSize(3);
+        assertThat(getTexts()).hasSize(1);
+    }
+
+    @Test
+    void testAShortAnswerIsNotTakenForTheEndOfALaterMessage() {
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+
+        append(new UserMessage("Something else"));
+        append(new AssistantMessage("The other task is also Done."));
+
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "Done.");
+
+        assertThat(getTexts()).last()
+            .isEqualTo("Answer to the earlier request: Done.");
+    }
+
+    @Test
+    void testTheReplyOfAnotherRunIsNotTakenForTheAnswer() {
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, "other", approvalRequest("other"), JOB_ID + 1);
+        workflowChatHistory.persistApprovalDecision(THREAD_ID, "other", true);
+
+        append(new AssistantMessage("The other task is also Done."));
+
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "Done.");
+
+        assertThat(getTexts()).containsExactly("The other task is also Done.", "Done.");
+    }
+
+    @Test
+    void testAReplyBeforeTheRunAskedAgainIsNotTheAnswer() {
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, "request-2", approvalRequest("request-2"), JOB_ID);
+        workflowChatHistory.persistApprovalDecision(THREAD_ID, "request-2", true);
+
+        append(new AssistantMessage("The first part is Done."));
+
+        workflowChatHistory.appendRequest(THREAD_ID, "request-3", approvalRequest("request-3"), JOB_ID);
+        workflowChatHistory.appendAnswer(THREAD_ID, RESUME_ID, JOB_ID, "Done.");
+
+        assertThat(getTexts()).containsExactly("The first part is Done.", "Done.");
     }
 
     @Test
@@ -185,7 +233,7 @@ class WorkflowChatHistoryTest {
 
         approvalRequest.put("hasInputs", true);
 
-        workflowChatHistory.appendRequest(THREAD_ID, approvalRequest, JOB_ID);
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest, JOB_ID);
 
         assertThat(lastToolResult())
             .isEqualTo(
