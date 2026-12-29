@@ -131,6 +131,7 @@ export const JobStatusEnum = {
     Failed: 'FAILED',
     Completed: 'COMPLETED',
     PaymentRequired: 'PAYMENT_REQUIRED',
+    Waiting: 'WAITING',
 } as const;
 export type JobStatusEnum = typeof JobStatusEnum[keyof typeof JobStatusEnum];
 

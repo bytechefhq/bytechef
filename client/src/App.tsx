@@ -36,7 +36,7 @@ import {
 } from '@/shared/navigation/automationNavigation';
 import {toRedesignedEmbeddedNavigation} from '@/shared/navigation/embeddedNavigation';
 import {embeddedNavigation, platformNavigation} from '@/shared/navigation/navigationItems';
-import {resolveShellPlatformMode} from '@/shared/navigation/platformMode';
+import {isPlatformTypeEnabled, resolveShellPlatformMode} from '@/shared/navigation/platformMode';
 import {isStandaloneRoute} from '@/shared/navigation/standaloneRoutes';
 import {EditionType, useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
@@ -247,7 +247,7 @@ function App() {
             type = PlatformType.EMBEDDED;
         }
 
-        if (type !== undefined && type !== currentType) {
+        if (type !== undefined && type !== currentType && isPlatformTypeEnabled(type)) {
             setCurrentType(type);
         }
     }, [currentType, location, setCurrentType]);

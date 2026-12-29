@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.remote.grpc;
 
 import com.bytechef.automation.configuration.service.ConnectedUserProjectDeploymentResolver;
+import com.bytechef.ee.embedded.configuration.remote.grpc.proto.BoolResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserIdsResponse;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.ConnectedUserProjectDeploymentResolverRemoteServiceGrpc;
 import com.bytechef.ee.embedded.configuration.remote.grpc.proto.IdRequest;
@@ -48,6 +49,15 @@ public class ConnectedUserProjectDeploymentResolverRemoteServiceGrpcServer exten
         responseObserver.onNext(
             IdsResponse.newBuilder()
                 .addAllIds(connectedUserProjectDeploymentResolver.getProjectDeploymentIds(request.getId()))
+                .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void isConnectedUserProjectDeployment(IdRequest request, StreamObserver<BoolResponse> responseObserver) {
+        responseObserver.onNext(
+            BoolResponse.newBuilder()
+                .setValue(connectedUserProjectDeploymentResolver.isConnectedUserProjectDeployment(request.getId()))
                 .build());
         responseObserver.onCompleted();
     }

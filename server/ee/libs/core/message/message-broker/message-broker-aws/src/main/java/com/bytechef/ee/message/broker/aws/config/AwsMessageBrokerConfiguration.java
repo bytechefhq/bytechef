@@ -13,6 +13,7 @@ import com.bytechef.message.broker.annotation.ConditionalOnMessageBrokerAws;
 import com.bytechef.message.broker.redis.control.RedisControlChannel;
 import com.bytechef.message.broker.redis.serializer.RedisMessageDeserializer;
 import com.bytechef.message.broker.redis.serializer.RedisMessageSerializer;
+import com.bytechef.message.broker.serializer.MessageTypeResolver;
 import io.awspring.cloud.sqs.operations.SqsTemplate;
 import java.io.StringWriter;
 import java.io.Writer;
@@ -113,10 +114,14 @@ public class AwsMessageBrokerConfiguration {
                 String type = (String) messageHeaders.get("JavaType");
 
                 if (type != null) {
-                    try {
-                        targetClass = Class.forName(type);
-                    } catch (ClassNotFoundException e) {
-                        log.warn("Class not found: " + type, e);
+                    if (MessageTypeResolver.isAllowed(type)) {
+                        try {
+                            targetClass = MessageTypeResolver.resolve(type);
+                        } catch (ClassNotFoundException e) {
+                            log.warn("Class not found: " + type, e);
+                        }
+                    } else {
+                        log.warn("Refusing to resolve a message type outside the allowlisted package: {}", type);
                     }
                 }
 

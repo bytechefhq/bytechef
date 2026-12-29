@@ -32,6 +32,7 @@ import ListHeaderSkeleton from '@/shared/components/list2/ListHeaderSkeleton';
 import ListToolbar, {LIST_BODY_CLASS_NAME, LIST_CONTAINER_CLASS_NAME} from '@/shared/components/list2/ListToolbar';
 import {LIST_VIEW_TRANSITION_CSS} from '@/shared/components/list2/listViewTransition';
 import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
+import {useListArrival} from '@/shared/hooks/useListArrival';
 import {useRetainedListState} from '@/shared/hooks/useRetainedListState';
 import Header from '@/shared/layout/Header';
 import LayoutContainer from '@/shared/layout/LayoutContainer';
@@ -48,30 +49,15 @@ import {twMerge} from 'tailwind-merge';
 import AutomationProjectRow from './components/AutomationProjectRow';
 import {type AutomationProjectListEntryI, toAutomationProjectListEntries} from './utils/automationProjectListEntries';
 
-const getInitialOpenProjects = (
-    searchParams: URLSearchParams,
-    retainedOpenProjects?: Map<string, AutomationProjectListItemTabType>
-) => {
-    const openProjects = new Map<string, AutomationProjectListItemTabType>(retainedOpenProjects);
-
-    const projectId = searchParams.get('projectId');
-
-    if (projectId) {
-        openProjects.set(projectId, searchParams.get('tab') === 'configurations' ? 'configurations' : 'workflows');
-    }
-
-    return openProjects;
-};
-
 const Automations2 = () => {
     const [searchParams] = useSearchParams();
 
     const [openProjects, setOpenProjects] = useRetainedListState<Map<string, AutomationProjectListItemTabType>>(
         'embeddedAutomationProjects',
-        (retainedOpenProjects) => getInitialOpenProjects(searchParams, retainedOpenProjects)
+        (retainedOpenProjects) => new Map(retainedOpenProjects)
     );
 
-    const scrollToProjectIdRef = useRef<string | undefined>(searchParams.get('projectId') ?? undefined);
+    const scrollToProjectIdRef = useRef<string | undefined>(undefined);
 
     const categoryId = searchParams.get('categoryId');
     const tagId = searchParams.get('tagId');
@@ -134,6 +120,7 @@ const Automations2 = () => {
     const {
         groupByCategory,
         handleClearListFilters,
+        handleClearSearch,
         handleColumnSortClick,
         listSearchText,
         sort,
@@ -200,6 +187,24 @@ const Automations2 = () => {
         [setOpenProjects]
     );
 
+    const sidebarProjectIds = useMemo(
+        () => (listIsLoading || !projects ? undefined : sidebarProjects.map((project) => project.id)),
+        [listIsLoading, projects, sidebarProjects]
+    );
+
+    const handleProjectArrive = (projectId: string) => {
+        handleClearSearch();
+
+        handleTabChange(projectId, searchParams.get('tab') === 'configurations' ? 'configurations' : 'workflows');
+    };
+
+    const {arrivedId: arrivedProjectId} = useListArrival({
+        itemIds: sidebarProjectIds,
+        itemName: 'project',
+        onArrive: handleProjectArrive,
+        paramName: 'projectId',
+    });
+
     const {
         dialogs: listDialogs,
         openConfigurationDialog,
@@ -225,6 +230,7 @@ const Automations2 = () => {
     const renderProjectRow = (entry: AutomationProjectListEntryI) => (
         <AutomationProjectRow
             activeTab={openProjects.get(entry.id)}
+            arrived={entry.id === arrivedProjectId}
             dateKind={sort.key === 'published' ? 'published' : 'modified'}
             entry={entry}
             key={entry.id}
@@ -260,24 +266,28 @@ const Automations2 = () => {
     }, [handleTabChange, newlyCreatedProjectId]);
 
     useEffect(() => {
-        if (!searchParams.has('projectId') && !searchParams.has('tab')) {
+        if (searchParams.has('projectId') || !searchParams.has('tab')) {
             return;
         }
 
-        updateListSearchParams({projectId: undefined, tab: undefined});
+        updateListSearchParams({tab: undefined});
     }, [searchParams, updateListSearchParams]);
 
     useEffect(() => {
         const scrollToProjectId = scrollToProjectIdRef.current;
 
-        if (scrollToProjectId === undefined || !visibleEntries.some((entry) => entry.id === scrollToProjectId)) {
+        if (
+            listIsLoading ||
+            scrollToProjectId === undefined ||
+            !visibleEntries.some((entry) => entry.id === scrollToProjectId)
+        ) {
             return;
         }
 
         scrollToProjectIdRef.current = undefined;
 
         document.querySelector(`[data-automation-project-id="${scrollToProjectId}"]`)?.scrollIntoView({block: 'start'});
-    }, [visibleEntries]);
+    }, [listIsLoading, visibleEntries]);
 
     let header = <ListHeaderSkeleton />;
 

@@ -71,6 +71,7 @@ interface PropertyMentionsInputProps {
     legacyMixed?: boolean;
     onSinglePillAbandoned?: () => boolean | void;
     onValueChange?: (value: string | number) => void;
+    onValueClear?: () => void;
     path?: string;
     pillRequired?: boolean;
     placeholder?: string;
@@ -110,6 +111,7 @@ const PropertyMentionsInput = forwardRef<Editor, PropertyMentionsInputProps>(
             legacyMixed,
             onSinglePillAbandoned,
             onValueChange,
+            onValueClear,
             path,
             pillRequired,
             placeholder,
@@ -340,6 +342,7 @@ const PropertyMentionsInput = forwardRef<Editor, PropertyMentionsInputProps>(
                                         expressionEnabled={expressionEnabled}
                                         onEditorFocus={onFocus}
                                         onValueChange={onValueChange}
+                                        onValueClear={onValueClear}
                                         path={path}
                                         placeholder={placeholder}
                                         setIsFormulaMode={setIsFormulaMode}
@@ -450,6 +453,7 @@ const PropertyMentionsInput = forwardRef<Editor, PropertyMentionsInputProps>(
                             }
                             onSinglePillAbandoned={onSinglePillAbandoned}
                             onValueChange={onValueChange}
+                            onValueClear={onValueClear}
                             path={path}
                             pillRequired={pillRequired}
                             placeholder={placeholder}

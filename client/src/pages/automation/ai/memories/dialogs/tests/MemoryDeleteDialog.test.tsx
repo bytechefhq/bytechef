@@ -28,7 +28,6 @@ const makeMemory = (overrides: Partial<AiAutoMemoryI> = {}): AiAutoMemoryI => ({
     description: 'User profile',
     environmentId: 0,
     id: 1,
-    memoryType: 'USER',
     name: 'user_profile',
     principalId: 42,
     principalType: 'USER',

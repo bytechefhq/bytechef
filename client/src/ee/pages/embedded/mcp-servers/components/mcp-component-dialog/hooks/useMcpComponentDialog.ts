@@ -1,7 +1,7 @@
+import {EmbeddedMcpComponentType} from '@/ee/pages/embedded/mcp-servers/embeddedMcpComponent.types';
 import useMcpComponentToolForms from '@/pages/platform/mcp-servers/hooks/useMcpComponentToolForms';
 import {
     ComponentDefinition,
-    McpComponent,
     useCreateEmbeddedMcpComponentMutation,
     useEmbeddedMcpToolsByComponentIdQuery,
     useUpdateEmbeddedMcpComponentMutation,
@@ -19,14 +19,14 @@ export interface McpIntegrationComponentOptionI extends ComponentDefinition {
     version: number | null;
 }
 
-const isIntegrationLocked = (mcpComponent?: McpComponent, integrationUnavailable?: boolean) =>
+const isIntegrationLocked = (mcpComponent?: EmbeddedMcpComponentType, integrationUnavailable?: boolean) =>
     !!mcpComponent?.integrationId && !integrationUnavailable;
 
-const getInitialStep = (mcpComponent?: McpComponent, integrationUnavailable?: boolean): StepType =>
+const getInitialStep = (mcpComponent?: EmbeddedMcpComponentType, integrationUnavailable?: boolean): StepType =>
     isIntegrationLocked(mcpComponent, integrationUnavailable) ? 'tools' : 'components';
 
 const getInitialSelectedComponent = (
-    mcpComponent?: McpComponent,
+    mcpComponent?: EmbeddedMcpComponentType,
     integrationUnavailable?: boolean
 ): McpIntegrationComponentOptionI | null =>
     mcpComponent?.integrationId && isIntegrationLocked(mcpComponent, integrationUnavailable)
@@ -46,7 +46,7 @@ const useMcpComponentDialog = ({
     open,
 }: {
     integrationUnavailable?: boolean;
-    mcpComponent?: McpComponent;
+    mcpComponent?: EmbeddedMcpComponentType;
     mcpServerId: string;
     open?: boolean;
     onOpenChange?: (open: boolean) => void;

@@ -8,4 +8,3 @@ RegisteredClientFacade
 RegisteredClientFacadeImpl
 RegisteredClientService
 RegisteredClientServiceImpl
-TriggerCompletionServiceImpl

@@ -455,4 +455,63 @@ describe('AiHubToolGroup', () => {
         expect(screen.getByText('Lead Scoring')).toBeInTheDocument();
         expect(screen.queryByText(/Ran \d/)).toBeNull();
     });
+
+    it('shows the latest helper step while the group is collapsed', () => {
+        aiChatToolCallStore.getState().startToolCall('call-0', 'buildWorkflow', 0);
+        aiChatToolCallStore.getState().startProgress('call-0', 'Build a Gmail to Slack workflow');
+
+        renderGroup(['buildWorkflow']);
+
+        expect(screen.getByText('Building workflow...')).toBeInTheDocument();
+        expect(screen.getByText('Build a Gmail to Slack workflow')).toHaveClass('font-medium');
+
+        act(() => {
+            aiChatToolCallStore.getState().addProgress('call-0', 'Searching components');
+            aiChatToolCallStore.getState().addProgress('call-0', 'Saving the workflow');
+        });
+
+        expect(screen.getByText('Saving the workflow')).toHaveClass('font-medium');
+        expect(screen.getByRole('button', {name: '1 earlier step'})).toBeInTheDocument();
+        expect(screen.queryByText('buildWorkflow')).toBeNull();
+    });
+
+    it('shows the helper step once when the group is expanded', () => {
+        aiChatToolCallStore.getState().startToolCall('call-0', 'buildWorkflow', 0);
+        aiChatToolCallStore.getState().addProgress('call-0', 'Saving the workflow');
+
+        renderGroup(['buildWorkflow']);
+
+        fireEvent.click(screen.getByRole('button', {expanded: false}));
+
+        expect(screen.getByText('buildWorkflow')).toBeInTheDocument();
+        expect(screen.getAllByText('Saving the workflow')).toHaveLength(1);
+    });
+
+    it('clears the helper progress once it reports done', () => {
+        aiChatToolCallStore.getState().startToolCall('call-0', 'buildWorkflow', 0);
+        aiChatToolCallStore.getState().addProgress('call-0', 'Saving the workflow');
+
+        renderGroup(['buildWorkflow']);
+
+        act(() => {
+            aiChatToolCallStore.getState().finishProgress('call-0', 'done');
+        });
+
+        expect(screen.queryByText('Saving the workflow')).toBeNull();
+    });
+
+    it('keeps a failed helper visible after the call completes', () => {
+        aiChatToolCallStore.getState().startToolCall('call-0', 'buildWorkflow', 0);
+        aiChatToolCallStore.getState().addProgress('call-0', 'Saving the workflow');
+
+        renderGroup(['buildWorkflow']);
+
+        act(() => {
+            aiChatToolCallStore.getState().finishProgress('call-0', 'failed');
+            aiChatToolCallStore.getState().completeToolCall('call-0', {error: 'boom'}, true);
+        });
+
+        expect(screen.getByRole('status')).toHaveTextContent('Failed');
+        expect(screen.getByRole('status')).toHaveTextContent('at Saving the workflow');
+    });
 });

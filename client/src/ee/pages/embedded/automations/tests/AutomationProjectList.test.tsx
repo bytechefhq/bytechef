@@ -4,7 +4,7 @@ import useRetainedListStateStore from '@/shared/stores/useRetainedListStateStore
 import {createTestQueryClientWrapper, screen, userEvent} from '@/shared/util/test-utils';
 import {render} from '@testing-library/react';
 import {ReactElement, ReactNode} from 'react';
-import {MemoryRouter} from 'react-router-dom';
+import {Link, MemoryRouter} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AutomationProjectList from '../components/automation-project-list/AutomationProjectList';
@@ -539,6 +539,45 @@ describe('AutomationProjectList', () => {
         expect(configurationsTabs).toHaveLength(1);
         expect(configurationsTabs[0]).toHaveAttribute('aria-selected', 'true');
         expect(screen.getByRole('button', {name: 'Create Configuration'})).toHaveTextContent('New Configuration');
+    });
+
+    it('opens a project picked in the Command Bar while the list is already shown', async () => {
+        const projects = [
+            makeProject({id: 'other', name: 'Other Project'}),
+            makeProject({configurationCount: 1, id: 'live', name: 'Live Project', published: true}),
+        ];
+
+        renderWithProviders(
+            <>
+                <Link to="/embedded/automations?projectId=live&tab=configurations">Pick Live Project</Link>
+
+                <AutomationProjectList {...defaultProps} projects={projects} />
+            </>
+        );
+
+        expect(screen.queryByRole('tab', {name: 'Configurations'})).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('link', {name: 'Pick Live Project'}));
+
+        expect(screen.getByRole('tab', {name: 'Configurations'})).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByText('Live Project').closest('[data-list-arrival]')).toBeInTheDocument();
+        expect(screen.getByText('Other Project').closest('[data-list-arrival]')).not.toBeInTheDocument();
+    });
+
+    it('opens the workflows of a picked project that was left on its Configurations tab', () => {
+        useRetainedListStateStore.setState({
+            retainedListStates: {embeddedAutomationActiveTabs: {live: 'configurations'}},
+        });
+
+        renderWithProviders(
+            <AutomationProjectList
+                {...defaultProps}
+                projects={[makeProject({configurationCount: 1, id: 'live', name: 'Live Project', published: true})]}
+            />,
+            ['/embedded/automations?projectId=live']
+        );
+
+        expect(screen.getByRole('tab', {name: 'Workflows'})).toHaveAttribute('aria-selected', 'true');
     });
 
     it('expands a project to show its workflows and navigates on click', async () => {

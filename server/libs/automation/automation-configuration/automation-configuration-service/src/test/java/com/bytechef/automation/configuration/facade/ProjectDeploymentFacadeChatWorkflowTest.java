@@ -344,7 +344,7 @@ class ProjectDeploymentFacadeChatWorkflowTest {
             .thenReturn("http://localhost/webhooks/{id}");
 
         return new ProjectDeploymentFacadeImpl(
-            null, null, null, environmentService, null, null, null, null, projectDeploymentService,
+            null, null, null, environmentService, null, null, null, null, null, projectDeploymentService,
             projectDeploymentWorkflowService, null, projectService, projectWorkflowService, null,
             triggerDefinitionService,
             null, null, applicationProperties, null, workflowService, null, List.of(),

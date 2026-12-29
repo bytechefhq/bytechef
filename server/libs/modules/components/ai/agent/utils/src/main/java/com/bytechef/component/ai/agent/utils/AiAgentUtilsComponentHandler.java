@@ -26,6 +26,7 @@ import static com.bytechef.platform.component.definition.ai.agent.ModelFunction.
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsAppendFilesToAiSkillAction;
 import com.bytechef.component.ai.agent.utils.action.AiAgentUtilsCreateAiSkillAction;
@@ -61,6 +62,7 @@ import com.bytechef.platform.component.definition.AbstractComponentDefinitionWra
 import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -68,6 +70,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.util.unit.DataSize;
@@ -79,6 +82,7 @@ import org.springframework.util.unit.DataSize;
 public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
     private static final String APPROVAL_TOOL_GATE = "approvalToolGate";
+    private static final String ASK_USER_QUESTION_TOOL = "askUserQuestionTool";
     private static final String SMART_WEB_FETCH_TOOL = "smartWebFetchTool";
     private static final String SUBAGENT_TOOL = "subagentTool";
     private static final String TASK_TOOL = "taskTool";
@@ -90,8 +94,9 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AiAgentToolFacade aiAgentToolFacade, AiSkillFacade aiSkillFacade, ApplicationProperties applicationProperties,
         List<AiAgentUtilsClusterElementContributor> clusterElementContributors,
         ClusterElementDefinitionService clusterElementDefinitionService, AiAutoMemoryService aiAutoMemoryService,
-        JobService jobService,
+        JobService jobService, ObjectProvider<OpenQuestionService> openQuestionServiceProvider,
         ProjectDeploymentService projectDeploymentService, ProjectService projectService,
+        ProjectWorkflowService projectWorkflowService,
         List<ComponentRuleEnforcer> componentRuleEnforcers) {
 
         ApplicationProperties.Ai.AgentUtils agentUtils = applicationProperties.getAi()
@@ -101,7 +106,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         AgentWorkspaceResolver agentWorkspaceResolver = createAgentWorkspaceResolver(agentUtils);
 
         AiAgentUtilsAutoMemoryTool agentUtilsAutoMemoryTool = new AiAgentUtilsAutoMemoryTool(
-            aiAutoMemoryService, projectDeploymentService, projectService);
+            aiAutoMemoryService, projectDeploymentService, projectService, projectWorkflowService);
         AiAgentUtilsSmartWebFetchTool agentUtilsSmartWebFetchTool = new AiAgentUtilsSmartWebFetchTool(
             clusterElementDefinitionService, allowedPrivateHosts);
         AiAgentUtilsTaskTool agentUtilsTaskTool = new AiAgentUtilsTaskTool(
@@ -112,7 +117,8 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
 
         List<ClusterElementDefinition<?>> clusterElements = new ArrayList<>(List.of(
             agentUtilsApprovalToolGate.clusterElementDefinition,
-            AiAgentUtilsAskUserQuestionTool.of(jobService)));
+            AiAgentUtilsAskUserQuestionTool.of(
+                clusterElementDefinitionService, jobService, openQuestionServiceProvider)));
 
         ApplicationProperties.Ai.AgentUtils.FileSystem fileSystem = agentUtils.getFileSystem();
 
@@ -232,6 +238,7 @@ public final class AiAgentUtilsComponentHandler implements ComponentHandler {
         clusterElementClusterElementTypes.put(SUBAGENT_TOOL, List.of(MODEL.name(), TOOLS.name()));
         clusterElementClusterElementTypes.put(SMART_WEB_FETCH_TOOL, List.of(MODEL.name()));
         clusterElementClusterElementTypes.put(APPROVAL_TOOL_GATE, List.of(TOOLS.name(), APPROVAL_CHANNELS.name()));
+        clusterElementClusterElementTypes.put(ASK_USER_QUESTION_TOOL, List.of(APPROVAL_CHANNELS.name()));
 
         return clusterElementClusterElementTypes;
     }

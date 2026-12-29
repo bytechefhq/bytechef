@@ -78,6 +78,8 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType APPROVAL_SET_BESIDE_PERMISSIONS = new AiAgentErrorType(129);
 
+    public static final AiAgentErrorType QUESTION_CHANNEL_INVALID = new AiAgentErrorType(130);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

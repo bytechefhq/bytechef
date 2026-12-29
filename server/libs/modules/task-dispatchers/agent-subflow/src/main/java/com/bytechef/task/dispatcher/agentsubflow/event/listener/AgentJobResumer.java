@@ -1,0 +1,602 @@
+/*
+ * Copyright 2025 ByteChef
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      https://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.bytechef.task.dispatcher.agentsubflow.event.listener;
+
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.facade.JobFacade;
+import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.commons.util.MapUtils;
+import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.execution.SubflowBatch;
+import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
+import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestConstants;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
+import org.springframework.dao.OptimisticLockingFailureException;
+
+/**
+ * Of any number of concurrent records of one batch, at most one claims the resume.
+ *
+ * @author Ivica Cardic
+ */
+class AgentJobResumer {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentJobResumer.class);
+
+    private static final int MAX_CLAIM_ATTEMPTS = 3;
+
+    private final AgentJobFailer agentJobFailer;
+    private final JobFacade jobFacade;
+    private final JobService jobService;
+    private final SubflowOutcomeReader subflowOutcomeReader;
+
+    private enum Attempt {
+        /** This call wrote its outcome to the ledger; the batch is still open. */
+        RECORDED,
+        /** This call claimed and dispatched the resume. */
+        RESUMED,
+        /** Nothing to do: a duplicate, another child job's event, or an agent that no longer waits. */
+        IGNORED,
+        /** A write other than a lock conflict failed, or the resume this call claimed could not be dispatched. */
+        FAILED,
+        /** Lost a versioned write before anything of this call landed; retry. */
+        CONFLICT,
+        /** A write failed with a data access error other than a lock conflict before anything landed; retry. */
+        WRITE_FAILED,
+        /** This call's outcome landed and closed the batch, but its claim lost; retry to see who has the agent. */
+        RECORDED_THEN_CONFLICT
+    }
+
+    @SuppressFBWarnings("EI2")
+    AgentJobResumer(
+        AgentJobFailer agentJobFailer, JobFacade jobFacade, JobService jobService,
+        SubflowOutcomeReader subflowOutcomeReader) {
+
+        this.agentJobFailer = agentJobFailer;
+        this.jobFacade = jobFacade;
+        this.jobService = jobService;
+        this.subflowOutcomeReader = subflowOutcomeReader;
+    }
+
+    /**
+     * Records that a sub-workflow of the suspend {@code agentJobResumeId} ended and resumes the agent when this closes
+     * the batch.
+     *
+     * @return true when this call's outcome reached the agent
+     */
+    boolean record(
+        long agentJobId, String agentJobResumeId, @Nullable String requestId, @Nullable Long childJobId,
+        Job.@Nullable Status childStatus, @Nullable String error) {
+
+        if (requestId == null) {
+            return resume(agentJobId, agentJobResumeId, readOutcome(childJobId, childStatus, error));
+        }
+
+        AtomicBoolean recorded = new AtomicBoolean();
+        AtomicBoolean reachedAgent = new AtomicBoolean();
+        AtomicBoolean writeFailed = new AtomicBoolean();
+
+        boolean finished = VersionedWriteRetries.retry(
+            () -> "recording request %s of agent job %d and suspend %s".formatted(
+                requestId, agentJobId, agentJobResumeId),
+            attempt -> switch (recordOnce(agentJobId, agentJobResumeId, requestId, childJobId, childStatus, error)) {
+                case RECORDED, RESUMED -> {
+                    reachedAgent.set(true);
+
+                    yield true;
+                }
+                case IGNORED -> {
+                    reachedAgent.set(recorded.get());
+
+                    yield true;
+                }
+                case FAILED -> true;
+                case RECORDED_THEN_CONFLICT -> {
+                    recorded.set(true);
+                    writeFailed.set(false);
+
+                    yield false;
+                }
+                case CONFLICT -> {
+                    writeFailed.set(false);
+
+                    yield false;
+                }
+                case WRITE_FAILED -> {
+                    writeFailed.set(true);
+
+                    yield false;
+                }
+            });
+
+        if (finished) {
+            return reachedAgent.get();
+        }
+
+        if (writeFailed.get()) {
+            agentJobFailer.fail(
+                agentJobId, agentJobResumeId,
+                "the outcome of request %s could not be written to its sub-workflow batch".formatted(requestId));
+
+            return false;
+        }
+
+        if (recorded.get()) {
+            log.error(
+                "Recorded request {} of agent job {} and suspend {} but gave up claiming its resume after {} " +
+                    "conflicting updates; the next event of the agent re-drives it",
+                requestId, agentJobId, agentJobResumeId, VersionedWriteRetries.MAX_ATTEMPTS);
+        } else {
+            log.error(
+                "Gave up recording request {} of agent job {} and suspend {} after {} conflicting updates", requestId,
+                agentJobId, agentJobResumeId, VersionedWriteRetries.MAX_ATTEMPTS);
+        }
+
+        return recorded.get();
+    }
+
+    private Attempt recordOnce(
+        long agentJobId, String agentJobResumeId, String requestId, @Nullable Long childJobId,
+        Job.@Nullable Status childStatus, @Nullable String error) {
+
+        Job agentJob = jobService.getJob(agentJobId);
+
+        if (!isWaitingOn(agentJob, agentJobResumeId)) {
+            return Attempt.IGNORED;
+        }
+
+        Optional<SubflowBatch> subflowBatchOptional = SubflowBatch.fetch(agentJob);
+
+        if (subflowBatchOptional.isEmpty()) {
+            agentJobFailer.fail(
+                agentJobId, agentJobResumeId,
+                "its sub-workflow batch is missing or unreadable, so request %s cannot be recorded".formatted(
+                    requestId));
+
+            return Attempt.FAILED;
+        }
+
+        Long taskExecutionResumeId = MapUtils.getLong(
+            agentJob.getMetadata(), MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            agentJobFailer.fail(agentJobId, agentJobResumeId, missingTaskExecutionResumeIdReason());
+
+            return Attempt.FAILED;
+        }
+
+        SubflowBatch subflowBatch = subflowBatchOptional.get();
+
+        SubflowBatch.Entry entry = subflowBatch.entries()
+            .get(requestId);
+
+        boolean unknownRequest = entry == null;
+
+        if (unknownRequest) {
+            log.warn(
+                "The sub-workflow batch of agent job {} for suspend {} has no request {}; only healing its ended " +
+                    "entries",
+                agentJobId, agentJobResumeId, requestId);
+        } else if (childJobId != null && entry.childJobId() != null && !childJobId.equals(entry.childJobId())) {
+            log.warn(
+                "Request {} of agent job {} and suspend {} runs as sub-workflow job {}, not {}; ignoring the event",
+                requestId, agentJobId, agentJobResumeId, entry.childJobId(), childJobId);
+
+            return Attempt.IGNORED;
+        }
+
+        if (isConsumed(agentJob, agentJobResumeId)) {
+            if (!subflowBatch.isComplete() || isClaimed(agentJob, agentJobResumeId)) {
+                log.debug(
+                    "Agent job {} no longer waits on suspend {}; not recording request {}", agentJobId,
+                    agentJobResumeId, requestId);
+
+                return Attempt.IGNORED;
+            }
+
+            log.warn(
+                "Agent job {} closed its sub-workflow batch for suspend {} but was not resumed; resuming it now",
+                agentJobId, agentJobResumeId);
+
+            return claimAndResume(agentJob, agentJobResumeId, taskExecutionResumeId, readOutcomes(subflowBatch));
+        }
+
+        SubflowBatch recordedSubflowBatch = healEndedEntries(
+            subflowBatch.withDone(requestId, childJobId, childStatus, error));
+
+        if (recordedSubflowBatch.equals(subflowBatch) && !recordedSubflowBatch.isComplete()) {
+            log.debug(
+                "Request {} of agent job {} and suspend {} is already recorded", requestId, agentJobId,
+                agentJobResumeId);
+
+            return Attempt.IGNORED;
+        }
+
+        recordedSubflowBatch.writeTo(agentJob);
+
+        Map<String, Map<String, Object>> subflowOutcomes = null;
+
+        if (recordedSubflowBatch.isComplete()) {
+            subflowOutcomes = readOutcomes(recordedSubflowBatch);
+
+            consume(agentJob, agentJobResumeId);
+        }
+
+        Job recordedAgentJob;
+
+        try {
+            recordedAgentJob = jobService.update(agentJob);
+        } catch (OptimisticLockingFailureException exception) {
+            log.debug(
+                "Recording request {} of agent job {} lost to a concurrent update; retrying", requestId, agentJobId,
+                exception);
+
+            return Attempt.CONFLICT;
+        } catch (DataAccessException exception) {
+            log.warn(
+                "Failed to record request {} of agent job {} and suspend {}; retrying", requestId, agentJobId,
+                agentJobResumeId, exception);
+
+            return Attempt.WRITE_FAILED;
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to record request {} of agent job {} and suspend {}", requestId, agentJobId,
+                agentJobResumeId, exception);
+
+            return Attempt.FAILED;
+        }
+
+        if (subflowOutcomes == null) {
+            return unknownRequest ? Attempt.IGNORED : Attempt.RECORDED;
+        }
+
+        Attempt claimAttempt = claimAndResume(
+            recordedAgentJob, agentJobResumeId, taskExecutionResumeId, subflowOutcomes);
+
+        return claimAttempt == Attempt.CONFLICT ? Attempt.RECORDED_THEN_CONFLICT : claimAttempt;
+    }
+
+    boolean resume(long agentJobId, String agentJobResumeId, SubflowOutcome subflowOutcome) {
+        for (int attempt = 1;; attempt++) {
+            try {
+                return tryResume(agentJobId, agentJobResumeId, subflowOutcome);
+            } catch (OptimisticLockingFailureException exception) {
+                if (attempt == MAX_CLAIM_ATTEMPTS) {
+                    log.warn(
+                        "Lost the resume of agent job {} for suspend {} to concurrent updates {} times; giving up",
+                        agentJobId, agentJobResumeId, attempt, exception);
+
+                    return false;
+                }
+
+                log.debug(
+                    "Agent job {} changed while claiming suspend {}; retrying from a fresh copy", agentJobId,
+                    agentJobResumeId);
+            }
+        }
+    }
+
+    private boolean tryResume(long agentJobId, String agentJobResumeId, SubflowOutcome subflowOutcome) {
+        Job agentJob = jobService.getJob(agentJobId);
+
+        if (agentJob.getStatus() != Job.Status.WAITING) {
+            log.warn(
+                "Agent job {} is {} (expected WAITING); not resuming it for suspend {}", agentJobId,
+                agentJob.getStatus(), agentJobResumeId);
+
+            return false;
+        }
+
+        Map<String, ?> agentJobMetadata = agentJob.getMetadata();
+
+        if (!Objects.equals(agentJobResumeId, agentJobMetadata.get(MetadataConstants.JOB_RESUME_ID)) ||
+            Objects.equals(agentJobResumeId, agentJobMetadata.get(MetadataConstants.CONSUMED_JOB_RESUME_ID))) {
+
+            log.warn(
+                "Agent job {} no longer waits on suspend {}; not resuming it", agentJobId, agentJobResumeId);
+
+            return false;
+        }
+
+        Long taskExecutionResumeId = MapUtils.getLong(agentJobMetadata, MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        if (taskExecutionResumeId == null) {
+            agentJobFailer.fail(agentJobId, agentJobResumeId, missingTaskExecutionResumeIdReason());
+
+            return false;
+        }
+
+        Map<String, Object> updatedMetadata = new HashMap<>(agentJobMetadata);
+
+        updatedMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, agentJobResumeId);
+        updatedMetadata.remove(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID);
+
+        agentJob.setMetadata(updatedMetadata);
+
+        Job consumedAgentJob;
+
+        try {
+            consumedAgentJob = jobService.update(agentJob);
+        } catch (OptimisticLockingFailureException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            log.error("Failed to claim the resume of agent job {} for suspend {}", agentJobId, agentJobResumeId,
+                exception);
+
+            return false;
+        }
+
+        if (!jobService.tryClaimResume(consumedAgentJob)) {
+            log.warn("Lost the resume claim for agent job {} and suspend {}", agentJobId, agentJobResumeId);
+
+            return false;
+        }
+
+        try {
+            jobFacade.resumeClaimedJob(agentJobId, taskExecutionResumeId, subflowOutcome.toResumeData());
+        } catch (RuntimeException exception) {
+            log.error(
+                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; setting it back to " +
+                    "WAITING so a user can stop it",
+                agentJobId, agentJobResumeId, exception);
+
+            rollBackLegacyClaim(agentJobId, agentJobResumeId, consumedAgentJob.getVersion());
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Writes only when the job is exactly the claimed copy.
+     */
+    private void rollBackLegacyClaim(long agentJobId, String agentJobResumeId, int consumedVersion) {
+        try {
+            Job claimedAgentJob = jobService.getJob(agentJobId);
+
+            if (claimedAgentJob.getVersion() != consumedVersion + 1 ||
+                claimedAgentJob.getStatus() != Job.Status.STARTED ||
+                !isConsumed(claimedAgentJob, agentJobResumeId)) {
+
+                log.error(
+                    "Agent job {} changed after its resume for suspend {} was claimed; not setting it back to WAITING",
+                    agentJobId, agentJobResumeId);
+
+                return;
+            }
+
+            claimedAgentJob.setStatus(Job.Status.WAITING);
+
+            jobService.update(claimedAgentJob);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to set agent job {} back to WAITING after its resume for suspend {} could not be dispatched; " +
+                    "it shows as running until a user stops it",
+                agentJobId, agentJobResumeId, exception);
+        }
+    }
+
+    /**
+     * @return {@link Attempt#RESUMED}, {@link Attempt#CONFLICT} when the copy was out of date, or
+     *         {@link Attempt#FAILED}
+     */
+    private Attempt claimAndResume(
+        Job agentJob, String agentJobResumeId, long taskExecutionResumeId,
+        Map<String, Map<String, Object>> subflowOutcomes) {
+
+        long agentJobId = Objects.requireNonNull(agentJob.getId());
+
+        Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
+
+        agentJobMetadata.put(MetadataConstants.CLAIMED_JOB_RESUME_ID, agentJobResumeId);
+
+        agentJob.setMetadata(agentJobMetadata);
+        agentJob.setStatus(Job.Status.STARTED);
+
+        Job claimedAgentJob;
+
+        try {
+            claimedAgentJob = jobService.update(agentJob);
+        } catch (OptimisticLockingFailureException exception) {
+            log.debug(
+                "Lost the resume claim of agent job {} for suspend {} to a concurrent update", agentJobId,
+                agentJobResumeId, exception);
+
+            return Attempt.CONFLICT;
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to claim the resume of agent job {} for suspend {}; the batch is closed, so the agent stays " +
+                    "WAITING until a duplicate sub-workflow event re-drives the resume or a user stops the job",
+                agentJobId, agentJobResumeId, exception);
+
+            return Attempt.FAILED;
+        }
+
+        try {
+            jobFacade.resumeClaimedJob(
+                agentJobId, taskExecutionResumeId, Map.of(MetadataConstants.SUBFLOW_OUTCOMES, subflowOutcomes));
+        } catch (RuntimeException exception) {
+            log.error(
+                "Claimed the resume of agent job {} for suspend {} but failed to dispatch it; releasing the claim so " +
+                    "a duplicate sub-workflow event re-drives the resume",
+                agentJobId, agentJobResumeId, exception);
+
+            releaseClaim(claimedAgentJob, agentJobResumeId);
+
+            return Attempt.FAILED;
+        }
+
+        return Attempt.RESUMED;
+    }
+
+    /**
+     * Leaves the agent as it is when the write fails.
+     */
+    private void releaseClaim(Job claimedAgentJob, String agentJobResumeId) {
+        Map<String, Object> agentJobMetadata = new HashMap<>(claimedAgentJob.getMetadata());
+
+        agentJobMetadata.remove(MetadataConstants.CLAIMED_JOB_RESUME_ID);
+
+        claimedAgentJob.setMetadata(agentJobMetadata);
+        claimedAgentJob.setStatus(Job.Status.WAITING);
+
+        try {
+            jobService.update(claimedAgentJob);
+        } catch (RuntimeException exception) {
+            log.error(
+                "Failed to release the resume claim of agent job {} for suspend {} after its dispatch failed; it " +
+                    "shows as running until a user stops it",
+                claimedAgentJob.getId(), agentJobResumeId, exception);
+        }
+    }
+
+    private static String missingTaskExecutionResumeIdReason() {
+        return "it has no " + MetadataConstants.TASK_EXECUTION_RESUME_ID + ", so it cannot be resumed";
+    }
+
+    private SubflowBatch healEndedEntries(SubflowBatch subflowBatch) {
+        SubflowBatch healedSubflowBatch = subflowBatch;
+
+        for (Map.Entry<String, SubflowBatch.Entry> batchEntry : subflowBatch.entries()
+            .entrySet()) {
+
+            SubflowBatch.Entry entry = batchEntry.getValue();
+            Long childJobId = entry.childJobId();
+
+            if (entry.state() != SubflowBatch.State.PENDING || childJobId == null) {
+                continue;
+            }
+
+            Job.Status endedStatus = fetchEndedStatus(childJobId);
+
+            if (endedStatus != null) {
+                log.info(
+                    "Sub-workflow job {} of request {} ended {} without being recorded; recording it now", childJobId,
+                    batchEntry.getKey(), endedStatus);
+
+                healedSubflowBatch = healedSubflowBatch.withDone(batchEntry.getKey(), childJobId, endedStatus, null);
+            }
+        }
+
+        return healedSubflowBatch;
+    }
+
+    private Job.@Nullable Status fetchEndedStatus(long childJobId) {
+        Job childJob;
+
+        try {
+            childJob = jobService.getJob(childJobId);
+        } catch (RuntimeException exception) {
+            log.warn("Failed to read sub-workflow job {} while healing its batch", childJobId, exception);
+
+            return null;
+        }
+
+        Job.Status status = childJob.getStatus();
+
+        if (status == Job.Status.COMPLETED || status == Job.Status.FAILED || status == Job.Status.CANCELLED ||
+            status == Job.Status.STOPPED) {
+
+            return status;
+        }
+
+        return null;
+    }
+
+    private Map<String, Map<String, Object>> readOutcomes(SubflowBatch subflowBatch) {
+        Map<String, Map<String, Object>> subflowOutcomes = new LinkedHashMap<>();
+
+        for (Map.Entry<String, SubflowBatch.Entry> batchEntry : subflowBatch.entries()
+            .entrySet()) {
+
+            SubflowBatch.Entry entry = batchEntry.getValue();
+
+            SubflowOutcome subflowOutcome = readOutcome(entry.childJobId(), entry.childStatus(), entry.error());
+
+            subflowOutcomes.put(batchEntry.getKey(), subflowOutcome.toResumeData());
+        }
+
+        return subflowOutcomes;
+    }
+
+    private SubflowOutcome readOutcome(
+        @Nullable Long childJobId, Job.@Nullable Status childStatus, @Nullable String error) {
+
+        if (error != null) {
+            return new SubflowOutcome.Failed(error);
+        }
+
+        if (childJobId == null || childStatus == null) {
+            return new SubflowOutcome.Failed("The sub-workflow ended without an outcome");
+        }
+
+        return subflowOutcomeReader.read(childJobId, childStatus);
+    }
+
+    private static void consume(Job agentJob, String agentJobResumeId) {
+        Map<String, Object> agentJobMetadata = new HashMap<>(agentJob.getMetadata());
+
+        agentJobMetadata.put(MetadataConstants.CONSUMED_JOB_RESUME_ID, agentJobResumeId);
+        agentJobMetadata.remove(SubflowRequestConstants.LAUNCHED_SUBFLOW_RESUME_ID);
+
+        agentJob.setMetadata(agentJobMetadata);
+    }
+
+    private static boolean isClaimed(Job agentJob, String agentJobResumeId) {
+        return Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CLAIMED_JOB_RESUME_ID));
+    }
+
+    private static boolean isConsumed(Job agentJob, String agentJobResumeId) {
+        return Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID));
+    }
+
+    private static boolean isWaitingOn(Job agentJob, String agentJobResumeId) {
+        if (agentJob.getStatus() != Job.Status.WAITING) {
+            if (isConsumed(agentJob, agentJobResumeId)) {
+                log.debug(
+                    "Agent job {} already resumed from suspend {}; ignoring a late sub-workflow event",
+                    agentJob.getId(), agentJobResumeId);
+            } else {
+                log.warn(
+                    "Agent job {} is {} (expected WAITING); not recording its sub-workflow for suspend {}",
+                    agentJob.getId(), agentJob.getStatus(), agentJobResumeId);
+            }
+
+            return false;
+        }
+
+        if (!Objects.equals(agentJobResumeId, agentJob.getMetadata(MetadataConstants.JOB_RESUME_ID))) {
+            log.warn(
+                "Agent job {} no longer waits on suspend {}; not recording its sub-workflow", agentJob.getId(),
+                agentJobResumeId);
+
+            return false;
+        }
+
+        return true;
+    }
+}

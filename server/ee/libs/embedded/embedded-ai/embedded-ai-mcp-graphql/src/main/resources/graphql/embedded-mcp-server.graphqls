@@ -8,13 +8,13 @@ extend type Query {
 }
 
 extend type Mutation {
-    createEmbeddedMcpComponent(input: McpComponentWithToolsInput!, integrationId: ID!): McpComponent
+    createEmbeddedMcpComponent(input: EmbeddedMcpComponentWithToolsInput!, integrationId: ID!): McpComponent
     createEmbeddedMcpServer(input: CreateEmbeddedMcpServerInput!): McpServer
     deleteEmbeddedMcpComponent(id: ID!): Boolean
     deleteEmbeddedMcpServer(mcpServerId: ID!): Boolean
     deleteEmbeddedMcpTool(id: ID!): Boolean
-    updateEmbeddedMcpComponent(id: ID!, input: McpComponentWithToolsInput!, integrationId: ID): McpComponent
-    updateEmbeddedMcpServer(id: ID!, input: McpServerUpdateInput!): McpServer
+    updateEmbeddedMcpComponent(id: ID!, input: EmbeddedMcpComponentWithToolsInput!, integrationId: ID): McpComponent
+    updateEmbeddedMcpServer(id: ID!, input: EmbeddedMcpServerUpdateInput!): McpServer
     updateEmbeddedMcpServerTags(id: ID!, tags: [TagInput!]!): [Tag]
     updateEmbeddedMcpServerUrl(id: ID!): McpServer
     updateEmbeddedMcpTool(id: ID!, input: McpToolInput!): McpTool
@@ -29,4 +29,19 @@ input CreateEmbeddedMcpServerInput {
     name: String!
     environmentId: ID!
     enabled: Boolean
+}
+
+input EmbeddedMcpComponentWithToolsInput {
+    componentName: String!
+    componentVersion: Int!
+    mcpServerId: ID!
+    connectionId: ID
+    tools: [McpToolInputForComponent!]!
+    version: Int
+}
+
+input EmbeddedMcpServerUpdateInput {
+    name: String
+    enabled: Boolean
+    authenticationRequired: Boolean
 }

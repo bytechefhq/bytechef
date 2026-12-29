@@ -81,9 +81,10 @@ const EmbeddedMemories = () => {
                 onSearchTermChange={setSearchTerm}
                 rows={filteredMemories.map((memory) => (
                     <MemoriesTableRow
+                        deletable
+                        editable
                         key={memory.id}
                         memory={memory}
-                        mutable
                         onDelete={(target) => dialogTargets.setDeleteTargetId(target.id)}
                         onEdit={(target) => dialogTargets.setEditTargetId(target.id)}
                         onView={(target) => dialogTargets.setViewTargetId(target.id)}

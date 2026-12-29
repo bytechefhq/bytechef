@@ -29,6 +29,7 @@ import com.bytechef.platform.component.definition.ai.agent.guardrails.MaskResult
 import com.bytechef.platform.component.definition.ai.agent.guardrails.PreflightSanitizerFunction;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.Violation;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -73,7 +74,7 @@ class PiiTest {
         assertThat(((Violation.PatternViolation) violation.get()).matchedSubstrings())
             .containsExactly("a@b.com", "c@d.com");
         assertThat(violation.get()
-            .info()).containsEntry("entityTypes", new java.util.ArrayList<>(List.of("EMAIL_ADDRESS")));
+            .info()).containsEntry("entityTypes", new ArrayList<>(List.of("EMAIL_ADDRESS")));
     }
 
     @Test
@@ -157,6 +158,66 @@ class PiiTest {
         assertThatThrownBy(() -> function.mask("user@example.com", contextOf(Map.of("type", "SELECTED"))))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("at least one entity");
+    }
+
+    @Test
+    void testAllIgnoresABareNumberWithoutARelatedWordNearby() throws Exception {
+        GuardrailCheckFunction function = Pii.ofCheck()
+            .getElement();
+
+        assertThat(function.apply("order 12345678901", contextOf(Map.of("type", "ALL")))).isEmpty();
+
+        Optional<Violation> violation = function.apply(
+            "bank account 12345678901", contextOf(Map.of("type", "ALL")));
+
+        assertThat(violation).isPresent();
+        assertThat(violation.get()
+            .info()).containsEntry("entityTypes", new ArrayList<>(List.of("US_BANK_NUMBER")));
+    }
+
+    @Test
+    void testSelectedFindsABareNumberWithoutARelatedWordNearby() throws Exception {
+        GuardrailCheckFunction checkFunction = Pii.ofCheck()
+            .getElement();
+        GuardrailSanitizerFunction sanitizerFunction = Pii.ofSanitize()
+            .getElement();
+        GuardrailContext context = contextOf(Map.of("type", "SELECTED", "entities", List.of("US_BANK_NUMBER")));
+
+        assertThat(checkFunction.apply("order 12345678901", context)).isPresent();
+        assertThat(sanitizerFunction.apply("order 12345678901", context)).isEqualTo("order <US_BANK_NUMBER>");
+    }
+
+    @Test
+    void testSelectedFindsPhoneNumbersAndSsnsWithoutSeparators() throws Exception {
+        GuardrailSanitizerFunction function = Pii.ofSanitize()
+            .getElement();
+        GuardrailContext context = contextOf(
+            Map.of("type", "SELECTED", "entities", List.of("PHONE_NUMBER", "US_SSN")));
+
+        assertThat(function.apply("5551234567 and 123456789", context)).isEqualTo("<PHONE_NUMBER> and <US_SSN>");
+    }
+
+    @Test
+    void testCreditCardMustPassTheChecksum() throws Exception {
+        GuardrailCheckFunction function = Pii.ofCheck()
+            .getElement();
+        GuardrailContext context = contextOf(Map.of("type", "SELECTED", "entities", List.of("CREDIT_CARD")));
+
+        assertThat(function.apply("card 4111-1111-1111-1111", context)).isPresent();
+        assertThat(function.apply("card 4111-1111-1111-1112", context)).isEmpty();
+    }
+
+    @Test
+    void testMatchesAreReportedInTextOrder() throws Exception {
+        GuardrailCheckFunction function = Pii.ofCheck()
+            .getElement();
+
+        Optional<Violation> violation = function.apply(
+            "a@b.com then much.longer.address@example.com", contextOf(Map.of("type", "ALL")));
+
+        assertThat(violation).isPresent();
+        assertThat(((Violation.PatternViolation) violation.get()).matchedSubstrings())
+            .containsExactly("a@b.com", "much.longer.address@example.com");
     }
 
     private static GuardrailContext contextOf(Map<String, ?> input) {

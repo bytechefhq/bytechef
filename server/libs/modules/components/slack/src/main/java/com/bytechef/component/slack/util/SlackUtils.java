@@ -32,12 +32,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * @author Ivica Cardic
  * @author Monika Kušter
  */
 public class SlackUtils {
+
+    private static final String REAL_NAME = "real_name";
+    private static final String SLACKBOT_ID = "USLACKBOT";
 
     private SlackUtils() {
     }
@@ -60,6 +64,21 @@ public class SlackUtils {
         List<Object> users = getAll(context, "/users.list", "members", "limit", 1000);
 
         return getOptions(users);
+    }
+
+    public static List<Option<String>> getPersonIdOptions(
+        Parameters inputParameters, Parameters connectionParameters, Map<String, String> lookupDependsOnPaths,
+        String searchText, Context context) {
+
+        List<Option<String>> options = new ArrayList<>();
+
+        for (Object item : getAll(context, "/users.list", "members", "limit", 1000)) {
+            if (item instanceof Map<?, ?> user && isPerson(user)) {
+                options.add(option(getPersonLabel(user), (String) user.get(ID)));
+            }
+        }
+
+        return options;
     }
 
     private static List<Object> getAll(
@@ -107,6 +126,25 @@ public class SlackUtils {
         }
 
         return options;
+    }
+
+    private static String getPersonLabel(Map<?, ?> user) {
+        Map<?, ?> profile = user.get("profile") instanceof Map<?, ?> map ? map : Map.of();
+
+        String handle = "@" + user.get(NAME);
+
+        return Stream.of(user.get(REAL_NAME), profile.get(REAL_NAME), profile.get("display_name"))
+            .filter(String.class::isInstance)
+            .map(String.class::cast)
+            .filter(name -> !name.isBlank())
+            .findFirst()
+            .map(name -> name + " (" + handle + ")")
+            .orElse(handle);
+    }
+
+    private static boolean isPerson(Map<?, ?> user) {
+        return !Boolean.TRUE.equals(user.get("deleted")) && !Boolean.TRUE.equals(user.get("is_bot")) &&
+            !SLACKBOT_ID.equals(user.get(ID));
     }
 
     public static String getSlackTimeZone(Context context) {

@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -38,6 +39,10 @@ import tools.jackson.core.JacksonException;
  * @author Ivica Cardic
  */
 public class GetAssetFileContentToolCallback implements ToolCallback {
+
+    private static final Set<String> TEXT_MIME_TYPES = Set.of(
+        "application/javascript", "application/json", "application/x-sh", "application/x-yaml", "application/xml",
+        "application/yaml", "message/rfc822");
 
     private static final Logger log = LoggerFactory.getLogger(GetAssetFileContentToolCallback.class);
 
@@ -136,8 +141,8 @@ public class GetAssetFileContentToolCallback implements ToolCallback {
     }
 
     private static boolean isTextMime(String mimeType) {
-        return mimeType.startsWith("text/") || mimeType.equals("application/json")
-            || mimeType.equals("application/xml");
+        return mimeType.startsWith("text/") || mimeType.endsWith("+json") || mimeType.endsWith("+xml") ||
+            TEXT_MIME_TYPES.contains(mimeType);
     }
 
     private String toolError(String message) {

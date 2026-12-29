@@ -17,6 +17,7 @@
 package com.bytechef.platform.file.storage;
 
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.file.storage.service.FileStorageService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
@@ -37,30 +38,46 @@ public class EditorTempFileStorageImpl implements EditorTempFileStorage {
     }
 
     public long getContentLength(FileEntry fileEntry) {
+        checkDirectory(fileEntry);
+
         return fileStorageService.getContentLength(EDITOR_TEMP_DIR, fileEntry);
     }
 
     public InputStream getInputStream(FileEntry fileEntry) {
+        checkDirectory(fileEntry);
+
         return fileStorageService.getInputStream(EDITOR_TEMP_DIR, fileEntry);
     }
 
     public OutputStream getOutputStream(FileEntry fileEntry) {
+        checkDirectory(fileEntry);
+
         return fileStorageService.getOutputStream(EDITOR_TEMP_DIR, fileEntry);
     }
 
     public OutputStream getOutputStream(FileEntry fileEntry, boolean append) {
+        checkDirectory(fileEntry);
+
         return fileStorageService.getOutputStream(EDITOR_TEMP_DIR, fileEntry, append);
     }
 
     public String readFileToString(FileEntry fileEntry) {
+        checkDirectory(fileEntry);
+
         return fileStorageService.readFileToString(EDITOR_TEMP_DIR, fileEntry);
     }
 
     public FileEntry storeFileContent(String filename, String data) {
-        return fileStorageService.storeFileContent(EDITOR_TEMP_DIR, filename, data);
+        return fileStorageService.storeFileContent(EDITOR_TEMP_DIR, filename, data, true);
     }
 
     public FileEntry storeFileContent(String filename, InputStream inputStream) {
-        return fileStorageService.storeFileContent(EDITOR_TEMP_DIR, filename, inputStream);
+        return fileStorageService.storeFileContent(EDITOR_TEMP_DIR, filename, inputStream, true);
+    }
+
+    private void checkDirectory(FileEntry fileEntry) {
+        if (!fileStorageService.isStoredIn(EDITOR_TEMP_DIR, fileEntry)) {
+            throw new FileStorageException("File %s doesn't exist".formatted(fileEntry.getName()));
+        }
     }
 }

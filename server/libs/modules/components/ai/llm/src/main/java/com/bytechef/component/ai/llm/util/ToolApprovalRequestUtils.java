@@ -16,14 +16,6 @@
 
 package com.bytechef.component.ai.llm.util;
 
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.EXPIRES_AT;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.PUBLIC_URL;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_URL;
-import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
-
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.approval.ApprovalChannelDescriptions;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
@@ -32,20 +24,22 @@ import com.bytechef.platform.ai.tool.TestRunInteractions;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.ApprovalChannel;
+import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils;
+import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveryResult;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
-import java.util.Comparator;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -59,8 +53,6 @@ public final class ToolApprovalRequestUtils {
 
     private static final String CHAT_APPROVAL_CHANNEL_COMPONENT = "chat";
     private static final String CHAT_APPROVAL_CHANNEL_NAME = "chat";
-
-    private static final Logger log = LoggerFactory.getLogger(ToolApprovalRequestUtils.class);
 
     private ToolApprovalRequestUtils() {
     }
@@ -106,6 +98,8 @@ public final class ToolApprovalRequestUtils {
             return ToolSuspension.deferredToolResult();
         }
 
+        List<Respondent> respondents = getCheckedRespondents(request);
+
         if (actionContext.isEditorEnvironment()) {
             return suspendTestRun(request);
         }
@@ -122,7 +116,7 @@ public final class ToolApprovalRequestUtils {
         }
 
         try {
-            deliverApprovalRequest(request, approvalLinks);
+            deliverApprovalRequest(request, respondents, approvalLinks);
         } catch (RuntimeException exception) {
             throw new ToolSuspensionException(
                 "The approval request for tool '" + request.toolName() + "' could not be sent: " +
@@ -166,82 +160,81 @@ public final class ToolApprovalRequestUtils {
         return ToolSuspension.suspendedToolResult(actionContext);
     }
 
-    private static void deliverApprovalRequest(Request request, ApprovalLinks approvalLinks) {
+    private static @Nullable List<Respondent> getCheckedRespondents(Request request) {
+        List<Respondent> respondents = Respondents.fromContinueParameters(request.additionalContinueParameters())
+            .orElse(null);
+
+        if (respondents == null) {
+            return null;
+        }
+
+        try {
+            Respondents.checkBeforeAsking(respondents, getChannelComponentNames(request));
+
+            return respondents;
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw new ToolSuspensionException(illegalArgumentException.getMessage(), illegalArgumentException);
+        }
+    }
+
+    private static List<String> getChannelComponentNames(Request request) {
+        List<String> channelComponentNames = new ArrayList<>();
+
+        ApprovalChannel requiredApprovalChannel = request.requiredApprovalChannel();
+
+        if (requiredApprovalChannel != null) {
+            channelComponentNames.add(requiredApprovalChannel.componentName());
+        }
+
+        for (ApprovalChannel approvalChannel : request.approvalChannels()) {
+            channelComponentNames.add(approvalChannel.componentName());
+        }
+
+        return channelComponentNames;
+    }
+
+    private static void deliverApprovalRequest(
+        Request request, @Nullable List<Respondent> respondents, ApprovalLinks approvalLinks) {
+
         ActionContextAware actionContext = request.actionContext();
         ApprovalChannel requiredApprovalChannel = request.requiredApprovalChannel();
         List<ApprovalChannel> approvalChannels = request.approvalChannels();
         ClusterElementDefinitionService clusterElementDefinitionService = request.clusterElementDefinitionService();
         String formUrl = approvalLinks.formUrl();
 
-        Map<String, Object> serverOwnedParameters = new HashMap<>();
+        Map<String, Object> requestParameters = ApprovalChannelDeliveryUtils.toRequestParameters(
+            request.formTitle(), request.formDescription(), request.expiresAt(), approvalLinks);
 
-        serverOwnedParameters.put(FORM_TITLE, request.formTitle());
-        serverOwnedParameters.put(FORM_DESCRIPTION, request.formDescription());
-        serverOwnedParameters.put(EXPIRES_AT, request.expiresAt()
-            .toString());
-        serverOwnedParameters.put(PUBLIC_URL, approvalLinks.publicUrl());
-        serverOwnedParameters.put(RESUME_ID, approvalLinks.resumeId());
-        serverOwnedParameters.put(RESUME_URL, approvalLinks.resumeUrl());
+        requestParameters.putAll(Respondents.toRequestParameters(respondents));
 
-        if (approvalLinks.shortResumeId() != null) {
-            serverOwnedParameters.put(SHORT_RESUME_ID, approvalLinks.shortResumeId());
-        }
+        List<String> deliveredComponentNames = new ArrayList<>();
 
         if (requiredApprovalChannel != null) {
-            executeApprovalChannel(request, requiredApprovalChannel, serverOwnedParameters, formUrl);
+            ApprovalChannelDeliveryUtils.deliver(
+                requiredApprovalChannel, requestParameters, formUrl, clusterElementDefinitionService, actionContext);
+
+            deliveredComponentNames.add(requiredApprovalChannel.componentName());
         } else if (approvalChannels.isEmpty()) {
             clusterElementDefinitionService.executeApprovalChannel(
-                CHAT_APPROVAL_CHANNEL_COMPONENT, 1, CHAT_APPROVAL_CHANNEL_NAME, serverOwnedParameters, formUrl,
-                null, actionContext);
+                CHAT_APPROVAL_CHANNEL_COMPONENT, 1, CHAT_APPROVAL_CHANNEL_NAME, requestParameters, formUrl, null,
+                actionContext);
 
             return;
         }
 
-        int deliveredCount = requiredApprovalChannel == null ? 0 : 1;
-        Exception lastException = null;
+        DeliveryResult deliveryResult = ApprovalChannelDeliveryUtils.deliverAll(
+            approvalChannels, requestParameters, formUrl, requiredApprovalChannel == null ? 0 : 1,
+            clusterElementDefinitionService, actionContext);
 
-        List<ApprovalChannel> orderedApprovalChannels = approvalChannels.stream()
-            .sorted(Comparator.comparing(ApprovalChannel::fallback))
-            .toList();
+        deliveredComponentNames.addAll(deliveryResult.deliveredComponentNames());
 
-        for (ApprovalChannel approvalChannel : orderedApprovalChannels) {
-            if (approvalChannel.fallback() && deliveredCount > 0) {
-                continue;
-            }
+        if (!Respondents.canAnswerAfterDelivery(respondents, deliveredComponentNames)) {
+            String message = deliveredComponentNames.isEmpty()
+                ? "None of the " + approvalChannels.size() + " configured approval channels could " +
+                    "deliver the approval request for tool '" + request.toolName() + "'."
+                : Respondents.NOBODY_REACHED_TEXT;
 
-            try {
-                executeApprovalChannel(request, approvalChannel, serverOwnedParameters, formUrl);
-
-                deliveredCount++;
-            } catch (Exception exception) {
-                lastException = exception;
-
-                log.warn(
-                    "Approval channel {}/{} failed to deliver the tool approval request",
-                    approvalChannel.componentName(), approvalChannel.clusterElementName(), exception);
-            }
+            throw new IllegalStateException(message, deliveryResult.lastException());
         }
-
-        if (deliveredCount == 0) {
-            throw new IllegalStateException(
-                "None of the " + approvalChannels.size() + " configured approval channels could " +
-                    "deliver the approval request for tool '" + request.toolName() + "'.",
-                lastException);
-        }
-    }
-
-    private static void executeApprovalChannel(
-        Request request, ApprovalChannel approvalChannel, Map<String, Object> serverOwnedParameters, String formUrl) {
-
-        Map<String, Object> inputParameters = new HashMap<>(approvalChannel.parameters());
-
-        inputParameters.remove(SHORT_RESUME_ID);
-        inputParameters.putAll(serverOwnedParameters);
-
-        ClusterElementDefinitionService clusterElementDefinitionService = request.clusterElementDefinitionService();
-
-        clusterElementDefinitionService.executeApprovalChannel(
-            approvalChannel.componentName(), approvalChannel.componentVersion(), approvalChannel.clusterElementName(),
-            inputParameters, formUrl, approvalChannel.componentConnection(), request.actionContext());
     }
 }

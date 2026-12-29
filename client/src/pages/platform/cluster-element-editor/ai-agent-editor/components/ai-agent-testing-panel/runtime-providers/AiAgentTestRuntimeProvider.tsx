@@ -349,7 +349,10 @@ export default function AiAgentTestRuntimeProvider({children}: Readonly<{childre
             resolveApproval: async (resumeId: string, payload: Record<string, unknown>) => {
                 await resolveApproval(resumeId, payload);
 
-                setApprovalRequestDecision(resumeId, payload.approved === true);
+                setApprovalRequestDecision(
+                    resumeId,
+                    typeof payload.approved === 'boolean' ? payload.approved : undefined
+                );
             },
         }),
         [isTestRunActive, resolveApproval, setApprovalRequestDecision]

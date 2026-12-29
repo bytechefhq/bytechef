@@ -105,7 +105,11 @@ const Components = ({tab}: ComponentsProps) => {
                         {redesignedListsEnabled ? (
                             <CustomComponents2 emptyStateActions={<NewComponentMenu />} />
                         ) : (
-                            <PageLoader errors={[customComponentsError]} loading={customComponentsLoading}>
+                            <PageLoader
+                                className="min-h-0 flex-1"
+                                errors={[customComponentsError]}
+                                loading={customComponentsLoading}
+                            >
                                 {customComponents && customComponents.length > 0 ? (
                                     <CustomComponentList customComponents={customComponents} />
                                 ) : (
@@ -130,7 +134,11 @@ const Components = ({tab}: ComponentsProps) => {
                         {redesignedListsEnabled ? (
                             <ApiConnectors2 emptyStateActions={<NewComponentMenu />} />
                         ) : (
-                            <PageLoader errors={[apiConnectorsError]} loading={apiConnectorsLoading}>
+                            <PageLoader
+                                className="min-h-0 flex-1"
+                                errors={[apiConnectorsError]}
+                                loading={apiConnectorsLoading}
+                            >
                                 {apiConnectors && apiConnectors.length > 0 ? (
                                     <ApiConnectorList apiConnectors={apiConnectors} />
                                 ) : (

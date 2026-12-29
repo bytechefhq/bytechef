@@ -41,6 +41,7 @@ dependencies {
     implementation(project(":server:libs:core:tenant:tenant-single-service"))
     implementation(project(":server:libs:automation:automation-configuration:automation-configuration-instance-impl"))
     implementation(project(":server:libs:automation:automation-workflow:automation-workflow-coordinator"))
+    implementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     implementation(project(":server:libs:modules:task-dispatchers:on-error"))
     implementation(project(":server:libs:modules:task-dispatchers:terminate"))
     implementation(project(":server:libs:platform:platform-coordinator"))

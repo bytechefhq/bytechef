@@ -20,7 +20,6 @@ import com.bytechef.automation.ai.auto.memory.domain.AiAutoMemoryPrincipal;
 import com.bytechef.automation.ai.auto.memory.domain.AiAutoMemoryPrincipalKey;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemory;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPatch;
-import com.bytechef.platform.ai.auto.memory.AiAutoMemoryType;
 import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Optional;
@@ -38,8 +37,7 @@ public interface AiAutoMemoryFacade {
         long workspaceId, Environment environment, long id, @Nullable AiAutoMemoryPrincipalKey principalKey);
 
     List<AiAutoMemory> getAiAutoMemories(
-        long workspaceId, Environment environment, @Nullable AiAutoMemoryType memoryType,
-        @Nullable AiAutoMemoryPrincipalKey principalKey);
+        long workspaceId, Environment environment, @Nullable AiAutoMemoryPrincipalKey principalKey);
 
     List<AiAutoMemoryPrincipal> getAiAutoMemoryPrincipals(long workspaceId, Environment environment);
 

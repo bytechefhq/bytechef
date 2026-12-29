@@ -32,6 +32,7 @@ import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -39,6 +40,7 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,10 +90,11 @@ class SlackInteractivityControllerIntTest {
 
         Connection connection = new Connection();
 
+        connection.setId(10L);
         connection.setParameters(Map.of("signingSecret", SIGNING_SECRET));
 
         when(connectionService.getConnections(eq("slack"), anyInt(), any())).thenReturn(List.of(connection));
-        when(jobResumeFacade.resumeJob(anyString(), any(), any())).thenReturn(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJob(anyString(), any(), any(Responder.class))).thenReturn(JobResumeOutcome.OK);
     }
 
     @Test
@@ -101,7 +104,8 @@ class SlackInteractivityControllerIntTest {
 
         perform(rawBody, sign(rawBody, SIGNING_SECRET)).andExpect(status().isOk());
 
-        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), "@jane doe");
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true),
+            Responder.slack("U1", "@jane doe", Set.of(10L)));
     }
 
     @Test
@@ -110,7 +114,8 @@ class SlackInteractivityControllerIntTest {
 
         perform(rawBody, sign(rawBody, SIGNING_SECRET)).andExpect(status().isOk());
 
-        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true), "@jane doe");
+        verify(jobResumeFacade).resumeJob(RESUME_ID, Map.of("approved", true),
+            Responder.slack("U1", "@jane doe", Set.of(10L)));
     }
 
     @Test
@@ -120,7 +125,8 @@ class SlackInteractivityControllerIntTest {
 
         perform(rawBody, sign(rawBody, "wrong-secret")).andExpect(status().isUnauthorized());
 
-        verify(jobResumeFacade, never()).resumeJob(anyString(), any(), any());
+        verify(jobResumeFacade, never()).resumeJob(anyString(), any());
+        verify(jobResumeFacade, never()).resumeJob(anyString(), any(), any(Responder.class));
     }
 
     private ResultActions perform(String rawBody, String signature) throws Exception {
@@ -133,7 +139,7 @@ class SlackInteractivityControllerIntTest {
     }
 
     private static String payload() {
-        return "{\"type\":\"block_actions\",\"user\":{\"username\":\"jane doe\"},"
+        return "{\"type\":\"block_actions\",\"user\":{\"id\":\"U1\",\"username\":\"jane doe\"},"
             + "\"actions\":[{\"action_id\":\"approval_approve\",\"value\":\"" + RESUME_ID + "\"}]}";
     }
 

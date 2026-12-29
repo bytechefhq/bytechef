@@ -23,6 +23,7 @@ import static com.bytechef.atlas.configuration.constant.WorkflowConstants.POST;
 import static com.bytechef.atlas.configuration.constant.WorkflowConstants.PRE;
 import static com.bytechef.atlas.configuration.constant.WorkflowConstants.TYPE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.bytechef.async.config.AsyncConfiguration;
@@ -75,6 +76,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -86,6 +88,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.core.task.AsyncTaskExecutor;
+import org.springframework.core.task.TaskRejectedException;
 import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.context.TestPropertySource;
@@ -537,6 +540,60 @@ class TaskWorkerIntTest {
 
         assertThat(handlerObservations.handledTaskExecutionIds()).doesNotContain(taskExecution.getId());
         assertThat(findTaskStartedApplicationEvent(taskExecution)).isEmpty();
+    }
+
+    @Test
+    void testCancelWhileTheTaskIsHandedToTheExecutorCancelsIt() {
+        TaskExecution taskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "recording"));
+
+        AtomicReference<TaskWorker> taskWorkerReference = new AtomicReference<>();
+
+        AsyncTaskExecutor cancellingTaskExecutor = runnable -> {
+            TaskWorker cancellingTaskWorker = taskWorkerReference.get();
+
+            cancellingTaskWorker.onCancelControlTaskEvent(
+                new CancelControlTaskEvent(
+                    new CancelControlTask(
+                        Objects.requireNonNull(taskExecution.getJobId()),
+                        Objects.requireNonNull(taskExecution.getId()))));
+
+            runnable.run();
+        };
+
+        TaskWorker cancellingTaskWorker = new TaskWorker(
+            DEFAULT_TIMEOUT, evaluator, eventPublisher, cancellingTaskExecutor, taskHandlerResolver, taskFileStorage,
+            taskExecutionPostOutputProcessors);
+
+        taskWorkerReference.set(cancellingTaskWorker);
+
+        cancellingTaskWorker.onTaskExecutionEvent(new TaskExecutionEvent(taskExecution));
+
+        assertThat(cancellingTaskWorker.getTaskExecutions()).isEmpty();
+        assertThat(handlerObservations.handledTaskExecutionIds()).doesNotContain(taskExecution.getId());
+        assertThat(handlerObservations.cancelledTaskExecutionIds()).contains(taskExecution.getId());
+        assertThat(findTaskStartedApplicationEvent(taskExecution)).isEmpty();
+        assertThat(findCompletedTaskExecution(taskExecution)).isEmpty();
+        assertThat(findFailedTaskExecution(taskExecution)).isEmpty();
+    }
+
+    @Test
+    void testTaskRejectedByTheExecutorIsNotLeftRegistered() {
+        TaskExecution taskExecution = createTaskExecution(Map.of(NAME, "name", TYPE, "recording"));
+
+        AsyncTaskExecutor rejectingTaskExecutor = runnable -> {
+            throw new TaskRejectedException("rejected");
+        };
+
+        TaskWorker rejectingTaskWorker = new TaskWorker(
+            DEFAULT_TIMEOUT, evaluator, eventPublisher, rejectingTaskExecutor, taskHandlerResolver, taskFileStorage,
+            taskExecutionPostOutputProcessors);
+
+        TaskExecutionEvent taskExecutionEvent = new TaskExecutionEvent(taskExecution);
+
+        assertThatThrownBy(() -> rejectingTaskWorker.onTaskExecutionEvent(taskExecutionEvent))
+            .isInstanceOf(TaskRejectedException.class);
+
+        assertThat(rejectingTaskWorker.getTaskExecutions()).isEmpty();
     }
 
     private static void awaitLatch(CountDownLatch countDownLatch) {

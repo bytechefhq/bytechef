@@ -156,4 +156,39 @@ describe('saveProperty', () => {
         expect(mutateAsync).not.toHaveBeenCalled();
         expect(successCallback).toHaveBeenCalledTimes(1);
     });
+
+    test.each([
+        {currentNode: {componentName: 'test', workflowNodeName: 'test_1'}, kind: 'node'},
+        {
+            currentNode: {clusterElementType: 'tools', componentName: 'test', workflowNodeName: 'test_1'},
+            kind: 'cluster element',
+        },
+    ])('tells the caller when changing the parameter of a $kind failed', ({currentNode}) => {
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const errorCallback = vi.fn();
+
+        const mutation = createMockMutation(
+            vi.fn((_request, {onError}) => {
+                onError(new Error('refused'));
+
+                return Promise.resolve();
+            })
+        );
+
+        useWorkflowNodeDetailsPanelStore.setState({currentNode: currentNode as never});
+
+        saveProperty({
+            errorCallback,
+            path: 'field',
+            type: 'STRING',
+            updateClusterElementParameterMutation: mutation,
+            updateWorkflowNodeParameterMutation: mutation,
+            value: 'value',
+            workflowId: 'workflow-1',
+        });
+
+        expect(errorCallback).toHaveBeenCalledTimes(1);
+
+        consoleError.mockRestore();
+    });
 });
