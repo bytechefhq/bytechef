@@ -32,6 +32,8 @@ import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivica Cardic
@@ -129,6 +131,28 @@ class JobRepliesTest {
         TaskExecution taskExecution = taskExecution(1, "aiAgent/v1/chat", REQUESTED_AT.plusSeconds(10), "answer");
 
         assertThat(fetchStreamedText(taskExecution)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "dataStream/v1/stream", "dataStreamProcessor/v1/fieldMapper", "myStreams/v1/chat", "aiAgent/v1/upstream",
+            "streamChat"
+        })
+    void testATaskThatOnlyMentionsAStreamIsNotTheAnswer(String type) {
+        TaskExecution taskExecution = taskExecution(1, type, REQUESTED_AT.plusSeconds(10), "answer");
+
+        assertThat(fetchStreamedText(taskExecution)).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "aiAgent/v1/streamChat", "aiAgent/v2/streamChat", "openAi/v1/streamAsk"
+    })
+    void testATaskThatStreamsAModelsTextIsTheAnswer(String type) {
+        TaskExecution taskExecution = taskExecution(1, type, REQUESTED_AT.plusSeconds(10), "answer");
+
+        assertThat(fetchStreamedText(taskExecution)).isEqualTo("answer");
     }
 
     private @Nullable String fetchStreamedText(TaskExecution... taskExecutions) {
