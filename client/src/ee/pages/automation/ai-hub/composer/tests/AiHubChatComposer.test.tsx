@@ -1,5 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {openSharedChat} from '@/ee/pages/automation/ai-hub/chats/tests/sharedChatFixture';
 import {aiHubComposerStore} from '@/ee/pages/automation/ai-hub/composer/stores/useAiHubComposerStore';
 import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -171,7 +172,7 @@ describe('AiHubChatComposer', () => {
 
         aiHubStore.setState({chatId: 'thread-7', messages: [], mode: MODE.BUILD});
         aiHubChatsStore.setState({currentChatId: 7});
-        aiHubRunStateStore.setState({runIdByChat: {}, runningByChat: {}});
+        aiHubRunStateStore.getState().reset();
         aiHubComposerStore.setState({resourcePickerOpen: false});
         aiHubTabsStore.getState().reset();
     });
@@ -256,10 +257,35 @@ describe('AiHubChatComposer', () => {
         const input = screen.getByRole('textbox', {name: 'Message input'});
 
         expect(input).toBeEnabled();
-        expect(input).toHaveAttribute(
+        expect(input).toHaveAttribute('placeholder', 'Approve or reject the tool call above, or send a message...');
+        expect(screen.getByText('Sending a message withdraws the pending approval.')).toBeInTheDocument();
+    });
+
+    it('does not ask a participant to decide a pending approval', () => {
+        openSharedChat();
+        aiHubStore.setState({messages: [PENDING_APPROVAL_MESSAGE]});
+
+        renderComposer();
+
+        expect(screen.getByRole('textbox', {name: 'Message input'})).toHaveAttribute(
             'placeholder',
-            'Approve or reject the tool call above, or send a message to withdraw it...'
+            'Send a message...'
         );
+        expect(screen.getByText('Sending a message withdraws the pending approval.')).toBeInTheDocument();
+    });
+
+    it('offers Stop to a participant only for a run they started', () => {
+        openSharedChat();
+        aiHubRunStateStore.setState({runIdByChat: {'thread-7': 'run-1'}, runningByChat: {'thread-7': true}});
+
+        renderComposer();
+
+        expect(screen.queryByRole('button', {name: 'Stop generating'})).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: 'Send message'})).toBeDisabled();
+
+        act(() => aiHubRunStateStore.getState().setOwnChatRunId('thread-7', 'run-1'));
+
+        expect(screen.getByRole('button', {name: 'Stop generating'})).toBeInTheDocument();
     });
 
     it('uses the default placeholder once the approval has been decided', () => {

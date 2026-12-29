@@ -15,10 +15,12 @@ import {ReactNode, createElement} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 interface ChatMessageRowI {
+    author?: {displayName: string; id: string} | null;
     content: string;
     id: string;
     referencedResourcesJson?: string | null;
     role: string;
+    systemMessage?: boolean;
     timestamp: number;
     toolEventsJson: string | null;
 }
@@ -187,6 +189,39 @@ describe('useSwitchChat', () => {
             referencedResources: [{id: 'wf-1', kind: 'workflow', name: 'Lead Scoring'}],
         });
         expect(messages.find((message) => message.id === 'event-without-resources')?.metadata).toBeUndefined();
+    });
+
+    it('restores who sent a user message', async () => {
+        mockGetChatMessages.mockResolvedValue([
+            buildMessage({author: {displayName: 'Ana Horvat', id: '2'}, id: 'event-ana', systemMessage: false}),
+            buildMessage({author: null, id: 'event-former', systemMessage: false}),
+            buildMessage({author: null, id: 'event-system', systemMessage: true}),
+            buildMessage({author: null, id: 'event-reply', role: 'assistant', systemMessage: false}),
+        ]);
+
+        await switchTo(buildChat());
+
+        const getCustomMetadata = (id: string) =>
+            aiHubStore.getState().messages.find((message) => message.id === id)?.metadata?.custom;
+
+        expect(getCustomMetadata('event-ana')).toEqual({author: {displayName: 'Ana Horvat', id: '2'}});
+        expect(getCustomMetadata('event-former')).toEqual({author: {displayName: 'Former member', id: ''}});
+        expect(getCustomMetadata('event-system')).toEqual({systemMessage: true});
+        expect(getCustomMetadata('event-reply')).toBeUndefined();
+    });
+
+    it('remembers an open chat as shared only when somebody else owns it', async () => {
+        const sharedChat = buildChat({canParticipate: false, isOwner: false});
+
+        mockGetChatMessages.mockResolvedValue([]);
+
+        await switchTo(sharedChat);
+
+        expect(aiHubChatsStore.getState().sharedChat).toBe(sharedChat);
+
+        await switchTo(buildChat({id: 8, threadId: 'thread-own'}));
+
+        expect(aiHubChatsStore.getState().sharedChat).toBeUndefined();
     });
 
     it('marks the chat running with the run id the server reports in flight, so the provider reattaches', async () => {

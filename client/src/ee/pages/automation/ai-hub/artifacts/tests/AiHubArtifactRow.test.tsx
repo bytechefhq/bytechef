@@ -1,4 +1,6 @@
 import {AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {openSharedChat} from '@/ee/pages/automation/ai-hub/chats/tests/sharedChatFixture';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -10,7 +12,8 @@ import AiHubArtifactRow from '../AiHubArtifactRow';
 
 const {mutateMock} = vi.hoisted(() => ({mutateMock: vi.fn()}));
 
-vi.mock('@/shared/middleware/graphql', () => ({
+vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphql')>()),
     useDeleteAiHubChatArtifactMutation: () => ({isPending: false, mutate: mutateMock}),
 }));
 
@@ -34,6 +37,8 @@ function renderRow(ui: ReactElement) {
 describe('AiHubArtifactRow', () => {
     beforeEach(() => {
         mutateMock.mockReset();
+
+        aiHubChatsStore.getState().reset();
 
         useWorkspaceStore.setState({currentWorkspaceId: 1});
 
@@ -127,5 +132,14 @@ describe('AiHubArtifactRow', () => {
 
         expect(screen.queryByRole('button', {name: 'Lead Scoring'})).toBeNull();
         expect(screen.getByText('Lead Scoring')).toBeInTheDocument();
+    });
+
+    it('offers no remove button in a chat that someone else shared', () => {
+        openSharedChat();
+
+        renderRow(<AiHubArtifactRow artifact={buildArtifact()} />);
+
+        expect(screen.getByRole('button', {name: 'Lead Scoring'})).toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Remove Lead Scoring'})).not.toBeInTheDocument();
     });
 });

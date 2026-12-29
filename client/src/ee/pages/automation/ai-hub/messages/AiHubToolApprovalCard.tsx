@@ -1,6 +1,7 @@
 import {ToolFallbackApproval} from '@/components/assistant-ui/tool-fallback';
 import {Label} from '@/components/ui/label';
 import {Textarea} from '@/components/ui/textarea';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import {type ToolApprovalArtifactI} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {type ToolApprovalResponse, type ToolCallMessagePartProps} from '@assistant-ui/react';
 import {WrenchIcon} from 'lucide-react';
@@ -70,6 +71,8 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
     const [submitAttempt, setSubmitAttempt] = useState(0);
     const [submitError, setSubmitError] = useState<string | null>(null);
 
+    const {isOwner, owner} = useAiHubChatAccess();
+
     const toolArguments = args ?? {};
     const statusMessage =
         artifact.resolutionNote ?? resolvedStatusMessage(artifact.resolvedStatus, artifact.executionError);
@@ -113,6 +116,10 @@ const AiHubToolApprovalCard = ({approval, args, artifact, respondToApproval, too
                     {statusMessage}
 
                     {artifact.resolvedBy && ` by ${artifact.resolvedBy}`}
+                </div>
+            ) : !isOwner ? (
+                <div className="text-sm text-muted-foreground" role="status">
+                    {`Waiting for ${owner?.displayName ?? 'the owner of this chat'} to approve or reject.`}
                 </div>
             ) : (
                 <>

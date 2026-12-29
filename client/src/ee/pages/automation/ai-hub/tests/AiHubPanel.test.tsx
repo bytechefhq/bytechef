@@ -2,6 +2,7 @@ import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import AiHubPanel from '@/ee/pages/automation/ai-hub/AiHubPanel';
 import {AiHubChatI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {openSharedChat} from '@/ee/pages/automation/ai-hub/chats/tests/sharedChatFixture';
 import useAiHubSettingsStore from '@/ee/pages/automation/ai-hub/stores/useAiHubSettingsStore';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {writeLastUsedModel} from '@/shared/components/ai/model-picker/lastUsedModel';
@@ -376,5 +377,29 @@ describe('AiHubPanel artifacts toggle', () => {
         await user.click(toggle);
 
         expect(useAiHubSettingsStore.getState().artifactsCardHidden).toBe(false);
+    });
+
+    it('replaces the composer of a view only chat with a note, even without an AI provider', () => {
+        providerEnabledRef.current = false;
+        openSharedChat({canParticipate: false, title: 'Lead scoring'});
+
+        renderPanel();
+
+        expect(screen.getByText('Lead scoring')).toBeInTheDocument();
+        expect(screen.getByRole('note')).toHaveTextContent(
+            'You can view this chat but not send messages. To take part, ask Ana Horvat.'
+        );
+        expect(screen.queryByTestId('ai-hub-composer')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('no-ai-providers')).not.toBeInTheDocument();
+        expect(threadPropsRef.current?.showSuggestions).toBe(false);
+    });
+
+    it('keeps the composer of a shared chat the user can take part in', () => {
+        openSharedChat();
+
+        renderPanel();
+
+        expect(screen.getByTestId('ai-hub-composer')).toBeInTheDocument();
+        expect(screen.queryByRole('note')).not.toBeInTheDocument();
     });
 });

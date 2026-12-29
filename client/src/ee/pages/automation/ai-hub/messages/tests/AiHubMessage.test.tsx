@@ -1,4 +1,7 @@
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {openSharedChat} from '@/ee/pages/automation/ai-hub/chats/tests/sharedChatFixture';
 import {AiHubMessageComponents} from '@/ee/pages/automation/ai-hub/messages/AiHubMessage';
+import {authenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {render, screen} from '@testing-library/react';
 import {ReactNode} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
@@ -14,7 +17,7 @@ const CREATED_AT = new Date(2026, 3, 1, 14, 32);
 
 const {messageStateRef, threadStateRef} = vi.hoisted(() => ({
     messageStateRef: {current: {content: [], createdAt: new Date()} as FakeMessageStateI},
-    threadStateRef: {current: {messages: [] as Array<{role: string}>}},
+    threadStateRef: {current: {messages: [] as Array<{metadata?: {custom?: Record<string, unknown>}; role: string}>}},
 }));
 
 vi.mock('@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat', () => ({default: () => undefined}));
@@ -48,6 +51,8 @@ vi.mock('@assistant-ui/react', () => ({
 const {AssistantMessage, UserMessage} = AiHubMessageComponents;
 
 beforeEach(() => {
+    aiHubChatsStore.getState().reset();
+    authenticationStore.setState({account: {id: 1} as never});
     messageStateRef.current = {content: [], createdAt: CREATED_AT};
     threadStateRef.current = {messages: []};
 });
@@ -167,5 +172,62 @@ describe('AiHubAssistantMessage', () => {
         expect(screen.getByRole('button', {name: 'Download as Markdown'})).toBeInTheDocument();
         expect(screen.getByRole('button', {name: 'Refresh'})).toBeInTheDocument();
         expect(screen.getByText('Apr 1, 2:32 PM')).toBeInTheDocument();
+    });
+
+    describe('in a chat with several people', () => {
+        const authoredMessage = (id: string, displayName: string) => ({
+            metadata: {custom: {author: {displayName, id}}},
+            role: 'user',
+        });
+
+        const showUserMessage = (messages: Array<ReturnType<typeof authoredMessage>>, index: number) => {
+            threadStateRef.current = {messages};
+            messageStateRef.current = {
+                content: [{text: 'hello there', type: 'text'}],
+                createdAt: CREATED_AT,
+                index,
+                metadata: messages[index].metadata,
+            };
+
+            render(<UserMessage />);
+        };
+
+        it('names the author of a message somebody else sent', () => {
+            showUserMessage([authoredMessage('2', 'Ana Horvat'), authoredMessage('1', 'Me')], 0);
+
+            expect(screen.getByTestId('message-author')).toHaveTextContent('Ana Horvat');
+        });
+
+        it('leaves my own message without a label', () => {
+            showUserMessage([authoredMessage('2', 'Ana Horvat'), authoredMessage('1', 'Me')], 1);
+
+            expect(screen.queryByTestId('message-author')).not.toBeInTheDocument();
+        });
+
+        it('leaves out the label while the chat has one author', () => {
+            showUserMessage([authoredMessage('2', 'Ana Horvat')], 0);
+
+            expect(screen.queryByTestId('message-author')).not.toBeInTheDocument();
+        });
+
+        it('offers edit only on my own message of a shared chat', () => {
+            openSharedChat();
+
+            showUserMessage([authoredMessage('2', 'Ana Horvat'), authoredMessage('1', 'Me')], 0);
+
+            expect(screen.queryByRole('button', {name: 'Edit'})).not.toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Copy'})).toBeInTheDocument();
+        });
+
+        it('offers no refresh of a reply to somebody else', () => {
+            openSharedChat();
+
+            threadStateRef.current = {messages: [authoredMessage('2', 'Ana Horvat'), {role: 'assistant'}]};
+            messageStateRef.current = {content: [], createdAt: CREATED_AT, index: 1};
+
+            render(<AssistantMessage />);
+
+            expect(screen.queryByRole('button', {name: 'Refresh'})).not.toBeInTheDocument();
+        });
     });
 });

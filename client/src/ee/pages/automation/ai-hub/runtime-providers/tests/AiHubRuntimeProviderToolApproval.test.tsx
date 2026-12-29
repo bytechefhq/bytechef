@@ -130,7 +130,7 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
 
         expect(screen.getByRole('textbox', {name: 'Message input'})).toHaveAttribute(
             'placeholder',
-            'Approve or reject the tool call above, or send a message to withdraw it...'
+            'Approve or reject the tool call above, or send a message...'
         );
 
         await act(async () => {
@@ -234,7 +234,7 @@ describe('AiHubRuntimeProvider resolving a tool approval live', () => {
         expect(hasPendingToolApproval(aiHubStore.getState().messages)).toBe(true);
         expect(screen.getByRole('textbox', {name: 'Message input'})).toHaveAttribute(
             'placeholder',
-            'Approve or reject the tool call above, or send a message to withdraw it...'
+            'Approve or reject the tool call above, or send a message...'
         );
     });
 });

@@ -1,6 +1,7 @@
 import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {isWebhookBridgedChat} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCurrentAiHubChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
@@ -21,6 +22,7 @@ import {
 } from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {
     isChatRunning,
+    isOwnRun,
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {MODE, useAiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
@@ -127,10 +129,12 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const pendingToolApproval = useAiHubStore((state) => hasPendingToolApproval(state.messages));
     const setMode = useAiHubStore((state) => state.setMode);
     const isRunning = useAiHubRunStateStore((state) => isChatRunning(state, chatId));
+    const isRunStartedByMe = useAiHubRunStateStore((state) => isOwnRun(state, chatId));
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
 
+    const {isOwner} = useAiHubChatAccess();
     const currentChat = useCurrentAiHubChat();
     const removeContextTab = useRemoveContextTab();
 
@@ -435,12 +439,13 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
         [handleSkillMenuKeyDown, isWorkflowChat, removeSelectedSkill, skillMenuOpen]
     );
 
+    const canStop = isOwner || isRunStartedByMe;
     const isWorkspaceReady = isWorkspaceIdKnown(currentWorkspaceId);
 
     let placeholder = 'Send a message...';
 
-    if (pendingToolApproval) {
-        placeholder = 'Approve or reject the tool call above, or send a message to withdraw it...';
+    if (pendingToolApproval && isOwner) {
+        placeholder = 'Approve or reject the tool call above, or send a message...';
     } else if (selectedSkills.length > 0) {
         placeholder = 'Add instructions (optional)';
     }
@@ -471,6 +476,10 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
 
     return (
         <div className="mx-auto flex w-full max-w-[var(--thread-max-width,44.5rem)] flex-col gap-2 px-3 pb-2">
+            {pendingToolApproval && !isRunning && (
+                <p className="px-1 text-xs text-muted-foreground">Sending a message withdraws the pending approval.</p>
+            )}
+
             <ComposerPrimitive.Root
                 className="flex w-full flex-col rounded-2xl border border-border bg-muted/40 shadow-sm focus-within:border-foreground/20"
                 onSubmit={handleSubmit}
@@ -568,7 +577,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                             variant="ghost"
                         />
 
-                        {isRunning ? (
+                        {isRunning && canStop ? (
                             <ComposerPrimitive.Cancel asChild>
                                 <Button
                                     aria-label="Stop generating"
@@ -583,7 +592,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                             <Button
                                 aria-label="Send message"
                                 className="size-8 rounded-full"
-                                disabled={!isWorkspaceReady}
+                                disabled={isRunning || !isWorkspaceReady}
                                 icon={<ArrowUpIcon className="size-4" />}
                                 size="icon"
                                 type="submit"
@@ -594,7 +603,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
                                 <Button
                                     aria-label="Send message"
                                     className="size-8 rounded-full"
-                                    disabled={!isWorkspaceReady}
+                                    disabled={isRunning || !isWorkspaceReady}
                                     icon={<ArrowUpIcon className="size-4" />}
                                     size="icon"
                                     type="submit"

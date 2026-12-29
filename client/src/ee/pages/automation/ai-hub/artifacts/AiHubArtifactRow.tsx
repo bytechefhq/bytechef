@@ -5,6 +5,7 @@ import {
     isArtifactClickable,
 } from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {AI_HUB_CHAT_ARTIFACTS_QUERY_KEY, AiHubChatArtifactI} from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
+import {useAiHubChatAccess} from '@/ee/pages/automation/ai-hub/chats/aiHubChatAccess';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {useDeleteAiHubChatArtifactMutation} from '@/shared/middleware/graphql';
 import {useQueryClient} from '@tanstack/react-query';
@@ -17,6 +18,8 @@ interface AiHubArtifactRowPropsI {
 
 const AiHubArtifactRow = ({artifact}: AiHubArtifactRowPropsI) => {
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
+
+    const {isOwner} = useAiHubChatAccess();
 
     const queryClient = useQueryClient();
 
@@ -61,15 +64,17 @@ const AiHubArtifactRow = ({artifact}: AiHubArtifactRowPropsI) => {
                 <div className="flex min-w-0 flex-1 items-center gap-1.5">{label}</div>
             )}
 
-            <button
-                aria-label={`Remove ${artifact.artifactName}`}
-                className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
-                disabled={deleteMutation.isPending}
-                onClick={handleRemove}
-                type="button"
-            >
-                <XIcon className="size-3" />
-            </button>
+            {isOwner && (
+                <button
+                    aria-label={`Remove ${artifact.artifactName}`}
+                    className="shrink-0 rounded p-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground focus-visible:opacity-100"
+                    disabled={deleteMutation.isPending}
+                    onClick={handleRemove}
+                    type="button"
+                >
+                    <XIcon className="size-3" />
+                </button>
+            )}
         </div>
     );
 };

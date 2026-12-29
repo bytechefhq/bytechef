@@ -1,8 +1,10 @@
+import {aiHubChatsStore} from '@/ee/pages/automation/ai-hub/chats/stores/useAiHubChatsStore';
+import {openSharedChat} from '@/ee/pages/automation/ai-hub/chats/tests/sharedChatFixture';
 import {type ToolApprovalArtifactI, toToolApproval} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
 import {type ToolApprovalResponse} from '@assistant-ui/react';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {type Mock, describe, expect, it, vi} from 'vitest';
+import {type Mock, afterEach, describe, expect, it, vi} from 'vitest';
 
 import AiHubToolApprovalCard from '../AiHubToolApprovalCard';
 
@@ -36,6 +38,22 @@ const renderCard = ({
 };
 
 describe('AiHubToolApprovalCard', () => {
+    afterEach(() => {
+        aiHubChatsStore.getState().reset();
+    });
+
+    it('shows a pending approval of a shared chat without decision buttons', () => {
+        openSharedChat();
+
+        renderCard();
+
+        expect(screen.getByText('sendEmail')).toBeInTheDocument();
+        expect(screen.getByRole('status')).toHaveTextContent('Waiting for Ana Horvat to approve or reject.');
+        expect(screen.queryByRole('button', {name: 'Allow'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: 'Deny'})).not.toBeInTheDocument();
+        expect(screen.queryByLabelText(/Comment/)).not.toBeInTheDocument();
+    });
+
     it('renders the tool name and arguments', () => {
         renderCard();
 

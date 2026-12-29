@@ -12,6 +12,7 @@ import {
     AiHubChatI,
 } from '@/ee/pages/automation/ai-hub/chats/aiHubChat';
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
+import {toAuthorMetadata} from '@/ee/pages/automation/ai-hub/chats/messageAuthor';
 import {
     ToolApprovalResolutionI,
     applyToolApprovalResolutions,
@@ -313,12 +314,17 @@ function mapServerMessages(messages: AiHubChatMessageType[]): ThreadMessageLike[
         if (clientRole !== 'assistant') {
             const referencedResources = parseReferencedResourcesJson(serverMessage.referencedResourcesJson);
 
+            const customMetadata = {
+                ...(referencedResources.length > 0 ? {referencedResources} : {}),
+                ...(clientRole === 'user' ? toAuthorMetadata(serverMessage.author, serverMessage.systemMessage) : {}),
+            };
+
             mapped.push({
                 content: serverMessage.content,
                 createdAt,
                 id: serverMessage.id,
                 role: clientRole,
-                ...(referencedResources.length > 0 ? {metadata: {custom: {referencedResources}}} : {}),
+                ...(Object.keys(customMetadata).length > 0 ? {metadata: {custom: customMetadata}} : {}),
             });
 
             if (toolParts.length > 0) {
