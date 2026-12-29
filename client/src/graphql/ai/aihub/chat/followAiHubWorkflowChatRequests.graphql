@@ -1,0 +1,7 @@
+mutation followAiHubWorkflowChatRequests($workspaceId: ID!, $id: ID!) {
+    followAiHubWorkflowChatRequests(workspaceId: $workspaceId, id: $id) {
+        closedResumeIds
+        openResumeIds
+        workingResumeIds
+    }
+}
