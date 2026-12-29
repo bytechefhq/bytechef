@@ -217,18 +217,18 @@ Tasks inbox section). Load-bearing pieces:
 - **Who Can Answer** (`respondents` on Request Approval, Ask and Wait, the gate and the question tool; suspend keys
   `respondents` and `respondentConnectionIds`). Every in-place path builds a `Responder(place, id, displayName,
   connectionIds)` and calls `checkResponder`, `resumeJob`, `resumeJobWithChoices`, `resumeJobWithAnswers`,
-  `resumeJobWithReply` or `fetchQuestionTextFields`; `ResponderAccessResolver` answers ALLOWED, REFUSED, UNREADABLE or
-  UNRESTRICTED. A
-  refused responder gets `NOT_ALLOWED` and the request stays open. Slack, Telegram, WhatsApp and Teams Bot entries
-  match only when the press came through a connection the request was sent with; ByteChef and Discord entries do not
-  need one. Unsigned resume ids are refused for approvals and questions. The list never satisfies a component rule's
-  reviewer, and a rule's own approval has no list. The model can never set it: the tools take it only from
-  configuration, and `fromAi(` is refused. An absent `respondents` key means no list. A `null` or `[]` value fails
-  the step before anything is asked, and the editor drops a hand-written `[]` the next time the step is edited. The
-  Ask User Question tool with a list in a streamed chat asks nothing and tells the model the questions were not
-  delivered. An old link of the same step can open a later request of that step. A new place in
-  `Respondents.placeOf` also needs a line in `CHANNEL_PLACES` of the client's `useRespondentChannels.ts`; without it
-  the editor always offers the place and never warns about a missing channel.
+  `resumeJobWithReply` or `fetchQuestionTextFields`; a workflow chat of AI Hub passes the signed-in person to
+  `resumeJobStreaming`.
+  `ResponderAccessResolver` answers ALLOWED, REFUSED, UNREADABLE or UNRESTRICTED. A refused responder gets `NOT_ALLOWED`
+  and the request stays open. Slack, Telegram, WhatsApp and Teams Bot entries match only when the press came through a
+  connection the request was sent with; ByteChef and Discord entries do not need one. Unsigned resume ids are refused
+  for approvals and questions. The list never satisfies a component rule's reviewer, and a rule's own approval has no
+  list. The model can never set it: the tools take it only from configuration, and `fromAi(` is refused. An absent
+  `respondents` key means no list. A `null` or `[]` value fails the step before anything is asked, and the editor drops
+  a hand-written `[]` the next time the step is edited. The Ask User Question tool with a list in a streamed chat asks
+  nothing and tells the model the questions were not delivered. An old link of the same step can open a later request of
+  that step. A new place in `Respondents.placeOf` also needs a line in `CHANNEL_PLACES` of the client's
+  `useRespondentChannels.ts`; without it the editor always offers the place and never warns about a missing channel.
 - **Expired approvals FAIL the run, with the reason stored on the job error.** There are three paths:
   - A resume after expiry fails the run and answers `GONE` (410), `bytechef_approval_expired{source=resume}`.
   - The suspend timer → `JobResumeFacade.resumeExpiredJob` → `failExpiredApproval` (`source=timer`). Non-approval
@@ -279,14 +279,17 @@ Tasks inbox section). Load-bearing pieces:
   signed in only through SAML gets 401 on a restricted request.
 - **Distributed EE.** execution-app serves the hosted form with the shared Redis session and resumes in process, so the
   remote `resumeRestrictedJob` has no caller and throws `UnsupportedOperationException`. The other calls go to
-  execution-app over gRPC (`JobResumeFacadeRemoteService`) and carry the `Responder`. Answering a restricted request on
-  the page or through `decideApprovalTask` has not been tried on a distributed deployment, so the user docs still list
-  it as not possible. Requests without a list are unaffected; in-place channels work.
-- **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form) and
-  `ApprovalTaskFacadeImpl.decideApprovalTask` look up the account behind the session's login and compare its email with
-  the list, ignoring case. The login is only the recorded name (`approvedBy`/`answeredBy`). An account that is missing,
-  deactivated or without an email matches no entry. An email change (`POST /api/account`) is not confirmed today, so an
-  address without an account can be taken by any user of the tenant: list only addresses that have an account.
+  execution-app over gRPC (`JobResumeFacadeRemoteService`) and carry the `Responder`, the streamed resume included.
+  `TenantContextServerInterceptor` binds the caller's tenant for every message of a call, so a streamed resume runs in
+  that tenant. Answering a restricted request on the page, in AI Hub or through `decideApprovalTask` has not been tried
+  on a distributed deployment, so the user docs still list it as not possible. Requests without a list are unaffected;
+  in-place channels work.
+- **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form),
+  `ApprovalTaskFacadeImpl.decideApprovalTask` and `AiHubChatFacadeImpl.decideWorkflowChatApproval` look up the account
+  behind the session's login and compare its email with the list, ignoring case. The login is only the recorded name
+  (`approvedBy`/`answeredBy`). An account that is missing, deactivated or without an email matches no entry. An email
+  change (`POST /api/account`) is not confirmed today, so an address without an account can be taken by any user of the
+  tenant: list only addresses that have an account.
 - **SSE.** `SseStreamBridgeRegistry` keys open streams by **(tenantId, jobId)**, because job ids are unique only
   within a tenant, and routes each event by the tenant in its metadata. `SseEmitterStreamBridge` maps `__eventType`
   payloads to named events. On COMPLETED, `SseStreamApplicationEventListener` sends a named `result` event (taken from
@@ -341,6 +344,11 @@ Tasks inbox section). Load-bearing pieces:
     `decideAiHubWorkflowChatApproval` (see `docs/agents/ai-hub.md`). Other surfaces use the resume mutation.
     The answer of a form goes the same way without `approved` (`answerHandler` of `ApprovalForm`), and the AI Hub
     history keeps it as `answered`.
+  - The AI Hub passes the signed-in person on as a `Responder`, so a listed person can answer on the card, and the login
+    is recorded as `approvedBy` or `answeredBy` also for a request without a list. `SignedInAccounts.fetchLogin` decides
+    which sign-ins count, as on the hosted form: a SAML session does not, and then the answer goes on without a person.
+    A typed message never carries a person. The Chats page and `@bytechef/chat` resume without a person, so a restricted
+    request is refused there. An approval that a component rule raised is refused with `REVIEWER_REQUIRED` in every chat.
   - The `@bytechef/chat` SDK has its own `ApprovalCard` plus a `drainSseResponse` continuation.
   - A 410 reads as "expired or already resolved".
 - **Config** (declared in `ApplicationProperties`; defaults from `application-bytechef.yml`):
