@@ -19,6 +19,8 @@ package com.bytechef.platform.ai.skill.facade;
 import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRIES;
 import static com.bytechef.platform.ai.skill.SkillArchiveConstants.MAX_ZIP_ENTRY_SIZE;
 
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
@@ -52,6 +54,7 @@ import java.util.zip.ZipOutputStream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -82,15 +85,19 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     private final AiSkillFileStorage aiSkillFileStorage;
     private final AiSkillService aiSkillService;
     private final AiSkillVersionService aiSkillVersionService;
+    private final ObjectProvider<JobService> jobServiceProvider;
     private final TagService tagService;
 
+    @SuppressFBWarnings("EI")
     AiSkillFacadeImpl(
         AiSkillFileStorage aiSkillFileStorage, AiSkillService aiSkillService,
-        AiSkillVersionService aiSkillVersionService, TagService tagService) {
+        AiSkillVersionService aiSkillVersionService, ObjectProvider<JobService> jobServiceProvider,
+        TagService tagService) {
 
         this.aiSkillFileStorage = aiSkillFileStorage;
         this.aiSkillService = aiSkillService;
         this.aiSkillVersionService = aiSkillVersionService;
+        this.jobServiceProvider = jobServiceProvider;
         this.tagService = tagService;
     }
 
@@ -228,6 +235,25 @@ class AiSkillFacadeImpl implements AiSkillFacade {
     @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
     public byte[] getAiSkillDownload(long id) {
         return getSkillZipBytes(id);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public AiSkillVersionDownload getAiSkillVersionDownload(long id, AiSkillVersionSelector selector) {
+        String workflowId = selector.workflowId();
+        Long jobId = selector.jobId();
+
+        if (workflowId == null && jobId != null) {
+            workflowId = getJobWorkflowId(id, jobId);
+        }
+
+        AiSkillVersion aiSkillVersion = aiSkillVersionService.getAiSkillVersion(
+            id, workflowId, selector.pinnedVersion());
+
+        byte[] bytes = aiSkillFileStorage.readAiSkillFileBytes(aiSkillVersion.getSkillFile());
+
+        return new AiSkillVersionDownload(
+            aiSkillVersion.getName(), aiSkillVersion.getDescription(), aiSkillVersion.getVersion(), bytes);
     }
 
     @Override
@@ -511,6 +537,33 @@ class AiSkillFacadeImpl implements AiSkillFacade {
         aiSkillVersionService.createVersion(updatedAiSkill, skillFile, contentHash, null);
 
         return updatedAiSkill;
+    }
+
+    private String getJobWorkflowId(long aiSkillId, long jobId) {
+        String message = "Cannot determine the workflow of job " + jobId + ", so the version of skill " + aiSkillId +
+            " is unknown";
+
+        JobService jobService = jobServiceProvider.getIfUnique();
+
+        if (jobService == null) {
+            throw new IllegalStateException(message);
+        }
+
+        String workflowId;
+
+        try {
+            Job job = jobService.getJob(jobId);
+
+            workflowId = job.getWorkflowId();
+        } catch (RuntimeException exception) {
+            throw new IllegalStateException(message, exception);
+        }
+
+        if (workflowId == null) {
+            throw new IllegalStateException(message);
+        }
+
+        return workflowId;
     }
 
     private String getLatestContentHash(AiSkill aiSkill, byte[] latestZipBytes) {

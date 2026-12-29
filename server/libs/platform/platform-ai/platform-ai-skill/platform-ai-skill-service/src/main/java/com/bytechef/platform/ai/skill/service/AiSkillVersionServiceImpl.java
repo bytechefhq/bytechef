@@ -21,7 +21,9 @@ import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.platform.ai.skill.repository.AiSkillVersionRepository;
+import com.bytechef.platform.ai.skill.repository.WorkflowAiSkillVersionRepository;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -35,14 +37,19 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 class AiSkillVersionServiceImpl implements AiSkillVersionService {
 
+    private static final int UNPINNED_VERSION = 0;
+
     private final AiSkillRepository aiSkillRepository;
     private final AiSkillVersionRepository aiSkillVersionRepository;
+    private final WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository;
 
     AiSkillVersionServiceImpl(
-        AiSkillRepository aiSkillRepository, AiSkillVersionRepository aiSkillVersionRepository) {
+        AiSkillRepository aiSkillRepository, AiSkillVersionRepository aiSkillVersionRepository,
+        WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository) {
 
         this.aiSkillRepository = aiSkillRepository;
         this.aiSkillVersionRepository = aiSkillVersionRepository;
+        this.workflowAiSkillVersionRepository = workflowAiSkillVersionRepository;
     }
 
     @Override
@@ -74,6 +81,34 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
 
     @Override
     @Transactional(readOnly = true)
+    public AiSkillVersion getAiSkillVersion(
+        long aiSkillId, @Nullable String workflowId, @Nullable Integer pinnedVersion) {
+
+        AiSkill aiSkill = aiSkillRepository.findById(aiSkillId)
+            .orElseThrow(() -> toAiSkillNotFoundException(aiSkillId));
+
+        if (pinnedVersion != null) {
+            return getPinnedVersion(aiSkill, workflowId, pinnedVersion);
+        }
+
+        if (workflowId != null) {
+            Optional<AiSkillVersion> recordedVersion = fetchRecordedVersion(aiSkillId, workflowId);
+
+            if (recordedVersion.isPresent()) {
+                return recordedVersion.get();
+            }
+        }
+
+        if (aiSkill.isDeleted()) {
+            throw toAiSkillNotFoundException(aiSkillId);
+        }
+
+        return aiSkillVersionRepository.findFirstByAiSkillIdAndDeletedFalseOrderByVersionDesc(aiSkillId)
+            .orElseThrow(() -> toAiSkillNotFoundException(aiSkillId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AiSkillVersion> getVersions(long aiSkillId) {
         return aiSkillVersionRepository.findAllByAiSkillIdOrderByVersionDesc(aiSkillId);
     }
@@ -83,6 +118,50 @@ class AiSkillVersionServiceImpl implements AiSkillVersionService {
     public AiSkill lockAiSkill(long id) {
         return aiSkillRepository.findIdForUpdate(id)
             .flatMap(aiSkillRepository::findById)
-            .orElseThrow(() -> new IllegalArgumentException("AiSkill not found with id: " + id));
+            .orElseThrow(() -> toAiSkillNotFoundException(id));
+    }
+
+    private Optional<AiSkillVersion> fetchRecordedVersion(long aiSkillId, String workflowId) {
+        return workflowAiSkillVersionRepository
+            .findByWorkflowIdAndAiSkillIdAndPinnedVersion(workflowId, aiSkillId, UNPINNED_VERSION)
+            .flatMap(
+                workflowAiSkillVersion -> aiSkillVersionRepository.findById(
+                    workflowAiSkillVersion.getAiSkillVersionId()));
+    }
+
+    private AiSkillVersion getPinnedVersion(AiSkill aiSkill, @Nullable String workflowId, int pinnedVersion) {
+        AiSkillVersion aiSkillVersion = aiSkillVersionRepository
+            .findByAiSkillIdAndVersion(aiSkill.getId(), pinnedVersion)
+            .orElseThrow(() -> toVersionNotFoundException(aiSkill.getId(), pinnedVersion));
+
+        if ((!aiSkill.isDeleted() && !aiSkillVersion.isDeleted()) || isRecorded(workflowId, aiSkillVersion)) {
+            return aiSkillVersion;
+        }
+
+        if (aiSkill.isDeleted()) {
+            throw toAiSkillNotFoundException(aiSkill.getId());
+        }
+
+        throw toVersionNotFoundException(aiSkill.getId(), pinnedVersion);
+    }
+
+    private boolean isRecorded(@Nullable String workflowId, AiSkillVersion aiSkillVersion) {
+        if (workflowId == null) {
+            return false;
+        }
+
+        return workflowAiSkillVersionRepository.findAllByWorkflowId(workflowId)
+            .stream()
+            .anyMatch(
+                workflowAiSkillVersion -> Objects.equals(
+                    workflowAiSkillVersion.getAiSkillVersionId(), aiSkillVersion.getId()));
+    }
+
+    private static IllegalArgumentException toAiSkillNotFoundException(long aiSkillId) {
+        return new IllegalArgumentException("AiSkill not found with id: " + aiSkillId);
+    }
+
+    private static IllegalArgumentException toVersionNotFoundException(long aiSkillId, int version) {
+        return new IllegalArgumentException("Version " + version + " of AiSkill with id: " + aiSkillId + " not found");
     }
 }

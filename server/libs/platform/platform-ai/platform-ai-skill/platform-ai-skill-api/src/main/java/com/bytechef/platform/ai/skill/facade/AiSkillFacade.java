@@ -58,6 +58,8 @@ public interface AiSkillFacade {
      */
     AiSkillDownload getAiSkillWithDownload(long id);
 
+    AiSkillVersionDownload getAiSkillVersionDownload(long id, AiSkillVersionSelector selector);
+
     /**
      * Reads a single file from within the skill zip archive. Path must not contain traversal sequences (..) or be
      * absolute.

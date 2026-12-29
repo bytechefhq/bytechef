@@ -21,11 +21,15 @@ import com.bytechef.jackson.config.JacksonConfiguration;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.domain.AiSkillVersion;
+import com.bytechef.platform.ai.skill.domain.WorkflowAiSkillVersion;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorage;
 import com.bytechef.platform.ai.skill.file.storage.AiSkillFileStorageImpl;
 import com.bytechef.platform.ai.skill.repository.AiSkillRepository;
 import com.bytechef.platform.ai.skill.repository.AiSkillVersionRepository;
+import com.bytechef.platform.ai.skill.repository.WorkflowAiSkillVersionRepository;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -82,6 +86,9 @@ class RemoteAiSkillFacadeClientIntTest {
     @Autowired
     private ObjectMapper objectMapper;
 
+    @Autowired
+    private WorkflowAiSkillVersionRepository workflowAiSkillVersionRepository;
+
     private ManagedChannel managedChannel;
     private RemoteAiSkillFacadeClient remoteAiSkillFacadeClient;
     private Server server;
@@ -111,6 +118,7 @@ class RemoteAiSkillFacadeClientIntTest {
         managedChannel.shutdownNow();
         server.shutdownNow();
 
+        workflowAiSkillVersionRepository.deleteAll();
         aiSkillRepository.deleteAll();
     }
 
@@ -231,6 +239,55 @@ class RemoteAiSkillFacadeClientIntTest {
             .getName()).isEqualTo("downloadable");
         assertThat(aiSkillDownload.bytes()).isEqualTo(remoteAiSkillFacadeClient.getAiSkillDownload(aiSkill.getId()));
         assertThat(aiSkillDownload.bytes()).startsWith((byte) 'P', (byte) 'K');
+    }
+
+    @Test
+    void testARecordedVersionIsReturned() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions(
+            "recorded", null, "Record me.", null);
+
+        long id = aiSkill.getId();
+
+        remoteAiSkillFacadeClient.updateAiSkill(id, "renamed", "Second");
+
+        AiSkillVersion firstAiSkillVersion = aiSkillVersionRepository.findByAiSkillIdAndVersion(id, 1)
+            .orElseThrow();
+
+        WorkflowAiSkillVersion workflowAiSkillVersion = new WorkflowAiSkillVersion();
+
+        workflowAiSkillVersion.setWorkflowId("workflow");
+        workflowAiSkillVersion.setAiSkillId(id);
+        workflowAiSkillVersion.setAiSkillVersionId(firstAiSkillVersion.getId());
+
+        workflowAiSkillVersionRepository.save(workflowAiSkillVersion);
+
+        AiSkillVersionDownload recordedDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector("workflow", null, null));
+
+        assertThat(recordedDownload.name()).isEqualTo("recorded");
+        assertThat(recordedDownload.description()).isNull();
+        assertThat(recordedDownload.version()).isEqualTo(1);
+        assertThat(recordedDownload.bytes()).startsWith((byte) 'P', (byte) 'K');
+
+        AiSkillVersionDownload pinnedDownload = remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+            id, new AiSkillVersionSelector("workflow", null, 2));
+
+        assertThat(pinnedDownload.name()).isEqualTo("renamed");
+        assertThat(pinnedDownload.description()).isEqualTo("Second");
+        assertThat(pinnedDownload.version()).isEqualTo(2);
+    }
+
+    @Test
+    void testAMissingVersionIsRejectedAsAnIllegalArgument() {
+        AiSkill aiSkill = remoteAiSkillFacadeClient.createAiSkillFromInstructions("missing", null, "Miss.", null);
+
+        long id = aiSkill.getId();
+
+        assertThatThrownBy(
+            () -> remoteAiSkillFacadeClient.getAiSkillVersionDownload(
+                id, new AiSkillVersionSelector(null, null, 9)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessage("Version 9 of AiSkill with id: " + id + " not found");
     }
 
     @Test

@@ -11,6 +11,8 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillDownloadRespon
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillIdRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillResponse;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillsResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.ArchiveResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.CreateAiSkillFromInstructionsRequest;
@@ -27,6 +29,8 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillTagsRequ
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillWithFilesRequest;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.google.protobuf.ByteString;
 import com.google.protobuf.Empty;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -115,6 +119,32 @@ public class AiSkillFacadeRemoteServiceGrpcServer
             FilePathsResponse.newBuilder()
                 .addAllPaths(aiSkillFacade.getAiSkillFilePaths(request.getId()))
                 .build());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getAiSkillVersionDownload(
+        AiSkillVersionDownloadRequest request, StreamObserver<AiSkillVersionDownloadResponse> responseObserver) {
+
+        AiSkillVersionSelector selector = new AiSkillVersionSelector(
+            request.hasWorkflowId() ? request.getWorkflowId() : null, request.hasJobId() ? request.getJobId() : null,
+            request.hasPinnedVersion() ? request.getPinnedVersion() : null);
+
+        AiSkillVersionDownload aiSkillVersionDownload = aiSkillFacade.getAiSkillVersionDownload(
+            request.getId(), selector);
+
+        AiSkillVersionDownloadResponse.Builder builder = AiSkillVersionDownloadResponse.newBuilder()
+            .setArchive(ByteString.copyFrom(aiSkillVersionDownload.bytes()))
+            .setName(aiSkillVersionDownload.name())
+            .setVersion(aiSkillVersionDownload.version());
+
+        String description = aiSkillVersionDownload.description();
+
+        if (description != null) {
+            builder.setDescription(description);
+        }
+
+        responseObserver.onNext(builder.build());
         responseObserver.onCompleted();
     }
 

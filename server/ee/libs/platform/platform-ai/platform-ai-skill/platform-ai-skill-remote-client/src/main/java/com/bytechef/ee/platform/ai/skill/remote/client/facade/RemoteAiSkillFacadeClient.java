@@ -12,6 +12,8 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillDownloadRespon
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillIdRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillResponse;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadRequest;
+import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.AiSkillVersionDownloadResponse;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.CreateAiSkillFromInstructionsRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.CreateAiSkillRequest;
 import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.SkillFileRequest;
@@ -24,6 +26,8 @@ import com.bytechef.ee.platform.ai.skill.remote.grpc.proto.UpdateAiSkillWithFile
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.ai.skill.domain.AiSkill;
 import com.bytechef.platform.ai.skill.facade.AiSkillFacade;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionDownload;
+import com.bytechef.platform.ai.skill.facade.AiSkillVersionSelector;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.tag.domain.Tag;
 import com.google.protobuf.ByteString;
@@ -114,6 +118,40 @@ public class RemoteAiSkillFacadeClient implements AiSkillFacade {
     public byte[] getAiSkillDownload(long id) {
         return call(() -> getStub().getAiSkillDownload(toIdRequest(id))).getArchive()
             .toByteArray();
+    }
+
+    @Override
+    public AiSkillVersionDownload getAiSkillVersionDownload(long id, AiSkillVersionSelector selector) {
+        AiSkillVersionDownloadRequest.Builder builder = AiSkillVersionDownloadRequest.newBuilder()
+            .setId(id);
+
+        String workflowId = selector.workflowId();
+
+        if (workflowId != null) {
+            builder.setWorkflowId(workflowId);
+        }
+
+        Long jobId = selector.jobId();
+
+        if (jobId != null) {
+            builder.setJobId(jobId);
+        }
+
+        Integer pinnedVersion = selector.pinnedVersion();
+
+        if (pinnedVersion != null) {
+            builder.setPinnedVersion(pinnedVersion);
+        }
+
+        AiSkillVersionDownloadResponse aiSkillVersionDownloadResponse = call(
+            () -> getStub().getAiSkillVersionDownload(builder.build()));
+
+        ByteString archive = aiSkillVersionDownloadResponse.getArchive();
+
+        return new AiSkillVersionDownload(
+            aiSkillVersionDownloadResponse.getName(),
+            aiSkillVersionDownloadResponse.hasDescription() ? aiSkillVersionDownloadResponse.getDescription() : null,
+            aiSkillVersionDownloadResponse.getVersion(), archive.toByteArray());
     }
 
     @Override

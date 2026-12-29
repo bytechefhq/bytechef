@@ -33,6 +33,8 @@ public interface AiSkillVersionService {
 
     Optional<AiSkillVersion> fetchLatestVersion(long aiSkillId);
 
+    AiSkillVersion getAiSkillVersion(long aiSkillId, @Nullable String workflowId, @Nullable Integer pinnedVersion);
+
     List<AiSkillVersion> getVersions(long aiSkillId);
 
     AiSkill lockAiSkill(long id);
