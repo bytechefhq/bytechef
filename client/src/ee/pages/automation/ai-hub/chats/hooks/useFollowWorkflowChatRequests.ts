@@ -24,18 +24,32 @@ import {
     FollowAiHubWorkflowChatRequestsMutation,
     FollowAiHubWorkflowChatRequestsMutationVariables,
 } from '@/shared/middleware/graphql';
-import {fetcher} from '@/shared/middleware/graphqlFetcher';
+import {GraphQLHttpError, GraphQLResponseError, fetcher} from '@/shared/middleware/graphqlFetcher';
 import {useQuery} from '@tanstack/react-query';
 import {useEffect, useRef} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
+const REFUSED_CLASSIFICATIONS: ReadonlySet<string> = new Set(['FORBIDDEN', 'NOT_FOUND']);
+
 interface UseFollowWorkflowChatRequestsProps {
-    onChanged: (threadId: string) => void;
+    onChanged: (threadId: string) => Promise<boolean>;
+}
+
+function isRefused(error: Error | null): boolean {
+    if (error instanceof GraphQLHttpError) {
+        return error.status === 403 || error.status === 404;
+    }
+
+    return (
+        error instanceof GraphQLResponseError &&
+        REFUSED_CLASSIFICATIONS.has(String(error.extensions?.classification ?? ''))
+    );
 }
 
 export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChatRequestsProps): void {
     const openedAtRef = useRef<number | null>(null);
     const reloadedResumeIdsRef = useRef(new Set<string>());
+    const reloadingRef = useRef(false);
 
     const threadId = useAiHubStore((state) => state.chatId);
     const messagesLoading = useAiHubStore((state) => state.messagesLoading);
@@ -68,7 +82,18 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
         },
         queryKey: [...AI_HUB_CLOSED_REQUESTS_QUERY_KEY, currentWorkspaceId, currentChatId, undecidedResumeIds],
         refetchInterval: ({state}) => {
-            if (state.data && !state.data.openResumeIds.length && !state.data.workingResumeIds.length) {
+            if (isRefused(state.error)) {
+                return false;
+            }
+
+            if (
+                state.data &&
+                !state.data.openResumeIds.length &&
+                !state.data.workingResumeIds.length &&
+                !state.data.closedResumeIds.some(
+                    (resumeId) => undecidedResumeIds.includes(resumeId) && !reloadedResumeIdsRef.current.has(resumeId)
+                )
+            ) {
                 return false;
             }
 
@@ -88,7 +113,12 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
     useEffect(() => {
         const {chatId, markWorkflowApprovalDecided, messages} = aiHubStore.getState();
 
-        if (!data?.threadId || data.threadId !== chatId || isChatRunning(aiHubRunStateStore.getState(), chatId)) {
+        if (
+            reloadingRef.current ||
+            !data?.threadId ||
+            data.threadId !== chatId ||
+            isChatRunning(aiHubRunStateStore.getState(), chatId)
+        ) {
             return;
         }
 
@@ -99,11 +129,17 @@ export function useFollowWorkflowChatRequests({onChanged}: UseFollowWorkflowChat
         );
 
         if (closedResumeIds.length > 0) {
-            closedResumeIds.forEach((resumeId) => reloadedResumeIdsRef.current.add(resumeId));
+            reloadingRef.current = true;
 
-            aiHubChatsStore.getState().clearActivityState(chatId);
-
-            onChanged(chatId);
+            void onChanged(chatId)
+                .then((reloaded) => {
+                    if (reloaded) {
+                        closedResumeIds.forEach((resumeId) => reloadedResumeIdsRef.current.add(resumeId));
+                    }
+                })
+                .finally(() => {
+                    reloadingRef.current = false;
+                });
 
             return;
         }

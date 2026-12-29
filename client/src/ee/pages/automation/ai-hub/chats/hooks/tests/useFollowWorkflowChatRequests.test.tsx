@@ -7,6 +7,7 @@ import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {AiHubChatKind} from '@/shared/middleware/graphql';
+import {GraphQLHttpError, GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {type ThreadMessageLike} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider, focusManager} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
@@ -20,7 +21,8 @@ const hoisted = vi.hoisted(() => ({
     followMock: vi.fn(),
 }));
 
-vi.mock('@/shared/middleware/graphqlFetcher', () => ({
+vi.mock('@/shared/middleware/graphqlFetcher', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphqlFetcher')>()),
     fetcher: (_document: unknown, variables: unknown) => () => hoisted.followMock(variables),
 }));
 
@@ -84,6 +86,7 @@ describe('useFollowWorkflowChatRequests', () => {
 
         hoisted.chatKindsById = {5: AiHubChatKind.WorkflowChat, 6: AiHubChatKind.WorkflowChat};
         hoisted.followMock.mockResolvedValue(toAnswer({open: ['token']}));
+        onChanged.mockResolvedValue(true);
 
         useWorkspaceStore.setState({currentWorkspaceId: 1});
 
@@ -216,8 +219,6 @@ describe('useFollowWorkflowChatRequests', () => {
     });
 
     it('loads the messages again when a card it shows as open was closed', async () => {
-        aiHubChatsStore.getState().setActivityState('thread-5', 'paused');
-
         hoisted.followMock
             .mockResolvedValueOnce(toAnswer({open: ['token']}))
             .mockResolvedValue(toAnswer({closed: ['token'], open: ['token-2']}));
@@ -231,10 +232,40 @@ describe('useFollowWorkflowChatRequests', () => {
         await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL + 1);
 
         expect(onChanged).toHaveBeenCalledExactlyOnceWith('thread-5');
-        expect(aiHubChatsStore.getState().chatActivity['thread-5']).toBeUndefined();
 
         await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL * 2);
 
+        expect(onChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads the messages again at the next look when that failed', async () => {
+        hoisted.followMock.mockResolvedValue(toAnswer({closed: ['token']}));
+        onChanged.mockResolvedValueOnce(false);
+
+        renderFollow();
+
+        await advance(0);
+
+        expect(onChanged).toHaveBeenCalledTimes(1);
+
+        await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL + 1);
+
+        expect(onChanged).toHaveBeenCalledTimes(2);
+
+        await advance(AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL * 2);
+
+        expect(onChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not load the messages twice at the same time', async () => {
+        hoisted.followMock.mockResolvedValue(toAnswer({closed: ['token'], open: ['token-2']}));
+        onChanged.mockReturnValue(new Promise(() => undefined));
+
+        renderFollow();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_POLL_INTERVAL * 3);
+
+        expect(hoisted.followMock.mock.calls.length).toBeGreaterThan(2);
         expect(onChanged).toHaveBeenCalledTimes(1);
     });
 
@@ -321,6 +352,21 @@ describe('useFollowWorkflowChatRequests', () => {
         await advance(10);
 
         expect(onChanged).toHaveBeenCalledExactlyOnceWith('thread-5');
+    });
+
+    it.each([
+        ['is not allowed', new GraphQLResponseError('Access denied', {classification: 'FORBIDDEN'})],
+        ['finds no chat', new GraphQLResponseError('Not found', {classification: 'NOT_FOUND'})],
+        ['gets the status 403', new GraphQLHttpError(403)],
+        ['gets the status 404', new GraphQLHttpError(404)],
+    ])('stops asking when it %s', async (_name, error) => {
+        hoisted.followMock.mockRejectedValue(error);
+
+        renderFollow();
+
+        await advance(AI_HUB_CLOSED_REQUESTS_LONG_POLL_INTERVAL * 6);
+
+        expect(hoisted.followMock).toHaveBeenCalledTimes(1);
     });
 
     it('goes on after a failed look', async () => {
