@@ -1,8 +1,9 @@
 import {TooltipProvider} from '@/components/ui/tooltip';
 import AiHubScheduledAgents from '@/ee/pages/automation/ai-hub/scheduled/AiHubScheduledAgents';
+import {environmentStore} from '@/shared/stores/useEnvironmentStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 const {agentListMock, useAgentsMock} = vi.hoisted(() => ({agentListMock: vi.fn(), useAgentsMock: vi.fn()}));
@@ -30,9 +31,13 @@ const scheduledAgent = {
 const renderPage = () =>
     render(
         <QueryClientProvider client={new QueryClient()}>
-            <MemoryRouter>
+            <MemoryRouter initialEntries={['/automation/ai-hub/scheduled']}>
                 <TooltipProvider>
-                    <AiHubScheduledAgents />
+                    <Routes>
+                        <Route element={<AiHubScheduledAgents />} path="/automation/ai-hub/scheduled" />
+
+                        <Route element={<div>AI Hub home</div>} path="/automation/ai-hub" />
+                    </Routes>
                 </TooltipProvider>
             </MemoryRouter>
         </QueryClientProvider>
@@ -41,6 +46,7 @@ const renderPage = () =>
 describe('AiHubScheduledAgents', () => {
     beforeEach(() => {
         agentListMock.mockReset();
+        environmentStore.setState({currentEnvironmentId: 0});
         useAgentsMock.mockReturnValue({agents: [], agentsError: undefined, agentsIsLoading: false});
     });
 
@@ -70,6 +76,15 @@ describe('AiHubScheduledAgents', () => {
         expect(agentListMock).not.toHaveBeenCalled();
         expect(screen.getByText('No scheduled tasks')).toBeInTheDocument();
     });
+    it('opens the AI Hub instead outside the Development environment', () => {
+        environmentStore.setState({currentEnvironmentId: 2});
+
+        renderPage();
+
+        expect(screen.getByText('AI Hub home')).toBeInTheDocument();
+        expect(screen.queryByText('No scheduled tasks')).not.toBeInTheDocument();
+    });
+
     it('keeps the AI Hub sidebar', () => {
         renderPage();
 

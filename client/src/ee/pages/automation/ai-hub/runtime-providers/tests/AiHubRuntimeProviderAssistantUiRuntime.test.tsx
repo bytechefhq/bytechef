@@ -74,6 +74,7 @@ vi.mock('@/shared/middleware/graphqlFetcher', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
+    useLocation: () => ({pathname: '/automation/ai-hub'}),
     useNavigate: () => vi.fn(),
 }));
 

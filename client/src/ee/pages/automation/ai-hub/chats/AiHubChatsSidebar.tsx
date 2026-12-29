@@ -27,6 +27,7 @@ import {
     useAiHubRunStateStore,
 } from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import {DEVELOPMENT_ENVIRONMENT} from '@/shared/constants';
 import {AiHubChatStatus, useAiHubChatsQuery} from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {
@@ -322,17 +323,19 @@ const AiHubChatsSidebar = () => {
                     <span>New Chat</span>
                 </Link>
 
-                <Link
-                    className={twMerge(
-                        'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
-                        isOnScheduledTasks && 'bg-accent font-semibold text-foreground'
-                    )}
-                    to="/automation/ai-hub/scheduled"
-                >
-                    <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" />
+                {currentEnvironmentId === DEVELOPMENT_ENVIRONMENT && (
+                    <Link
+                        className={twMerge(
+                            'flex items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
+                            isOnScheduledTasks && 'bg-accent font-semibold text-foreground'
+                        )}
+                        to="/automation/ai-hub/scheduled"
+                    >
+                        <CalendarClockIcon className="size-4 shrink-0 text-muted-foreground" />
 
-                    <span>Scheduled Tasks</span>
-                </Link>
+                        <span>Scheduled Tasks</span>
+                    </Link>
+                )}
             </div>
 
             <div className="flex items-center justify-between gap-2 px-2">

@@ -33,15 +33,15 @@ interface ToolApprovalRowI {
     toolName: string;
 }
 
-const {mockGetActiveRunId, mockGetChatArtifacts, mockGetChatMessages, mockGetToolApprovals, navigateMock} = vi.hoisted(
-    () => ({
+const {locationRef, mockGetActiveRunId, mockGetChatArtifacts, mockGetChatMessages, mockGetToolApprovals, navigateMock} =
+    vi.hoisted(() => ({
+        locationRef: {current: '/automation/ai-hub'},
         mockGetActiveRunId: vi.fn<() => Promise<string | null>>(),
         mockGetChatArtifacts: vi.fn<() => Promise<unknown[]>>(),
         mockGetChatMessages: vi.fn<() => Promise<unknown[]>>(),
         mockGetToolApprovals: vi.fn<() => Promise<unknown[]>>(),
         navigateMock: vi.fn(),
-    })
-);
+    }));
 
 vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn((selector: (state: {currentWorkspaceId: number}) => unknown) =>
@@ -50,6 +50,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
+    useLocation: () => ({pathname: locationRef.current}),
     useNavigate: () => navigateMock,
 }));
 
@@ -135,6 +136,8 @@ describe('useSwitchChat', () => {
     beforeEach(() => {
         vi.clearAllMocks();
 
+        locationRef.current = '/automation/ai-hub';
+
         mockGetActiveRunId.mockResolvedValue(null);
         mockGetChatArtifacts.mockResolvedValue([]);
         mockGetToolApprovals.mockResolvedValue([]);
@@ -170,15 +173,21 @@ describe('useSwitchChat', () => {
         aiHubChatsStore.setState({setCurrentChatId: originalSetId});
     });
 
-    it('returns to the open chat without loading it again', async () => {
+    it('loads the open chat again and follows its run when returning from another page', async () => {
         const chat = buildChat();
+
+        locationRef.current = '/automation/ai-hub/scheduled';
+
+        mockGetActiveRunId.mockResolvedValue('run-1');
+        mockGetChatMessages.mockResolvedValue([]);
 
         aiHubStore.setState({chatId: chat.threadId});
         aiHubChatsStore.setState({currentChatId: chat.id});
 
         expect(await switchTo(chat)).toBe(true);
         expect(navigateMock).toHaveBeenCalledWith(`/automation/ai-hub/chats/${chat.id}`);
-        expect(mockGetChatMessages).not.toHaveBeenCalled();
+        expect(mockGetChatMessages).toHaveBeenCalledTimes(1);
+        expect(isChatRunning(aiHubRunStateStore.getState(), chat.threadId)).toBe(true);
     });
 
     it('restores the resources a user message was sent with', async () => {
@@ -1145,6 +1154,8 @@ describe('useSwitchChat', () => {
 
     it('leaves the focused chat and its streaming reply alone when that chat is selected again', async () => {
         const streamingReply = {content: 'partial answer', id: 'streaming-reply', role: 'assistant' as const};
+
+        locationRef.current = '/automation/ai-hub/chats/7';
 
         aiHubStore.setState({chatId: 'thread-target', messages: [streamingReply], messagesLoading: false});
         aiHubChatsStore.setState({currentChatId: 7});

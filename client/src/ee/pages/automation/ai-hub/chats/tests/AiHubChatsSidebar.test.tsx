@@ -13,6 +13,7 @@ import AiHubChatsSidebar, {CHATS_PAGE_SIZE, getChatsPage} from '../AiHubChatsSid
 
 const {
     aiHubRunningChatIdsMock,
+    environmentIdRef,
     generateAiHubChatTitleMock,
     liveWorkflowLabelRef,
     mockChatsDataRef,
@@ -22,6 +23,7 @@ const {
     useAiHubChatsQueryMock,
 } = vi.hoisted(() => ({
     aiHubRunningChatIdsMock: vi.fn(),
+    environmentIdRef: {current: 0},
     generateAiHubChatTitleMock: vi.fn(),
     liveWorkflowLabelRef: {current: null as string | null},
     mockChatsDataRef: {current: [] as AiHubChatI[]},
@@ -44,7 +46,7 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
 }));
 vi.mock('@/shared/stores/useEnvironmentStore', () => ({
     useEnvironmentStore: (selector: (state: {currentEnvironmentId: number}) => unknown) =>
-        selector({currentEnvironmentId: 2}),
+        selector({currentEnvironmentId: environmentIdRef.current}),
 }));
 vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
     const {useMutation, useQuery} = await import('@tanstack/react-query');
@@ -191,6 +193,17 @@ describe('AiHubChatsSidebar', () => {
         expect(screen.queryByText('Shared with me')).toBeNull();
     });
 
+    it('offers Scheduled Tasks only in the Development environment', () => {
+        environmentIdRef.current = 2;
+
+        renderSidebar();
+
+        expect(screen.getByRole('link', {name: 'New Chat'})).toBeInTheDocument();
+        expect(screen.queryByRole('link', {name: 'Scheduled Tasks'})).not.toBeInTheDocument();
+
+        environmentIdRef.current = 0;
+    });
+
     it('marks Scheduled Tasks instead of the open chat on the Scheduled Tasks page', () => {
         mockChatsDataRef.current = [buildChat({id: 3, title: 'Open chat'})];
 
@@ -215,7 +228,7 @@ describe('AiHubChatsSidebar', () => {
         renderSidebar();
 
         expect(useAiHubChatsQueryMock).toHaveBeenCalledWith({
-            environment: 2,
+            environment: 0,
             status: AiHubChatStatus.Active,
             workspaceId: '1',
         });
@@ -268,7 +281,7 @@ describe('AiHubChatsSidebar', () => {
 
         expect(aiHubChatsStore.getState().activeFilter).toBe(AiHubChatStatus.Archived);
         expect(useAiHubChatsQueryMock).toHaveBeenLastCalledWith({
-            environment: 2,
+            environment: 0,
             status: AiHubChatStatus.Archived,
             workspaceId: '1',
         });
@@ -340,7 +353,7 @@ describe('AiHubChatsSidebar', () => {
 
         await waitFor(() => expect(screen.getAllByLabelText('Chat is running')).toHaveLength(2));
 
-        expect(aiHubRunningChatIdsMock).toHaveBeenCalledWith({environment: 2, workspaceId: '1'});
+        expect(aiHubRunningChatIdsMock).toHaveBeenCalledWith({environment: 0, workspaceId: '1'});
 
         aiHubRunningChatIdsMock.mockResolvedValue({aiHubRunningChatIds: ['2']});
 
