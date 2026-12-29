@@ -32,6 +32,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.agent.WorkflowChatRequestFollower;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
@@ -288,6 +289,28 @@ class AiHubFacadeMethodSecurityTest {
 
         verify(aiHubChatService, never()).getChat(anyLong(), anyLong());
         verifyNoInteractions(webhookBridgeAgent);
+    }
+
+    @Test
+    void testFollowingWorkflowChatRequestsNeedsTheOwnerAndTheWorkflowViewScope() {
+        when(aiHubChatService.getChat(CHAT_ID, WORKSPACE_ID))
+            .thenThrow(new NotFoundException("AiHubChat not found", AiHubChatErrorType.CHAT_NOT_FOUND));
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "AI_HUB_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
+            .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.hasResourceScope(CHAT_ID, "AiHubChat", "WORKFLOW_VIEW")).thenReturn(true);
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(false);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
+            .isInstanceOf(AccessDeniedException.class);
+
+        when(permissionService.isResourceOwner("AiHubChat", CHAT_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
+            .isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -549,6 +572,11 @@ class AiHubFacadeMethodSecurityTest {
         @Bean
         WebhookBridgeAgent webhookBridgeAgent() {
             return mock(WebhookBridgeAgent.class);
+        }
+
+        @Bean
+        WorkflowChatRequestFollower workflowChatRequestFollower() {
+            return mock(WorkflowChatRequestFollower.class);
         }
     }
 }
