@@ -7,6 +7,7 @@ import {Label} from '@/components/ui/label';
 import {Popover, PopoverContent, PopoverTrigger} from '@/components/ui/popover';
 import {useClusterElementContext} from '@/pages/platform/workflow-editor/components/properties/ClusterElementContext';
 import useClusterElementContextOptionsQuery from '@/pages/platform/workflow-editor/components/properties/hooks/useClusterElementContextOptionsQuery';
+import {isExpressionText} from '@/pages/platform/workflow-editor/components/properties/respondentRows';
 import {ERROR_MESSAGES} from '@/shared/errorMessages';
 import {
     WorkflowNodeOptionKeys,
@@ -346,6 +347,18 @@ const PropertyComboBox = ({
         [options, value]
     );
 
+    const unknownOptionValue = useMemo(() => {
+        const hasStaticOptions = !optionsDataSource && !optionsLoadedDynamically && options.length > 0;
+
+        if (!hasStaticOptions || currentOption || value == null) {
+            return undefined;
+        }
+
+        const stringValue = String(value);
+
+        return isExpressionText(stringValue) ? undefined : stringValue;
+    }, [currentOption, options.length, optionsDataSource, optionsLoadedDynamically, value]);
+
     const defaultOptionLabel = useMemo(() => {
         if (defaultValue === undefined || defaultValue === null || defaultValue === '') {
             return undefined;
@@ -564,7 +577,7 @@ const PropertyComboBox = ({
                             className={twMerge(
                                 'relative h-auto min-h-9 w-full justify-between py-1.5 font-normal whitespace-normal',
                                 showInputTypeSwitchButton && 'mt-0',
-                                error &&
+                                (error || unknownOptionValue) &&
                                     'border-stroke-destructive-secondary ring-[3px] ring-stroke-destructive-secondary focus-visible:border-stroke-destructive-secondary focus-visible:ring-stroke-destructive-secondary'
                             )}
                             disabled={
@@ -603,10 +616,11 @@ const PropertyComboBox = ({
                                 !(isLoading || isClusterElementNodeOptionsLoading || isClusterElementOptionsLoading)) ||
                                 !lookupDependsOnValues) && (
                                 <>
-                                    {currentOption ? (
+                                    {currentOption || unknownOptionValue ? (
                                         <span
                                             className={twMerge(
                                                 'flex w-full items-center text-left font-normal',
+                                                !currentOption && 'text-content-destructive-primary',
                                                 leadingIcon && 'ml-9'
                                             )}
                                         >
@@ -617,7 +631,7 @@ const PropertyComboBox = ({
                                                 />
                                             )}
 
-                                            {currentOption?.label}
+                                            {currentOption?.label ?? unknownOptionValue}
                                         </span>
                                     ) : (
                                         !refetchingWithoutOptions && (
@@ -731,9 +745,11 @@ const PropertyComboBox = ({
                 </PopoverContent>
             </Popover>
 
-            {error && !optionsLoadedDynamically && (
+            {((error && !optionsLoadedDynamically) || unknownOptionValue) && (
                 <p className="mt-2 text-sm text-content-destructive-primary" id={`${name}-error`} role="alert">
-                    {errorMessage || ERROR_MESSAGES.PROPERTY.FIELD_REQUIRED}
+                    {error
+                        ? errorMessage || ERROR_MESSAGES.PROPERTY.FIELD_REQUIRED
+                        : ERROR_MESSAGES.PROPERTY.OPTION_NOT_AVAILABLE(unknownOptionValue!)}
                 </p>
             )}
         </fieldset>

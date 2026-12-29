@@ -34,6 +34,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
@@ -42,6 +44,8 @@ import org.springframework.stereotype.Component;
 @Component
 @SuppressFBWarnings("EI")
 public class GraalVmTaskRunner implements TaskRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(GraalVmTaskRunner.class);
 
     private static final Duration DEFAULT_TRUSTED_TIMEOUT = Duration.ofMinutes(5);
 
@@ -169,9 +173,13 @@ public class GraalVmTaskRunner implements TaskRunner {
         if (scriptSandboxMode == ScriptSandboxMode.TRUSTED &&
             !TaskRunnerTrustedMode.isEnabled(applicationProperties)) {
 
+            log.warn(
+                "A script task asked for the GraalVM runner's '{}' mode, which is not enabled; an operator can " +
+                    "enable it with {}=true",
+                TRUSTED, TaskRunnerTrustedMode.getPropertyName());
+
             throw new IllegalArgumentException(
-                "The GraalVM runner's '%s' mode is not enabled. An operator must enable it with %s=true."
-                    .formatted(TRUSTED, TaskRunnerTrustedMode.getPropertyName()));
+                "Trusted mode is not available on this server. In the Task Runner settings, set Mode to Strict.");
         }
 
         return scriptSandboxMode;
