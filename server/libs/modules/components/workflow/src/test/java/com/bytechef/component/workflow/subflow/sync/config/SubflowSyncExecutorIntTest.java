@@ -97,6 +97,8 @@ class SubflowSyncExecutorIntTest {
         {"name": "result", "value": "${subflow_1.answer}"}
         """;
 
+    private static final long MISSING_JOB_ID = 987654321L;
+
     private final ChildJobPrincipalFactory childJobPrincipalFactory = mock(ChildJobPrincipalFactory.class);
     private final List<Long> createdJobIds = new CopyOnWriteArrayList<>();
     private final Map<Long, Long> jobPrincipalIds = new ConcurrentHashMap<>();
@@ -251,15 +253,45 @@ class SubflowSyncExecutorIntTest {
             .allSatisfy(calledJob -> assertThat(calledJob.getMetadata("startedFromApp")).isNull());
     }
 
+    @Test
+    void testACallOfARunThatCannotBeFoundIsRefused() {
+        addWorkflow("tool", CALL_TASK, CALLER_OUTPUT);
+        addWorkflow("called-deployed", CALLED_ECHO_TASK, CALLED_OUTPUT);
+
+        assertThatThrownBy(() -> execute(MISSING_JOB_ID))
+            .hasMessageContaining("The workflow can't be called because the calling run could not be read.");
+        assertThat(createdJobIds).isEmpty();
+    }
+
+    @Test
+    void testAnEditorRunThatCannotBeFoundCallsAWorkflow() {
+        addWorkflow("tool", CALLED_ECHO_TASK, CALLED_OUTPUT);
+
+        when(subflowResolver.resolveSubflow("tool-uuid", "newWorkflowCall", true))
+            .thenReturn(new Subflow("tool", "trigger_1"));
+
+        Object result = execute(Map.of("text", "hi"), true, MISSING_JOB_ID);
+
+        assertThat(result).isEqualTo(Map.of("answer", "hi"));
+        assertThat(getCalledJobs(null))
+            .singleElement()
+            .satisfies(calledJob -> assertThat(calledJob.getMetadata("startedFromApp")).isNull());
+    }
+
     private Object execute() {
         return execute(null);
     }
 
     private Object execute(@Nullable Long callerJobId) {
+        return execute(Map.of(), false, callerJobId);
+    }
+
+    private Object execute(Map<String, ?> inputs, boolean editorEnvironment, @Nullable Long callerJobId) {
         return assertTimeoutPreemptively(
             Duration.ofSeconds(10), () -> TenantContext.callWithTenantId(
                 "public",
-                () -> subflowSyncExecutor.execute("tool-uuid", "newWorkflowCall", Map.of(), false, callerJobId, null)));
+                () -> subflowSyncExecutor.execute(
+                    "tool-uuid", "newWorkflowCall", inputs, editorEnvironment, callerJobId, null)));
     }
 
     private List<Job> getCalledJobs(@Nullable Long callerJobId) {

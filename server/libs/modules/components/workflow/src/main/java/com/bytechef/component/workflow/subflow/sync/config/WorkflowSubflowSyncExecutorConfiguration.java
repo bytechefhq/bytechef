@@ -112,6 +112,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
 
     private static final Logger log = LoggerFactory.getLogger(WorkflowSubflowSyncExecutorConfiguration.class);
 
+    private static final String CALLER_NOT_FOUND_MESSAGE =
+        "The workflow can't be called because the calling run could not be read.";
     private static final String SUSPENDING_TASK_MESSAGE =
         "A sub-workflow called synchronously (in the editor, or from a workflow that returns a synchronous " +
             "response) can't pause. Step '%s' (%s) would pause it. Run the calling workflow asynchronously, or " +
@@ -168,7 +170,7 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                 String workflowUuid, String triggerName, Map<String, ?> inputs, boolean editorEnvironment,
                 @Nullable Long callerJobId, @Nullable Long environmentId) {
 
-                Map<String, ?> callerJobMetadata = getJobMetadata(jobService, callerJobId);
+                Map<String, ?> callerJobMetadata = getCallerJobMetadata(jobService, callerJobId, editorEnvironment);
 
                 int depth = MapUtils.getInteger(callerJobMetadata, SubflowRequestConstants.SUBFLOW_DEPTH, 0) + 1;
 
@@ -309,12 +311,18 @@ public class WorkflowSubflowSyncExecutorConfiguration {
         return agent.getMaxSubflowDepth();
     }
 
-    private static Map<String, ?> getJobMetadata(JobService jobService, @Nullable Long jobId) {
-        if (jobId == null) {
+    private static Map<String, ?> getCallerJobMetadata(
+        JobService jobService, @Nullable Long callerJobId, boolean editorEnvironment) {
+
+        if (callerJobId == null) {
             return Map.of();
         }
 
-        Optional<Job> jobOptional = jobService.fetchJob(jobId);
+        Optional<Job> jobOptional = jobService.fetchJob(callerJobId);
+
+        if (jobOptional.isEmpty() && !editorEnvironment) {
+            throw new IllegalStateException(CALLER_NOT_FOUND_MESSAGE);
+        }
 
         return jobOptional.<Map<String, ?>>map(Job::getMetadata)
             .orElse(Map.of());
