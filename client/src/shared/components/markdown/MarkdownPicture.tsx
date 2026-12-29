@@ -1,11 +1,13 @@
 import {isByteChefPicture} from '@/shared/util/markdown-picture-utils';
-import {ComponentPropsWithoutRef, useContext} from 'react';
+import {ComponentPropsWithoutRef, MouseEvent, useContext} from 'react';
 
 import {InsideMarkdownLinkContext} from './InsideMarkdownLinkContext';
 
-type MarkdownPicturePropsType = Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src' | 'title'>;
+interface MarkdownPictureProps extends Pick<ComponentPropsWithoutRef<'img'>, 'alt' | 'src' | 'title'> {
+    onLinkClick?: (event: MouseEvent) => void;
+}
 
-const MarkdownPicture = ({alt, src, title}: MarkdownPicturePropsType) => {
+const MarkdownPicture = ({alt, onLinkClick, src, title}: MarkdownPictureProps) => {
     const insideMarkdownLink = useContext(InsideMarkdownLinkContext);
 
     if (!src) {
@@ -23,7 +25,13 @@ const MarkdownPicture = ({alt, src, title}: MarkdownPicturePropsType) => {
     }
 
     return (
-        <a className="underline underline-offset-2" href={src} rel="noopener noreferrer" target="_blank">
+        <a
+            className="underline underline-offset-2"
+            href={src}
+            onClick={onLinkClick}
+            rel="noopener noreferrer"
+            target="_blank"
+        >
             {label}
         </a>
     );

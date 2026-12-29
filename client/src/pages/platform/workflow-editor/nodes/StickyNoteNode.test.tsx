@@ -215,6 +215,23 @@ describe('StickyNoteNode', () => {
         expect(screen.queryByRole('img')).not.toBeInTheDocument();
     });
 
+    it.each([
+        ['a link', '[Chart](https://attacker.example/a.png)'],
+        ['a picture from another site', '![Chart](https://attacker.example/a.png)'],
+    ])('should not pass a click on %s to the canvas', (_, content) => {
+        const handleClick = vi.fn();
+
+        render(
+            <div onClick={handleClick}>
+                <StickyNoteNode data={{color: 'yellow', content}} id="stickyNote_1" />
+            </div>
+        );
+
+        fireEvent.click(screen.getByRole('link', {name: 'Chart'}));
+
+        expect(handleClick).not.toHaveBeenCalled();
+    });
+
     it('should show a picture inside a link as the text of that link', () => {
         render(
             <StickyNoteNode
