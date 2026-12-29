@@ -20,8 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mockingDetails;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -44,6 +46,7 @@ import com.bytechef.platform.configuration.workflow.WorkflowPublishListener;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
@@ -51,11 +54,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
+import org.mockito.stubbing.Answer;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -401,6 +406,100 @@ class AiSkillDeleteIntTest {
     }
 
     @Test
+    void testReleaseCleansASkillRecordedAfterTheFirstRead() {
+        long firstAiSkillId = createAiSkill("first", 1);
+        long secondAiSkillId = createAiSkill("second", 1);
+
+        publish(WORKFLOW_ID, skillsTask(secondAiSkillId));
+
+        List<FileEntry> fileEntries = getFileEntries(firstAiSkillId);
+
+        whenWorkflow(OTHER_WORKFLOW_ID, skillsTask(firstAiSkillId));
+
+        Answer<?> realAnswer = mockingDetails(aiSkillRepository)
+            .getMockCreationSettings()
+            .getDefaultAnswer();
+        AtomicBoolean recorded = new AtomicBoolean();
+
+        doAnswer(invocation -> {
+            if (recorded.compareAndSet(false, true)) {
+                try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+                    Future<?> future = executorService.submit(() -> {
+                        publish(OTHER_WORKFLOW_ID);
+
+                        aiSkillFacade.deleteAiSkill(firstAiSkillId);
+                    });
+
+                    future.get(30, TimeUnit.SECONDS);
+                }
+
+                clearInvocations(aiSkillRepository);
+            }
+
+            return realAnswer.answer(invocation);
+        }).when(aiSkillRepository)
+            .findIdForUpdate(secondAiSkillId);
+
+        release(WORKFLOW_ID, OTHER_WORKFLOW_ID);
+
+        assertThat(recorded).isTrue();
+        assertThat(workflowAiSkillVersionRepository.findAll()).isEmpty();
+        assertThat(aiSkillRepository.findById(firstAiSkillId)).isEmpty();
+        assertThat(aiSkillRepository.findById(secondAiSkillId)).isPresent();
+        assertThat(fileEntries)
+            .hasSize(1)
+            .noneMatch(this::isReadable);
+
+        verify(aiSkillRepository).findIdForUpdate(firstAiSkillId);
+    }
+
+    @Test
+    void testTwoReleasesAtTheSameTimeCleanTheSharedSkills() throws Exception {
+        for (int round = 0; round < 20; round++) {
+            long firstAiSkillId = createAiSkill("first", 1);
+            long secondAiSkillId = createAiSkill("second", 1);
+
+            publish(WORKFLOW_ID, skillsTask(firstAiSkillId), skillsTask(secondAiSkillId));
+            publish(OTHER_WORKFLOW_ID, skillsTask(secondAiSkillId), skillsTask(firstAiSkillId));
+
+            List<FileEntry> fileEntries = new ArrayList<>(getFileEntries(firstAiSkillId));
+
+            fileEntries.addAll(getFileEntries(secondAiSkillId));
+
+            aiSkillFacade.deleteAiSkill(firstAiSkillId);
+            aiSkillFacade.deleteAiSkill(secondAiSkillId);
+
+            CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
+
+            try (ExecutorService executorService = Executors.newFixedThreadPool(2)) {
+                Future<?> firstFuture = executorService.submit(() -> {
+                    cyclicBarrier.await(10, TimeUnit.SECONDS);
+
+                    release(WORKFLOW_ID);
+
+                    return null;
+                });
+                Future<?> secondFuture = executorService.submit(() -> {
+                    cyclicBarrier.await(10, TimeUnit.SECONDS);
+
+                    release(OTHER_WORKFLOW_ID);
+
+                    return null;
+                });
+
+                firstFuture.get(30, TimeUnit.SECONDS);
+                secondFuture.get(30, TimeUnit.SECONDS);
+            }
+
+            assertThat(workflowAiSkillVersionRepository.findAll()).isEmpty();
+            assertThat(aiSkillRepository.findAll()).isEmpty();
+            assertThat(fileEntries)
+                .hasSize(2)
+                .noneMatch(this::isReadable);
+        }
+    }
+
+    @Test
     void testDeletingAWorkflowReleasesItsVersions() {
         long aiSkillId = createAiSkill("notes", 1);
 
@@ -532,9 +631,10 @@ class AiSkillDeleteIntTest {
             version);
     }
 
-    private void publish(String workflowId, String task) {
-        when(workflowService.getWorkflow(workflowId))
-            .thenReturn(new Workflow(workflowId, "{\"tasks\": [%s]}".formatted(task), Workflow.Format.JSON));
+    private void publish(String workflowId, String... tasks) {
+        if (tasks.length > 0) {
+            whenWorkflow(workflowId, tasks);
+        }
 
         TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
 
@@ -552,5 +652,12 @@ class AiSkillDeleteIntTest {
         return """
             {"name": "skills_1", "type": "aiAgentUtils/v1/skillsTool", "parameters": {"skills": [%s]}}"""
             .formatted(aiSkillId);
+    }
+
+    private void whenWorkflow(String workflowId, String... tasks) {
+        String definition = "{\"tasks\": [%s]}".formatted(String.join(",", tasks));
+
+        when(workflowService.getWorkflow(workflowId))
+            .thenReturn(new Workflow(workflowId, definition, Workflow.Format.JSON));
     }
 }

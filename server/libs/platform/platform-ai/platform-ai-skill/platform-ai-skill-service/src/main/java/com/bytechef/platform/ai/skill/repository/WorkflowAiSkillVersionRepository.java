@@ -29,8 +29,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface WorkflowAiSkillVersionRepository extends ListCrudRepository<WorkflowAiSkillVersion, Long> {
 
-    void deleteAllByWorkflowId(String workflowId);
-
     boolean existsByAiSkillVersionId(long aiSkillVersionId);
 
     List<WorkflowAiSkillVersion> findAllByAiSkillId(long aiSkillId);

@@ -72,25 +72,25 @@ public class AiSkillVersionCleaner {
             return;
         }
 
-        Set<Long> aiSkillIds = new TreeSet<>();
+        Set<Long> lockedAiSkillIds = new TreeSet<>();
+        List<WorkflowAiSkillVersion> workflowAiSkillVersions = workflowAiSkillVersionRepository.findAllByWorkflowIdIn(
+            workflowIds);
+        Set<Long> unlockedAiSkillIds = getUnlockedAiSkillIds(workflowAiSkillVersions, lockedAiSkillIds);
 
-        for (WorkflowAiSkillVersion workflowAiSkillVersion : workflowAiSkillVersionRepository.findAllByWorkflowIdIn(
-            workflowIds)) {
+        while (!unlockedAiSkillIds.isEmpty()) {
+            aiSkillVersionService.lockExistingAiSkills(unlockedAiSkillIds);
 
-            aiSkillIds.add(workflowAiSkillVersion.getAiSkillId());
+            lockedAiSkillIds.addAll(unlockedAiSkillIds);
+
+            workflowAiSkillVersions = workflowAiSkillVersionRepository.findAllByWorkflowIdIn(workflowIds);
+            unlockedAiSkillIds = getUnlockedAiSkillIds(workflowAiSkillVersions, lockedAiSkillIds);
         }
 
-        if (aiSkillIds.isEmpty()) {
-            return;
+        for (WorkflowAiSkillVersion workflowAiSkillVersion : workflowAiSkillVersions) {
+            workflowAiSkillVersionRepository.deleteById(workflowAiSkillVersion.getId());
         }
 
-        aiSkillVersionService.lockExistingAiSkills(aiSkillIds);
-
-        for (String workflowId : workflowIds) {
-            workflowAiSkillVersionRepository.deleteAllByWorkflowId(workflowId);
-        }
-
-        for (long aiSkillId : aiSkillIds) {
+        for (long aiSkillId : lockedAiSkillIds) {
             removeUnusedVersions(aiSkillId);
         }
     }
@@ -159,6 +159,20 @@ public class AiSkillVersionCleaner {
                 }
             }
         });
+    }
+
+    private static Set<Long> getUnlockedAiSkillIds(
+        List<WorkflowAiSkillVersion> workflowAiSkillVersions, Set<Long> lockedAiSkillIds) {
+
+        Set<Long> unlockedAiSkillIds = new TreeSet<>();
+
+        for (WorkflowAiSkillVersion workflowAiSkillVersion : workflowAiSkillVersions) {
+            if (!lockedAiSkillIds.contains(workflowAiSkillVersion.getAiSkillId())) {
+                unlockedAiSkillIds.add(workflowAiSkillVersion.getAiSkillId());
+            }
+        }
+
+        return unlockedAiSkillIds;
     }
 
     private boolean isRemovable(AiSkill aiSkill, AiSkillVersion aiSkillVersion) {

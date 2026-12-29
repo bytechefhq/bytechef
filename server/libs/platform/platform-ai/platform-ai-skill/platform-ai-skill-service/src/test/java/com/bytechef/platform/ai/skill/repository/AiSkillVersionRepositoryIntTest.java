@@ -117,7 +117,7 @@ class AiSkillVersionRepositoryIntTest {
             assertThatThrownBy(() -> aiSkillVersionRepository.deleteById(aiSkillVersion.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-            workflowAiSkillVersionRepository.deleteAllByWorkflowId("workflow");
+            workflowAiSkillVersionRepository.deleteAll();
 
             aiSkillVersionRepository.deleteById(aiSkillVersion.getId());
 
