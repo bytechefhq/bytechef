@@ -173,6 +173,16 @@ class AiAgentUtilsSmartWebFetchToolTest {
             public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
                 return prompt -> new ChatResponse(List.of(new Generation(new AssistantMessage("guarded"))));
             }
+
+            @Override
+            public boolean isMemoryRedacted() {
+                return false;
+            }
+
+            @Override
+            public List<Message> redactForMemory(List<Message> messages) {
+                return messages;
+            }
         };
 
         String result = fetch(

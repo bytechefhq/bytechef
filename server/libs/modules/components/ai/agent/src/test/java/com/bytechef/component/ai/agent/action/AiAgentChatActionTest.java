@@ -1383,11 +1383,12 @@ class AiAgentChatActionTest {
 
     @Test
     void testWorkspaceGuardrailsCoverEveryModelCallOfTheRun() throws Exception {
+        List<Boolean> jsonResponses = new ArrayList<>();
         List<Prompt> prompts = new ArrayList<>();
         WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
 
         when(workspaceGuardrailsProvider.getWorkspaceGuardrails(PlatformType.AUTOMATION, 5L, "workflow1"))
-            .thenReturn(Optional.of(new MarkingWorkspaceGuardrails()));
+            .thenReturn(Optional.of(new MarkingWorkspaceGuardrails(jsonResponses)));
 
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
             prompts,
@@ -1416,11 +1417,55 @@ class AiAgentChatActionTest {
             createWorkflowActionContext(new AtomicReference<>()));
 
         assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+        assertThat(jsonResponses).containsOnly(false);
         assertThat(prompts).hasSize(4)
             .allSatisfy(
                 prompt -> assertThat(getTexts(prompt.getInstructions()))
                     .filteredOn(MarkingWorkspaceGuardrails.MARKER::equals)
                     .hasSize(1));
+    }
+
+    @Test
+    void testGuardedRunStoresRedactedMessagesInTheChatMemory() throws Exception {
+        ChatMemory chatMemory = MessageWindowChatMemory.builder()
+            .chatMemoryRepository(new InMemoryChatMemoryRepository())
+            .build();
+
+        ChatMemoryFunction.Result chatMemoryResult = ChatMemoryFunction.Result.of(
+            MessageChatMemoryAdvisor.builder(chatMemory)
+                .build(),
+            chatMemory);
+
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
+            mock(AiAgentToolFacade.class),
+            createClusterElementDefinitionService(
+                createChatModel(
+                    prompts,
+                    callNumber -> callNumber == 1
+                        ? suspendingToolCallResponse(FIRST_TOOL_CALL_ID) : finalAnswer()),
+                chatMemoryResult),
+            createToolCallingManagerFactory(), List.of(), List.of(),
+            List.of(
+                (platformType, jobPrincipalId, workflowId) -> Optional.of(new MemoryRedactingWorkspaceGuardrails())));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
+            createActionContext(suspendReference));
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
+            toPersistedContinueParameters(suspendReference.get()),
+            MockParametersFactory.create(Map.of("approved", true)), createActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+        assertThat(prompts).hasSize(2)
+            .allSatisfy(prompt -> assertThat(getTexts(prompt.getInstructions())).contains(USER_PROMPT));
+        assertThat(getTexts(chatMemory.get(CONVERSATION_ID))).containsExactly(
+            MemoryRedactingWorkspaceGuardrails.LABEL, MemoryRedactingWorkspaceGuardrails.LABEL);
     }
 
     @Test
@@ -1442,6 +1487,82 @@ class AiAgentChatActionTest {
             .drain(TASK_EXECUTION_ID);
 
         assertThat(drain.records()).isEmpty();
+    }
+
+    @Test
+    void testJsonResponseFormatReachesTheGuardrails() throws Exception {
+        List<Boolean> jsonResponses = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            new ArrayList<>(), callNumber -> textResponse("{}"),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(
+                new MarkingWorkspaceGuardrails(jsonResponses)));
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("JSON"), createConnectionParameters(), createExtensions(false),
+            createActionContext(new AtomicReference<>()));
+
+        assertThat(jsonResponses).isNotEmpty()
+            .containsOnly(true);
+    }
+
+    @Test
+    void testFailingGuardIsNotAModelFailure() throws Exception {
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.checkUserMessages(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenAnswer(invocation -> {
+            ChatModel chatModel = invocation.getArgument(0);
+
+            return new ChatModel() {
+
+                @Override
+                public ChatResponse call(Prompt prompt) {
+                    throw new IllegalStateException("prompt not checked");
+                }
+
+                @Override
+                public ChatOptions getOptions() {
+                    return chatModel.getOptions();
+                }
+            };
+        });
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            new ArrayList<>(), callNumber -> finalAnswer(),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails));
+
+        assertThatThrownBy(() -> getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createRecordingActionContext(new AtomicReference<>()))).hasMessageContaining("prompt not checked");
+
+        ClusterElementCallDrain drain = ClusterElementCallRecorder.getInstance()
+            .drain(TASK_EXECUTION_ID);
+
+        assertThat(drain.records()).noneMatch(
+            callRecord -> callRecord.status() == ClusterElementCallRecord.Status.FAILED);
+    }
+
+    @Test
+    void testCheckedUserMessageReachesTheModelInsteadOfTheOriginal() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.checkUserMessages(any())).thenReturn(List.of(new UserMessage("[BLOCKED]")));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenAnswer(invocation -> invocation.getArgument(0));
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> finalAnswer(),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails));
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createActionContext(new AtomicReference<>()));
+
+        assertThat(prompts).hasSize(1);
+        assertThat(getTexts(prompts.getFirst()
+            .getInstructions())).contains("[BLOCKED]")
+                .doesNotContain(USER_PROMPT);
     }
 
     @Test
@@ -1751,11 +1872,21 @@ class AiAgentChatActionTest {
         public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
             return chatModel;
         }
+
+        @Override
+        public boolean isMemoryRedacted() {
+            return false;
+        }
+
+        @Override
+        public List<Message> redactForMemory(List<Message> messages) {
+            return messages;
+        }
     }
 
-    private static final class MarkingWorkspaceGuardrails implements WorkspaceGuardrails {
+    private static final class MemoryRedactingWorkspaceGuardrails implements WorkspaceGuardrails {
 
-        private static final String MARKER = "guarded";
+        private static final String LABEL = "[REDACTED]";
 
         @Override
         public List<Message> checkUserMessages(List<Message> messages) {
@@ -1764,6 +1895,42 @@ class AiAgentChatActionTest {
 
         @Override
         public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
+            return chatModel;
+        }
+
+        @Override
+        public boolean isMemoryRedacted() {
+            return true;
+        }
+
+        @Override
+        public List<Message> redactForMemory(List<Message> messages) {
+            return messages.stream()
+                .map(message -> message instanceof UserMessage
+                    ? new UserMessage(LABEL) : (Message) new AssistantMessage(LABEL))
+                .toList();
+        }
+    }
+
+    private static final class MarkingWorkspaceGuardrails implements WorkspaceGuardrails {
+
+        private static final String MARKER = "guarded";
+
+        private final List<Boolean> jsonResponses;
+
+        private MarkingWorkspaceGuardrails(List<Boolean> jsonResponses) {
+            this.jsonResponses = jsonResponses;
+        }
+
+        @Override
+        public List<Message> checkUserMessages(List<Message> messages) {
+            return messages;
+        }
+
+        @Override
+        public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
+            jsonResponses.add(jsonResponse);
+
             return new ChatModel() {
 
                 @Override
@@ -1780,6 +1947,16 @@ class AiAgentChatActionTest {
                     return chatModel.getOptions();
                 }
             };
+        }
+
+        @Override
+        public boolean isMemoryRedacted() {
+            return false;
+        }
+
+        @Override
+        public List<Message> redactForMemory(List<Message> messages) {
+            return messages;
         }
     }
 

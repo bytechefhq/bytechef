@@ -284,7 +284,11 @@ public abstract class AbstractAiAgentChatAction {
 
         Optional<ChatMemoryFunction.Result> chatMemoryResult =
             clusterElementMap.fetchClusterElement(CHAT_MEMORY)
-                .map(clusterElement -> buildChatMemoryResult(connectionParameters, clusterElement, context));
+                .map(clusterElement -> buildChatMemoryResult(connectionParameters, clusterElement, context))
+                .map(
+                    result -> new ChatMemoryFunction.Result(
+                        agentGuardrails.guardMemory(result.advisor()), result.conversationHistoryReader(),
+                        result.toolCallbacks(), result.supportsToolMessagePersistence()));
 
         @SuppressWarnings("unchecked")
         Map<String, Map<String, String>> toolSimulations =

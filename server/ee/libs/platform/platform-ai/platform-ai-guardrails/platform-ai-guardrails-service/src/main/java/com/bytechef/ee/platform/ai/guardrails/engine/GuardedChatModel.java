@@ -91,33 +91,10 @@ final class GuardedChatModel implements ChatModel {
 
     private Prompt hide(Prompt prompt) {
         List<Message> messages = prompt.getInstructions();
-        List<String> texts = new ArrayList<>();
 
-        for (Message message : messages) {
-            mapTexts(message, text -> {
-                texts.add(text);
+        List<Message> hiddenMessages = mapMessages(messages, sensitiveTextGuard::hide);
 
-                return text;
-            });
-        }
-
-        List<String> hiddenTexts = sensitiveTextGuard.hide(texts);
-
-        if (hiddenTexts.equals(texts)) {
-            return prompt;
-        }
-
-        Map<String, String> hiddenTextsByText = new HashMap<>();
-
-        for (int index = 0; index < texts.size(); index++) {
-            hiddenTextsByText.put(texts.get(index), hiddenTexts.get(index));
-        }
-
-        List<Message> hiddenMessages = messages.stream()
-            .map(message -> mapTexts(message, hiddenTextsByText::get))
-            .toList();
-
-        return new Prompt(hiddenMessages, prompt.getOptions());
+        return hiddenMessages == messages ? prompt : new Prompt(hiddenMessages, prompt.getOptions());
     }
 
     private static boolean isTextual(MimeType mimeType) {
@@ -149,6 +126,34 @@ final class GuardedChatModel implements ChatModel {
         }
 
         return mediaBuilder.build();
+    }
+
+    static List<Message> mapMessages(List<Message> messages, UnaryOperator<List<String>> textsMapper) {
+        List<String> texts = new ArrayList<>();
+
+        for (Message message : messages) {
+            mapTexts(message, text -> {
+                texts.add(text);
+
+                return text;
+            });
+        }
+
+        List<String> mappedTexts = textsMapper.apply(texts);
+
+        if (mappedTexts.equals(texts)) {
+            return messages;
+        }
+
+        Map<String, String> mappedTextsByText = new HashMap<>();
+
+        for (int index = 0; index < texts.size(); index++) {
+            mappedTextsByText.put(texts.get(index), mappedTexts.get(index));
+        }
+
+        return messages.stream()
+            .map(message -> mapTexts(message, mappedTextsByText::get))
+            .toList();
     }
 
     static Message mapTexts(Message message, UnaryOperator<String> textMapper) {

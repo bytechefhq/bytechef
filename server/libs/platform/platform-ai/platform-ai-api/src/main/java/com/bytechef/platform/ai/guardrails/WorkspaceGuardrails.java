@@ -28,4 +28,8 @@ public interface WorkspaceGuardrails {
     List<Message> checkUserMessages(List<Message> messages);
 
     ChatModel guard(ChatModel chatModel, boolean jsonResponse);
+
+    boolean isMemoryRedacted();
+
+    List<Message> redactForMemory(List<Message> messages);
 }

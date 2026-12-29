@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -84,6 +85,18 @@ public final class AgentGuardrails {
         Message message = messages.getFirst();
 
         return Objects.requireNonNull(message.getText());
+    }
+
+    public BaseAdvisor guardMemory(BaseAdvisor memoryAdvisor) {
+        BaseAdvisor guardedMemoryAdvisor = memoryAdvisor;
+
+        for (WorkspaceGuardrails curWorkspaceGuardrails : workspaceGuardrails) {
+            if (curWorkspaceGuardrails.isMemoryRedacted()) {
+                guardedMemoryAdvisor = new GuardedChatMemoryAdvisor(guardedMemoryAdvisor, curWorkspaceGuardrails);
+            }
+        }
+
+        return guardedMemoryAdvisor;
     }
 
     private static AgentGuardrails of(

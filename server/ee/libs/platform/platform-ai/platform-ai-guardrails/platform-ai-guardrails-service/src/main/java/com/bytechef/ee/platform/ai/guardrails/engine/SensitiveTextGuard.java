@@ -95,6 +95,23 @@ final class SensitiveTextGuard {
             .toList();
     }
 
+    List<String> label(List<String> texts) {
+        List<String> hiddenTexts = hide(texts);
+
+        String sessionId = getSessionId();
+
+        if (sessionId == null) {
+            return hiddenTexts;
+        }
+
+        Pattern tokenPattern = Pattern.compile("\\[PII_([A-Z0-9_]+)_\\d+_" + sessionId + "]");
+
+        return hiddenTexts.stream()
+            .map(text -> tokenPattern.matcher(text)
+                .replaceAll("[REDACTED_$1]"))
+            .toList();
+    }
+
     String restore(String text, boolean json) {
         Pattern tokenPattern = getTokenPattern();
 

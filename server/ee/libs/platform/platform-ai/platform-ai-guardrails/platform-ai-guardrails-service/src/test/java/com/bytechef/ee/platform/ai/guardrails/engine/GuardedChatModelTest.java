@@ -23,6 +23,8 @@ import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import com.bytechef.platform.ai.sensitivedata.SensitiveSpan;
 import com.bytechef.platform.ai.sensitivedata.exception.SensitiveDataDetectionException;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -31,9 +33,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.concurrent.locks.LockSupport;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -44,6 +48,7 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.ChatGenerationMetadata;
+import org.springframework.ai.chat.metadata.ChatResponseMetadata;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -102,9 +107,29 @@ class GuardedChatModelTest {
 
         List<Message> messages = recordingChatModel.getLastMessages();
 
-        assertThat(recordingChatModel.getLastPromptText()).doesNotContain(EMAIL);
-
+        UserMessage hiddenUserMessage = (UserMessage) messages.get(1);
         AssistantMessage hiddenAssistantMessage = (AssistantMessage) messages.get(2);
+        ToolResponseMessage hiddenToolResponseMessage = (ToolResponseMessage) messages.get(3);
+
+        byte[] hiddenFile = (byte[]) hiddenUserMessage.getMedia()
+            .getFirst()
+            .getData();
+
+        assertThat(
+            List.of(
+                Objects.requireNonNull(messages.getFirst()
+                    .getText()),
+                new String(hiddenFile, StandardCharsets.UTF_8),
+                Objects.requireNonNull(hiddenAssistantMessage.getText()),
+                hiddenAssistantMessage.getToolCalls()
+                    .getFirst()
+                    .arguments(),
+                hiddenToolResponseMessage.getResponses()
+                    .getFirst()
+                    .responseData()))
+                        .allSatisfy(
+                            text -> assertThat(text).doesNotContain(EMAIL)
+                                .containsPattern(TOKEN_PATTERN));
 
         assertThat(hiddenAssistantMessage.getMetadata()).containsEntry("signature", "abc");
         assertThat(hiddenAssistantMessage.getToolCalls()
@@ -126,6 +151,17 @@ class GuardedChatModelTest {
             .doesNotContain("38591234567")
             .contains("12.50")
             .contains("true");
+    }
+
+    @Test
+    void testArrayItemsUseTheKeyOfTheArray() {
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "ok");
+
+        call(
+            guard(recordingChatModel, false, false), new UserMessage("Look up the customer"),
+            toolResponse("{\"ssn\":[\"123456789\"]}"));
+
+        assertThat(recordingChatModel.getLastPromptText()).doesNotContain("123456789");
     }
 
     @Test
@@ -169,12 +205,13 @@ class GuardedChatModelTest {
     @Test
     void testSecretsBecomeLabelsThatAreNotRestored() {
         String secret = "AKIAIOSFODNN7EXAMPLE";
-        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "ok");
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "Used [REDACTED_SECRET]");
 
-        call(guard(recordingChatModel, false, false), new UserMessage("Use the key " + secret));
+        String reply = call(guard(recordingChatModel, false, false), new UserMessage("Use the key " + secret));
 
+        assertThat(reply).isEqualTo("Used [REDACTED_SECRET]");
         assertThat(recordingChatModel.getLastPromptText()).doesNotContain(secret)
-            .contains("[REDACTED_");
+            .contains("[REDACTED_SECRET]");
     }
 
     @Test
@@ -332,6 +369,155 @@ class GuardedChatModelTest {
     }
 
     @Test
+    void testStreamedTokenInsideALongScannedReplyIsRestored() {
+        String padding = "lorem ipsum ".repeat(120);
+
+        for (int size = 1; size < 60; size += 7) {
+            for (boolean jsonResponse : new boolean[] {
+                false, true
+            }) {
+                RecordingChatModel recordingChatModel = new RecordingChatModel(
+                    token -> "{\"text\":\"" + padding + token + " " + padding + "\"}");
+
+                recordingChatModel.setChunkSize(size);
+
+                assertThat(stream(guard(recordingChatModel, true, jsonResponse), "Write to " + EMAIL)).isEqualTo(
+                    "{\"text\":\"" + padding + EMAIL + " " + padding + "\"}");
+            }
+        }
+    }
+
+    @Test
+    void testStreamWithoutFinishReasonLosesNoText() {
+        ChatModel chatModel = mock(ChatModel.class);
+
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+            Flux.just("see ", "[x").map(text -> new ChatResponse(List.of(new Generation(new AssistantMessage(text))))));
+
+        for (boolean replyScanned : new boolean[] {
+            false, true
+        }) {
+            assertThat(stream(guard(chatModel, replyScanned, false), "Write to " + EMAIL)).isEqualTo("see [x");
+        }
+    }
+
+    @Test
+    void testEverySubscriptionToAStreamGetsTheWholeReply() {
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "Sent to " + token);
+
+        Flux<ChatResponse> chatResponses = guard(recordingChatModel, false, false).stream(
+            new Prompt(List.<Message>of(new UserMessage("Write to " + EMAIL))));
+
+        Flux<String> texts = chatResponses.map(GuardedChatModelTest::getText);
+
+        assertThat(texts.collect(Collectors.joining())
+            .block()).isEqualTo("Sent to " + EMAIL);
+        assertThat(texts.collect(Collectors.joining())
+            .block()).isEqualTo("Sent to " + EMAIL);
+    }
+
+    @Test
+    void testValueWithQuotesKeepsAJsonReplyValid() {
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "{\"name\":\"" + token + "\"}");
+
+        WorkspaceGuardrailsImpl workspaceGuardrails = new WorkspaceGuardrailsImpl(
+            createPolicy(false), SensitiveDataRedactor.strict(List.of(new QuotedNameDetector())), createMetrics(),
+            OBJECT_MAPPER);
+
+        ChatModel guardedChatModel = workspaceGuardrails.guard(recordingChatModel, true);
+
+        String text = "Extract " + QuotedNameDetector.NAME;
+
+        for (String reply : List.of(call(guardedChatModel, new UserMessage(text)), stream(guardedChatModel, text))) {
+            assertThat(OBJECT_MAPPER.readValue(reply, Map.class)).isEqualTo(Map.of("name", QuotedNameDetector.NAME));
+        }
+
+        assertThat(recordingChatModel.getLastPromptText()).doesNotContain(QuotedNameDetector.NAME);
+    }
+
+    @Test
+    void testChangedTokenInAReplyStaysAndIsCounted() {
+        SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
+        ObjectProvider<MeterRegistry> meterRegistryProvider = mock(ObjectProvider.class);
+
+        when(meterRegistryProvider.getIfAvailable()).thenReturn(simpleMeterRegistry);
+
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> token.replace("_1_", "_7_"));
+
+        WorkspaceGuardrailsImpl workspaceGuardrails = new WorkspaceGuardrailsImpl(
+            createPolicy(false), createRedactor(), new GuardrailsMetrics(meterRegistryProvider), OBJECT_MAPPER);
+
+        String reply = call(workspaceGuardrails.guard(recordingChatModel, false), new UserMessage("Mail " + EMAIL));
+
+        assertThat(reply).contains("_7_")
+            .matches(TOKEN_PATTERN);
+        assertThat(simpleMeterRegistry.get("bytechef_ai_guardrails")
+            .tag("event", "token_unresolved")
+            .counter()
+            .count()).isEqualTo(1);
+    }
+
+    @Test
+    void testReplyMetadataIsLeftAlone() {
+        ChatGenerationMetadata chatGenerationMetadata = ChatGenerationMetadata.builder()
+            .finishReason("STOP")
+            .build();
+        ChatModel chatModel = mock(ChatModel.class);
+
+        ChatResponse chatResponse = new ChatResponse(
+            List.of(
+                new Generation(
+                    AssistantMessage.builder()
+                        .content("ok")
+                        .properties(Map.of("signature", "abc"))
+                        .build(),
+                    chatGenerationMetadata)),
+            ChatResponseMetadata.builder()
+                .id("response-1")
+                .build());
+
+        when(chatModel.call(any(Prompt.class))).thenReturn(chatResponse);
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(chatResponse));
+
+        ChatModel guardedChatModel = guard(chatModel, true, false);
+        Prompt prompt = new Prompt("Hello");
+
+        for (ChatResponse guardedChatResponse : List.of(
+            guardedChatModel.call(prompt), Objects.requireNonNull(guardedChatModel.stream(prompt)
+                .blockFirst()))) {
+
+            Generation generation = Objects.requireNonNull(guardedChatResponse.getResult());
+
+            assertThat(generation.getOutput()
+                .getMetadata()).containsEntry("signature", "abc");
+            assertThat(generation.getMetadata()).isSameAs(chatGenerationMetadata);
+            assertThat(guardedChatResponse.getMetadata()).isSameAs(chatResponse.getMetadata());
+        }
+    }
+
+    @Test
+    void testParallelCallsOnOneGuardGetTheirOwnValues() {
+        WorkspaceGuardrailsImpl workspaceGuardrails = new WorkspaceGuardrailsImpl(
+            createPolicy(false), createRedactor(), createMetrics(), OBJECT_MAPPER);
+
+        List<String> emails = IntStream.range(0, 200)
+            .mapToObj(index -> "person" + index + "@example.com")
+            .toList();
+
+        List<String> replies = emails.parallelStream()
+            .map(
+                email -> call(
+                    workspaceGuardrails.guard(new RecordingChatModel(token -> "Sent to " + token), false),
+                    new UserMessage("Write to " + email)))
+            .toList();
+
+        assertThat(replies).isEqualTo(
+            emails.stream()
+                .map(email -> "Sent to " + email)
+                .toList());
+    }
+
+    @Test
     void testHeldTextComesOutBeforeStreamedToolCall() {
         ChatModel chatModel = mock(ChatModel.class);
 
@@ -386,6 +572,42 @@ class GuardedChatModelTest {
         assertThatThrownBy(() -> sensitiveTextGuard.hide(List.of("Hello")))
             .isInstanceOf(GuardrailsViolationException.class)
             .hasMessageContaining("too large");
+    }
+
+    @Test
+    void testAllTextsOfAPromptShareOneTimeBudget() {
+        SensitiveTextGuard sensitiveTextGuard = new SensitiveTextGuard(
+            createPolicy(false), SensitiveDataRedactor.strict(List.of(new SlowDetector())), createMetrics(),
+            OBJECT_MAPPER, Duration.ofMillis(300));
+
+        List<String> texts = IntStream.range(0, 20)
+            .mapToObj(index -> "Text " + index)
+            .toList();
+
+        assertThatThrownBy(() -> sensitiveTextGuard.hide(texts)).isInstanceOf(GuardrailsViolationException.class);
+    }
+
+    @Test
+    void testMemoryGetsLabelsInsteadOfTokens() {
+        WorkspaceGuardrailsImpl workspaceGuardrails = new WorkspaceGuardrailsImpl(
+            createPolicy(false), createRedactor(), createMetrics(), OBJECT_MAPPER);
+
+        AssistantMessage assistantMessage = AssistantMessage.builder()
+            .content("")
+            .toolCalls(List.of(new AssistantMessage.ToolCall("1", "function", "send", toJson(EMAIL))))
+            .build();
+
+        List<Message> messages = workspaceGuardrails.redactForMemory(
+            List.of(new UserMessage("Mail " + EMAIL), assistantMessage, new UserMessage("Hello")));
+
+        AssistantMessage redactedAssistantMessage = (AssistantMessage) messages.get(1);
+
+        assertThat(workspaceGuardrails.isMemoryRedacted()).isTrue();
+        assertThat(messages).extracting(Message::getText)
+            .containsExactly("Mail [REDACTED_EMAIL_ADDRESS]", "", "Hello");
+        assertThat(redactedAssistantMessage.getToolCalls()
+            .getFirst()
+            .arguments()).isEqualTo(toJson("[REDACTED_EMAIL_ADDRESS]"));
     }
 
     @Test
@@ -477,6 +699,14 @@ class GuardedChatModelTest {
         return workspaceGuardrails.guard(chatModel, jsonResponse);
     }
 
+    private static String stream(ChatModel chatModel, String text) {
+        return Objects.requireNonNull(
+            chatModel.stream(new Prompt(List.<Message>of(new UserMessage(text))))
+                .map(GuardedChatModelTest::getText)
+                .collect(Collectors.joining())
+                .block());
+    }
+
     private static String toJson(String email) {
         return "{\"email\":\"" + email + "\"}";
     }
@@ -499,6 +729,40 @@ class GuardedChatModelTest {
         @Override
         public String name() {
             return "failing";
+        }
+    }
+
+    private static final class QuotedNameDetector implements SensitiveDataDetector {
+
+        private static final String NAME = "Jane \"JD\" Doe\\Roe";
+
+        @Override
+        public List<SensitiveSpan> detect(String text) {
+            int start = text.indexOf(NAME);
+
+            return start < 0 ? List.of()
+                : List.of(new SensitiveSpan(SensitiveKind.PII, "PERSON", start, start + NAME.length(), 1));
+        }
+
+        @Override
+        public String name() {
+            return "quoted-name";
+        }
+    }
+
+    private static final class SlowDetector implements SensitiveDataDetector {
+
+        @Override
+        public List<SensitiveSpan> detect(String text) {
+            LockSupport.parkNanos(Duration.ofMillis(50)
+                .toNanos());
+
+            return List.of();
+        }
+
+        @Override
+        public String name() {
+            return "slow";
         }
     }
 

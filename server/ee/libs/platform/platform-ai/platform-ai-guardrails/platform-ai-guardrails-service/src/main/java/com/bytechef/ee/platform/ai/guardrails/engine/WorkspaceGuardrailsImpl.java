@@ -11,7 +11,9 @@ import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
+import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -66,6 +68,18 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
         }
 
         return new GuardedChatModel(chatModel, sensitiveTextGuard, jsonResponse, guardrailsPolicy.scanResponses());
+    }
+
+    @Override
+    public boolean isMemoryRedacted() {
+        Set<SensitiveKind> redactedKinds = guardrailsPolicy.redactedKinds();
+
+        return !redactedKinds.isEmpty();
+    }
+
+    @Override
+    public List<Message> redactForMemory(List<Message> messages) {
+        return GuardedChatModel.mapMessages(messages, sensitiveTextGuard::label);
     }
 
     private String checkBlockedTerms(Pattern pattern, String text) {

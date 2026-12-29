@@ -103,6 +103,36 @@ class WorkspaceGuardrailsProviderTest {
     }
 
     @Test
+    void testEachSwitchHidesItsOwnKind() {
+        String text = "jane.doe@example.com AKIAIOSFODNN7EXAMPLE";
+
+        assertThat(redactForMemory(text)).isEqualTo("[REDACTED_EMAIL_ADDRESS] AKIAIOSFODNN7EXAMPLE");
+
+        saveSettings(new WorkspaceGuardrailsSettings(false, true, false, List.of(), BlockingMode.BLOCK));
+
+        assertThat(redactForMemory(text)).isEqualTo("jane.doe@example.com [REDACTED_SECRET]");
+    }
+
+    @Test
+    void testWorkspaceCannotSwitchOffTheInstallationPolicy() {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ApplicationProperties.Ai.Guardrails guardrails = ai.getGuardrails();
+
+        guardrails.setBlockedTerms(List.of("falcon"));
+        guardrails.setRedactSecrets(true);
+
+        saveSettings(new WorkspaceGuardrailsSettings(false, false, false, List.of(), BlockingMode.BLOCK));
+
+        assertThat(redactForMemory("AKIAIOSFODNN7EXAMPLE")).isEqualTo("[REDACTED_SECRET]");
+
+        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails().orElseThrow();
+
+        assertThatThrownBy(() -> workspaceGuardrails.checkUserMessages(List.of(new UserMessage("falcon"))))
+            .isInstanceOf(GuardrailsViolationException.class);
+    }
+
+    @Test
     void testNothingSwitchedOnGivesNoGuardrails() {
         saveSettings(new WorkspaceGuardrailsSettings(false, false, false, List.of(), BlockingMode.BLOCK));
 
@@ -164,6 +194,14 @@ class WorkspaceGuardrailsProviderTest {
         return workspaceGuardrailsProvider.getWorkspaceGuardrails(platformType, jobPrincipalId, workflowId)
             .map(workspaceGuardrails -> workspaceGuardrails.guard(chatModel, false) != chatModel)
             .orElse(false);
+    }
+
+    private String redactForMemory(String text) {
+        List<Message> messages = getWorkspaceGuardrails().orElseThrow()
+            .redactForMemory(List.of(new UserMessage(text)));
+
+        return messages.getFirst()
+            .getText();
     }
 
     private void saveSettings(WorkspaceGuardrailsSettings settings) {
