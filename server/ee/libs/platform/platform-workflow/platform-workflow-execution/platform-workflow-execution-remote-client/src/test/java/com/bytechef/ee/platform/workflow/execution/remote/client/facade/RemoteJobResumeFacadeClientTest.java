@@ -12,24 +12,31 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.JobResumeFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowExecutionProtoMapper;
 import com.bytechef.ee.remote.grpc.FixedGrpcChannels;
 import com.bytechef.ee.remote.grpc.InProcessGrpc;
+import com.bytechef.ee.remote.grpc.interceptor.TenantContextClientInterceptor;
+import com.bytechef.ee.remote.grpc.interceptor.TenantContextServerInterceptor;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextField;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.QuestionTextFields;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -140,6 +147,61 @@ class RemoteJobResumeFacadeClientTest {
 
         assertThat(remoteJobResumeFacadeClient.resumeJobWithReply("token", "Both, please", ANA))
             .isEqualTo(JobResumeOutcome.OK);
+    }
+
+    @Test
+    void testResumeJobStreamingCarriesTheResponder() {
+        when(jobResumeFacade.resumeJobStreaming(eq("id"), eq(Map.of("approved", true)), eq(ADMIN), any()))
+            .thenReturn(JobResumeOutcome.OK);
+
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJobStreaming("id", Map.of("approved", true), ADMIN, jobId -> {}))
+                .isEqualTo(JobResumeOutcome.OK);
+
+        verify(jobResumeFacade).resumeJobStreaming(eq("id"), eq(Map.of("approved", true)), eq(ADMIN), any());
+        verify(jobResumeFacade, never()).resumeJobStreaming(any(), any(), any());
+    }
+
+    @Test
+    void testResumeJobStreamingWithoutAResponderCallsTheMethodWithoutOne() {
+        when(jobResumeFacade.resumeJobStreaming(eq("id"), eq(Map.of("approved", true)), any()))
+            .thenReturn(JobResumeOutcome.OK);
+
+        assertThat(remoteJobResumeFacadeClient.resumeJobStreaming("id", Map.of("approved", true), jobId -> {}))
+            .isEqualTo(JobResumeOutcome.OK);
+
+        verify(jobResumeFacade).resumeJobStreaming(eq("id"), eq(Map.of("approved", true)), any());
+        verify(jobResumeFacade, never()).resumeJobStreaming(any(), any(), any(), any());
+    }
+
+    @Test
+    void testResumeJobStreamingRunsInTheTenantOfTheCaller() throws IOException {
+        AtomicReference<String> tenantIdReference = new AtomicReference<>();
+        TenantTaskDecorator tenantTaskDecorator = new TenantTaskDecorator();
+
+        when(jobResumeFacade.resumeJobStreaming(any(), any(), any())).thenAnswer(invocation -> {
+            tenantIdReference.set(TenantContext.getCurrentTenantId());
+
+            return JobResumeOutcome.OK;
+        });
+
+        try (InProcessGrpc tenantInProcessGrpc = new InProcessGrpc(
+            new JobResumeFacadeRemoteServiceGrpcServer(
+                jobResumeFacade, new PlatformWorkflowExecutionProtoMapper(OBJECT_MAPPER),
+                runnable -> executorService.execute(tenantTaskDecorator.decorate(runnable))),
+            List.of(new TenantContextServerInterceptor()), List.of(new TenantContextClientInterceptor()))) {
+
+            RemoteJobResumeFacadeClient tenantJobResumeFacadeClient = new RemoteJobResumeFacadeClient(
+                new FixedGrpcChannels(tenantInProcessGrpc.channel()), OBJECT_MAPPER);
+
+            JobResumeOutcome outcome = TenantContext.callWithTenantId(
+                "acme",
+                () -> tenantJobResumeFacadeClient.resumeJobStreaming("id", Map.of("approved", true), jobId -> {}));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+        }
+
+        assertThat(tenantIdReference.get()).isEqualTo("acme");
     }
 
     @Test
