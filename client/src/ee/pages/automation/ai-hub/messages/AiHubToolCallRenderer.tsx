@@ -2,6 +2,7 @@ import {ToolFallbackArgs, ToolFallbackResult} from '@/components/assistant-ui/to
 import {Collapsible, CollapsibleContent, CollapsibleTrigger} from '@/components/ui/collapsible';
 import {openCodeWorkflowArtifactTab} from '@/ee/pages/automation/ai-hub/artifacts/artifactOpen';
 import {isToolApprovalArtifact} from '@/ee/pages/automation/ai-hub/chats/toolApprovalToolCallPart';
+import AiHubSubagentProgress from '@/ee/pages/automation/ai-hub/messages/AiHubSubagentProgress';
 import AiHubToolApprovalCard from '@/ee/pages/automation/ai-hub/messages/AiHubToolApprovalCard';
 import {AI_HUB_RESOURCES, findResourceKindByOpenToolName} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
 import {aiHubTabsStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
@@ -186,6 +187,12 @@ const ArtifactLink = ({args, toolName}: ArtifactLinkProps) => {
             </span>
         </button>
     );
+};
+
+const ToolCallProgress = ({toolCallId}: {toolCallId?: string}) => {
+    const liveEntry = useAiChatToolCallStore((state) => (toolCallId ? state.toolCalls[toolCallId] : undefined));
+
+    return liveEntry ? <AiHubSubagentProgress entry={liveEntry} /> : null;
 };
 
 interface AiHubToolCallRendererProps {
@@ -377,17 +384,23 @@ export const AiHubToolCallFallback = ({
     }
 
     if (!groupExpanded && !isArtifactLink({isError, result, toolName})) {
-        return null;
+        return <ToolCallProgress toolCallId={toolCallId} />;
     }
 
     return (
-        <AiHubToolCallRenderer
-            args={args}
-            argsText={argsText}
-            isError={isError}
-            result={result}
-            toolCallId={toolCallId}
-            toolName={toolName}
-        />
+        <>
+            <AiHubToolCallRenderer
+                args={args}
+                argsText={argsText}
+                isError={isError}
+                result={result}
+                toolCallId={toolCallId}
+                toolName={toolName}
+            />
+
+            <div className="px-3 pb-2 empty:hidden">
+                <ToolCallProgress toolCallId={toolCallId} />
+            </div>
+        </>
     );
 };
