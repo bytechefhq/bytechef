@@ -6,7 +6,7 @@ import {InsideMarkdownLinkContext} from './InsideMarkdownLinkContext';
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const MarkdownLink = ({children, node, ...props}: ComponentPropsWithoutRef<'a'> & ExtraProps) => (
-    <a {...props} {...getLinkTarget(props.href, document.baseURI)}>
+    <a {...props} href={props.href || undefined} {...getLinkTarget(props.href, document.baseURI)}>
         <InsideMarkdownLinkContext.Provider value={true}>{children}</InsideMarkdownLinkContext.Provider>
     </a>
 );

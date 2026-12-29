@@ -113,6 +113,14 @@ describe('AssetFileViewer markdown preview', () => {
         expect(screen.getByRole('link', {name: 'Section'})).not.toHaveAttribute('target');
     });
 
+    it('shows a phone link as text without an address', () => {
+        mockContent('[Call](tel:+38511234567)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        expect(screen.getByText('Call')).not.toHaveAttribute('href');
+    });
+
     it('shows a picture inside a link as the text of that link', () => {
         mockContent('[![Chart](https://attacker.example/a.png)](https://other.example)', 'text/markdown');
 

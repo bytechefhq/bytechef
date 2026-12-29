@@ -137,6 +137,16 @@ describe('MarkdownText links', () => {
         });
     });
 
+    it('should show a phone link as text without an address', async () => {
+        render(<TestThread content="[Call](tel:+38511234567)" />);
+
+        const link = await screen.findByText('Call');
+
+        expect(link.tagName).toBe('A');
+        expect(link).not.toHaveAttribute('href');
+        expect(link).not.toHaveAttribute('target');
+    });
+
     it('should open a link in a new tab while the answer is still being received', async () => {
         render(<TestThread content="See [Page](https://other.example/page) and" isRunning />);
 
