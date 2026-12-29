@@ -49,6 +49,7 @@ import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Locale;
@@ -57,6 +58,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.MockingDetails;
 import org.mockito.invocation.Invocation;
 import org.springframework.ai.chat.model.ToolContext;
@@ -67,6 +69,7 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentUtilsAutoMemoryToolTest {
 
     private static final String MEMORY_TOOL_INPUT =

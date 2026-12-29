@@ -25,14 +25,17 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.component.ai.agent.utils.util.AppRuns.Origin;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class AppRunsTest {
 
     private static final long JOB_ID = 5L;

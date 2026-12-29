@@ -23,6 +23,7 @@ import static com.bytechef.platform.component.definition.ScriptComponentDefiniti
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.llm.util.ToolInputDescriptionUtils;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ai.agent.ActionToolFunction;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
@@ -30,6 +31,7 @@ import com.bytechef.platform.ai.tool.facade.AbstractToolFacade;
 import com.bytechef.platform.ai.tool.util.FromAiInputSchemaUtils;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -201,7 +203,10 @@ public class AiAgentToolFacade extends AbstractToolFacade {
             Map<String, Object> toolParameters = resolveToolParameters(
                 clusterElementDefinition, parameters, request);
 
-            if (context instanceof ActionContextAware actionContextAware) {
+            ActionContext toolContext = getToolContext(
+                componentName, componentVersion, clusterElementName, componentConnection, context);
+
+            if (toolContext instanceof ActionContextAware actionContextAware) {
                 return clusterElementDefinitionService.executeTool(
                     componentName, componentVersion, clusterElementName, toolParameters, componentConnection,
                     actionContextAware);
@@ -228,7 +233,10 @@ public class AiAgentToolFacade extends AbstractToolFacade {
                 toolParameters.put(SUBAGENT_CONVERSATION_ID, subagentConversationId);
             }
 
-            if (context instanceof ActionContextAware actionContextAware) {
+            ActionContext toolContext = getToolContext(
+                componentName, componentVersion, clusterElementName, null, context);
+
+            if (toolContext instanceof ActionContextAware actionContextAware) {
                 return clusterElementDefinitionService.executeTool(
                     componentName, componentVersion, clusterElementName, toolParameters, extensions,
                     componentConnections, actionContextAware);
@@ -272,6 +280,25 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         }
 
         return evaluatedInput;
+    }
+
+    private ActionContext getToolContext(
+        String componentName, int componentVersion, String clusterElementName,
+        @Nullable ComponentConnection componentConnection, ActionContext context) {
+
+        if (context instanceof ActionContextAware || !(context instanceof JobContextAware jobContextAware)) {
+            return context;
+        }
+
+        Object clusterElement = clusterElementDefinitionService.getClusterElement(
+            componentName, componentVersion, clusterElementName);
+
+        if (clusterElement instanceof ActionToolFunction) {
+            return jobContextAware.toActionContext(
+                componentName, componentVersion, clusterElementName, componentConnection);
+        }
+
+        return context;
     }
 
     private static Map<String, Object> removeSubagentConversationId(Map<String, Object> request) {

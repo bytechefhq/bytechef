@@ -19,6 +19,7 @@ package com.bytechef.component.ai.agent.utils.util;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import java.util.Optional;
@@ -33,6 +34,22 @@ public final class AppRuns {
     private static final Logger log = LoggerFactory.getLogger(AppRuns.class);
 
     private AppRuns() {
+    }
+
+    public static void checkSkillWritingAllowed(ActionContext context, JobService jobService) {
+        Origin origin = Origin.UNKNOWN;
+
+        if (context instanceof ActionContextAware actionContextAware) {
+            origin = getOrigin(actionContextAware, jobService);
+        }
+
+        if (origin == Origin.APP) {
+            throw new IllegalStateException("Skills can't be changed in a run that an app started.");
+        }
+
+        if (origin == Origin.UNKNOWN) {
+            throw new IllegalStateException("Skills can't be changed because this run could not be read.");
+        }
     }
 
     public static Origin getOrigin(ActionContextAware actionContextAware, JobService jobService) {
