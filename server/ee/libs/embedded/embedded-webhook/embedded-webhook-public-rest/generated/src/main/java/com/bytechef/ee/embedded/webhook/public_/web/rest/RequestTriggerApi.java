@@ -35,7 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import jakarta.annotation.Generated;
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T01:55:44.380930+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-29T13:36:48.218327+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 @Validated
 @Tag(name = "request-trigger", description = "The Embedded Request Trigger Public API")
 public interface RequestTriggerApi {
@@ -50,6 +50,7 @@ public interface RequestTriggerApi {
      * Executes a single workflow through its Request trigger and returns the result the workflow produces.
      *
      * @param workflowUuid The workflow uuid. (required)
+     * @param idempotencyKey Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header. (optional)
      * @param xEnvironment The environment. (optional)
      * @return The result returned by the workflow&#39;s request trigger. (status code 200)
      *         or Bad request (status code 400)
@@ -110,6 +111,7 @@ public interface RequestTriggerApi {
     )
     default ResponseEntity<Object> executeFrontendWorkflow(
         @Parameter(name = "workflowUuid", description = "The workflow uuid.", required = true, in = ParameterIn.PATH) @PathVariable("workflowUuid") String workflowUuid,
+        @Parameter(name = "Idempotency-Key", description = "Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header.", in = ParameterIn.HEADER) @RequestHeader(value = "Idempotency-Key", required = false) @Nullable String idempotencyKey,
         @Parameter(name = "X-Environment", description = "The environment.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
     ) {
         getRequest().ifPresent(request -> {
@@ -173,6 +175,7 @@ public interface RequestTriggerApi {
      *
      * @param externalUserId The external user id. (required)
      * @param workflowUuid The workflow uuid. (required)
+     * @param idempotencyKey Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header. (optional)
      * @param xEnvironment The environment. (optional)
      * @return The result returned by the workflow&#39;s request trigger. (status code 200)
      *         or Bad request (status code 400)
@@ -234,6 +237,7 @@ public interface RequestTriggerApi {
     default ResponseEntity<Object> executeWorkflow(
         @Parameter(name = "externalUserId", description = "The external user id.", required = true, in = ParameterIn.PATH) @PathVariable("externalUserId") String externalUserId,
         @Parameter(name = "workflowUuid", description = "The workflow uuid.", required = true, in = ParameterIn.PATH) @PathVariable("workflowUuid") String workflowUuid,
+        @Parameter(name = "Idempotency-Key", description = "Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header.", in = ParameterIn.HEADER) @RequestHeader(value = "Idempotency-Key", required = false) @Nullable String idempotencyKey,
         @Parameter(name = "X-Environment", description = "The environment.", in = ParameterIn.HEADER) @RequestHeader(value = "X-Environment", required = false) @Nullable EnvironmentModel xEnvironment
     ) {
         getRequest().ifPresent(request -> {

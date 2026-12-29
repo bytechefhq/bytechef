@@ -11,7 +11,7 @@ All URIs are relative to */api/embedded/v1*
 
 ## executeFrontendWorkflow
 
-> object executeFrontendWorkflow(workflowUuid, xEnvironment)
+> object executeFrontendWorkflow(workflowUuid, idempotencyKey, xEnvironment)
 
 Execute a workflow
 
@@ -37,6 +37,8 @@ async function example() {
   const body = {
     // string | The workflow uuid.
     workflowUuid: workflowUuid_example,
+    // string | Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header. (optional)
+    idempotencyKey: idempotencyKey_example,
     // Environment | The environment. (optional)
     xEnvironment: ...,
   } satisfies ExecuteFrontendWorkflowRequest;
@@ -59,6 +61,7 @@ example().catch(console.error);
 | Name | Type | Description  | Notes |
 |------------- | ------------- | ------------- | -------------|
 | **workflowUuid** | `string` | The workflow uuid. | [Defaults to `undefined`] |
+| **idempotencyKey** | `string` | Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header. | [Optional] [Defaults to `undefined`] |
 | **xEnvironment** | `Environment` | The environment. | [Optional] [Defaults to `undefined`] [Enum: DEVELOPMENT, STAGING, PRODUCTION] |
 
 ### Return type
@@ -94,7 +97,7 @@ example().catch(console.error);
 
 ## executeWorkflow
 
-> object executeWorkflow(externalUserId, workflowUuid, xEnvironment)
+> object executeWorkflow(externalUserId, workflowUuid, idempotencyKey, xEnvironment)
 
 Execute a workflow
 
@@ -122,6 +125,8 @@ async function example() {
     externalUserId: externalUserId_example,
     // string | The workflow uuid.
     workflowUuid: workflowUuid_example,
+    // string | Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header. (optional)
+    idempotencyKey: idempotencyKey_example,
     // Environment | The environment. (optional)
     xEnvironment: ...,
   } satisfies ExecuteWorkflowRequest;
@@ -145,6 +150,7 @@ example().catch(console.error);
 |------------- | ------------- | ------------- | -------------|
 | **externalUserId** | `string` | The external user id. | [Defaults to `undefined`] |
 | **workflowUuid** | `string` | The workflow uuid. | [Defaults to `undefined`] |
+| **idempotencyKey** | `string` | Identifies this request. Only the Auto Respond request trigger uses it: a repeated request with the same key gets the same answer and does not start the workflow again. A key longer than 255 characters is ignored. Every other trigger ignores the header. | [Optional] [Defaults to `undefined`] |
 | **xEnvironment** | `Environment` | The environment. | [Optional] [Defaults to `undefined`] [Enum: DEVELOPMENT, STAGING, PRODUCTION] |
 
 ### Return type

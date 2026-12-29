@@ -120,15 +120,17 @@ public class RequestTriggerApiController extends AbstractWebhookTriggerControlle
 
     @CrossOrigin
     @Override
-    public ResponseEntity<Object> executeFrontendWorkflow(String workflowUuid, EnvironmentModel xEnvironment) {
+    public ResponseEntity<Object> executeFrontendWorkflow(
+        String workflowUuid, String idempotencyKey, EnvironmentModel xEnvironment) {
+
         String externalUserId = OptionalUtils.get(SecurityUtils.fetchCurrentUserLogin(), "User not found");
 
-        return executeWorkflow(externalUserId, workflowUuid, xEnvironment);
+        return executeWorkflow(externalUserId, workflowUuid, idempotencyKey, xEnvironment);
     }
 
     @Override
     public ResponseEntity<Object> executeWorkflow(
-        String externalUserId, String workflowUuid, EnvironmentModel xEnvironment) {
+        String externalUserId, String workflowUuid, String idempotencyKey, EnvironmentModel xEnvironment) {
 
         SecurityUtils.checkCurrentUserLogin(externalUserId);
 
