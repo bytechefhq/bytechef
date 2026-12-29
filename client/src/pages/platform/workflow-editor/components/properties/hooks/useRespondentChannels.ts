@@ -64,9 +64,10 @@ function findRespondentChannels({
 
     const taskClusterElements = (task?.clusterElements ?? {}) as ClusterElementsType;
 
-    const element = currentNode.clusterElementType
-        ? getClusterElementByName(taskClusterElements, currentNode.workflowNodeName)
-        : task;
+    const element =
+        workflowNodeName === currentNode.workflowNodeName
+            ? task
+            : getClusterElementByName(taskClusterElements, currentNode.workflowNodeName);
 
     if (!element) {
         return UNKNOWN_CHANNELS;
