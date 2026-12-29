@@ -26,6 +26,8 @@ vi.mock('@assistant-ui/react', () => ({
     useExternalStoreRuntime: vi.fn(() => ({})),
 }));
 
+const {useSSE: actualUseSSE} = await vi.importActual<typeof import('@/hooks/useSSE')>('@/hooks/useSSE');
+
 const WEBHOOK_URL = 'https://bytechef.example.com/webhooks/123/sse';
 
 const capturedResolution: {current: ApprovalResolutionContextI | null} = {current: null};
@@ -406,6 +408,62 @@ describe('AutomationChatProvider answers', () => {
 
         expect(resumeUrl).toBeNull();
         expect(messages[messages.length - 1]).toEqual({content: 'Blue is a good choice.', role: 'assistant'});
+    });
+
+    describe('with text that is valid JSON', () => {
+        const PIECES = ['The year ', '2026', ' and the sum ', '1234', ' end.'];
+
+        function createStream(pieces: string[]) {
+            return new Response(pieces.map((piece) => `event:stream\ndata:${JSON.stringify(piece)}\n\n`).join(''), {
+                headers: {'Content-Type': 'text/event-stream'},
+                status: 200,
+            });
+        }
+
+        function getLastMessage() {
+            const {messages} = useChatStore.getState();
+
+            return messages[messages.length - 1];
+        }
+
+        it.each([
+            ['numbers in a sentence', PIECES, 'The year 2026 and the sum 1234 end.'],
+            ['decimals and leading spaces', ['Costs ', '1.50', ' in', ' 2024'], 'Costs 1.50 in 2024'],
+            ['true and null', ['It is ', 'true', ', not ', 'null'], 'It is true, not null'],
+            ['brackets', ['const list = ', '[]', '; const map = ', '{}', ';'], 'const list = []; const map = {};'],
+        ])('keeps %s in the answer to a question', async (_, pieces, expected) => {
+            renderProvider();
+
+            fetchSpy.mockResolvedValue(createStream(pieces));
+
+            await act(async () => {
+                await getOnNew()(createTextMessage('Blue'));
+            });
+
+            expect(getLastMessage()).toEqual({content: expected, role: 'assistant'});
+        });
+
+        it('keeps numbers in the answer to a message', async () => {
+            vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+            useSSEMock.mockImplementation(actualUseSSE);
+            useChatStore.setState({resumeUrl: null});
+
+            renderProvider();
+
+            fetchSpy.mockResolvedValue(createStream(PIECES));
+
+            await act(async () => {
+                await getOnNew()(createTextMessage('Which year?'));
+            });
+
+            await waitFor(() =>
+                expect(getLastMessage()).toEqual({content: 'The year 2026 and the sum 1234 end.', role: 'assistant'})
+            );
+
+            vi.mocked(console.log).mockRestore();
+            useSSEMock.mockReset();
+        });
     });
 
     it('does not report the answer as submitted when the resume URL answers with an HTML page', async () => {
