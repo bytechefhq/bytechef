@@ -1,4 +1,5 @@
 dependencies {
+    implementation(libs.net.javacrumbs.shedlock.shedlock.spring)
     implementation("org.springframework:spring-context")
     implementation("org.springframework:spring-tx")
     implementation("org.springframework.boot:spring-boot-autoconfigure")

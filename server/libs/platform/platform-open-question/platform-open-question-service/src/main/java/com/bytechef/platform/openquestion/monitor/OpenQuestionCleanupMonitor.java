@@ -22,6 +22,7 @@ import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.Instant;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -47,6 +48,7 @@ public class OpenQuestionCleanupMonitor {
     }
 
     @Scheduled(initialDelayString = "PT10M", fixedDelayString = "PT1H")
+    @SchedulerLock(name = "openQuestionCleanupMonitor", lockAtLeastFor = "PT5M", lockAtMostFor = "PT50M")
     public void deleteExpiredOpenQuestions() {
         Instant now = Instant.now();
 
