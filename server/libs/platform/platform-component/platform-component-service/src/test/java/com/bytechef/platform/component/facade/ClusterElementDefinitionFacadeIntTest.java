@@ -22,11 +22,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.component.definition.Authorization.AuthorizationType;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.config.ComponentRegistryConfiguration;
 import com.bytechef.platform.component.config.ComponentRegistryConfigurationSharedMocks;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.domain.ConnectionStatus;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.HashMap;
@@ -34,6 +36,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
@@ -97,6 +101,27 @@ class ClusterElementDefinitionFacadeIntTest {
         assertThat(result).containsEntry(
             "content", List.of(Map.of("type", "text", "text", "C1-search:roadmap")));
         assertThat(facadeTestComponentHandler.getInvocations()).containsExactly("mcpToolsClose@C1");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ConnectionStatus.class, names = "ACTIVE", mode = EnumSource.Mode.EXCLUDE)
+    void testInactiveConnectionIsRefused(ConnectionStatus connectionStatus) {
+        Connection connection = saveConnection("C1");
+
+        connection.setStatus(connectionStatus);
+
+        Long connectionId = connectionRepository.save(connection)
+            .getId();
+
+        assertThatThrownBy(
+            () -> clusterElementDefinitionFacade.listMcpTools(COMPONENT_NAME, 1, "mcpTools", Map.of(), connectionId))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining(connectionStatus.name());
+        assertThatThrownBy(
+            () -> clusterElementDefinitionFacade.callMcpTool(
+                COMPONENT_NAME, 1, "mcpTools", Map.of(), connectionId, "C1-search", Map.of()))
+                    .isInstanceOf(ConfigurationException.class);
+        assertThat(facadeTestComponentHandler.getInvocations()).isEmpty();
     }
 
     @Test

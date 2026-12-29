@@ -18,6 +18,7 @@ package com.bytechef.platform.component.facade;
 
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ClusterElementContextAware.ClusterElementFunction;
@@ -30,6 +31,8 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.connection.domain.Connection;
+import com.bytechef.platform.connection.domain.ConnectionStatus;
+import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
@@ -215,11 +218,24 @@ public class ClusterElementDefinitionFacadeImpl implements ClusterElementDefinit
         if (connectionId != null) {
             Connection connection = connectionService.getConnection(connectionId);
 
+            validateConnectionActive(connection);
+
             componentConnection = new ComponentConnection(
                 connection.getComponentName(), connection.getConnectionVersion(), connectionId,
                 connection.getParameters(), connection.getAuthorizationType());
         }
 
         return componentConnection;
+    }
+
+    private static void validateConnectionActive(Connection connection) {
+        ConnectionStatus status = connection.getStatus();
+
+        if (status != ConnectionStatus.ACTIVE) {
+            throw new ConfigurationException(
+                "Connection '%s' has status %s and cannot be used for execution.".formatted(
+                    connection.getName(), status),
+                ConnectionErrorType.CONNECTION_NOT_ACTIVE);
+        }
     }
 }
