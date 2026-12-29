@@ -7,16 +7,22 @@
 
 package com.bytechef.ee.platform.ai.guardrails.exception;
 
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
+
 /**
  * @version ee
  *
  * @author Ivica Cardic
  */
-public class GuardrailsViolationException extends RuntimeException {
+public class GuardrailsViolationException extends GuardrailsException {
 
     private static final long serialVersionUID = 1L;
 
     public GuardrailsViolationException(String message) {
         super(message);
+    }
+
+    public GuardrailsViolationException(String message, Throwable cause) {
+        super(message, cause);
     }
 }

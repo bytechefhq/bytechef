@@ -123,8 +123,10 @@ public class AiAgentUtilsTaskTool {
             subagentClusterElement -> resolveChatModel(
                 ClusterElementMap.of(subagentClusterElement.getExtensions()), componentConnections, agentGuardrails,
                 context),
-            subagentClusterElement -> buildSubagentToolCallbacks(
-                subagentClusterElement, componentConnections, context));
+            subagentClusterElement -> buildSubagentToolCallbacks(subagentClusterElement, componentConnections, context)
+                .stream()
+                .map(agentGuardrails::propagateFailures)
+                .toList());
 
         TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
 
@@ -138,7 +140,9 @@ public class AiAgentUtilsTaskTool {
             .taskRepository(taskRepository)
             .build();
 
-        return ToolCallbackProvider.from(taskToolCallback, taskOutputToolCallback);
+        return ToolCallbackProvider.from(
+            agentGuardrails.propagateFailures(taskToolCallback),
+            agentGuardrails.propagateFailures(taskOutputToolCallback));
     }
 
     static void checkSubagentTools(List<ClusterElement> subagentClusterElements) {

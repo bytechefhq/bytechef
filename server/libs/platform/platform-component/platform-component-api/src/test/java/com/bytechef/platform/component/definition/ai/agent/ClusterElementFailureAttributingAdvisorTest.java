@@ -75,6 +75,20 @@ class ClusterElementFailureAttributingAdvisorTest {
     }
 
     @Test
+    void testUnattributedFailureIsNotRecorded() {
+        RuntimeException exception = new UnattributedException();
+        CallAdvisor delegate = mock(CallAdvisor.class);
+
+        when(delegate.adviseCall(eq(request), any())).thenThrow(exception);
+
+        CallAdvisor advisor = new ClusterElementFailureAttributingAdvisor(delegate, "chatMemory_1", "simple", target);
+
+        assertThatThrownBy(() -> advisor.adviseCall(request, chain)).isSameAs(exception);
+        assertThat(recorder.drain(2L)
+            .records()).isEmpty();
+    }
+
+    @Test
     void testFailureFromBelowThatWasClaimedPassesThroughUnrecorded() {
         RuntimeException exception = new RuntimeException("model failed");
 
@@ -201,5 +215,10 @@ class ClusterElementFailureAttributingAdvisorTest {
         public int getOrder() {
             return 7;
         }
+    }
+
+    private static final class UnattributedException extends RuntimeException implements UnattributedFailure {
+
+        private static final long serialVersionUID = 1L;
     }
 }

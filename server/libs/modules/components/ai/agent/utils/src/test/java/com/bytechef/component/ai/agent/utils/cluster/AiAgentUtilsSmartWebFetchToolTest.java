@@ -17,6 +17,9 @@
 package com.bytechef.component.ai.agent.utils.cluster;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -27,6 +30,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -191,6 +195,21 @@ class AiAgentUtilsSmartWebFetchToolTest {
 
         assertThat(result).contains("guarded")
             .doesNotContain("public page");
+    }
+
+    @Test
+    void testAGuardrailsFailureIsNotTurnedIntoAToolResult() {
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(prompt -> {
+            throw new GuardrailsException("prompt not checked");
+        });
+
+        assertThatThrownBy(
+            () -> fetch(
+                "http://localhost:" + port + "/public", new EchoChatModel(),
+                (platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails)))
+                    .isInstanceOf(GuardrailsException.class);
     }
 
     private String fetch(String url) throws Exception {

@@ -133,6 +133,26 @@ class WorkspaceGuardrailsProviderTest {
     }
 
     @Test
+    void testTermsOfTheInstallationAlwaysStopTheRun() {
+        ApplicationProperties.Ai ai = applicationProperties.getAi();
+
+        ai.getGuardrails()
+            .setBlockedTerms(List.of("falcon"));
+
+        saveSettings(
+            new WorkspaceGuardrailsSettings(
+                false, false, false, List.of("cat", "category"), BlockingMode.REDACT_AND_CONTINUE));
+
+        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails().orElseThrow();
+
+        assertThatThrownBy(() -> workspaceGuardrails.checkUserMessages(List.of(new UserMessage("falcon"))))
+            .isInstanceOf(GuardrailsViolationException.class);
+        assertThat(workspaceGuardrails.checkUserMessages(List.of(new UserMessage("a category"))))
+            .extracting(Message::getText)
+            .containsExactly("a [BLOCKED]");
+    }
+
+    @Test
     void testNothingSwitchedOnGivesNoGuardrails() {
         saveSettings(new WorkspaceGuardrailsSettings(false, false, false, List.of(), BlockingMode.BLOCK));
 

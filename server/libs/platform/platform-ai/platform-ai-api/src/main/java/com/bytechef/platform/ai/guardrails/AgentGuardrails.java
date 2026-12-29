@@ -17,23 +17,27 @@
 package com.bytechef.platform.ai.guardrails;
 
 import com.bytechef.component.definition.Context;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.constant.PlatformType;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.advisor.api.BaseAdvisor;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.tool.ToolCallback;
 
 /**
  * @author Ivica Cardic
  */
 public final class AgentGuardrails {
 
+    private final AtomicReference<@Nullable GuardrailsException> failureReference = new AtomicReference<>();
     private final List<WorkspaceGuardrails> workspaceGuardrails;
 
     private AgentGuardrails(List<WorkspaceGuardrails> workspaceGuardrails) {
@@ -66,7 +70,15 @@ public final class AgentGuardrails {
             guardedChatModel = curWorkspaceGuardrails.guard(guardedChatModel, jsonResponse);
         }
 
-        return guardedChatModel;
+        if (guardedChatModel == chatModel) {
+            return chatModel;
+        }
+
+        return new FailureRecordingChatModel(guardedChatModel, failureReference::set);
+    }
+
+    public ToolCallback propagateFailures(ToolCallback toolCallback) {
+        return new GuardrailsFailurePropagatingToolCallback(toolCallback, failureReference);
     }
 
     public List<Message> checkUserMessages(List<Message> messages) {
@@ -103,12 +115,16 @@ public final class AgentGuardrails {
         List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, @Nullable PlatformType platformType,
         @Nullable Long jobPrincipalId, @Nullable String workflowId) {
 
-        return new AgentGuardrails(
-            workspaceGuardrailsProviders.stream()
-                .map(
-                    workspaceGuardrailsProvider -> workspaceGuardrailsProvider.getWorkspaceGuardrails(
-                        platformType, jobPrincipalId, workflowId))
-                .flatMap(Optional::stream)
-                .toList());
+        try {
+            return new AgentGuardrails(
+                workspaceGuardrailsProviders.stream()
+                    .map(
+                        workspaceGuardrailsProvider -> workspaceGuardrailsProvider.getWorkspaceGuardrails(
+                            platformType, jobPrincipalId, workflowId))
+                    .flatMap(Optional::stream)
+                    .toList());
+        } catch (RuntimeException exception) {
+            throw new GuardrailsException("The workspace guardrails could not be read", exception);
+        }
     }
 }

@@ -11,17 +11,22 @@ import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationExcep
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import com.bytechef.platform.ai.sensitivedata.SensitiveSpan;
+import com.bytechef.platform.ai.sensitivedata.exception.SensitiveDataDetectionException;
 import com.bytechef.platform.ai.sensitivedata.tokenization.PiiTokenSession;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,8 +48,12 @@ final class SensitiveTextGuard {
 
     static final Duration DEFAULT_PROMPT_TIMEOUT = Duration.ofSeconds(15);
 
+    private static final Pattern TOKEN_TRACE_PATTERN = Pattern.compile(
+        "PII(?:\\\\*[_-]+[A-Z0-9]+)+", Pattern.CASE_INSENSITIVE);
+
     private static final Logger log = LoggerFactory.getLogger(SensitiveTextGuard.class);
 
+    private final Set<String> foreignTokens = ConcurrentHashMap.newKeySet();
     private final GuardrailsMetrics guardrailsMetrics;
     private final KnownValues knownValues = new KnownValues();
     private final Set<String> learnedTexts = ConcurrentHashMap.newKeySet();
@@ -57,6 +66,7 @@ final class SensitiveTextGuard {
     private final Set<SensitiveKind> scannedReplyKinds;
     private final SensitiveDataRedactor sensitiveDataRedactor;
     private final Set<String> stringTokens = ConcurrentHashMap.newKeySet();
+    private final Set<String> unresolvedTokens = ConcurrentHashMap.newKeySet();
 
     SensitiveTextGuard(
         GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
@@ -90,9 +100,27 @@ final class SensitiveTextGuard {
             learnedTexts.add(text);
         }
 
-        return texts.stream()
+        List<String> hiddenTexts = texts.stream()
             .map(this::hide)
             .toList();
+
+        checkDeadline(deadline);
+
+        return hiddenTexts;
+    }
+
+    void reportChangedTokens(String text) {
+        Set<String> changedTokens = findChangedTokens(text);
+
+        if (changedTokens.isEmpty()) {
+            return;
+        }
+
+        unresolvedTokens.addAll(changedTokens);
+
+        log.warn("The model returned a protected value that is not known in this run");
+
+        guardrailsMetrics.record("token_unresolved");
     }
 
     List<String> label(List<String> texts) {
@@ -133,15 +161,7 @@ final class SensitiveTextGuard {
     }
 
     String restoreArguments(String arguments) {
-        Pattern tokenTracePattern = getTokenTracePattern();
-
-        if (tokenTracePattern == null) {
-            return arguments;
-        }
-
-        Matcher matcher = tokenTracePattern.matcher(arguments);
-
-        if (!matcher.find()) {
+        if (!containsTokenTrace(arguments)) {
             return arguments;
         }
 
@@ -164,9 +184,10 @@ final class SensitiveTextGuard {
     String scanReply(String text, boolean json, boolean insideString) {
         List<int[]> tokenRanges = getTokenRanges(text);
 
-        SensitiveDataRedactor.RedactionResult redactionResult = getReplyRedactor().redactWithSpans(
-            text, scannedReplyKinds, SensitiveDataRedactor.DEFAULT_MIN_CONFIDENCE, guardrailsMetrics, List.of(),
-            span -> toReplyReplacement(text, span, tokenRanges, json, insideString));
+        SensitiveDataRedactor.RedactionResult redactionResult = runDetection(
+            () -> getReplyRedactor().redactWithSpans(
+                text, scannedReplyKinds, SensitiveDataRedactor.DEFAULT_MIN_CONFIDENCE, guardrailsMetrics, List.of(),
+                span -> toReplyReplacement(text, span, tokenRanges, json, insideString)));
 
         String scannedText = redactionResult.text();
 
@@ -180,7 +201,10 @@ final class SensitiveTextGuard {
     List<int[]> getReplyRanges(String text) {
         List<int[]> ranges = getTokenRanges(text);
 
-        for (SensitiveSpan sensitiveSpan : getReplyRedactor().detectCandidates(text, guardrailsMetrics)) {
+        List<SensitiveSpan> sensitiveSpans = runDetection(
+            () -> List.copyOf(getReplyRedactor().detectCandidates(text, guardrailsMetrics)));
+
+        for (SensitiveSpan sensitiveSpan : sensitiveSpans) {
             ranges.add(new int[] {
                 sensitiveSpan.start(), sensitiveSpan.end()
             });
@@ -246,10 +270,17 @@ final class SensitiveTextGuard {
     }
 
     private boolean containsTokenTrace(String text) {
-        Pattern tokenTracePattern = getTokenTracePattern();
+        Set<String> changedTokens = findChangedTokens(text);
 
-        return tokenTracePattern != null && tokenTracePattern.matcher(text)
-            .find();
+        return !changedTokens.isEmpty();
+    }
+
+    private void checkDeadline(long deadline) {
+        if (System.nanoTime() > deadline) {
+            throw new GuardrailsViolationException(
+                "The prompt is too large to be checked for sensitive data within %d seconds".formatted(
+                    promptTimeout.toSeconds()));
+        }
     }
 
     private GuardrailsViolationException createUnresolvedTokenException() {
@@ -260,17 +291,14 @@ final class SensitiveTextGuard {
     }
 
     private void detect(String context, String value, boolean serializedJson, long deadline) {
-        if (System.nanoTime() > deadline) {
-            throw new GuardrailsViolationException(
-                "The prompt is too large to be checked for sensitive data within %d seconds".formatted(
-                    promptTimeout.toSeconds()));
-        }
+        checkDeadline(deadline);
 
         String text = context + value;
 
-        List<SensitiveSpan> sensitiveSpans = sensitiveDataRedactor
-            .redactWithSpans(text, redactedKinds, guardrailsMetrics)
-            .accepted();
+        SensitiveDataRedactor.RedactionResult redactionResult = runDetection(
+            () -> sensitiveDataRedactor.redactWithSpans(text, redactedKinds, guardrailsMetrics));
+
+        List<SensitiveSpan> sensitiveSpans = redactionResult.accepted();
 
         Function<SensitiveSpan, String> replacer = piiTokenSession.replacerFor(text);
 
@@ -289,6 +317,51 @@ final class SensitiveTextGuard {
             guardrailsMetrics.record(
                 sensitiveSpan.kind() == SensitiveKind.SECRET ? "secret_redacted" : "pii_tokenized");
         }
+    }
+
+    private Set<String> findChangedTokens(String text) {
+        String sessionId = getSessionId();
+
+        if (sessionId == null) {
+            return Set.of();
+        }
+
+        String sessionSuffix = "_" + sessionId.toUpperCase(Locale.ROOT) + "_";
+        Set<String> tokenPrefixes = getTokenPrefixes();
+
+        return findTokenTraces(text)
+            .stream()
+            .filter(
+                token -> (token + "_").contains(sessionSuffix) ||
+                    (!foreignTokens.contains(token) && tokenPrefixes.stream()
+                        .anyMatch(tokenPrefix -> isNumberedToken(token, tokenPrefix))))
+            .collect(Collectors.toSet());
+    }
+
+    private static Set<String> findTokenTraces(String text) {
+        Matcher matcher = TOKEN_TRACE_PATTERN.matcher(text);
+
+        return matcher.results()
+            .map(MatchResult::group)
+            .map(
+                token -> token.replace("\\", "")
+                    .replaceAll("[_-]+", "_")
+                    .toUpperCase(Locale.ROOT))
+            .collect(Collectors.toSet());
+    }
+
+    private Set<String> getTokenPrefixes() {
+        Map<String, String> tokens = piiTokenSession.tokens();
+
+        return tokens.keySet()
+            .stream()
+            .map(token -> token.substring(1, token.lastIndexOf('_', token.lastIndexOf('_') - 1) + 1))
+            .collect(Collectors.toSet());
+    }
+
+    private static boolean isNumberedToken(String token, String tokenPrefix) {
+        return token.startsWith(tokenPrefix) && token.length() > tokenPrefix.length() &&
+            Character.isDigit(token.charAt(tokenPrefix.length()));
     }
 
     private static boolean containsJsonSyntax(String text) {
@@ -315,12 +388,6 @@ final class SensitiveTextGuard {
 
         return Pattern.compile(
             "(\"?)(\\\\{0,2}\\[PII(?:\\\\{0,2}_[A-Z0-9]+)+\\\\{0,2}_" + sessionId + "\\\\{0,2}])(\"?)");
-    }
-
-    private @Nullable Pattern getTokenTracePattern() {
-        String sessionId = getSessionId();
-
-        return sessionId == null ? null : Pattern.compile("PII[A-Z0-9_\\\\]*_" + sessionId);
     }
 
     private List<int[]> getTokenRanges(String text) {
@@ -398,6 +465,12 @@ final class SensitiveTextGuard {
     }
 
     private void learn(String text, long deadline) {
+        for (String token : findTokenTraces(text)) {
+            if (!unresolvedTokens.contains(token)) {
+                foreignTokens.add(token);
+            }
+        }
+
         JsonNode jsonNode = parse(text);
 
         detect("", text, jsonNode != null, deadline);
@@ -474,6 +547,10 @@ final class SensitiveTextGuard {
             return objectReader.readTree(tokens.get(argument));
         }
 
+        if (!containsTokenTrace(argument)) {
+            return jsonNodeFactory.stringNode(argument);
+        }
+
         JsonNode nestedJsonNode = parse(argument);
 
         if (nestedJsonNode != null) {
@@ -482,6 +559,14 @@ final class SensitiveTextGuard {
         }
 
         return jsonNodeFactory.stringNode(restore(argument, false));
+    }
+
+    private static <T> T runDetection(Supplier<T> detection) {
+        try {
+            return detection.get();
+        } catch (SensitiveDataDetectionException exception) {
+            throw new GuardrailsViolationException("The text could not be checked for sensitive data", exception);
+        }
     }
 
     private static String toReplyReplacement(
@@ -510,10 +595,6 @@ final class SensitiveTextGuard {
         String value = values.get(token);
 
         if (value == null) {
-            log.warn("The model returned a protected value that is not known in this run");
-
-            guardrailsMetrics.record("token_unresolved");
-
             return matcher.group();
         }
 

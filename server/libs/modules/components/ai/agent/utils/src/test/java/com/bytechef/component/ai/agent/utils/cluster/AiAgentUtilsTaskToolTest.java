@@ -36,6 +36,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -378,7 +379,15 @@ class AiAgentUtilsTaskToolTest {
 
             @Override
             public ChatModel guard(ChatModel chatModel, boolean jsonResponse) {
-                return prompt -> new ChatResponse(List.of(new Generation(new AssistantMessage("guarded"))));
+                return prompt -> {
+                    if (prompt.getContents()
+                        .contains("unchecked")) {
+
+                        throw new GuardrailsException("prompt not checked");
+                    }
+
+                    return new ChatResponse(List.of(new Generation(new AssistantMessage("guarded"))));
+                };
             }
 
             @Override
@@ -432,6 +441,9 @@ class AiAgentUtilsTaskToolTest {
             assertThat(taskToolCallback.call(
                 "{\"description\":\"Analyse\",\"prompt\":\"Analyse the thing\",\"subagent_type\":\"Analyst\"}"))
                     .contains("guarded");
+            assertThatThrownBy(() -> taskToolCallback.call(
+                "{\"description\":\"Analyse\",\"prompt\":\"unchecked\",\"subagent_type\":\"Analyst\"}"))
+                    .isInstanceOf(GuardrailsException.class);
         }
     }
 

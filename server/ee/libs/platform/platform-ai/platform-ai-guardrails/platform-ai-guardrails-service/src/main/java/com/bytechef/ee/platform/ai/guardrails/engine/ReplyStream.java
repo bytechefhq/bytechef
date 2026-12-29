@@ -8,6 +8,8 @@
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @version ee
@@ -16,11 +18,17 @@ import java.util.List;
  */
 final class ReplyStream {
 
+    private static final Pattern INCOMPLETE_JWT_PATTERN = Pattern.compile(
+        "\\beyJ[0-9A-Za-z_-]*+(?:\\.[0-9A-Za-z_-]*+){0,2}$");
+    private static final int MAX_SECRET_LENGTH = 16_384;
     private static final int MAX_TOKEN_LENGTH = 128;
     private static final int MIN_SCANNED_LENGTH = 128;
+    private static final String PRIVATE_KEY_END = "-----END ";
+    private static final String PRIVATE_KEY_START = "-----BEGIN ";
     private static final int SCAN_WINDOW = 512;
 
     private final StringBuilder buffer = new StringBuilder();
+    private final StringBuilder emittedText = new StringBuilder();
     private boolean insideString;
     private final boolean json;
     private final boolean scanned;
@@ -47,7 +55,13 @@ final class ReplyStream {
     }
 
     String flush() {
-        return emit(buffer.length());
+        String text = emit(buffer.length());
+
+        sensitiveTextGuard.reportChangedTokens(emittedText.toString());
+
+        emittedText.setLength(0);
+
+        return text;
     }
 
     private String emit(int end) {
@@ -65,7 +79,28 @@ final class ReplyStream {
             insideString = SensitiveTextGuard.isInsideString(text, text.length(), insideString);
         }
 
-        return sensitiveTextGuard.restore(scannedText, json);
+        String restoredText = sensitiveTextGuard.restore(scannedText, json);
+
+        emittedText.append(restoredText);
+
+        return restoredText;
+    }
+
+    private static int getIncompleteSecretStart(String text) {
+        int start = text.length();
+        int keyIndex = text.lastIndexOf(PRIVATE_KEY_START);
+
+        if (keyIndex >= 0 && text.indexOf(PRIVATE_KEY_END, keyIndex) < 0) {
+            start = keyIndex;
+        }
+
+        Matcher matcher = INCOMPLETE_JWT_PATTERN.matcher(text);
+
+        if (matcher.find()) {
+            start = Math.min(start, matcher.start());
+        }
+
+        return text.length() - start > MAX_SECRET_LENGTH ? text.length() : start;
     }
 
     private int getIncompleteTokenStart() {
@@ -90,7 +125,12 @@ final class ReplyStream {
 
     private int getScannedEnd() {
         String text = buffer.toString();
-        int end = text.length() - SCAN_WINDOW;
+        int end = Math.min(text.length() - SCAN_WINDOW, getIncompleteSecretStart(text));
+
+        if (end == 0) {
+            return 0;
+        }
+
         List<int[]> ranges = sensitiveTextGuard.getReplyRanges(text);
         boolean moved = true;
 

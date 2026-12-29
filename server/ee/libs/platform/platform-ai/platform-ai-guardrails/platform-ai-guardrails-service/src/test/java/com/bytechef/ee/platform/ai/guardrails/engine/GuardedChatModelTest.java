@@ -14,7 +14,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import com.bytechef.platform.ai.sensitivedata.RegexPiiDetector;
 import com.bytechef.platform.ai.sensitivedata.RegexSecretDetector;
@@ -29,15 +28,15 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -270,6 +269,116 @@ class GuardedChatModelTest {
     }
 
     @Test
+    void testTokenThatLostItsShapeIsNoticed() {
+        List<Function<String, String>> changes = List.of(
+            token -> token.substring(0, token.lastIndexOf('_')) + "]",
+            token -> token.substring(0, token.length() - 2) + "]",
+            token -> token.toLowerCase(Locale.ROOT),
+            token -> token.substring(1, token.length() - 1)
+                .replace('_', '-'),
+            token -> token.substring(0, token.length() - 2)
+                .replace("_", "\\\\_"));
+
+        for (Function<String, String> change : changes) {
+            SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
+            RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "Sent to " + change.apply(token));
+
+            ChatModel chatModel = createWorkspaceGuardrails(simpleMeterRegistry).guard(recordingChatModel, false);
+
+            assertThat(call(chatModel, new UserMessage("Write to " + EMAIL))).doesNotContain(EMAIL);
+            assertThat(countUnresolvedTokens(simpleMeterRegistry)).isEqualTo(1);
+
+            stream(chatModel, "Write to " + EMAIL);
+
+            assertThat(countUnresolvedTokens(simpleMeterRegistry)).isEqualTo(2);
+
+            recordingChatModel.setToolArguments(token -> "{\"to\":\"" + change.apply(token) + "\"}");
+
+            Prompt prompt = new Prompt(List.<Message>of(new UserMessage("Write to " + EMAIL)));
+
+            assertThatThrownBy(() -> chatModel.call(prompt)).isInstanceOf(GuardrailsViolationException.class);
+        }
+    }
+
+    @Test
+    void testJsonTextWithoutTokensInToolArgumentsKeepsItsFormat() {
+        String content = "{\n  \"a\": 1\n}\n";
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "");
+
+        recordingChatModel.setToolArguments(
+            token -> OBJECT_MAPPER.writeValueAsString(Map.of("to", token, "content", content)));
+
+        ChatResponse chatResponse = guard(recordingChatModel, false, false).call(
+            new Prompt(List.<Message>of(new UserMessage("Write to " + EMAIL))));
+
+        assertThat(OBJECT_MAPPER.readValue(getToolArguments(chatResponse), Map.class)).isEqualTo(
+            Map.of("to", EMAIL, "content", content));
+    }
+
+    @Test
+    void testStreamWithAFinishReasonOnEveryChunkIsRestoredAndChecked() {
+        RecordingChatModel recordingChatModel = new RecordingChatModel(
+            token -> "Sent to " + token + " and john.roe@example.com");
+
+        recordingChatModel.setChunkFinishReason("STOP");
+
+        assertThat(stream(guard(recordingChatModel, false, false), "Write to " + EMAIL)).isEqualTo(
+            "Sent to " + EMAIL + " and john.roe@example.com");
+        assertThat(stream(guard(recordingChatModel, true, false), "Write to " + EMAIL)).isEqualTo(
+            "Sent to " + EMAIL + " and [REDACTED_EMAIL_ADDRESS]");
+    }
+
+    @Test
+    void testFinishReasonOfAStreamFollowsAllOfItsText() {
+        for (String chunkFinishReason : List.of("", "STOP")) {
+            RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "Sent to " + token);
+
+            recordingChatModel.setChunkFinishReason(chunkFinishReason);
+
+            List<ChatResponse> chatResponses = guard(recordingChatModel, true, false).stream(
+                new Prompt(List.<Message>of(new UserMessage("Write to " + EMAIL))))
+                .collectList()
+                .block();
+
+            List<ChatResponse> finishedChatResponses = Objects.requireNonNull(chatResponses)
+                .stream()
+                .filter(chatResponse -> "STOP".equals(getFinishReason(chatResponse)))
+                .toList();
+
+            assertThat(finishedChatResponses).containsExactly(chatResponses.getLast());
+            assertThat(getText(chatResponses.getLast())).endsWith(EMAIL);
+        }
+    }
+
+    @Test
+    void testNameThatLooksLikeATokenIsAllowedBeforeAnEscapedCharacter() {
+        String arguments = "{\"query\":\"SELECT pii_email_address_1\\nFROM customers\"}";
+        RecordingChatModel recordingChatModel = new RecordingChatModel(token -> "");
+
+        recordingChatModel.setToolArguments(token -> arguments);
+
+        ChatResponse chatResponse = guard(recordingChatModel, false, false).call(
+            new Prompt(List.<Message>of(new UserMessage("Find " + EMAIL + " in the column pii_email_address_1"))));
+
+        assertThat(getToolArguments(chatResponse)).isEqualTo(arguments);
+    }
+
+    @Test
+    void testStreamedSecretLongerThanTheScanWindowIsHidden() {
+        String key = "-----BEGIN PRIVATE KEY-----\n" + "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n".repeat(50) +
+            "-----END PRIVATE KEY-----";
+        String token = "eyJhbGciOiJIUzI1NiJ9." + "eyJzdWIiOiIxMjM0NTY3ODkwIn0".repeat(50) + ".c2lnbmF0dXJl";
+
+        for (String secret : List.of(key, token)) {
+            RecordingChatModel recordingChatModel = new RecordingChatModel(_ -> "Use " + secret + " now");
+
+            recordingChatModel.setChunkSize(40);
+
+            assertThat(stream(guard(recordingChatModel, true, false), "Hello")).isEqualTo("Use [REDACTED_SECRET] now");
+        }
+    }
+
+    @Test
     void testTokensOfAnotherSourceAreLeftAlone() {
         String foreignToken = "[PII_EMAIL_ADDRESS_1_zz_9]";
         RecordingChatModel recordingChatModel = new RecordingChatModel(token -> foreignToken + " and " + token);
@@ -392,7 +501,8 @@ class GuardedChatModelTest {
         ChatModel chatModel = mock(ChatModel.class);
 
         when(chatModel.stream(any(Prompt.class))).thenReturn(
-            Flux.just("see ", "[x").map(text -> new ChatResponse(List.of(new Generation(new AssistantMessage(text))))));
+            Flux.just("see ", "[x")
+                .map(text -> new ChatResponse(List.of(new Generation(new AssistantMessage(text))))));
 
         for (boolean replyScanned : new boolean[] {
             false, true
@@ -438,23 +548,15 @@ class GuardedChatModelTest {
     @Test
     void testChangedTokenInAReplyStaysAndIsCounted() {
         SimpleMeterRegistry simpleMeterRegistry = new SimpleMeterRegistry();
-        ObjectProvider<MeterRegistry> meterRegistryProvider = mock(ObjectProvider.class);
-
-        when(meterRegistryProvider.getIfAvailable()).thenReturn(simpleMeterRegistry);
-
         RecordingChatModel recordingChatModel = new RecordingChatModel(token -> token.replace("_1_", "_7_"));
 
-        WorkspaceGuardrailsImpl workspaceGuardrails = new WorkspaceGuardrailsImpl(
-            createPolicy(false), createRedactor(), new GuardrailsMetrics(meterRegistryProvider), OBJECT_MAPPER);
+        WorkspaceGuardrailsImpl workspaceGuardrails = createWorkspaceGuardrails(simpleMeterRegistry);
 
         String reply = call(workspaceGuardrails.guard(recordingChatModel, false), new UserMessage("Mail " + EMAIL));
 
         assertThat(reply).contains("_7_")
             .matches(TOKEN_PATTERN);
-        assertThat(simpleMeterRegistry.get("bytechef_ai_guardrails")
-            .tag("event", "token_unresolved")
-            .counter()
-            .count()).isEqualTo(1);
+        assertThat(countUnresolvedTokens(simpleMeterRegistry)).isEqualTo(1);
     }
 
     @Test
@@ -482,16 +584,23 @@ class GuardedChatModelTest {
         ChatModel guardedChatModel = guard(chatModel, true, false);
         Prompt prompt = new Prompt("Hello");
 
-        for (ChatResponse guardedChatResponse : List.of(
-            guardedChatModel.call(prompt), Objects.requireNonNull(guardedChatModel.stream(prompt)
-                .blockFirst()))) {
+        ChatResponse calledChatResponse = guardedChatModel.call(prompt);
+        List<ChatResponse> streamedChatResponses = Objects.requireNonNull(
+            guardedChatModel.stream(prompt)
+                .collectList()
+                .block());
 
+        for (ChatResponse guardedChatResponse : List.of(calledChatResponse, streamedChatResponses.getFirst())) {
+            AssistantMessage assistantMessage = getOutput(guardedChatResponse);
+
+            assertThat(assistantMessage.getMetadata()).containsEntry("signature", "abc");
+            assertThat(guardedChatResponse.getMetadata()).isSameAs(chatResponse.getMetadata());
+        }
+
+        for (ChatResponse guardedChatResponse : List.of(calledChatResponse, streamedChatResponses.getLast())) {
             Generation generation = Objects.requireNonNull(guardedChatResponse.getResult());
 
-            assertThat(generation.getOutput()
-                .getMetadata()).containsEntry("signature", "abc");
             assertThat(generation.getMetadata()).isSameAs(chatGenerationMetadata);
-            assertThat(guardedChatResponse.getMetadata()).isSameAs(chatResponse.getMetadata());
         }
     }
 
@@ -620,12 +729,29 @@ class GuardedChatModelTest {
                 .guard(chatModel, false);
 
         assertThatThrownBy(() -> guardedChatModel.call(new Prompt("Hello")))
-            .isInstanceOf(SensitiveDataDetectionException.class);
+            .isInstanceOf(GuardrailsViolationException.class)
+            .hasCauseInstanceOf(SensitiveDataDetectionException.class);
         verifyNoInteractions(chatModel);
     }
 
     private static String call(ChatModel chatModel, Message... messages) {
         return getText(chatModel.call(new Prompt(List.of(messages))));
+    }
+
+    private static double countUnresolvedTokens(MeterRegistry meterRegistry) {
+        return meterRegistry.get("bytechef_ai_guardrails")
+            .tag("event", "token_unresolved")
+            .counter()
+            .count();
+    }
+
+    private static WorkspaceGuardrailsImpl createWorkspaceGuardrails(MeterRegistry meterRegistry) {
+        ObjectProvider<MeterRegistry> meterRegistryProvider = mock(ObjectProvider.class);
+
+        when(meterRegistryProvider.getIfAvailable()).thenReturn(meterRegistry);
+
+        return new WorkspaceGuardrailsImpl(
+            createPolicy(false), createRedactor(), new GuardrailsMetrics(meterRegistryProvider), OBJECT_MAPPER);
     }
 
     private static GuardrailsMetrics createMetrics() {
@@ -634,7 +760,7 @@ class GuardedChatModelTest {
 
     private static GuardrailsPolicy createPolicy(boolean replyScanned) {
         return new GuardrailsPolicy(
-            Set.of(SensitiveKind.PII, SensitiveKind.SECRET), replyScanned, List.of(), BlockingMode.BLOCK);
+            Set.of(SensitiveKind.PII, SensitiveKind.SECRET), replyScanned, List.of(), List.of());
     }
 
     private static SensitiveDataRedactor createRedactor() {
@@ -661,6 +787,14 @@ class GuardedChatModelTest {
         Generation generation = Objects.requireNonNull(chatResponse.getResult());
 
         return generation.getOutput();
+    }
+
+    private static String getFinishReason(ChatResponse chatResponse) {
+        Generation generation = Objects.requireNonNull(chatResponse.getResult());
+
+        ChatGenerationMetadata chatGenerationMetadata = generation.getMetadata();
+
+        return chatGenerationMetadata.getFinishReason();
     }
 
     private static String getText(ChatResponse chatResponse) {
@@ -768,6 +902,7 @@ class GuardedChatModelTest {
 
     private static final class RecordingChatModel implements ChatModel {
 
+        private ChatGenerationMetadata chunkMetadata = ChatGenerationMetadata.NULL;
         private int chunkSize = 1;
         private List<Message> lastMessages = List.of();
         private final Function<String, String> replyFunction;
@@ -800,7 +935,8 @@ class GuardedChatModelTest {
             for (int index = 0; index < reply.length(); index += chunkSize) {
                 String chunk = reply.substring(index, Math.min(reply.length(), index + chunkSize));
 
-                chatResponses.add(new ChatResponse(List.of(new Generation(new AssistantMessage(chunk)))));
+                chatResponses
+                    .add(new ChatResponse(List.of(new Generation(new AssistantMessage(chunk), chunkMetadata))));
             }
 
             chatResponses.add(
@@ -828,6 +964,12 @@ class GuardedChatModelTest {
             List<String> tokens = findTokens(getLastPromptText());
 
             return tokens.isEmpty() ? "" : tokens.getFirst();
+        }
+
+        private void setChunkFinishReason(String finishReason) {
+            this.chunkMetadata = ChatGenerationMetadata.builder()
+                .finishReason(finishReason)
+                .build();
         }
 
         private void setChunkSize(int chunkSize) {

@@ -65,6 +65,7 @@ import com.bytechef.platform.ai.advisor.TextGenerationFirstAdvisor;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.guardrails.AgentGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
 import com.bytechef.platform.ai.tool.GatedToolSuspension;
@@ -228,9 +229,7 @@ public abstract class AbstractAiAgentChatAction {
 
     private ChatModel resolveSimulationChatModel(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
-        ClusterElementMap clusterElementMap, ActionContext context) {
-
-        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+        ClusterElementMap clusterElementMap, AgentGuardrails agentGuardrails, ActionContext context) {
 
         return agentGuardrails.guard(
             resolveChatModel(inputParameters, connectionParameters, clusterElementMap, context),
@@ -244,18 +243,16 @@ public abstract class AbstractAiAgentChatAction {
 
         return getChatClientRequestSpec(
             inputParameters, connectionParameters, extensions, toolExecutionListener, context, messages, resumedTurn,
-            null);
+            null, AgentGuardrails.of(workspaceGuardrailsProviders, context));
     }
 
     private ChatClient.ChatClientRequestSpec getChatClientRequestSpec(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         @Nullable ToolExecutionListener toolExecutionListener, ActionContext context,
-        List<Message> messages, boolean resumedTurn, @Nullable DeferredToolCallReplay deferredToolCallReplay)
-        throws Exception {
+        List<Message> messages, boolean resumedTurn, @Nullable DeferredToolCallReplay deferredToolCallReplay,
+        AgentGuardrails agentGuardrails) throws Exception {
 
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
-
-        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
 
         List<Message> checkedMessages = resumedTurn ? messages : agentGuardrails.checkUserMessages(messages);
 
@@ -575,6 +572,8 @@ public abstract class AbstractAiAgentChatAction {
                     "did not store the conversation.");
         }
 
+        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
+
         Map<String, ?> resumeData = data.toMap();
 
         Map<String, String> toolResults;
@@ -592,7 +591,7 @@ public abstract class AbstractAiAgentChatAction {
 
             String toolResult = resolveGatedToolResumeData(
                 inputParameters, continueParameters, gatedToolSuspensionOptional.get(), gateDecision,
-                connectionParameters, extensions, context, getSuspendedCallRef(pendingToolCall));
+                connectionParameters, extensions, agentGuardrails, context, getSuspendedCallRef(pendingToolCall));
 
             if (context instanceof ActionContextAware actionContextAware &&
                 ToolSuspension.isSuspendedToolResult(toolResult, actionContextAware.getSuspend())) {
@@ -608,7 +607,7 @@ public abstract class AbstractAiAgentChatAction {
 
             toolResults = Map.of(
                 pendingToolCall.toolCallId(),
-                getQuestionToolResult(questionSuspensionOptional.get(), checkAnswers(resumeData, context)));
+                getQuestionToolResult(questionSuspensionOptional.get(), checkAnswers(resumeData, agentGuardrails)));
         } else {
             toolResults = getToolResults(agentToolSuspension, resumeData);
         }
@@ -630,23 +629,21 @@ public abstract class AbstractAiAgentChatAction {
         if (questionSuspensionOptional.isPresent() || Boolean.FALSE.equals(resumeData.get(APPROVED))) {
             return getChatClientRequestSpec(
                 inputParameters, connectionParameters, extensions, toolExecutionListener, context,
-                resumedConversation, true, null);
+                resumedConversation, true, null, agentGuardrails);
         }
 
         DeferredToolCallReplay deferredToolCallReplay = DeferredToolCallReplay.of(resumedConversation);
 
         return getChatClientRequestSpec(
             inputParameters, connectionParameters, extensions, toolExecutionListener, context,
-            deferredToolCallReplay.conversation(), true, deferredToolCallReplay);
+            deferredToolCallReplay.conversation(), true, deferredToolCallReplay, agentGuardrails);
     }
 
-    private Map<String, ?> checkAnswers(Map<String, ?> resumeData, ActionContext context) {
-        AgentGuardrails agentGuardrails = AgentGuardrails.of(workspaceGuardrailsProviders, context);
-
+    private static Map<String, ?> checkAnswers(Map<String, ?> resumeData, AgentGuardrails agentGuardrails) {
         Map<String, Object> checkedResumeData = new HashMap<>(resumeData);
 
         checkedResumeData.replaceAll(
-            (name, value) -> value instanceof String text && !QuestionFormInputs.ANSWERED_BY.equals(name)
+            (name, value) -> value instanceof String text && QuestionFormInputs.isFreeTextField(name)
                 ? agentGuardrails.checkUserText(text) : value);
 
         return checkedResumeData;
@@ -793,7 +790,17 @@ public abstract class AbstractAiAgentChatAction {
     String resolveGatedToolResumeData(
         Parameters inputParameters, Parameters continueParameters, GatedToolSuspension gatedToolSuspension,
         GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
-        ActionContext context, @Nullable ClusterElementCallRef suspendedCallRef)
+        ActionContext context, @Nullable ClusterElementCallRef suspendedCallRef) throws Exception {
+
+        return resolveGatedToolResumeData(
+            inputParameters, continueParameters, gatedToolSuspension, gateDecision, connectionParameters, extensions,
+            AgentGuardrails.of(workspaceGuardrailsProviders, context), context, suspendedCallRef);
+    }
+
+    private String resolveGatedToolResumeData(
+        Parameters inputParameters, Parameters continueParameters, GatedToolSuspension gatedToolSuspension,
+        GateDecision gateDecision, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
+        AgentGuardrails agentGuardrails, ActionContext context, @Nullable ClusterElementCallRef suspendedCallRef)
         throws Exception {
 
         String comment = gateDecision.comment();
@@ -900,21 +907,12 @@ public abstract class AbstractAiAgentChatAction {
                 ? approvedToolCallback
                 : createSimulationAwareToolCallback(
                     approvedToolCallback, toolSimulations,
-                    resolveSimulationChatModel(inputParameters, connectionParameters, clusterElementMap, context),
+                    resolveSimulationChatModel(
+                        inputParameters, connectionParameters, clusterElementMap, agentGuardrails, context),
                     context),
             approvedToolWorkflowNodeName, approvedToolComponentName, context);
 
-        Map<String, Object> approvedResult = new HashMap<>();
-
-        approvedResult.put("approvedByReviewer", true);
-
-        if (comment != null) {
-            approvedResult.put("reviewerComment", comment);
-        }
-
-        if (reviewer != null) {
-            approvedResult.put("reviewer", reviewer);
-        }
+        Map<String, Object> approvedResult = createApprovedResult(comment, reviewer);
 
         Map<String, Object> toolContextMap = new HashMap<>(new AiAgentToolContext(context).toMap());
 
@@ -938,11 +936,29 @@ public abstract class AbstractAiAgentChatAction {
         } catch (Exception exception) {
             throwIfInterrupted(exception, "The agent was stopped while it was running an approved tool.");
 
+            GuardrailsException.throwIfCausedBy(exception);
+
             approvedResult.put(
                 "error", Objects.toString(exception.getMessage(), "Tool execution failed after approval"));
         }
 
         return JsonUtils.write(approvedResult);
+    }
+
+    private static Map<String, Object> createApprovedResult(@Nullable String comment, @Nullable String reviewer) {
+        Map<String, Object> approvedResult = new HashMap<>();
+
+        approvedResult.put("approvedByReviewer", true);
+
+        if (comment != null) {
+            approvedResult.put("reviewerComment", comment);
+        }
+
+        if (reviewer != null) {
+            approvedResult.put("reviewer", reviewer);
+        }
+
+        return approvedResult;
     }
 
     private static void throwIfInterrupted(Exception exception, String message) {
@@ -1425,6 +1441,8 @@ public abstract class AbstractAiAgentChatAction {
         } catch (Exception exception) {
             throwIfInterrupted(exception, "The agent was stopped while it was simulating a tool.");
 
+            GuardrailsException.throwIfCausedBy(exception);
+
             context.log(log -> log.warn("Failed to generate simulated response", exception));
 
             return TOOL_SIMULATION_UNAVAILABLE;
@@ -1554,6 +1572,8 @@ public abstract class AbstractAiAgentChatAction {
         try {
             return toolCall.get();
         } catch (RuntimeException exception) {
+            GuardrailsException.throwIfCausedBy(exception);
+
             Throwable cause = exception;
 
             while (cause != null) {

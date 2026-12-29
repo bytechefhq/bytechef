@@ -89,6 +89,7 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
 
     private GuardrailsPolicy createPolicy(@Nullable WorkspaceGuardrailsSettings settings) {
         Set<String> blockedTerms = new LinkedHashSet<>(guardrailsProperties.getBlockedTerms());
+        Set<String> maskedTerms = new LinkedHashSet<>();
         Set<SensitiveKind> redactedKinds = EnumSet.noneOf(SensitiveKind.class);
 
         if (guardrailsProperties.isRedactPii() || (settings != null && settings.redactPii())) {
@@ -100,14 +101,17 @@ public class WorkspaceGuardrailsProviderImpl implements WorkspaceGuardrailsProvi
         }
 
         if (settings != null) {
-            blockedTerms.addAll(settings.blockedTerms());
+            Set<String> workspaceTerms = settings.blockingMode() == BlockingMode.BLOCK ? blockedTerms : maskedTerms;
+
+            workspaceTerms.addAll(settings.blockedTerms());
         }
 
         blockedTerms.removeIf(String::isBlank);
+        maskedTerms.removeIf(String::isBlank);
 
         return new GuardrailsPolicy(
             redactedKinds, guardrailsProperties.isScanResponses() || (settings != null && settings.scanResponses()),
-            List.copyOf(blockedTerms), settings == null ? BlockingMode.BLOCK : settings.blockingMode());
+            List.copyOf(blockedTerms), List.copyOf(maskedTerms));
     }
 
     private Optional<WorkspaceGuardrailsSettings> fetchSettings(

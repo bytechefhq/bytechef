@@ -7,11 +7,11 @@
 
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
-import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -35,15 +35,17 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
     private final @Nullable Pattern blockedTermPattern;
     private final GuardrailsMetrics guardrailsMetrics;
     private final GuardrailsPolicy guardrailsPolicy;
+    private final @Nullable Pattern maskedTermPattern;
     private final SensitiveTextGuard sensitiveTextGuard;
 
     public WorkspaceGuardrailsImpl(
         GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
         GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper) {
 
-        this.blockedTermPattern = createBlockedTermPattern(guardrailsPolicy.blockedTerms());
+        this.blockedTermPattern = createTermPattern(guardrailsPolicy.blockedTerms());
         this.guardrailsMetrics = guardrailsMetrics;
         this.guardrailsPolicy = guardrailsPolicy;
+        this.maskedTermPattern = createTermPattern(guardrailsPolicy.maskedTerms());
         this.sensitiveTextGuard = new SensitiveTextGuard(
             guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper,
             SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT);
@@ -51,13 +53,13 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
 
     @Override
     public List<Message> checkUserMessages(List<Message> messages) {
-        if (blockedTermPattern == null) {
+        if (blockedTermPattern == null && maskedTermPattern == null) {
             return messages;
         }
 
         return messages.stream()
             .map(message -> message instanceof UserMessage
-                ? GuardedChatModel.mapTexts(message, text -> checkBlockedTerms(blockedTermPattern, text)) : message)
+                ? GuardedChatModel.mapTexts(message, this::checkTerms) : message)
             .toList();
     }
 
@@ -82,8 +84,21 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
         return GuardedChatModel.mapMessages(messages, sensitiveTextGuard::label);
     }
 
-    private String checkBlockedTerms(Pattern pattern, String text) {
-        Matcher matcher = pattern.matcher(text);
+    private String checkTerms(String text) {
+        if (blockedTermPattern != null && blockedTermPattern.matcher(text)
+            .find()) {
+
+            guardrailsMetrics.record("blocked_term");
+
+            throw new GuardrailsViolationException(
+                "The message was blocked by the workspace guardrails because it contains a blocked term");
+        }
+
+        if (maskedTermPattern == null) {
+            return text;
+        }
+
+        Matcher matcher = maskedTermPattern.matcher(text);
 
         if (!matcher.find()) {
             return text;
@@ -91,20 +106,17 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
 
         guardrailsMetrics.record("blocked_term");
 
-        if (guardrailsPolicy.blockingMode() == BlockingMode.BLOCK) {
-            throw new GuardrailsViolationException(
-                "The message was blocked by the workspace guardrails because it contains a blocked term");
-        }
-
         return matcher.replaceAll(Matcher.quoteReplacement(BLOCKED_TERM_LABEL));
     }
 
-    private static @Nullable Pattern createBlockedTermPattern(List<String> blockedTerms) {
-        if (blockedTerms.isEmpty()) {
+    private static @Nullable Pattern createTermPattern(List<String> terms) {
+        if (terms.isEmpty()) {
             return null;
         }
 
-        String regex = blockedTerms.stream()
+        String regex = terms.stream()
+            .sorted(Comparator.comparingInt(String::length)
+                .reversed())
             .map(Pattern::quote)
             .collect(Collectors.joining("|"));
 

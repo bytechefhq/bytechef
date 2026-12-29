@@ -7,7 +7,6 @@
 
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
-import com.bytechef.ee.platform.ai.guardrails.domain.BlockingMode;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import java.util.List;
 import java.util.Set;
@@ -18,15 +17,16 @@ import java.util.Set;
  * @author Ivica Cardic
  */
 public record GuardrailsPolicy(
-    Set<SensitiveKind> redactedKinds, boolean scanResponses, List<String> blockedTerms, BlockingMode blockingMode) {
+    Set<SensitiveKind> redactedKinds, boolean scanResponses, List<String> blockedTerms, List<String> maskedTerms) {
 
     public GuardrailsPolicy {
         redactedKinds = Set.copyOf(redactedKinds);
         blockedTerms = List.copyOf(blockedTerms);
+        maskedTerms = List.copyOf(maskedTerms);
     }
 
     public boolean isEmpty() {
-        return !isModelGuarded() && blockedTerms.isEmpty();
+        return !isModelGuarded() && blockedTerms.isEmpty() && maskedTerms.isEmpty();
     }
 
     boolean isModelGuarded() {

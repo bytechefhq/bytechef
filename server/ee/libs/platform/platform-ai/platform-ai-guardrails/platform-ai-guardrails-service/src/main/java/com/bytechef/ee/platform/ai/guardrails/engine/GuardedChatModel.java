@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
+import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,11 +66,12 @@ final class GuardedChatModel implements ChatModel {
     @Override
     public Flux<ChatResponse> stream(Prompt prompt) {
         return Flux.defer(() -> {
+            Map<Integer, ChatGenerationMetadata> finishMetadata = new HashMap<>();
             Map<Integer, ReplyStream> replyStreams = new HashMap<>();
 
             return delegate.stream(hide(prompt))
-                .map(chatResponse -> toStreamedChatResponse(chatResponse, replyStreams))
-                .concatWith(Flux.defer(() -> flush(replyStreams)));
+                .map(chatResponse -> toStreamedChatResponse(chatResponse, replyStreams, finishMetadata))
+                .concatWith(Flux.defer(() -> flush(replyStreams, finishMetadata)));
         });
     }
 
@@ -78,15 +80,37 @@ final class GuardedChatModel implements ChatModel {
         return delegate.getOptions();
     }
 
-    private static Flux<ChatResponse> flush(Map<Integer, ReplyStream> replyStreams) {
-        List<Generation> generations = replyStreams.values()
-            .stream()
-            .map(ReplyStream::flush)
-            .filter(text -> !text.isEmpty())
-            .map(text -> new Generation(new AssistantMessage(text)))
-            .toList();
+    private static Flux<ChatResponse> flush(
+        Map<Integer, ReplyStream> replyStreams, Map<Integer, ChatGenerationMetadata> finishMetadata) {
 
-        return generations.isEmpty() ? Flux.empty() : Flux.just(new ChatResponse(generations));
+        List<Generation> generations = new ArrayList<>();
+        boolean textLeft = false;
+
+        for (int index = 0; index < replyStreams.size(); index++) {
+            ReplyStream replyStream = replyStreams.get(index);
+
+            String text = replyStream.flush();
+
+            textLeft = textLeft || !text.isEmpty();
+
+            generations.add(
+                new Generation(
+                    new AssistantMessage(text), finishMetadata.getOrDefault(index, ChatGenerationMetadata.NULL)));
+        }
+
+        return textLeft || !finishMetadata.isEmpty() ? Flux.just(new ChatResponse(generations)) : Flux.empty();
+    }
+
+    private static Generation withoutFinishReason(Generation generation) {
+        ChatGenerationMetadata chatGenerationMetadata = generation.getMetadata();
+        ChatGenerationMetadata.Builder builder = ChatGenerationMetadata.builder()
+            .contentFilters(chatGenerationMetadata.getContentFilters());
+
+        for (Map.Entry<String, Object> entry : chatGenerationMetadata.entrySet()) {
+            builder.metadata(entry.getKey(), entry.getValue());
+        }
+
+        return new Generation(generation.getOutput(), builder.build());
     }
 
     private Prompt hide(Prompt prompt) {
@@ -189,7 +213,7 @@ final class GuardedChatModel implements ChatModel {
                         .toList())
                 .metadata(toolResponseMessage.getMetadata())
                 .build();
-            default -> throw new IllegalStateException(
+            default -> throw new GuardrailsViolationException(
                 "The workspace guardrails cannot check a message of type " + message.getClass()
                     .getName());
         };
@@ -202,7 +226,11 @@ final class GuardedChatModel implements ChatModel {
     private String restoreReply(String text) {
         String scannedText = replyScanned ? sensitiveTextGuard.scanReply(text, jsonResponse, false) : text;
 
-        return sensitiveTextGuard.restore(scannedText, jsonResponse);
+        String restoredText = sensitiveTextGuard.restore(scannedText, jsonResponse);
+
+        sensitiveTextGuard.reportChangedTokens(restoredText);
+
+        return restoredText;
     }
 
     private Generation toGeneration(Generation generation, UnaryOperator<String> textMapper) {
@@ -225,7 +253,10 @@ final class GuardedChatModel implements ChatModel {
             generation.getMetadata());
     }
 
-    private ChatResponse toStreamedChatResponse(ChatResponse chatResponse, Map<Integer, ReplyStream> replyStreams) {
+    private ChatResponse toStreamedChatResponse(
+        ChatResponse chatResponse, Map<Integer, ReplyStream> replyStreams,
+        Map<Integer, ChatGenerationMetadata> finishMetadata) {
+
         List<Generation> generations = new ArrayList<>();
 
         for (Generation generation : chatResponse.getResults()) {
@@ -233,13 +264,18 @@ final class GuardedChatModel implements ChatModel {
                 generations.size(), _ -> new ReplyStream(sensitiveTextGuard, jsonResponse, replyScanned));
             AssistantMessage assistantMessage = generation.getOutput();
             ChatGenerationMetadata chatGenerationMetadata = generation.getMetadata();
+            Generation streamedGeneration = generation;
 
-            boolean lastText = assistantMessage.hasToolCalls() ||
-                StringUtils.hasText(chatGenerationMetadata.getFinishReason());
+            if (!assistantMessage.hasToolCalls() && StringUtils.hasText(chatGenerationMetadata.getFinishReason())) {
+                finishMetadata.put(generations.size(), chatGenerationMetadata);
+
+                streamedGeneration = withoutFinishReason(generation);
+            }
 
             generations.add(
                 toGeneration(
-                    generation, text -> lastText ? replyStream.push(text) + replyStream.flush()
+                    streamedGeneration,
+                    text -> assistantMessage.hasToolCalls() ? replyStream.push(text) + replyStream.flush()
                         : replyStream.push(text)));
         }
 

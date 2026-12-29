@@ -128,6 +128,7 @@ public class AiAgentUtilsSmartWebFetchTool {
         List<ToolCallback> toolCallbacks = Arrays.stream(ToolCallbacks.from(smartWebFetchTool))
             .<ToolCallback>map(toolCallback -> new PrivateAddressGuardedToolCallback(
                 toolCallback, URL_ARGUMENT_NAME, allowedPrivateHosts))
+            .map(agentGuardrails::propagateFailures)
             .toList();
 
         return ToolCallbackProvider.from(toolCallbacks);

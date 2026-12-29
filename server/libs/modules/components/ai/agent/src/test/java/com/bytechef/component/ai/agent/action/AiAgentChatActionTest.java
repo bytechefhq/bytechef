@@ -67,6 +67,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.tool.QuestionSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.ai.tool.ToolSuspensionException;
@@ -513,6 +514,48 @@ class AiAgentChatActionTest {
 
         assertThat(drain.records()).noneMatch(
             callRecord -> callRecord.status() == ClusterElementCallRecord.Status.FAILED);
+    }
+
+    @Test
+    void testGuardrailsFailureInAToolSimulationFailsTheRun() throws Exception {
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.checkUserMessages(any())).thenAnswer(invocation -> invocation.getArgument(0));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenAnswer(invocation -> {
+            ChatModel chatModel = invocation.getArgument(0);
+
+            return new ChatModel() {
+
+                @Override
+                public ChatResponse call(Prompt prompt) {
+                    if (String.join("", getTexts(prompt.getInstructions()))
+                        .contains("Return a customer")) {
+
+                        throw new GuardrailsException("prompt not checked");
+                    }
+
+                    return chatModel.call(prompt);
+                }
+
+                @Override
+                public ChatOptions getOptions() {
+                    return chatModel.getOptions();
+                }
+            };
+        });
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            new ArrayList<>(), callNumber -> callNumber == 1 ? lookUpToolCallResponse() : finalAnswer(),
+            (platformType, jobPrincipalId, workflowId) -> Optional.of(workspaceGuardrails));
+
+        Map<String, Object> inputParameterValues = new HashMap<>(createInputParameters("TEXT").toMap());
+
+        inputParameterValues.put(
+            TOOL_SIMULATIONS, Map.of(LOOK_UP_TOOL_NAME, Map.of(RESPONSE_PROMPT, "Return a customer")));
+
+        assertThatThrownBy(() -> getPerformFunction(chatActionDefinition).apply(
+            MockParametersFactory.create(inputParameterValues), createConnectionParameters(), createExtensions(false),
+            createActionContext(new AtomicReference<>()))).hasMessageContaining("prompt not checked");
     }
 
     @Test
@@ -1498,9 +1541,12 @@ class AiAgentChatActionTest {
             (platformType, jobPrincipalId, workflowId) -> Optional.of(
                 new MarkingWorkspaceGuardrails(jsonResponses)));
 
+        ActionContext actionContext = createActionContext(new AtomicReference<>());
+
+        mockJson(actionContext);
+
         getPerformFunction(chatActionDefinition).apply(
-            createInputParameters("JSON"), createConnectionParameters(), createExtensions(false),
-            createActionContext(new AtomicReference<>()));
+            createInputParameters("JSON"), createConnectionParameters(), createExtensions(false), actionContext);
 
         assertThat(jsonResponses).isNotEmpty()
             .containsOnly(true);
@@ -1602,7 +1648,7 @@ class AiAgentChatActionTest {
         Object resumeResult = resumePerformFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
             MockParametersFactory.create(continueParameters),
-            MockParametersFactory.create(Map.of("reply", "the other one")),
+            MockParametersFactory.create(Map.of("reply", "the other one", "question_0", "falcon")),
             createActionContext(new AtomicReference<>()));
 
         assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
@@ -1620,7 +1666,8 @@ class AiAgentChatActionTest {
 
         assertThatThrownBy(() -> getPerformFunction(chatActionDefinition).apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
-            mock(ActionContext.class))).hasMessageContaining("settings unavailable");
+            mock(ActionContext.class))).isInstanceOf(GuardrailsException.class)
+                .hasRootCauseMessage("settings unavailable");
 
         assertThat(prompts).isEmpty();
     }
