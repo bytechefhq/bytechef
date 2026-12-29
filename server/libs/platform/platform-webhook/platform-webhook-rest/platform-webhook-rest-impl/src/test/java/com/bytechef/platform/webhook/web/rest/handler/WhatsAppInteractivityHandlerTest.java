@@ -24,6 +24,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
@@ -55,6 +56,8 @@ import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
@@ -126,14 +129,15 @@ class WhatsAppInteractivityHandlerTest {
     }
 
     @Test
-    void testEveryConnectionThatSharesTheSecretIsCarriedAndTheFirstOneReplies() throws Exception {
-        String rawBody = buttonReplyBody("a:" + RESUME_ID);
+    void testEveryConnectionThatSharesTheSecretIsCarriedAndTheNumberOfTheMessageReplies() throws Exception {
+        String rawBody = buttonReplyBody("a:" + RESUME_ID)
+            .replace("\"contacts\"", "\"metadata\":{\"phone_number_id\":\"1234\"},\"contacts\"");
 
         when(connectionService.getConnections(eq("whatsApp"), anyInt(), eq(PlatformType.AUTOMATION)))
             .thenReturn(
                 List.of(
-                    connection(10, APP_SECRET, "1234"), connection(66, "other-secret", "5678"),
-                    connection(11, APP_SECRET, "5678")));
+                    connection(11, APP_SECRET, "5678"), connection(66, "other-secret", "1234"),
+                    connection(10, APP_SECRET, "1234")));
         when(connectionService.getConnections(eq("whatsApp"), anyInt(), eq(PlatformType.EMBEDDED)))
             .thenReturn(List.of(connection(12, APP_SECRET, "5678")));
         when(
@@ -455,6 +459,104 @@ class WhatsAppInteractivityHandlerTest {
         mockRestServiceServer.verify();
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "button_reply", "list_reply"
+    })
+    void testAPickedOptionAnswersTheQuestion(String replyType) throws Exception {
+        givenPick(JobResumeOutcome.OK);
+
+        assertThat(handlePick(replyType)).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        verify(jobResumeFacade).resumeJobWithChoices(RESUME_ID, Map.of(0, List.of(1)), JANE);
+        verifyNeverResumed();
+
+        mockRestServiceServer.verify();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "GONE|This question was already answered or has expired.",
+        "JOB_FAILED|The run ended, so this question can no longer be answered.",
+        "NOT_ALLOWED|You can't answer this. Ask the person who set it up for access.",
+        "INVALID_ID|The run cannot take this answer yet. Try again in a moment, or answer on the page.",
+        "NOT_YET_SUSPENDED|The run cannot take this answer yet. Try again in a moment, or answer on the page."
+    })
+    void testAPickThatIsNotTakenSaysWhy(JobResumeOutcome jobResumeOutcome, String text) throws Exception {
+        givenPick(jobResumeOutcome);
+        expectReply(text);
+
+        assertThat(handlePick("button_reply")).isEqualTo(WhatsAppInteractivityHandler.Result.HANDLED);
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testAPickBehindAnotherStepSaysThatItWaits() throws Exception {
+        givenPick(JobResumeOutcome.INVALID_ID);
+        when(approvalResolutionLookup.isQueued(RESUME_ID)).thenReturn(true);
+        expectReply("Another step of this run is waiting first. Please answer again later.");
+
+        handlePick("button_reply");
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testAPickTheFormRefusesRepliesWithItsErrors() throws Exception {
+        givenPick(JobResumeOutcome.OK);
+        when(jobResumeFacade.resumeJobWithChoices(any(), any(), any()))
+            .thenThrow(new ApprovalInputException(List.of("Where to? has no such option")));
+        expectReply("Where to? has no such option");
+
+        handlePick("button_reply");
+
+        mockRestServiceServer.verify();
+    }
+
+    @Test
+    void testAPickWithAnUnknownIdSaysThatTheQuestionIsClosed() throws Exception {
+        ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
+
+        when(approvalTokens.parseShortToken("short-id")).thenReturn(Optional.empty());
+
+        whatsAppInteractivityHandler = handler(approvalTokens);
+
+        expectReply("This question was already answered or has expired.");
+
+        assertThat(handlePick("button_reply")).isEqualTo(WhatsAppInteractivityHandler.Result.IGNORED);
+
+        mockRestServiceServer.verify();
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
+    @Test
+    void testAPickWithAnUnknownIdAndAWrongSignatureGetsNoReply() throws Exception {
+        String rawBody = pickBody("list_reply");
+
+        assertThat(whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, "wrong-secret")))
+            .isEqualTo(WhatsAppInteractivityHandler.Result.IGNORED);
+        assertThat(whatsAppInteractivityHandler.handle(rawBody, null))
+            .isEqualTo(WhatsAppInteractivityHandler.Result.IGNORED);
+
+        mockRestServiceServer.verify();
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
+    @Test
+    void testAPickWithAWrongSignatureIsRejected() throws Exception {
+        givenPick(JobResumeOutcome.OK);
+
+        String rawBody = pickBody("button_reply");
+
+        assertThat(whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, "wrong-secret")))
+            .isEqualTo(WhatsAppInteractivityHandler.Result.UNAUTHORIZED);
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
     private static Connection connection(long id, String appSecret, String phoneNumberId) {
         Connection connection = new Connection();
 
@@ -490,6 +592,29 @@ class WhatsAppInteractivityHandlerTest {
 
         return new WhatsAppInteractivityHandler(
             approvalResolutionLookup, connectionService, jobResumeFacade, approvalTokens, restClientBuilder.build());
+    }
+
+    private void givenPick(JobResumeOutcome jobResumeOutcome) {
+        ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
+
+        when(approvalTokens.parseShortToken("short-id")).thenReturn(Optional.of(RESUME_ID));
+        when(approvalTokens.resolveInnerToken(RESUME_ID)).thenReturn(Optional.of(RESUME_ID));
+        when(jobResumeFacade.resumeJobWithChoices(RESUME_ID, Map.of(0, List.of(1)), JANE))
+            .thenReturn(jobResumeOutcome);
+
+        whatsAppInteractivityHandler = handler(approvalTokens);
+    }
+
+    private WhatsAppInteractivityHandler.Result handlePick(String replyType) throws Exception {
+        String rawBody = pickBody(replyType);
+
+        return whatsAppInteractivityHandler.handle(rawBody, sign(rawBody, APP_SECRET));
+    }
+
+    private static String pickBody(String replyType) {
+        String rawBody = buttonReplyBody("p0.1:short-id");
+
+        return rawBody.replace("button_reply", replyType);
     }
 
     private void verifyNeverResumed() {
