@@ -1,0 +1,240 @@
+{
+  "source": "https://learn.microsoft.com/en-us/entra/identity/app-provisioning/application-provisioning-config-problem-scim-compatibility",
+  "steps": [ {
+    "name": "Connection test, users",
+    "method": "GET",
+    "path": "/Users?filter=userName eq \"AAAABBBB-0000-CCCC-1111-DDDD2222EEEE\"",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Connection test, groups",
+    "method": "GET",
+    "path": "/Groups?excludedAttributes=members&filter=displayName eq \"AAAABBBB-0000-CCCC-1111-DDDD2222EEEE\"",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Find the new user",
+    "method": "GET",
+    "path": "/Users?filter=userName eq \"new.user@example.com\"",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Create the new user",
+    "method": "POST",
+    "path": "/Users",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:schemas:core:2.0:User", "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User" ],
+      "externalId": "entra-new",
+      "userName": "new.user@example.com",
+      "active": true,
+      "emails": [ {
+        "primary": true,
+        "type": "work",
+        "value": "new.user@example.com"
+      } ],
+      "meta": {
+        "resourceType": "User"
+      },
+      "name": {
+        "formatted": "Given New",
+        "familyName": "New",
+        "givenName": "Given"
+      },
+      "roles": [ ]
+    },
+    "status": 201,
+    "repeatedStatus": 409,
+    "saved": {
+      "newUserId": "$.id"
+    }
+  }, {
+    "name": "Find the existing account",
+    "method": "GET",
+    "path": "/Users?filter=userName eq \"adopted.user@example.com\"",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 0,
+      "$.Resources.length()": 0
+    }
+  }, {
+    "name": "Take the existing account over",
+    "method": "POST",
+    "path": "/Users",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:schemas:core:2.0:User", "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User" ],
+      "externalId": "entra-adopted",
+      "userName": "adopted.user@example.com",
+      "active": true,
+      "emails": [ {
+        "primary": true,
+        "type": "work",
+        "value": "adopted.user@example.com"
+      } ],
+      "meta": {
+        "resourceType": "User"
+      },
+      "name": {
+        "formatted": "Given Adopted",
+        "familyName": "Adopted",
+        "givenName": "Given"
+      },
+      "roles": [ ]
+    },
+    "status": 201,
+    "repeatedStatus": 409,
+    "saved": {
+      "adoptedUserId": "$.id"
+    },
+    "signIn": true
+  }, {
+    "name": "Create the group",
+    "method": "POST",
+    "path": "/Groups",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:schemas:core:2.0:Group", "http://schemas.microsoft.com/2006/11/ResourceManagement/ADSCIM/2.0/Group" ],
+      "externalId": "entra-group",
+      "displayName": "Finance",
+      "meta": {
+        "resourceType": "Group"
+      }
+    },
+    "status": 201,
+    "repeatedStatus": 409,
+    "saved": {
+      "groupId": "$.id"
+    },
+    "members": [ ]
+  }, {
+    "name": "Read the group",
+    "method": "GET",
+    "path": "/Groups/{groupId}?excludedAttributes=members",
+    "status": 200,
+    "expected": {
+      "$.displayName": "Finance",
+      "$.externalId": "entra-group"
+    }
+  }, {
+    "name": "Find the group",
+    "method": "GET",
+    "path": "/Groups?excludedAttributes=members&filter=displayName eq \"Finance\"",
+    "status": 200,
+    "expected": {
+      "$.totalResults": 1,
+      "$.Resources[0].id": "{groupId}"
+    }
+  }, {
+    "name": "Add the new user",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "add",
+        "path": "members",
+        "value": [ {
+          "$ref": null,
+          "value": "{newUserId}"
+        } ]
+      } ]
+    },
+    "status": 204,
+    "members": [ "new.user@example.com" ]
+  }, {
+    "name": "Add the adopted user",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "add",
+        "path": "members",
+        "value": [ {
+          "$ref": null,
+          "value": "{adoptedUserId}"
+        } ]
+      } ]
+    },
+    "status": 204,
+    "members": [ "adopted.user@example.com", "new.user@example.com" ]
+  }, {
+    "name": "Rename the group",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "value": {
+          "displayName": "Accounting"
+        }
+      } ]
+    },
+    "status": 204,
+    "groupName": "Accounting",
+    "members": [ "adopted.user@example.com", "new.user@example.com" ]
+  }, {
+    "name": "Remove the new user from the group",
+    "method": "PATCH",
+    "path": "/Groups/{groupId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "remove",
+        "path": "members[value eq \"{newUserId}\"]"
+      } ]
+    },
+    "status": 204,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Deactivate the adopted user",
+    "method": "PATCH",
+    "path": "/Users/{adoptedUserId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "path": "active",
+        "value": false
+      } ]
+    },
+    "status": 200,
+    "expected": {
+      "$.active": false
+    },
+    "signIn": false,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Reactivate the adopted user",
+    "method": "PATCH",
+    "path": "/Users/{adoptedUserId}",
+    "body": {
+      "schemas": [ "urn:ietf:params:scim:api:messages:2.0:PatchOp" ],
+      "Operations": [ {
+        "op": "replace",
+        "path": "active",
+        "value": true
+      } ]
+    },
+    "status": 200,
+    "expected": {
+      "$.active": true
+    },
+    "signIn": true,
+    "members": [ "adopted.user@example.com" ]
+  }, {
+    "name": "Delete the group",
+    "method": "DELETE",
+    "path": "/Groups/{groupId}",
+    "status": 204,
+    "repeatedStatus": 404
+  } ]
+}

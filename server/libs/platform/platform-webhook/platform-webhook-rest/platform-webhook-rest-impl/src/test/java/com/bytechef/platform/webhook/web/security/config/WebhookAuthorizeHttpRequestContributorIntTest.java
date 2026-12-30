@@ -16,6 +16,8 @@
 
 package com.bytechef.platform.webhook.web.security.config;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -25,6 +27,7 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.security.web.config.AuthorizeHttpRequestContributor;
 import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.config.SecurityConfiguration;
 import jakarta.servlet.http.Cookie;
@@ -91,6 +94,9 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
     @MockitoBean
     private RememberMeServices rememberMeServices;
 
+    @MockitoBean
+    private UserService userService;
+
     @ParameterizedTest
     @ValueSource(strings = {
         "/approval/short-token", "/discord/interactivity", "/mattermost/interactivity",
@@ -145,6 +151,8 @@ class WebhookAuthorizeHttpRequestContributorIntTest {
 
     @Test
     void testApprovalFormResponseWithTheCsrfTokenReachesTheController() throws Exception {
+        when(userService.isUserActivated(any())).thenReturn(true);
+
         mockMvc.perform(
             postApprovalFormResponse()
                 .session(createSignedInSession())

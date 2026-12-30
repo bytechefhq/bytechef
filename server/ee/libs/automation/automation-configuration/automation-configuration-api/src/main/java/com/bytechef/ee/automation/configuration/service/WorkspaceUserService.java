@@ -27,6 +27,8 @@ public interface WorkspaceUserService {
      */
     long countByCustomRoleId(long customRoleId);
 
+    void deleteWorkspaceUser(long userId, long workspaceId);
+
     Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId);
 
     List<WorkspaceUser> getUserWorkspaceUsers(long userId);

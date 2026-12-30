@@ -54,6 +54,11 @@ public class IdentityProviderGraphQlController {
         return true;
     }
 
+    @MutationMapping(name = "generateIdentityProviderScimKey")
+    public String generateIdentityProviderScimKey(@Argument Long id) {
+        return identityProviderFacade.generateScimKey(id);
+    }
+
     @QueryMapping(name = "identityProvider")
     public IdentityProviderDTO identityProvider(@Argument Long id) {
         return toDTO(identityProviderFacade.getIdentityProvider(id));
@@ -65,6 +70,13 @@ public class IdentityProviderGraphQlController {
             .stream()
             .map(this::toDTO)
             .toList();
+    }
+
+    @MutationMapping(name = "revokeIdentityProviderScimKey")
+    public Boolean revokeIdentityProviderScimKey(@Argument Long id) {
+        identityProviderFacade.revokeScimKey(id);
+
+        return true;
     }
 
     @MutationMapping(name = "updateIdentityProvider")
@@ -108,6 +120,7 @@ public class IdentityProviderGraphQlController {
             identityProvider.isMfaRequired(),
             identityProvider.getName(),
             identityProvider.getNameIdFormat(),
+            identityProvider.isScimKeyConfigured(),
             identityProvider.getScopes(),
             identityProvider.getSigningCertificate(),
             identityProvider.getType());
@@ -186,7 +199,7 @@ public class IdentityProviderGraphQlController {
         boolean autoProvision, String clientId, String createdBy, Long createdDate, String defaultAuthority,
         List<String> domains, boolean enabled, boolean enforced, Long id, String issuerUri, String lastModifiedBy,
         Long lastModifiedDate, String metadataUri, String mfaMethod, boolean mfaRequired, String name,
-        String nameIdFormat, String scopes, String signingCertificate, String type) {
+        String nameIdFormat, boolean scimKeyConfigured, String scopes, String signingCertificate, String type) {
     }
 
     record IdentityProviderInput(

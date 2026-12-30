@@ -33,6 +33,8 @@ public interface ApprovalTokens {
 
     Optional<String> parseSignedToken(String token);
 
+    Optional<String> parseSignedTokenIgnoringExpiry(String token);
+
     Optional<String> toShortToken(String token);
 
     Optional<String> parseShortToken(String shortToken);
@@ -56,14 +58,18 @@ public interface ApprovalTokens {
     }
 
     default Optional<JobResumeId> resolveJobResumeId(String token) {
-        Optional<String> innerTokenOptional = resolveInnerToken(token);
+        return resolveInnerToken(token).flatMap(ApprovalTokens::parseJobResumeId);
+    }
 
-        if (innerTokenOptional.isEmpty()) {
-            return Optional.empty();
-        }
+    default Optional<JobResumeId> resolveJobResumeIdForComparison(String token) {
+        return parseSignedTokenIgnoringExpiry(token)
+            .or(() -> resolveInnerToken(token))
+            .flatMap(ApprovalTokens::parseJobResumeId);
+    }
 
+    private static Optional<JobResumeId> parseJobResumeId(String innerToken) {
         try {
-            return Optional.of(JobResumeId.parse(innerTokenOptional.get()));
+            return Optional.of(JobResumeId.parse(innerToken));
         } catch (IllegalArgumentException illegalArgumentException) {
             return Optional.empty();
         }

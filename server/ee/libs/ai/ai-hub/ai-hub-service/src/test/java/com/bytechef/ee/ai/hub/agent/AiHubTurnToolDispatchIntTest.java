@@ -179,7 +179,7 @@ public class AiHubTurnToolDispatchIntTest {
             new AiHubChatStreamer(inFlightAiHubRunRegistry, new JsonMapper()),
             mock(AiHubChatTitleGenerator.class), inFlightAiHubRunRegistry, aiHubAgents, aiHubToolApprovalService,
             userService, mock(ProjectDeploymentFacade.class), mock(PropertyService.class),
-            mock(WebhookBridgeAgent.class));
+            mock(WebhookBridgeAgent.class), mock(WorkflowChatRequestFollower.class));
 
         aiHubApiController = new AiHubApiController(aiHubChatFacade);
     }

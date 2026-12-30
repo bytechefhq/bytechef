@@ -56,7 +56,18 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     List<User> findAllByExternalIdOrderById(String externalId);
 
+    List<User> findAllByIdentityProviderId(long identityProviderId);
+
     Page<User> findAllByIdNotNullAndActivatedIsTrue(Pageable pageable);
+
+    @Query("""
+        SELECT id FROM "user"
+        WHERE activated = true AND id IN (
+            SELECT user_authority.user_id FROM user_authority
+            JOIN authority ON authority.id = user_authority.authority_id
+            WHERE authority.name = :authorityName)
+        """)
+    List<Long> findActiveUserIdsByAuthorityName(@Param("authorityName") String authorityName);
 
     Optional<User> findByActivationKey(String activationKey);
 
@@ -107,8 +118,27 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     Optional<User> findStoredByLogin(String login);
 
+    @Modifying
+    @Query("""
+        UPDATE "user"
+        SET identity_provider_id = NULL, scim_user_name = NULL, scim_user_name_key = NULL, version = version + 1
+        WHERE identity_provider_id = :identityProviderId
+        """)
+    void unbindIdentityProvider(@Param("identityProviderId") long identityProviderId);
+
     @Query("SELECT activated FROM \"user\" WHERE login = :login")
     Optional<Boolean> isActivatedByLogin(@Param("login") String login);
+
+    @Query("""
+        SELECT id FROM "user"
+        WHERE activated = true AND id IN (
+            SELECT user_authority.user_id FROM user_authority
+            JOIN authority ON authority.id = user_authority.authority_id
+            WHERE authority.name = :authorityName)
+        ORDER BY id
+        FOR UPDATE
+        """)
+    List<Long> lockActiveUserIdsByAuthorityName(@Param("authorityName") String authorityName);
 
     @Query("""
         SELECT id FROM "user"

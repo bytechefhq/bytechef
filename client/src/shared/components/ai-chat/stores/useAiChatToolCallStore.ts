@@ -54,11 +54,11 @@ interface ToolCallStateI {
     failRunningInChat: (chatId: string, errorResult: unknown, status?: 'aborted' | 'error') => void;
     findRunningToolCallByName: (toolName: string, chatId?: string) => RunningToolCallEntryType | undefined;
     finishProgress: (toolCallId: string, outcome: SubagentProgressOutcomeType) => void;
+    moveMessageIndexes: (chatId: string, movedMessageIndexes: number[]) => void;
     order: string[];
     removeFromMessageIndex: (chatId: string, fromMessageIndex: number) => void;
     reset: () => void;
     resetForChat: (chatId: string | undefined) => void;
-    shiftMessageIndexes: (chatId: string, offset: number) => void;
     startProgress: (toolCallId: string, label: string) => void;
     startToolCall: (toolCallId: string, toolName: string, messageIndex: number, chatId?: string) => void;
     toolCalls: Record<string, ToolCallEntryI>;
@@ -339,20 +339,18 @@ export const aiChatToolCallStore = create<ToolCallStateI>()(
 
         reset: () => set({order: [], toolCalls: {}}),
 
-        shiftMessageIndexes: (chatId, offset) =>
+        moveMessageIndexes: (chatId, movedMessageIndexes) =>
             set((state) => {
-                if (offset === 0) {
-                    return state;
-                }
-
-                const shiftedToolCalls: Record<string, ToolCallEntryI> = {};
+                const movedToolCalls: Record<string, ToolCallEntryI> = {};
 
                 for (const [id, entry] of Object.entries(state.toolCalls)) {
-                    shiftedToolCalls[id] =
-                        entry.chatId === chatId ? {...entry, messageIndex: entry.messageIndex + offset} : entry;
+                    movedToolCalls[id] =
+                        entry.chatId === chatId
+                            ? {...entry, messageIndex: movedMessageIndexes[entry.messageIndex] ?? entry.messageIndex}
+                            : entry;
                 }
 
-                return {...state, toolCalls: shiftedToolCalls};
+                return {...state, toolCalls: movedToolCalls};
             }),
 
         resetForChat: (chatId) =>

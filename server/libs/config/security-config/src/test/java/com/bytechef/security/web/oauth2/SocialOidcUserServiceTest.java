@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -51,11 +52,13 @@ class SocialOidcUserServiceTest {
     void testLoadUserRejectsUnknownEmail() {
         when(
             userService.findOrCreateSocialUser(
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(true), any()))
+                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(true), any(),
+                any()))
                     .thenReturn(createUser());
         when(
             userService.findOrCreateSocialUser(
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(false), any()))
+                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(false), any(),
+                any()))
                     .thenThrow(new IllegalStateException("Auto-provisioning is disabled"));
 
         SocialOidcUserService socialOidcUserService = new SocialOidcUserService(authorityService, userService);
@@ -68,7 +71,8 @@ class SocialOidcUserServiceTest {
     void testLoadUserSignsInvitedUserIn() {
         when(
             userService.findOrCreateSocialUser(
-                eq(EMAIL), anyString(), anyString(), anyString(), eq("GOOGLE"), eq("subject"), eq(false), any()))
+                eq(EMAIL), anyString(), anyString(), anyString(), eq("GOOGLE"), eq("subject"), eq(false), any(),
+                isNull()))
                     .thenReturn(createUser());
 
         SocialOidcUserService socialOidcUserService = new SocialOidcUserService(authorityService, userService);

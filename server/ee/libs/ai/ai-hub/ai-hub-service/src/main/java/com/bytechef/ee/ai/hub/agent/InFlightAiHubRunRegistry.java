@@ -76,6 +76,8 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
     public static final Duration RUN_ERROR_TTL = Duration.ofMinutes(10);
 
     static final Duration HEARTBEAT_INTERVAL = Duration.ofSeconds(20);
+    static final Duration HOLD_POLL_INTERVAL = Duration.ofMillis(50);
+    static final Duration HOLD_WAIT_TIMEOUT = Duration.ofSeconds(5);
     static final int REPLAY_BUFFER_LIMIT = 1000;
     static final Duration TICK_INTERVAL = Duration.ofSeconds(1);
 
@@ -179,6 +181,23 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
             });
 
         return started.get() ? Optional.of(run) : Optional.empty();
+    }
+
+    public void awaitHoldRelease(String threadId) {
+        Instant deadline = Instant.now()
+            .plus(HOLD_WAIT_TIMEOUT);
+
+        while (isHeldWithoutRunId(tenantKey(threadId)) && deadline.isAfter(Instant.now())) {
+            try {
+                Thread.sleep(HOLD_POLL_INTERVAL);
+            } catch (InterruptedException exception) {
+                Thread currentThread = Thread.currentThread();
+
+                currentThread.interrupt();
+
+                return;
+            }
+        }
     }
 
     public boolean cancel(String threadId, @Nullable String runId) {
@@ -438,6 +457,22 @@ public class InFlightAiHubRunRegistry implements DisposableBean {
         String leaseId = getLeaseId(lease.get());
 
         return leaseId != null && (localRun == null || !leaseId.equals(localRun.getLeaseId()));
+    }
+
+    private boolean isHeldWithoutRunId(String key) {
+        InFlightRun run = runs.getIfPresent(key);
+
+        if (run != null && run.holdsThread(Instant.now())) {
+            return run.getRunId() == null;
+        }
+
+        if (!isHeldElsewhere(key, run)) {
+            return false;
+        }
+
+        ValueWrapper lease = getCache(LEASES_CACHE_NAME).get(key);
+
+        return lease != null && getRunId(lease.get()) == null;
     }
 
     private boolean isLeasedElsewhereBy(String key, @Nullable InFlightRun localRun, String runId) {

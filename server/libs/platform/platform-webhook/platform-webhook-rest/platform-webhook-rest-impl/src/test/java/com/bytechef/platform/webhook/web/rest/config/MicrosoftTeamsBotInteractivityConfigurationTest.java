@@ -21,13 +21,17 @@ import static org.mockito.Mockito.mock;
 
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotCardUpdater;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotTypedAnswerHandler;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executor;
@@ -47,15 +51,33 @@ class MicrosoftTeamsBotInteractivityConfigurationTest {
         .withBean(ConnectionService.class, () -> mock(ConnectionService.class))
         .withBean(JobResumeFacade.class, () -> mock(JobResumeFacade.class))
         .withBean(JobService.class, () -> mock(JobService.class))
+        .withBean(OpenQuestionService.class, () -> mock(OpenQuestionService.class))
         .withBean("taskExecutor", Executor.class, () -> Runnable::run)
         .withBean("webhookDeliveryExecutor", Executor.class, () -> Runnable::run);
 
     @Test
     void testHandlerNeedsTheCoordinator() {
         applicationContextRunner.run(
-            context -> assertThat(context).hasSingleBean(MicrosoftTeamsBotInteractivityHandler.class));
+            context -> assertThat(context).hasSingleBean(MicrosoftTeamsBotInteractivityHandler.class)
+                .hasSingleBean(MicrosoftTeamsBotTypedAnswerHandler.class));
         applicationContextRunner.withPropertyValues("bytechef.coordinator.enabled=false")
-            .run(context -> assertThat(context).doesNotHaveBean(MicrosoftTeamsBotInteractivityHandler.class));
+            .run(context -> assertThat(context).doesNotHaveBean(MicrosoftTeamsBotInteractivityHandler.class)
+                .doesNotHaveBean(MicrosoftTeamsBotTypedAnswerHandler.class));
+    }
+
+    @Test
+    void testTypedAnswersWaitTenSecondsAndShareTheCardUpdater() {
+        applicationContextRunner.run(context -> {
+            MicrosoftTeamsBotCardUpdater cardUpdater = context.getBean(MicrosoftTeamsBotCardUpdater.class);
+
+            assertThat(context.getBean(MicrosoftTeamsBotTypedAnswerHandler.class))
+                .hasFieldOrPropertyWithValue("cardUpdater", cardUpdater)
+                .hasFieldOrPropertyWithValue("typedAnswerRetry.maxResendAge", Duration.ZERO)
+                .hasFieldOrPropertyWithValue("typedAnswerRetry.pauseTime", Duration.ofMillis(500))
+                .hasFieldOrPropertyWithValue("typedAnswerRetry.waitTime", Duration.ofSeconds(10));
+            assertThat(context.getBean(MicrosoftTeamsBotInteractivityHandler.class))
+                .hasFieldOrPropertyWithValue("cardUpdater", cardUpdater);
+        });
     }
 
     @Test

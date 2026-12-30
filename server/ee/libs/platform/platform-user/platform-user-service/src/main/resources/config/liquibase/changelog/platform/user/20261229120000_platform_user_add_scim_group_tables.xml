@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="20261229120000-1" author="Ivica Cardic">
+        <createTable tableName="scim_group">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="identity_provider_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="external_id" type="VARCHAR(255)"/>
+            <column name="display_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="display_name_key" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_by" type="VARCHAR(50)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="scim_group"
+                             columnNames="identity_provider_id, display_name_key"
+                             constraintName="uk_scim_group_provider_name"/>
+
+        <addForeignKeyConstraint baseTableName="scim_group"
+                                 baseColumnNames="identity_provider_id"
+                                 constraintName="fk_scim_group_identity_provider"
+                                 referencedTableName="identity_provider"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+    </changeSet>
+
+    <changeSet id="20261229120000-2" author="Ivica Cardic">
+        <createTable tableName="scim_group_member">
+            <column name="scim_group_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addPrimaryKey tableName="scim_group_member"
+                       columnNames="scim_group_id, user_id"
+                       constraintName="pk_scim_group_member"/>
+
+        <addForeignKeyConstraint baseTableName="scim_group_member"
+                                 baseColumnNames="scim_group_id"
+                                 constraintName="fk_scim_group_member_scim_group"
+                                 referencedTableName="scim_group"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+
+        <addForeignKeyConstraint baseTableName="scim_group_member"
+                                 baseColumnNames="user_id"
+                                 constraintName="fk_scim_group_member_user"
+                                 referencedTableName="user"
+                                 referencedColumnNames="id"
+                                 onDelete="CASCADE"/>
+
+        <createIndex tableName="scim_group_member" indexName="idx_scim_group_member_user_id">
+            <column name="user_id"/>
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

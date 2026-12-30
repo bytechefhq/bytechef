@@ -70,6 +70,27 @@ class InMemoryTaskExecutionRepositoryTest {
     }
 
     @Test
+    void testFindByIdForUpdateOfAMissingTaskExecutionLeavesNoLockBehind() throws Exception {
+        assertTrue(inMemoryTaskExecutionRepository.findByIdForUpdate(999L)
+            .isEmpty());
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<Boolean> future = executorService.submit(() -> {
+                TenantContext.setCurrentTenantId("T");
+
+                return inMemoryTaskExecutionRepository.findByIdForUpdate(999L)
+                    .isEmpty();
+            });
+
+            try {
+                assertTrue(future.get(5, TimeUnit.SECONDS));
+            } finally {
+                inMemoryTaskExecutionRepository.unlockForUpdate(999L);
+            }
+        }
+    }
+
+    @Test
     void testFindAllIdsByParentIdOrderByCreatedDate() {
         List<Long> childIds = saveChildren(401L, 400L);
 

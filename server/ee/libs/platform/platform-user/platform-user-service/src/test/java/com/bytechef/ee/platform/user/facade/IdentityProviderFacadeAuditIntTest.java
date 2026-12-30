@@ -19,12 +19,14 @@ import com.bytechef.ee.platform.audit.domain.PersistentAuditEvent;
 import com.bytechef.ee.platform.audit.repository.PersistenceAuditEventRepository;
 import com.bytechef.ee.platform.audit.service.AuditEventServiceImpl;
 import com.bytechef.ee.platform.user.audit.IdentityProviderAuditEvents;
+import com.bytechef.ee.platform.user.audit.IdentityProviderScimKeyAuditMapper;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
 import com.bytechef.ee.platform.user.service.IdentityProviderServiceImpl;
 import com.bytechef.encryption.EncryptionImpl;
 import com.bytechef.encryption.EncryptionKey;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -44,11 +46,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 /**
  * @version ee
@@ -71,6 +75,9 @@ class IdentityProviderFacadeAuditIntTest {
 
     @Autowired
     private IdentityProviderFacade identityProviderFacade;
+
+    @MockitoBean
+    private UserService userService;
 
     @Autowired
     private IdentityProviderRepository identityProviderRepository;
@@ -192,6 +199,57 @@ class IdentityProviderFacadeAuditIntTest {
             .containsEntry("identityProviderId", String.valueOf(Long.MAX_VALUE));
     }
 
+    @Test
+    void testScimKeyEventsRecordTheIdentityProviderWithoutTheKey() {
+        IdentityProvider identityProvider = identityProviderFacade.create(newIdentityProvider("Okta"));
+
+        String scimKey = identityProviderFacade.generateScimKey(identityProvider.getId());
+
+        identityProviderFacade.revokeScimKey(identityProvider.getId());
+
+        for (String eventType : List.of(
+            IdentityProviderAuditEvents.IDENTITY_PROVIDER_SCIM_KEY_GENERATED,
+            IdentityProviderAuditEvents.IDENTITY_PROVIDER_SCIM_KEY_REVOKED)) {
+
+            assertThat(findSingleEvent(eventType).getData())
+                .containsOnlyKeys("identityProviderId", "method", "name", "result")
+                .containsEntry("result", "SUCCESS")
+                .containsEntry("identityProviderId", String.valueOf(identityProvider.getId()))
+                .containsEntry("name", "Okta")
+                .doesNotContainValue(scimKey);
+        }
+    }
+
+    @Test
+    void testScimKeyOfAnUnknownIdentityProviderRecordsAFailure() {
+        assertThatThrownBy(() -> identityProviderFacade.generateScimKey(Long.MAX_VALUE))
+            .isInstanceOf(NoSuchElementException.class);
+
+        assertThat(
+            findSingleEvent(IdentityProviderAuditEvents.IDENTITY_PROVIDER_SCIM_KEY_GENERATED).getData())
+                .containsEntry("result", "ERROR")
+                .containsEntry("identityProviderId", String.valueOf(Long.MAX_VALUE));
+    }
+
+    @Test
+    void testScimKeyIsRefusedToAnotherUser() {
+        IdentityProvider identityProvider = identityProviderFacade.create(newIdentityProvider("Okta"));
+
+        SecurityContextHolder.setContext(
+            new SecurityContextImpl(
+                new UsernamePasswordAuthenticationToken(
+                    "user", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER)))));
+
+        assertThatThrownBy(() -> identityProviderFacade.generateScimKey(identityProvider.getId()))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> identityProviderFacade.revokeScimKey(identityProvider.getId()))
+            .isInstanceOf(AccessDeniedException.class);
+
+        assertThat(identityProviderRepository.findById(identityProvider.getId()))
+            .hasValueSatisfying(
+                storedIdentityProvider -> assertThat(storedIdentityProvider.isScimKeyConfigured()).isFalse());
+    }
+
     private String getStoredClientSecret(long identityProviderId) {
         IdentityProvider identityProvider = identityProviderRepository.findById(identityProviderId)
             .orElseThrow();
@@ -237,7 +295,7 @@ class IdentityProviderFacadeAuditIntTest {
     @Import({
         AuditAspect.class, AuditCaptureAspect.class, AuditEventServiceImpl.class, AuditMapperResolver.class,
         AuditJdbcConfiguration.class, EncryptionImpl.class, IdentityProviderFacadeImpl.class,
-        IdentityProviderServiceImpl.class
+        IdentityProviderScimKeyAuditMapper.class, IdentityProviderServiceImpl.class
     })
     static class AuditConfiguration {
 

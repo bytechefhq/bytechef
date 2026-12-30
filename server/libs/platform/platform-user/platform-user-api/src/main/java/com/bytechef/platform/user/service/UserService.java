@@ -21,6 +21,7 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -34,6 +35,8 @@ public interface UserService {
     Optional<User> activateRegistration(String key);
 
     Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer);
+
+    User bindIdentityProvider(long id, long identityProviderId, String scimUserName, boolean active);
 
     void changePassword(String currentClearTextPassword, String newPassword);
 
@@ -65,7 +68,7 @@ public interface UserService {
 
     User findOrCreateSocialUser(
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
-        boolean autoProvision, String defaultAuthority);
+        boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId);
 
     String generateTotpSecret(String login);
 
@@ -92,6 +95,8 @@ public interface UserService {
     Optional<User> requestPasswordReset(String email);
 
     void save(User user);
+
+    void unbindIdentityProvider(long identityProviderId);
 
     void unlinkProvider(String login);
 

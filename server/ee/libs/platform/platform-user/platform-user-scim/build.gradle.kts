@@ -2,7 +2,10 @@ dependencies {
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
     implementation("com.fasterxml.jackson.core:jackson-databind")
+    implementation("org.apache.commons:commons-lang3")
+    implementation(libs.commons.validator)
     implementation("org.springframework:spring-tx")
+    implementation("org.springframework.data:spring-data-commons")
     implementation("org.springframework:spring-web")
     implementation("org.springframework:spring-webmvc")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
@@ -31,5 +34,6 @@ dependencies {
     testImplementation(project(":server:libs:core:encryption:encryption-impl"))
     testImplementation(project(":server:libs:platform:platform-mail"))
     testImplementation(project(":server:libs:platform:platform-user:platform-user-service"))
+    testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }

@@ -6,9 +6,9 @@ import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ComponentConfigDialog, {
     type ComponentConfigDialogValuesI,
 } from '@/shared/components/component-config/ComponentConfigDialog';
-import {useGetRootComponentClusterElementDefinitions} from '@/shared/queries/platform/clusterElementDefinitions.queries';
+import useApprovalChannelDefinitions from '@/shared/hooks/useApprovalChannelDefinitions';
 import {SettingsIcon, Trash2Icon} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {useState} from 'react';
 
 const EXCLUDED_COMPONENT_NAMES = ['chat'];
 
@@ -22,24 +22,6 @@ export interface QuestionChannelI {
 
 const toChannelKey = (componentName: string, clusterElementName: string) => `${componentName}/${clusterElementName}`;
 
-const useQuestionChannelDefinitions = () => {
-    const {data: clusterElementDefinitions} = useGetRootComponentClusterElementDefinitions({
-        clusterElementType: 'approvalChannels',
-        rootComponentName: 'aiAgent',
-        rootComponentVersion: 1,
-    });
-
-    const channelDefinitions = useMemo(
-        () =>
-            (clusterElementDefinitions ?? []).filter(
-                (clusterElementDefinition) => !EXCLUDED_COMPONENT_NAMES.includes(clusterElementDefinition.componentName)
-            ),
-        [clusterElementDefinitions]
-    );
-
-    return channelDefinitions;
-};
-
 interface AddQuestionChannelDialogPropsI {
     onClose: () => void;
     onSubmit: (questionChannel: QuestionChannelI) => void;
@@ -49,7 +31,7 @@ interface AddQuestionChannelDialogPropsI {
 const AddQuestionChannelDialog = ({onClose, onSubmit, workspaceId}: AddQuestionChannelDialogPropsI) => {
     const [selectedChannelKey, setSelectedChannelKey] = useState<string>('');
 
-    const channelDefinitions = useQuestionChannelDefinitions();
+    const channelDefinitions = useApprovalChannelDefinitions(EXCLUDED_COMPONENT_NAMES);
 
     const selectedChannelDefinition = channelDefinitions.find(
         (channelDefinition) =>
@@ -91,7 +73,7 @@ const AddQuestionChannelDialog = ({onClose, onSubmit, workspaceId}: AddQuestionC
                                     key={toChannelKey(channelDefinition.componentName, channelDefinition.name)}
                                     value={toChannelKey(channelDefinition.componentName, channelDefinition.name)}
                                 >
-                                    {channelDefinition.title || channelDefinition.componentName}
+                                    {channelDefinition.label}
                                 </SelectItem>
                             ))}
                         </SelectContent>
@@ -106,7 +88,7 @@ const AddQuestionChannelDialog = ({onClose, onSubmit, workspaceId}: AddQuestionC
                           componentName: selectedChannelDefinition.componentName,
                           componentVersion: selectedChannelDefinition.componentVersion,
                           kind: 'CLUSTER_ELEMENT',
-                          title: selectedChannelDefinition.title,
+                          title: selectedChannelDefinition.label,
                       }
                     : null
             }
@@ -125,7 +107,7 @@ interface ChosenQuestionChannelPropsI {
 const ChosenQuestionChannel = ({onChange, questionChannel, workspaceId}: ChosenQuestionChannelPropsI) => {
     const [showEditDialog, setShowEditDialog] = useState(false);
 
-    const channelDefinitions = useQuestionChannelDefinitions();
+    const channelDefinitions = useApprovalChannelDefinitions(EXCLUDED_COMPONENT_NAMES);
 
     const channelDefinition = channelDefinitions.find(
         (definition) =>
@@ -133,7 +115,7 @@ const ChosenQuestionChannel = ({onChange, questionChannel, workspaceId}: ChosenQ
             toChannelKey(questionChannel.componentName, questionChannel.clusterElementName)
     );
 
-    const channelLabel = channelDefinition?.title || questionChannel.componentName;
+    const channelLabel = channelDefinition?.label || questionChannel.componentName;
 
     const handleEditSubmit = ({connectionId, parameters}: ComponentConfigDialogValuesI) => {
         onChange({...questionChannel, connectionId, parameters});

@@ -5,6 +5,7 @@ export interface UserI {
     firstName?: string;
     lastName?: string;
     email?: string;
+    emailManaged?: boolean;
     activated?: boolean;
     langKey?: string;
     authorities?: string[];

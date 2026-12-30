@@ -35,6 +35,7 @@ dependencies {
     testImplementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-api"))
     testImplementation(project(":server:libs:atlas:atlas-worker:atlas-worker-api"))
     testImplementation(project(":server:libs:core:evaluator:evaluator-impl"))
+    testImplementation(project(":server:libs:modules:components:discord"))
     testImplementation(project(":server:libs:modules:components:microsoft:microsoft-teams-bot"))
     testImplementation(project(":server:libs:modules:components:slack"))
     testImplementation(project(":server:libs:modules:components:telegram"))

@@ -28,6 +28,7 @@ import com.bytechef.platform.security.exception.UserNotActivatedException;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.SecurityConfiguration;
+import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.Locale;
@@ -49,7 +50,6 @@ import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
@@ -116,7 +116,7 @@ class SingleTenantUserDetailsServiceIntTest {
 
     @Autowired
     @Qualifier("userDetailsService")
-    private UserDetailsService singleTenantUserDetailsService;
+    private SingleTenantUserDetailsService singleTenantUserDetailsService;
 
     @BeforeEach
     void beforeEach() {
@@ -218,5 +218,43 @@ class SingleTenantUserDetailsServiceIntTest {
 
         assertThatExceptionOfType(UserNotActivatedException.class).isThrownBy(
             () -> singleTenantUserDetailsService.loadUserByUsername(name));
+    }
+
+    @Test
+    void testLoadUserByLoginIgnoresAnotherUserWhoseEmailIsTheLogin() {
+        String login = "renamed@example.com";
+
+        User renamedUser = createUser(login, "renamed-new@example.com");
+        User otherUser = createUser("other-user", login);
+
+        userService.save(renamedUser);
+        userService.save(otherUser);
+
+        UserDetails userDetails = singleTenantUserDetailsService.loadUserByLogin(
+            TenantContext.DEFAULT_TENANT_ID, login);
+
+        assertThat(userDetails.getUsername()).isEqualTo(login);
+
+        userDetails = singleTenantUserDetailsService.loadUserByUsername(login);
+
+        assertThat(userDetails.getUsername()).isEqualTo("other-user");
+    }
+
+    @Test
+    void testLoadUserByLoginRefusesAUserWhoIsNotActivated() {
+        assertThatExceptionOfType(UserNotActivatedException.class).isThrownBy(
+            () -> singleTenantUserDetailsService.loadUserByLogin(TenantContext.DEFAULT_TENANT_ID, USER_THREE_LOGIN));
+    }
+
+    private static User createUser(String login, String email) {
+        User user = new User();
+
+        user.setLogin(login);
+        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
+        user.setActivated(true);
+        user.setEmail(email);
+        user.setLangKey("en");
+
+        return user;
     }
 }

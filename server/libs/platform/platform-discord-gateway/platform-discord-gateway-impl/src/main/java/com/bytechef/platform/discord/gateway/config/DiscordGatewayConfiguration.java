@@ -24,6 +24,7 @@ import com.bytechef.platform.discord.gateway.claim.DiscordBotClaims;
 import com.bytechef.platform.discord.gateway.client.DiscordGatewayTimings;
 import com.bytechef.platform.discord.gateway.client.DiscordRestClient;
 import com.bytechef.platform.discord.gateway.facade.DiscordBotFacade;
+import com.bytechef.platform.discord.gateway.handler.DiscordEventHandler;
 import com.bytechef.platform.discord.gateway.manager.DiscordBotManager;
 import com.bytechef.platform.discord.gateway.manager.DiscordBotManagerTimings;
 import com.bytechef.platform.discord.gateway.message.DiscordConversationQueue;
@@ -38,6 +39,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
@@ -57,6 +59,7 @@ public class DiscordGatewayConfiguration {
     @Bean
     DiscordBotManager discordBotManager(
         CacheManager cacheManager, ConnectionService connectionService, DiscordBotFacade discordBotFacade,
+        ObjectProvider<DiscordEventHandler> discordEventHandlerObjectProvider,
         @Qualifier("discordGatewayExecutor") Executor discordGatewayExecutor, ObjectMapper objectMapper,
         WebhookWorkflowExecutor webhookWorkflowExecutor) {
 
@@ -71,7 +74,8 @@ public class DiscordGatewayConfiguration {
 
         DiscordMessageHandler discordMessageHandler = new DiscordMessageHandler(
             new DiscordConversationQueue(discordGatewayExecutor), new DiscordMessageRetry(), discordRestClient,
-            objectMapper, webhookWorkflowExecutor);
+            discordEventHandlerObjectProvider::getIfAvailable, discordGatewayExecutor, objectMapper,
+            webhookWorkflowExecutor);
 
         DiscordBotConnectionFactory discordBotConnectionFactory = new DiscordBotConnectionFactory(
             connectionService, discordMessageHandler, DiscordGatewayTimings.createDefault(), discordRestClient,

@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -53,6 +54,18 @@ class ApprovalRequestEventsTest {
             "https://example.com/resume/abc123");
 
         assertThat(eventData).containsEntry(ApprovalChannelFunction.REQUEST_KIND, "FORM");
+    }
+
+    @Test
+    void testBuildApprovalRequestEventDataTellsWhenTheRequestWasRaised() {
+        Instant startedAt = Instant.now();
+
+        Map<String, Object> eventData = ApprovalRequestEvents.buildApprovalRequestEventData(
+            ParametersFactory.create(Map.of(ApprovalChannelFunction.RESUME_ID, "abc123")),
+            "https://example.com/resume/abc123");
+
+        assertThat(Instant.parse((String) eventData.get(ApprovalRequestEvents.REQUESTED_AT)))
+            .isBetween(startedAt, Instant.now());
     }
 
     @Test

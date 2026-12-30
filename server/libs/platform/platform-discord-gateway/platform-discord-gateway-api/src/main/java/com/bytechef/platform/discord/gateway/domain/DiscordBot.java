@@ -28,6 +28,7 @@ public record DiscordBot(
 
     public static final String COMPONENT_NAME = "discord";
     public static final int COMPONENT_VERSION = 1;
+    public static final String TOKEN = "token";
     public static final String TRIGGER_TYPE = "discord/v1/newAgentMessage";
 
     private static final WorkflowNodeType TRIGGER_WORKFLOW_NODE_TYPE = WorkflowNodeType.ofType(TRIGGER_TYPE);

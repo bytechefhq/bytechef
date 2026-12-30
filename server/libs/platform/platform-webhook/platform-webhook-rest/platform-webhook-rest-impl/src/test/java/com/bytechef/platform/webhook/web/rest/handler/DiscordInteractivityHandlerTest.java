@@ -1047,6 +1047,65 @@ class DiscordInteractivityHandlerTest {
         assertThat(writePressBody(JobResumeOutcome.NOT_ALLOWED)).isEqualTo(privateNote(NOT_ALLOWED_TEXT));
     }
 
+    @Test
+    void testAVerifiedPressNeedsNoPublicKey() {
+        when(jobResumeFacade.resumeJob(RESUME_ID, Map.of("approved", true), JANE)).thenReturn(JobResumeOutcome.OK);
+
+        DiscordInteractivityHandler interactivityHandler = handler(null);
+
+        DiscordInteractivityHandler.Response response = interactivityHandler.handleVerified(
+            JsonUtils.readMap(buttonClickBody(SHORT_ID + ":a")), "public");
+
+        assertThat(response.body()).isEqualTo(
+            Map.of("type", 7, "data", Map.of("content", "✅ Approved by @jane.", "components", List.of())));
+    }
+
+    @Test
+    void testAVerifiedPressForARunOfAnotherTenantLeavesTheMessageAlone() {
+        DiscordInteractivityHandler interactivityHandler = handler(null);
+
+        DiscordInteractivityHandler.Response approvalResponse = interactivityHandler.handleVerified(
+            JsonUtils.readMap(buttonClickBody(SHORT_ID + ":a")), "tenant1");
+
+        assertThat(approvalResponse.body()).isEqualTo(
+            Map.of(
+                "type", 4, "data",
+                Map.of(
+                    "content", "This request cannot be approved or discarded here. Open it on the page instead.",
+                    "flags", 64)));
+
+        for (String customId : List.of("p0.0:" + SHORT_ID, "w:" + SHORT_ID)) {
+            DiscordInteractivityHandler.Response questionResponse = interactivityHandler.handleVerified(
+                JsonUtils.readMap(buttonClickBody(customId)), "tenant1");
+
+            assertThat(questionResponse.body()).isEqualTo(
+                privateNote("This cannot be answered here. Use the \"Answer on a page\" link."));
+        }
+
+        DiscordInteractivityHandler.Response popUpResponse = interactivityHandler.handleVerified(
+            JsonUtils.readMap(modalBody(Map.of("t0", "Graz"), Map.of("id", "42"))), "tenant1");
+
+        assertThat(popUpResponse.body()).isEqualTo(
+            privateNote("This cannot be answered here. Use the \"Answer on a page\" link."));
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
+    @Test
+    void testAMenuOfAnotherTenantIsNotChanged() throws Exception {
+        DiscordInteractivityHandler interactivityHandler = handler(null);
+
+        for (boolean form : List.of(false, true)) {
+            DiscordInteractivityHandler.Response response = interactivityHandler.handleVerified(
+                JsonUtils.readMap(componentBody("m0", List.of("1"), menuMessage(form, select("m0", 3, 0)))), "tenant1");
+
+            assertThat(response.body()).isEqualTo(
+                privateNote("This cannot be answered here. Use the \"Answer on a page\" link."));
+        }
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
     private DiscordInteractivityHandler handler(String publicKey) {
         return new DiscordInteractivityHandler(
             approvalResolutionLookup, jobResumeFacade, defaultApprovalTokens, publicKey);

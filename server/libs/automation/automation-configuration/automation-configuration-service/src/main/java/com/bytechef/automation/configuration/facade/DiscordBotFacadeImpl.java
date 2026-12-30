@@ -29,6 +29,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.domain.DiscordBotToken;
 import com.bytechef.platform.discord.gateway.domain.DiscordBots;
 import com.bytechef.platform.discord.gateway.facade.DiscordBotFacade;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
@@ -109,7 +110,9 @@ public class DiscordBotFacadeImpl implements DiscordBotFacade {
         String botId = null;
 
         try {
-            botId = DiscordBotToken.getBotId(connection);
+            Map<String, ?> parameters = connection.getParameters();
+
+            botId = DiscordBotToken.getBotId(parameters.get(DiscordBot.TOKEN));
         } catch (RuntimeException exception) {
             Class<? extends RuntimeException> exceptionClass = exception.getClass();
 

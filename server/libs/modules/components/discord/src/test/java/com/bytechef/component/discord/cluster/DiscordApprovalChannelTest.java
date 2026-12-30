@@ -28,6 +28,7 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -75,19 +76,23 @@ class DiscordApprovalChannelTest {
         private final ArgumentCaptor<Body> bodyArgumentCaptor = ArgumentCaptor.forClass(Body.class);
         private final ClusterElementContext context = mock(ClusterElementContext.class);
 
+        private boolean answeredThroughTrigger;
         private String formUrl = FORM_URL;
+        private String personId;
         private List<String> respondentPlaces;
+        private Object result;
+        private Map<String, Object> response = Map.of();
 
         @BeforeEach
         void setUp() {
             Http.Executor executor = mock(Http.Executor.class);
-            Http.Response response = mock(Http.Response.class);
+            Http.Response httpResponse = mock(Http.Response.class);
 
             when(context.http(any())).thenReturn(executor);
             when(executor.body(bodyArgumentCaptor.capture())).thenReturn(executor);
             when(executor.configuration(any())).thenReturn(executor);
-            when(executor.execute()).thenReturn(response);
-            when(response.getBody(any(TypeReference.class))).thenReturn(Map.of());
+            when(executor.execute()).thenReturn(httpResponse);
+            when(httpResponse.getBody(any(TypeReference.class))).thenAnswer(invocation -> response);
         }
 
         @Test
@@ -322,6 +327,138 @@ class DiscordApprovalChannelTest {
             assertThat(String.valueOf(body().get("components"))).contains("url=" + FORM_URL);
         }
 
+        @Test
+        void testAnApprovalOfAnAgentBotHasItsButtonsWithoutAPublicKey() throws Exception {
+            answeredThroughTrigger = true;
+
+            perform("short-1", "Send the report", null, List.of(), null);
+
+            assertThat(buttons()).extracting(button -> button.get("custom_id"))
+                .containsExactly("short-1:a", "short-1:d");
+            assertThat(content()).doesNotContain("type your answer");
+        }
+
+        @Test
+        void testAQuestionOfAnAgentBotHasButtonsAndAReceipt() throws Exception {
+            givenAgentQuestion();
+
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+            assertThat(buttons()).extracting(button -> button.get("custom_id"))
+                .containsExactly("p0.0:short-1", "p0.1:short-1");
+            assertTypedAnswer();
+        }
+
+        @Test
+        void testAQuestionWithOnlyAPageLinkCanBeAnsweredByTyping() throws Exception {
+            givenAgentQuestion();
+
+            perform("short-1", "Pick one", "QUESTION", ONE_INPUT, null);
+
+            assertOnlyTheFormLink("Answer");
+            assertTypedAnswer();
+
+            formUrl = null;
+
+            perform("short-1", "Pick one", "QUESTION", ONE_INPUT, null);
+
+            assertTypedAnswer();
+        }
+
+        @Test
+        void testARestrictedQuestionOfAnAgentBotNeedsNoPublicKey() throws Exception {
+            givenAgentQuestion();
+
+            respondentPlaces = List.of("DISCORD");
+
+            for (List<Map<String, Object>> inputs : List.of(CHOICE_INPUT, ONE_INPUT)) {
+                perform("short-1", "Pick one", "QUESTION", inputs, null);
+
+                assertTypedAnswer();
+            }
+
+            formUrl = null;
+
+            perform("short-1", "Pick one", "QUESTION", ONE_INPUT, null);
+
+            assertTypedAnswer();
+        }
+
+        @Test
+        void testNoHintAndNoReceiptWhenATypedAnswerIsNotExpected() throws Exception {
+            givenAgentQuestion();
+
+            perform("short-1", "Pick one", "FORM", CHOICE_INPUT, null);
+            assertNoTypedAnswer();
+
+            perform("short-1", "Send the report", null, List.of(), null);
+            assertNoTypedAnswer();
+
+            respondentPlaces = List.of("BYTECHEF");
+
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+            assertNoTypedAnswer();
+
+            respondentPlaces = null;
+            personId = " ";
+
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+            assertNoTypedAnswer();
+        }
+
+        @Test
+        void testTheHintFitsIntoALongQuestion() throws Exception {
+            givenAgentQuestion();
+
+            for (int length = 900; length <= 1_900; length += 10) {
+                List<Map<String, Object>> inputs = List.of(
+                    Map.of(
+                        "fieldName", "question_0", "fieldLabel", "w".repeat(length), "fieldType", 11, "fieldOptions",
+                        List.of(Map.of("label", "Acme", "value", "Acme"))));
+
+                perform("short-1", "Pick one", "QUESTION", inputs, null);
+
+                assertThat(content()).hasSizeLessThanOrEqualTo(2_000);
+                assertTypedAnswer();
+            }
+
+            perform("short-1", "word (one) ".repeat(500), "QUESTION", ONE_INPUT, null);
+
+            assertThat(content()).hasSizeLessThanOrEqualTo(2_000);
+            assertTypedAnswer();
+        }
+
+        @Test
+        void testNoReceiptWhenDiscordDoesNotNameTheMessage() throws Exception {
+            givenAgentQuestion();
+
+            for (Map<String, Object> incompleteResponse : List.<Map<String, Object>>of(
+                Map.of(), Map.of("channel_id", "900"), Map.of("id", "42"))) {
+
+                response = incompleteResponse;
+
+                perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+                assertThat(result).isEqualTo(incompleteResponse);
+            }
+        }
+
+        private void assertNoTypedAnswer() {
+            assertThat(content()).doesNotContain("type your answer");
+            assertThat(result).isEqualTo(response);
+        }
+
+        private void assertTypedAnswer() {
+            assertThat(content()).endsWith("\n\nYou can also type your answer: reply to this message.");
+            assertThat(result).isEqualTo(new DeliveryReceipt("900", null, "42"));
+        }
+
+        private void givenAgentQuestion() {
+            answeredThroughTrigger = true;
+            personId = "7";
+            response = Map.of("id", "42", "channel_id", "900");
+        }
+
         private void perform(String shortResumeId) throws Exception {
             perform(shortResumeId, "Send the report");
         }
@@ -364,7 +501,15 @@ class DiscordApprovalChannelTest {
                 inputParameters.put(ApprovalChannelFunction.RESPONDENT_PLACES, respondentPlaces);
             }
 
-            approvalChannelFunction.apply(
+            if (answeredThroughTrigger) {
+                inputParameters.put(ApprovalChannelFunction.ANSWERED_THROUGH_TRIGGER, true);
+            }
+
+            if (personId != null) {
+                inputParameters.put(ApprovalChannelFunction.QUESTION_PERSON_ID, personId);
+            }
+
+            result = approvalChannelFunction.apply(
                 MockParametersFactory.create(inputParameters),
                 MockParametersFactory.create(publicKey == null ? Map.of() : Map.of("publicKey", publicKey)), formUrl,
                 context);

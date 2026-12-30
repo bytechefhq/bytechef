@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
@@ -292,6 +293,34 @@ class AiHubChatGraphQlControllerIntTest {
             .path("decideAiHubWorkflowChatApproval")
             .entity(String.class)
             .isEqualTo("run-2");
+    }
+
+    @Test
+    void testFollowWorkflowChatRequestsReturnsWhatTheLookFound() {
+        when(aiHubChatFacade.followWorkflowChatRequests(WORKSPACE_ID, CHAT_ID))
+            .thenReturn(
+                new WorkflowChatRequestUpdate(List.of("closed-1", "closed-2"), List.of("open"), List.of("working")));
+
+        GraphQlTester.Response response = graphQlTester.document("""
+            mutation {
+                followAiHubWorkflowChatRequests(workspaceId: "7", id: "42") {
+                    closedResumeIds
+                    openResumeIds
+                    workingResumeIds
+                }
+            }
+            """)
+            .execute();
+
+        response.path("followAiHubWorkflowChatRequests.closedResumeIds")
+            .entityList(String.class)
+            .containsExactly("closed-1", "closed-2");
+        response.path("followAiHubWorkflowChatRequests.openResumeIds")
+            .entityList(String.class)
+            .containsExactly("open");
+        response.path("followAiHubWorkflowChatRequests.workingResumeIds")
+            .entityList(String.class)
+            .containsExactly("working");
     }
 
     @Test
