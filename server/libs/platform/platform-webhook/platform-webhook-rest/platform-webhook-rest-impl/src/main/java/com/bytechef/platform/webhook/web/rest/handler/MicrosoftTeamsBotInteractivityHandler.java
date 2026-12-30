@@ -21,7 +21,6 @@ import com.bytechef.platform.botframework.BotFrameworkTokenVerifier;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier.Invalid;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier.NotEndorsed;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier.Valid;
-import com.bytechef.platform.botframework.BotFrameworkTokens;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
@@ -33,20 +32,17 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.Executor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.client.RestClient;
 
 /**
  * @author Ivica Cardic
@@ -94,15 +90,13 @@ public class MicrosoftTeamsBotInteractivityHandler {
     @SuppressFBWarnings("EI")
     public MicrosoftTeamsBotInteractivityHandler(
         ApprovalResolutionLookup approvalResolutionLookup, @Nullable ApprovalTokens approvalTokens,
-        BotFrameworkTokens botFrameworkTokens, BotFrameworkTokenVerifier botFrameworkTokenVerifier,
-        ConnectionService connectionService, JobResumeFacade jobResumeFacade, RestClient restClient,
-        Executor updateExecutor) {
+        BotFrameworkTokenVerifier botFrameworkTokenVerifier, MicrosoftTeamsBotCardUpdater cardUpdater,
+        ConnectionService connectionService, JobResumeFacade jobResumeFacade) {
 
         this.approvalResolutionLookup = approvalResolutionLookup;
         this.approvalTokens = approvalTokens;
         this.botFrameworkTokenVerifier = botFrameworkTokenVerifier;
-        this.cardUpdater = new MicrosoftTeamsBotCardUpdater(
-            botFrameworkTokens, Clock.systemUTC(), restClient, updateExecutor);
+        this.cardUpdater = cardUpdater;
         this.connectionService = connectionService;
         this.jobResumeFacade = jobResumeFacade;
     }

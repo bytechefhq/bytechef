@@ -22,11 +22,14 @@ import com.bytechef.platform.botframework.BotFrameworkTokenVerifier;
 import com.bytechef.platform.botframework.BotFrameworkTokens;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotCardUpdater;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotClient;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import java.net.http.HttpClient;
 import java.net.http.HttpClient.Redirect;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -46,17 +49,30 @@ public class MicrosoftTeamsBotInteractivityConfiguration {
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
     @Bean
+    MicrosoftTeamsBotCardUpdater microsoftTeamsBotCardUpdater(
+        MicrosoftTeamsBotClient microsoftTeamsBotClient,
+        @Qualifier("webhookDeliveryExecutor") Executor webhookDeliveryExecutor) {
+
+        return new MicrosoftTeamsBotCardUpdater(
+            microsoftTeamsBotClient, Clock.systemUTC(), webhookDeliveryExecutor);
+    }
+
+    @Bean
+    MicrosoftTeamsBotClient microsoftTeamsBotClient() {
+        return new MicrosoftTeamsBotClient(BotFrameworkTokens.getInstance(), createRestClient());
+    }
+
+    @Bean
     MicrosoftTeamsBotInteractivityHandler microsoftTeamsBotInteractivityHandler(
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider, ConnectionService connectionService,
         JobResumeFacade jobResumeFacade, JobService jobService,
-        @Qualifier("webhookDeliveryExecutor") Executor webhookDeliveryExecutor) {
+        MicrosoftTeamsBotCardUpdater microsoftTeamsBotCardUpdater) {
 
         ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
 
         return new MicrosoftTeamsBotInteractivityHandler(
-            new ApprovalResolutionLookup(jobService, approvalTokens), approvalTokens, BotFrameworkTokens.getInstance(),
-            BotFrameworkTokenVerifier.getInstance(), connectionService, jobResumeFacade, createRestClient(),
-            webhookDeliveryExecutor);
+            new ApprovalResolutionLookup(jobService, approvalTokens), approvalTokens,
+            BotFrameworkTokenVerifier.getInstance(), microsoftTeamsBotCardUpdater, connectionService, jobResumeFacade);
     }
 
     static RestClient createRestClient() {
