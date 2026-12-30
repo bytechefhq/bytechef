@@ -90,7 +90,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const chatButtonRef = useRef<HTMLButtonElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const fileCountRef = useRef(0);
-    const focusAfterViewRef = useRef<'box' | 'button' | undefined>(undefined);
+    const focusAfterViewRef = useRef<'box' | 'button' | 'header' | undefined>(undefined);
     const isAskingAboutLinkRef = useRef(false);
     const linkSourceRef = useRef<Element | null>(null);
     const requestRef = useRef(0);
@@ -246,6 +246,18 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         setHasNewAnswer(true);
     }, []);
 
+    const attachChatButton = useCallback((button: HTMLButtonElement) => {
+        chatButtonRef.current = button;
+
+        return () => {
+            if (document.activeElement === button) {
+                focusAfterViewRef.current ??= 'header';
+            }
+
+            chatButtonRef.current = null;
+        };
+    }, []);
+
     const closeChat = useCallback(() => {
         focusAfterViewRef.current = 'button';
 
@@ -329,6 +341,8 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             chatHost.focus();
         } else if (target === 'button') {
             chatButtonRef.current?.focus();
+        } else if (target === 'header') {
+            chatHost.focusHeader();
         }
     }, [chatHost, shownView]);
 
@@ -483,7 +497,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     }, [focusApp, forgetChoices, frameDocument, instanceId, state]);
 
     const chatView: ChatViewI | undefined = chatRequest && {
-        buttonRef: chatButtonRef,
+        buttonRef: attachChatButton,
         hasNewAnswer,
         isAppShown: shownView !== 'chat',
         isChatShown,

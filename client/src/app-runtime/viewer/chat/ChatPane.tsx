@@ -42,6 +42,7 @@ const ChatPane = ({
     suggestions,
 }: ChatPaneProps) => {
     const [draft, setDraft] = useState(EMPTY_DRAFT);
+    const [focusedPart, setFocusedPart] = useState<'box' | 'other' | undefined>(undefined);
     const [isListShown, setIsListShown] = useState(false);
     const [openingCount, setOpeningCount] = useState<number | undefined>(undefined);
     const [shownSuggestions, setShownSuggestions] = useState<string[] | undefined>(undefined);
@@ -85,9 +86,12 @@ const ChatPane = ({
 
     if (opening && opening.count !== openingCount) {
         setOpeningCount(opening.count);
-        setIsListShown(false);
 
-        if (opening.draft !== undefined && draft.text === '') {
+        if (!focusedPart) {
+            setIsListShown(false);
+        }
+
+        if (opening.draft !== undefined && draft.text === '' && focusedPart !== 'box') {
             setDraft({isSuggestion: true, text: opening.draft});
         }
     } else if (!isShown && draft.isSuggestion && !draft.isEdited) {
@@ -146,7 +150,13 @@ const ChatPane = ({
 
     return (
         <ChatLinkContext.Provider value={links}>
-            <section aria-label="Chat" className="flex h-full min-h-0 flex-col" ref={paneRef}>
+            <section
+                aria-label="Chat"
+                className="flex h-full min-h-0 flex-col"
+                onBlur={() => setFocusedPart(undefined)}
+                onFocus={({target}) => setFocusedPart(target instanceof HTMLTextAreaElement ? 'box' : 'other')}
+                ref={paneRef}
+            >
                 <header className="flex shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary py-2 pr-2 pl-4">
                     <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{agent?.label ?? 'Chat'}</h2>
 

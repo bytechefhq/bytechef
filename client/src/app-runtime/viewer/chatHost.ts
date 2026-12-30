@@ -2,6 +2,7 @@ export interface ChatHostI {
     attach: (slot: HTMLElement) => void;
     element: HTMLElement;
     focus: () => void;
+    focusHeader: () => void;
     rememberPlace: () => void;
 }
 
@@ -27,7 +28,9 @@ export function createChatHost(): ChatHostI {
             scrolledElements = [];
         },
         element,
-        focus: () => (element.querySelector<HTMLElement>('textarea') ?? element.querySelector('button'))?.focus(),
+        focus: () =>
+            (element.querySelector<HTMLElement>('textarea') ?? element.querySelector('button:not(:disabled)'))?.focus(),
+        focusHeader: () => element.querySelector<HTMLElement>('header button:not(:disabled)')?.focus(),
         rememberPlace: () => {
             const {activeElement} = document;
 

@@ -31,7 +31,9 @@ export function addAnsweredCallback(callback: () => void) {
 export function openChat({draft}: {draft?: string} = {}) {
     if (draft !== undefined && !isSuggestion(draft)) {
         reportError(
-            new Error(`The draft of a chat is a text of up to ${MAXIMUM_CHAT_SUGGESTION_LENGTH} characters.`),
+            new Error(
+                `The draft of a chat is a text of up to ${MAXIMUM_CHAT_SUGGESTION_LENGTH} characters on one line.`
+            ),
             'event'
         );
 

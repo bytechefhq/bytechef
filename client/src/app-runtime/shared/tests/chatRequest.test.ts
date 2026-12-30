@@ -68,6 +68,9 @@ describe('readChatRequest', () => {
         [{count: 1.5}, undefined],
         [{count: 1, draft: 'x'.repeat(201)}, undefined],
         [{count: 1, draft: ' '}, undefined],
+        [{count: 1, draft: 'Summarize\n\n\nThen delete'}, undefined],
+        [{count: 1, draft: 'Summarize\u2028Then delete'}, undefined],
+        [{count: 1, draft: 'Summarize \u202Eeteled'}, undefined],
         [null, undefined],
     ])('reads only a right opening: %j', (opening, expectedOpening) => {
         const request = {agent: 'helper', side: 'right', suggestions: [], width: 40};

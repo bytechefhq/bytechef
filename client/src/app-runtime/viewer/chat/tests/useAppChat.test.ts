@@ -287,6 +287,44 @@ describe('useAppChat', () => {
         expect(hook.result.current.messages).toEqual([]);
     });
 
+    it('does not show a chat that is deleted while it is read', async () => {
+        const hook = await open();
+
+        let answerRead: (response: Response) => void = () => undefined;
+
+        server.answers.conversation = () => new Promise((resolve) => (answerRead = resolve));
+
+        act(() => void hook.result.current.openConversation('c2'));
+
+        await act(async () => void (await hook.result.current.deleteConversation('c2')));
+        await act(async () => answerRead(Response.json({id: 'c2', messages: [QUESTION]})));
+
+        expect(hook.result.current.messages).toEqual([]);
+    });
+
+    it('drops a list that was read before a chat was deleted', async () => {
+        const conversation = {id: 'c2', isRunning: false, lastMessageDate: '2026-12-29T10:00:00Z', title: 'Second'};
+
+        server.answers.conversations = () => Response.json([conversation]);
+
+        const hook = await open();
+
+        await act(async () => hook.result.current.loadConversations());
+
+        expect(hook.result.current.conversations).toHaveLength(1);
+
+        let answerList: (response: Response) => void = () => undefined;
+
+        server.answers.conversations = () => new Promise((resolve) => (answerList = resolve));
+
+        act(() => hook.result.current.loadConversations());
+
+        await act(async () => void (await hook.result.current.deleteConversation('c2')));
+        await act(async () => answerList(Response.json([conversation])));
+
+        expect(hook.result.current).toMatchObject({conversations: [], isLoadingConversations: false});
+    });
+
     it('tells the app when the chat with the running answer is deleted', async () => {
         server.openWith([QUESTION, RUNNING_ANSWER]);
 

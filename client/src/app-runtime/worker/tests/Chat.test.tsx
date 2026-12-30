@@ -111,9 +111,9 @@ describe('Chat', () => {
         ['agent="helper" width={80}', "'width' is a percentage from 25 to 75, not 80."],
         [
             `agent="helper" suggestions={['a', 'b', 'c', 'd', 'e']}`,
-            "'suggestions' takes at most 4 texts of up to 200 characters.",
+            "'suggestions' takes at most 4 texts of up to 200 characters on one line.",
         ],
-        ['agent="helper" suggestions="a"', "'suggestions' takes at most 4 texts of up to 200 characters."],
+        ['agent="helper" suggestions="a"', "'suggestions' takes at most 4 texts of up to 200 characters on one line."],
     ])('names the wrong value: %s', async (attributes, message) => {
         const {getChatMessages, getErrors} = await startApp(`<Chat ${attributes} />`);
 
@@ -203,7 +203,7 @@ describe('openChat', () => {
 
         await waitFor(() =>
             expect(runtime.getErrors().at(-1)).toMatchObject({
-                message: 'The draft of a chat is a text of up to 200 characters.',
+                message: 'The draft of a chat is a text of up to 200 characters on one line.',
             })
         );
         expect(runtime.getChatMessages()).toEqual([]);

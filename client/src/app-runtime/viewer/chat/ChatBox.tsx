@@ -63,7 +63,7 @@ export const ChatBox = ({draft, isDisabled, isWorking, onChange, onSend, onStop}
                     }
                     onKeyDown={sendWithEnter}
                     placeholder="Write a message"
-                    rows={2}
+                    rows={draft.isSuggestion ? 6 : 2}
                     value={draft.text}
                 />
 

@@ -138,7 +138,7 @@ export const ChatList = ({
                                     <ChatButton
                                         aria-current={isCurrent || undefined}
                                         className="h-auto min-w-0 flex-1 flex-col items-start gap-0.5 px-2 py-1.5 text-left"
-                                        disabled={isBusy && !isCurrent}
+                                        disabled={(isBusy && !isCurrent) || deletedId !== undefined}
                                         onClick={() => onOpen(id)}
                                         size="sm"
                                         variant="ghost"

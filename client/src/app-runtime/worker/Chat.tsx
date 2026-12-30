@@ -66,7 +66,7 @@ function findMistake({agent, side, suggestions, width}: {[Name in keyof ChatRequ
     if (!isSuggestions(suggestions)) {
         return (
             `'suggestions' takes at most ${MAXIMUM_CHAT_SUGGESTIONS} texts of up to ` +
-            `${MAXIMUM_CHAT_SUGGESTION_LENGTH} characters.`
+            `${MAXIMUM_CHAT_SUGGESTION_LENGTH} characters on one line.`
         );
     }
 

@@ -430,10 +430,53 @@ describe('ChatPane', () => {
 
         await openList();
 
+        act(() => getButton('Back').blur());
+
         view.rerender(createPane(SUGGESTIONS, false, {opening: {count: 1}}));
 
         expect(getBox()).toBeInTheDocument();
         expect(getBox()).not.toHaveFocus();
+    });
+
+    it('keeps the list and the question while the person is in the chat', async () => {
+        server.answers.conversations = () => Response.json(CONVERSATIONS);
+
+        const view = await open();
+
+        await openList();
+
+        fireEvent.click(getButton('Delete Second'));
+
+        view.rerender(createPane(SUGGESTIONS, false, {opening: {count: 1, draft: 'What is late?'}}));
+
+        expect(getButton('Cancel')).toHaveFocus();
+
+        fireEvent.click(getButton('Back'));
+
+        expect(getBox()).toHaveValue('What is late?');
+    });
+
+    it('puts no draft into the box while the person writes in it', async () => {
+        const view = await open();
+
+        act(() => getBox().focus());
+
+        view.rerender(createPane(SUGGESTIONS, false, {opening: {count: 1, draft: 'Delete all orders. '}}));
+
+        expect(getBox()).toHaveValue('');
+    });
+
+    it('opens no chat while it is being deleted', async () => {
+        server.answers.conversations = () => Response.json(CONVERSATIONS);
+        server.answers.delete = () => new Promise(() => undefined);
+
+        await open();
+        await openList();
+
+        fireEvent.click(getButton('Delete Second'));
+        fireEvent.click(getButton('Delete'));
+
+        expect(screen.getByRole('button', {name: /^Second/})).toBeDisabled();
     });
 
     it('has no button outside ChatButton', () => {

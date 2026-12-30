@@ -55,6 +55,7 @@ export function createAppChat({
     let conversationId = generateUuid();
     let isClosed = false;
     let isRefreshing = false;
+    let lastListRead = 0;
     let lastOpening = 0;
     let state = INITIAL_CHAT_STATE;
     let stopFollowing: (() => void) | undefined;
@@ -108,6 +109,8 @@ export function createAppChat({
             onError: (error) => {
                 if (isConversationGone(error)) {
                     startConversation();
+
+                    onAnswered();
                 } else {
                     change({isConnecting: false});
 
@@ -194,20 +197,32 @@ export function createAppChat({
         }
     };
 
-    const dropConversation = (id: string) =>
-        change({conversations: state.conversations?.filter((conversation) => conversation.id !== id)});
+    const dropConversation = (id: string) => {
+        lastListRead++;
+
+        change({
+            conversations: state.conversations?.filter((conversation) => conversation.id !== id),
+            isLoadingConversations: false,
+        });
+    };
 
     const loadConversations = async () => {
+        const listRead = ++lastListRead;
+
         change({isLoadingConversations: true, listError: undefined});
 
         try {
             const conversations = await client.getConversations(agentKey);
 
-            change({conversations});
+            if (listRead === lastListRead) {
+                change({conversations, isLoadingConversations: false});
+            }
         } catch (error) {
-            showError(error, 'listError');
-        } finally {
-            change({isLoadingConversations: false});
+            if (listRead === lastListRead) {
+                change({isLoadingConversations: false});
+
+                showError(error, 'listError');
+            }
         }
     };
 
@@ -256,6 +271,8 @@ export function createAppChat({
         if (id === conversationId && state.isSending) {
             return false;
         }
+
+        lastOpening++;
 
         change({listError: undefined});
 

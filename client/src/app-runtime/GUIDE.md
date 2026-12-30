@@ -130,7 +130,7 @@ removed, a run that still goes on is no longer followed and its promise never se
 from the answer: `useChatAnswered(() => orders.reload())`.
 
 `openChat({draft?})` opens the app's `Chat` when the person has closed it, and puts `draft` into its empty message box:
-`onClick={() => openChat({draft: 'What happened to order 42?'})}`. `draft` has at most 200 characters. The person sends it
+`onClick={() => openChat({draft: 'What happened to order 42?'})}`. `draft` has at most 200 characters on one line. The person sends it
 or not; the app can't send it. Text that the person has already typed stays. A `Chat` must be on the page, or appear with
 the same click.
 
@@ -219,7 +219,7 @@ In a list:
     - `side` is `'left'` by default. Use `'full'` only when the chat is the whole app. `width` is the share of the page in
       percent, 25 to 75, 40 by default. The person can change the width and close the chat, and a button above the app
       opens it again. Don't build your own button to close it.
-    - `suggestions` are up to 4 first questions of at most 200 characters.
+    - `suggestions` are up to 4 first questions of at most 200 characters on one line.
     - The app can't read, write or press anything in the chat. Reload tables the agent changes with `useChatAnswered`.
     - Show one chat at a time. An agent that needs an approval or asks a question is stopped there for now.
 - `Chart {type: 'bar' | 'line' | 'pie', summary | data, x, series: {key, label}[], splitBy?, title, format?}`: `x` is the

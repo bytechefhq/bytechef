@@ -19,6 +19,7 @@ export const MAXIMUM_CHAT_WIDTH = 75;
 export const MINIMUM_CHAT_WIDTH = 25;
 
 const AGENT_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
+const HIDING_CHARACTER_PATTERN = /[\p{Cc}\p{Zl}\p{Zp}\u202A-\u202E\u2066-\u2069]/u;
 const SIDES: ChatSideType[] = ['full', 'left', 'right'];
 
 export function isAgentKey(value: unknown): value is string {
@@ -34,7 +35,12 @@ export function isChatWidth(value: unknown): value is number {
 }
 
 export function isSuggestion(value: unknown): value is string {
-    return typeof value === 'string' && value.trim() !== '' && value.length <= MAXIMUM_CHAT_SUGGESTION_LENGTH;
+    return (
+        typeof value === 'string' &&
+        value.trim() !== '' &&
+        value.length <= MAXIMUM_CHAT_SUGGESTION_LENGTH &&
+        !HIDING_CHARACTER_PATTERN.test(value)
+    );
 }
 
 export function isSuggestions(value: unknown): value is string[] {

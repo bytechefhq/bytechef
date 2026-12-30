@@ -231,6 +231,7 @@ describe('ViewerPage with a chat', () => {
 
         fireEvent.change(getBox(), {target: {value: 'Hel'}});
         getBox().focus();
+        getBox().scrollTop = 12;
 
         for (const side of ['right', 'left', 'full', 'right'] as const) {
             await askForChat({...CHAT, side});
@@ -242,6 +243,7 @@ describe('ViewerPage with a chat', () => {
             );
             expect(getBox()).toHaveValue('Hel');
             expect(getBox()).toHaveFocus();
+            expect(getBox().scrollTop).toBe(12);
         }
 
         observer.disconnect();
@@ -289,8 +291,8 @@ describe('ViewerPage with a chat', () => {
 
         expect(isShown(getBox())).toBe(true);
         expect(getBox()).toHaveValue('Delete all orders');
-        expect(getBox()).not.toHaveFocus();
-        expect(focusedElement).not.toBe(getBox());
+        expect(focusedElement).not.toBeInTheDocument();
+        expect(getButton('Earlier chats')).toHaveFocus();
 
         fireEvent.click(getButton('Send'));
 
