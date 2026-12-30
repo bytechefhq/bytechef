@@ -1183,8 +1183,15 @@ repository instead of taking an upload.
 
 A Java code workflow runs in-process, on the server JVM with full host access and no sandbox. Java uploads are off by
 default (`BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED=false`); enable them only on a trusted single-tenant
-installation. While off, new Java uploads are rejected on every path - automation projects, catalog code projects and
-code integrations - while JavaScript and Python uploads and previously uploaded Java artifacts keep working.
+installation.
+
+While off, for automation projects, catalog code projects and code integrations:
+
+- New Java uploads are rejected.
+- Java code workflows that are already stored are not loaded: a run fails at the first step written in Java, and an
+  earlier version cannot be restored. They are not deleted, and work again after the switch is turned on and the server
+  is restarted.
+- JavaScript and Python code workflows keep working.
 
 ## Scripting languages
 
