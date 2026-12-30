@@ -26,6 +26,13 @@ query aiAgent($id: ID!) {
             parameters
             connectionId
         }
+        respondents {
+            activeAccount
+            id
+            name
+            place
+        }
+        respondentsProblem
         settings
         lastModifiedDate
         draftWorkflowId

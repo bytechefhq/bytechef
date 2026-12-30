@@ -1,0 +1,7 @@
+mutation updateAiAgentRespondents(
+    $id: ID!
+    $baseRespondents: [AiAgentRespondentInput!]!
+    $respondents: [AiAgentRespondentInput!]!
+) {
+    updateAiAgentRespondents(id: $id, baseRespondents: $baseRespondents, respondents: $respondents)
+}
