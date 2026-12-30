@@ -485,6 +485,7 @@ class SecurityConfigurationIntTest {
         void testRememberMeAutoLoginAuthenticationSuccessEventCarriesTheCookieTenant() throws Exception {
             User user = new User();
 
+            user.setActivated(true);
             user.setId(1L);
             user.setLogin("jane");
 
@@ -528,6 +529,7 @@ class SecurityConfigurationIntTest {
         void testRememberMeAutoLoginReissuesTheCsrfCookie() throws Exception {
             User user = new User();
 
+            user.setActivated(true);
             user.setId(1L);
             user.setLogin("jane");
 
@@ -642,6 +644,7 @@ class SecurityConfigurationIntTest {
         private void mockRememberMeUser() {
             User user = new User();
 
+            user.setActivated(true);
             user.setId(1L);
             user.setLogin("jane");
 

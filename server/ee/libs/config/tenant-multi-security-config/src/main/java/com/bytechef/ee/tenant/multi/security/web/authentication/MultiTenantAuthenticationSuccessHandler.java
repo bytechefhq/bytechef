@@ -18,7 +18,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import org.apache.commons.validator.routines.EmailValidator;
 import org.jspecify.annotations.Nullable;
@@ -129,6 +128,6 @@ public final class MultiTenantAuthenticationSuccessHandler implements Authentica
             return tenantService.getTenantIdsByUserEmail(username);
         }
 
-        return tenantService.getTenantIdsByUserLogin(username.toLowerCase(Locale.ENGLISH));
+        return tenantService.getTenantIdsByUserLogin(username);
     }
 }

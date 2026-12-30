@@ -17,6 +17,7 @@ dependencies {
     testImplementation("org.springframework.security:spring-security-core")
     testImplementation("org.springframework.security:spring-security-crypto")
     testImplementation(testFixtures(project(":server:ee:libs:core:remote:remote-grpc")))
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-converter"))
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-repository:atlas-configuration-repository-jdbc"))
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-service"))

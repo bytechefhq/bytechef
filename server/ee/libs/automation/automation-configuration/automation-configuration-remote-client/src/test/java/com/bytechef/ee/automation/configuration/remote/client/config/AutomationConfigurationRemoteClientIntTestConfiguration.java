@@ -112,6 +112,7 @@ import com.bytechef.platform.workflow.execution.repository.converter.StringToWor
 import com.bytechef.platform.workflow.execution.repository.converter.WorkflowExecutionIdToStringConverter;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobServiceImpl;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.test.config.jdbc.AbstractIntTestJdbcConfiguration;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -347,7 +348,7 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
         return new UserServiceImpl(
             applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository);
+            persistentTokenRepository, transactionManager, Mockito.mock(TenantService.class), userRepository);
     }
 
     @Bean(destroyMethod = "shutdownNow")

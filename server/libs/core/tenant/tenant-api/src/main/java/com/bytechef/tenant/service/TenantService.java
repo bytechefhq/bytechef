@@ -30,6 +30,8 @@ public interface TenantService {
 
     String getTenantIdByUserActivationKey(String key);
 
+    List<String> getTenantIdsBySimilarUserEmail(String email);
+
     List<String> getTenantIdsByUserEmail(String email);
 
     List<String> getTenantIdsByUserLogin(String login);
@@ -41,6 +43,8 @@ public interface TenantService {
     boolean isMultiTenantEnabled();
 
     void loadChangelog(List<String> tenantIds, Tenancy tenancy);
+
+    void lockUserIdentity(String identity);
 
     boolean tenantIdsByUserEmailExist(String email);
 

@@ -8,6 +8,7 @@
 package com.bytechef.ee.tenant.repository;
 
 import com.bytechef.ee.tenant.util.TenantUtils;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.tenant.TenantIdValidator;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.domain.Tenant;
@@ -21,10 +22,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.springframework.jdbc.datasource.DataSourceUtils;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -37,6 +40,8 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public class TenantRepository {
+
+    private static final String USER_IDENTITY_LOCK_PREFIX = "user-identity:";
 
     private final DataSource dataSource;
 
@@ -98,30 +103,20 @@ public class TenantRepository {
         return tenants;
     }
 
-    public List<String> findTenantIdsByUserEmail(String email) {
-        List<String[]> tenantIds = findTenantIdsByQueryWithParam(
-            "user",
-            tenantId -> "SELECT '%s' FROM %s.user u WHERE UPPER(u.email) = UPPER(?)".formatted(
-                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
-            email,
-            1);
+    public List<String> findTenantIdsBySimilarUserEmail(String email) {
+        return getTenantIds(findUsersBySimilarEmail(email));
+    }
 
-        return tenantIds.stream()
-            .map(row -> row[0])
-            .collect(Collectors.toList());
+    public List<String> findTenantIdsBySimilarUserLogin(String login) {
+        return getTenantIds(findUsersBySimilarLogin(login));
+    }
+
+    public List<String> findTenantIdsByUserEmail(String email) {
+        return getTenantIds(filterSameIdentifier(findUsersBySimilarEmail(email), email));
     }
 
     public List<String> findTenantIdsByUserLogin(String login) {
-        List<String[]> tenantIds = findTenantIdsByQueryWithParam(
-            "user",
-            tenantId -> "SELECT '%s' FROM %s.user u WHERE UPPER(u.login) = UPPER(?)".formatted(
-                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
-            login,
-            1);
-
-        return tenantIds.stream()
-            .map(row -> row[0])
-            .collect(Collectors.toList());
+        return getTenantIds(filterSameIdentifier(findUsersBySimilarLogin(login), login));
     }
 
     public List<Tenant> findTenants() {
@@ -207,6 +202,22 @@ public class TenantRepository {
             statement.execute("DROP SCHEMA %s CASCADE".formatted(schema));
         } catch (SQLException e) {
             throw new RuntimeException(e.getMessage(), e);
+        }
+    }
+
+    public void lockUserIdentity(String identity) {
+        Connection connection = DataSourceUtils.getConnection(dataSource);
+
+        try (PreparedStatement preparedStatement = connection.prepareStatement(
+            "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))")) {
+
+            preparedStatement.setString(1, USER_IDENTITY_LOCK_PREFIX + identity.toLowerCase(Locale.ROOT));
+
+            preparedStatement.execute();
+        } catch (SQLException e) {
+            throw new RuntimeException(e.getMessage(), e);
+        } finally {
+            DataSourceUtils.releaseConnection(connection, dataSource);
         }
     }
 
@@ -352,6 +363,44 @@ public class TenantRepository {
         }
 
         return rows;
+    }
+
+    private static List<String[]> filterSameIdentifier(List<String[]> rows, String identifier) {
+        return rows.stream()
+            .filter(row -> UserIdentifierUtils.isSame(row[1], identifier))
+            .toList();
+    }
+
+    private List<String[]> findUsersBySimilarEmail(String email) {
+        if (email == null) {
+            return List.of();
+        }
+
+        return findTenantIdsByQueryWithParam(
+            "user",
+            tenantId -> "SELECT '%s', u.email FROM %s.user u WHERE UPPER(u.email) = UPPER(?)".formatted(
+                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
+            UserIdentifierUtils.normalize(email),
+            2);
+    }
+
+    private List<String[]> findUsersBySimilarLogin(String login) {
+        if (login == null) {
+            return List.of();
+        }
+
+        return findTenantIdsByQueryWithParam(
+            "user",
+            tenantId -> "SELECT '%s', u.login FROM %s.user u WHERE UPPER(u.login) = UPPER(?)".formatted(
+                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
+            UserIdentifierUtils.normalize(login),
+            2);
+    }
+
+    private static List<String> getTenantIds(List<String[]> rows) {
+        return rows.stream()
+            .map(row -> row[0])
+            .collect(Collectors.toList());
     }
 
     private List<String> findTenantIdsWithTable(String tableName) {

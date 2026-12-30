@@ -32,6 +32,8 @@ public interface UserService {
 
     Optional<User> activateInvitation(String key, String newPassword);
 
+    Optional<User> activatePendingUser(long id);
+
     Optional<User> activateRegistration(String key);
 
     Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer);
@@ -89,6 +91,8 @@ public interface UserService {
 
     List<User> getUsersByExternalId(String externalId);
 
+    List<User> getUsersBySimilarEmail(String email);
+
     boolean isUserActivated(String login);
 
     User registerUser(AdminUserDTO userDTO, String password);
@@ -98,6 +102,8 @@ public interface UserService {
     void removeOldPersistentTokens();
 
     Optional<User> requestPasswordReset(String email);
+
+    void reserveIdentity(String identity);
 
     void save(User user);
 

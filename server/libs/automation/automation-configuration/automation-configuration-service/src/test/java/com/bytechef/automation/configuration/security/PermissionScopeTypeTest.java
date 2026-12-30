@@ -83,6 +83,7 @@ class PermissionScopeTypeTest {
         "@aiAgentEvalWorkflowResolver.getWorkflowId",
         "@apiCollectionPromotionAuthorizer.projectIdOfApiCollection",
         "@approvalTaskJobResolver.getJobId",
+        "@approvalTaskRuleApprovalResolver.getAssigneeId",
         "@approvalTaskRuleApprovalResolver.isRuleWorkspaceAdmin",
         "@mcpComponentConnectionAccess.isMcpComponentConnection",
         "@mcpComponentConnectionAccess.isMcpServerConnection",

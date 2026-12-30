@@ -34,6 +34,7 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.event.UserDeletingEvent;
+import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
@@ -42,6 +43,7 @@ import com.bytechef.platform.user.exception.UserDeactivatedException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.exceptions.CodeGenerationException;
@@ -61,13 +63,16 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,6 +124,10 @@ class UserServiceIntTest {
     private static final String NEW_PASSWORD = "new-password";
     private static final String PROVIDER_ID = "provider-id";
     private static final String REGISTRATION_EMAIL = "johndoe@example.com";
+    private static final String SISTER_EMAIL = "sister@example.com";
+    private static final String SISTER_EMAIL_WITH_DOTLESS_I = "s\u0131ster@example.com";
+    private static final String SISTER_EMAIL_WITH_LONG_S = "\u017Fister@example.com";
+    private static final String KELVIN_EMAIL = "\u212Aelvin@example.com";
     private static final String TOTP_SECRET = "ABCDEFGHIJKLMNOP";
 
     @Autowired
@@ -144,6 +153,9 @@ class UserServiceIntTest {
 
     @Autowired
     private PersistentTokenService persistentTokenService;
+
+    @Autowired
+    private TenantService tenantService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -712,6 +724,524 @@ class UserServiceIntTest {
         assertThat(userService.getUsersByExternalId("00u")).isEmpty();
     }
 
+    @Test
+    void testPostgresUpperMapsTheLookAlikeCharactersToAsciiLetters() {
+        assertThat(jdbcTemplate.queryForObject("SELECT UPPER(CAST(? AS VARCHAR))", String.class, "\u0131"))
+            .isEqualTo("I");
+        assertThat(jdbcTemplate.queryForObject("SELECT UPPER(CAST(? AS VARCHAR))", String.class, "\u017F"))
+            .isEqualTo("S");
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testFetchUserByEmailIgnoresALookAlikeEmail(String storedEmail, String requestedEmail) {
+        saveUser("stored", storedEmail);
+
+        assertThat(userService.fetchUserByEmail(requestedEmail)).isEmpty();
+    }
+
+    @Test
+    void testFetchUserByEmailIgnoresOrdinaryCaseDifferences() {
+        User storedUser = saveUser("sister", SISTER_EMAIL);
+        User storedMixedCaseUser = saveUser("ada", "Ada@Example.com");
+
+        assertThat(userService.fetchUserByEmail("Sister@Example.COM")).map(User::getId)
+            .contains(storedUser.getId());
+        assertThat(userService.fetchUserByEmail(SISTER_EMAIL)).map(User::getId)
+            .contains(storedUser.getId());
+        assertThat(userService.fetchUserByEmail("ada@example.com")).map(User::getId)
+            .contains(storedMixedCaseUser.getId());
+        assertThat(userService.fetchUserByEmail("Ada@Example.com")).map(User::getId)
+            .contains(storedMixedCaseUser.getId());
+    }
+
+    @Test
+    void testFetchUserByEmailFindsTheRightUserWhenLookAlikeRowsExist() {
+        User sister = saveUser("sister", SISTER_EMAIL);
+        User dotlessSister = saveUser("dotless", SISTER_EMAIL_WITH_DOTLESS_I);
+        User longSister = saveUser("long", SISTER_EMAIL_WITH_LONG_S);
+
+        assertThat(userService.fetchUserByEmail(SISTER_EMAIL)).map(User::getId)
+            .contains(sister.getId());
+        assertThat(userService.fetchUserByEmail(SISTER_EMAIL_WITH_DOTLESS_I)).map(User::getId)
+            .contains(dotlessSister.getId());
+        assertThat(userService.fetchUserByEmail(SISTER_EMAIL_WITH_LONG_S)).map(User::getId)
+            .contains(longSister.getId());
+    }
+
+    @Test
+    void testFetchUserByEmailRefusesTwoRowsThatDifferOnlyInCase() {
+        saveUser("lower", SISTER_EMAIL);
+        saveUser("mixed", "Sister@Example.com");
+
+        assertThat(userService.fetchUserByEmail(SISTER_EMAIL)).isEmpty();
+    }
+
+    @Test
+    void testFetchUserByEmailIgnoresAKelvinSign() {
+        saveUser("kelvin", "kelvin@example.com");
+
+        assertThat(userService.fetchUserByEmail(KELVIN_EMAIL)).isEmpty();
+    }
+
+    @Test
+    void testFetchUserByEmailNeverMatchesANullEmail() {
+        saveUser("no-email", null);
+
+        assertThat(userService.fetchUserByEmail(null)).isEmpty();
+    }
+
+    @Test
+    void testFetchUserByEmailSeesAChangeSavedAfterAMixedCaseLookup() {
+        User storedUser = saveUser("sister", SISTER_EMAIL);
+
+        assertThat(userService.fetchUserByEmail("Sister@Example.com")).map(User::getFirstName)
+            .contains(DEFAULT_FIRSTNAME);
+
+        User changedUser = userRepository.findById(Objects.requireNonNull(storedUser.getId()))
+            .orElseThrow();
+
+        changedUser.setFirstName("changed");
+
+        userService.save(changedUser);
+
+        assertThat(userService.fetchUserByEmail("Sister@Example.com")).map(User::getFirstName)
+            .contains("changed");
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testSocialSignInWithALookAlikeEmailIsRefused(String storedEmail, String requestedEmail) {
+        long userId = Objects.requireNonNull(saveUser("stored", storedEmail).getId());
+
+        for (boolean autoProvision : List.of(true, false)) {
+            assertThatThrownBy(() -> signIn(requestedEmail, autoProvision))
+                .isInstanceOf(IllegalStateException.class);
+        }
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.getProviderId()).isNull();
+        assertThat(findAllUsers()).extracting(User::getEmail)
+            .doesNotContain(requestedEmail);
+    }
+
+    @Test
+    void testSocialSignInRefusesAKelvinSign() {
+        assertThatThrownBy(() -> signIn(KELVIN_EMAIL, true)).isInstanceOf(IllegalStateException.class);
+
+        long userId = Objects.requireNonNull(saveUser("kelvin", "kelvin@example.com").getId());
+
+        assertThatThrownBy(() -> signIn(KELVIN_EMAIL, true)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(userRepository.findById(userId)).map(User::getProviderId)
+            .isEmpty();
+    }
+
+    @Test
+    void testSocialSignInLinksTheExactUserWhenLookAlikeRowsExist() {
+        saveUser("dotless", SISTER_EMAIL_WITH_DOTLESS_I);
+
+        User sister = saveUser("sister", SISTER_EMAIL);
+
+        User signedInUser = signIn("Sister@Example.com", false);
+
+        assertThat(signedInUser.getId()).isEqualTo(sister.getId());
+        assertThat(signedInUser.getProviderId()).isEqualTo(PROVIDER_ID);
+    }
+
+    @Test
+    void testSocialSignInRefusesTwoRowsThatDifferOnlyInCase() {
+        saveUser("lower", SISTER_EMAIL);
+        saveUser("mixed", "Sister@Example.com");
+
+        assertThatThrownBy(() -> signIn(SISTER_EMAIL, true)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testSocialSignInOfALinkedUserDoesNotNeedAnEmail() {
+        User sister = saveUser("sister", SISTER_EMAIL);
+
+        signIn(SISTER_EMAIL, false);
+
+        assertThat(signIn(null, false).getId()).isEqualTo(sister.getId());
+        assertThat(signIn("renamed@example.com", false).getId()).isEqualTo(sister.getId());
+    }
+
+    @Test
+    void testSocialSignInWithoutAnEmailIsRefusedForAnUnknownIdentity() {
+        saveUser("no-email", null);
+
+        assertThatThrownBy(() -> signIn(null, true)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testSocialSignInProvisionsAnUnknownEmailInLowerCase() {
+        User signedInUser = signIn("New.User@Example.com", true);
+
+        assertThat(signedInUser.getEmail()).isEqualTo("new.user@example.com");
+        assertThat(signedInUser.getLogin()).isEqualTo("new.user@example.com");
+    }
+
+    @Test
+    void testSocialSignInActivatesAnInvitedUser() {
+        user.setEmail(SISTER_EMAIL);
+
+        long inviteeId = saveInvitee(Instant.now(), true);
+
+        User signedInUser = signIn("Sister@example.com", false);
+
+        assertThat(signedInUser.getId()).isEqualTo(inviteeId);
+        assertThat(signedInUser.isActivated()).isTrue();
+        assertThat(signedInUser.isInvited()).isFalse();
+        assertThat(signIn("Sister@example.com", false).getId()).isEqualTo(inviteeId);
+    }
+
+    @Test
+    void testSocialSignInReplacesThePasswordOfAPendingRegistration() {
+        String registrantPassword = "registrant-password";
+
+        User registeredUser = userService.registerUser(
+            createRegistration("registrant", SISTER_EMAIL), registrantPassword);
+
+        assertThat(passwordEncoder.matches(registrantPassword, registeredUser.getPassword())).isTrue();
+
+        registeredUser.setResetDate(Instant.now());
+        registeredUser.setResetKey("reset-key");
+
+        userRepository.save(registeredUser);
+
+        generateUserToken(registeredUser, "1111-1111", LocalDate.now());
+
+        User signedInUser = signIn(SISTER_EMAIL, false);
+
+        User storedUser = userRepository.findById(Objects.requireNonNull(signedInUser.getId()))
+            .orElseThrow();
+
+        assertThat(storedUser.getId()).isEqualTo(registeredUser.getId());
+        assertThat(storedUser.isActivated()).isTrue();
+        assertThat(storedUser.getActivationKey()).isNull();
+        assertThat(storedUser.getPassword()).isNotNull();
+        assertThat(passwordEncoder.matches(registrantPassword, storedUser.getPassword())).isFalse();
+        assertThat(storedUser.getResetDate()).isNull();
+        assertThat(userService.completePasswordReset(NEW_PASSWORD, "reset-key")).isEmpty();
+        assertThat(persistentTokenRepository.findAllByUserId(storedUser.getId())).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testSocialSignInRefusesADeactivatedUser(boolean autoProvision) {
+        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
+
+        long userId = saveDeactivatedUser();
+
+        assertThatThrownBy(() -> signIn(REGISTRATION_EMAIL, autoProvision)).isInstanceOf(IllegalStateException.class);
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.isActivated()).isFalse();
+        assertThat(storedUser.getProviderId()).isNull();
+        assertThat(passwordEncoder.matches(NEW_PASSWORD, storedUser.getPassword())).isTrue();
+    }
+
+    @Test
+    void testSocialSignInRefusesADeactivatedLinkedUser() {
+        User sister = saveUser("sister", SISTER_EMAIL);
+
+        signIn(SISTER_EMAIL, false);
+
+        changeActivated(Objects.requireNonNull(sister.getId()), false);
+
+        assertThatThrownBy(() -> signIn(SISTER_EMAIL, true)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> signIn(null, true)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(userRepository.findById(sister.getId())).map(User::isActivated)
+            .contains(false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        true, false
+    })
+    void testSocialSignInRefusesAnInvitedUserThatWasActivatedAndDeactivatedLater(boolean invited) {
+        user.setEmail(SISTER_EMAIL);
+
+        long userId = saveInvitee(Instant.now(), invited);
+
+        changeActivated(userId, true);
+        changeActivated(userId, false);
+
+        assertThatThrownBy(() -> signIn(SISTER_EMAIL, false)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testSocialSignInRefusesAnInvitedUserThatWasDeactivatedThroughAnUpdate() {
+        user.setEmail(SISTER_EMAIL);
+
+        long userId = saveInvitee(Instant.now(), true);
+
+        changeActivated(userId, true);
+
+        User activatedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        AdminUserDTO adminUserDTO = new AdminUserDTO(activatedUser, List.of());
+
+        adminUserDTO.setActivated(false);
+
+        userService.update(adminUserDTO);
+
+        assertThatThrownBy(() -> signIn(SISTER_EMAIL, false)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void testUpdateOfAnInvitedUserKeepsTheInvitation() {
+        user.setEmail(SISTER_EMAIL);
+
+        long userId = saveInvitee(Instant.now(), true);
+
+        User invitedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        userService.update(new AdminUserDTO(invitedUser, List.of()));
+
+        assertThat(signIn(SISTER_EMAIL, false).getId()).isEqualTo(userId);
+    }
+
+    @Test
+    void testActivatePendingUserActivatesAnInvitedUser() {
+        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
+
+        long userId = saveInvitee(Instant.now(), true);
+
+        assertThat(userService.activatePendingUser(userId)).map(User::isActivated)
+            .contains(true);
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(storedUser.getActivationKey()).isNull();
+        assertThat(storedUser.isActivated()).isTrue();
+        assertThat(storedUser.isInvited()).isFalse();
+        assertThat(passwordEncoder.matches(NEW_PASSWORD, storedUser.getPassword())).isFalse();
+    }
+
+    @Test
+    void testActivatePendingUserKeepsADeactivatedUserOut() {
+        long userId = saveDeactivatedUser();
+
+        assertThat(userService.activatePendingUser(userId)).isEmpty();
+        assertThat(userRepository.findById(userId)).map(User::isActivated)
+            .contains(false);
+    }
+
+    @Test
+    void testActivatePendingUserKeepsThePasswordOfAnActivatedUser() {
+        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
+
+        User savedUser = userRepository.save(user);
+
+        assertThat(userService.activatePendingUser(Objects.requireNonNull(savedUser.getId())))
+            .map(User::getPassword)
+            .hasValueSatisfying(password -> assertThat(passwordEncoder.matches(NEW_PASSWORD, password)).isTrue());
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void testSocialSignInClearsTheCachesAfterTheCommit() {
+        Cache usersByLoginCache = Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_BY_LOGIN_CACHE));
+        Object cacheKey = TenantCacheKeyUtils.getKey("sister");
+        List<String> emails = List.of(SISTER_EMAIL, SISTER_EMAIL);
+        User sister = saveUser("sister", SISTER_EMAIL);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+
+        try {
+            for (String email : emails) {
+                transactionTemplate.executeWithoutResult(status -> {
+                    signIn(email, false);
+
+                    usersByLoginCache.put(cacheKey, Optional.of(sister));
+                });
+
+                assertThat(usersByLoginCache.get(cacheKey)).isNull();
+            }
+        } finally {
+            userRepository.deleteById(Objects.requireNonNull(sister.getId()));
+        }
+    }
+
+    @Test
+    void testSocialSignInKeepsTheAccessOfAnActivatedUser() {
+        user.setEmail(REGISTRATION_EMAIL);
+        user.setPassword(passwordEncoder.encode(NEW_PASSWORD));
+        user.setResetDate(Instant.now());
+        user.setResetKey("reset-key");
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        generateUserToken(user, "1111-1111", LocalDate.now());
+
+        signIn(REGISTRATION_EMAIL, false);
+
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        assertThat(passwordEncoder.matches(NEW_PASSWORD, storedUser.getPassword())).isTrue();
+        assertThat(storedUser.getResetKey()).isEqualTo("reset-key");
+        assertThat(persistentTokenRepository.findAllByUserId(userId)).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testRequestPasswordResetIgnoresALookAlikeEmail(String storedEmail, String requestedEmail) {
+        saveUser("stored", storedEmail);
+
+        assertThat(userService.requestPasswordReset(requestedEmail)).isEmpty();
+        assertThat(findAllUsers()).extracting(User::getResetKey)
+            .containsOnlyNulls();
+    }
+
+    @Test
+    void testRequestPasswordResetIgnoresOrdinaryCaseDifferences() {
+        User sister = saveUser("sister", SISTER_EMAIL);
+
+        saveUser("dotless", SISTER_EMAIL_WITH_DOTLESS_I);
+
+        assertThat(userService.requestPasswordReset("Sister@Example.com")).map(User::getId)
+            .contains(sister.getId());
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testRegisterUserKeepsAPendingRegistrationWithALookAlikeEmail(String storedEmail, String requestedEmail) {
+        user.setEmail(storedEmail);
+
+        long pendingUserId = saveInvitee(Instant.now(), false);
+
+        AdminUserDTO adminUserDTO = createRegistration("other-login", requestedEmail);
+
+        assertThatThrownBy(() -> userService.registerUser(adminUserDTO, NEW_PASSWORD))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        assertThat(userRepository.findById(pendingUserId)).isPresent();
+        assertThat(findAllUsers()).extracting(User::getLogin)
+            .doesNotContain("other-login");
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testRegisterUserKeepsAPendingRegistrationWithTheSameLoginAndALookAlikeEmail(
+        String storedEmail, String requestedEmail) {
+
+        user.setEmail(storedEmail);
+
+        long pendingUserId = saveInvitee(Instant.now(), false);
+
+        AdminUserDTO adminUserDTO = createRegistration(DEFAULT_LOGIN, requestedEmail);
+
+        assertThatThrownBy(() -> userService.registerUser(adminUserDTO, NEW_PASSWORD))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        assertThat(userRepository.findById(pendingUserId)).isPresent();
+        assertThat(findAllUsers()).extracting(User::getEmail)
+            .doesNotContain(requestedEmail);
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testRegisterUserKeepsALookAlikeRegistrationThatWasSavedAfterTheFirstCheck(
+        String storedEmail, String requestedEmail) {
+
+        user.setEmail(storedEmail);
+
+        long pendingUserId = saveInvitee(Instant.now(), false);
+
+        User pendingUser = userRepository.findById(pendingUserId)
+            .orElseThrow();
+
+        doReturn(List.of(), List.of(pendingUser))
+            .when(userRepository)
+            .findAllByEmailIgnoreCaseOrderById(anyString());
+
+        AdminUserDTO adminUserDTO = createRegistration("other-login", requestedEmail);
+
+        assertThatThrownBy(() -> userService.registerUser(adminUserDTO, NEW_PASSWORD))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        assertThat(userRepository.findById(pendingUserId)).isPresent();
+    }
+
+    @ParameterizedTest
+    @MethodSource("lookAlikeEmails")
+    void testCreateAndUpdateRefuseALookAlikeEmail(String storedEmail, String requestedEmail) {
+        saveUser("stored", storedEmail);
+
+        AdminUserDTO createdAdminUserDTO = createRegistration("other-login", requestedEmail);
+
+        assertThatThrownBy(() -> userService.create(createdAdminUserDTO))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        User otherUser = saveUser("other-login", "other@example.com");
+
+        AdminUserDTO updatedAdminUserDTO = new AdminUserDTO(otherUser, List.of());
+
+        updatedAdminUserDTO.setEmail(requestedEmail);
+
+        assertThatThrownBy(() -> userService.update(updatedAdminUserDTO))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        assertThat(findAllUsers()).extracting(User::getEmail)
+            .doesNotContain(requestedEmail);
+    }
+
+    @Test
+    void testUpdateKeepsWorkingForAUserWhoseEmailAlreadyHasALookAlike() {
+        User sister = saveUser("sister", SISTER_EMAIL);
+
+        saveUser("dotless", SISTER_EMAIL_WITH_DOTLESS_I);
+
+        AdminUserDTO adminUserDTO = new AdminUserDTO(sister, List.of());
+
+        adminUserDTO.setEmail("Sister@Example.com");
+        adminUserDTO.setFirstName("changed");
+
+        assertThat(userService.update(adminUserDTO)).map(User::getFirstName)
+            .contains("changed");
+    }
+
+    private User saveUser(String login, String email) {
+        User newUser = new User();
+
+        newUser.setActivated(true);
+        newUser.setEmail(email);
+        newUser.setFirstName(DEFAULT_FIRSTNAME);
+        newUser.setLogin(login);
+        newUser.setPassword(RandomStringUtils.randomAlphanumeric(60));
+
+        return userRepository.save(newUser);
+    }
+
+    private User signIn(String email, boolean autoProvision) {
+        return userService.findOrCreateSocialUser(
+            email, DEFAULT_FIRSTNAME, DEFAULT_LASTNAME, DEFAULT_IMAGEURL, "GOOGLE", PROVIDER_ID, autoProvision,
+            "ROLE_USER", null);
+    }
+
+    private static Stream<Arguments> lookAlikeEmails() {
+        return Stream.of(
+            Arguments.of(SISTER_EMAIL, SISTER_EMAIL_WITH_DOTLESS_I),
+            Arguments.of(SISTER_EMAIL, SISTER_EMAIL_WITH_LONG_S),
+            Arguments.of("kelvin@example.com", KELVIN_EMAIL),
+            Arguments.of(SISTER_EMAIL_WITH_DOTLESS_I, SISTER_EMAIL),
+            Arguments.of(SISTER_EMAIL_WITH_LONG_S, SISTER_EMAIL));
+    }
+
     private List<User> findAllUsers() {
         return userRepository.findAll();
     }
@@ -726,6 +1256,15 @@ class UserServiceIntTest {
         adminUserDTO.setLogin(login);
 
         return adminUserDTO;
+    }
+
+    private void changeActivated(long userId, boolean activated) {
+        User storedUser = userRepository.findById(userId)
+            .orElseThrow();
+
+        storedUser.setActivated(activated);
+
+        userService.save(storedUser);
     }
 
     private long saveDeactivatedUser() {
@@ -862,7 +1401,7 @@ class UserServiceIntTest {
 
         UserService unlimitedUserService = new UserServiceImpl(
             applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository);
+            persistentTokenRepository, transactionManager, tenantService, userRepository);
 
         for (int attempt = 0; attempt < 5; attempt++) {
             assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
@@ -894,7 +1433,7 @@ class UserServiceIntTest {
 
         assertThatThrownBy(() -> new UserServiceImpl(
             applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository))
+            persistentTokenRepository, transactionManager, tenantService, userRepository))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("lockout-duration");
     }
@@ -1175,6 +1714,7 @@ class UserServiceIntTest {
         "null, new@example.com", "5, johndoe"
     })
     void testUpdateOfTheAccountKeepsTheLoginOfABoundUser(Long identityProviderId, String expectedLogin) {
+        user.setEmail("john@example.com");
         user.setIdentityProviderId(identityProviderId);
         user.setLogin("johndoe");
 
@@ -1188,8 +1728,10 @@ class UserServiceIntTest {
 
         SecurityContextHolder.setContext(securityContext);
 
+        String email = identityProviderId == null ? "new@example.com" : "John@Example.com";
+
         try {
-            userService.update("Jane", "Smith", "new@example.com", "en", null);
+            userService.update("Jane", "Smith", email, "en", null);
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -1198,6 +1740,31 @@ class UserServiceIntTest {
             assertThat(storedUser.getFirstName()).isEqualTo("Jane");
             assertThat(storedUser.getLogin()).isEqualTo(expectedLogin);
         });
+    }
+
+    @Test
+    void testUpdateOfTheAccountRefusesAnotherEmailOfABoundUser() {
+        user.setIdentityProviderId(5L);
+
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(user.getLogin(), null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            assertThatThrownBy(() -> userService.update("Jane", "Smith", "new@example.com", "en", null))
+                .isInstanceOf(AccountResourceException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(
+            storedUser -> assertThat(storedUser.getEmail()).isEqualTo(DEFAULT_EMAIL));
     }
 
     @Test

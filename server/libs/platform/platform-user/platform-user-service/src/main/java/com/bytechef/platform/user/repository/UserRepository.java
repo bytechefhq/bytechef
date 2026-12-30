@@ -54,6 +54,11 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     List<User> findAllByActivatedIsFalseAndActivationKeyIsNotNullAndCreatedDateBefore(LocalDateTime dateTime);
 
+    @Cacheable(cacheNames = USERS_BY_EMAIL_CACHE)
+    List<User> findAllByEmailIgnoreCase(String email);
+
+    List<User> findAllByEmailIgnoreCaseOrderById(String email);
+
     List<User> findAllByExternalIdOrderById(String externalId);
 
     List<User> findAllByIdentityProviderId(long identityProviderId);
@@ -72,9 +77,6 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     Optional<User> findByActivationKey(String activationKey);
 
     Optional<User> findByAuthProviderAndProviderId(String authProvider, String providerId);
-
-    @Cacheable(cacheNames = USERS_BY_EMAIL_CACHE)
-    Optional<User> findByEmailIgnoreCase(String email);
 
     @Cacheable(cacheNames = USERS_BY_LOGIN_CACHE)
     Optional<User> findByLogin(String login);
@@ -121,12 +123,10 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     Optional<User> findLockedByAuthProviderAndProviderId(String authProvider, String providerId);
 
     @Lock(LockMode.PESSIMISTIC_WRITE)
-    Optional<User> findLockedByEmailIgnoreCase(String email);
-
-    @Lock(LockMode.PESSIMISTIC_WRITE)
     Optional<User> findLockedById(long id);
 
-    Optional<User> findStoredByEmailIgnoreCase(String email);
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    List<User> findAllLockedByEmailIgnoreCaseOrderById(String email);
 
     Optional<User> findStoredByLogin(String login);
 

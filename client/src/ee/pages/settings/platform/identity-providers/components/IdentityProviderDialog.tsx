@@ -17,6 +17,7 @@ import {getRoleLabel} from '@/shared/util/role-utils';
 import {DownloadIcon, XIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
+import IdentityProviderAddressesSection from './IdentityProviderAddressesSection';
 import IdentityProviderProvisioningSection from './IdentityProviderProvisioningSection';
 import useIdentityProviderDialog from './hooks/useIdentityProviderDialog';
 
@@ -28,7 +29,6 @@ const IdentityProviderDialog = () => {
         domainInput,
         domains,
         editingProvider,
-        editingProviderId,
         handleAddDomain,
         handleOpenChange,
         handleRemoveDomain,
@@ -246,13 +246,13 @@ const IdentityProviderDialog = () => {
                                                 <label className="text-sm font-medium">SP Metadata</label>
 
                                                 <Button
-                                                    disabled={!editingProviderId}
+                                                    disabled={!editingProvider}
                                                     icon={<DownloadIcon className="size-4" />}
                                                     label="Download SP Metadata"
                                                     onClick={() => {
-                                                        if (editingProviderId) {
+                                                        if (editingProvider) {
                                                             window.open(
-                                                                `/saml2/metadata/saml-${editingProviderId}`,
+                                                                `/saml2/metadata/${editingProvider.registrationId}`,
                                                                 '_blank'
                                                             );
                                                         }
@@ -402,12 +402,19 @@ const IdentityProviderDialog = () => {
                                 </div>
 
                                 {editingProvider && (
-                                    <IdentityProviderProvisioningSection
-                                        domains={editingProvider.domains}
-                                        identityProviderId={editingProvider.id}
-                                        key={editingProvider.id}
-                                        scimKeyConfigured={editingProvider.scimKeyConfigured}
-                                    />
+                                    <>
+                                        <IdentityProviderAddressesSection
+                                            registrationId={editingProvider.registrationId}
+                                            type={editingProvider.type}
+                                        />
+
+                                        <IdentityProviderProvisioningSection
+                                            domains={editingProvider.domains}
+                                            identityProviderId={editingProvider.id}
+                                            key={editingProvider.id}
+                                            scimKeyConfigured={editingProvider.scimKeyConfigured}
+                                        />
+                                    </>
                                 )}
                             </div>
                         </DialogBody>

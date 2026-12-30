@@ -25,6 +25,7 @@ const identityProvider: IdentityProviderType = {
     issuerUri: 'https://login.example.com',
     mfaRequired: false,
     name: 'Example SSO',
+    registrationId: 'sso-7',
     scimKeyConfigured: false,
     scopes: 'openid,email',
     type: 'OIDC',

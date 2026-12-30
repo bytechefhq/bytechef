@@ -28,10 +28,9 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
-import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.service.UserService;
-import com.bytechef.tenant.TenantContext;
-import com.bytechef.tenant.service.TenantService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Comparator;
 import java.util.List;
@@ -65,17 +64,14 @@ public class ScimUserFacade {
 
     private final IdentityProviderService identityProviderService;
     private final ScimUserService scimUserService;
-    private final TenantService tenantService;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public ScimUserFacade(
-        IdentityProviderService identityProviderService, ScimUserService scimUserService, TenantService tenantService,
-        UserService userService) {
+        IdentityProviderService identityProviderService, ScimUserService scimUserService, UserService userService) {
 
         this.identityProviderService = identityProviderService;
         this.scimUserService = scimUserService;
-        this.tenantService = tenantService;
         this.userService = userService;
     }
 
@@ -123,8 +119,12 @@ public class ScimUserFacade {
 
         checkDomain(identityProvider, USER_NAME, userName);
         checkDomain(identityProvider, EMAILS, email);
-        checkNoOtherTenant(userName);
-        checkNoOtherTenant(email);
+
+        Stream.of(userName, email)
+            .map(identity -> identity.toLowerCase(Locale.ROOT))
+            .distinct()
+            .sorted()
+            .forEach(userService::reserveIdentity);
 
         User account = scimUserService.fetchAccountByEmail(email)
             .orElseGet(() -> createAccount(userName, email));
@@ -206,8 +206,9 @@ public class ScimUserFacade {
     }
 
     private void applyEmail(User user, String email) {
-        if (!StringUtils.equalsIgnoreCase(email, user.getEmail())) {
+        if (!UserIdentifierUtils.isSame(email, user.getEmail())) {
             checkChangedValue(user, EMAILS, email);
+            checkNoOtherUser(user, email);
 
             user.setEmail(email);
         }
@@ -256,7 +257,7 @@ public class ScimUserFacade {
     }
 
     private void applyUserName(User user, String userName) {
-        if (!StringUtils.equalsIgnoreCase(userName, user.getScimUserName())) {
+        if (!UserIdentifierUtils.isSame(userName, user.getScimUserName())) {
             checkChangedValue(user, USER_NAME, userName);
         }
 
@@ -279,7 +280,8 @@ public class ScimUserFacade {
         IdentityProvider identityProvider = identityProviderService.getIdentityProvider(user.getIdentityProviderId());
 
         checkDomain(identityProvider, attributeName, value);
-        checkNoOtherTenant(value);
+
+        userService.reserveIdentity(value);
     }
 
     private static void checkDomain(IdentityProvider identityProvider, String attributeName, String value) {
@@ -289,22 +291,14 @@ public class ScimUserFacade {
         }
     }
 
-    private void checkNoOtherTenant(String value) {
-        if (!tenantService.isMultiTenantEnabled()) {
-            return;
-        }
+    private void checkNoOtherUser(User user, String email) {
+        List<User> similarEmailUsers = userService.getUsersBySimilarEmail(email);
 
-        String currentTenantId = TenantContext.getCurrentTenantId();
+        boolean usedByOtherUser = similarEmailUsers.stream()
+            .anyMatch(similarEmailUser -> !Objects.equals(similarEmailUser.getId(), user.getId()));
 
-        boolean usedInOtherTenant = Stream.concat(
-            tenantService.getTenantIdsByUserEmail(value)
-                .stream(),
-            tenantService.getTenantIdsByUserLogin(value)
-                .stream())
-            .anyMatch(tenantId -> !tenantId.equals(currentTenantId));
-
-        if (usedInOtherTenant) {
-            throw new IdentityProviderConflictException();
+        if (usedByOtherUser) {
+            throw new EmailAlreadyUsedException();
         }
     }
 
@@ -358,9 +352,9 @@ public class ScimUserFacade {
         String value = condition.value();
 
         return switch (condition.attribute()) {
-            case EMAIL -> value.equalsIgnoreCase(user.getEmail());
+            case EMAIL -> UserIdentifierUtils.isSame(value, user.getEmail());
             case EXTERNAL_ID -> value.equals(user.getExternalId());
-            case USER_NAME -> value.equalsIgnoreCase(user.getScimUserName());
+            case USER_NAME -> UserIdentifierUtils.isSame(value, user.getScimUserName());
         };
     }
 

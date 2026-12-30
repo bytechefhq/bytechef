@@ -27,6 +27,7 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 
 /**
@@ -48,9 +49,15 @@ public class CustomOidcUser implements OidcUser, UserDetails {
     private final OidcUserInfo userInfo;
 
     public CustomOidcUser(String login, Collection<? extends GrantedAuthority> authorities, OidcUser oidcUser) {
-        this.attributes = Collections.unmodifiableMap(new LinkedHashMap<>(oidcUser.getAttributes()));
+        this(login, authorities, oidcUser, true);
+    }
+
+    public CustomOidcUser(
+        String login, Collection<? extends GrantedAuthority> authorities, OidcUser oidcUser, boolean emailTrusted) {
+
+        this.attributes = Collections.unmodifiableMap(copyClaims(oidcUser.getAttributes(), emailTrusted));
         this.authorities = List.copyOf(authorities);
-        this.claims = Collections.unmodifiableMap(new LinkedHashMap<>(oidcUser.getClaims()));
+        this.claims = Collections.unmodifiableMap(copyClaims(oidcUser.getClaims(), emailTrusted));
         this.idToken = oidcUser.getIdToken();
         this.login = login;
         this.userInfo = oidcUser.getUserInfo();
@@ -94,5 +101,15 @@ public class CustomOidcUser implements OidcUser, UserDetails {
     @Override
     public String getUsername() {
         return login;
+    }
+
+    private static Map<String, Object> copyClaims(Map<String, Object> claims, boolean emailTrusted) {
+        Map<String, Object> copiedClaims = new LinkedHashMap<>(claims);
+
+        if (!emailTrusted) {
+            copiedClaims.remove(StandardClaimNames.EMAIL);
+        }
+
+        return copiedClaims;
     }
 }

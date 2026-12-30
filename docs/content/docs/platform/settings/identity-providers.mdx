@@ -24,7 +24,7 @@ Two protocols are supported:
 
 The IdP must publish a SAML metadata URL or an OIDC discovery document (`.well-known/openid-configuration`).
 
-Providers are registered at runtime. Metadata URLs, client IDs and secrets can be changed without a redeploy, and in a multi-tenant deployment each tenant registers its own providers.
+Providers are registered at runtime. Metadata URLs, client IDs and secrets can be changed without a redeploy, and in a multi-tenant deployment each tenant registers its own providers. See [Deployments with several tenants](#deployments-with-several-tenants).
 
 ## The providers list
 
@@ -58,7 +58,26 @@ Four checkboxes control behavior:
 | **Enabled** | Turns the provider on or off without deleting it. |
 | **Require MFA (policy only)** | Stores an MFA policy flag. The **MFA Method** selector (TOTP or Email) is disabled, and the flag is not enforced. |
 
-For SAML, editing a saved provider exposes a **Download SP Metadata** button to hand to your IdP.
+### Addresses for your IdP
+
+Save the provider first, then edit it. The **Addresses** section of the dialog shows the addresses to copy:
+
+| Address | Applies to | Purpose |
+|---|---|---|
+| **Redirect URI** | OIDC | Enter it as the redirect URI of the application in your IdP. |
+| **SP metadata address (entity ID)** | SAML | The address of the service provider metadata, which is also the entity ID. **Download SP Metadata** opens the same file. |
+| **ACS address** | SAML | The address that receives the SAML response. |
+| **Sign-in link** | Both | Opens the sign-in page of your IdP directly, without the ByteChef login page. |
+
+### Deployments with several tenants
+
+Each provider belongs to the tenant whose administrator registered it, and signs users in to that tenant only:
+
+- The addresses in the **Addresses** section contain the tenant, for example `/login/oauth2/code/sso-000001-5`. Copy them from the dialog instead of composing them.
+- On the login page, ByteChef finds the provider through the user's account. An email address without an account, or with accounts in several tenants, finds no provider. Send the **Sign-in link** to users who sign in for the first time.
+- Finding a provider by company name is not available.
+- **Enforce SSO** blocks password login only for the users of the provider's own tenant.
+- An email address or login that is already used in another tenant is refused.
 
 ### MCP servers
 
@@ -150,7 +169,7 @@ Service credentials that workflows use (API keys, OAuth tokens, and basic-auth s
 
 ## Migrating from local accounts
 
-Existing local accounts are matched by email. A deactivated account cannot sign in through an identity provider or through social login until an administrator activates it again, and its open sessions, "remember me" tokens and API keys stop working. See [When access ends](/platform/settings/users#when-access-ends). After SSO works for your users, select **Enforce SSO** on the provider to block password login for its email domains.
+Existing local accounts are matched by email. Upper and lower case do not matter, but every character has to be the same: an address that only looks like the address of an existing account is refused, and no account is created for it. A sign-in for which an OIDC provider sends `email_verified` as `false` is refused. The first SSO sign-in also activates an account that was invited or registered but not activated yet, and a password set for that account before then stops working. A deactivated account cannot sign in through an identity provider or through social login until an administrator activates it again, and its open sessions, "remember me" tokens and API keys stop working. See [When access ends](/platform/settings/users#when-access-ends). After SSO works for your users, select **Enforce SSO** on the provider to block password login for its email domains.
 
 ---
 
@@ -160,7 +179,7 @@ Existing local accounts are matched by email. A deactivated account cannot sign 
     Social login is on the upcoming release track and is not yet available in the latest released version of ByteChef.
 </Callout>
 
-In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Only people who already have a ByteChef account with the same email address can sign in this way; anyone else is refused. Social login is separate from the IdP federation above and is available in Community Edition.
+In addition to local email and password, users can sign in with **Google** or **GitHub**. Enable it with `bytechef.security.social-login.enabled` (`BYTECHEF_SECURITY_SOCIAL_LOGIN_ENABLED`) and supply each provider's client ID and secret. Only people who already have a ByteChef account with the same email address can sign in this way; anyone else is refused. Google has to report the address as verified. For GitHub, ByteChef uses the primary, verified address of the GitHub account, not the public address on the profile. After the first sign-in the accounts stay linked, so changing the address at Google or GitHub later does not matter. The first sign-in also activates an account that was invited or registered but not activated yet, and a password set for that account before then stops working. Deactivated users are refused. Social login is separate from the IdP federation above and is available in Community Edition.
 
 ## Two-factor authentication
 

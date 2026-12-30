@@ -472,6 +472,32 @@ class WhatsAppTypedAnswerHandlerTest {
     }
 
     @Test
+    void testAConnectionOfSeveralQuestionsIsLookedUpOnce() {
+        openQuestionService.add(question(1));
+        openQuestionService.add(question(2));
+
+        givenOutcome(JobResumeOutcome.OK);
+
+        assertThat(handle(quote("wamid.1", BUSINESS_NUMBER))).isEqualTo(Result.ANSWERED);
+
+        verify(connectionService, times(1)).fetchConnection(10);
+    }
+
+    @Test
+    void testAMissingConnectionOfSeveralQuestionsIsLookedUpOnce(CapturedOutput capturedOutput) {
+        when(connectionService.fetchConnection(10)).thenReturn(Optional.empty());
+
+        openQuestionService.add(question(1));
+        openQuestionService.add(question(2));
+
+        assertThat(handle(message())).isEqualTo(Result.PASSED_ON);
+        assertThat(capturedOutput.getAll()).contains(
+            "cannot answer the open question 1 of job 5", "cannot answer the open question 2 of job 5");
+
+        verify(connectionService, times(1)).fetchConnection(10);
+    }
+
+    @Test
     void testAFailedConnectionLookupPassesOn(CapturedOutput capturedOutput) {
         openQuestionService.add(question(1));
 

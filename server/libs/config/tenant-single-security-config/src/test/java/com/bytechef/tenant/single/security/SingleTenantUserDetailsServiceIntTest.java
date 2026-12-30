@@ -50,6 +50,7 @@ import org.springframework.data.jdbc.repository.config.AbstractJdbcConfiguration
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
@@ -172,6 +173,26 @@ class SingleTenantUserDetailsServiceIntTest {
 
         assertThat(userDetails).isNotNull();
         assertThat(userDetails.getUsername()).isEqualTo(USER_ONE_LOGIN);
+    }
+
+    @Test
+    void testLookAlikeLoginIsRefused() {
+        User user = new User();
+
+        user.setActivated(true);
+        user.setEmail("some-one@localhost.com");
+        user.setLangKey("en");
+        user.setLogin("kelvin");
+        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
+
+        userService.save(user);
+
+        UserDetails userDetails = singleTenantUserDetailsService.loadUserByUsername("KELVIN");
+
+        assertThat(userDetails.getUsername()).isEqualTo("kelvin");
+
+        assertThatExceptionOfType(UsernameNotFoundException.class).isThrownBy(
+            () -> singleTenantUserDetailsService.loadUserByUsername("\u212Aelvin"));
     }
 
     @Test

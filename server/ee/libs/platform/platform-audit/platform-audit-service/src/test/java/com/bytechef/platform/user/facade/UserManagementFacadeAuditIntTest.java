@@ -93,7 +93,7 @@ class UserManagementFacadeAuditIntTest {
 
     @Test
     void testInviteUserRecordsTheEmailAndRole() {
-        when(userService.fetchUserByEmail("carol@localhost.com")).thenReturn(Optional.empty());
+        when(userService.getUsersBySimilarEmail("carol@localhost.com")).thenReturn(List.of());
 
         userManagementFacade.inviteUser("carol@localhost.com", "ROLE_USER", List.of());
 

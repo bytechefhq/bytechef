@@ -2482,6 +2482,7 @@ export type IdentityProviderType = {
   mfaRequired: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
   nameIdFormat?: Maybe<Scalars['String']['output']>;
+  registrationId: Scalars['String']['output'];
   scimKeyConfigured: Scalars['Boolean']['output'];
   scopes?: Maybe<Scalars['String']['output']>;
   signingCertificate?: Maybe<Scalars['String']['output']>;

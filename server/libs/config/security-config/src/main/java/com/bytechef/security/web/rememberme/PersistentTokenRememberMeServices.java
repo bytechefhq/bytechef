@@ -159,6 +159,12 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
 
                 login = user.getLogin();
 
+                if (!user.isActivated()) {
+                    deletePersistentToken(token, tenantId);
+
+                    throw new RememberMeAuthenticationException("Remember-me login of a user that is not activated");
+                }
+
                 if (!token.isTwoFactorVerified() && isTwoFactorRequired(user)) {
                     deletePersistentToken(token, tenantId);
 

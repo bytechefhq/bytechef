@@ -32,6 +32,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ResourceLoaderAware;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -122,6 +123,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> getTenantIdsBySimilarUserEmail(String email) {
+        return tenantRepository.findTenantIdsBySimilarUserEmail(email);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<String> getTenantIdsByUserEmail(String email) {
         return tenantRepository.findTenantIdsByUserEmail(email);
     }
@@ -179,6 +186,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockUserIdentity(String identity) {
+        tenantRepository.lockUserIdentity(identity);
+    }
+
+    @Override
     public void setResourceLoader(ResourceLoader resourceLoader) {
         this.resourceLoader = resourceLoader;
     }
@@ -186,13 +199,17 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     @Override
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserEmailExist(String email) {
-        return !getTenantIdsByUserEmail(email).isEmpty();
+        List<String> tenantIds = tenantRepository.findTenantIdsBySimilarUserEmail(email);
+
+        return !tenantIds.isEmpty();
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserLoginExist(String email) {
-        return !getTenantIdsByUserLogin(email).isEmpty();
+        List<String> tenantIds = tenantRepository.findTenantIdsBySimilarUserLogin(email);
+
+        return !tenantIds.isEmpty();
     }
 
     private void dropIncompleteTenant(String tenantId, RuntimeException cause) {

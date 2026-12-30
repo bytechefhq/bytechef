@@ -53,6 +53,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public Optional<User> activatePendingUser(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public Optional<User> activateRegistration(String key) {
         throw new UnsupportedOperationException();
     }
@@ -193,6 +198,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public List<User> getUsersBySimilarEmail(String email) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public User findOrCreateSocialUser(
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
@@ -250,6 +260,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public void save(User user) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void reserveIdentity(String identity) {
         throw new UnsupportedOperationException();
     }
 

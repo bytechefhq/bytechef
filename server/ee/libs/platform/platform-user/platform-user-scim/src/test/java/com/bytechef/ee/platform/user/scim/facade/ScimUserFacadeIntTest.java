@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.scim.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +32,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LastActiveAdminException;
 import com.bytechef.platform.user.service.UserService;
@@ -56,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
@@ -241,6 +244,45 @@ class ScimUserFacadeIntTest {
     }
 
     @Test
+    void testSocialSignInRefusesAUserCreatedInactive() {
+        scimUserFacade.createUser(identityProviderId, createScimUser("john.doe@example.com", false));
+
+        assertSocialSignInIsRefused("john.doe@example.com");
+    }
+
+    @Test
+    void testSocialSignInRefusesAUserDeactivatedByAPatch() {
+        User createdUser = scimUserFacade.createUser(
+            identityProviderId, createScimUser("john.doe@example.com", true));
+
+        scimUserFacade.deactivateUser(
+            identityProviderId, createdUser.getId(),
+            createPatchRequest(new ScimPatchOperation("replace", "active", false)));
+
+        assertSocialSignInIsRefused("john.doe@example.com");
+    }
+
+    @Test
+    void testSocialSignInRefusesAnInvitedUserProvisionedInactive() {
+        saveInvitedUser("john.doe@example.com", "john.doe@example.com");
+
+        scimUserFacade.createUser(identityProviderId, createScimUser("john.doe@example.com", false));
+
+        assertSocialSignInIsRefused("john.doe@example.com");
+    }
+
+    @Test
+    void testSocialSignInFindsAnInvitedUserProvisionedActive() {
+        User invitedUser = saveInvitedUser("john.doe@example.com", "john.doe@example.com");
+
+        scimUserFacade.createUser(identityProviderId, createScimUser("john.doe@example.com", true));
+
+        User signedInUser = signIn("john.doe@example.com");
+
+        assertThat(signedInUser.getId()).isEqualTo(invitedUser.getId());
+    }
+
+    @Test
     void testCreateUserWithActiveTrueStoresAnActivatedUser() {
         User createdUser = scimUserFacade.createUser(identityProviderId, createScimUser("john.doe@example.com", true));
 
@@ -300,6 +342,73 @@ class ScimUserFacadeIntTest {
             ScimBadRequestException.INVALID_VALUE);
 
         assertThat(userService.countUsers()).isEqualTo(userCount);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "s\u0131ster@example.com", "\u017Fister@example.com"
+    })
+    void testCreateUserNeverBindsAnAccountWithALookAlikeEmail(String email) {
+        User account = createUnboundUser("sister", "sister@example.com");
+
+        long userCount = userService.countUsers();
+
+        assertThatThrownBy(
+            () -> scimUserFacade.createUser(identityProviderId, createScimUserWithEmail("new@example.com", email)))
+                .isInstanceOf(EmailAlreadyUsedException.class);
+
+        User storedUser = fetchStoredUser(account.getId());
+
+        assertThat(storedUser.getIdentityProviderId()).isNull();
+        assertThat(userService.countUsers()).isEqualTo(userCount);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "sister@example.com", "s\u0131ster@example.com", "\u017Fister@example.com"
+    })
+    void testReplaceAndPatchUserRefuseAnEmailThatMatchesOrLooksLikeAnotherUsersEmail(String email) {
+        createUnboundUser("sister", "sister@example.com");
+
+        User otherUser = createStoredUser("john.doe@example.com", "john.doe@example.com");
+
+        assertThatThrownBy(
+            () -> scimUserFacade.replaceUser(
+                identityProviderId, otherUser.getId(), createScimUserWithEmail("john.doe@example.com", email)))
+                    .isInstanceOf(EmailAlreadyUsedException.class);
+        assertThatThrownBy(
+            () -> scimUserFacade.patchUser(
+                identityProviderId, otherUser.getId(),
+                createPatchRequest(new ScimPatchOperation("replace", "emails[type eq \"work\"].value", email))))
+                    .isInstanceOf(EmailAlreadyUsedException.class);
+
+        User storedUser = fetchStoredUser(otherUser.getId());
+
+        assertThat(storedUser.getEmail()).isEqualTo("john.doe@example.com");
+    }
+
+    @Test
+    void testAnEmailOrUserNameThatLowercasingChangesIntoAnotherOneIsRejected() {
+        createUnboundUser("kelvin", "kelvin@example.com");
+
+        String email = "\u212Aelvin@example.com";
+
+        assertScimBadRequest(
+            () -> scimUserFacade.createUser(identityProviderId, createScimUserWithEmail("new@example.com", email)),
+            "invalidValue");
+        assertScimBadRequest(
+            () -> scimUserFacade.createUser(identityProviderId, createScimUserWithEmail(email, "new@example.com")),
+            "invalidValue");
+    }
+
+    @Test
+    void testGetUsersIgnoresALookAlikeValue() {
+        createStoredUser("kelvin@example.com", "sister@example.com");
+
+        assertThat(getUserIds(Attribute.USER_NAME, "\u212Aelvin@example.com")).isEmpty();
+        assertThat(getUserIds(Attribute.EMAIL, "s\u0131ster@example.com")).isEmpty();
+        assertThat(getUserIds(Attribute.USER_NAME, "KELVIN@example.com")).hasSize(1);
+        assertThat(getUserIds(Attribute.EMAIL, "SISTER@example.com")).hasSize(1);
     }
 
     @Test
@@ -1062,6 +1171,13 @@ class ScimUserFacadeIntTest {
         User createdUser = scimUserFacade.createUser(identityProviderId, createScimUser("jane@example.com", true));
 
         assertThat(createdUser.getId()).isEqualTo(account.getId());
+
+        InOrder inOrder = inOrder(tenantService);
+
+        inOrder.verify(tenantService)
+            .lockUserIdentity("jane@example.com");
+        inOrder.verify(tenantService)
+            .getTenantIdsByUserEmail("jane@example.com");
     }
 
     @ParameterizedTest
@@ -1077,7 +1193,7 @@ class ScimUserFacadeIntTest {
             () -> scimUserFacade.patchUser(
                 identityProviderId, existingUser.getId(),
                 createPatchRequest(new ScimPatchOperation("replace", path, "Jane@Example.com"))))
-                    .isInstanceOf(DuplicateKeyException.class);
+                    .isInstanceOfAny(DuplicateKeyException.class, EmailAlreadyUsedException.class);
     }
 
     @Test
@@ -1475,6 +1591,34 @@ class ScimUserFacadeIntTest {
         return userService.bindIdentityProvider(user.getId(), identityProviderId, login, true);
     }
 
+    private void assertSocialSignInIsRefused(String email) {
+        assertThatThrownBy(() -> signIn(email)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(userService.fetchUserByEmail(email)).map(User::isActivated)
+            .contains(false);
+    }
+
+    private User saveInvitedUser(String login, String email) {
+        AdminUserDTO adminUserDTO = new AdminUserDTO();
+
+        adminUserDTO.setEmail(email);
+        adminUserDTO.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+        adminUserDTO.setLogin(login);
+
+        User user = userService.registerUser(adminUserDTO, "registration-password");
+
+        user.setInvited(true);
+
+        userService.save(user);
+
+        return user;
+    }
+
+    private User signIn(String email) {
+        return userService.findOrCreateSocialUser(
+            email, "John", "Doe", null, "SSO", "subject", true, "ROLE_USER", identityProviderId);
+    }
+
     private User fetchStoredUser(long id) {
         return userService.fetchUser(id)
             .orElseThrow();
@@ -1516,6 +1660,12 @@ class ScimUserFacadeIntTest {
             List.of(ScimUser.SCHEMA), null, externalId, userName, null, null,
             List.of(new ScimEmail(userName.toLowerCase(Locale.ROOT), "work", true)), active, null,
             null);
+    }
+
+    private static ScimUser createScimUserWithEmail(String userName, String email) {
+        return new ScimUser(
+            List.of(ScimUser.SCHEMA), null, null, userName, null, null, List.of(new ScimEmail(email, "work", true)),
+            true, null, null);
     }
 
     private static User createUser(boolean activated) {

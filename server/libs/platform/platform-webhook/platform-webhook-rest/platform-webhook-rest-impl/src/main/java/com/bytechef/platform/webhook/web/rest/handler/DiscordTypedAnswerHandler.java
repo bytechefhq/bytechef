@@ -84,8 +84,11 @@ public class DiscordTypedAnswerHandler {
                     discordBot, discordTypedMessage, lastAttempt, failedResumeConsumer)));
     }
 
-    private @Nullable Connection fetchBotConnection(OpenQuestion openQuestion, DiscordBot discordBot) {
-        Optional<Connection> connectionOptional = connectionService.fetchConnection(openQuestion.getConnectionId());
+    private @Nullable Connection fetchBotConnection(
+        OpenQuestion openQuestion, DiscordBot discordBot, Map<Long, Optional<Connection>> connections) {
+
+        Optional<Connection> connectionOptional = connections.computeIfAbsent(
+            openQuestion.getConnectionId(), connectionService::fetchConnection);
 
         return connectionOptional
             .filter(connection -> isOfBot(connection, discordBot))
@@ -110,13 +113,14 @@ public class DiscordTypedAnswerHandler {
 
         List<OpenQuestion> openQuestions;
         Map<Long, Connection> botConnections = new HashMap<>();
+        Map<Long, Optional<Connection>> connections = new HashMap<>();
 
         try {
             openQuestions = openQuestionService.getConversationOpenQuestions(
                 DiscordBot.COMPONENT_NAME, discordTypedMessage.channelId());
 
             for (OpenQuestion openQuestion : openQuestions) {
-                Connection connection = fetchBotConnection(openQuestion, discordBot);
+                Connection connection = fetchBotConnection(openQuestion, discordBot, connections);
 
                 if (connection != null) {
                     botConnections.put(openQuestion.getConnectionId(), connection);
