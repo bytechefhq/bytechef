@@ -1900,6 +1900,13 @@ export type ByteChefAppPlanAgent = {
   projectName?: Maybe<Scalars['String']['output']>;
 };
 
+export type ByteChefAppPlanAgentName = {
+  __typename?: 'ByteChefAppPlanAgentName';
+  key: Scalars['String']['output'];
+  label: Scalars['String']['output'];
+  projectName: Scalars['String']['output'];
+};
+
 export type ByteChefAppPlanLink = {
   __typename?: 'ByteChefAppPlanLink';
   blocksDeletes: Scalars['Boolean']['output'];
@@ -1909,6 +1916,16 @@ export type ByteChefAppPlanLink = {
   labelColumn: Scalars['String']['output'];
   tableName: Scalars['String']['output'];
   writable: Scalars['Boolean']['output'];
+};
+
+export type ByteChefAppPlanNames = {
+  __typename?: 'ByteChefAppPlanNames';
+  agents: Array<ByteChefAppPlanAgentName>;
+  appName?: Maybe<Scalars['String']['output']>;
+  projectId?: Maybe<Scalars['ID']['output']>;
+  projectName?: Maybe<Scalars['String']['output']>;
+  tableNames: Scalars['Map']['output'];
+  workflowNames: Scalars['Map']['output'];
 };
 
 export type ByteChefAppPlanReview = {
@@ -7021,6 +7038,7 @@ export type Query = {
    */
   builtInRoles: Array<BuiltInRole>;
   byteChefAppBuilderState: ByteChefAppBuilderState;
+  byteChefAppPlanNames: ByteChefAppPlanNames;
   byteChefAppPlanReview: ByteChefAppPlanReview;
   byteChefAppPublishSource: ByteChefAppPublishSource;
   byteChefAppSourceDiff?: Maybe<ByteChefAppSourceDiff>;
@@ -7811,6 +7829,13 @@ export type QueryAutomationSearchArgs = {
 
 export type QueryByteChefAppBuilderStateArgs = {
   appId: Scalars['ID']['input'];
+};
+
+
+export type QueryByteChefAppPlanNamesArgs = {
+  appId?: InputMaybe<Scalars['ID']['input']>;
+  plan: Scalars['Map']['input'];
+  workspaceId: Scalars['ID']['input'];
 };
 
 
