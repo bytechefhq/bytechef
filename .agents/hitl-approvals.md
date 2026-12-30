@@ -222,7 +222,15 @@ Tasks inbox section). Load-bearing pieces:
     restarted caller. A child that is stopped alone still stops its caller.
   - `JobSyncExecutor` stops the workflows a run called itself, for every run it holds. An interrupted wait stops the
     run, which is how a stop reaches a workflow that an agent tool runs in place.
-  - A run that FAILS leaves the workflows it called running or waiting.
+  - **A run that FAILS stops the runs it called, as a stop does.** `StoppedCallerApplicationEventListener` handles the
+    FAILED status of a caller, and a child created by a failed caller, the same way as STOPPED; `JobSyncExecutor` does it
+    for the runs it holds; `AgentBatchFailureListener` does it for an agent that waits on its tools' workflows. The
+    children end as STOPPED and their approvals and questions close. `SubflowJobStatusEventListener` passes nothing to a
+    caller that FAILED, so its status, error and end date stay. An error handled by an Error Handler step or a retry
+    publishes no FAILED status, so nothing is stopped.
+  - A synchronous run that reaches its time limit ends as FAILED with "did not finish within"; `JobSyncExecutor` then
+    cancels its unfinished steps and stops the runs it called. An editor test run ends as STOPPED instead
+    (`awaitJobStoppingOnTimeout`).
   - Every resolution metric is `bytechef_approval_resolution{approved}`.
 - **Who Can Answer** (`respondents` on Request Approval, Ask and Wait, the gate and the question tool; suspend keys
   `respondents` and `respondentConnectionIds`). Every in-place path builds a `Responder(place, id, displayName,

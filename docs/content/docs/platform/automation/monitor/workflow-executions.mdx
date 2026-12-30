@@ -82,6 +82,10 @@ Stopping a run also stops the workflows and agents it called, and the ones they 
 for an approval or an answer, that request is closed, too. A called workflow that has already ended stays as it is.
 Restarting the run calls the workflow again.
 
+The same happens when a run fails: the workflows and agents it called that have not ended become `STOPPED`, and the run
+keeps its own error. Steps that a called workflow has already finished are not undone. An error that the workflow
+handles itself, with an **Error Handler** step or a retry, does not fail the run, so nothing is stopped.
+
 A run that is stopped before it starts ends as `CANCELLED`.
 
 ## What the detail view shows
