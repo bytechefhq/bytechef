@@ -62,6 +62,15 @@ class SigningKeyServiceIntTest {
     }
 
     @Test
+    void testGetUserSigningKeysReturnsOnlyTheKeysOfThatUser() {
+        SigningKey signingKey = saveSigningKey(Environment.PRODUCTION);
+
+        assertThat(signingKeyService.getUserSigningKeys(signingKey.getUserId())).extracting(SigningKey::getId)
+            .containsExactly(signingKey.getId());
+        assertThat(signingKeyService.getUserSigningKeys(signingKey.getUserId() + 1)).isEmpty();
+    }
+
+    @Test
     void testUpdateLastUsedDateSetsTheDateOnFirstUse() {
         SigningKey signingKey = saveSigningKey(Environment.PRODUCTION);
 

@@ -18,7 +18,10 @@ package com.bytechef.automation.configuration.repository;
 
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.platform.annotation.ConditionalOnCEVersion;
+import org.springframework.data.jdbc.repository.query.Modifying;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -27,4 +30,8 @@ import org.springframework.stereotype.Repository;
 @Repository
 @ConditionalOnCEVersion
 public interface WorkspaceRepository extends ListCrudRepository<Workspace, Long> {
+
+    @Modifying
+    @Query("DELETE FROM workspace_user WHERE user_id = :userId")
+    void deleteAllWorkspaceUsersByUserId(@Param("userId") long userId);
 }
