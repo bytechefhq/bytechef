@@ -49,6 +49,7 @@ export function createAppChat({
 
     let conversationId = generateUuid();
     let isClosed = false;
+    let isRefreshing = false;
     let state = INITIAL_CHAT_STATE;
     let stopFollowing: (() => void) | undefined;
     let unsentMessage: {id: string; text: string} | undefined;
@@ -99,9 +100,11 @@ export function createAppChat({
         stopFollowing = client.followAnswer(conversationId, answer, {
             onConnection: (isConnected) => change({isConnecting: !isConnected}),
             onError: (error) => {
-                startConversation();
+                if (isConversationGone(error)) {
+                    startConversation();
+                } else {
+                    change({isConnecting: false});
 
-                if (!isConversationGone(error)) {
                     showError(error);
                 }
             },
@@ -152,6 +155,32 @@ export function createAppChat({
             if (!isConversationGone(error)) {
                 showError(error);
             }
+        }
+    };
+
+    const refresh = async () => {
+        const {agent, isLoading, isSending, messages} = state;
+
+        if (!agent || isLoading || isRefreshing || isSending || isWorking() || messages.length === 0) {
+            return;
+        }
+
+        isRefreshing = true;
+
+        try {
+            const conversation = await client.getConversation(conversationId);
+
+            if (state.messages === messages && !state.isSending) {
+                change({messages: conversation.messages});
+
+                follow();
+            }
+        } catch (error) {
+            if (error instanceof SessionEndedError) {
+                showError(error);
+            }
+        } finally {
+            isRefreshing = false;
         }
     };
 
@@ -245,6 +274,7 @@ export function createAppChat({
             }
         },
         open,
+        refresh,
         send,
         stop: async () => {
             try {

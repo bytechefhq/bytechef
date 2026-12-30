@@ -588,6 +588,23 @@ describe('startAppSession', () => {
         expect(chats).toEqual([{agent: 'helper', side: 'left', suggestions: [], width: 40}, undefined]);
     });
 
+    it('takes only the last of too many chat requests, and later', async () => {
+        receiveReady();
+
+        for (let width = 25; width <= 40; width++) {
+            receive({agent: 'helper', kind: 'chat', side: 'left', suggestions: [], version: 1, width});
+        }
+
+        receive({kind: 'chatClosed', version: 1});
+
+        expect(chats).toHaveLength(10);
+
+        await vi.advanceTimersByTimeAsync(10_001);
+
+        expect(chats).toHaveLength(11);
+        expect(chats.at(-1)).toBeUndefined();
+    });
+
     it('sends the app nothing but the bare signal that an answer finished', () => {
         receiveReady();
 

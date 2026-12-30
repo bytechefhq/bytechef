@@ -33,6 +33,7 @@ export type ChatClientType = ReturnType<typeof createChatClient>;
 const FAILED_TRIES_BEFORE_READING = 2;
 const MAXIMUM_GAPS = 3;
 const READING_INTERVAL = 5000;
+const READS_BEFORE_LISTENING = 6;
 const RETRY_TIMES = [1000, 2000, 4000, 8000, 15_000];
 const SILENCE_LIMIT = 45_000;
 
@@ -52,7 +53,11 @@ export function createChatClient(instanceId: string) {
                 answer,
                 eventsUrl: `${getConversationUrl(conversationId)}/events`,
                 listener,
-                readAnswer: async () => findLastAnswer(await getConversation(conversationId)),
+                readAnswer: async () => {
+                    const {messages} = await getConversation(conversationId);
+
+                    return messages.find(({id}) => id === answer.id);
+                },
             }),
         getChat: (agentKey: string) => getJson<ChatI>(`${getAgentUrl(agentKey)}/chat`),
         getConversation,
@@ -73,10 +78,6 @@ export function createChatClient(instanceId: string) {
     };
 }
 
-export function findLastAnswer({messages}: ChatConversationI) {
-    return messages.findLast(({role}) => role === 'ASSISTANT');
-}
-
 interface FollowOptionsI {
     answer: ChatMessageI;
     eventsUrl: string;
@@ -91,6 +92,7 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
     let gapCount = 0;
     let hasSnapshot = false;
     let isStopped = false;
+    let readCount = 0;
     let retryCount = 0;
     let silenceTimeoutId: ReturnType<typeof setTimeout> | undefined;
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -121,6 +123,8 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
         listener.onMessage(message);
     };
 
+    const isOlder = ({state, text}: ChatMessageI) => state === 'RUNNING' && text.length < currentAnswer.text.length;
+
     const read = async () => {
         try {
             const message = await readAnswer();
@@ -129,7 +133,7 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
                 return false;
             }
 
-            if (message) {
+            if (message && !isOlder(message)) {
                 show(message);
             }
 
@@ -151,7 +155,7 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
         if (!isStopped) {
             listener.onConnection(isRead);
 
-            timeoutId = setTimeout(keepReading, READING_INTERVAL);
+            timeoutId = setTimeout(++readCount % READS_BEFORE_LISTENING === 0 ? open : keepReading, READING_INTERVAL);
         }
     };
 
@@ -160,13 +164,13 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
 
         failedTries = hasSnapshot ? 0 : failedTries + 1;
 
-        listener.onConnection(false);
-
         if (failedTries >= FAILED_TRIES_BEFORE_READING) {
             await keepReading();
 
             return;
         }
+
+        listener.onConnection(false);
 
         await read();
 
@@ -195,6 +199,14 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
 
         const receiveMessage = (data: string) => {
             const {message} = JSON.parse(data) as {message: ChatMessageI};
+
+            if (message.id !== currentAnswer.id) {
+                closeStream();
+
+                void keepReading();
+
+                return;
+            }
 
             hasSnapshot = true;
 
@@ -276,7 +288,7 @@ function isFinal(error: unknown) {
 
 async function readJson<T>(response: Response) {
     if (!response.ok) {
-        throw await readError(response);
+        throw toUnreachable(await readError(response), response.status);
     }
 
     try {
@@ -284,4 +296,8 @@ async function readJson<T>(response: Response) {
     } catch {
         throw new UnreachableError('The server could not answer the call.');
     }
+}
+
+function toUnreachable(error: Error, status: number) {
+    return error instanceof CallError && !error.code && status >= 500 ? new UnreachableError(error.message) : error;
 }

@@ -5,8 +5,10 @@ import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import ChatPane from '../ChatPane';
+import {EarlyInputGuardContext} from '../earlyInputGuardContext';
 import {QUESTION, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
+import {OPEN_GUARD} from './openGuard';
 
 const SUGGESTIONS = ['Which orders are late?', 'What is new?'];
 
@@ -16,16 +18,18 @@ describe('ChatPane', () => {
     let server: ReturnType<typeof createFakeChatServer>;
 
     const createPane = (suggestions = SUGGESTIONS, isPreview = false) => (
-        <ChatPane
-            agentKey="helper"
-            instanceId="7"
-            isPreview={isPreview}
-            isShown
-            onAnswered={vi.fn()}
-            onOpenLink={vi.fn()}
-            onSessionEnded={vi.fn()}
-            suggestions={suggestions}
-        />
+        <EarlyInputGuardContext.Provider value={OPEN_GUARD}>
+            <ChatPane
+                agentKey="helper"
+                instanceId="7"
+                isPreview={isPreview}
+                isShown
+                onAnswered={vi.fn()}
+                onOpenLink={vi.fn()}
+                onSessionEnded={vi.fn()}
+                suggestions={suggestions}
+            />
+        </EarlyInputGuardContext.Provider>
     );
 
     const open = async (isPreview = false) => {
@@ -257,6 +261,32 @@ describe('ChatPane', () => {
 
         expect(await screen.findByRole('heading', {name: 'Order helper'})).toBeInTheDocument();
         expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    });
+
+    it('sends nothing without the guard', async () => {
+        server.openWith([]);
+
+        render(
+            <ChatPane
+                agentKey="helper"
+                instanceId="7"
+                isPreview={false}
+                isShown
+                onAnswered={vi.fn()}
+                onOpenLink={vi.fn()}
+                onSessionEnded={vi.fn()}
+                suggestions={[]}
+            />
+        );
+
+        await screen.findByRole('heading', {name: 'Order helper'});
+
+        write('Hello');
+
+        fireEvent.click(getButton('Send'));
+        fireEvent.keyDown(getBox(), {key: 'Enter'});
+
+        expect(server.getMessages()).toEqual([]);
     });
 
     it('has no button outside ChatButton', () => {

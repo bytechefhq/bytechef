@@ -4,6 +4,8 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import {ChatThread} from '../ChatThread';
 import {ChatLinkContext} from '../chatLinkContext';
+import {EarlyInputGuardContext} from '../earlyInputGuardContext';
+import {OPEN_GUARD} from './openGuard';
 
 const PUBLIC_URL = 'https://bytechef.example.com';
 
@@ -12,13 +14,15 @@ describe('ChatText', () => {
 
     const show = async (text: string) => {
         const {container} = render(
-            <ChatLinkContext.Provider value={{onOpenLink, publicUrl: PUBLIC_URL}}>
-                <ChatThread
-                    isConnecting={false}
-                    isWorking={false}
-                    messages={[{endReason: null, id: 'm2', role: 'ASSISTANT', state: 'COMPLETED', text}]}
-                />
-            </ChatLinkContext.Provider>
+            <EarlyInputGuardContext.Provider value={OPEN_GUARD}>
+                <ChatLinkContext.Provider value={{onOpenLink, publicUrl: PUBLIC_URL}}>
+                    <ChatThread
+                        isConnecting={false}
+                        isWorking={false}
+                        messages={[{endReason: null, id: 'm2', role: 'ASSISTANT', state: 'COMPLETED', text}]}
+                    />
+                </ChatLinkContext.Provider>
+            </EarlyInputGuardContext.Provider>
         );
 
         await screen.findByText('Answer:');

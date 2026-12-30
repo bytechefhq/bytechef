@@ -179,6 +179,91 @@ describe('useAppChat', () => {
         expect(onAnswered).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the messages when access ends during an answer', async () => {
+        server.openWith([QUESTION, RUNNING_ANSWER]);
+
+        const hook = await open();
+
+        server.answers.conversation = () => toProblem(403, 'ACCESS_DENIED');
+
+        await act(async () => FakeEventSource.last.fail());
+
+        await waitFor(() => expect(hook.result.current.error).toBe('You no longer have access to this app.'));
+
+        expect(hook.result.current).toMatchObject({isConnecting: false, messages: [QUESTION, RUNNING_ANSWER]});
+    });
+
+    it('shows what another tab wrote when the window gets the focus', async () => {
+        server.openWith([QUESTION, COMPLETED_ANSWER]);
+
+        const hook = await open();
+
+        const newMessages = [
+            QUESTION,
+            COMPLETED_ANSWER,
+            {...QUESTION, id: 'm3', text: 'More'},
+            {...RUNNING_ANSWER, id: 'm4'},
+        ];
+
+        server.answers.conversation = () => Response.json({id: CONVERSATION_ID, messages: newMessages});
+
+        await act(async () => void window.dispatchEvent(new Event('focus')));
+
+        await waitFor(() => expect(hook.result.current.messages).toEqual(newMessages));
+
+        expect(hook.result.current.isWorking).toBe(true);
+        expect(FakeEventSource.instances).toHaveLength(1);
+    });
+
+    it('does not let a late read replace a message that was just sent', async () => {
+        server.openWith([QUESTION, COMPLETED_ANSWER]);
+
+        const hook = await open();
+
+        let answerRead: (response: Response) => void = () => undefined;
+
+        server.answers.conversation = () => new Promise((resolve) => (answerRead = resolve));
+        server.answers.message = () => Response.json({...RUNNING_ANSWER, id: 'm4'}, {status: 202});
+
+        act(() => void window.dispatchEvent(new Event('focus')));
+
+        await send(hook, 'More');
+
+        await act(async () => answerRead(Response.json({id: CONVERSATION_ID, messages: [QUESTION, COMPLETED_ANSWER]})));
+
+        expect(hook.result.current.messages).toHaveLength(4);
+    });
+
+    it('reads nothing on focus in an empty chat or after it was closed', async () => {
+        const hook = await open();
+
+        await act(async () => void window.dispatchEvent(new Event('focus')));
+
+        hook.unmount();
+
+        window.dispatchEvent(new Event('focus'));
+
+        expect(server.getReads()).toEqual([]);
+    });
+
+    it('sends the same id after a server error without a code', async () => {
+        const {message} = server.answers;
+
+        const hook = await open();
+
+        server.answers.message = () => new Response('Bad gateway', {status: 502});
+
+        expect(await send(hook, 'Add')).toBe(false);
+
+        server.answers.message = message;
+
+        expect(await send(hook, 'Add')).toBe(true);
+
+        const [firstMessage, secondMessage] = server.getMessages();
+
+        expect(secondMessage).toEqual(firstMessage);
+    });
+
     it('stops listening when the app closes the chat', async () => {
         server.openWith([QUESTION, RUNNING_ANSWER]);
 

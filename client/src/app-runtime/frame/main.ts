@@ -1,4 +1,5 @@
-import {readChatRequest} from '../shared/chatRequest';
+import {limitChatRequests} from '../shared/chatLimit';
+import {type ChatRequestI, readChatRequest} from '../shared/chatRequest';
 import {DOWNLOAD_TOO_LARGE_MESSAGE, readDownload} from '../shared/download';
 import {
     type CallMessageI,
@@ -26,10 +27,8 @@ import {
 import {createRenderer} from './renderer';
 import {createReportFilter, cutText} from './reports';
 
-const CHAT_WINDOW_LENGTH = 10_000;
 const DOWNLOAD_WINDOW_LENGTH = 10_000;
 const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
-const MAXIMUM_CHAT_MESSAGES = 10;
 const MAXIMUM_DOWNLOADS = 5;
 const MAXIMUM_ERROR_LENGTH = 2000;
 const MAXIMUM_ERRORS = 20;
@@ -51,9 +50,9 @@ const renderer = createRenderer(root, postFromRenderer, {
 });
 
 const checkCall = createCallCheck();
+const postChat = limitChatRequests<ChatRequestI | undefined>(sendChat);
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
 const takeCall = createRateLimit(MAXIMUMS.calls);
-const takeChatMessage = createRateLimit(MAXIMUM_CHAT_MESSAGES, CHAT_WINDOW_LENGTH);
 const takeDownload = createRateLimit(MAXIMUM_DOWNLOADS, DOWNLOAD_WINDOW_LENGTH);
 const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
 
@@ -158,12 +157,8 @@ function receiveCall(message: CallMessageI) {
 }
 
 function receiveChat(message: Record<string, unknown>) {
-    if (!takeChatMessage()) {
-        return;
-    }
-
     if (message.kind === 'chatClosed') {
-        post({kind: 'chatClosed', version: PROTOCOL_VERSION});
+        postChat(undefined);
 
         return;
     }
@@ -171,7 +166,17 @@ function receiveChat(message: Record<string, unknown>) {
     const request = readChatRequest(message);
 
     if (request) {
-        post({...request, kind: 'chat', version: PROTOCOL_VERSION});
+        postChat(request);
+    }
+}
+
+function sendChat(request: ChatRequestI | undefined) {
+    if (!isEnded) {
+        post(
+            request
+                ? {...request, kind: 'chat', version: PROTOCOL_VERSION}
+                : {kind: 'chatClosed', version: PROTOCOL_VERSION}
+        );
     }
 }
 

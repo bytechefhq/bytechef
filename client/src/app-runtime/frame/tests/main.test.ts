@@ -235,7 +235,9 @@ describe('main', () => {
             expect(messages.slice(1)).toEqual([chat, {kind: 'chatClosed', version: 1}]);
         });
 
-        it('drops too many requests', () => {
+        it('sends only the last of too many requests, and later', () => {
+            vi.useFakeTimers({toFake: ['clearTimeout', 'performance', 'setTimeout']});
+
             const worker = startApp();
 
             for (let width = 25; width <= 40; width++) {
@@ -247,9 +249,8 @@ describe('main', () => {
 
             vi.advanceTimersByTime(10_001);
 
-            worker.send({...chat, width: 50});
-
-            expect(messages.at(-1)).toMatchObject({width: 50});
+            expect(messages.slice(1)).toHaveLength(11);
+            expect(messages.at(-1)).toMatchObject({width: 40});
             expect(worker.isTerminated).toBe(false);
         });
 

@@ -35,7 +35,7 @@ export const ChatBox = ({draft, isDisabled, isWorking, onChange, onSend, onStop}
 
         event.preventDefault();
 
-        if (!repeat && !isWorking && !isSendDisabled && !guard?.refuseEarlyInput(event)) {
+        if (!repeat && !isWorking && !isSendDisabled && guard && !guard.refuseEarlyInput(event)) {
             onSend();
         }
     };

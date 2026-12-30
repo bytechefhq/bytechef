@@ -9,7 +9,7 @@ export const ChatButton = ({onClick, ...props}: ChatButtonPropsType) => {
     const guard = useContext(EarlyInputGuardContext);
 
     const click = (event: MouseEvent) => {
-        if (!guard?.refuseEarlyInput(event)) {
+        if (guard && !guard.refuseEarlyInput(event)) {
             onClick();
         }
     };

@@ -35,7 +35,15 @@ export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessi
 
         void chat.open();
 
-        return chat.close;
+        const refresh = () => void chat.refresh();
+
+        window.addEventListener('focus', refresh);
+
+        return () => {
+            window.removeEventListener('focus', refresh);
+
+            chat.close();
+        };
     }, [agentKey, instanceId, isPreview]);
 
     return {...state, isWorking: state.messages.at(-1)?.state === 'RUNNING', newChat, reload, send, stop};

@@ -246,6 +246,62 @@ describe('followAnswer', () => {
         expect(FakeEventSource.instances).toHaveLength(2);
     });
 
+    it('opens the stream again after some reads', async () => {
+        follow();
+
+        FakeEventSource.last.fail();
+
+        await vi.advanceTimersByTimeAsync(1000);
+
+        FakeEventSource.last.fail();
+
+        await vi.advanceTimersByTimeAsync(24_000);
+
+        expect(FakeEventSource.instances).toHaveLength(2);
+
+        await vi.advanceTimersByTimeAsync(6000);
+
+        expect(FakeEventSource.instances).toHaveLength(3);
+
+        const readCount = server.getReads().length;
+
+        snapshot('One');
+
+        await vi.advanceTimersByTimeAsync(20_000);
+
+        expect(server.getReads()).toHaveLength(readCount);
+        expect(connections.at(-1)).toBe(true);
+    });
+
+    it('does not take an older text from the conversation', async () => {
+        follow();
+        snapshot('One two three');
+        store({text: 'One'});
+
+        FakeEventSource.last.fail();
+
+        await vi.advanceTimersByTimeAsync(500);
+
+        expect(server.getReads()).toHaveLength(1);
+        expect(messages.at(-1)?.text).toBe('One two three');
+    });
+
+    it.each(['done', 'snapshot'])('ends its own answer when the stream has a later one (%s)', async (name) => {
+        follow();
+
+        const ownAnswer = {...RUNNING_ANSWER, state: 'COMPLETED' as const, text: 'Mine'};
+        const laterAnswer = {...RUNNING_ANSWER, id: 'm4', text: 'Other'};
+
+        server.answers.conversation = () => Response.json({id: CONVERSATION_ID, messages: [ownAnswer, laterAnswer]});
+
+        FakeEventSource.last.emit(name, {message: laterAnswer});
+
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(messages).toEqual([ownAnswer]);
+        expect(FakeEventSource.last.isClosed).toBe(true);
+    });
+
     it('takes an answer that ended while the stream was cut from the conversation', async () => {
         follow();
         snapshot('One');

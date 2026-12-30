@@ -1,3 +1,4 @@
+import {limitChatRequests} from '../shared/chatLimit';
 import {type ChatRequestI, readChatRequest} from '../shared/chatRequest';
 import {DOWNLOAD_TOO_LARGE_MESSAGE, type DownloadContentType, readDownload} from '../shared/download';
 import {PROTOCOL_VERSION} from '../worker/protocol';
@@ -167,11 +168,17 @@ export function startAppSession({
         }
     };
 
+    const changeChat = limitChatRequests<ChatRequestI | undefined>((request) => {
+        if (!isEnded) {
+            onChat(request);
+        }
+    });
+
     const receiveChat = (message: Record<string, unknown>) => {
         const request = readChatRequest(message);
 
         if (request) {
-            onChat(request);
+            changeChat(request);
         }
     };
 
@@ -270,7 +277,7 @@ export function startAppSession({
         } else if (data.kind === 'chat') {
             receiveChat(data);
         } else if (data.kind === 'chatClosed') {
-            onChat(undefined);
+            changeChat(undefined);
         } else if (data.kind === 'download') {
             receiveDownload(data);
         } else if (data.kind === 'error' || data.kind === 'renderError') {
