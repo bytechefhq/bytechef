@@ -108,7 +108,7 @@ public class AppProjectContents {
         this.appAuditPublisher = appAuditPublisher;
         this.appPreviews = appPreviews;
         this.appNeedNormalizer = new AppNeedNormalizer(
-            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
+            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
         this.appProjectAccess = appProjectAccess;
         this.appRemover = appRemover;
         this.appService = appService;
@@ -506,7 +506,7 @@ public class AppProjectContents {
                     : need);
         }
 
-        return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections());
+        return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections(), needs.agents());
     }
 
     private void restore(App app, AppVersion appVersion, @Nullable StoredDraft storedDraft) {
@@ -674,7 +674,8 @@ public class AppProjectContents {
                 workflowNeeds.put(entry.getKey(), replaceWorkflow(entry.getValue(), workflowLabels));
             }
 
-            return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections());
+            return new AppNeeds(workflowNeeds, needs.tables(), needs.connections(), needs.apiCollections(),
+                needs.agents());
         }
 
         private WorkflowNeed replaceWorkflow(WorkflowNeed need, Map<String, String> workflowLabels) {

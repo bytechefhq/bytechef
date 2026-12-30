@@ -99,7 +99,7 @@ class ByteChefAppPlanReviewer {
         this.appCallableWorkflowResolver = appCallableWorkflowResolver;
         this.appNeedFillings = appNeedFillings;
         this.appNeedNormalizer = new AppNeedNormalizer(
-            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
+            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
         this.appProjectAccess = appProjectAccess;
         this.appService = appService;
         this.byteChefAppPlanNeeds = new ByteChefAppPlanNeeds(projectDeploymentService, projectService);

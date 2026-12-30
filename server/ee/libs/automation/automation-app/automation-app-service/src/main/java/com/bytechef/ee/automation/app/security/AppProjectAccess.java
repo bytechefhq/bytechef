@@ -37,6 +37,8 @@ public class AppProjectAccess {
 
     public static final String INACCESSIBLE_APP = "an app you cannot access";
 
+    private static final String AGENT_VIEW = "AGENT_VIEW";
+
     private final AppInstanceService appInstanceService;
     private final AppProjectVisibility appProjectVisibility;
     private final AppService appService;
@@ -123,6 +125,11 @@ public class AppProjectAccess {
         return apps.stream()
             .filter(app -> visibleProjectIds.contains(app.getProjectId()))
             .toList();
+    }
+
+    public boolean isAgentVisible(Project project) {
+        return isProjectAccessible(project) &&
+            permissionService.hasWorkspaceScopeForProject(project.getId(), AGENT_VIEW);
     }
 
     public boolean isAppAccessible(long appId) {

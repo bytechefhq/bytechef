@@ -13,11 +13,14 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
@@ -26,6 +29,7 @@ import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
+import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.audit.AppAuditEvent;
@@ -188,10 +192,16 @@ abstract class AbstractAppProjectIntTest {
     ProjectWorkflowFacade projectWorkflowFacade;
 
     @Autowired
+    ProjectWorkflowService projectWorkflowService;
+
+    @Autowired
     UserService userService;
 
     @Autowired
     WorkspaceFacade workspaceFacade;
+
+    @Autowired
+    WorkflowService workflowService;
 
     @MockitoBean
     WorkspaceService workspaceService;
@@ -235,6 +245,7 @@ abstract class AbstractAppProjectIntTest {
         when(permissionService.hasWorkflowScope(anyString(), anyString(), any())).thenReturn(true);
         when(permissionService.hasWorkspaceScope(anyLong(), anyString(), any())).thenReturn(true);
         when(permissionService.hasWorkspaceScope(anyLong(), anyString())).thenReturn(true);
+        when(permissionService.hasWorkspaceScopeForProject(anyLong(), anyString())).thenReturn(true);
         when(permissionService.hasWorkspaceScopeInEveryEnvironment(anyLong(), anyString())).thenReturn(true);
 
         projectId = createProject("Billing");
@@ -250,6 +261,16 @@ abstract class AbstractAppProjectIntTest {
 
         appDraftFacade.accept(
             appId, appDraft.sourceSha256(), appDraft.acceptedSourceSha256(), appDraft.needsSha256());
+    }
+
+    ProjectWorkflow addAgent(long agentProjectId, String title) {
+        Workflow workflow = workflowService.create(
+            callableDefinition(title, OPEN_SCHEMA), Workflow.Format.JSON, Workflow.SourceType.JDBC);
+        Project project = projectService.getProject(agentProjectId);
+
+        return projectWorkflowService.addWorkflow(
+            agentProjectId, project.getLastProjectVersion(), Objects.requireNonNull(workflow.getId()),
+            ProjectWorkflowType.AI_AGENT);
     }
 
     ProjectWorkflow addCallableWorkflow(long workflowProjectId, String label, String inputSchema) {

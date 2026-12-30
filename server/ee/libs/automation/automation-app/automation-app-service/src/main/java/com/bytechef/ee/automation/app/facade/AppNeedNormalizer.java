@@ -7,8 +7,11 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.atlas.configuration.domain.Workflow;
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.workflow.CallableWorkflowCheck;
@@ -17,7 +20,9 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppKind;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
+import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ApiCollectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.ConnectionNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -27,6 +32,7 @@ import com.bytechef.ee.automation.app.util.AppProxyMethods;
 import com.bytechef.ee.automation.app.workflow.AppWorkflowSchemas;
 import com.bytechef.exception.ConfigurationException;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -44,23 +50,48 @@ import org.jspecify.annotations.Nullable;
  */
 final class AppNeedNormalizer {
 
+    private static final int MAX_LABEL_LENGTH = 255;
+
     private final AppProjectAccess appProjectAccess;
     private final CallableWorkflowChecker callableWorkflowChecker;
     private final ProjectService projectService;
     private final ProjectWorkflowService projectWorkflowService;
+    private final WorkflowService workflowService;
 
     AppNeedNormalizer(
         AppProjectAccess appProjectAccess, CallableWorkflowChecker callableWorkflowChecker,
-        ProjectService projectService, ProjectWorkflowService projectWorkflowService) {
+        ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+        WorkflowService workflowService) {
 
         this.appProjectAccess = appProjectAccess;
         this.callableWorkflowChecker = callableWorkflowChecker;
         this.projectService = projectService;
         this.projectWorkflowService = projectWorkflowService;
+        this.workflowService = workflowService;
     }
 
     private static void checkKeys(String kind, Map<String, ?> needs) {
         checkKeys(kind, needs.keySet());
+    }
+
+    AgentNeed checkAgent(App app, AgentNeed need) {
+        UUID projectUuid = need.projectUuid();
+        String workflowUuid = normalizeAgentUuid(need.workflowUuid());
+
+        Project project = getProject(app, projectUuid);
+
+        if (!appProjectAccess.isAgentVisible(project)) {
+            throw newProjectNotFoundException(projectUuid);
+        }
+
+        ProjectWorkflow projectWorkflow = fetchAgentProjectWorkflow(app, project, workflowUuid)
+            .orElseThrow(() -> newAgentNotBindableException(workflowUuid));
+
+        String label = workflowService.fetchWorkflow(projectWorkflow.getWorkflowId())
+            .map(Workflow::getLabel)
+            .orElse(null);
+
+        return new AgentNeed(projectUuid, workflowUuid, StringUtils.left(label, MAX_LABEL_LENGTH));
     }
 
     void checkWorkflow(App app, WorkflowNeed need) {
@@ -71,29 +102,31 @@ final class AppNeedNormalizer {
     }
 
     AppNeeds normalize(App app, AppNeeds needs) {
-        return normalize(app, needs, WorkflowCheck.ALL);
+        return normalize(app, needs, RemovalCheck.ALL);
     }
 
     AppNeeds normalizeImported(App app, AppNeeds needs) {
-        return normalize(app, needs, WorkflowCheck.NONE);
+        return normalize(app, needs, RemovalCheck.NONE);
     }
 
-    AppNeeds normalizeKeepingRemovedWorkflows(App app, AppNeeds needs) {
-        return normalize(app, needs, WorkflowCheck.KEEP_REMOVED);
+    AppNeeds normalizeKeepingRemoved(App app, AppNeeds needs) {
+        return normalize(app, needs, RemovalCheck.KEEP_REMOVED);
     }
 
-    private AppNeeds normalize(App app, AppNeeds needs, WorkflowCheck workflowCheck) {
+    private AppNeeds normalize(App app, AppNeeds needs, RemovalCheck removalCheck) {
         AppInstanceByteChefRules.checkNeeds(app, needs);
 
         checkKeys("Workflow", needs.workflows());
         checkKeys("Data table", needs.tables());
         checkKeys("Connection", needs.connections());
         checkKeys("API collection", needs.apiCollections());
+        checkKeys("Agent", needs.agents());
 
         return new AppNeeds(
-            normalizeWorkflows(app, needs.workflows(), workflowCheck),
+            normalizeWorkflows(app, needs.workflows(), removalCheck),
             AppDataTableBindingRules.normalizeNeeds(needs.tables()),
-            normalizeConnections(needs.connections()), normalizeApiCollections(needs.apiCollections()));
+            normalizeConnections(needs.connections()), normalizeApiCollections(needs.apiCollections()),
+            normalizeAgents(app, needs.agents(), removalCheck));
     }
 
     private static void checkInputSchemaClosed(Map<String, ?> inputSchema) {
@@ -149,6 +182,45 @@ final class AppNeedNormalizer {
     }
 
     private void checkProjectAccessible(App app, UUID projectUuid) {
+        Project project = getProject(app, projectUuid);
+
+        if (!appProjectAccess.isProjectAccessible(project)) {
+            throw newProjectNotFoundException(projectUuid);
+        }
+    }
+
+    private void checkStoredAgent(Project appProject, AgentNeed storedNeed) {
+        if (!Objects.equals(String.valueOf(storedNeed.projectUuid()), appProject.getUuid())) {
+            return;
+        }
+
+        String workflowUuid = storedNeed.workflowUuid();
+
+        if (fetchDraftAgent(appProject, workflowUuid).isEmpty()) {
+            throw newAgentNotBindableException(workflowUuid);
+        }
+    }
+
+    private Optional<ProjectWorkflow> fetchAgentProjectWorkflow(App app, Project project, String workflowUuid) {
+        if (Objects.equals(project.getId(), app.getProjectId())) {
+            return fetchDraftAgent(project, workflowUuid);
+        }
+
+        List<ProjectWorkflow> projectWorkflows = projectWorkflowService.getProjectWorkflows(
+            project.getId(), workflowUuid);
+
+        return projectWorkflows.stream()
+            .filter(AppNeedNormalizer::isAgent)
+            .max(Comparator.comparingInt(ProjectWorkflow::getProjectVersion));
+    }
+
+    private Optional<ProjectWorkflow> fetchDraftAgent(Project project, String workflowUuid) {
+        return projectWorkflowService
+            .fetchProjectWorkflow(project.getId(), project.getLastProjectVersion(), workflowUuid)
+            .filter(AppNeedNormalizer::isAgent);
+    }
+
+    private Project getProject(App app, UUID projectUuid) {
         Project project;
 
         try {
@@ -157,19 +229,23 @@ final class AppNeedNormalizer {
             throw newProjectNotFoundException(projectUuid);
         }
 
-        if (!Objects.equals(project.getWorkspaceId(), app.getWorkspaceId()) ||
-            !appProjectAccess.isProjectAccessible(project)) {
-
+        if (!Objects.equals(project.getWorkspaceId(), app.getWorkspaceId())) {
             throw newProjectNotFoundException(projectUuid);
         }
+
+        return project;
     }
 
-    private boolean isKeptUnchecked(Project appProject, WorkflowNeed storedNeed, WorkflowCheck workflowCheck) {
+    private static boolean isAgent(ProjectWorkflow projectWorkflow) {
+        return projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT;
+    }
+
+    private boolean isKeptUnchecked(Project appProject, WorkflowNeed storedNeed, RemovalCheck removalCheck) {
         if (!Objects.equals(String.valueOf(storedNeed.projectUuid()), appProject.getUuid())) {
             return true;
         }
 
-        if (workflowCheck != WorkflowCheck.KEEP_REMOVED) {
+        if (removalCheck != RemovalCheck.KEEP_REMOVED) {
             return false;
         }
 
@@ -185,6 +261,12 @@ final class AppNeedNormalizer {
         return needAsStored.equals(storedNeed);
     }
 
+    private static ConfigurationException newAgentNotBindableException(String workflowUuid) {
+        return new ConfigurationException(
+            "Agent %s cannot be used by an app: there is no such agent in the project".formatted(workflowUuid),
+            AppErrorType.APP_AGENT_NOT_BINDABLE);
+    }
+
     private static ConfigurationException newInvalidException(String message) {
         return new ConfigurationException(message, AppErrorType.APP_NEEDS_INVALID);
     }
@@ -198,6 +280,45 @@ final class AppNeedNormalizer {
     private static ConfigurationException newProjectNotFoundException(UUID projectUuid) {
         return new ConfigurationException(
             "Project %s not found".formatted(projectUuid), AppErrorType.APP_PROJECT_NOT_FOUND);
+    }
+
+    private Map<String, AgentNeed> normalizeAgents(
+        App app, Map<String, AgentNeed> agentNeeds, RemovalCheck removalCheck) {
+
+        if (agentNeeds.isEmpty()) {
+            return Map.of();
+        }
+
+        AppNeeds storedNeeds = app.getNeeds();
+
+        Map<String, AgentNeed> storedAgentNeeds = storedNeeds.agents();
+        Map<String, AgentNeed> normalizedNeeds = new LinkedHashMap<>();
+        Project appProject = projectService.getProject(app.getProjectId());
+
+        for (Map.Entry<String, AgentNeed> entry : agentNeeds.entrySet()) {
+            AgentNeed need = entry.getValue();
+            AgentNeed storedNeed = storedAgentNeeds.get(entry.getKey());
+
+            AgentNeed normalizedNeed = new AgentNeed(
+                need.projectUuid(), normalizeAgentUuid(need.workflowUuid()),
+                StringUtils.left(need.label(), MAX_LABEL_LENGTH));
+
+            if (removalCheck != RemovalCheck.NONE) {
+                if (storedNeed == null || !AppNeedRules.isWithin(normalizedNeed, storedNeed)) {
+                    normalizedNeed = checkAgent(app, normalizedNeed);
+                } else {
+                    if (removalCheck == RemovalCheck.ALL) {
+                        checkStoredAgent(appProject, storedNeed);
+                    }
+
+                    normalizedNeed = storedNeed;
+                }
+            }
+
+            normalizedNeeds.put(entry.getKey(), normalizedNeed);
+        }
+
+        return normalizedNeeds;
     }
 
     private static Map<String, ApiCollectionNeed> normalizeApiCollections(
@@ -263,7 +384,7 @@ final class AppNeedNormalizer {
     }
 
     private Map<String, WorkflowNeed> normalizeWorkflows(
-        App app, Map<String, WorkflowNeed> workflowNeeds, WorkflowCheck workflowCheck) {
+        App app, Map<String, WorkflowNeed> workflowNeeds, RemovalCheck removalCheck) {
 
         if (workflowNeeds.isEmpty()) {
             return Map.of();
@@ -287,8 +408,8 @@ final class AppNeedNormalizer {
 
             boolean stored = isStored(normalizedNeed, storedWorkflowNeeds.get(entry.getKey()));
 
-            if (workflowCheck != WorkflowCheck.NONE &&
-                !(stored && isKeptUnchecked(appProject, normalizedNeed, workflowCheck))) {
+            if (removalCheck != RemovalCheck.NONE &&
+                !(stored && isKeptUnchecked(appProject, normalizedNeed, removalCheck))) {
 
                 checkWorkflow(app, appProject, need.projectUuid(), workflowUuid);
             }
@@ -303,23 +424,33 @@ final class AppNeedNormalizer {
         return normalizedNeeds;
     }
 
+    private static String normalizeAgentUuid(String workflowUuid) {
+        return parseUuid(workflowUuid)
+            .orElseThrow(() -> newAgentNotBindableException(workflowUuid));
+    }
+
     private static String normalizeWorkflowUuid(String workflowUuid) {
+        return parseUuid(workflowUuid)
+            .orElseThrow(() -> newNotCallableException(workflowUuid, "it is not a uuid"));
+    }
+
+    private static Optional<String> parseUuid(@Nullable String workflowUuid) {
+        if (workflowUuid == null) {
+            return Optional.empty();
+        }
+
         try {
             UUID uuid = UUID.fromString(workflowUuid);
 
-            String normalizedWorkflowUuid = uuid.toString();
+            String normalizedUuid = uuid.toString();
 
-            if (normalizedWorkflowUuid.equalsIgnoreCase(workflowUuid)) {
-                return normalizedWorkflowUuid;
-            }
+            return normalizedUuid.equalsIgnoreCase(workflowUuid) ? Optional.of(normalizedUuid) : Optional.empty();
         } catch (IllegalArgumentException illegalArgumentException) {
-            throw newNotCallableException(workflowUuid, "it is not a uuid");
+            return Optional.empty();
         }
-
-        throw newNotCallableException(workflowUuid, "it is not a uuid");
     }
 
-    private enum WorkflowCheck {
+    private enum RemovalCheck {
         ALL, KEEP_REMOVED, NONE
     }
 }

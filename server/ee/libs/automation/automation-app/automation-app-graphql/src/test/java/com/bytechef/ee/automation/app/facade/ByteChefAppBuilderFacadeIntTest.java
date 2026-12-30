@@ -78,6 +78,7 @@ import com.bytechef.ee.automation.app.needs.AppDataTableOperation;
 import com.bytechef.ee.automation.app.needs.AppNeedChoices;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
+import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
@@ -3104,6 +3105,47 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractAppProjectIntTest {
 
         assertThat(appBuilderPlan.isProjectCreated()).isFalse();
         assertThat(appBuilderPlan.getKnownWorkflowUuids()).containsExactly(workflowUuid);
+    }
+
+    @Test
+    void testChangingATableKeepsTheAgents() {
+        StudioApp studioApp = createStudioApp();
+
+        long appId = studioApp.appId();
+
+        App app = appService.getApp(appId);
+
+        AppNeeds acceptedNeeds = Objects.requireNonNull(app.getAcceptedNeeds());
+
+        String workflowUuid = addAgent(projectId, "Order helper").getUuidAsString();
+
+        Map<String, AgentNeed> agentNeeds = Map.of(
+            "helper", new AgentNeed(getProjectUuid(projectId), workflowUuid, "Order helper"));
+
+        appDraftFacade.updateNeeds(
+            appId,
+            new AppNeeds(
+                acceptedNeeds.workflows(), acceptedNeeds.tables(), acceptedNeeds.connections(),
+                acceptedNeeds.apiCollections(), agentNeeds));
+
+        ByteChefAppPlanDTO plan = byteChefAppBuilderFacade.getState(appId)
+            .plan();
+
+        PlannedTable table = studioApp.table();
+
+        PlannedTable changedTable = new PlannedTable(
+            table.key(), table.dataTableId(), null, null, List.of("createdat", "item", "price", "requester", "status"),
+            table.operations(), table.ownerColumn(), table.writableColumns(), table.serverSetValues());
+
+        updatePlan(appId, withTables(plan, List.of(changedTable)));
+
+        App changedApp = appService.getApp(appId);
+
+        AppNeeds changedNeeds = Objects.requireNonNull(changedApp.getAcceptedNeeds());
+
+        assertThat(getAcceptedTableNeed(appId).columns()).containsKey("price");
+        assertThat(changedNeeds.agents()).isEqualTo(agentNeeds);
+        assertThat(changedApp.areNeedsAccepted()).isTrue();
     }
 
     @Test

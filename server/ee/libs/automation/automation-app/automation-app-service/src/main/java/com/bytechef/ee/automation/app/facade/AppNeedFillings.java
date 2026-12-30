@@ -323,7 +323,7 @@ public class AppNeedFillings {
             addRow(workflows, row.getWorkflowKey(), toConfirmed(row));
         }
 
-        return new ConfirmedNeeds(workflows, tables, connections, apiCollections);
+        return new ConfirmedNeeds(workflows, tables, connections, apiCollections, Map.of());
     }
 
     ConfirmedNeedsDTO getConfirmedNeedsDTO(AppInstance appInstance, List<AppNeeds> liveNeeds) {

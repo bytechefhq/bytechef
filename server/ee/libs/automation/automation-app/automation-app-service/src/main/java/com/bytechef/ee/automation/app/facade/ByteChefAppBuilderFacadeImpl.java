@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.app.facade;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.facade.AssetFileSystemFacade;
 import com.bytechef.automation.assetfile.service.AssetFileService;
 import com.bytechef.automation.configuration.domain.Project;
@@ -141,6 +142,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         CallableWorkflowChecker callableWorkflowChecker, ObjectProvider<DataTableService> dataTableServiceProvider,
         ProjectDeploymentService projectDeploymentService, ObjectProvider<ProjectFacade> projectFacadeProvider,
         ProjectService projectService, ProjectWorkflowService projectWorkflowService,
+        WorkflowService workflowService,
         ObjectProvider<WorkspaceDataTableFacade> workspaceDataTableFacadeProvider) {
 
         this.appAuditPublisher = appAuditPublisher;
@@ -151,7 +153,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         this.appInstanceService = appInstanceService;
         this.appNeedFillings = appNeedFillings;
         this.appNeedNormalizer = new AppNeedNormalizer(
-            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService);
+            appProjectAccess, callableWorkflowChecker, projectService, projectWorkflowService, workflowService);
         this.appPreviewFacade = appPreviewFacade;
         this.appProjectAccess = appProjectAccess;
         this.appService = appService;
@@ -500,7 +502,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
-        return new AppNeedChoices(tableIds, Map.of(), projectDeploymentIds, Map.of());
+        return new AppNeedChoices(tableIds, Map.of(), projectDeploymentIds, Map.of(), Map.of());
     }
 
     private AppNeeds getChangedNeeds(
@@ -515,7 +517,8 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         workflowNeeds.putAll(plannedNeeds.workflows());
 
         return new AppNeeds(
-            workflowNeeds, tableNeeds, acceptedNeeds.connections(), acceptedNeeds.apiCollections());
+            workflowNeeds, tableNeeds, acceptedNeeds.connections(), acceptedNeeds.apiCollections(),
+            acceptedNeeds.agents());
     }
 
     private static AppNeedChoices getChoices(ByteChefAppPlanDTO plan) {
@@ -535,7 +538,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             }
         }
 
-        return new AppNeedChoices(dataTableIds, Map.of(), projectDeploymentIds, Map.of());
+        return new AppNeedChoices(dataTableIds, Map.of(), projectDeploymentIds, Map.of(), Map.of());
     }
 
     private ByteChefAppCurrentPlan getCurrentPlan(App app, @Nullable AppBuilderPlan appBuilderPlan) {
@@ -637,7 +640,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
             workflowNeeds.put(workflow.key(), unchanged ? acceptedWorkflowNeed : workflowNeed);
         }
 
-        return new AppNeeds(workflowNeeds, tableNeeds, Map.of(), Map.of());
+        return new AppNeeds(workflowNeeds, tableNeeds, Map.of(), Map.of(), Map.of());
     }
 
     private List<String> getMissingNeeds(App app, AppInstance preview, AppNeeds acceptedNeeds) {
@@ -660,7 +663,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
         return appNeedFillings.getMissingNeeds(
             new ConfirmedNeeds(
                 availableWorkflows, confirmedNeeds.tables(), confirmedNeeds.connections(),
-                confirmedNeeds.apiCollections()),
+                confirmedNeeds.apiCollections(), confirmedNeeds.agents()),
             acceptedNeeds, UUID.fromString(project.getUuid()), preview.getWorkspaceId(), preview.getEnvironmentId());
     }
 
@@ -966,7 +969,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
                 app.getId(),
                 new AppNeeds(
                     workflowNeeds, acceptedNeeds.tables(), acceptedNeeds.connections(),
-                    acceptedNeeds.apiCollections()));
+                    acceptedNeeds.apiCollections(), acceptedNeeds.agents()));
         }
     }
 

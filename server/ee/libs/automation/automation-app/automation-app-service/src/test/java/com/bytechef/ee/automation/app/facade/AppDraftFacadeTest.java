@@ -17,6 +17,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.assetfile.domain.AssetFile;
 import com.bytechef.automation.assetfile.facade.AssetFileFacade;
 import com.bytechef.automation.configuration.service.ProjectService;
@@ -113,6 +114,9 @@ class AppDraftFacadeTest {
     @Mock
     private ProjectWorkflowService projectWorkflowService;
 
+    @Mock
+    private WorkflowService workflowService;
+
     @BeforeEach
     void beforeEach() {
         TransactionSynchronizationManager.initSynchronization();
@@ -133,7 +137,8 @@ class AppDraftFacadeTest {
 
         appDraftFacade = new AppDraftFacadeImpl(
             appAuditPublisher, appFileStorage, appPreviews, appProjectAccess, appService, assetFileFacadeProvider,
-            callableWorkflowChecker, platformTransactionManager, projectService, projectWorkflowService);
+            callableWorkflowChecker, platformTransactionManager, projectService, projectWorkflowService,
+            workflowService);
     }
 
     @AfterEach

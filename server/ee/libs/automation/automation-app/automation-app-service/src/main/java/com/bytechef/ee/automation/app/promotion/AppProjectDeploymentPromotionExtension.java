@@ -450,7 +450,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
     }
 
     private static ConfirmedNeeds emptyConfirmedNeeds() {
-        return new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of());
+        return new ConfirmedNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of());
     }
 
     static String hashConfirmedNeeds(ConfirmedNeeds confirmedNeeds) {
