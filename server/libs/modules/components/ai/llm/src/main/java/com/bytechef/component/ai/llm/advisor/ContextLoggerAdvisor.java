@@ -18,6 +18,7 @@ package com.bytechef.component.ai.llm.advisor;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.ActionContext;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,8 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.beans.BeanWrapper;
+import org.springframework.beans.PropertyAccessorFactory;
 
 /**
  * Advisor that logs LLM request and response through ByteChef's {@link ActionContext#log} infrastructure, making
@@ -108,19 +111,34 @@ public class ContextLoggerAdvisor extends SimpleLoggerAdvisor {
         Map<String, @Nullable Object> modelSettings = new LinkedHashMap<>();
 
         modelSettings.put("frequencyPenalty", chatOptions.getFrequencyPenalty());
+        modelSettings.put("maxCompletionTokens", getProviderSetting(chatOptions, "maxCompletionTokens"));
         modelSettings.put("maxTokens", chatOptions.getMaxTokens());
         modelSettings.put("model", chatOptions.getModel());
         modelSettings.put("presencePenalty", chatOptions.getPresencePenalty());
+        modelSettings.put("reasoningEffort", getProviderSetting(chatOptions, "reasoningEffort"));
         modelSettings.put("stopSequences", chatOptions.getStopSequences());
         modelSettings.put("temperature", chatOptions.getTemperature());
         modelSettings.put("toolNames", getToolNames(chatOptions));
         modelSettings.put("topK", chatOptions.getTopK());
         modelSettings.put("topP", chatOptions.getTopP());
 
-        modelSettings.values()
-            .removeIf(Objects::isNull);
+        Collection<@Nullable Object> values = modelSettings.values();
+
+        values.removeIf(Objects::isNull);
 
         return modelSettings;
+    }
+
+    private static @Nullable Object getProviderSetting(ChatOptions chatOptions, String name) {
+        BeanWrapper beanWrapper = PropertyAccessorFactory.forBeanPropertyAccess(chatOptions);
+
+        if (!beanWrapper.isReadableProperty(name)) {
+            return null;
+        }
+
+        Object value = beanWrapper.getPropertyValue(name);
+
+        return value instanceof Enum<?> || value instanceof Number || value instanceof String ? value : null;
     }
 
     private static @Nullable List<String> getToolNames(ChatOptions chatOptions) {
