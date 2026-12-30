@@ -27,6 +27,8 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.event.UserDeletingEvent;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
@@ -800,6 +802,12 @@ public class UserServiceImpl implements UserService {
         SecurityUtils.fetchCurrentUserLogin()
             .flatMap(userRepository::findStoredByLogin)
             .ifPresent(user -> {
+                if (user.getIdentityProviderId() != null && !UserIdentifierUtils.isSame(email, user.getEmail())) {
+                    throw new AccountResourceException(
+                        "The email is managed by the identity provider",
+                        AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
+                }
+
                 clearUserCaches(user);
 
                 user.setFirstName(firstName);
