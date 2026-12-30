@@ -11,6 +11,8 @@ import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.platform.user.constant.UserConstants;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.apache.commons.validator.routines.EmailValidator;
 import org.jspecify.annotations.Nullable;
 
@@ -32,6 +34,10 @@ final class ScimValues {
     private static final String DISPLAY_NAME = "displayName";
     private static final String EMAILS = "emails";
     private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
+    private static final String GROUP_MEMBER_ID_PREFIX = "Groups/";
+    private static final String GROUP_MEMBER_TYPE = "Group";
+    private static final Pattern GROUP_REF_PATTERN =
+        Pattern.compile("(?:.*/)?Groups/[^/]+/?", Pattern.CASE_INSENSITIVE);
     private static final String USER_NAME = "userName";
 
     private ScimValues() {
@@ -67,14 +73,6 @@ final class ScimValues {
         return value;
     }
 
-    static String checkMemberId(@Nullable String value) {
-        if (value == null || value.isBlank()) {
-            throw ScimBadRequestException.invalidValue("Every member requires a \"value\"");
-        }
-
-        return value;
-    }
-
     static String checkRequired(String attributeName, @Nullable String value) {
         if (value == null || value.isBlank()) {
             throw ScimBadRequestException.invalidValue(attributeName + " is required");
@@ -90,5 +88,31 @@ final class ScimValues {
         checkMaxLength(USER_NAME, userName.toLowerCase(Locale.ROOT), USER_NAME_MAX_LENGTH);
 
         return userName;
+    }
+
+    static ScimBadRequestException createMissingMemberValueException() {
+        return ScimBadRequestException.invalidValue("Every member requires a \"value\"");
+    }
+
+    static String toMemberId(@Nullable String value, @Nullable String ref, @Nullable String type) {
+        if (value == null || value.isBlank()) {
+            throw createMissingMemberValueException();
+        }
+
+        return isGroupMember(ref, type) ? GROUP_MEMBER_ID_PREFIX + value : value;
+    }
+
+    private static boolean isGroupMember(@Nullable String ref, @Nullable String type) {
+        if (GROUP_MEMBER_TYPE.equalsIgnoreCase(type)) {
+            return true;
+        }
+
+        if (ref == null) {
+            return false;
+        }
+
+        Matcher matcher = GROUP_REF_PATTERN.matcher(ref);
+
+        return matcher.matches();
     }
 }

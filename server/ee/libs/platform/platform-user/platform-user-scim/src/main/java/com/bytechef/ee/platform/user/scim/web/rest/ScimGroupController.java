@@ -283,6 +283,6 @@ class ScimGroupController {
     }
 
     private static ScimMember toScimMember(ScimGroupMember scimGroupMember) {
-        return new ScimMember(String.valueOf(scimGroupMember.userId()), null, scimGroupMember.userName());
+        return new ScimMember(String.valueOf(scimGroupMember.userId()), null, null, scimGroupMember.userName());
     }
 }

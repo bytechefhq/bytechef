@@ -100,6 +100,35 @@ class ScimGroupFacadeIntTest {
     }
 
     @Test
+    void testANestedGroupWithTheIdOfAUserIsSkipped() {
+        String annaId = String.valueOf(createUser(identityProviderId, "anna@example.com"));
+        String bertId = String.valueOf(createUser(identityProviderId, "bert@example.com"));
+
+        List<ScimMember> scimMembers = List.of(
+            new ScimMember(annaId, null, "Group", null), new ScimMember(bertId, "../Users/" + bertId, "User", null));
+
+        ScimGroupUpdate scimGroupUpdate = scimGroupFacade.createGroup(
+            identityProviderId,
+            new ScimGroupResource(List.of(ScimGroupResource.SCHEMA), null, null, "Finance", scimMembers, null));
+
+        ScimGroup scimGroup = scimGroupUpdate.scimGroup();
+
+        assertThat(scimGroupUpdate.skippedMembers()).isEqualTo(1);
+        assertThat(getMemberIds(scimGroup.getId())).containsExactly(Long.valueOf(bertId));
+
+        Map<String, String> nestedGroup = Map.of(
+            "value", annaId, "$ref", "https://bytechef.example.com/api/scim/v2/Groups/" + annaId);
+
+        scimGroupUpdate = scimGroupFacade.patchGroup(
+            identityProviderId, scimGroup.getId(),
+            createPatchRequest(new ScimPatchOperation("add", "members", List.of(nestedGroup))))
+            .orElseThrow();
+
+        assertThat(scimGroupUpdate.skippedMembers()).isEqualTo(1);
+        assertThat(getMemberIds(scimGroup.getId())).containsExactly(Long.valueOf(bertId));
+    }
+
+    @Test
     void testGetGroupsFiltersByNameAndExternalId() {
         ScimGroup financeScimGroup = createGroup(identityProviderId, "Finance", "ext-1");
         ScimGroup salesScimGroup = createGroup(identityProviderId, "Sales", "ext-1");
@@ -335,7 +364,7 @@ class ScimGroupFacadeIntTest {
 
     private static ScimGroupResource createResource(String displayName, String externalId, Object... memberIds) {
         List<ScimMember> scimMembers = Arrays.stream(memberIds)
-            .map(memberId -> new ScimMember(String.valueOf(memberId), null, null))
+            .map(memberId -> new ScimMember(String.valueOf(memberId), null, null, null))
             .toList();
 
         return new ScimGroupResource(
@@ -375,6 +404,6 @@ class ScimGroupFacadeIntTest {
             createResource("Finance", null, " "),
             new ScimGroupResource(null, null, null, "Finance", Arrays.asList((ScimMember) null), null),
             new ScimGroupResource(
-                null, null, null, "Finance", List.of(new ScimMember(null, null, "Anna")), null));
+                null, null, null, "Finance", List.of(new ScimMember(null, null, null, "Anna")), null));
     }
 }
