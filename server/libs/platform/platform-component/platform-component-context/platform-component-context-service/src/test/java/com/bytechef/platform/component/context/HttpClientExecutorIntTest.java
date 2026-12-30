@@ -1630,6 +1630,27 @@ class HttpClientExecutorIntTest {
         }
 
         @Test
+        @DisplayName("Should hide a private key with line breaks and a password with a quote in a JSON body")
+        void testEscapedSecretsInJsonBodyAreHidden() {
+            stubFor(post(urlPathEqualTo("/api/items")).willReturn(aResponse().withStatus(200)));
+
+            String privateKey = "-----BEGIN MADE UP-----\nQUJDmadeUpKey\nREVGmadeUpKey\n-----END MADE UP-----";
+            String password = "made\"up\\Pass-42";
+
+            execute(
+                baseUrl + "/api/items", Map.of(), Map.of(),
+                Http.Body.of(
+                    Map.of("first", "a " + privateKey + " b", "second", "c " + password + " d"),
+                    Http.BodyContentType.JSON),
+                new ComponentConnection(
+                    "httpClient", 1, 1L, Map.of("privateKey", privateKey, "password", password), null));
+
+            assertThat(getLog()).contains("\"first\":\"a *** b\"", "\"second\":\"c *** d\"")
+                .doesNotContain("madeUpKey")
+                .doesNotContain("Pass-42");
+        }
+
+        @Test
         @DisplayName("Should hide a connection value that an error response repeats")
         void testErrorResponseRepeatingTheConnectionValueIsMasked() {
             stubFor(get(urlPathEqualTo("/api/items")).willReturn(
