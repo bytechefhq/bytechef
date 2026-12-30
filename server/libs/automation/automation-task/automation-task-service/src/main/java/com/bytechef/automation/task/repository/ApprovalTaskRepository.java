@@ -19,7 +19,9 @@ package com.bytechef.automation.task.repository;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.CrudRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -30,11 +32,19 @@ public interface ApprovalTaskRepository extends CrudRepository<ApprovalTask, Lon
 
     List<ApprovalTask> findAllByAssigneeId(long assigneeId);
 
+    List<ApprovalTask> findAllByAssigneeIdAndEnvironment(long assigneeId, int environment);
+
     List<ApprovalTask> findAllByEnvironment(int environment);
 
     List<ApprovalTask> findAllByStatusIn(List<Integer> statuses);
 
-    Optional<ApprovalTask> findByJobResumeId(String jobResumeId);
+    @Query("""
+        SELECT * FROM approval_task
+        WHERE status IN (:statuses)
+            AND (job_id = :jobId OR (job_id IS NULL AND job_resume_id IS NOT NULL))
+        """)
+    List<ApprovalTask> findAllByStatusInAndPossibleJobId(
+        @Param("statuses") List<Integer> statuses, @Param("jobId") long jobId);
 
     Optional<ApprovalTask> findByNameIgnoreCase(String name);
 }

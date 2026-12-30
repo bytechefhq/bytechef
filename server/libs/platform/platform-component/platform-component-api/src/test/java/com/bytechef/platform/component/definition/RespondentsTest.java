@@ -56,21 +56,49 @@ class RespondentsTest {
             "a ByteChef account, which can answer on the page.";
 
     @Test
-    void testRequestParametersCarryOnlyThePlaces() {
+    void testRequestParametersCarryThePlacesAndTheByteChefEmails() {
         List<Respondent> respondents = List.of(
             new Respondent(Place.SLACK, "U1ABC", "Ana"), new Respondent(Place.SLACK, "U2DEF", null),
             new Respondent(Place.BYTECHEF, "ana@example.com", "Ana"));
 
         assertThat(Respondents.toRequestParameters(respondents)).isEqualTo(
-            Map.of("respondentPlaces", List.of("SLACK", "BYTECHEF"), "respondentsRestricted", true));
+            Map.of(
+                "respondentEmails", List.of("ana@example.com"), "respondentPlaces", List.of("SLACK", "BYTECHEF"),
+                "respondentsRestricted", true));
         assertThat(Respondents.toRequestParameters(null)).isEmpty();
+    }
+
+    @Test
+    void testRequestParametersOfAListWithoutAByteChefAccountHaveNoEmails() {
+        Map<String, Object> slackParameters = Respondents.toRequestParameters(
+            List.of(new Respondent(Place.SLACK, "U1ABC", "Ana")));
+
+        assertThat(slackParameters).containsEntry("respondentEmails", List.of());
+
+        Map<String, Object> repeatedParameters = Respondents.toRequestParameters(
+            List.of(
+                new Respondent(Place.BYTECHEF, " ana@example.com ", "Ana"),
+                new Respondent(Place.BYTECHEF, "ANA@example.com", null),
+                new Respondent(Place.BYTECHEF, "bob@example.com", "Bob")));
+
+        assertThat(repeatedParameters)
+            .containsEntry("respondentEmails", List.of("ana@example.com", "bob@example.com"));
+    }
+
+    @Test
+    void testWithoutEmailsLeavesTheOriginalAlone() {
+        Map<String, Object> parameters = Map.of("formTitle", "Approve", "respondentEmails", List.of("ana@example.com"));
+
+        assertThat(Respondents.withoutEmails(parameters)).isEqualTo(Map.of("formTitle", "Approve"));
+        assertThat(parameters).containsKey("respondentEmails");
     }
 
     @Test
     void testRemoveFromRemovesEverythingAboutTheList() {
         Map<String, Object> parameters = new HashMap<>(Map.of(
-            "formTitle", "Approve", "respondentConnectionIds", List.of(10L), "respondentPlaces", List.of("SLACK"),
-            "respondents", List.of(), "respondentsRestricted", true));
+            "formTitle", "Approve", "respondentConnectionIds", List.of(10L), "respondentEmails",
+            List.of("ana@example.com"), "respondentPlaces", List.of("SLACK"), "respondents", List.of(),
+            "respondentsRestricted", true));
 
         Respondents.removeFrom(parameters);
 

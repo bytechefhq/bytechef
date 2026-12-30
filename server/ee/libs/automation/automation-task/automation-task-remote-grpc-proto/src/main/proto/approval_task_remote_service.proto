@@ -7,6 +7,7 @@ option java_package = "com.bytechef.ee.automation.task.remote.grpc.proto";
 
 service ApprovalTaskFacadeRemoteService {
   rpc CreateApprovalTask(ApprovalTaskMessage) returns (ApprovalTaskMessage);
+  rpc CreateRespondentApprovalTasks(RespondentApprovalTasksRequest) returns (RespondentApprovalTasksResponse);
   rpc GetPendingApprovals(PendingApprovalsRequest) returns (PendingApprovalsResponse);
 }
 
@@ -17,6 +18,16 @@ service ApprovalTaskEventRemoteService {
 
 message ApprovalTaskMessage {
   bytes approval_task = 1;
+}
+
+message RespondentApprovalTasksRequest {
+  bytes approval_task = 1;
+  repeated string emails = 2;
+  bool only_for_others = 3;
+}
+
+message RespondentApprovalTasksResponse {
+  string outcome = 1;
 }
 
 message PendingApprovalsRequest {

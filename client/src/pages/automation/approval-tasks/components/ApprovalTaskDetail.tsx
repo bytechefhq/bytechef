@@ -2,6 +2,7 @@ import Badge from '@/components/Badge/Badge';
 import DatePicker from '@/components/DatePicker/DatePicker';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {CircleIcon, ClockIcon, UserIcon} from 'lucide-react';
 
 import ApprovalTaskDecision from './ApprovalTaskDecision';
@@ -23,6 +24,8 @@ export default function ApprovalTaskDetail() {
         statusIcon,
     } = useApprovalTaskDetail();
 
+    const isTenantAdmin = useIsTenantAdmin();
+
     const isCompleted = approvalTask?.status === 'completed';
     const isExpired = approvalTask?.status === 'expired';
 
@@ -39,6 +42,24 @@ export default function ApprovalTaskDetail() {
             </div>
         );
     }
+
+    const statusValue = (
+        <div className="flex items-center gap-2">
+            {statusIcon}
+
+            <span className="capitalize">{approvalTask.status.replace('-', ' ')}</span>
+        </div>
+    );
+
+    const priorityValue = <Badge className={priorityColor} label={approvalTask.priority} styleType="outline-outline" />;
+
+    const assigneeValue = (
+        <div className="flex items-center gap-2">
+            <UserIcon className="size-4" />
+
+            {approvalTask.assignee}
+        </div>
+    );
 
     return (
         <div className="h-full overflow-y-auto p-6">
@@ -78,103 +99,97 @@ export default function ApprovalTaskDetail() {
                     <fieldset className="border-0">
                         <Label className="mb-2 block text-sm font-medium text-foreground">Status</Label>
 
-                        <Select
-                            disabled={isCompleted || isExpired}
-                            onValueChange={(value) => handleStatusChange(value as ApprovalTaskI['status'])}
-                            value={approvalTask.status}
-                        >
-                            <SelectTrigger>
-                                <SelectValue>
-                                    <div className="flex items-center gap-2">
-                                        {statusIcon}
+                        {isTenantAdmin ? (
+                            <Select
+                                disabled={isCompleted || isExpired}
+                                onValueChange={(value) => handleStatusChange(value as ApprovalTaskI['status'])}
+                                value={approvalTask.status}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue>{statusValue}</SelectValue>
+                                </SelectTrigger>
 
-                                        <span className="capitalize">{approvalTask.status.replace('-', ' ')}</span>
-                                    </div>
-                                </SelectValue>
-                            </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="open">
+                                        <div className="flex items-center gap-2">
+                                            <CircleIcon className="size-4 text-content-neutral-secondary" />
+                                            Open
+                                        </div>
+                                    </SelectItem>
 
-                            <SelectContent>
-                                <SelectItem value="open">
-                                    <div className="flex items-center gap-2">
-                                        <CircleIcon className="size-4 text-content-neutral-secondary" />
-                                        Open
-                                    </div>
-                                </SelectItem>
-
-                                <SelectItem value="in-progress">
-                                    <div className="flex items-center gap-2">
-                                        <ClockIcon className="size-4 text-content-brand-primary" />
-                                        In Progress
-                                    </div>
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
+                                    <SelectItem value="in-progress">
+                                        <div className="flex items-center gap-2">
+                                            <ClockIcon className="size-4 text-content-brand-primary" />
+                                            In Progress
+                                        </div>
+                                    </SelectItem>
+                                </SelectContent>
+                            </Select>
+                        ) : (
+                            <div className="text-sm text-muted-foreground">{statusValue}</div>
+                        )}
                     </fieldset>
 
                     <fieldset className="border-0">
                         <Label className="mb-2 block text-sm font-medium text-foreground">Priority</Label>
 
-                        <Select
-                            disabled={isCompleted}
-                            onValueChange={(value) => handlePriorityChange(value as ApprovalTaskI['priority'])}
-                            value={approvalTask.priority}
-                        >
-                            <SelectTrigger>
-                                <SelectValue>
-                                    <Badge
-                                        className={priorityColor}
-                                        label={approvalTask.priority}
-                                        styleType="outline-outline"
-                                    />
-                                </SelectValue>
-                            </SelectTrigger>
+                        {isTenantAdmin ? (
+                            <Select
+                                disabled={isCompleted}
+                                onValueChange={(value) => handlePriorityChange(value as ApprovalTaskI['priority'])}
+                                value={approvalTask.priority}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue>{priorityValue}</SelectValue>
+                                </SelectTrigger>
 
-                            <SelectContent>
-                                <SelectItem value="high">High</SelectItem>
+                                <SelectContent>
+                                    <SelectItem value="high">High</SelectItem>
 
-                                <SelectItem value="medium">Medium</SelectItem>
+                                    <SelectItem value="medium">Medium</SelectItem>
 
-                                <SelectItem value="low">Low</SelectItem>
-                            </SelectContent>
-                        </Select>
+                                    <SelectItem value="low">Low</SelectItem>
+                                </SelectContent>
+                            </Select>
+                        ) : (
+                            <div className="text-sm text-muted-foreground">{priorityValue}</div>
+                        )}
                     </fieldset>
 
                     <fieldset className="border-0">
                         <Label className="mb-2 block text-sm font-medium text-foreground">Assignee</Label>
 
-                        <Select
-                            disabled={isCompleted}
-                            onValueChange={handleAssigneeChange}
-                            value={approvalTask.assigneeId ?? ''}
-                        >
-                            <SelectTrigger>
-                                <SelectValue placeholder="Select an assignee">
-                                    <div className="flex items-center gap-2">
-                                        <UserIcon className="size-4" />
+                        {isTenantAdmin ? (
+                            <Select
+                                disabled={isCompleted}
+                                onValueChange={handleAssigneeChange}
+                                value={approvalTask.assigneeId ?? ''}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select an assignee">{assigneeValue}</SelectValue>
+                                </SelectTrigger>
 
-                                        {approvalTask.assignee}
-                                    </div>
-                                </SelectValue>
-                            </SelectTrigger>
+                                <SelectContent>
+                                    {availableAssigneeOptions.map((assigneeOption) => (
+                                        <SelectItem key={assigneeOption.id} value={assigneeOption.id}>
+                                            <div className="flex items-center gap-2">
+                                                <UserIcon className="size-4" />
 
-                            <SelectContent>
-                                {availableAssigneeOptions.map((assigneeOption) => (
-                                    <SelectItem key={assigneeOption.id} value={assigneeOption.id}>
-                                        <div className="flex items-center gap-2">
-                                            <UserIcon className="size-4" />
-
-                                            {assigneeOption.name}
-                                        </div>
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
+                                                {assigneeOption.name}
+                                            </div>
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        ) : (
+                            <div className="text-sm text-muted-foreground">{assigneeValue}</div>
+                        )}
                     </fieldset>
 
                     <fieldset className="border-0">
                         <Label className="mb-2 block text-sm font-medium text-foreground">Due Date</Label>
 
-                        {isCompleted ? (
+                        {isCompleted || !isTenantAdmin ? (
                             <p className="text-sm text-muted-foreground">
                                 {approvalTask.dueDate
                                     ? new Date(approvalTask.dueDate).toLocaleDateString('en-US', {

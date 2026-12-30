@@ -44,6 +44,8 @@ export function toApprovalRequestData(value: unknown): ApprovalRequestDataI | nu
             (Array.isArray(approvalRequest.inputs) && approvalRequest.inputs.length > 0),
         kind: 'approval-request',
         requestKind: toOptionalString(approvalRequest.requestKind),
+        respondentsAsked:
+            typeof approvalRequest.respondentsAsked === 'boolean' ? approvalRequest.respondentsAsked : undefined,
         resumeId: approvalRequest.resumeId,
     };
 }

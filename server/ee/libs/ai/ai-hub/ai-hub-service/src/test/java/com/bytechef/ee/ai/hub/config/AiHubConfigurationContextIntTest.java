@@ -30,6 +30,7 @@ import com.bytechef.automation.configuration.tool.ProjectTools;
 import com.bytechef.automation.configuration.tool.ProjectWorkflowLifecycleTools;
 import com.bytechef.automation.configuration.tool.ReadProjectTools;
 import com.bytechef.automation.configuration.tool.ReadProjectWorkflowTools;
+import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.automation.workflow.execution.tool.WorkflowExecutionTools;
 import com.bytechef.ee.ai.hub.advisor.AiHubTurnEndingToolResultAdvisor;
 import com.bytechef.ee.ai.hub.advisor.PinnedToolSearchToolCallingAdvisor;
@@ -397,6 +398,7 @@ public class AiHubConfigurationContextIntTest {
             .withBean("workerExecutor", Executor.class, () -> Runnable::run)
             .withBean(CacheManager.class, ConcurrentMapCacheManager::new)
             .withBean(WebhookWorkflowExecutor.class, () -> mock(WebhookWorkflowExecutor.class))
+            .withBean(ApprovalTaskFacade.class, () -> mock(ApprovalTaskFacade.class))
             .withBean(ApprovalTokens.class, () -> mock(ApprovalTokens.class))
             .withBean(JobService.class, () -> mock(JobService.class))
             .withBean(TaskExecutionService.class, () -> mock(TaskExecutionService.class))

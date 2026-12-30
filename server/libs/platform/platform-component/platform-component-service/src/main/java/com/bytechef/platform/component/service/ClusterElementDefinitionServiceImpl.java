@@ -63,6 +63,7 @@ import com.bytechef.platform.component.definition.ClusterRootComponentDefinition
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.PropertyFactory;
+import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
@@ -453,7 +454,8 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
             }
 
             throw new ExecutionException(
-                exception, inputParameters, ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
+                exception, Respondents.withoutEmails(inputParameters),
+                ClusterElementDefinitionErrorType.EXECUTE_PERFORM);
         }
     }
 

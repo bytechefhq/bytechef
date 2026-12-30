@@ -63,6 +63,7 @@ final class TestSocialProviderServer implements AutoCloseable {
         httpServer.createContext("/jwks", exchange -> respond(exchange, new JWKSet(rsaKey).toString()));
         httpServer.createContext("/token", exchange -> respond(exchange, getTokenResponse()));
         httpServer.createContext("/user", exchange -> respond(exchange, getUserResponse()));
+        httpServer.createContext("/user/emails", exchange -> respond(exchange, getUserEmailsResponse()));
 
         httpServer.start();
     }
@@ -98,6 +99,7 @@ final class TestSocialProviderServer implements AutoCloseable {
         JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
             .audience(CLIENT_ID)
             .claim("email", email)
+            .claim("email_verified", true)
             .claim("family_name", "Name")
             .claim("given_name", "Changed")
             .claim("nonce", nonce)
@@ -122,6 +124,13 @@ final class TestSocialProviderServer implements AutoCloseable {
             {"access_token":"access-token","token_type":"Bearer","expires_in":300,"id_token":"%s"}
             """
             .formatted(signedJwt.serialize());
+    }
+
+    private String getUserEmailsResponse() {
+        return """
+            [{"email":"%s","primary":true,"verified":true}]
+            """
+            .formatted(email);
     }
 
     private String getUserResponse() {

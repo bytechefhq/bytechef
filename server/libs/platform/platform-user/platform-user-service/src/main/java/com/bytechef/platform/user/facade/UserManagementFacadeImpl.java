@@ -93,9 +93,9 @@ class UserManagementFacadeImpl implements UserManagementFacade {
             throw new EmailAlreadyUsedException();
         }
 
-        Optional<User> existingUser = userService.fetchUserByEmail(email);
+        List<User> similarEmailUsers = userService.getUsersBySimilarEmail(email);
 
-        if (existingUser.isPresent()) {
+        if (!similarEmailUsers.isEmpty()) {
             throw new EmailAlreadyUsedException();
         }
 

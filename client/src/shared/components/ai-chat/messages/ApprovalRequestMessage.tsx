@@ -32,6 +32,7 @@ export interface ApprovalRequestDataI {
     jobId?: string;
     kind: 'approval-request';
     requestKind?: string;
+    respondentsAsked?: boolean;
     resumeId: string;
     workflowLabel?: string;
     working?: boolean;
@@ -70,6 +71,35 @@ const getClosedMessage = ({closed, closedRun, working}: ApprovalRequestDataI): s
     }
 
     return working ? 'This request is closed. The agent is working.' : null;
+};
+
+interface SomeoneElseMessagePropsI {
+    formUrl?: string;
+    respondentsAsked: boolean;
+}
+
+const SomeoneElseMessage = ({formUrl, respondentsAsked}: SomeoneElseMessagePropsI) => {
+    if (respondentsAsked) {
+        return (
+            <div className="text-sm text-muted-foreground">
+                Someone else has to approve this. The people who can were asked on their Approval Tasks page.
+            </div>
+        );
+    }
+
+    if (!formUrl) {
+        return <div className="text-sm text-muted-foreground">Someone else has to approve this.</div>;
+    }
+
+    return (
+        <div className="text-sm text-muted-foreground">
+            <p>Someone else has to approve this. Send this link to someone who can approve:</p>
+
+            <a className="break-all underline" href={formUrl} rel="noreferrer" target="_blank">
+                {formUrl}
+            </a>
+        </div>
+    );
 };
 
 const toAnswerError = (error: unknown): unknown => {
@@ -211,9 +241,12 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                 {(requestKind && HEADERS_BY_REQUEST_KIND[requestKind]) || 'Approval required'}
             </div>
 
-            {!testRun && !data.hasInputs && !answered && resolved === null && !closedMessage && expiryLabel && (
-                <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>
-            )}
+            {!testRun &&
+                (!data.hasInputs || data.respondentsAsked !== undefined) &&
+                !answered &&
+                resolved === null &&
+                !closedMessage &&
+                expiryLabel && <div className="text-xs text-muted-foreground">Expires {expiryLabel}</div>}
 
             {answered ? (
                 <div className="text-sm text-muted-foreground" role="status">
@@ -230,6 +263,16 @@ const ApprovalRequestMessage = ({data}: DataMessagePartProps<ApprovalRequestData
                     <div className="text-sm text-muted-foreground" role="status">
                         {closedMessage}
                     </div>
+                </>
+            ) : data.respondentsAsked !== undefined ? (
+                <>
+                    <div className="text-sm font-semibold">{data.formTitle || 'Approval requested'}</div>
+
+                    {data.formDescription && (
+                        <div className="text-sm whitespace-pre-line text-muted-foreground">{data.formDescription}</div>
+                    )}
+
+                    <SomeoneElseMessage formUrl={data.formUrl} respondentsAsked={data.respondentsAsked} />
                 </>
             ) : data.hasInputs && !testRun ? (
                 <ApprovalForm

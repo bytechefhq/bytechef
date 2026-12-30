@@ -36,6 +36,7 @@ import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthoritie
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
 import java.util.Objects;
@@ -90,6 +91,9 @@ class UserManagementFacadeIntTest {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private UserService userService;
+
     @BeforeEach
     void beforeEach() {
         when(mailService.isMailConfigured()).thenReturn(true);
@@ -106,7 +110,7 @@ class UserManagementFacadeIntTest {
     void testInviteUserRegistersAnInvitedUser() {
         userManagementFacade.inviteUser("newuser@example.com", AuthorityConstants.USER);
 
-        User user = userRepository.findByEmailIgnoreCase("newuser@example.com")
+        User user = userService.fetchUserByEmail("newuser@example.com")
             .orElseThrow();
 
         assertThat(user.isInvited()).isTrue();
@@ -117,7 +121,7 @@ class UserManagementFacadeIntTest {
     void testInviteUserUsesLowerCasedEmailAsLogin() {
         userManagementFacade.inviteUser("Jane.Doe@Example.com", AuthorityConstants.USER);
 
-        User user = userRepository.findByEmailIgnoreCase("jane.doe@example.com")
+        User user = userService.fetchUserByEmail("jane.doe@example.com")
             .orElseThrow();
 
         assertThat(user.getLogin()).isEqualTo("jane.doe@example.com");
@@ -131,7 +135,7 @@ class UserManagementFacadeIntTest {
         assertThatThrownBy(() -> userManagementFacade.inviteUser(email, AuthorityConstants.USER))
             .isInstanceOf(InvalidEmailException.class);
 
-        assertThat(userRepository.findByEmailIgnoreCase(email)).isEmpty();
+        assertThat(userService.fetchUserByEmail(email)).isEmpty();
 
         verify(mailService, never()).sendCreationEmail(any());
     }
@@ -143,9 +147,23 @@ class UserManagementFacadeIntTest {
         assertThatThrownBy(() -> userManagementFacade.inviteUser("existing@example.com", AuthorityConstants.USER))
             .isInstanceOf(EmailAlreadyUsedException.class);
 
-        assertThat(userRepository.findByEmailIgnoreCase("existing@example.com"))
+        assertThat(userService.fetchUserByEmail("existing@example.com"))
             .map(User::getId)
             .contains(existingUser.getId());
+
+        verify(mailService, never()).sendCreationEmail(any());
+    }
+
+    @Test
+    void testInviteUserWithALookAlikeOfAnExistingEmailThrows() {
+        saveUser("sister", "sister@example.com");
+
+        for (String email : List.of("s\u0131ster@example.com", "\u017Fister@example.com")) {
+            assertThatThrownBy(() -> userManagementFacade.inviteUser(email, AuthorityConstants.USER))
+                .isInstanceOf(EmailAlreadyUsedException.class);
+
+            assertThat(userService.fetchUserByEmail(email)).isEmpty();
+        }
 
         verify(mailService, never()).sendCreationEmail(any());
     }
@@ -158,7 +176,7 @@ class UserManagementFacadeIntTest {
         assertThatThrownBy(() -> userManagementFacade.inviteUser("taken@example.com", AuthorityConstants.USER))
             .isInstanceOf(EmailAlreadyUsedException.class);
 
-        assertThat(userRepository.findByEmailIgnoreCase("taken@example.com")).isEmpty();
+        assertThat(userService.fetchUserByEmail("taken@example.com")).isEmpty();
     }
 
     @Test
@@ -187,13 +205,13 @@ class UserManagementFacadeIntTest {
             () -> userManagementFacade.inviteUser("invited@example.com", AuthorityConstants.USER))
                 .isInstanceOf(AuthorizationDeniedException.class);
 
-        assertThat(userRepository.findByEmailIgnoreCase("invited@example.com")).isEmpty();
+        assertThat(userService.fetchUserByEmail("invited@example.com")).isEmpty();
 
         authenticateAs(AuthorityConstants.ADMIN);
 
         userManagementFacade.inviteUser("invited@example.com", AuthorityConstants.USER);
 
-        assertThat(userRepository.findByEmailIgnoreCase("invited@example.com")).isPresent();
+        assertThat(userService.fetchUserByEmail("invited@example.com")).isPresent();
     }
 
     @Test

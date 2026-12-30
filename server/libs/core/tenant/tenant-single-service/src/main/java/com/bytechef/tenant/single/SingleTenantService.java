@@ -47,6 +47,11 @@ public class SingleTenantService implements TenantService {
     }
 
     @Override
+    public List<String> getTenantIdsBySimilarUserEmail(String email) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public List<String> getTenantIdsByUserEmail(String email) {
         throw new UnsupportedOperationException();
     }

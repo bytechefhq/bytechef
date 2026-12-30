@@ -141,6 +141,19 @@ class RemoteUserServiceClientIntTest {
     }
 
     @Test
+    void testFetchUserByEmailIgnoresALookAlikeEmail() {
+        User storedUser = createUser();
+
+        storedUser.setEmail("sister@example.com");
+
+        userRepository.save(storedUser);
+
+        assertThat(remoteUserServiceClient.fetchUserByEmail("s\u0131ster@example.com")).isEmpty();
+        assertThat(remoteUserServiceClient.fetchUserByEmail("\u017Fister@example.com")).isEmpty();
+        assertThat(remoteUserServiceClient.fetchUserByEmail("Sister@example.com")).isPresent();
+    }
+
+    @Test
     void testFetchUserByLoginReturnsTheStoredUser() {
         User storedUser = createUser();
 

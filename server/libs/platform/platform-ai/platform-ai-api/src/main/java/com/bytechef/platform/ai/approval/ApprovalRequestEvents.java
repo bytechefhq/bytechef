@@ -40,6 +40,8 @@ public final class ApprovalRequestEvents {
 
     public static final String REQUESTED_AT = "requestedAt";
 
+    public static final String RESPONDENTS_ASKED = "respondentsAsked";
+
     private static final String FORM_URL = "formUrl";
 
     private ApprovalRequestEvents() {

@@ -48,6 +48,10 @@ class ApprovalTaskAssigneeForeignKeyIntTest {
 
     private static final String CHANGELOG =
         "config/liquibase/changelog/automation/task/20260425120000_automation_task_add_status_assignee_priority.xml";
+    private static final String DELETE_RULE_CHANGELOG =
+        "config/liquibase/changelog/automation/task/20261230120000_automation_task_clear_assignee_on_user_delete.xml";
+    private static final String JOB_ID_CHANGELOG =
+        "config/liquibase/changelog/automation/task/20261230130000_automation_task_add_job_id.xml";
     private static final String FOREIGN_KEY = "fk_approval_task_assignee";
 
     @Container
@@ -126,6 +130,51 @@ class ApprovalTaskAssigneeForeignKeyIntTest {
             .doesNotThrowAnyException();
     }
 
+    @Test
+    void testDeletingAUserKeepsTheExistingTasksWithoutAnAssignee() throws Exception {
+        givenApprovalTaskTable();
+        givenUserTable();
+
+        update("mono");
+
+        execute(
+            "INSERT INTO \"user\" (id, login) VALUES (21, 'ana'), (22, 'bob')",
+            "INSERT INTO approval_task (id, status, assignee_id) VALUES (1, 0, 21), (2, 2, 21), (3, 0, 22), (4, 0, NULL)");
+
+        update(DELETE_RULE_CHANGELOG, "mono");
+        update(JOB_ID_CHANGELOG, "mono");
+
+        assertThat(columnExists("approval_task", "job_id")).isTrue();
+        assertThat(foreignKeyExists()).isTrue();
+
+        execute("DELETE FROM \"user\" WHERE id = 21");
+
+        assertThat(assignees()).isEqualTo("1:null,2:null,3:22,4:null");
+    }
+
+    @Test
+    void testConfigurationSkipsTheDeleteRule() throws Exception {
+        givenApprovalTaskTable();
+
+        update("configuration");
+        update(DELETE_RULE_CHANGELOG, "configuration");
+
+        assertThat(exectype("20261230120000-1")).isNull();
+        assertThat(foreignKeyExists()).isFalse();
+    }
+
+    @Nullable
+    private String assignees() throws SQLException {
+        try (Connection connection = connection();
+            PreparedStatement preparedStatement = connection.prepareStatement(
+                "SELECT string_agg(id || ':' || COALESCE(assignee_id::text, 'null'), ',' ORDER BY id) "
+                    + "FROM approval_task");
+            ResultSet resultSet = preparedStatement.executeQuery()) {
+
+            return resultSet.next() ? resultSet.getString(1) : null;
+        }
+    }
+
     private void givenApprovalTaskTable() throws SQLException {
         execute("CREATE TABLE approval_task (id BIGINT PRIMARY KEY, title VARCHAR(256))");
     }
@@ -135,11 +184,15 @@ class ApprovalTaskAssigneeForeignKeyIntTest {
     }
 
     private void update(String contexts) throws Exception {
+        update(CHANGELOG, contexts);
+    }
+
+    private void update(String changelog, String contexts) throws Exception {
         try (Connection connection = connection()) {
             Database database = DatabaseFactory.getInstance()
                 .findCorrectDatabaseImplementation(new JdbcConnection(connection));
 
-            try (Liquibase liquibase = new Liquibase(CHANGELOG, new ClassLoaderResourceAccessor(), database)) {
+            try (Liquibase liquibase = new Liquibase(changelog, new ClassLoaderResourceAccessor(), database)) {
                 liquibase.update(new Contexts(contexts), new LabelExpression());
             }
         }
