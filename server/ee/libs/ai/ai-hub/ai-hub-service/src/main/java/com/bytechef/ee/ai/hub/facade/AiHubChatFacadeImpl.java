@@ -321,7 +321,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         LocalAgent agent = aiHubChatKind.isWebhookBridged() ? webhookBridgeAgent : aiHubAgents.get(mode);
 
-        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, agUiParameters.getRunId())
+        InFlightRun run = tryStartTurn(aiHubChat, agUiParameters.getRunId())
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
@@ -349,6 +349,14 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public OptionalInt truncateChatMessages(long workspaceId, long id, String messageId, boolean keepMessage) {
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        if (aiHubChatKind.isWebhookBridged()) {
+            inFlightAiHubRunRegistry.awaitHoldRelease(aiHubChat.getThreadId());
+        }
+
         return aiHubChatService.truncateMessages(id, workspaceId, messageId, keepMessage);
     }
 
@@ -454,5 +462,20 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
                 EnvironmentContext.set(previousEnvironment);
             }
         }
+    }
+
+    private Optional<InFlightRun> tryStartTurn(AiHubChat aiHubChat, @Nullable String runId) {
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+        String threadId = aiHubChat.getThreadId();
+
+        Optional<InFlightRun> runOptional = inFlightAiHubRunRegistry.tryStart(threadId, runId);
+
+        if (runOptional.isPresent() || !aiHubChatKind.isWebhookBridged()) {
+            return runOptional;
+        }
+
+        inFlightAiHubRunRegistry.awaitHoldRelease(threadId);
+
+        return inFlightAiHubRunRegistry.tryStart(threadId, runId);
     }
 }
