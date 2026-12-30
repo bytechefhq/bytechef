@@ -7382,7 +7382,8 @@ public class ApplicationProperties implements InitializingBean {
             public static class Java {
 
                 /**
-                 * Whether uploading of Java (jar) code workflows is enabled
+                 * Whether Java (jar) code workflows are enabled. When disabled, Java code workflow uploads are rejected
+                 * and stored Java code workflows are not loaded, while other languages keep working.
                  */
                 private boolean enabled;
 
