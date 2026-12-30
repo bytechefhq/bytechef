@@ -9,6 +9,7 @@ import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
+import {type ThreadMessageLike} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
 import {ReactNode, createElement} from 'react';
@@ -281,10 +282,12 @@ describe('useSwitchChat', () => {
 
         const switchAndSend = async ({
             activeRunId,
+            messages = sentMessages,
             rows,
             running,
         }: {
             activeRunId: string | null;
+            messages?: ThreadMessageLike[];
             rows: ChatMessageRowI[];
             running: boolean;
         }) => {
@@ -312,7 +315,7 @@ describe('useSwitchChat', () => {
                 aiHubRunStateStore.getState().setChatRunId('thread-target', 'own-run');
                 aiHubRunStateStore.getState().setChatRunning('thread-target', running);
 
-                aiHubStore.setState({messages: sentMessages});
+                aiHubStore.setState({messages});
 
                 aiChatToolCallStore.getState().startToolCall('own-call', 'aTask', 1, 'thread-target');
             });
@@ -343,23 +346,90 @@ describe('useSwitchChat', () => {
             expect(aiChatToolCallStore.getState().toolCalls['own-call']?.messageIndex).toBe(3);
         });
 
-        it('keeps a later message that this page does not show', async () => {
+        it('shows a later message of another window after the turn of this page', async () => {
             await switchAndSend({
                 activeRunId: null,
                 rows: [
+                    buildMessage({content: 'earlier question', id: 'earlier'}),
                     buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'stored reply', id: 'stored-reply', role: 'ASSISTANT'}),
                     buildMessage({content: 'sent in another window', id: 'other'}),
                     buildMessage({content: 'its reply', id: 'other-reply', role: 'ASSISTANT'}),
                 ],
                 running: false,
             });
 
-            expect(aiHubStore.getState().messages.map(({id}) => id)).toEqual([
-                'other',
-                'other-reply',
+            const {messages} = aiHubStore.getState();
+
+            expect(messages.map(({id}) => id)).toEqual([
+                'earlier',
                 'new-turn',
                 'reply',
                 'card',
+                'other',
+                'other-reply',
+            ]);
+            expect(messages.slice(1, 4)).toEqual(sentMessages);
+            expect(aiChatToolCallStore.getState().toolCalls['own-call']?.messageIndex).toBe(2);
+        });
+
+        it('keeps the order of the server between two turns of this page', async () => {
+            const secondTurn = [
+                {content: 'sent second', id: 'second-turn', role: 'user' as const},
+                {content: 'second reply', id: 'second-reply', role: 'assistant' as const},
+            ];
+
+            aiChatToolCallStore.getState().startToolCall('second-call', 'aTask', 4, 'thread-target');
+
+            await switchAndSend({
+                activeRunId: null,
+                messages: [...sentMessages, ...secondTurn],
+                rows: [
+                    buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'sent in another window', id: 'other'}),
+                    buildMessage({content: 'sent second', id: 'second-turn'}),
+                ],
+                running: false,
+            });
+
+            const {messages} = aiHubStore.getState();
+            const {toolCalls} = aiChatToolCallStore.getState();
+
+            expect(messages.map(({id}) => id)).toEqual([
+                'new-turn',
+                'reply',
+                'card',
+                'other',
+                'second-turn',
+                'second-reply',
+            ]);
+            expect(messages[toolCalls['own-call'].messageIndex].id).toBe('reply');
+            expect(messages[toolCalls['second-call'].messageIndex].id).toBe('second-reply');
+        });
+
+        it('shows a turn that the history does not hold yet after all others', async () => {
+            const runningTurn = [
+                {content: 'still running', id: 'running-turn', role: 'user' as const},
+                {content: 'first words', id: 'running-reply', role: 'assistant' as const},
+            ];
+
+            await switchAndSend({
+                activeRunId: 'own-run',
+                messages: [...sentMessages, ...runningTurn],
+                rows: [
+                    buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'sent in another window', id: 'other'}),
+                ],
+                running: true,
+            });
+
+            expect(aiHubStore.getState().messages.map(({id}) => id)).toEqual([
+                'new-turn',
+                'reply',
+                'card',
+                'other',
+                'running-turn',
+                'running-reply',
             ]);
         });
 

@@ -755,21 +755,48 @@ function showRunState(threadId: string, loadedMessages: ThreadMessageLike[], act
     }
 }
 
-function withoutShownTurns(
-    loadedMessages: ThreadMessageLike[],
-    shownMessages: ThreadMessageLike[]
-): ThreadMessageLike[] {
-    const shownUserMessageIds = new Set(shownMessages.filter(({role}) => role === 'user').map(({id}) => id));
+function toTurns(messages: ThreadMessageLike[]): ThreadMessageLike[][] {
+    const turns: ThreadMessageLike[][] = [];
 
-    let turnShown = false;
+    for (const message of messages) {
+        const currentTurn = turns.at(-1);
 
-    return loadedMessages.filter(({id, role}) => {
-        if (role === 'user') {
-            turnShown = id !== undefined && shownUserMessageIds.has(id);
+        if (message.role === 'user' || currentTurn === undefined) {
+            turns.push([message]);
+        } else {
+            currentTurn.push(message);
         }
+    }
 
-        return !turnShown;
+    return turns;
+}
+
+function mergeShownTurns(loadedMessages: ThreadMessageLike[], shownMessages: ThreadMessageLike[]): ThreadMessageLike[] {
+    const loadedTurns = toTurns(loadedMessages);
+    const loadedTurnIds = new Set(loadedTurns.map(([firstMessage]) => firstMessage.id));
+
+    const shownMessagesByTurnId = new Map<string, ThreadMessageLike[]>();
+    let remainingMessages: ThreadMessageLike[] = [];
+
+    for (const shownTurn of toTurns(shownMessages)) {
+        const {id, role} = shownTurn[0];
+
+        remainingMessages = [...remainingMessages, ...shownTurn];
+
+        if (role === 'user' && id !== undefined && loadedTurnIds.has(id)) {
+            shownMessagesByTurnId.set(id, remainingMessages);
+
+            remainingMessages = [];
+        }
+    }
+
+    const mergedTurns = loadedTurns.map((loadedTurn) => {
+        const {id} = loadedTurn[0];
+
+        return (id !== undefined && shownMessagesByTurnId.get(id)) || loadedTurn;
     });
+
+    return [...mergedTurns.flat(), ...remainingMessages];
 }
 
 export async function reloadChat(
@@ -841,14 +868,16 @@ export async function showChat(
                 showRunState(chat.threadId, loadedMessages, turnStarted && activeRunId === runId ? null : activeRunId);
             }
 
-            const earlierMessages = withoutShownTurns(loadedMessages, aiHubStore.getState().messages);
+            const shownMessages = aiHubStore.getState().messages;
 
-            aiHubStore.setState((state) => ({
-                messages: [...earlierMessages, ...state.messages],
-                messagesLoading: false,
-            }));
+            const mergedMessages = mergeShownTurns(loadedMessages, shownMessages);
 
-            aiChatToolCallStore.getState().shiftMessageIndexes(chat.threadId, earlierMessages.length);
+            aiHubStore.setState({messages: mergedMessages, messagesLoading: false});
+
+            aiChatToolCallStore.getState().moveMessageIndexes(
+                chat.threadId,
+                shownMessages.map((shownMessage) => mergedMessages.indexOf(shownMessage))
+            );
         }
 
         return true;
