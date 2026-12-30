@@ -13,8 +13,6 @@ import {
 
 const CHANGE_LABELS: Record<PlanChangeType, string> = {added: 'Added', removed: 'Removed'};
 
-const NO_CHAT_TEXT = 'The app cannot show a chat yet.';
-
 const STATE_BADGES: Record<
     PlanEntryStateType,
     {label: string; styleType: 'destructive-outline' | 'secondary-outline' | 'warning-outline'}
@@ -104,15 +102,7 @@ const ByteChefAppPlanDetails = ({contextFields, plan}: {contextFields: PlanField
 
         <PlanEntryList entries={plan.workflows} entryLabel="Workflow" label="Workflows" />
 
-        {plan.agents.length > 0 && (
-            <>
-                <PlanEntryList entries={plan.agents} entryLabel="Agent" label="Agents" />
-
-                {plan.agents.some(({change}) => change !== 'removed') && (
-                    <p className="text-sm text-muted-foreground">{NO_CHAT_TEXT}</p>
-                )}
-            </>
-        )}
+        {plan.agents.length > 0 && <PlanEntryList entries={plan.agents} entryLabel="Agent" label="Agents" />}
     </div>
 );
 
