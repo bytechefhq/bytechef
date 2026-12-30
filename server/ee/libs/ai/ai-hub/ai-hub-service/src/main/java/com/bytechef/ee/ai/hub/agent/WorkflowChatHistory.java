@@ -200,8 +200,10 @@ class WorkflowChatHistory {
     }
 
     void appendRequest(String threadId, String requestId, Map<String, Object> approvalRequest, long jobId) {
+        SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
+
         appendToolEvents(
-            aiHubSessionMemory.sessionRepository(), threadId, toUuid(threadId, "request:" + requestId),
+            sessionRepository, threadId, toUnarchivedUuid(sessionRepository, threadId, "request:" + requestId),
             APPROVAL_REQUEST_TOOL_NAME, toApprovalRequestResult(approvalRequest, jobId));
     }
 
@@ -222,8 +224,10 @@ class WorkflowChatHistory {
             result.put("closedRun", closedRun.name());
         }
 
+        SessionRepository sessionRepository = aiHubSessionMemory.sessionRepository();
+
         appendToolEvents(
-            aiHubSessionMemory.sessionRepository(), threadId, toUuid(threadId, "closed:" + resumeId),
+            sessionRepository, threadId, toUnarchivedUuid(sessionRepository, threadId, "closed:" + resumeId),
             APPROVAL_DECISION_TOOL_NAME, result);
     }
 
@@ -357,7 +361,7 @@ class WorkflowChatHistory {
     private static void appendText(
         SessionRepository sessionRepository, String threadId, String name, String text) {
 
-        UUID eventId = toUuid(threadId, name);
+        UUID eventId = toUnarchivedUuid(sessionRepository, threadId, name);
 
         sessionRepository.appendEvent(
             SessionEvent.builder()
@@ -454,6 +458,24 @@ class WorkflowChatHistory {
         return sessionRepository.findEvents(threadId, EventFilter.all())
             .stream()
             .noneMatch(sessionEvent -> userMessageId.equals(sessionEvent.getId()));
+    }
+
+    private static UUID toUnarchivedUuid(SessionRepository sessionRepository, String threadId, String name) {
+        Set<String> archivedEventIds = new HashSet<>();
+
+        for (SessionEvent sessionEvent : sessionRepository.findEvents(threadId, EventFilter.all())) {
+            if (sessionEvent.isArchived()) {
+                archivedEventIds.add(sessionEvent.getId());
+            }
+        }
+
+        UUID eventId = toUuid(threadId, name);
+
+        while (archivedEventIds.contains(eventId.toString())) {
+            eventId = toUuid(eventId.toString(), "again");
+        }
+
+        return eventId;
     }
 
     private static UUID toUuid(String threadId, String name) {

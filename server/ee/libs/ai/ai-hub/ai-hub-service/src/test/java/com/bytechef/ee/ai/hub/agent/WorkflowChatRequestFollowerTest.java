@@ -42,10 +42,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -68,6 +70,7 @@ import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
+import org.springframework.ai.session.compaction.CompactionPlan;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import tools.jackson.databind.json.JsonMapper;
@@ -743,12 +746,73 @@ class WorkflowChatRequestFollowerTest {
         assertThat(getDecision()).containsEntry("approved", true);
     }
 
-    private void append(Message message) {
-        sessionRepository.appendEvent(
-            SessionEvent.builder()
-                .sessionId(THREAD_ID)
-                .message(message)
-                .build());
+    @Test
+    void testARequestIsClosedAgainAfterALaterMessageWasEdited() {
+        givenRequest(firstJobResumeId);
+
+        SessionEvent laterMessage = append(new UserMessage("Something else"));
+
+        givenJob(job(Job.Status.COMPLETED, Map.of()));
+        givenTaskExecutions(taskExecution(1L, "aiAgent/v1/streamChat", "Streamed text"));
+
+        follow();
+
+        for (int editCount = 0; editCount < 2; editCount++) {
+            archiveFrom(laterMessage);
+
+            assertThat(workflowChatHistory.getOpenRequests(THREAD_ID)).hasSize(1);
+
+            laterMessage = append(new UserMessage("Something better"));
+
+            assertUpdate(follow(), List.of(firstJobResumeId), List.of(), List.of());
+
+            assertThat(getActiveTexts())
+                .containsExactly("Something better", "Answer to the earlier request: Streamed text");
+        }
+    }
+
+    @Test
+    void testTheNextRequestIsBackAfterALaterMessageWasEdited() {
+        givenRequest(firstJobResumeId);
+
+        SessionEvent laterMessage = append(new UserMessage("Something else"));
+
+        givenSuspend(Map.of(MetadataConstants.DELIVERED_CHANNELS, List.of("chat")), Instant.now());
+        givenJob(approvalJob(secondJobResumeId, firstJobResumeId));
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(secondJobResumeId), List.of());
+
+        archiveFrom(laterMessage);
+
+        assertUpdate(follow(), List.of(firstJobResumeId), List.of(secondJobResumeId), List.of());
+    }
+
+    private SessionEvent append(Message message) {
+        SessionEvent sessionEvent = SessionEvent.builder()
+            .sessionId(THREAD_ID)
+            .message(message)
+            .build();
+
+        sessionRepository.appendEvent(sessionEvent);
+
+        return sessionEvent;
+    }
+
+    private void archiveFrom(SessionEvent firstSessionEvent) {
+        Set<String> eventIds = new HashSet<>();
+
+        for (SessionEvent sessionEvent : sessionRepository.findEvents(THREAD_ID, EventFilter.active())) {
+            String eventId = sessionEvent.getId();
+
+            if (!eventIds.isEmpty() || eventId.equals(firstSessionEvent.getId())) {
+                eventIds.add(eventId);
+            }
+        }
+
+        assertThat(
+            sessionRepository.applyCompaction(
+                THREAD_ID, new CompactionPlan(eventIds, List.of()), sessionRepository.getEventVersion(THREAD_ID)))
+                    .isTrue();
     }
 
     private static Job approvalJob(String jobResumeId, @Nullable String consumedJobResumeId) {
@@ -817,10 +881,18 @@ class WorkflowChatRequestFollowerTest {
         return sessionRepository.findEvents(THREAD_ID, EventFilter.all());
     }
 
+    private List<String> getActiveTexts() {
+        return getTexts(sessionRepository.findEvents(THREAD_ID, EventFilter.active()));
+    }
+
     private List<String> getTexts() {
+        return getTexts(getEvents());
+    }
+
+    private static List<String> getTexts(List<SessionEvent> sessionEvents) {
         List<String> texts = new ArrayList<>();
 
-        for (SessionEvent sessionEvent : getEvents()) {
+        for (SessionEvent sessionEvent : sessionEvents) {
             Message message = sessionEvent.getMessage();
             String text = message.getText();
 
