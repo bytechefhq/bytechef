@@ -71,7 +71,7 @@ public class MicrosoftTeamsBotCardUpdater {
         URI uri = MicrosoftTeamsBotClient.toActivityUri(serviceUrl, conversationId, activityId);
 
         if (uri == null) {
-            log.warn("Could not update a Microsoft Teams card: the request has no usable address of the message");
+            log.warn("{}: the request has no usable address of the message", toFailure(connections));
 
             return;
         }
@@ -91,7 +91,7 @@ public class MicrosoftTeamsBotCardUpdater {
                 forgetResolvedCard(uri);
             }
 
-            log.warn("Could not update a Microsoft Teams card: {}", getFailureName(rejectedExecutionException));
+            log.warn("{}: {}", toFailure(connections), getFailureName(rejectedExecutionException));
         }
     }
 
@@ -139,13 +139,13 @@ public class MicrosoftTeamsBotCardUpdater {
                 return !resolved && isResolvedCard(uri) || microsoftTeamsBotClient.updateCard(uri, connections, card);
             }
 
-            log.warn("Could not update a Microsoft Teams card: too many updates are in progress");
+            log.warn("{}: too many updates are in progress", toFailure(connections));
         } catch (InterruptedException interruptedException) {
             Thread currentThread = Thread.currentThread();
 
             currentThread.interrupt();
         } catch (RuntimeException runtimeException) {
-            log.warn("Could not update a Microsoft Teams card: {}", getFailureName(runtimeException));
+            log.warn("{}: {}", toFailure(connections), getFailureName(runtimeException));
         } finally {
             if (acquired) {
                 updateSemaphore.release();
@@ -153,6 +153,10 @@ public class MicrosoftTeamsBotCardUpdater {
         }
 
         return false;
+    }
+
+    private static String toFailure(List<Connection> connections) {
+        return MicrosoftTeamsBotClient.toFailure("Could not update a Microsoft Teams card", connections);
     }
 
     static String getFailureName(RuntimeException runtimeException) {
