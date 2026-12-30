@@ -15,8 +15,13 @@ const hoisted = vi.hoisted(() => ({
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
-        editingProvider: null as {domains: string[]; id: string; scimKeyConfigured: boolean} | null,
-        editingProviderId: undefined as string | undefined,
+        editingProvider: null as {
+            domains: string[];
+            id: string;
+            registrationId: string;
+            scimKeyConfigured: boolean;
+            type: string;
+        } | null,
         isEditing: false,
         name: 'Acme SSO',
         open: true,
@@ -32,7 +37,6 @@ vi.mock('../hooks/useIdentityProviderDialog', () => ({
         domainInput: '',
         domains: ['acme.com'],
         editingProvider: hoisted.state.editingProvider,
-        editingProviderId: hoisted.state.editingProviderId,
         handleAddDomain: vi.fn(),
         handleOpenChange: hoisted.handleOpenChange,
         handleRemoveDomain: vi.fn(),
@@ -70,7 +74,6 @@ beforeEach(() => {
     windowResizeObserver();
     vi.stubGlobal('fetch', hoisted.fetch);
     hoisted.state.editingProvider = null;
-    hoisted.state.editingProviderId = undefined;
     hoisted.state.isEditing = false;
     hoisted.state.name = 'Acme SSO';
     hoisted.state.open = true;
@@ -92,7 +95,13 @@ describe('IdentityProviderDialog', () => {
         });
 
         it('should render the provisioning section for a saved provider and not change its key on save', async () => {
-            hoisted.state.editingProvider = {domains: ['acme.com'], id: '7', scimKeyConfigured: true};
+            hoisted.state.editingProvider = {
+                domains: ['acme.com'],
+                id: '7',
+                registrationId: 'sso-7',
+                scimKeyConfigured: true,
+                type: 'OIDC',
+            };
             hoisted.state.isEditing = true;
 
             render(<IdentityProviderDialog />, {wrapper: createTestQueryClientWrapper()});
@@ -166,15 +175,21 @@ describe('IdentityProviderDialog', () => {
         it('should open the service provider metadata at the address the server serves it from', async () => {
             const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
 
-            hoisted.state.editingProviderId = '7';
+            hoisted.state.editingProvider = {
+                domains: ['acme.com'],
+                id: '7',
+                registrationId: 'saml-000001-7',
+                scimKeyConfigured: false,
+                type: 'SAML',
+            };
             hoisted.state.isEditing = true;
             hoisted.state.providerType = 'SAML';
 
-            render(<IdentityProviderDialog />);
+            render(<IdentityProviderDialog />, {wrapper: createTestQueryClientWrapper()});
 
             await userEvent.click(screen.getByRole('button', {name: 'Download SP Metadata'}));
 
-            expect(openSpy).toHaveBeenCalledWith('/saml2/metadata/saml-7', '_blank');
+            expect(openSpy).toHaveBeenCalledWith('/saml2/metadata/saml-000001-7', '_blank');
 
             openSpy.mockRestore();
         });
