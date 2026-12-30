@@ -21,6 +21,13 @@ query byteChefAppPlanReview($workspaceId: ID!, $appId: ID, $plan: Map!, $expecte
             writable
             blocksDeletes
         }
+        agents {
+            key
+            projectName
+            abilities {
+                ...AppAgentAbilitiesFields
+            }
+        }
         builtWorkflowKeys
         planPublishOpen
         planDeploymentOpen

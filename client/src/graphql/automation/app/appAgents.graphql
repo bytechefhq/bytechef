@@ -12,23 +12,27 @@ fragment AppAgentFields on AppAgent {
     projectDeploymentId
     usedAsWorkflow
     abilities {
-        state
-        source
+        ...AppAgentAbilitiesFields
+    }
+}
+
+fragment AppAgentAbilitiesFields on AppAgentAbilities {
+    state
+    source
+    label
+    chatMemory
+    mayAskByItself
+    notesAndSkillChangesOff
+    rulesRead
+    tools {
+        kind
         label
-        chatMemory
-        mayAskByItself
-        notesAndSkillChangesOff
-        rulesRead
-        tools {
-            kind
-            label
-            componentName
-            name
-            approval
-            block
-            viaAgent
-            depth
-            state
-        }
+        componentName
+        name
+        approval
+        block
+        viaAgent
+        depth
+        state
     }
 }
