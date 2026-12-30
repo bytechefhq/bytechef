@@ -15,6 +15,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.SetStatusToStartedResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.StaleJobsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdsRequest;
@@ -26,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.LongConsumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
@@ -148,8 +150,8 @@ public class RemoteJobServiceClient implements JobService {
     }
 
     @Override
-    public Job resumeToStatusStarted(long id) {
-        return atlasExecutionProtoMapper.toJob(getStub().resumeToStatusStarted(toIdRequest(id)));
+    public Job restartToStatusStarted(long id) {
+        return atlasExecutionProtoMapper.toJob(getStub().restartToStatusStarted(toIdRequest(id)));
     }
 
     @Override
@@ -159,13 +161,23 @@ public class RemoteJobServiceClient implements JobService {
     }
 
     @Override
-    public Job setStatusToStarted(long id) {
-        return atlasExecutionProtoMapper.toJob(getStub().setStatusToStarted(toIdRequest(id)));
+    public Optional<Job> setStatusToStarted(long id) {
+        SetStatusToStartedResponse setStatusToStartedResponse = getStub().setStatusToStarted(toIdRequest(id));
+
+        if (!setStatusToStartedResponse.hasJob()) {
+            return Optional.empty();
+        }
+
+        return Optional.of(atlasExecutionProtoMapper.toJob(setStatusToStartedResponse.getJob()));
     }
 
     @Override
     public Job setStatusToStopped(long id) {
-        return atlasExecutionProtoMapper.toJob(getStub().setStatusToStopped(toIdRequest(id)));
+        try {
+            return atlasExecutionProtoMapper.toJob(getStub().setStatusToStopped(toIdRequest(id)));
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toRuntimeException(id, statusRuntimeException);
+        }
     }
 
     @Override
@@ -173,14 +185,7 @@ public class RemoteJobServiceClient implements JobService {
         try {
             return atlasExecutionProtoMapper.toJob(getStub().update(atlasExecutionProtoMapper.toProto(job)));
         } catch (StatusRuntimeException statusRuntimeException) {
-            Status status = statusRuntimeException.getStatus();
-
-            if (status.getCode() == Status.Code.ABORTED) {
-                throw new OptimisticLockingFailureException(
-                    "Job " + job.getId() + " was updated concurrently", statusRuntimeException);
-            }
-
-            throw statusRuntimeException;
+            throw toRuntimeException(job.getId(), statusRuntimeException);
         }
     }
 
@@ -194,6 +199,19 @@ public class RemoteJobServiceClient implements JobService {
         }
 
         return Optional.of(atlasExecutionProtoMapper.toJob(jobResult.getJob()));
+    }
+
+    private static RuntimeException toRuntimeException(
+        @Nullable Long jobId, StatusRuntimeException statusRuntimeException) {
+
+        Status status = statusRuntimeException.getStatus();
+
+        if (status.getCode() == Status.Code.ABORTED) {
+            return new OptimisticLockingFailureException(
+                "Job " + jobId + " was updated concurrently", statusRuntimeException);
+        }
+
+        return statusRuntimeException;
     }
 
     private static IdRequest toIdRequest(long id) {

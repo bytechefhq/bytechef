@@ -15,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -155,6 +156,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.expression.method.MethodSecurityExpressionHandler;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -275,6 +277,9 @@ class ConnectedUserIntegrationFacadeIntTest {
     private ProjectDeploymentWorkflowService projectDeploymentWorkflowService;
 
     @Autowired
+    private PrincipalJobService principalJobService;
+
+    @Autowired
     private ProjectService projectService;
 
     @Autowired
@@ -304,6 +309,9 @@ class ConnectedUserIntegrationFacadeIntTest {
         recordingDataStorage.reset();
 
         when(connectionService.fetchConnection(anyLong())).thenReturn(Optional.of(new Connection()));
+        when(principalJobService.getJobIds(
+            any(), any(), any(), anyList(), any(), anyList(), anyBoolean(), anyInt()))
+                .thenReturn(Page.empty());
 
         instanceConnectionId = UUID.randomUUID()
             .getMostSignificantBits() & Long.MAX_VALUE;

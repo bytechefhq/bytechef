@@ -18,8 +18,13 @@
 
 package com.bytechef.component.bash;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.bytechef.component.ComponentHandler;
 import com.bytechef.test.jsonasssert.JsonFileAssert;
+import java.util.ServiceLoader;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 /**
  * @author Arik Cohen
@@ -30,5 +35,28 @@ public class BashComponentHandlerTest {
     @Test
     void testGetComponentDefinition() {
         JsonFileAssert.assertEquals("definition/bash_v1.json", new BashComponentHandler().getDefinition());
+    }
+
+    @Test
+    void testHandlerIsNotRegisteredByDefault() {
+        createApplicationContextRunner()
+            .run(context -> assertThat(context).doesNotHaveBean(BashComponentHandler.class));
+    }
+
+    @Test
+    void testHandlerIsRegisteredWhenEnabled() {
+        createApplicationContextRunner()
+            .withPropertyValues("bytechef.component.bash.enabled=true")
+            .run(context -> assertThat(context).hasSingleBean(BashComponentHandler.class));
+    }
+
+    @Test
+    void testHandlerIsNotDiscoveredByServiceLoader() {
+        assertThat(ServiceLoader.load(ComponentHandler.class))
+            .noneMatch(componentHandler -> componentHandler instanceof BashComponentHandler);
+    }
+
+    private static ApplicationContextRunner createApplicationContextRunner() {
+        return new ApplicationContextRunner().withUserConfiguration(BashComponentHandler.class);
     }
 }

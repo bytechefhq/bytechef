@@ -1,11 +1,11 @@
+import {EmbeddedMcpComponentType} from '@/ee/pages/embedded/mcp-servers/embeddedMcpComponent.types';
 import McpComponentSelectionGrid from '@/pages/platform/mcp-servers/components/McpComponentSelectionGrid';
-import {McpComponent} from '@/shared/middleware/graphql';
 
 import {McpIntegrationComponentOptionI} from './hooks/useMcpComponentDialog';
 import useMcpComponentDialogComponentSelectionStep from './hooks/useMcpComponentDialogComponentSelectionStep';
 
 interface ComponentSelectionStepProps {
-    mcpComponent?: McpComponent;
+    mcpComponent?: EmbeddedMcpComponentType;
     mcpServerId: string;
     open: boolean;
     onComponentSelect: (component: McpIntegrationComponentOptionI) => void;

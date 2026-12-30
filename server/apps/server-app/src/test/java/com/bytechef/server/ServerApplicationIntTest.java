@@ -41,6 +41,9 @@ import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseServi
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
 import com.bytechef.ee.automation.knowledgebase.promotion.contributor.KnowledgeBasePromotionContributor;
+import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
+import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacadeImpl;
+import com.bytechef.ee.embedded.workflow.execution.job.AppEventDispatchJob;
 import com.bytechef.ee.tenant.multi.pgvector.MultiTenantPgVectorStore;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
@@ -127,8 +130,7 @@ class ServerApplicationIntTest {
 
     private static final Class<?>[] WEBHOOK_ENDPOINT_TYPES = {
         WebhookTriggerController.class, CallbackController.class, ApprovalController.class,
-        JobResumeController.class, FileEntryController.class, WebhookWebSocketConfiguration.class,
-        twilioCallbackControllerType()
+        JobResumeController.class, FileEntryController.class, WebhookWebSocketConfiguration.class
     };
 
     @Autowired
@@ -243,14 +245,6 @@ class ServerApplicationIntTest {
         }
     }
 
-    private static Class<?> twilioCallbackControllerType() {
-        try {
-            return Class.forName("com.bytechef.platform.webhook.web.rest.TwilioCallbackController");
-        } catch (ClassNotFoundException classNotFoundException) {
-            throw new IllegalStateException(classNotFoundException);
-        }
-    }
-
     @Nested
     @NestedTestConfiguration(OVERRIDE)
     @SpringBootTest(
@@ -265,6 +259,17 @@ class ServerApplicationIntTest {
 
         @Autowired
         private ApplicationContext authorizationServerApplicationContext;
+
+        @Test
+        void testAppEventTriggerFacadeIsPresentInTheEnterpriseEdition() {
+            assertThat(applicationContext.getBeanNamesForType(AppEventTriggerFacade.class)).hasSize(1);
+        }
+
+        @Test
+        void testAppEventDispatchBeansArePresentOnceInTheEnterpriseEdition() {
+            assertThat(applicationContext.getBeanNamesForType(AppEventDispatchFacadeImpl.class)).hasSize(1);
+            assertThat(applicationContext.getBeanNamesForType(AppEventDispatchJob.class)).hasSize(1);
+        }
 
         @Test
         void testContextLoadsWithAuthorizationServerEnabled() {

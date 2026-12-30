@@ -36,7 +36,9 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -107,7 +109,8 @@ public class WebhookBridgeAgent extends LocalAgent {
     }
 
     public LocalAgent decideApproval(
-        AiHubChat aiHubChat, String resumeId, boolean approved, Map<String, ?> formData) {
+        AiHubChat aiHubChat, String resumeId, @Nullable Boolean approved, Map<String, ?> formData,
+        @Nullable Responder responder) {
 
         String threadId = aiHubChat.getThreadId();
 
@@ -118,12 +121,16 @@ public class WebhookBridgeAgent extends LocalAgent {
                     "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND));
 
         if (approvalRequest.decided()) {
-            throw new ConflictException(APPROVAL_CLOSED_MESSAGE, AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
+            throw new ConflictException(
+                approved == null ? ANSWER_CLOSED_MESSAGE : APPROVAL_CLOSED_MESSAGE,
+                AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         }
 
         Map<String, Object> data = new HashMap<>(formData);
 
-        data.put("approved", approved);
+        if (approved != null) {
+            data.put("approved", approved);
+        }
 
         DeferredStreamBridge deferredStreamBridge = new DeferredStreamBridge();
 
@@ -131,7 +138,7 @@ public class WebhookBridgeAgent extends LocalAgent {
 
         try {
             outcome = webhookWorkflowExecutor.resumeStreaming(
-                resumeIdOf(approvalRequest.resumeUrl()), data, deferredStreamBridge);
+                resumeIdOf(approvalRequest.resumeUrl()), data, responder, deferredStreamBridge);
         } catch (ApprovalInputException approvalInputException) {
             if (log.isDebugEnabled()) {
                 log.debug("The approval decision has invalid form inputs: {}", approvalInputException.getMessage());
@@ -140,11 +147,14 @@ public class WebhookBridgeAgent extends LocalAgent {
             throw new ConflictException(
                 approvalInputException.getMessage(), AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         } catch (RuntimeException exception) {
-            throw decisionNotSubmitted(exception);
+            throw decisionNotSubmitted(
+                approved == null ? ANSWER_NOT_SENT_MESSAGE : APPROVAL_NOT_SUBMITTED_MESSAGE, exception);
         }
 
         if (outcome != JobResumeOutcome.OK) {
-            throw new ConflictException(toRefusalMessage(outcome), AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
+            throw new ConflictException(
+                approved == null ? toAnswerRefusalMessage(outcome) : toRefusalMessage(outcome),
+                AiHubChatErrorType.WORKFLOW_APPROVAL_REFUSED);
         }
 
         workflowChatHistory.persistApprovalDecision(threadId, resumeId, approved);
@@ -510,16 +520,17 @@ public class WebhookBridgeAgent extends LocalAgent {
         }
     }
 
-    private static ConfigurationException decisionNotSubmitted(Exception exception) {
+    private static ConfigurationException decisionNotSubmitted(String message, Exception exception) {
         log.warn("Could not submit the approval decision of a workflow chat", exception);
 
         return new ConfigurationException(
-            APPROVAL_NOT_SUBMITTED_MESSAGE, exception, AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_SUBMITTED);
+            message, exception, AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_SUBMITTED);
     }
 
     private static String toAnswerRefusalMessage(JobResumeOutcome outcome) {
         return switch (outcome) {
             case GONE, INVALID_ID -> ANSWER_CLOSED_MESSAGE;
+            case NOT_ALLOWED -> JobResumeFacade.NOT_ALLOWED_TEXT;
             case NOT_YET_SUSPENDED -> ANSWER_TOO_EARLY_MESSAGE;
             default -> ANSWER_NOT_SENT_MESSAGE;
         };
@@ -528,6 +539,7 @@ public class WebhookBridgeAgent extends LocalAgent {
     private static String toRefusalMessage(JobResumeOutcome outcome) {
         return switch (outcome) {
             case GONE -> APPROVAL_CLOSED_MESSAGE;
+            case NOT_ALLOWED -> JobResumeFacade.NOT_ALLOWED_TEXT;
             case REVIEWER_REQUIRED -> WebhookWorkflowExecutor.REVIEWER_REQUIRED_MESSAGE;
             default -> APPROVAL_NOT_SUBMITTED_MESSAGE;
         };

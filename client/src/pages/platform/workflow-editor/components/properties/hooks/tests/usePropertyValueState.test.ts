@@ -309,6 +309,66 @@ describe('useProperty value state', () => {
 
             expect(result.current.mentionInputValue).toBe('');
         });
+
+        // An array item gets its value twice: from the workflow definition, and as the parameterValue
+        // prop its array caches. When the workflow is edited outside the panel (the workflow code
+        // editor), the definition changes one render before the array refreshes its cache, so the
+        // prop is still the old value when this sync runs.
+        it('should adopt a value changed outside the panel while the array item cache is still stale', async () => {
+            const setArrayValue = (value: string) => {
+                hoisted.dataStoreState.workflow = {
+                    definition: JSON.stringify({tasks: [{name: 'mailchimp_1', parameters: {value: [value]}}]}),
+                    id: 'workflow-1',
+                    tasks: [{name: 'mailchimp_1', parameters: {value: [value]}}],
+                    triggers: [],
+                };
+            };
+
+            hoisted.panelStoreState.currentNode = {
+                ...hoisted.panelStoreState.currentNode,
+                parameters: {value: ['one']},
+            };
+
+            setArrayValue('one');
+
+            const {rerender, result} = await renderProperty(
+                {controlType: 'TEXT', name: '0', type: 'STRING'},
+                {arrayIndex: 0, arrayName: 'value', parameterValue: 'one', path: 'value[0]'}
+            );
+
+            expect(result.current.mentionInputValue).toBe('one');
+
+            act(() => setArrayValue('changed'));
+
+            rerender();
+
+            expect(result.current.propertyParameterValue).toBe('changed');
+            expect(result.current.mentionInputValue).toBe('changed');
+        });
+
+        // Deleting an array item re-indexes the ones after it and remounts them with their own values
+        // before the definition has caught up, so on mount the prop still has to win.
+        it('should keep the parameterValue it mounts with when the definition holds another value', async () => {
+            hoisted.panelStoreState.currentNode = {
+                ...hoisted.panelStoreState.currentNode,
+                parameters: {value: ['deleted', 'kept']},
+            };
+
+            hoisted.dataStoreState.workflow = {
+                definition: JSON.stringify({tasks: [{name: 'mailchimp_1'}]}),
+                id: 'workflow-1',
+                tasks: [{name: 'mailchimp_1', parameters: {value: ['deleted', 'kept']}}],
+                triggers: [],
+            };
+
+            const {result} = await renderProperty(
+                {controlType: 'TEXT', name: '0', type: 'STRING'},
+                {arrayIndex: 0, arrayName: 'value', parameterValue: 'kept', path: 'value[0]'}
+            );
+
+            expect(result.current.propertyParameterValue).toBe('kept');
+            expect(result.current.mentionInputValue).toBe('kept');
+        });
     });
 
     describe('input editing', () => {

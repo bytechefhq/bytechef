@@ -20,9 +20,11 @@ import com.bytechef.component.definition.ActionDefinition.WebhookResponse;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.trigger.WebhookRequest;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -52,6 +54,8 @@ public interface WebhookWorkflowExecutor {
      * @param workflowExecutionId the unique identifier of the workflow execution, providing details such as tenant,
      *                            type, and trigger
      * @param webhookRequest      the webhook request containing headers, parameters, and body relevant to the execution
+     * @throws com.bytechef.exception.ConfigurationException if the trigger is an App Event trigger, which starts only
+     *                                                       when its event is fired
      */
     void executeAsync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest);
 
@@ -66,6 +70,8 @@ public interface WebhookWorkflowExecutor {
      * @param sseStreamBridge     the server-sent events (SSE) stream bridge used to facilitate real-time event
      *                            handling, such as events, errors, and stream completion
      * @return a {@code CompletableFuture<Void>} that completes when the workflow run finishes, suspends, stops or fails
+     * @throws com.bytechef.exception.ConfigurationException if the trigger is an App Event trigger, which starts only
+     *                                                       when its event is fired
      */
     CompletableFuture<Void> executeAsync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge);
@@ -82,10 +88,16 @@ public interface WebhookWorkflowExecutor {
      *                            type, and trigger
      * @param webhookRequest      the webhook request containing headers, parameters, and body relevant to the execution
      * @return the result of the synchronous execution, or {@code null} if no result is returned
+     * @throws com.bytechef.exception.ConfigurationException if the trigger is an App Event trigger, which starts only
+     *                                                       when its event is fired
      */
     @Nullable
     Object executeSync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest);
 
+    /**
+     * @throws com.bytechef.exception.ConfigurationException if the trigger is an App Event trigger, which starts only
+     *                                                       when its event is fired
+     */
     @Nullable
     Object executeSync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, LongConsumer jobIdListener);
@@ -100,9 +112,9 @@ public interface WebhookWorkflowExecutor {
      * been signalled, so a bridge must act only on the first of these terminal calls.
      *
      * <p>
-     * When the workflow is disabled the bridge receives a synchronous {@link SseStreamBridge#onError} call with an
-     * {@code IllegalStateException}, mirroring the HTTP controller's pre-existing behaviour. The returned future
-     * completes immediately in that case.
+     * When the workflow is disabled, the bridge receives a synchronous {@link SseStreamBridge#onError} call with an
+     * {@code IllegalStateException}. For an App Event trigger, which starts only when its event is fired, it receives
+     * one with a {@code ConfigurationException}. In both cases the returned future is already completed.
      * </p>
      *
      * @param workflowExecutionId the workflow execution to invoke
@@ -128,12 +140,17 @@ public interface WebhookWorkflowExecutor {
      */
     JobResumeOutcome resumeStreaming(String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge);
 
+    JobResumeOutcome resumeStreaming(
+        String resumeId, Map<String, Object> data, @Nullable Responder responder, SseStreamBridge sseStreamBridge);
+
     /**
      * Returns the trigger flags associated with the workflow's webhook trigger. Cached lookup — the underlying
      * {@code TriggerDefinitionService} call is the same one the controller already uses to decide between sync and
      * async dispatch on the HTTP path.
      */
     WebhookTriggerFlags getWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId);
+
+    WorkflowNodeType getTriggerType(WorkflowExecutionId workflowExecutionId);
 
     /**
      * Returns the trigger flags of a webhook trigger whose enabling is still in progress, so the workflow version that

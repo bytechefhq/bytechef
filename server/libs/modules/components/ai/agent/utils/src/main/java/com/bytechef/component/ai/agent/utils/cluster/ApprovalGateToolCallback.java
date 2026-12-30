@@ -19,9 +19,12 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import com.bytechef.component.ai.llm.tool.AgentStopSignal;
 import com.bytechef.component.ai.llm.tool.GatedToolCallback;
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.time.Duration;
@@ -51,11 +54,25 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
     @Nullable
     private final Duration approvalExpiry;
 
+    @Nullable
+    private final List<Respondent> respondents;
+
     public ApprovalGateToolCallback(
         ToolCallback delegate, ClusterElement gatedClusterElement, @Nullable String gateName,
         List<ClusterElement> approvalChannelClusterElements, Map<String, ComponentConnection> componentConnections,
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext,
         @Nullable Duration approvalExpiry) {
+
+        this(
+            delegate, gatedClusterElement, gateName, approvalChannelClusterElements, componentConnections,
+            clusterElementDefinitionService, actionContext, approvalExpiry, null);
+    }
+
+    public ApprovalGateToolCallback(
+        ToolCallback delegate, ClusterElement gatedClusterElement, @Nullable String gateName,
+        List<ClusterElement> approvalChannelClusterElements, Map<String, ComponentConnection> componentConnections,
+        ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext,
+        @Nullable Duration approvalExpiry, @Nullable List<Respondent> respondents) {
 
         this.agentStopSignal = AgentStopSignal.fetchCurrent();
         this.delegate = delegate;
@@ -66,6 +83,7 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
         this.clusterElementDefinitionService = clusterElementDefinitionService;
         this.actionContext = actionContext;
         this.approvalExpiry = approvalExpiry;
+        this.respondents = respondents == null ? null : List.copyOf(respondents);
     }
 
     @Override
@@ -97,6 +115,9 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
     public String call(String toolInput, @Nullable ToolContext toolContext) {
         AgentStopSignal.throwIfStopped(agentStopSignal);
 
+        ToolEnabledUtils.checkToolEnabled(
+            gatedClusterElement, getToolDefinition(), clusterElementDefinitionService);
+
         String toolName = getName();
 
         Instant expiresAt = Instant.now()
@@ -110,7 +131,18 @@ public class ApprovalGateToolCallback implements GatedToolCallback {
         return ToolApprovalRequestUtils.raise(
             new ToolApprovalRequestUtils.Request(
                 toolName, toolInput, formTitle, formDescription, expiresAt, null, getApprovalChannels(),
-                Map.of(), clusterElementDefinitionService, actionContext));
+                getAdditionalContinueParameters(), clusterElementDefinitionService, actionContext));
+    }
+
+    private Map<String, Object> getAdditionalContinueParameters() {
+        if (respondents == null) {
+            return Map.of();
+        }
+
+        return Respondents.toContinueParameters(
+            respondents, getApprovalChannels().stream()
+                .map(ApprovalChannel::componentConnection)
+                .toList());
     }
 
     private List<ApprovalChannel> getApprovalChannels() {

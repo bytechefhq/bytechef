@@ -39,6 +39,17 @@ Version: 1
     <iframe src="https://www.guidejar.com/embed/31087152-2446-4f70-a391-79f49c45190a?type=1&controls=on" width="100%" height="100%" style={{height:'100%', position:'absolute', inset:0}} allowFullScreen frameBorder="0"></iframe>
 </div>
 
+## Answer in Discord
+
+People can approve requests, answer questions and fill in short forms inside a Discord message. Without this setup, the message has links to a page instead.
+
+1. Open your application in the [Discord Developer Portal](https://discord.com/developers/applications). On the **General Information** page, copy the **Public Key**.
+2. Set the key on the ByteChef server as `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` (property `bytechef.webhook.discord.public-key`) and restart the server. A server has one key, so all Discord connections that answer in Discord use the same application.
+3. Enter the same key in **Application Public Key** of the connection.
+4. On the **General Information** page, set **Interactions Endpoint URL** to `<public-url>/discord/interactivity`, where `<public-url>` is the public address of your ByteChef server. Discord checks the address when you save, so do this after the server has the key.
+
+For what a message can show, see [Resolving in place](/platform/automation/build/workflows/human-in-the-loop#resolving-in-place).
+
 
 
 <hr />

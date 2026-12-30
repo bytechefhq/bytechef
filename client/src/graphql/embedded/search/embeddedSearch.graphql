@@ -4,8 +4,23 @@ query embeddedSearch($query: String!, $limit: Int, $types: [EmbeddedSearchAssetT
         name
         description
         type
+        ... on AutomationProjectConfigurationSearchResult {
+            projectId
+            projectName
+        }
+        ... on AutomationWorkflowSearchResult {
+            codeWorkflow
+            projectId
+            projectName
+            workflowUuid
+        }
         ... on IntegrationInstanceConfigurationSearchResult {
             integrationId
+        }
+        ... on IntegrationWorkflowSearchResult {
+            codeWorkflow
+            integrationId
+            integrationName
         }
     }
 }

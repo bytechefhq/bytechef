@@ -125,6 +125,17 @@ class IntegrationInstanceApiControllerIntTest {
     }
 
     @Test
+    void testAConfigurationWorkflowCannotBeRunWithoutAnIntegrationInstance() {
+        this.webTestClient
+            .post()
+            .uri("/internal/integration-instance-configurations/7/workflows/workflow1/jobs")
+            .accept(MediaType.APPLICATION_JSON)
+            .exchange()
+            .expectStatus()
+            .is4xxClientError();
+    }
+
+    @Test
     void testGetIntegrationInstanceConnectionObfuscatesTheCredentials() {
         String rawToken = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGH";
 

@@ -54,6 +54,11 @@ public class RemoteJobFacadeClient implements JobFacade {
     }
 
     @Override
+    public long createJobWithoutStarting(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void deleteJob(long id) {
         getStub().deleteJob(toIdRequest(id));
     }
@@ -79,18 +84,18 @@ public class RemoteJobFacadeClient implements JobFacade {
     }
 
     @Override
-    public void resumeJob(long id) {
-        getStub().resumeJob(atlasExecutionProtoMapper.toResumeJobRequest(id, null, null));
-    }
-
-    @Override
-    public void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data) {
-        getStub().resumeJob(atlasExecutionProtoMapper.toResumeJobRequest(id, taskExecutionId, data));
+    public void restartJob(long id) {
+        getStub().restartJob(toIdRequest(id));
     }
 
     @Override
     public void resumeClaimedJob(long id, @Nullable Long taskExecutionId, @Nullable Map<String, ?> data) {
         getStub().resumeClaimedJob(atlasExecutionProtoMapper.toResumeJobRequest(id, taskExecutionId, data));
+    }
+
+    @Override
+    public void startCreatedJob(long jobId) {
+        throw new UnsupportedOperationException();
     }
 
     @Override

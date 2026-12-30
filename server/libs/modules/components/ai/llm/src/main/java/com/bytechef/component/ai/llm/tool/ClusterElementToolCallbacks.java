@@ -17,8 +17,10 @@
 package com.bytechef.component.ai.llm.tool;
 
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
+import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
@@ -32,11 +34,13 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
 import com.bytechef.platform.configuration.domain.ClusterElement;
+import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -50,6 +54,8 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  * @author Ivica Cardic
  */
 public class ClusterElementToolCallbacks {
+
+    private static final String AI_AGENT = "aiAgent";
 
     private final AiAgentToolFacade aiAgentToolFacade;
     private final ClusterElementDefinitionService clusterElementDefinitionService;
@@ -148,6 +154,20 @@ public class ClusterElementToolCallbacks {
         return build(clusterElement, componentConnections, null, context, true, true);
     }
 
+    public Optional<ToolCallback> fetchDisabledToolCallback(
+        List<ClusterElement> toolClusterElements, String workflowNodeName, String toolName) {
+
+        for (ClusterElement toolClusterElement : toolClusterElements) {
+            Optional<ClusterElement> clusterElementOptional = fetchClusterElement(toolClusterElement, workflowNodeName);
+
+            if (clusterElementOptional.isPresent()) {
+                return fetchDisabledToolCallback(toolClusterElement, clusterElementOptional.get(), toolName);
+            }
+        }
+
+        return Optional.empty();
+    }
+
     public void recordRuleApprovalResolution(
         List<Long> ruleIds, String componentName, String toolName, String toolCallName, boolean approved,
         @Nullable String approvedBy, @Nullable String rejectionReason, @Nullable Long jobId,
@@ -160,14 +180,31 @@ public class ClusterElementToolCallbacks {
             ruleIds, approved, approvedBy, rejectionReason);
     }
 
+    private Optional<ToolCallback> fetchDisabledToolCallback(
+        ClusterElement toolClusterElement, ClusterElement clusterElement, String toolName) {
+
+        return ToolEnabledUtils.fetchRefusal(toolClusterElement, clusterElementDefinitionService)
+            .or(() -> ToolEnabledUtils.fetchRefusal(clusterElement, clusterElementDefinitionService))
+            .map(refusal -> new AttributedToolCallback(new DisabledToolCallback(toolName, refusal), clusterElement));
+    }
+
     private List<ToolCallback> doBuild(
         Object clusterElementFunction, ClusterElement clusterElement,
         Map<String, ComponentConnection> componentConnections, @Nullable String subagentConversationId,
         ActionContext context) {
 
+        if (isToolCallbackProvider(clusterElementFunction)) {
+            Optional<RuntimeException> refusalOptional = ToolEnabledUtils.fetchRefusal(
+                clusterElement, clusterElementDefinitionService);
+
+            if (refusalOptional.isPresent()) {
+                return List.of(new DisabledToolCallback(clusterElement.getWorkflowNodeName(), refusalOptional.get()));
+            }
+        }
+
         if (clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction providerFunction) {
             try {
-                return getProviderToolCallbacks(
+                return openToolCallbacks(
                     () -> providerFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
                         getConnectionParameters(componentConnections, clusterElement),
@@ -182,7 +219,7 @@ public class ClusterElementToolCallbacks {
                 ComponentConnection componentConnection = componentConnections.get(
                     clusterElement.getWorkflowNodeName());
 
-                return getProviderToolCallbacks(
+                return openToolCallbacks(
                     () -> toolCallbackProviderFunction.apply(
                         ParametersFactory.create(clusterElement.getParameters()),
                         ParametersFactory.create(componentConnection), context),
@@ -193,7 +230,8 @@ public class ClusterElementToolCallbacks {
         } else if (clusterElementFunction instanceof MultipleConnectionsToolFunction) {
             return List.of(
                 aiAgentToolFacade.getFunctionToolCallback(
-                    clusterElement, componentConnections, subagentConversationId, context));
+                    clusterElement, componentConnections, subagentConversationId,
+                    toToolContext(clusterElement, context)));
         } else {
             ComponentConnection componentConnection = componentConnections.get(clusterElement.getWorkflowNodeName());
 
@@ -202,12 +240,38 @@ public class ClusterElementToolCallbacks {
         }
     }
 
+    private static Optional<ClusterElement> fetchClusterElement(
+        ClusterElement toolClusterElement, String workflowNodeName) {
+
+        if (workflowNodeName.equals(toolClusterElement.getWorkflowNodeName())) {
+            return Optional.of(toolClusterElement);
+        }
+
+        ClusterElementMap clusterElementMap = ClusterElementMap.of(toolClusterElement.getExtensions());
+
+        return clusterElementMap.getClusterElements(BaseToolFunction.TOOLS)
+            .stream()
+            .filter(clusterElement -> workflowNodeName.equals(clusterElement.getWorkflowNodeName()))
+            .findFirst();
+    }
+
+    private static ActionContext toToolContext(ClusterElement clusterElement, ActionContext context) {
+        if (!AI_AGENT.equals(clusterElement.getComponentName()) ||
+            !AI_AGENT.equals(clusterElement.getClusterElementName())) {
+
+            return context;
+        }
+
+        Optional<ActionContextAware> runContextOptional = RuleEnforcingToolCallback.fetchRunContext(
+            context, clusterElement);
+
+        return runContextOptional.isPresent() ? runContextOptional.get() : context;
+    }
+
     private Function<Map<String, Object>, Map<String, ?>> getInputParametersResolver(
         Object clusterElementFunction, ClusterElement clusterElement) {
 
-        if (clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction ||
-            clusterElementFunction instanceof ToolCallbackProviderFunction) {
-
+        if (isToolCallbackProvider(clusterElementFunction)) {
             return inputParameters -> inputParameters;
         }
 
@@ -216,7 +280,12 @@ public class ClusterElementToolCallbacks {
         return inputParameters -> aiAgentToolFacade.resolveToolParameters(parameters, inputParameters);
     }
 
-    private static List<ToolCallback> getProviderToolCallbacks(
+    private static boolean isToolCallbackProvider(Object clusterElementFunction) {
+        return clusterElementFunction instanceof MultipleConnectionsToolCallbackProviderFunction ||
+            clusterElementFunction instanceof ToolCallbackProviderFunction;
+    }
+
+    private static List<ToolCallback> openToolCallbacks(
         ToolCallbackProviderOpener toolCallbackProviderOpener, ActionContext context) throws Exception {
 
         ToolCallbackProvider toolCallbackProvider = toolCallbackProviderOpener.open();

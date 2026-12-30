@@ -1289,6 +1289,38 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testUpdateProjectDeploymentRejectsAWorkflowIdOfAnotherProjectVersion() {
+        stubScheduleConnection(1115L, Environment.DEVELOPMENT, workspace.getId());
+
+        long projectDeploymentId = createCronInputProjectDeployment("0/5 15 * * ?", scheduleConnections(1115L));
+
+        ProjectDeploymentDTO currentProjectDeployment = projectDeploymentFacade.getProjectDeployment(
+            projectDeploymentId);
+
+        projectFacade.publishProject(currentProjectDeployment.projectId(), "Published v2 for test", false);
+
+        ProjectDeploymentDTO updateDTO = ProjectDeploymentDTO.builder()
+            .id(projectDeploymentId)
+            .projectId(currentProjectDeployment.projectId())
+            .name(currentProjectDeployment.name())
+            .environment(Environment.DEVELOPMENT)
+            .projectVersion(2)
+            .projectDeploymentWorkflows(currentProjectDeployment.projectDeploymentWorkflows())
+            .version(currentProjectDeployment.version())
+            .build();
+
+        assertThatThrownBy(() -> projectDeploymentFacade.updateProjectDeployment(updateDTO))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("does not belong to project");
+
+        ProjectDeploymentDTO storedProjectDeployment = projectDeploymentFacade.getProjectDeployment(
+            projectDeploymentId);
+
+        assertThat(storedProjectDeployment.projectVersion()).isEqualTo(currentProjectDeployment.projectVersion());
+        assertThat(storedProjectDeployment.projectDeploymentWorkflows()).hasSize(1);
+    }
+
+    @Test
     public void testUpdateProjectDeploymentWorkflowRejectsMovingAnAdminBoundConnectionToAnotherSlot() {
         stubScheduleConnection(1116L, Environment.DEVELOPMENT, foreignWorkspaceId());
 
@@ -3667,6 +3699,58 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testGetStaticWebhookUrlNullWhenOnlyTriggerIsAnAppEvent() {
+        mockStaticWebhookTriggerDefinition("appEvent", "newEvent");
+
+        long projectDeploymentId = createProjectDeploymentWithDefinition(
+            """
+                {
+                    "label": "App Event Workflow",
+                    "triggers": [
+                        {"label": "App Event", "name": "trigger_1", "type": "appEvent/v1/newEvent"}
+                    ],
+                    "tasks": []
+                }""");
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        ProjectDeploymentWorkflowDTO projectDeploymentWorkflowDTO =
+            projectDeploymentDTO.projectDeploymentWorkflows()
+                .getFirst();
+
+        assertThat(projectDeploymentWorkflowDTO.staticWebhookUrl()).isNull();
+    }
+
+    @Test
+    public void testGetStaticWebhookUrlSkipsAppEventTrigger() {
+        mockStaticWebhookTriggerDefinition();
+        mockStaticWebhookTriggerDefinition("appEvent", "newEvent");
+
+        long projectDeploymentId = createProjectDeploymentWithDefinition(
+            """
+                {
+                    "label": "App Event And Webhook Workflow",
+                    "triggers": [
+                        {"label": "App Event", "name": "trigger_1", "type": "appEvent/v1/newEvent"},
+                        {"label": "Webhook", "name": "trigger_2", "type": "webhook/v1/webhook"}
+                    ],
+                    "tasks": []
+                }""");
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        ProjectDeploymentWorkflowDTO projectDeploymentWorkflowDTO =
+            projectDeploymentDTO.projectDeploymentWorkflows()
+                .getFirst();
+
+        String staticWebhookUrl = projectDeploymentWorkflowDTO.staticWebhookUrl();
+
+        assertThat(staticWebhookUrl).isNotNull();
+        assertThat(WorkflowExecutionId.parse(staticWebhookUrl.substring(staticWebhookUrl.lastIndexOf('/') + 1)))
+            .matches(workflowExecutionId -> hasTriggerName(workflowExecutionId, "trigger_2"));
+    }
+
+    @Test
     public void testGetWorkspaceChatWorkflowsUsesTheEnabledHostedChatTrigger() {
         mockChatTriggerDefinition();
 
@@ -3761,12 +3845,16 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     private void mockStaticWebhookTriggerDefinition() {
+        mockStaticWebhookTriggerDefinition("webhook", "webhook");
+    }
+
+    private void mockStaticWebhookTriggerDefinition(String componentName, String triggerName) {
         TriggerDefinition triggerDefinition = mock(TriggerDefinition.class);
 
         when(triggerDefinition.getType()).thenReturn(TriggerType.STATIC_WEBHOOK);
 
         doReturn(triggerDefinition).when(triggerDefinitionService)
-            .getTriggerDefinition("webhook", 1, "webhook");
+            .getTriggerDefinition(componentName, 1, triggerName);
     }
 
     private long createProjectDeploymentWithDefinition(String definition) {

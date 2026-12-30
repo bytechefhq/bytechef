@@ -182,6 +182,16 @@ bytechef:
     approval-task:
       reconciliation:
         enabled: true
+    # Whether Automation is available. When disabled (EE only), its pages are hidden, its public API, API Platform, MCP
+    # and A2A endpoints answer 404 and its triggers start no workflows. Automation and Embedded cannot both be disabled
+    enabled: true
+    project-import:
+      # Maximum number of entries in an imported project or template archive
+      max-entry-count: 1000
+      # Maximum uncompressed size of a single entry in an imported project or template archive
+      max-entry-size: 10MB
+      # Maximum uncompressed size of all entries in an imported project or template archive
+      max-total-size: 50MB
   cache:
     # Cache provider (CAFFEINE | REDIS(EE)) default: CAFFEINE
     provider: CAFFEINE
@@ -189,6 +199,9 @@ bytechef:
     # Cloud provider (AWS(EE) | NONE)
     provider: NONE
   component:
+    bash:
+      # Register the Bash component, which runs scripts on the server as the server's OS user
+      enabled: false
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
       enabled: false
@@ -205,7 +218,13 @@ bytechef:
         max-size: 1GB
     custom-component:
       java:
-        enabled: true
+        # Lets admins upload Java (jar) custom components, which run on the server JVM with full host access and no
+        # sandbox. While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust
+        # every workflow author with the server.
+        enabled: false
+    filesystem:
+      # Register the Filesystem component, which reads and writes files on the server
+      enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true
@@ -256,6 +275,9 @@ bytechef:
     # Origins allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages (EE), e.g.
     # https://app.example.com,https://admin.example.com. Empty lets any origin embed them.
     allowed-parent-origins: []
+    app-event:
+      # How long a fired App Event's Idempotency-Key is remembered after its last use
+      idempotency-key-retention: 24h
     connected-user-workflow:
       # How long a confirmation token from a workflow summary or the enable and delete tools stays valid
       confirmation-ttl: PT30M
@@ -265,6 +287,9 @@ bytechef:
       max-concurrent-generations: 3
       # Workflow builds and changes a connected user may start per UTC day, failed ones included, 0 for no limit
       max-generations-per-user-per-day: 30
+    # Whether Embedded is available (EE). When disabled, its pages are hidden, its API and MCP servers answer 404 and
+    # its triggers, including the ones of connected users, start no workflows
+    enabled: true
     trigger-subscription:
       # Trigger subscriptions a connected user may have, 0 for no limit
       max-per-connected-user: 100
@@ -302,6 +327,7 @@ bytechef:
     auth: false
     base-url: ${bytechef.public-url}
     debug: false
+    failure-notification-throttle-window: 1h
     from: noreply@app.bytechef.io
     host: localhost
     port: 25
@@ -419,8 +445,8 @@ bytechef:
       max-heap-memory: 512MB
     trusted:
       # Lets a script task ask for mode: trusted, which runs it with full host access and no resource limits.
-      # Self-hosted default; set it to false on a multi-tenant deployment.
-      enabled: true
+      # Disabled by default; enable it only if you trust every workflow author with the server.
+      enabled: false
     # Ceilings on what a remote task runner may cost this server: a held worker permit, captured log bytes, and
     # bytes moved in or out of the execution. A runner may override them under its own properties.
     runner-limits:
@@ -444,6 +470,10 @@ bytechef:
       enabled: false
     two-factor-authentication:
       enabled: false
+      # How long TOTP verification stays locked after max-failed-attempts consecutive wrong codes
+      lockout-duration: 15m
+      # Consecutive wrong TOTP codes that lock verification for lockout-duration; 0 disables the lockout
+      max-failed-attempts: 5
   session:
     # HTTP session store (MEMORY | REDIS | JDBC) default: MEMORY
     # REDIS or JDBC share sessions between coordinators, so no sticky sessions are needed.
@@ -469,9 +499,9 @@ bytechef:
       # Token Meta echoes back when verifying the WhatsApp interactivity webhook
       verify-token:
   webhook-delivery:
-    # Hosts that notification webhook, Slack and trigger subscription URLs may use even when they resolve to a private
-    # or loopback address
-    # (comma-separated, matched exactly). Empty blocks every private address.
+    # Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even
+    # when they resolve to a private or loopback address (comma-separated, matched exactly). Empty blocks every
+    # private address.
     allowed-hosts:
     # Outbound webhook POSTs (job status and task started webhooks, notification webhooks, Slack)
     # in flight at once across all endpoints; each endpoint receives one delivery at a time.
@@ -500,7 +530,14 @@ bytechef:
   workflow:
     code-workflow:
       java:
-        enabled: true
+        # Lets Java (jar) code workflows be uploaded; they run on the server JVM with full host access and no sandbox.
+        # While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust every
+        # workflow author with the server.
+        enabled: false
+    config:
+      # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
+      # lookup
+      allowed-prefixes:
     execution:
       agent:
         # Maximum nesting depth of sub-workflows called by AI agent tools default: 10

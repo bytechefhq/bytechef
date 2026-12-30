@@ -14,8 +14,13 @@ package com.bytechef.ee.embedded.configuration.search;
  */
 public enum EmbeddedSearchAssetType {
 
+    AUTOMATION_PROJECT,
+    AUTOMATION_PROJECT_CONFIGURATION,
+    AUTOMATION_WORKFLOW,
     CONNECTED_USER,
+    CONNECTION,
     INTEGRATION,
     INTEGRATION_INSTANCE_CONFIGURATION,
+    INTEGRATION_WORKFLOW,
     MCP_SERVER
 }

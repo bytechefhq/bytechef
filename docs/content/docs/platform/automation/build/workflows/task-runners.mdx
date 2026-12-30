@@ -108,7 +108,7 @@ bytechef:
       max-log-bytes: 1MB
       max-transfer-bytes: 512MB
     trusted:
-      enabled: true              # lets tasks choose the GraalVM runner's Trusted mode
+      enabled: false             # set true to let tasks choose the GraalVM runner's Trusted mode; only if you trust every workflow author with the server
 ```
 
 `runner-limits` applies to Docker, Kubernetes and AWS Batch, and each of them can override it under its own
@@ -325,8 +325,8 @@ Its one property is **Mode**:
 | `strict` (default) | No file system, no environment, no process or thread creation, and the CPU and heap limits of `bytechef.script.sandbox`. |
 | `trusted` | Every restriction lifted. The script runs inside the server process with full host access and reflection. No CPU or heap limit; a wall-clock timeout of 5 minutes applies unless the task sets **Timeout (seconds)**. |
 
-The **Trusted** option is offered while `bytechef.script.trusted.enabled` is `true`, which the shipped self-hosted
-configuration sets. With it set to `false`, a task that asks for it anyway fails with
+The **Trusted** option is offered only while an operator has set `bytechef.script.trusted.enabled` to `true`; the
+shipped configuration leaves it `false`. With it `false`, a task that asks for it anyway fails with
 *The GraalVM runner's 'trusted' mode is not enabled. An operator must enable it with
 bytechef.script.trusted.enabled=true.*
 
@@ -335,10 +335,9 @@ bytechef.script.trusted.enabled=true.*
 ```
 
 <Callout type="warn" title="Trusted mode is the server's own access">
-A trusted script can read the server's files, environment and memory, including other tenants' data. It is on by
-default because a self-hosted installation already trusts workflow authors with Java code workflows and custom
-components. Turn it off on a multi-tenant installation, or wherever workflow authors are not trusted with the server
-itself.
+A trusted script can read the server's files, environment and memory, including other tenants' data. It is off by
+default. Turn it on only on a single-tenant installation where every workflow author is trusted with the server
+itself; leave it off on any multi-tenant deployment.
 </Callout>
 
 Script tools for AI agents, script item processors and AI skill scripts always run in strict mode on GraalVM; they
@@ -877,8 +876,9 @@ Reach for **Commands** when the work is a few shell or interpreter lines; reach 
 ## Migrating from the Bash component
 
 The [Bash](/reference/components/bash_v1) component (`bash/v1/execute`) is deprecated in favour of the Script
-component's Bash action, and its action is labelled as deprecated in the editor's node palette. Workflows that use it
-keep running.
+component's Bash action, and its action is labelled as deprecated in the editor's node palette. The component
+is off by default: a workflow that uses it fails at that step until you migrate the step or your operator sets
+`bytechef.component.bash.enabled=true`.
 
 The Bash component runs its script directly on the server, with the server's own environment and working directory and
 without a timeout, outside any runner an operator can switch off. The Bash action runs only on a runner the operator

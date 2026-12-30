@@ -36,6 +36,8 @@ import org.jspecify.annotations.Nullable;
  */
 public interface ClusterElementDefinitionService extends OperationDefinitionService {
 
+    void checkToolEnabled(String componentName, int componentVersion, String clusterElementName);
+
     List<Property> executeDynamicProperties(
         String componentName, int componentVersion, String clusterElementName, String propertyName,
         Map<String, ?> inputParameters, List<String> lookupDependsOnPaths,

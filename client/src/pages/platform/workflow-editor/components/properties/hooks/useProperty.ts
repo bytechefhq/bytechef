@@ -24,6 +24,11 @@ import {
     shouldIncludeInMetadata,
     toFormulaValue,
 } from '@/pages/platform/workflow-editor/components/properties/propertyInputMode';
+import {isExpressionText} from '@/pages/platform/workflow-editor/components/properties/respondentRows';
+import {
+    isEmptyExpressionValue,
+    isRespondentsProperty,
+} from '@/pages/platform/workflow-editor/components/properties/respondentsProperty';
 import {useWorkflowEditor} from '@/pages/platform/workflow-editor/providers/workflowEditorProvider';
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
 import useWorkflowEditorStore from '@/pages/platform/workflow-editor/stores/useWorkflowEditorStore';
@@ -66,6 +71,7 @@ import {
     useRef,
     useState,
 } from 'react';
+import isEqual from 'react-fast-compare';
 import {Control, FieldValues, FormState} from 'react-hook-form';
 import sanitizeHtml from 'sanitize-html';
 import {useDebouncedCallback} from 'use-debounce';
@@ -143,6 +149,7 @@ type UsePropertyReturnType = {
     handleSelectChange: (value: string, name: string) => void;
     handleSelectKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
     handleSinglePillAbandoned: () => boolean;
+    handleValueClear?: () => void;
     expressionEnabled: boolean | undefined;
     hasError: boolean;
     hidden: boolean | undefined;
@@ -267,6 +274,9 @@ export const useProperty = ({
     const loadedSelectOptionValuesRef = useRef<Array<string> | undefined>(undefined);
     const onValueReplacedRef = useRef(onValueReplaced);
     const parameterValueRef = useRef(parameterValue);
+    // The value the workflow definition held at this property's path when it was last read, wrapped so that
+    // "not read yet" differs from a read that found no value.
+    const definitionValueRef = useRef<{value: unknown} | undefined>(undefined);
     const pillEntryKeepsOptionRef = useRef(false);
 
     onValueReplacedRef.current = onValueReplaced;
@@ -487,6 +497,8 @@ export const useProperty = ({
     );
 
     const stringSelect = isStringSelect(controlType, type);
+
+    const clearedByDeleting = !control && isRespondentsProperty(property);
 
     // A select, a date or time picker, a builder or a code editor has no text entry that shows a pill, so it carries a
     // Dynamic switch, and its pill editor stays up until that switch is turned off. An array item's object has no label
@@ -1085,6 +1097,25 @@ export const useProperty = ({
         setEditorFocusRequest({initialInput, token: Date.now()});
     }, []);
 
+    const handleValueClear = useMemo(() => {
+        if (!clearedByDeleting || !path) {
+            return undefined;
+        }
+
+        return () => {
+            const storedValue = safeResolvePath(
+                useWorkflowNodeDetailsPanelStore.getState().currentNode?.parameters,
+                path
+            );
+
+            if (storedValue !== undefined && typeof storedValue !== 'string') {
+                return;
+            }
+
+            handleDeleteCustomPropertyClick(path);
+        };
+    }, [clearedByDeleting, handleDeleteCustomPropertyClick, path]);
+
     const saveResolvedValue = useCallback(
         (value: unknown) => {
             if (
@@ -1092,6 +1123,12 @@ export const useProperty = ({
                 !workflow.id ||
                 !(updateWorkflowNodeParameterMutation || updateClusterElementParameterMutation)
             ) {
+                return;
+            }
+
+            if (handleValueClear && isEmptyExpressionValue(value)) {
+                handleValueClear();
+
                 return;
             }
 
@@ -1105,7 +1142,15 @@ export const useProperty = ({
                 workflowId: workflow.id,
             });
         },
-        [custom, path, type, updateClusterElementParameterMutation, updateWorkflowNodeParameterMutation, workflow.id]
+        [
+            custom,
+            handleValueClear,
+            path,
+            type,
+            updateClusterElementParameterMutation,
+            updateWorkflowNodeParameterMutation,
+            workflow.id,
+        ]
     );
 
     const handleFormulaSwitch = useCallback(() => {
@@ -1345,9 +1390,11 @@ export const useProperty = ({
             const holdsNoPill =
                 stringSelect && typeof value === 'string' && !value.startsWith('=') && !value.includes('${');
 
-            return !holdsNoPill && validatePropertyValue(value);
+            const holdsNoExpression = clearedByDeleting && !isExpressionText(String(value));
+
+            return !holdsNoPill && !holdsNoExpression && validatePropertyValue(value);
         },
-        [stringSelect, validatePropertyValue]
+        [clearedByDeleting, stringSelect, validatePropertyValue]
     );
 
     const handleControlledFormulaSwitch = useCallback(
@@ -2015,28 +2062,47 @@ export const useProperty = ({
             return;
         }
 
+        const definitionReadable = !!workflow.definition && !!currentNode?.name && !!name && !!path;
+
+        const valueFromWorkflowDefinition = definitionReadable
+            ? safeResolvePath(
+                  encodeParameters((memoizedWorkflowTask?.parameters || memoizedClusterElementTask?.parameters) ?? {}),
+                  encodePath(path!)
+              )
+            : undefined;
+
+        const previousDefinitionValue = definitionValueRef.current;
+
+        if (definitionReadable) {
+            definitionValueRef.current = {value: valueFromWorkflowDefinition};
+        }
+
         if (isSavingRef.current) {
             isSavingRef.current = false;
 
             return;
         }
 
-        if (!workflow.definition || !currentNode?.name || !name || !path) {
+        if (!definitionReadable) {
             return;
         }
 
-        const encodedParameters = encodeParameters(
-            (memoizedWorkflowTask?.parameters || memoizedClusterElementTask?.parameters) ?? {}
-        );
+        // The parameterValue prop of an array item or object entry is a copy its parent keeps of the saved
+        // parameters, and it is refreshed one render after the definition. It wins on mount, when a deleted
+        // sibling re-indexed this property before the definition caught up. Once this property has seen the
+        // definition, a different value at its path means the workflow changed since, so that value wins and
+        // the copy is ignored.
+        const definitionValueChanged =
+            previousDefinitionValue !== undefined &&
+            !isEqual(previousDefinitionValue.value, valueFromWorkflowDefinition);
 
-        const encodedPath = encodePath(path);
+        if (definitionValueChanged || parameterValueRef.current === undefined) {
+            resolveParameterValue(valueFromWorkflowDefinition);
 
-        const valueFromWorkflowDefinition = safeResolvePath(encodedParameters, encodedPath);
+            return;
+        }
 
-        const nextParameterValue =
-            parameterValueRef.current !== undefined ? parameterValueRef.current : valueFromWorkflowDefinition;
-
-        resolveParameterValue(nextParameterValue, {authoritativeValue: parameterValueRef.current});
+        resolveParameterValue(parameterValueRef.current, {authoritativeValue: parameterValueRef.current});
         // eslint-disable-next-line react-hooks/exhaustive-deps -- sync when workflow JSON changes; read latest parameterValue via ref
     }, [workflow.definition]);
 
@@ -2164,6 +2230,7 @@ export const useProperty = ({
         handleSelectChange,
         handleSelectKeyDown,
         handleSinglePillAbandoned,
+        handleValueClear,
         hasDynamicSwitch,
         hasError,
         hidden,

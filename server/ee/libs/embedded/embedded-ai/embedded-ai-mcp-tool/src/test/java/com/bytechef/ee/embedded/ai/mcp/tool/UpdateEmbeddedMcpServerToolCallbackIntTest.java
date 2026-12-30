@@ -51,7 +51,6 @@ class UpdateEmbeddedMcpServerToolCallbackIntTest extends AbstractEmbeddedMcpServ
         assertThat(updatedMcpServer.isEnabled()).isFalse();
         assertThat(updatedMcpServer.getName()).isEqualTo("Support");
         assertThat(updatedMcpServer.isAuthenticationRequired()).isEqualTo(mcpServer.isAuthenticationRequired());
-        assertThat(updatedMcpServer.isEnforceToolAuthorization()).isEqualTo(mcpServer.isEnforceToolAuthorization());
     }
 
     @Test

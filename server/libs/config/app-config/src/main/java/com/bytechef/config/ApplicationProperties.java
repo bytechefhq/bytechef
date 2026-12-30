@@ -32,6 +32,7 @@ import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -41,8 +42,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.DeprecatedConfigurationProperty;
+import org.springframework.boot.convert.DurationUnit;
 import org.springframework.util.unit.DataSize;
 
 /**
@@ -53,7 +58,9 @@ import org.springframework.util.unit.DataSize;
  */
 @ConfigurationProperties(prefix = "bytechef", ignoreUnknownFields = false)
 @SuppressFBWarnings("EI")
-public class ApplicationProperties {
+public class ApplicationProperties implements InitializingBean {
+
+    private static final Logger log = LoggerFactory.getLogger(ApplicationProperties.class);
 
     /**
      * Application edition type.
@@ -294,6 +301,23 @@ public class ApplicationProperties {
      * Workflow templates configuration
      */
     private WorkflowTemplates workflowTemplates = new WorkflowTemplates();
+
+    @Override
+    public void afterPropertiesSet() {
+        if (!automation.isEnabled() && !(embedded.isEnabled() && edition == Edition.EE)) {
+            throw new IllegalStateException(
+                "At least one of Automation and Embedded must be available. Set bytechef.automation.enabled to true, " +
+                    "or use the Enterprise Edition with bytechef.embedded.enabled set to true.");
+        }
+
+        if (!automation.isEnabled()) {
+            log.info("Automation is disabled by bytechef.automation.enabled, its triggers do not start workflows");
+        }
+
+        if (!embedded.isEnabled()) {
+            log.info("Embedded is disabled by bytechef.embedded.enabled, its triggers do not start workflows");
+        }
+    }
 
     public Ai getAi() {
         return ai;
@@ -3930,12 +3954,35 @@ public class ApplicationProperties {
 
         private ApprovalTask approvalTask = new ApprovalTask();
 
+        /**
+         * Whether Automation is available. Not set means enabled.
+         */
+        private Boolean enabled;
+
+        private ProjectImport projectImport = new ProjectImport();
+
         public ApprovalTask getApprovalTask() {
             return approvalTask;
         }
 
+        public boolean isEnabled() {
+            return !Boolean.FALSE.equals(enabled);
+        }
+
+        public ProjectImport getProjectImport() {
+            return projectImport;
+        }
+
         public void setApprovalTask(ApprovalTask approvalTask) {
             this.approvalTask = approvalTask;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public void setProjectImport(ProjectImport projectImport) {
+            this.projectImport = projectImport;
         }
 
         public static class ApprovalTask {
@@ -3961,6 +4008,39 @@ public class ApplicationProperties {
                 public void setEnabled(boolean enabled) {
                     this.enabled = enabled;
                 }
+            }
+        }
+
+        public static class ProjectImport {
+
+            private int maxEntryCount;
+
+            private DataSize maxEntrySize;
+
+            private DataSize maxTotalSize;
+
+            public int getMaxEntryCount() {
+                return maxEntryCount;
+            }
+
+            public DataSize getMaxEntrySize() {
+                return maxEntrySize;
+            }
+
+            public DataSize getMaxTotalSize() {
+                return maxTotalSize;
+            }
+
+            public void setMaxEntryCount(int maxEntryCount) {
+                this.maxEntryCount = maxEntryCount;
+            }
+
+            public void setMaxEntrySize(DataSize maxEntrySize) {
+                this.maxEntrySize = maxEntrySize;
+            }
+
+            public void setMaxTotalSize(DataSize maxTotalSize) {
+                this.maxTotalSize = maxTotalSize;
             }
         }
     }
@@ -4198,6 +4278,11 @@ public class ApplicationProperties {
     public static class Component {
 
         /**
+         * Bash component configuration
+         */
+        private Bash bash = new Bash();
+
+        /**
          * Claude Code component configuration
          */
         private ClaudeCode claudeCode = new ClaudeCode();
@@ -4208,9 +4293,18 @@ public class ApplicationProperties {
         private CustomComponent customComponent = new CustomComponent();
 
         /**
+         * Filesystem component configuration
+         */
+        private Filesystem filesystem = new Filesystem();
+
+        /**
          * Component registry configuration
          */
         private Registry registry = new Registry();
+
+        public Bash getBash() {
+            return bash;
+        }
 
         public ClaudeCode getClaudeCode() {
             return claudeCode;
@@ -4220,8 +4314,16 @@ public class ApplicationProperties {
             return customComponent;
         }
 
+        public Filesystem getFilesystem() {
+            return filesystem;
+        }
+
         public Registry getRegistry() {
             return registry;
+        }
+
+        public void setBash(Bash bash) {
+            this.bash = bash;
         }
 
         public void setClaudeCode(ClaudeCode claudeCode) {
@@ -4232,8 +4334,31 @@ public class ApplicationProperties {
             this.customComponent = customComponent;
         }
 
+        public void setFilesystem(Filesystem filesystem) {
+            this.filesystem = filesystem;
+        }
+
         public void setRegistry(Registry registry) {
             this.registry = registry;
+        }
+
+        /**
+         * Bash component settings.
+         */
+        public static class Bash {
+
+            /**
+             * Whether the Bash component is registered
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
         }
 
         /**
@@ -4344,9 +4469,9 @@ public class ApplicationProperties {
             public static class Java {
 
                 /**
-                 * Whether uploading of Java (jar) custom components is enabled. When disabled, Java custom component
-                 * upload requests are rejected while other languages and previously uploaded Java custom components
-                 * keep working.
+                 * Whether Java (jar) custom components are enabled. When disabled, Java custom component upload
+                 * requests are rejected and stored Java custom components are not loaded, while other languages keep
+                 * working.
                  */
                 private boolean enabled;
 
@@ -4357,6 +4482,25 @@ public class ApplicationProperties {
                 public void setEnabled(boolean enabled) {
                     this.enabled = enabled;
                 }
+            }
+        }
+
+        /**
+         * Filesystem component settings.
+         */
+        public static class Filesystem {
+
+            /**
+             * Whether the Filesystem component is registered
+             */
+            private boolean enabled;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
             }
         }
 
@@ -5012,6 +5156,11 @@ public class ApplicationProperties {
     public static class Embedded {
 
         private List<String> allowedParentOrigins = List.of();
+
+        /**
+         * Firing of App Events
+         */
+        private AppEvent appEvent = new AppEvent();
         private Pages pages = new Pages();
 
         /**
@@ -5020,12 +5169,21 @@ public class ApplicationProperties {
         private ConnectedUserWorkflow connectedUserWorkflow = new ConnectedUserWorkflow();
 
         /**
+         * Whether Embedded is available. Not set means enabled.
+         */
+        private Boolean enabled;
+
+        /**
          * Delivery of connected user trigger subscription events to the developer's webhook endpoint
          */
         private TriggerSubscription triggerSubscription = new TriggerSubscription();
 
         public List<String> getAllowedParentOrigins() {
             return allowedParentOrigins;
+        }
+
+        public AppEvent getAppEvent() {
+            return appEvent;
         }
 
         public ConnectedUserWorkflow getConnectedUserWorkflow() {
@@ -5040,12 +5198,24 @@ public class ApplicationProperties {
             return triggerSubscription;
         }
 
+        public boolean isEnabled() {
+            return !Boolean.FALSE.equals(enabled);
+        }
+
         public void setAllowedParentOrigins(List<String> allowedParentOrigins) {
             this.allowedParentOrigins = allowedParentOrigins;
         }
 
+        public void setAppEvent(AppEvent appEvent) {
+            this.appEvent = appEvent;
+        }
+
         public void setConnectedUserWorkflow(ConnectedUserWorkflow connectedUserWorkflow) {
             this.connectedUserWorkflow = connectedUserWorkflow;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
         }
 
         public void setPages(Pages pages) {
@@ -5054,6 +5224,23 @@ public class ApplicationProperties {
 
         public void setTriggerSubscription(TriggerSubscription triggerSubscription) {
             this.triggerSubscription = triggerSubscription;
+        }
+
+        public static class AppEvent {
+
+            /**
+             * How long a fired App Event's Idempotency-Key is remembered after its last use
+             */
+            @DurationUnit(ChronoUnit.HOURS)
+            private Duration idempotencyKeyRetention;
+
+            public Duration getIdempotencyKeyRetention() {
+                return idempotencyKeyRetention;
+            }
+
+            public void setIdempotencyKeyRetention(Duration idempotencyKeyRetention) {
+                this.idempotencyKeyRetention = idempotencyKeyRetention;
+            }
         }
 
         public static class ConnectedUserWorkflow {
@@ -5490,6 +5677,12 @@ public class ApplicationProperties {
         private boolean debug;
 
         /**
+         * Minimum time between two job failed emails of the same notification and workflow. Zero sends an email for
+         * every failure.
+         */
+        private Duration failureNotificationThrottleWindow;
+
+        /**
          * Email address to use as sender
          */
         private String from;
@@ -5556,6 +5749,14 @@ public class ApplicationProperties {
 
         public void setDebug(boolean debug) {
             this.debug = debug;
+        }
+
+        public Duration getFailureNotificationThrottleWindow() {
+            return failureNotificationThrottleWindow;
+        }
+
+        public void setFailureNotificationThrottleWindow(Duration failureNotificationThrottleWindow) {
+            this.failureNotificationThrottleWindow = failureNotificationThrottleWindow;
         }
 
         public String getFrom() {
@@ -6778,12 +6979,33 @@ public class ApplicationProperties {
              */
             private boolean enabled;
 
+            @DurationUnit(ChronoUnit.MINUTES)
+            private Duration lockoutDuration;
+
+            private int maxFailedAttempts;
+
             public boolean isEnabled() {
                 return enabled;
             }
 
+            public Duration getLockoutDuration() {
+                return lockoutDuration;
+            }
+
+            public int getMaxFailedAttempts() {
+                return maxFailedAttempts;
+            }
+
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
+            }
+
+            public void setLockoutDuration(Duration lockoutDuration) {
+                this.lockoutDuration = lockoutDuration;
+            }
+
+            public void setMaxFailedAttempts(int maxFailedAttempts) {
+                this.maxFailedAttempts = maxFailedAttempts;
             }
         }
     }
@@ -7182,8 +7404,8 @@ public class ApplicationProperties {
     public static class WebhookDelivery {
 
         /**
-         * Hosts that notification webhook, Slack and trigger subscription URLs may use even when they resolve to a
-         * private or loopback address, matched exactly and ignoring case
+         * Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use
+         * even when they resolve to a private or loopback address, matched exactly and ignoring case
          */
         private List<String> allowedHosts = List.of();
 
@@ -7314,6 +7536,11 @@ public class ApplicationProperties {
         private CodeWorkflow codeWorkflow = new CodeWorkflow();
 
         /**
+         * Configuration of the config() expression function
+         */
+        private Config config = new Config();
+
+        /**
          * Workflow execution configuration
          */
         private Execution execution = new Execution();
@@ -7337,6 +7564,10 @@ public class ApplicationProperties {
             return codeWorkflow;
         }
 
+        public Config getConfig() {
+            return config;
+        }
+
         public Execution getExecution() {
             return execution;
         }
@@ -7357,6 +7588,10 @@ public class ApplicationProperties {
             this.codeWorkflow = codeWorkflow;
         }
 
+        public void setConfig(Config config) {
+            this.config = config;
+        }
+
         public void setExecution(Execution execution) {
             this.execution = execution;
         }
@@ -7371,6 +7606,19 @@ public class ApplicationProperties {
 
         public void setTestOutput(TestOutput testOutput) {
             this.testOutput = testOutput;
+        }
+
+        public static class Config {
+
+            private List<String> allowedPrefixes;
+
+            public List<String> getAllowedPrefixes() {
+                return allowedPrefixes;
+            }
+
+            public void setAllowedPrefixes(List<String> allowedPrefixes) {
+                this.allowedPrefixes = allowedPrefixes;
+            }
         }
 
         /**
@@ -7413,7 +7661,8 @@ public class ApplicationProperties {
             public static class Java {
 
                 /**
-                 * Whether uploading of Java (jar) code workflows is enabled
+                 * Whether Java (jar) code workflows are enabled. When disabled, Java code workflow uploads are rejected
+                 * and stored Java code workflows are not loaded, while other languages keep working.
                  */
                 private boolean enabled;
 

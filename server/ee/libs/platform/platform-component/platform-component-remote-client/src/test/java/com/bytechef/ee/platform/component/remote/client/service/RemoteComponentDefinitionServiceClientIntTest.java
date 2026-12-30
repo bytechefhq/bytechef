@@ -92,8 +92,10 @@ class RemoteComponentDefinitionServiceClientIntTest {
             .extracting(AgentChannelDefinition::getName)
             .containsExactly(AGENT_CHANNEL);
         assertThat(agentChannelDefinitions.getFirst())
-            .extracting(AgentChannelDefinition::getComponentName, AgentChannelDefinition::getMessagePath)
-            .containsExactly(COMPONENT_NAME, "text");
+            .extracting(
+                AgentChannelDefinition::getComponentName, AgentChannelDefinition::getMessagePath,
+                AgentChannelDefinition::getPersonIdPath)
+            .containsExactly(COMPONENT_NAME, "text", "userId");
         assertThat(remoteComponentDefinitionServiceClient.fetchAgentChannelDefinition(AGENT_CHANNEL)).isPresent();
         assertThat(remoteComponentDefinitionServiceClient.fetchAgentChannelDefinition("missing")).isEmpty();
     }

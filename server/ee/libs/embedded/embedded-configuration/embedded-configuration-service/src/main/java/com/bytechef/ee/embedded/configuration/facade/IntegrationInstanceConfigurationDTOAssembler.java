@@ -9,9 +9,11 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.domain.SuspendedJobs;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
+import com.bytechef.ee.embedded.configuration.domain.IntegrationInstance;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfiguration;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationInstanceConfigurationWorkflow;
 import com.bytechef.ee.embedded.configuration.domain.IntegrationWorkflow;
@@ -20,6 +22,7 @@ import com.bytechef.ee.embedded.configuration.dto.IntegrationInstanceConfigurati
 import com.bytechef.ee.embedded.configuration.dto.IntegrationInstanceConfigurationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceConfigurationWorkflowService;
+import com.bytechef.ee.embedded.configuration.service.IntegrationInstanceService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationService;
 import com.bytechef.ee.embedded.configuration.service.IntegrationWorkflowService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -39,6 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
 
 /**
@@ -55,6 +59,7 @@ public class IntegrationInstanceConfigurationDTOAssembler {
     private final ConnectionDefinitionService connectionDefinitionService;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
+    private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationService integrationService;
     private final IntegrationWorkflowService integrationWorkflowService;
     private final JobService jobService;
@@ -68,15 +73,16 @@ public class IntegrationInstanceConfigurationDTOAssembler {
         ConnectionDefinitionService connectionDefinitionService,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
-        IntegrationService integrationService, IntegrationWorkflowService integrationWorkflowService,
-        JobService jobService, PrincipalJobService principalJobService, TagService tagService,
-        WorkflowService workflowService) {
+        IntegrationInstanceService integrationInstanceService, IntegrationService integrationService,
+        IntegrationWorkflowService integrationWorkflowService, JobService jobService,
+        PrincipalJobService principalJobService, TagService tagService, WorkflowService workflowService) {
 
         this.categoryService = categoryService;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionDefinitionService = connectionDefinitionService;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
+        this.integrationInstanceService = integrationInstanceService;
         this.integrationService = integrationService;
         this.integrationWorkflowService = integrationWorkflowService;
         this.jobService = jobService;
@@ -144,6 +150,12 @@ public class IntegrationInstanceConfigurationDTOAssembler {
             .map(BaseProperty::getName)
             .toList();
 
+        List<Long> integrationInstanceIds = integrationInstanceService
+            .getIntegrationInstances(integrationInstanceConfiguration.getId())
+            .stream()
+            .map(IntegrationInstance::getId)
+            .toList();
+
         return new IntegrationInstanceConfigurationDTO(
             filterParameters(integrationInstanceConfiguration.getConnectionParameters(), authorizationPropertyNames),
             filterParameters(integrationInstanceConfiguration.getConnectionParameters(), connectionPropertyNames),
@@ -163,8 +175,7 @@ public class IntegrationInstanceConfigurationDTOAssembler {
 
                     return new IntegrationInstanceConfigurationWorkflowDTO(
                         integrationInstanceConfigurationWorkflow,
-                        getWorkflowLastExecutionDate(
-                            integrationInstanceConfiguration.getId(), workflowUuidWorkflowIds),
+                        getWorkflowLastExecutionDate(integrationInstanceIds, workflowUuidWorkflowIds),
                         workflowService.getWorkflow(integrationInstanceConfigurationWorkflow.getWorkflowId()),
                         workflowUuid);
                 }),
@@ -214,16 +225,24 @@ public class IntegrationInstanceConfigurationDTOAssembler {
         return integration.getCategoryId() == null ? null : categoryService.getCategory(integration.getCategoryId());
     }
 
-    private Instant getJobEndDate(Long jobId) {
+    private Instant getJobLastExecutionDate(Long jobId) {
         Job job = jobService.getJob(jobId);
 
-        return job.getEndDate();
+        return SuspendedJobs.getLastExecutionDate(job);
     }
 
-    private Instant getWorkflowLastExecutionDate(long integrationInstanceConfigurationId, List<String> workflowIds) {
-        return principalJobService.fetchLastWorkflowJobId(
-            integrationInstanceConfigurationId, workflowIds, PlatformType.EMBEDDED)
-            .map(this::getJobEndDate)
+    private Instant getWorkflowLastExecutionDate(List<Long> integrationInstanceIds, List<String> workflowIds) {
+        if (integrationInstanceIds.isEmpty()) {
+            return null;
+        }
+
+        Page<Long> jobIdsPage = principalJobService.getJobIds(
+            null, null, null, integrationInstanceIds, PlatformType.EMBEDDED, workflowIds, false, 0);
+
+        return jobIdsPage.getContent()
+            .stream()
+            .findFirst()
+            .map(this::getJobLastExecutionDate)
             .orElse(null);
     }
 

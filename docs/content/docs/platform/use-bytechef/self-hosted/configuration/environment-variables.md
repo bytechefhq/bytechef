@@ -229,7 +229,7 @@ effort, so the model picker offers `OFF` only where it works. Users can pick ano
 | `BYTECHEF_APPROVAL_SIGNED_TOKEN_CLOCK_SKEW` | Tolerance added to a link's expiry when it is checked, for clocks that differ between apps (ISO-8601 duration) | `PT60S` |
 | `BYTECHEF_WORKFLOW_EXECUTION_APPROVAL_EXPIRY_ENABLED` | Enable the sweep that fails a run shortly after its pending approval expires | `true` |
 | `BYTECHEF_AUTOMATION_APPROVAL_TASK_RECONCILIATION_ENABLED` | Mark an open Approval Tasks entry as expired when its approval expires, instead of leaving it open with a dead link | `true` |
-| `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the Approve and Discard button callbacks; set the same key on the Discord connection | - |
+| `BYTECHEF_WEBHOOK_DISCORD_PUBLIC_KEY` | Public key of the Discord app whose Interactions Endpoint URL is `<public-url>/discord/interactivity`. It verifies the signature of the button presses and answers sent from Discord messages; set the same key on the Discord connection | - |
 | `BYTECHEF_WEBHOOK_WHATSAPP_VERIFY_TOKEN` | Token that Meta sends back when it verifies the WhatsApp interactivity webhook at `<public-url>/whatsapp/interactivity`. Without it, the verification request is refused | - |
 
 ## Asset File Configuration
@@ -277,6 +277,12 @@ The Context Store sync engine writes records to Postgres by default (the same da
 |---|---|---|
 | `BYTECHEF_ASYNC_CONCURRENCY_LIMIT` | Upper bound on concurrent tasks on the default async executor, which carries mail, notifications and other background work. There is no queue: a submitter waits for a permit. Workflow task and trigger execution are bounded separately by the worker variables below | `200` |
 
+## Automation Configuration
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_AUTOMATION_ENABLED` | Whether Automation is available. When `false`, its pages are hidden, its public API, API Platform endpoints, MCP and A2A servers answer 404, and its triggers, schedules and webhooks no longer start workflows. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. Workflows and trigger subscriptions of Embedded's connected users keep running. Files shared with a public link stay available. The Approval Tasks page stays reachable by its URL. On a distributed deployment, set the same value on every service. Can be `false` only in the Enterprise Edition and while Embedded is enabled | `true` |
+
 ## Cache Configuration
 
 | Environment Variable | Description | Default Value |
@@ -297,14 +303,16 @@ The Context Store sync engine writes records to Postgres by default (the same da
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_COMPONENT_BASH_ENABLED` | Register the deprecated [Bash](/reference/components/bash_v1) component. Its scripts run on the server with the server's environment and files, so enable it only where every workflow author is trusted with the server | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_ENABLED` | Register the [Claude Code](/reference/components/claude-code_v1) component. Its agent runs with full tool permissions on the server, so enable it only on trusted single-tenant installations | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_BASEDIR` | Directory under which each workflow gets the [working directory](/reference/components/claude-code_v1#how-a-run-works) of its Claude Code runs. The directories are kept between runs. When empty, Chat fails at run time | `${user.home}/bytechef/data/claude-code-workspaces` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_CLEANUP_INTERVAL` | How often each node removes expired Claude Code test workspaces and the workspaces of deleted tenants, deployments, integration instances and workflows | `1h` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_IDLE_RETENTION` | Remove deployed Claude Code workspaces in which nothing changed for this long. When empty, they are kept while their deployment exists | |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_MAX_SIZE` | Largest size of one Claude Code workspace. Write, Edit and MultiEdit are refused past it, and only cleanup commands run while a workspace is over it. `0` means no limit | `1GB` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_TEST_RETENTION` | How long the Claude Code workspaces of editor test runs are kept | `24h` |
-| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable uploading of Java (jar) custom components. When disabled, Java custom component uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java custom components continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `true` |
-| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | List of components to exclude from registry | - |
+| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable Java (jar) custom components, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java custom component uploads are rejected and Java custom components that are already stored are not loaded, so workflows that use them fail; other languages (JavaScript, Python) continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `false` |
+| `BYTECHEF_COMPONENT_FILESYSTEM_ENABLED` | Register the [Filesystem](/reference/components/filesystem_v1) component. Its actions read, write and delete files on the server, so enable it only where every workflow author is trusted with the server | `false` |
+| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | Comma-separated names of components to exclude from the registry. Letter case is ignored | - |
 
 ## Coordinator Configuration
 
@@ -385,6 +393,8 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_EMBEDDED_ALLOWED_PARENT_ORIGINS` | Comma-separated origins (scheme, host and optional port, no path or wildcard, e.g. `https://app.example.com,https://admin.example.com`) of the applications allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages. It is sent as `Content-Security-Policy: frame-ancestors` on those pages, and the pages accept their initialization message only from these origins. When empty, any origin can embed the pages and the pages log a warning in the browser console. EE only | - |
+| `BYTECHEF_EMBEDDED_APP_EVENT_IDEMPOTENCY_KEY_RETENTION` | How long the `Idempotency-Key` of a fired [App Event](/platform/embedded/build/app-events#the-idempotency-key) is kept after its last use, for example `24h` or `7d`. A number without a unit is in hours. After that, the same key starts the workflows again. It must be greater than zero, or the server does not start. EE only | `24h` |
+| `BYTECHEF_EMBEDDED_ENABLED` | Whether Embedded is available. When `false`, its pages are hidden, its API and MCP servers answer 404, and its triggers, schedules and webhooks no longer start workflows, including the workflows and trigger subscriptions of connected users. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. On a distributed deployment, set the same value on every service. Cannot be `false` together with `BYTECHEF_AUTOMATION_ENABLED`. EE only | `true` |
 
 ## Environment Configuration
 
@@ -433,6 +443,7 @@ does not support.
 | `BYTECHEF_MAIL_AUTH` | Enable mail authentication | `false` |
 | `BYTECHEF_MAIL_BASE_URL` | Base URL for mail links | `BYTECHEF_PUBLIC_URL` |
 | `BYTECHEF_MAIL_DEBUG` | Enable mail debug | `false` |
+| `BYTECHEF_MAIL_FAILURE_NOTIFICATION_THROTTLE_WINDOW` | Minimum time between two job failed emails of the same notification and workflow; `0` sends an email for every failure | `1h` |
 | `BYTECHEF_MAIL_FROM` | From email address | `noreply@app.bytechef.io` |
 | `BYTECHEF_MAIL_HOST` | Mail server host | `localhost` |
 | `BYTECHEF_MAIL_PASSWORD` | Mail password (sensitive) | - |
@@ -501,6 +512,16 @@ Rejections increment the `bytechef_plan_limit_rejection` counter (tag `limit` =
 with `Retry-After`; quota rejections (workspaces, members, storage) return HTTP 403 - a capacity
 ceiling is not retryable.
 
+## Project Import Configuration
+
+Limits for an imported project archive, a project template from the catalog, and a shared project or workflow template.
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_AUTOMATION_PROJECT_IMPORT_MAX_ENTRY_COUNT` | Maximum number of files in the archive. `0` means no limit | `1000` |
+| `BYTECHEF_AUTOMATION_PROJECT_IMPORT_MAX_ENTRY_SIZE` | Maximum uncompressed size of one file. `0` means no limit | `10MB` |
+| `BYTECHEF_AUTOMATION_PROJECT_IMPORT_MAX_TOTAL_SIZE` | Maximum uncompressed size of all files together. `0` means no limit | `50MB` |
+
 ## Public URL Configuration
 
 | Environment Variable | Description | Default Value |
@@ -556,6 +577,8 @@ Limits of the [script sandbox](/platform/use-bytechef/self-hosted/configuration/
 | `BYTECHEF_SECURITY_SOCIAL_LOGIN_GITHUB_CLIENT_SECRET` | GitHub OAuth2 client secret (sensitive) | - |
 | `BYTECHEF_SECURITY_SSO_ENABLED` | Enable Single Sign-On via an external identity provider (SAML 2.0 / OIDC). Enterprise Edition only; Community Edition supports local login and social login. Coming soon: the **Settings > Identity Providers** page that configures the identity providers is not generally available yet | `false` |
 | `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_ENABLED` | Enable two-factor authentication | `false` |
+| `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_LOCKOUT_DURATION` | How long two-factor verification stays locked after too many wrong codes in a row, for example `15m`. A number without a unit means minutes. The server does not start with an empty, zero or negative value while the lockout is on | `15m` |
+| `BYTECHEF_SECURITY_TWO_FACTOR_AUTHENTICATION_MAX_FAILED_ATTEMPTS` | Wrong two-factor codes in a row that lock verification. `0` disables the lockout | `5` |
 | `BYTECHEF_SECURITY_SYSTEM_USERNAME` | System administrator username | `system_admin` |
 | `BYTECHEF_SECURITY_SYSTEM_PASSWORD` | System administrator password (sensitive) | - |
 
@@ -586,7 +609,7 @@ Settings of the [task runners](/platform/automation/build/workflows/task-runners
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_HOST` | Docker API the Docker runner uses, such as `tcp://docker:2375`. Empty means `DOCKER_HOST`, else the local socket | - |
 | `BYTECHEF_SCRIPT_RUNNERS_KUBERNETES_ENABLED` | Enable the Kubernetes runner (Enterprise): tasks run as pods on the cluster their `kubernetes` connection names | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED` | Enable the AWS Batch runner (Enterprise): tasks run as Batch jobs in the account their `aws` connection names. Write the type without its dash; `AWS_BATCH` is ignored | `false` |
-| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Set it to `false` on a multi-tenant installation | `true` |
+| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Disabled by default; enable it only on a trusted single-tenant installation | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST` | Let a Docker task name its own Docker API | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_VOLUME_MOUNTS` | Let a Docker task bind-mount host paths | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_WAIT` | Per-runner override of `runner-limits.max-wait`, as an ISO-8601 duration | - |
@@ -640,11 +663,12 @@ When a runner is configured both in a YAML file and through environment variable
 
 ## Webhook Delivery Configuration
 
-Outbound webhook calls: job status and task started webhooks, notification webhooks and Slack notifications.
+Outbound webhook calls: job status and task started webhooks, notification webhooks, Slack notifications
+and trigger subscription events.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` | Comma-separated hosts that notification webhook and Slack URLs may use even when they resolve to a private or loopback address (matched exactly). When empty, every private address is blocked | - |
+| `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` | Comma-separated hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even when they resolve to a private or loopback address (matched exactly, ignoring case). When empty, every private address is blocked | - |
 | `BYTECHEF_WEBHOOK_DELIVERY_CONCURRENCY_LIMIT` | Outbound webhook POSTs in flight at once across all endpoints. Each endpoint receives one delivery at a time | `10` |
 | `BYTECHEF_WEBHOOK_DELIVERY_MAX_PENDING_DELIVERIES` | Deliveries to one endpoint that may wait or run at the same time. Further deliveries are dropped and logged | `1000` |
 
@@ -687,7 +711,13 @@ Outbound webhook calls: job status and task started webhooks, notification webho
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable uploading of Java (jar) code workflows. When disabled, Java code workflow uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java code workflows continue to work. | `true` |
+| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable Java (jar) code workflows, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java code workflow uploads are rejected and Java code workflows that are already stored are not loaded, so their runs fail; other languages (JavaScript, Python) continue to work. | `false` |
+
+### Expression Functions
+
+| Environment Variable | Description | Default Value |
+|---|---|---|
+| `BYTECHEF_WORKFLOW_CONFIG_ALLOWED_PREFIXES` | Comma-separated property-name prefixes that the `config()` expression function may read, for example `app.`. When empty, `config()` cannot read any property | - |
 
 ### Output Storage
 

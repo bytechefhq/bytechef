@@ -29,6 +29,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -59,6 +60,7 @@ import com.bytechef.automation.configuration.security.AutomationAuthorizationCon
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.tool.FromAiResult;
@@ -73,6 +75,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.connection.domain.Connection;
@@ -460,6 +463,104 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testTheToolsOfADisabledProviderAreNotListedAgainBeforeTheNextRefresh() {
+        AtomicLong nanos = new AtomicLong();
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get, facade::listRemoteTools);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+
+        nanos.addAndGet(Duration.ofMinutes(4)
+            .toNanos());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+
+        verify(clusterElementDefinitionFacade).listMcpTools(any(), anyInt(), any(), any(), any());
+
+        doReturn(FIRST_REMOTE_TOOLS).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        nanos.addAndGet(Duration.ofMinutes(2)
+            .toNanos());
+
+        getRemoteTools(remoteToolsCache);
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+    }
+
+    @Test
+    void testTheToolsOfAProviderDisabledLaterAreDroppedAtTheNextRefresh() {
+        AtomicLong nanos = new AtomicLong();
+        AsyncLoadingCache<RemoteToolsKey, RemoteTools> remoteToolsCache = AutomationMcpToolFacade.buildRemoteToolsCache(
+            Runnable::run, nanos::get, facade::listRemoteTools);
+
+        doReturn(FIRST_REMOTE_TOOLS).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEqualTo(FIRST_REMOTE_TOOLS);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .listMcpTools(any(), anyInt(), any(), any(), any());
+
+        nanos.addAndGet(Duration.ofMinutes(6)
+            .toNanos());
+
+        getRemoteTools(remoteToolsCache);
+
+        assertThat(getRemoteTools(remoteToolsCache)).isEmpty();
+    }
+
+    @Test
+    void testTheCallerIsToldThatAComponentToolIsDisabled() {
+        FunctionToolCallback<Map<String, Object>, Object> functionToolCallback = givenListedTool();
+
+        ComponentDisabledException componentDisabledException = componentDisabledException("slack");
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool(true)));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), any(), isNull(), anyLong(), eq(PlatformType.AUTOMATION)))
+                .thenThrow(componentDisabledException);
+
+        assertThatThrownBy(() -> functionToolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage("Component 'slack' is disabled by an administrator and cannot be executed.");
+    }
+
+    @Test
+    void testTheCallerIsToldThatARemoteToolIsDisabled() {
+        stubMcpServer = StubMcpServer.start();
+
+        McpTool mcpTool = givenMcpClientEntry(Map.of(), stubMcpServer.getPort());
+
+        givenEnabledMcpServer();
+
+        when(mcpToolServiceTarget.fetchMcpTool(3L)).thenReturn(Optional.of(mcpTool));
+
+        assertThat(facade.getToolSpecifications(mcpTool)).hasSize(2);
+
+        doThrow(componentDisabledException("mcpClient")).when(clusterElementDefinitionFacade)
+            .callMcpTool(any(), anyInt(), any(), any(), any(), any(), any());
+
+        McpSchema.CallToolResult callToolResult = callRemoteTool(mcpTool, StubMcpServer.SEARCH_PAGES, Map.of());
+
+        assertThat(callToolResult.isError()).isTrue();
+        assertThat(getText(callToolResult))
+            .contains("Component 'mcpClient' is disabled by an administrator and cannot be executed.");
+        assertThat(stubMcpServer.getCallToolRequests()).isEmpty();
+    }
+
+    private static ComponentDisabledException componentDisabledException(String componentName) {
+        return new ComponentDisabledException(
+            "Component '%s' is disabled by an administrator and cannot be executed.".formatted(componentName),
+            mock(ErrorType.class));
+    }
+
+    @Test
     void testRemoteToolsAreListedAgainAfterFiveMinutes() {
         AtomicInteger listCount = new AtomicInteger();
         AtomicLong nanos = new AtomicLong();
@@ -602,7 +703,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(2L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-2");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(jobService.getJob(2L)).thenReturn(job);
@@ -633,7 +734,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(3L);
-        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STARTED, Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STARTED, Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-3");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(jobService.getJob(3L)).thenReturn(job);
@@ -680,6 +781,19 @@ class AutomationMcpToolFacadeIntTest {
 
         assertThat((Map<String, Object>) result).containsEntry("status", "approval_reviewer_required");
         assertThat((String) ((Map<String, Object>) result).get("message")).contains("It is still open");
+        verify(jobService, never()).getJob(anyLong());
+    }
+
+    @Test
+    void testRestrictedRequestCannotBeAnsweredHere() {
+        when(jobResumeFacade.resumeJob("token", Map.of("approved", true))).thenReturn(JobResumeOutcome.NOT_ALLOWED);
+
+        Object result = facade.resolveApprovalAndAwait("token", Map.of("approved", true), 4L);
+
+        assertThat((Map<String, Object>) result)
+            .containsEntry("status", "approval_not_allowed")
+            .containsEntry(
+                "message", "Only the people on this request's Who Can Answer list can answer it.");
         verify(jobService, never()).getJob(anyLong());
     }
 
@@ -1168,7 +1282,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
 
@@ -1205,7 +1319,7 @@ class AutomationMcpToolFacadeIntTest {
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider = mock(ObjectProvider.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -1246,7 +1360,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
 
         ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
@@ -1260,12 +1374,32 @@ class AutomationMcpToolFacadeIntTest {
     }
 
     @Test
+    void testRunWaitingOnAQuestionSaysSo() {
+        Job job = mock(Job.class);
+
+        when(job.getId()).thenReturn(5L);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
+        when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
+        when(job.getMetadata(MetadataConstants.QUESTION_RESUME)).thenReturn(true);
+
+        ToolCallback toolCallback = getWorkflowToolCallbackAwaiting(job);
+
+        assertThat(toolCallback.call("{}"))
+            .contains("waiting")
+            .contains("The workflow run is paused until a person answers a question. It continues on its own " +
+                "after the answer, or when the question expires.")
+            .doesNotContain("wait step")
+            .doesNotContain("approval_required");
+        assertThat(captureRecordedExternalInvocationEvent().status()).isEqualTo(ExternalInvocationStatus.SUSPENDED);
+    }
+
+    @Test
     void testCallOfWorkflowToolSendsARuleApprovalToApprovalTasksInsteadOfTheForm() {
         Job job = mock(Job.class);
         TaskExecution taskExecution = mock(TaskExecution.class);
 
         when(job.getId()).thenReturn(5L);
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-5");
         when(job.getMetadata(MetadataConstants.APPROVAL_RESUME)).thenReturn(true);
         when(job.getMetadata(MetadataConstants.TASK_EXECUTION_RESUME_ID)).thenReturn(7L);
@@ -1293,7 +1427,7 @@ class AutomationMcpToolFacadeIntTest {
     void testResolvePendingApprovalResumeTokenIsEmptyWhenRunIsPausedOnWaitStep() {
         Job job = mock(Job.class);
 
-        when(job.getStatus()).thenReturn(Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-6");
         when(jobService.fetchJob(6L)).thenReturn(Optional.of(job));
 
@@ -1306,7 +1440,7 @@ class AutomationMcpToolFacadeIntTest {
         Job job = mock(Job.class);
 
         when(job.getId()).thenReturn(9L);
-        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.STOPPED);
+        when(job.getStatus()).thenReturn(Job.Status.STARTED, Job.Status.WAITING);
         when(job.getMetadata(MetadataConstants.JOB_RESUME_ID)).thenReturn("resume-9");
         when(jobService.getJob(9L)).thenReturn(job);
         when(jobCompletionAwaiter.await(anyLong(), any())).thenReturn(CompletableFuture.completedFuture(job));

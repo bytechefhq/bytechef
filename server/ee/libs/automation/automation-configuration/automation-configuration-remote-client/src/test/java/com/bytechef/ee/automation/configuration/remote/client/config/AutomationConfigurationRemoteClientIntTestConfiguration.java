@@ -333,8 +333,8 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
         UserRepository userRepository) {
 
         return new UserServiceImpl(
-            authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository, transactionManager,
-            userRepository);
+            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
+            transactionManager, userRepository);
     }
 
     @Bean(destroyMethod = "shutdownNow")

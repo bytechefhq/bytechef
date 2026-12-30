@@ -16,7 +16,6 @@ Class <com.bytechef.platform.knowledgebase.worker.document.ocr.OcrService> does 
 Class <com.bytechef.platform.mail.MailService> does not reside in a package '..service..' in (MailService.java:0)
 Class <com.bytechef.platform.notification.delivery.WebhookDeliveryService> does not reside in a package '..service..' in (WebhookDeliveryService.java:0)
 Class <com.bytechef.platform.oauth2.authorizationserver.tenant.TenantRoutingOAuth2AuthorizationService> does not reside in a package '..service..' in (TenantRoutingOAuth2AuthorizationService.java:0)
-Class <com.bytechef.platform.webhook.TriggerCompletionService> does not reside in a package '..service..' in (TriggerCompletionService.java:0)
 Class <com.bytechef.security.web.oauth2.CustomOAuth2UserService> does not reside in a package '..service..' in (CustomOAuth2UserService.java:0)
 Class <com.bytechef.security.web.oauth2.SocialOidcUserService> does not reside in a package '..service..' in (SocialOidcUserService.java:0)
 Class <com.bytechef.tenant.single.SingleTenantService> does not reside in a package '..service..' in (SingleTenantService.java:0)

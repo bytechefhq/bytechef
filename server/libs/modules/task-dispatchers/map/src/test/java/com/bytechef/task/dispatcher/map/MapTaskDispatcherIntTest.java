@@ -23,7 +23,9 @@ import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
+import com.bytechef.atlas.worker.task.handler.TaskHandler;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.platform.workflow.task.dispatcher.test.annotation.TaskDispatcherIntTest;
@@ -38,10 +40,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 
@@ -158,6 +162,38 @@ public class MapTaskDispatcherIntTest {
 
         Assertions.assertNull(testVarTaskHandler.get("skippedVar"));
         Assertions.assertEquals(List.of("done"), testVarTaskHandler.get("afterMap"));
+    }
+
+    @Test
+    @Timeout(60)
+    public void testEveryStepOfAnIterationIsRetried() {
+        Set<String> failedSteps = ConcurrentHashMap.newKeySet();
+
+        TaskHandler<Object> failingOnceTaskHandler = taskExecution -> {
+            Object value = MapUtils.getRequired(taskExecution.getParameters(), "value");
+
+            if (failedSteps.add(taskExecution.getName() + ":" + value)) {
+                throw new IllegalStateException("The first attempt fails");
+            }
+
+            return value;
+        };
+
+        TaskDispatcherJobExecution jobExecution = taskDispatcherJobTestExecutor.execute(
+            EncodingUtils.base64EncodeToString("map_v1_retry"),
+            this::getTaskCompletionHandlerFactories, this::getTaskDispatcherResolverFactories,
+            () -> Map.of("var/v1/set", failingOnceTaskHandler));
+
+        Assertions.assertEquals(
+            Set.of("first:a", "first:b", "second:a2", "second:b2", "third:a23", "third:b23"), failedSteps);
+
+        Job job = jobExecution.job();
+
+        Assertions.assertEquals(Job.Status.COMPLETED, job.getStatus());
+
+        Map<String, ?> outputs = taskFileStorage.readJobOutputs(job.getOutputs());
+
+        Assertions.assertEquals(List.of("a23", "b23"), outputs.get("map"));
     }
 
     @SuppressWarnings("PMD")

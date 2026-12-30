@@ -1,7 +1,8 @@
 import {fireEvent, render, screen} from '@testing-library/react';
-import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AssetFileViewer from '../AssetFileViewer';
+import {toHtmlPreviewDocument} from '../htmlPreviewDocument';
 
 const {useAssetFileContentMock} = vi.hoisted(() => ({
     useAssetFileContentMock: vi.fn(),
@@ -86,6 +87,52 @@ describe('AssetFileViewer markdown preview', () => {
 
         expect(preview.querySelector('input[type="checkbox"]')).not.toBeNull();
     });
+
+    it('shows a picture from another site as a link', () => {
+        mockContent('![Chart](https://attacker.example/a.png?q=secret)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const link = screen.getByRole('link', {name: 'Chart'});
+
+        expect(link).toHaveAttribute('href', 'https://attacker.example/a.png?q=secret');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
+
+    it('opens a link to a site in a new tab and a link to a section in the same tab', () => {
+        mockContent('[Site](https://other.example) and [Section](#section)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const siteLink = screen.getByRole('link', {name: 'Site'});
+
+        expect(siteLink).toHaveAttribute('target', '_blank');
+        expect(siteLink).toHaveAttribute('rel', 'noopener noreferrer');
+        expect(screen.getByRole('link', {name: 'Section'})).not.toHaveAttribute('target');
+    });
+
+    it('shows a phone link as text without an address', () => {
+        mockContent('[Call](tel:+38511234567)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        expect(screen.getByText('Call')).not.toHaveAttribute('href');
+    });
+
+    it('shows a picture inside a link as the text of that link', () => {
+        mockContent('[![Chart](https://attacker.example/a.png)](https://other.example)', 'text/markdown');
+
+        render(<AssetFileViewer fileId="1" name="spec.md" viewMode="preview" />);
+
+        const link = screen.getByRole('link');
+
+        expect(link).toHaveTextContent('Chart');
+        expect(link).toHaveAttribute('href', 'https://other.example');
+        expect(link).not.toHaveAttribute('node');
+        expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    });
 });
 
 describe('AssetFileViewer states', () => {
@@ -163,6 +210,10 @@ describe('AssetFileViewer binary previews', () => {
 });
 
 describe('AssetFileViewer text previews', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it('renders a sandboxed iframe for HTML files', () => {
         mockContent('<h1>hi</h1>', 'text/html');
 
@@ -172,7 +223,39 @@ describe('AssetFileViewer text previews', () => {
 
         expect(screen.getByTestId('asset-file-html-preview')).toContainElement(iframe);
         expect(iframe).toHaveAttribute('sandbox', '');
-        expect(iframe).toHaveAttribute('srcdoc', '<h1>hi</h1>');
+    });
+
+    it('shows an HTML file one sandboxed frame below the policy', () => {
+        mockContent('<h1>hi</h1><img srcset="https://attacker.example/a.png 1x">', 'text/html');
+
+        render(<AssetFileViewer fileId="7" name="page.html" viewMode="preview" />);
+
+        expect(screen.getByTitle('page.html')).toHaveAttribute(
+            'srcdoc',
+            toHtmlPreviewDocument('<h1>hi</h1><img srcset="https://attacker.example/a.png 1x">', 'page.html')
+        );
+    });
+
+    it('says that an HTML file that still changes after the last pass cannot be previewed', () => {
+        vi.spyOn(DOMParser.prototype, 'parseFromString').mockImplementation(() => {
+            const changingDocument = document.implementation.createHTMLDocument();
+
+            changingDocument.body.innerHTML = '<link>';
+
+            return changingDocument;
+        });
+
+        mockContent('<h1>hi</h1>', 'text/html');
+
+        render(<AssetFileViewer fileId="7" name="page.html" viewMode="preview" />);
+
+        expect(screen.getByText('This file cannot be previewed.')).toBeInTheDocument();
+        expect(screen.getByText('page.html')).toBeInTheDocument();
+        expect(screen.getByTestId('asset-file-download')).toHaveAttribute(
+            'href',
+            '/api/automation/internal/asset-files/7/content'
+        );
+        expect(screen.queryByTitle('page.html')).not.toBeInTheDocument();
     });
 
     it('renders plain text in a pre block', () => {

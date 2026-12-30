@@ -35,23 +35,37 @@ public interface JobFacade {
      */
     long createJob(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback);
 
+    /**
+     * Creates a job like {@link #createJob(JobParametersDTO, LongConsumer)}, but does not start it. It joins the
+     * caller's transaction, and a rollback also deletes the stored context of the job. When the outcome of the commit
+     * is unknown, the context is kept. Call {@link #startCreatedJob(long)} after the transaction is committed.
+     */
+    long createJobWithoutStarting(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback);
+
     void deleteJob(long id);
 
     @Deprecated
     void resumeApproval(long jobId, String uuid, boolean approved);
 
-    void resumeJob(long id);
-
-    void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data);
+    /**
+     * Restarts a STOPPED, FAILED or PAYMENT_REQUIRED job from its current step. A WAITING job is refused.
+     */
+    void restartJob(long id);
 
     /**
-     * Continues a job the caller has already moved from STOPPED to STARTED.
+     * Continues a job the caller has already moved from WAITING to STARTED.
      *
      * @param id              the job id
      * @param taskExecutionId the suspended task execution id, or null
      * @param data            the resume data, or null
      */
     void resumeClaimedJob(long id, @Nullable Long taskExecutionId, @Nullable Map<String, ?> data);
+
+    /**
+     * Starts a job created with {@link #createJobWithoutStarting(JobParametersDTO, LongConsumer)}. Has no effect when
+     * the job has already left CREATED, so it may be repeated.
+     */
+    void startCreatedJob(long jobId);
 
     void stopJob(long id);
 }

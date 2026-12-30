@@ -246,6 +246,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-notification:platform-notification-service"))
     implementation(project(":server:libs:platform:platform-oauth2:platform-oauth2-service"))
     implementation(project(":server:libs:platform:platform-oauth2-authorization-server"))
+    implementation(project(":server:libs:platform:platform-open-question:platform-open-question-service"))
     implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-impl"))
     implementation(project(":server:libs:platform:platform-scheduler:platform-scheduler-jobrunr"))
     implementation(project(":server:libs:platform:platform-security:platform-security-graphql"))
@@ -292,6 +293,7 @@ dependencies {
             .forEach { implementation(project(it.path)) }
     }
 
+    implementation(project(":server:libs:modules:task-dispatchers:agent-subflow"))
     implementation(project(":server:libs:modules:task-dispatchers:approval"))
     implementation(project(":server:libs:modules:task-dispatchers:branch"))
     implementation(project(":server:libs:modules:task-dispatchers:call-ai-agent"))
@@ -379,6 +381,7 @@ dependencies {
     implementation(project(":server:ee:libs:embedded:embedded-unified:embedded-unified-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-unified:embedded-unified-service"))
     implementation(project(":server:ee:libs:embedded:embedded-webhook:embedded-webhook-public-rest"))
+    implementation(project(":server:ee:libs:embedded:embedded-webhook:embedded-webhook-service"))
     implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-coordinator"))
     implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-rest"))
     implementation(project(":server:ee:libs:embedded:embedded-workflow:embedded-workflow-execution:embedded-workflow-execution-service"))
@@ -464,6 +467,7 @@ dependencies {
     testImplementation(project(":server:ee:libs:automation:automation-api-platform:automation-api-platform-configuration:automation-api-platform-configuration-api"))
     testImplementation(project(":server:ee:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-configuration:embedded-configuration-tool"))
+    testImplementation(project(":server:ee:libs:embedded:embedded-webhook:embedded-webhook-api"))
     testImplementation(project(":server:libs:automation:automation-ai:automation-ai-tool"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
     testImplementation(project(":server:libs:test:test-int-support"))

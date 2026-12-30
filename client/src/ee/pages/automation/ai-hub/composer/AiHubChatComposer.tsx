@@ -5,7 +5,12 @@ import useCurrentAiHubChat from '@/ee/pages/automation/ai-hub/chats/hooks/useCur
 import {isWorkspaceIdKnown} from '@/ee/pages/automation/ai-hub/chats/isWorkspaceIdKnown';
 import {hasPendingToolApproval} from '@/ee/pages/automation/ai-hub/chats/pendingToolApproval';
 import AiHubComposer from '@/ee/pages/automation/ai-hub/composer/AiHubComposer';
+import AiHubComposerDropZone from '@/ee/pages/automation/ai-hub/composer/AiHubComposerDropZone';
 import SkillPickerMenu from '@/ee/pages/automation/ai-hub/composer/SkillPickerMenu';
+import {
+    ATTACHMENT_ACCEPT,
+    useAiHubAttachmentUpload,
+} from '@/ee/pages/automation/ai-hub/composer/hooks/useAiHubAttachmentUpload';
 import {usePushToTalk} from '@/ee/pages/automation/ai-hub/composer/hooks/usePushToTalk';
 import useRemoveContextTab from '@/ee/pages/automation/ai-hub/composer/hooks/useRemoveContextTab';
 import {
@@ -32,12 +37,15 @@ import {
 } from '@/ee/pages/automation/ai-hub/stores/useAiHubTabsStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import ModeSwitch from '@/shared/components/ModeSwitch/ModeSwitch';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {useAiSkillsQuery} from '@/shared/middleware/graphql';
+import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
 import {ComposerPrimitive, useAui} from '@assistant-ui/react';
-import {ArrowUpIcon, Loader2Icon, MicIcon, SquareIcon, XIcon} from 'lucide-react';
+import {ArrowUpIcon, Loader2Icon, MicIcon, PaperclipIcon, RotateCcwIcon, SquareIcon, XIcon} from 'lucide-react';
 import {
     ChangeEvent,
+    ClipboardEvent,
     FormEvent,
     KeyboardEvent,
     ReactNode,
@@ -113,6 +121,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const atMentionTextareaRef = useRef<HTMLTextAreaElement | null>(null);
     const composerRootRef = useRef<HTMLFormElement | null>(null);
     const dismissedSlashStartRef = useRef<number | null>(null);
+    const fileInputRef = useRef<HTMLInputElement | null>(null);
     const messageInputRef = useRef<HTMLTextAreaElement | null>(null);
     const previousChatIdRef = useRef<string | undefined>(undefined);
 
@@ -130,9 +139,21 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
     const openTabs = useAiHubTabsStore((state) => state.openTabs);
+    const assetFileEnabled = useApplicationInfoStore((state) => state.assetFile.enabled);
+
+    const canCreateAssetFile = useHasWorkspaceScope(currentWorkspaceId, 'ASSET_FILE_CREATE');
 
     const currentChat = useCurrentAiHubChat();
     const removeContextTab = useRemoveContextTab();
+
+    const {
+        dismiss: dismissUpload,
+        dismissAll: dismissAllUploads,
+        isUploading,
+        retry: retryUpload,
+        upload: uploadFiles,
+        uploads,
+    } = useAiHubAttachmentUpload(currentWorkspaceId, currentEnvironmentId);
 
     const aui = useAui();
 
@@ -177,6 +198,8 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     });
 
     const isWorkflowChat = isWebhookBridgedChat(currentChat?.kind);
+
+    const attachmentsEnabled = assetFileEnabled && canCreateAssetFile && !isWorkflowChat;
 
     const contextTabs = useMemo(() => openTabs.filter(isTabInContext), [openTabs]);
 
@@ -298,8 +321,32 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
         [addSelectedSkill, aui, setSkillQuery]
     );
 
+    const handleFileInputChange = (event: ChangeEvent<HTMLInputElement>) => {
+        uploadFiles(Array.from(event.target.files ?? []));
+
+        event.target.value = '';
+    };
+
+    const handleInputPaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+        const files = Array.from(event.clipboardData.files);
+
+        if (!attachmentsEnabled || files.length === 0 || event.clipboardData.getData('text/plain') !== '') {
+            return;
+        }
+
+        event.preventDefault();
+
+        uploadFiles(files);
+    };
+
     const handleSubmit = useCallback(
         (event: FormEvent<HTMLFormElement>) => {
+            if (isUploading) {
+                event.preventDefault();
+
+                return;
+            }
+
             closeSkillMenu();
 
             const skillCount = aiHubComposerStore.getState().selectedSkills.length;
@@ -313,7 +360,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
             aui.composer.setText(getSkillOnlyTurnText(skillCount));
             aui.composer.send();
         },
-        [aui, closeSkillMenu]
+        [aui, closeSkillMenu, isUploading]
     );
 
     const handleSkillMenuKeyDown = useCallback(
@@ -436,6 +483,7 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     );
 
     const isWorkspaceReady = isWorkspaceIdKnown(currentWorkspaceId);
+    const isSendDisabled = !isWorkspaceReady || isUploading;
 
     let placeholder = 'Send a message...';
 
@@ -446,16 +494,23 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
     }
 
     useEffect(() => {
+        aiHubComposerStore.getState().setAttachmentUploading(isUploading);
+
+        return () => aiHubComposerStore.getState().setAttachmentUploading(false);
+    }, [isUploading]);
+
+    useEffect(() => {
         if (previousChatIdRef.current !== undefined && previousChatIdRef.current !== chatId) {
             if (aui.composer.getState().text) {
                 aui.composer.setText('');
             }
 
             closeSkillMenu();
+            dismissAllUploads();
         }
 
         previousChatIdRef.current = chatId;
-    }, [aui, chatId, closeSkillMenu]);
+    }, [aui, chatId, closeSkillMenu, dismissAllUploads]);
 
     useEffect(() => {
         if (resourcePickerOpen || atMentionTextareaRef.current == null) {
@@ -471,140 +526,214 @@ const AiHubChatComposer = ({modelPicker}: AiHubChatComposerPropsI) => {
 
     return (
         <div className="mx-auto flex w-full max-w-[var(--thread-max-width,44.5rem)] flex-col gap-2 px-3 pb-2">
-            <ComposerPrimitive.Root
-                className="flex w-full flex-col rounded-2xl border border-border bg-muted/40 shadow-sm focus-within:border-foreground/20"
-                onSubmit={handleSubmit}
-                ref={composerRootRef}
-            >
-                {contextTabs.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
-                        {contextTabs.map((tab) => (
-                            <Badge
-                                className={twMerge(
-                                    'flex max-w-80 min-w-0 items-center gap-1 border-transparent px-2 py-0.5 text-xs font-normal',
-                                    isResourceTab(tab)
-                                        ? AI_HUB_RESOURCES[tab.kind].badgeClassName
-                                        : KIND_BADGE_CLASSES[tab.kind]
-                                )}
-                                key={tab.id}
-                                styleType="outline-outline"
-                            >
-                                <span className="shrink-0 font-medium">{KIND_LABELS[tab.kind]}:</span>
-
-                                <span className="min-w-0 truncate" title={tab.name}>
-                                    {tab.name}
-                                </span>
-
-                                <button
-                                    aria-label={`Remove ${tab.name}`}
-                                    className="ml-0.5 shrink-0 cursor-pointer rounded hover:opacity-75"
-                                    onClick={() => removeContextTab(tab)}
-                                    type="button"
+            <AiHubComposerDropZone disabled={!attachmentsEnabled || !isWorkspaceReady} onFilesDrop={uploadFiles}>
+                <ComposerPrimitive.Root
+                    className="flex w-full flex-col rounded-2xl border border-border bg-muted/40 shadow-sm focus-within:border-foreground/20"
+                    onSubmit={handleSubmit}
+                    ref={composerRootRef}
+                >
+                    {(contextTabs.length > 0 || uploads.length > 0) && (
+                        <div className="flex flex-wrap gap-1.5 px-3 pt-2" data-testid="reference-chips">
+                            {contextTabs.map((tab) => (
+                                <Badge
+                                    className={twMerge(
+                                        'flex max-w-80 min-w-0 items-center gap-1 border-transparent px-2 py-0.5 text-xs font-normal',
+                                        isResourceTab(tab)
+                                            ? AI_HUB_RESOURCES[tab.kind].badgeClassName
+                                            : KIND_BADGE_CLASSES[tab.kind]
+                                    )}
+                                    key={tab.id}
+                                    styleType="outline-outline"
                                 >
-                                    <XIcon className="size-3" />
-                                </button>
-                            </Badge>
-                        ))}
-                    </div>
-                )}
+                                    <span className="shrink-0 font-medium">{KIND_LABELS[tab.kind]}:</span>
 
-                <div className="flex w-full items-start">
-                    {selectedSkills.length > 0 && (
-                        <div className="flex max-w-1/2 shrink-0 flex-wrap gap-x-1 pt-2 pl-4 text-sm text-blue-500 dark:text-blue-400">
-                            {selectedSkills.map((skill) => (
-                                <span aria-label={`Skill ${skill.name}`} key={skill.id}>
-                                    /{skill.name}
-                                </span>
+                                    <span className="min-w-0 truncate" title={tab.name}>
+                                        {tab.name}
+                                    </span>
+
+                                    <button
+                                        aria-label={`Remove ${tab.name}`}
+                                        className="ml-0.5 shrink-0 cursor-pointer rounded hover:opacity-75"
+                                        onClick={() => removeContextTab(tab)}
+                                        type="button"
+                                    >
+                                        <XIcon className="size-3" />
+                                    </button>
+                                </Badge>
+                            ))}
+
+                            {uploads.map((attachmentUpload) => (
+                                <Badge
+                                    className={twMerge(
+                                        'flex max-w-80 min-w-0 items-center gap-1 border-transparent px-2 py-0.5 text-xs font-normal',
+                                        attachmentUpload.status === 'error'
+                                            ? 'bg-surface-destructive-secondary text-content-destructive'
+                                            : 'bg-surface-brand-secondary text-content-brand-primary'
+                                    )}
+                                    key={attachmentUpload.key}
+                                    styleType="outline-outline"
+                                >
+                                    {attachmentUpload.status === 'error' ? (
+                                        <span className="shrink-0 font-medium">Failed:</span>
+                                    ) : (
+                                        <Loader2Icon aria-label="Uploading" className="size-3 shrink-0 animate-spin" />
+                                    )}
+
+                                    <span
+                                        className="min-w-0 truncate"
+                                        title={attachmentUpload.error ?? attachmentUpload.file.name}
+                                    >
+                                        {attachmentUpload.file.name}
+                                    </span>
+
+                                    {attachmentUpload.status === 'error' && (
+                                        <button
+                                            aria-label={`Retry upload of ${attachmentUpload.file.name}`}
+                                            className="ml-0.5 shrink-0 cursor-pointer rounded hover:opacity-75"
+                                            onClick={() => retryUpload(attachmentUpload.file)}
+                                            type="button"
+                                        >
+                                            <RotateCcwIcon className="size-3" />
+                                        </button>
+                                    )}
+
+                                    <button
+                                        aria-label={`Remove ${attachmentUpload.file.name}`}
+                                        className="ml-0.5 shrink-0 cursor-pointer rounded hover:opacity-75"
+                                        onClick={() => dismissUpload(attachmentUpload.key)}
+                                        type="button"
+                                    >
+                                        <XIcon className="size-3" />
+                                    </button>
+                                </Badge>
                             ))}
                         </div>
                     )}
 
-                    <ComposerPrimitive.Input
-                        aria-label="Message input"
-                        autoFocus
-                        className={twMerge(
-                            'max-h-32 min-h-12 min-w-0 flex-1 resize-none border-0 bg-transparent px-4 pt-2 pb-1 text-sm ring-0 outline-none placeholder:text-muted-foreground',
-                            selectedSkills.length > 0 && 'pl-1'
+                    <div className="flex w-full items-start">
+                        {selectedSkills.length > 0 && (
+                            <div className="flex max-w-1/2 shrink-0 flex-wrap gap-x-1 pt-2 pl-4 text-sm text-blue-500 dark:text-blue-400">
+                                {selectedSkills.map((skill) => (
+                                    <span aria-label={`Skill ${skill.name}`} key={skill.id}>
+                                        /{skill.name}
+                                    </span>
+                                ))}
+                            </div>
                         )}
-                        disabled={isRunning || !isWorkspaceReady}
-                        onChange={handleInputChange}
-                        onKeyDown={handleKeyDown}
-                        onSelect={handleInputSelect}
-                        placeholder={placeholder}
-                        ref={messageInputRef}
-                        rows={1}
-                    />
-                </div>
 
-                <div className="flex items-center justify-between gap-1 px-2 pb-2">
-                    <div className="flex min-w-0 items-center gap-1">
-                        {modelPicker}
-
-                        {!isWorkflowChat && <AiHubComposer />}
+                        <ComposerPrimitive.Input
+                            aria-label="Message input"
+                            autoFocus
+                            className={twMerge(
+                                'max-h-32 min-h-12 min-w-0 flex-1 resize-none border-0 bg-transparent px-4 pt-2 pb-1 text-sm ring-0 outline-none placeholder:text-muted-foreground',
+                                selectedSkills.length > 0 && 'pl-1'
+                            )}
+                            disabled={isRunning || !isWorkspaceReady}
+                            onChange={handleInputChange}
+                            onKeyDown={handleKeyDown}
+                            onPaste={handleInputPaste}
+                            onSelect={handleInputSelect}
+                            placeholder={placeholder}
+                            ref={messageInputRef}
+                            rows={1}
+                        />
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2">
-                        <ModeSwitch
-                            build={mode === MODE.BUILD}
-                            onBuildChange={(build) => setMode(build ? MODE.BUILD : MODE.ASK)}
-                        />
+                    <div className="flex items-center justify-between gap-1 px-2 pb-2">
+                        <div className="flex min-w-0 items-center gap-1">
+                            {modelPicker}
 
-                        <Button
-                            aria-label={isVoiceRecording ? 'Stop voice input' : 'Start voice input'}
-                            className="size-8 rounded-full"
-                            disabled={isVoiceStarting || isVoiceTranscribing || !isWorkspaceReady}
-                            icon={
-                                isVoiceTranscribing ? (
-                                    <Loader2Icon className="size-4 animate-spin" />
-                                ) : isVoiceRecording ? (
-                                    <SquareIcon className="size-3.5 animate-pulse fill-current text-content-destructive" />
-                                ) : (
-                                    <MicIcon className="size-4" />
-                                )
-                            }
-                            onClick={handleMicClick}
-                            size="icon"
-                            type="button"
-                            variant="ghost"
-                        />
+                            {!isWorkflowChat && <AiHubComposer />}
 
-                        {isRunning ? (
-                            <ComposerPrimitive.Cancel asChild>
-                                <Button
-                                    aria-label="Stop generating"
-                                    className="size-8 rounded-full"
-                                    icon={<SquareIcon className="size-3.5 fill-current" />}
-                                    size="icon"
-                                    type="button"
-                                    variant="default"
-                                />
-                            </ComposerPrimitive.Cancel>
-                        ) : selectedSkills.length > 0 ? (
-                            <Button
-                                aria-label="Send message"
-                                className="size-8 rounded-full"
-                                disabled={!isWorkspaceReady}
-                                icon={<ArrowUpIcon className="size-4" />}
-                                size="icon"
-                                type="submit"
-                                variant="default"
+                            {attachmentsEnabled && (
+                                <>
+                                    <Button
+                                        aria-label="Attach files"
+                                        className="size-8 rounded-full"
+                                        disabled={!isWorkspaceReady}
+                                        icon={<PaperclipIcon className="size-4" />}
+                                        onClick={() => fileInputRef.current?.click()}
+                                        size="icon"
+                                        type="button"
+                                        variant="ghost"
+                                    />
+
+                                    <input
+                                        accept={ATTACHMENT_ACCEPT}
+                                        aria-label="Files to attach"
+                                        className="hidden"
+                                        multiple
+                                        onChange={handleFileInputChange}
+                                        ref={fileInputRef}
+                                        type="file"
+                                    />
+                                </>
+                            )}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                            <ModeSwitch
+                                build={mode === MODE.BUILD}
+                                onBuildChange={(build) => setMode(build ? MODE.BUILD : MODE.ASK)}
                             />
-                        ) : (
-                            <ComposerPrimitive.Send asChild>
+
+                            <Button
+                                aria-label={isVoiceRecording ? 'Stop voice input' : 'Start voice input'}
+                                className="size-8 rounded-full"
+                                disabled={isVoiceStarting || isVoiceTranscribing || !isWorkspaceReady}
+                                icon={
+                                    isVoiceTranscribing ? (
+                                        <Loader2Icon className="size-4 animate-spin" />
+                                    ) : isVoiceRecording ? (
+                                        <SquareIcon className="size-3.5 animate-pulse fill-current text-content-destructive" />
+                                    ) : (
+                                        <MicIcon className="size-4" />
+                                    )
+                                }
+                                onClick={handleMicClick}
+                                size="icon"
+                                type="button"
+                                variant="ghost"
+                            />
+
+                            {isRunning ? (
+                                <ComposerPrimitive.Cancel asChild>
+                                    <Button
+                                        aria-label="Stop generating"
+                                        className="size-8 rounded-full"
+                                        icon={<SquareIcon className="size-3.5 fill-current" />}
+                                        size="icon"
+                                        type="button"
+                                        variant="default"
+                                    />
+                                </ComposerPrimitive.Cancel>
+                            ) : selectedSkills.length > 0 ? (
                                 <Button
                                     aria-label="Send message"
                                     className="size-8 rounded-full"
-                                    disabled={!isWorkspaceReady}
+                                    disabled={isSendDisabled}
                                     icon={<ArrowUpIcon className="size-4" />}
                                     size="icon"
                                     type="submit"
                                     variant="default"
                                 />
-                            </ComposerPrimitive.Send>
-                        )}
+                            ) : (
+                                <ComposerPrimitive.Send asChild>
+                                    <Button
+                                        aria-label="Send message"
+                                        className="size-8 rounded-full"
+                                        disabled={isSendDisabled}
+                                        icon={<ArrowUpIcon className="size-4" />}
+                                        size="icon"
+                                        type="submit"
+                                        variant="default"
+                                    />
+                                </ComposerPrimitive.Send>
+                            )}
+                        </div>
                     </div>
-                </div>
-            </ComposerPrimitive.Root>
+                </ComposerPrimitive.Root>
+            </AiHubComposerDropZone>
 
             <SkillPickerMenu
                 anchorRef={composerRootRef}

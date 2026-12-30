@@ -21,6 +21,7 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.BaseToolFunction;
 import com.bytechef.platform.component.ComponentConnection;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -39,4 +40,8 @@ public interface MultipleConnectionsToolFunction extends BaseToolFunction {
     Object apply(
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
         Map<String, ComponentConnection> componentConnections, ClusterElementContext context) throws Exception;
+
+    default @Nullable String actionName() {
+        return null;
+    }
 }

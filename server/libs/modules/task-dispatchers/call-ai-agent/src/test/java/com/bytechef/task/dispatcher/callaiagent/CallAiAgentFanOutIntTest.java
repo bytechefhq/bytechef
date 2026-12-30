@@ -74,6 +74,7 @@ import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.worker.task.SuspendTaskExecutionPostOutputProcessor;
 import com.bytechef.platform.workflow.execution.facade.InMemoryTaskStateFacade;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.TaskStateFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
@@ -83,6 +84,7 @@ import com.bytechef.task.dispatcher.map.MapTaskDispatcher;
 import com.bytechef.task.dispatcher.map.completion.MapTaskCompletionHandler;
 import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
 import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
+import com.bytechef.task.dispatcher.subflow.event.listener.StoppedCallerApplicationEventListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
@@ -95,13 +97,13 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.Environment;
 import org.springframework.core.task.AsyncTaskExecutor;
@@ -144,13 +146,13 @@ class CallAiAgentFanOutIntTest {
         List<Long> childJobIds = rig.awaitChildJobsLaunched(2);
 
         for (long childJobId : childJobIds) {
-            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
         }
 
         Set<Long> parentTaskExecutionIds = new HashSet<>();
 
         for (long childJobId : childJobIds) {
-            assertEquals(Job.Status.STOPPED, rig.jobStatus(childJobId));
+            assertEquals(Job.Status.WAITING, rig.jobStatus(childJobId));
 
             Long parentTaskExecutionId = rig.parentTaskExecutionId(childJobId);
 
@@ -195,7 +197,7 @@ class CallAiAgentFanOutIntTest {
         assertEquals(List.of(true, true), rig.subflowEditorEnvironmentFlags);
 
         for (long childJobId : childJobIds) {
-            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
             rig.resume(childJobId);
         }
 
@@ -211,13 +213,13 @@ class CallAiAgentFanOutIntTest {
         List<Long> childJobIds = rig.awaitChildJobsLaunched(2);
 
         for (long childJobId : childJobIds) {
-            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
         }
 
         Set<Long> parentTaskExecutionIds = new HashSet<>();
 
         for (long childJobId : childJobIds) {
-            assertEquals(Job.Status.STOPPED, rig.jobStatus(childJobId));
+            assertEquals(Job.Status.WAITING, rig.jobStatus(childJobId));
 
             Long parentTaskExecutionId = rig.parentTaskExecutionId(childJobId);
 
@@ -241,6 +243,27 @@ class CallAiAgentFanOutIntTest {
         assertEquals(2, replies.size());
         assertEquals("alpha replied", ((Map<?, ?>) replies.get(0)).get("reply"));
         assertEquals("beta replied", ((Map<?, ?>) replies.get(1)).get("reply"));
+    }
+
+    @Test
+    void testStoppedParentStopsTheAgentsItCalled() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long parentJobId = rig.startParent(PARENT_WORKFLOW);
+
+        List<Long> childJobIds = rig.awaitChildJobsLaunched(2);
+
+        for (long childJobId : childJobIds) {
+            rig.awaitJobStatus(childJobId, Job.Status.WAITING);
+        }
+
+        rig.jobFacade.stopJob(parentJobId);
+
+        rig.awaitJobStatus(parentJobId, Job.Status.STOPPED);
+
+        for (long childJobId : childJobIds) {
+            rig.awaitJobStatus(childJobId, Job.Status.STOPPED);
+        }
     }
 
     private final class Rig {
@@ -348,8 +371,13 @@ class CallAiAgentFanOutIntTest {
                         contextService, jobExecutor, jobService, taskExecutionService, taskFileStorage,
                         workflowService)));
 
+            StaticListableBeanFactory beanFactory = new StaticListableBeanFactory();
+
             List<ApplicationEventListener> applicationEventListeners = List.of(
                 subflowJobStatusEventListener,
+                new StoppedCallerApplicationEventListener(
+                    jobFacade, beanFactory.getBeanProvider(JobResumeFacade.class), jobService,
+                    taskExecutionService),
                 new TaskStartedApplicationEventListener(taskExecutionService, taskDispatcherChain, jobService));
 
             taskCoordinator = new TaskCoordinator(
@@ -376,7 +404,8 @@ class CallAiAgentFanOutIntTest {
                 TaskCoordinatorMessageRoute.JOB_START_EVENTS,
                 event -> taskCoordinator.onStartJobEvent((StartJobEvent) event));
             receive(
-                TaskCoordinatorMessageRoute.JOB_STOP_EVENTS, event -> stopStartedJob((StopJobEvent) event));
+                TaskCoordinatorMessageRoute.JOB_STOP_EVENTS,
+                event -> taskCoordinator.onStopJobEvent((StopJobEvent) event));
             receive(
                 TaskCoordinatorMessageRoute.TASK_EXECUTION_COMPLETE_EVENTS,
                 event -> taskCoordinator.onTaskExecutionCompleteEvent((TaskExecutionCompleteEvent) event));
@@ -537,22 +566,6 @@ class CallAiAgentFanOutIntTest {
 
                 TenantContext.runWithTenantId(tenantId, () -> receiver.receive(message));
             });
-        }
-
-        private void stopStartedJob(StopJobEvent stopJobEvent) {
-            Optional<Job> jobOptional = jobService.fetchJob(stopJobEvent.getJobId());
-
-            if (jobOptional.isEmpty()) {
-                return;
-            }
-
-            Job job = jobOptional.get();
-
-            if (job.getStatus() != Job.Status.STARTED) {
-                return;
-            }
-
-            taskCoordinator.onStopJobEvent(stopJobEvent);
         }
     }
 

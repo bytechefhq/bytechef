@@ -10,6 +10,8 @@ Name | Type
 `formDescription` | string
 `formTitle` | string
 `inputs` | [Array&lt;ApprovalFormInput&gt;](ApprovalFormInput.md)
+`requestKind` | string
+`respondentsRestricted` | boolean
 
 ## Example
 
@@ -22,6 +24,8 @@ const example = {
   "formDescription": null,
   "formTitle": null,
   "inputs": null,
+  "requestKind": null,
+  "respondentsRestricted": null,
 } satisfies ApprovalForm
 
 console.log(example)

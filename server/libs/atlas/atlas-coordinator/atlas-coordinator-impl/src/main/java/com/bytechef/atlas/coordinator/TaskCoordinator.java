@@ -50,6 +50,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.apache.commons.lang3.Validate;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -139,7 +140,7 @@ public class TaskCoordinator {
     }
 
     /**
-     * Resume a stopped or failed job.
+     * Continue a waiting job whose wait ended, or run the current step of a restarted job again.
      *
      * @param resumeJobEvent The job resume vent.
      */
@@ -149,9 +150,17 @@ public class TaskCoordinator {
             log.trace("onResumeJobEvent: resumeJobEvent={}", resumeJobEvent);
         }
 
-        Job job = resumeJobEvent.isStarted()
-            ? jobService.getJob(resumeJobEvent.getJobId())
-            : jobService.resumeToStatusStarted(resumeJobEvent.getJobId());
+        long jobId = resumeJobEvent.getJobId();
+
+        Job job = jobService.getJob(jobId);
+
+        if (!resumeJobEvent.isStarted() && job.getStatus() == Job.Status.WAITING && jobService.tryClaimResume(job)) {
+            job = jobService.getJob(jobId);
+        } else if (!resumeJobEvent.isStarted()) {
+            log.debug("Job id={} is {} and no longer waits, not resuming it", jobId, job.getStatus());
+
+            return;
+        }
 
         if (job.getStatus() == Job.Status.PAYMENT_REQUIRED) {
             publishPaymentRequired(job);
@@ -159,15 +168,28 @@ public class TaskCoordinator {
             return;
         }
 
+        if (job.getStatus() != Job.Status.STARTED) {
+            log.debug("Job id={} is {}, not resuming it", jobId, job.getStatus());
+
+            return;
+        }
+
         Map<String, ?> data = resumeJobEvent.getData();
 
-        Long taskExecutionId = resumeJobEvent.getTaskExecutionId();
+        Long taskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(job);
 
-        if (taskExecutionId == null) {
-            taskExecutionId = SuspendedJobs.getSuspendedTaskExecutionId(job);
+        if (resumeJobEvent.getTaskExecutionId() != null &&
+            !Objects.equals(resumeJobEvent.getTaskExecutionId(), taskExecutionId)) {
+
+            log.debug(
+                "Job id={} no longer waits on task id={}, not resuming it", jobId, resumeJobEvent.getTaskExecutionId());
+
+            return;
         }
 
         if (taskExecutionId == null) {
+            unfinishedTaskExecutionCanceller.markCancelled(jobId);
+
             try {
                 jobExecutor.execute(job);
             } catch (Exception exception) {
@@ -178,8 +200,7 @@ public class TaskCoordinator {
 
             if (data != null && !saveResumeDataIfStillWaiting(job, data)) {
                 log.debug(
-                    "Job id={} no longer waits for this resume, not dispatching task id={}", resumeJobEvent.getJobId(),
-                    taskExecutionId);
+                    "Job id={} no longer waits for this resume, not dispatching task id={}", jobId, taskExecutionId);
 
                 return;
             }
@@ -188,12 +209,13 @@ public class TaskCoordinator {
         }
 
         if (log.isDebugEnabled()) {
-            log.debug("Job id={} resumed", resumeJobEvent.getJobId());
+            log.debug("Job id={} resumed", jobId);
         }
     }
 
     /**
-     * Start a running job.
+     * Starts a created job. An event for a job that has already left CREATED is ignored, because the same start event
+     * can arrive more than once.
      *
      * @param startJobEvent The job start event
      */
@@ -203,7 +225,20 @@ public class TaskCoordinator {
             log.trace("onStartJobEvent: startJobEvent={}", startJobEvent);
         }
 
-        Job job = jobService.setStatusToStarted(startJobEvent.getJobId());
+        Optional<Job> jobOptional = jobService.setStatusToStarted(startJobEvent.getJobId());
+
+        if (jobOptional.isEmpty()) {
+            Optional<Job.Status> statusOptional = jobService.fetchJob(startJobEvent.getJobId())
+                .map(Job::getStatus);
+
+            log.info(
+                "Job id={} is not started, because its status is {}", startJobEvent.getJobId(),
+                statusOptional.orElse(null));
+
+            return;
+        }
+
+        Job job = jobOptional.get();
 
         if (job.getStatus() == Job.Status.PAYMENT_REQUIRED) {
             publishPaymentRequired(job);
@@ -248,10 +283,15 @@ public class TaskCoordinator {
 
         Job job = setStatusToStopped(stopJobEvent.getJobId());
 
+        if (job == null) {
+            log.debug("Job id={} is already stopped", stopJobEvent.getJobId());
+
+            return;
+        }
+
         unfinishedTaskExecutionCanceller.cancel(stopJobEvent.getJobId());
 
-        eventPublisher.publishEvent(
-            new JobStatusApplicationEvent(Validate.notNull(job.getId(), "id"), job.getStatus()));
+        eventPublisher.publishEvent(JobStatusApplicationEvent.stopped(job));
 
         if (log.isDebugEnabled()) {
             log.debug("Job id={} stopped", stopJobEvent.getJobId());
@@ -311,7 +351,8 @@ public class TaskCoordinator {
 
         String errorMessage = resolveErrorMessage(exception);
 
-        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchLastJobTaskExecution(jobId);
+        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchLastJobTaskExecution(jobId)
+            .filter(taskExecution -> taskExecution.getStatus() != TaskExecution.Status.CANCELLED);
 
         if (taskExecutionOptional.isPresent()) {
             TaskExecution taskExecution = taskExecutionOptional.get();
@@ -345,7 +386,11 @@ public class TaskCoordinator {
 
         Optional<Job> jobOptional = jobService.fetchJob(jobId);
 
-        return jobOptional.isPresent() && SuspendedJobs.isStoppedByUser(jobOptional.get());
+        return jobOptional.isPresent() && isStopped(jobOptional.get());
+    }
+
+    private static boolean isStopped(Job job) {
+        return job.getStatus() == Job.Status.STOPPED;
     }
 
     /**
@@ -407,8 +452,14 @@ public class TaskCoordinator {
         }
     }
 
-    private Job setStatusToStopped(long jobId) {
+    private @Nullable Job setStatusToStopped(long jobId) {
         for (int attempt = 1;; attempt++) {
+            Job job = jobService.getJob(jobId);
+
+            if (isStopped(job) || job.getStatus() == Job.Status.CANCELLED) {
+                return null;
+            }
+
             try {
                 return jobService.setStatusToStopped(jobId);
             } catch (OptimisticLockingFailureException exception) {

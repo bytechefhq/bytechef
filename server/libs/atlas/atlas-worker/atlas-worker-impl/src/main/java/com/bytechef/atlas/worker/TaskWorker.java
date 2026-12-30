@@ -48,6 +48,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -117,7 +118,7 @@ public class TaskWorker {
         CountDownLatch latch = new CountDownLatch(1);
         AtomicBoolean started = new AtomicBoolean();
 
-        Future<?> future = taskExecutor.submit(() -> {
+        FutureTask<?> future = new FutureTask<>(() -> {
             started.set(true);
 
             try {
@@ -146,9 +147,17 @@ public class TaskWorker {
             } finally {
                 latch.countDown();
             }
-        });
+        }, null);
 
         taskExecutionFutureMap.put(taskExecution.getId(), new TaskExecutionFuture<>(taskExecution, future));
+
+        try {
+            taskExecutor.execute(future);
+        } catch (RuntimeException exception) {
+            taskExecutionFutureMap.remove(taskExecution.getId());
+
+            throw exception;
+        }
 
         try {
             future.get(calculateTimeout(taskExecution), TimeUnit.MILLISECONDS);

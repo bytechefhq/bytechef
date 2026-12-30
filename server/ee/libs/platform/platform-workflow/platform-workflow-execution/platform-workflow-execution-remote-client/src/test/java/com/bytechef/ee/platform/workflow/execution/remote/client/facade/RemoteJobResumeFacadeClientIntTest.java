@@ -20,6 +20,7 @@ import com.bytechef.atlas.execution.repository.jdbc.JdbcJobRepository;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcTaskExecutionRepository;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
+import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.ee.platform.workflow.execution.remote.client.config.PlatformWorkflowExecutionRemoteClientIntTestConfiguration;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.JobResumeFacadeRemoteServiceGrpcServer;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowExecutionProtoMapper;
@@ -30,6 +31,7 @@ import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.event.JobResumedEvent;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import io.grpc.ManagedChannel;
@@ -41,6 +43,7 @@ import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -186,8 +189,10 @@ class RemoteJobResumeFacadeClientIntTest {
 
         String token = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
 
-        assertThat(remoteJobResumeFacadeClient.resumeJob(token, Map.of("approved", true), "admin@example.com"))
-            .isEqualTo(JobResumeOutcome.OK);
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJob(
+                token, Map.of("approved", true), Responder.byteChef("admin@example.com", "admin@example.com")))
+                    .isEqualTo(JobResumeOutcome.OK);
 
         List<ResumeJobEvent> resumeJobEvents = applicationEvents.stream(ResumeJobEvent.class)
             .toList();
@@ -227,7 +232,7 @@ class RemoteJobResumeFacadeClientIntTest {
 
     @Test
     void testResumeExpiredJobRestartsTheJob() {
-        JobResumeId jobResumeId = JobResumeId.of("public", saveJobId(Job.Status.STOPPED));
+        JobResumeId jobResumeId = JobResumeId.of("public", saveJobId(Job.Status.WAITING));
 
         long jobId = jobResumeId.getJobId();
 
@@ -277,6 +282,58 @@ class RemoteJobResumeFacadeClientIntTest {
         assertThat(consumedJobResumeIdCount.get()).isZero();
         assertThat(jobService.getJob(jobResumeId.getJobId())
             .getMetadata(MetadataConstants.CONSUMED_JOB_RESUME_ID)).isEqualTo(jobResumeId.toString());
+    }
+
+    @Test
+    void testResumeJobStreamingRecordsThePerson() {
+        JobResumeId jobResumeId = saveSuspendedJob(true);
+
+        String token = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
+
+        AtomicLong acceptedJobId = new AtomicLong();
+
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJobStreaming(
+                token, Map.of("approved", true), Responder.byteChef("admin@example.com", "admin"),
+                acceptedJobId::set))
+                    .isEqualTo(JobResumeOutcome.OK);
+        assertThat(acceptedJobId.get()).isEqualTo(jobResumeId.getJobId());
+
+        List<ResumeJobEvent> resumeJobEvents = applicationEvents.stream(ResumeJobEvent.class)
+            .toList();
+
+        assertThat(resumeJobEvents).hasSize(1);
+
+        ResumeJobEvent resumeJobEvent = resumeJobEvents.getFirst();
+
+        assertThat(resumeJobEvent.getData()).isEqualTo(Map.of("approved", true, "approvedBy", "admin"));
+    }
+
+    @Test
+    void testResumeJobStreamingIsRefusedForAPersonWhoIsNotListed() {
+        JobResumeId jobResumeId = saveSuspendedJob(true);
+
+        restrictToAdmin(jobResumeId.getJobId());
+
+        String token = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofHours(1));
+
+        AtomicLong acceptedJobId = new AtomicLong();
+
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJobStreaming(
+                token, Map.of("approved", true), Responder.byteChef("user@example.com", "user"), acceptedJobId::set))
+                    .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+        assertThat(acceptedJobId.get()).isZero();
+
+        Job job = jobService.getJob(jobResumeId.getJobId());
+
+        assertThat(job.getStatus()).isEqualTo(Job.Status.WAITING);
+        assertThat(applicationEvents.stream(ResumeJobEvent.class)).isEmpty();
+        assertThat(
+            remoteJobResumeFacadeClient.resumeJobStreaming(
+                token, Map.of("approved", true), Responder.byteChef("admin@example.com", "admin"),
+                acceptedJobId::set))
+                    .isEqualTo(JobResumeOutcome.OK);
     }
 
     @Test
@@ -387,7 +444,7 @@ class RemoteJobResumeFacadeClientIntTest {
     }
 
     private JobResumeId saveSuspendedJob(boolean streaming) {
-        return saveJob(Job.Status.STOPPED, streaming);
+        return saveJob(Job.Status.WAITING, streaming);
     }
 
     private JobResumeId saveJob(Job.Status status, boolean streaming) {
@@ -409,6 +466,33 @@ class RemoteJobResumeFacadeClientIntTest {
         jobService.update(job);
 
         return jobResumeId;
+    }
+
+    private void restrictToAdmin(long jobId) {
+        Job job = jobService.getJob(jobId);
+
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.put(MetadataConstants.APPROVAL_RESUME, true);
+
+        job.setMetadata(jobMetadata);
+
+        jobService.update(job);
+
+        Number taskExecutionId = (Number) jobMetadata.get(MetadataConstants.TASK_EXECUTION_RESUME_ID);
+
+        TaskExecution taskExecution = taskExecutionService.getTaskExecution(taskExecutionId.longValue());
+
+        Map<String, Object> continueParameters = Map.of(
+            MetadataConstants.APPROVAL_RESUME, true, MetadataConstants.RESPONDENTS,
+            List.of(Map.of("place", "BYTECHEF", "id", "admin@example.com")));
+
+        taskExecution.setMetadata(
+            Map.of(
+                MetadataConstants.SUSPEND, new Suspend(continueParameters, Instant.now()
+                    .plus(Duration.ofHours(1)))));
+
+        taskExecutionService.update(taskExecution);
     }
 
     private long saveSuspendedTaskExecutionId(long jobId) {

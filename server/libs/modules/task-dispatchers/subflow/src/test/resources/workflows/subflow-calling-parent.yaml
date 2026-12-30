@@ -1,0 +1,7 @@
+---
+label: "Parent of a workflow that calls another one"
+tasks:
+- name: "callParent"
+  type: "subflow/v1"
+  parameters:
+    workflowUuid: "subflow-parent-of-suspending-child"

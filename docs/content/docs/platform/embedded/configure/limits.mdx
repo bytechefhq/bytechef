@@ -17,6 +17,7 @@ These limits apply to all workflow runs on a node, regardless of which connected
 | Polling trigger interval | `BYTECHEF_COORDINATOR_TRIGGER_POLLING_CHECK_PERIOD` | `5` (minutes) | Polling triggers check for new data at this interval. |
 | Request trigger wait | - | 5 minutes | The run is marked failed and the caller receives an error. See [Request Triggers](/platform/embedded/build/request-triggers#the-response). |
 | External invocation log retention | `BYTECHEF_EXTERNAL_INVOCATION_LOG_RETENTION_DAYS` | `90` (days) | Older [external invocation](/platform/embedded/monitor/external-invocations) records are deleted. |
+| App Event key retention | `BYTECHEF_EMBEDDED_APP_EVENT_IDEMPOTENCY_KEY_RETENTION` | `24h` | An [idempotency key](/platform/embedded/build/app-events#the-idempotency-key) that was not used for this long is forgotten. The same key then starts the workflows again. |
 
 For the full list of server settings, see [Environment Variables](/platform/use-bytechef/self-hosted/configuration/environment-variables).
 
@@ -37,7 +38,7 @@ Apply per-customer limits in your own application, before requests reach ByteChe
 | Control | Where | Purpose |
 |---|---|---|
 | Rate limit per customer | Your API gateway or backend | Caps calls to the embedded API for each customer. Your gateway identifies the customer before ByteChef does. |
-| Throttle App Events | Your backend | Each App Event starts every workflow subscribed to it for that connected user, so one event can start several runs. |
+| Throttle App Events | Your backend | Each App Event starts every workflow of the connected user that selected it, so one event can start several runs. A repeated request with the same key does not start them again. |
 | Bound workflow work | Workflow design | Use pagination and batch sizes in components so that one run does not process an unbounded data set. |
 | Monitor volume per customer | [Workflow Executions](/platform/embedded/monitor/workflow-executions) | Executions are attributed to connected users, so you can identify the customers that generate the most load. |
 

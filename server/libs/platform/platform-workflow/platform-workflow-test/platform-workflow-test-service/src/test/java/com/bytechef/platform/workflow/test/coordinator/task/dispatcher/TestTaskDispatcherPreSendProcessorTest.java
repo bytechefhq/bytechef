@@ -299,6 +299,11 @@ class TestTaskDispatcherPreSendProcessorTest {
     }
 
     @Test
+    void testPausableRunSkipsTheSampleOutputResumeOfAnAskAndWaitStep() {
+        assertPausableRunSkipsTheSampleOutputResume("wait/v1/askAndWait");
+    }
+
+    @Test
     void testSampleOutputDoesNotReplaceARealResume() {
         Job job = mockJob(true);
 

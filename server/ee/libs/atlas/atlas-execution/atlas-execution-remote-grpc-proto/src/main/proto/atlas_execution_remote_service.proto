@@ -11,9 +11,9 @@ option java_package = "com.bytechef.ee.atlas.execution.remote.grpc.proto";
 service JobFacadeRemoteService {
   rpc CreateJob(RemoteJobParameters) returns (IdResponse);
   rpc DeleteJob(IdRequest) returns (google.protobuf.Empty);
+  rpc RestartJob(IdRequest) returns (google.protobuf.Empty);
   rpc ResumeApproval(ResumeApprovalRequest) returns (google.protobuf.Empty);
   rpc ResumeClaimedJob(ResumeJobRequest) returns (google.protobuf.Empty);
-  rpc ResumeJob(ResumeJobRequest) returns (google.protobuf.Empty);
   rpc StopJob(IdRequest) returns (google.protobuf.Empty);
 }
 
@@ -26,8 +26,8 @@ service JobRemoteService {
   rpc GetJob(IdRequest) returns (RemoteJob);
   rpc GetStaleJobs(StaleJobsRequest) returns (RemoteJobs);
   rpc GetTaskExecutionJob(IdRequest) returns (RemoteJob);
-  rpc ResumeToStatusStarted(IdRequest) returns (RemoteJob);
-  rpc SetStatusToStarted(IdRequest) returns (RemoteJob);
+  rpc RestartToStatusStarted(IdRequest) returns (RemoteJob);
+  rpc SetStatusToStarted(IdRequest) returns (SetStatusToStartedResponse);
   rpc SetStatusToStopped(IdRequest) returns (RemoteJob);
   rpc TryClaimResume(RemoteJob) returns (BoolResponse);
   rpc Update(RemoteJob) returns (RemoteJob);
@@ -134,6 +134,10 @@ message SetCounterRequest {
 }
 
 message JobResult {
+  optional RemoteJob job = 1;
+}
+
+message SetStatusToStartedResponse {
   optional RemoteJob job = 1;
 }
 

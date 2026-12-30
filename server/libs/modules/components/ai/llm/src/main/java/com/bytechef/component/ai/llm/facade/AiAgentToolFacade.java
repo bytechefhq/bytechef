@@ -17,16 +17,19 @@
 package com.bytechef.component.ai.llm.facade;
 
 import static com.bytechef.component.ai.llm.constant.LLMConstants.SUBAGENT_CONVERSATION_ID;
+import static com.bytechef.platform.component.definition.ApprovalComponentDefinition.REQUEST_APPROVAL;
 
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.ai.llm.util.ToolInputDescriptionUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.ai.tool.FromAiResult;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.ai.tool.facade.AbstractToolFacade;
 import com.bytechef.platform.ai.tool.util.FromAiInputSchemaUtils;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.configuration.domain.ClusterElement;
@@ -47,6 +50,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class AiAgentToolFacade extends AbstractToolFacade {
 
+    private static final String APPROVAL = "approval";
     private static final String FIXED_INPUTS_NOTE = "\n\nThese inputs are already set and cannot be changed: ";
 
     private final ClusterElementDefinitionService clusterElementDefinitionService;
@@ -184,10 +188,24 @@ public class AiAgentToolFacade extends AbstractToolFacade {
                 toolParameters.put(SUBAGENT_CONVERSATION_ID, subagentConversationId);
             }
 
+            if (APPROVAL.equals(componentName) && REQUEST_APPROVAL.equals(clusterElementName)) {
+                setConfiguredRespondents(toolParameters, parameters);
+            }
+
             if (context instanceof ActionContextAware actionContextAware) {
                 return clusterElementDefinitionService.executeTool(
                     componentName, componentVersion, clusterElementName, toolParameters, extensions,
                     componentConnections, actionContextAware);
+            }
+
+            if (context.isEditorEnvironment() && APPROVAL.equals(componentName) &&
+                REQUEST_APPROVAL.equals(clusterElementName)) {
+
+                clusterElementDefinitionService.checkToolEnabled(componentName, componentVersion, clusterElementName);
+
+                String message = "An agent that another agent calls cannot pause for an approval";
+
+                throw new ToolSuspensionException(message, new IllegalStateException(message));
             }
 
             return clusterElementDefinitionService.executeTool(
@@ -202,5 +220,13 @@ public class AiAgentToolFacade extends AbstractToolFacade {
         modelRequest.remove(SUBAGENT_CONVERSATION_ID);
 
         return modelRequest;
+    }
+
+    private static void setConfiguredRespondents(Map<String, Object> toolParameters, Map<String, ?> parameters) {
+        if (parameters.containsKey(Respondents.RESPONDENTS)) {
+            toolParameters.put(Respondents.RESPONDENTS, parameters.get(Respondents.RESPONDENTS));
+        } else {
+            toolParameters.remove(Respondents.RESPONDENTS);
+        }
     }
 }

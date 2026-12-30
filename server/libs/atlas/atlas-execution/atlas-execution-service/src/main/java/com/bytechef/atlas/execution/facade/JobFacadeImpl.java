@@ -111,11 +111,59 @@ public class JobFacadeImpl implements JobFacade {
         return startJob(job, workflow);
     }
 
+    @Override
+    @Transactional
+    public long createJobWithoutStarting(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("createJobWithoutStarting must be called in a transaction");
+        }
+
+        Workflow workflow = workflowService.getWorkflow(jobParametersDTO.getWorkflowId());
+
+        Job job = jobService.create(jobParametersDTO, workflow, jobCreatedCallback);
+
+        long jobId = Validate.notNull(job.getId(), "id");
+
+        log.debug("Job id={}, label='{}' created without starting", jobId, job.getLabel());
+
+        FileEntry contextFileEntry = storeInitialContext(jobId, job, workflow);
+
+        deleteContextFileOnRollback(contextFileEntry);
+
+        contextService.push(jobId, Context.Classname.JOB, contextFileEntry);
+
+        eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
+
+        return jobId;
+    }
+
+    private void deleteContextFileOnRollback(FileEntry contextFileEntry) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCompletion(int status) {
+                // With an unknown outcome the file is kept: the commit may have succeeded and the run then needs it.
+                if (status == STATUS_ROLLED_BACK) {
+                    deleteFilesQuietly(List.of(() -> taskFileStorage.deleteContextValue(contextFileEntry)));
+                }
+            }
+        });
+    }
+
     private long startJob(Job job, Workflow workflow) {
         long jobId = Validate.notNull(job.getId(), "id");
 
         log.debug("Job id={}, label='{}' created", jobId, job.getLabel());
 
+        contextService.push(jobId, Context.Classname.JOB, storeInitialContext(jobId, job, workflow));
+
+        eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
+        eventPublisher.publishEvent(new StartJobEvent(jobId));
+
+        return jobId;
+    }
+
+    private FileEntry storeInitialContext(long jobId, Job job, Workflow workflow) {
         Map<String, Object> initialContext = new HashMap<>(job.getInputs());
 
         List<String> disabledTaskNames = WorkflowTaskUtils.getDisabledTaskNames(workflow.getTasks());
@@ -128,14 +176,7 @@ public class JobFacadeImpl implements JobFacade {
             initialContext.put(Evaluator.DISABLED_TASK_NAMES, disabledTaskNames);
         }
 
-        contextService.push(
-            jobId, Context.Classname.JOB,
-            taskFileStorage.storeContextValue(jobId, Context.Classname.JOB, initialContext));
-
-        eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
-        eventPublisher.publishEvent(new StartJobEvent(jobId));
-
-        return jobId;
+        return taskFileStorage.storeContextValue(jobId, Context.Classname.JOB, initialContext);
     }
 
     @Override
@@ -221,7 +262,7 @@ public class JobFacadeImpl implements JobFacade {
     public void resumeApproval(long jobId, String uuid, boolean approved) {
         Job job = jobService.getJob(jobId);
 
-        if (job.getStatus() != Job.Status.STOPPED) {
+        if (job.getStatus() != Job.Status.WAITING) {
             throw new IllegalStateException("Job %s is not waiting for an approval".formatted(jobId));
         }
 
@@ -270,40 +311,35 @@ public class JobFacadeImpl implements JobFacade {
     }
 
     private Optional<TaskExecution> findWaitingApprovalTaskExecution(long jobId) {
-        List<TaskExecution> taskExecutions = taskExecutionService.getJobTaskExecutions(jobId);
+        // Other branches of the job keep running while it waits, so the waiting step need not be the last one.
+        return taskExecutionService.getJobTaskExecutions(jobId)
+            .stream()
+            .filter(JobFacadeImpl::isWaitingForApproval)
+            .reduce((firstTaskExecution, secondTaskExecution) -> secondTaskExecution);
+    }
 
-        if (taskExecutions.isEmpty()) {
-            return Optional.empty();
-        }
+    private static boolean isWaitingForApproval(TaskExecution taskExecution) {
+        String type = taskExecution.getType();
 
-        TaskExecution lastTaskExecution = taskExecutions.getLast();
-
-        String type = lastTaskExecution.getType();
-
-        if (lastTaskExecution.getStatus() != TaskExecution.Status.STARTED || type == null ||
-            !type.startsWith(WAIT_FOR_APPROVAL_TYPE_PREFIX)) {
-
-            return Optional.empty();
-        }
-
-        return Optional.of(lastTaskExecution);
+        return taskExecution.getStatus() == TaskExecution.Status.STARTED && type != null &&
+            type.startsWith(WAIT_FOR_APPROVAL_TYPE_PREFIX);
     }
 
     @Override
-    public void resumeJob(long id) {
-        jobService.resumeToStatusStarted(id);
+    public void restartJob(long id) {
+        jobService.restartToStatusStarted(id);
 
         eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(id));
     }
 
     @Override
-    public void resumeJob(long id, long taskExecutionId, @Nullable Map<String, ?> data) {
-        eventPublisher.publishEvent(new ResumeJobEvent(id, taskExecutionId, data));
+    public void resumeClaimedJob(long id, @Nullable Long taskExecutionId, @Nullable Map<String, ?> data) {
+        eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(id, taskExecutionId, data));
     }
 
     @Override
-    public void resumeClaimedJob(long id, @Nullable Long taskExecutionId, @Nullable Map<String, ?> data) {
-        eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(id, taskExecutionId, data));
+    public void startCreatedJob(long jobId) {
+        eventPublisher.publishEvent(new StartJobEvent(jobId));
     }
 
     @Override

@@ -16,6 +16,7 @@ import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobResult;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJob;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobs;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.SetStatusToStartedResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.StaleJobsRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.WorkflowIdsRequest;
@@ -102,14 +103,20 @@ public class JobRemoteServiceGrpcServer extends JobRemoteServiceGrpc.JobRemoteSe
     }
 
     @Override
-    public void resumeToStatusStarted(IdRequest request, StreamObserver<RemoteJob> responseObserver) {
-        responseObserver.onNext(atlasExecutionProtoMapper.toProto(jobService.resumeToStatusStarted(request.getId())));
+    public void restartToStatusStarted(IdRequest request, StreamObserver<RemoteJob> responseObserver) {
+        responseObserver.onNext(atlasExecutionProtoMapper.toProto(jobService.restartToStatusStarted(request.getId())));
         responseObserver.onCompleted();
     }
 
     @Override
-    public void setStatusToStarted(IdRequest request, StreamObserver<RemoteJob> responseObserver) {
-        responseObserver.onNext(atlasExecutionProtoMapper.toProto(jobService.setStatusToStarted(request.getId())));
+    public void setStatusToStarted(IdRequest request, StreamObserver<SetStatusToStartedResponse> responseObserver) {
+        SetStatusToStartedResponse.Builder builder = SetStatusToStartedResponse.newBuilder();
+
+        Optional<Job> jobOptional = jobService.setStatusToStarted(request.getId());
+
+        jobOptional.ifPresent(job -> builder.setJob(atlasExecutionProtoMapper.toProto(job)));
+
+        responseObserver.onNext(builder.build());
         responseObserver.onCompleted();
     }
 

@@ -33,7 +33,8 @@ public class H2DataSourceConfiguration {
         UUID uuid = UUID.randomUUID();
 
         DriverManagerDataSource driverManagerDataSource = new DriverManagerDataSource(
-            "jdbc:h2:mem:" + uuid + ";DB_CLOSE_DELAY=-1;CASE_INSENSITIVE_IDENTIFIERS=TRUE;NON_KEYWORDS=KEY,VALUE,USER",
+            "jdbc:h2:mem:" + uuid +
+                ";DB_CLOSE_DELAY=-1;CASE_INSENSITIVE_IDENTIFIERS=TRUE;LOCK_TIMEOUT=10000;NON_KEYWORDS=KEY,VALUE,USER",
             "sa", "");
 
         driverManagerDataSource.setDriverClassName("org.h2.Driver");

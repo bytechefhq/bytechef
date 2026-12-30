@@ -12,10 +12,15 @@ import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.ApprovalInputErrors;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.PlatformWorkflowExecutionProtoMapper;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.JobResumeFacadeRemoteServiceGrpc;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.QuestionTextFieldsResponse;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResponderRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobResponse;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingRequest;
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobStreamingResponse;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithAnswersRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithChoicesRequest;
+import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.ResumeJobWithReplyRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
@@ -25,9 +30,12 @@ import io.grpc.Status;
 import io.grpc.StatusException;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.BlockingClientCall;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.LongConsumer;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
@@ -77,13 +85,36 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
     }
 
     @Override
-    public boolean isApprovalResumeId(String id) {
-        BoolResponse boolResponse = getStub().isApprovalResumeId(
+    public JobResumeOutcome checkResponder(String id, Responder responder) {
+        return resume(() -> getStub().checkResponder(toResponderRequest(id, responder)));
+    }
+
+    @Override
+    public QuestionTextFields fetchQuestionTextFields(String id, Responder responder) {
+        QuestionTextFieldsResponse questionTextFieldsResponse;
+
+        try {
+            questionTextFieldsResponse = getStub().fetchQuestionTextFields(toResponderRequest(id, responder));
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toException(statusRuntimeException);
+        }
+
+        return platformWorkflowExecutionProtoMapper.toQuestionTextFields(questionTextFieldsResponse);
+    }
+
+    @Override
+    public boolean isHumanResponseResumeId(String id) {
+        BoolResponse boolResponse = getStub().isHumanResponseResumeId(
             ResumeJobRequest.newBuilder()
                 .setId(id)
                 .build());
 
         return boolResponse.getValue();
+    }
+
+    @Override
+    public void restartFailedJob(long jobId, @Nullable Instant failedStartDate) {
+        throw new UnsupportedOperationException();
     }
 
     @Override
@@ -125,26 +156,95 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
 
     @Override
     public JobResumeOutcome resumeJob(String id, Map<String, Object> data) {
-        return resumeJob(
-            ResumeJobRequest.newBuilder()
-                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
-                .setId(id)
-                .build());
+        return resume(
+            () -> getStub().resumeJob(
+                ResumeJobRequest.newBuilder()
+                    .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                    .setId(id)
+                    .build()));
     }
 
     @Override
-    public JobResumeOutcome resumeJob(String id, Map<String, Object> data, String approvedBy) {
-        return resumeJob(
-            ResumeJobRequest.newBuilder()
-                .setApprovedBy(approvedBy)
-                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
-                .setId(id)
-                .build());
+    public JobResumeOutcome resumeJob(String id, Map<String, Object> data, Responder responder) {
+        return resume(
+            () -> getStub().resumeJob(
+                ResumeJobRequest.newBuilder()
+                    .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                    .setId(id)
+                    .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                    .build()));
+    }
+
+    @Override
+    public JobResumeOutcome resumeJobWithAnswers(
+        String id, Map<Integer, List<Integer>> choices, Map<Integer, String> texts, Responder responder) {
+
+        return resume(
+            () -> getStub().resumeJobWithAnswers(
+                ResumeJobWithAnswersRequest.newBuilder()
+                    .setId(id)
+                    .putAllChoices(platformWorkflowExecutionProtoMapper.toProto(choices))
+                    .putAllTexts(texts)
+                    .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                    .build()));
+    }
+
+    @Override
+    public JobResumeOutcome resumeJobWithChoices(
+        String id, Map<Integer, List<Integer>> choices, Responder responder) {
+
+        return resume(
+            () -> getStub().resumeJobWithChoices(
+                ResumeJobWithChoicesRequest.newBuilder()
+                    .setId(id)
+                    .putAllChoices(platformWorkflowExecutionProtoMapper.toProto(choices))
+                    .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                    .build()));
+    }
+
+    @Override
+    public JobResumeOutcome resumeJobWithReply(String id, String reply, Responder responder) {
+        return resume(
+            () -> getStub().resumeJobWithReply(
+                ResumeJobWithReplyRequest.newBuilder()
+                    .setId(id)
+                    .setReply(reply)
+                    .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                    .build()));
     }
 
     @Override
     public JobResumeOutcome resumeJobStreaming(
         String id, Map<String, Object> data, LongConsumer jobIdConsumer) {
+
+        return resumeJobStreaming(
+            ResumeJobRequest.newBuilder()
+                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                .setId(id)
+                .build(),
+            jobIdConsumer);
+    }
+
+    @Override
+    public JobResumeOutcome resumeJobStreaming(
+        String id, Map<String, Object> data, Responder responder, LongConsumer jobIdConsumer) {
+
+        return resumeJobStreaming(
+            ResumeJobRequest.newBuilder()
+                .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
+                .setId(id)
+                .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+                .build(),
+            jobIdConsumer);
+    }
+
+    @Override
+    public JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder) {
+        throw new UnsupportedOperationException();
+    }
+
+    private JobResumeOutcome resumeJobStreaming(ResumeJobRequest resumeJobRequest, LongConsumer jobIdConsumer) {
+        String id = resumeJobRequest.getId();
 
         BlockingClientCall<ResumeJobStreamingRequest, ResumeJobStreamingResponse> blockingClientCall =
             JobResumeFacadeRemoteServiceGrpc.newBlockingV2Stub(grpcChannels.getChannel(EXECUTION_APP))
@@ -153,10 +253,7 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
         try {
             blockingClientCall.write(
                 ResumeJobStreamingRequest.newBuilder()
-                    .setResumeJob(
-                        ResumeJobRequest.newBuilder()
-                            .setData(platformWorkflowExecutionProtoMapper.toBytes(data))
-                            .setId(id))
+                    .setResumeJob(resumeJobRequest)
                     .build());
 
             ResumeJobStreamingResponse resumeJobStreamingResponse = blockingClientCall.read();
@@ -196,16 +293,23 @@ public class RemoteJobResumeFacadeClient implements JobResumeFacade {
         }
     }
 
-    private JobResumeOutcome resumeJob(ResumeJobRequest resumeJobRequest) {
+    private static JobResumeOutcome resume(Supplier<ResumeJobResponse> resumeJobResponseSupplier) {
         ResumeJobResponse resumeJobResponse;
 
         try {
-            resumeJobResponse = getStub().resumeJob(resumeJobRequest);
+            resumeJobResponse = resumeJobResponseSupplier.get();
         } catch (StatusRuntimeException statusRuntimeException) {
             throw toException(statusRuntimeException);
         }
 
         return JobResumeOutcome.valueOf(resumeJobResponse.getOutcome());
+    }
+
+    private ResponderRequest toResponderRequest(String id, Responder responder) {
+        return ResponderRequest.newBuilder()
+            .setId(id)
+            .setResponder(platformWorkflowExecutionProtoMapper.toProto(responder))
+            .build();
     }
 
     private static RuntimeException toException(StatusRuntimeException statusRuntimeException) {

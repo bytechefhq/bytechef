@@ -22,6 +22,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.MfaSetupDTO;
 import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.service.UserService;
 import dev.samstevens.totp.qr.QrData;
 import dev.samstevens.totp.qr.ZxingPngQrGenerator;
@@ -108,7 +109,15 @@ public class UserMfaFacadeImpl implements UserMfaFacade {
     }
 
     private void verifyTotpCode(User user, String code) {
-        if (!userService.verifyTotpCode(user.getLogin(), code)) {
+        boolean valid;
+
+        try {
+            valid = userService.verifyTotpCode(user.getLogin(), code);
+        } catch (TotpLockedException totpLockedException) {
+            throw new AccountResourceException(totpLockedException.getMessage(), AccountErrorType.TOTP_LOCKED);
+        }
+
+        if (!valid) {
             throw new AccountResourceException("Invalid TOTP code", AccountErrorType.INVALID_TOTP_CODE);
         }
     }

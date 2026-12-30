@@ -19,25 +19,52 @@ package com.bytechef.component.ai.agent.utils.cluster;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.component.definition.ActionContext.Suspend;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Property;
+import com.bytechef.exception.ErrorType;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.ParametersFactory;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.McpToolMetadata;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
+import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.ToolCallbackProvider;
+import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
  * @author Ivica Cardic
@@ -45,9 +72,11 @@ import org.springframework.ai.tool.ToolCallback;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class AiAgentUtilsApprovalToolGateTest {
 
+    private final ClusterElementDefinitionService clusterElementDefinitionService = mock(
+        ClusterElementDefinitionService.class);
     private final ClusterElementToolCallbacks clusterElementToolCallbacks = mock(ClusterElementToolCallbacks.class);
     private final AiAgentUtilsApprovalToolGate approvalGate = new AiAgentUtilsApprovalToolGate(
-        clusterElementToolCallbacks, mock(ClusterElementDefinitionService.class));
+        clusterElementToolCallbacks, clusterElementDefinitionService);
 
     @Test
     void testGateIsATypeOfTool() {
@@ -69,7 +98,7 @@ class AiAgentUtilsApprovalToolGateTest {
             .map(Property::getName)
             .toList();
 
-        assertThat(propertyNames).containsExactly("name", "approvalExpiresIn", "approvalExpiresInUnit");
+        assertThat(propertyNames).containsExactly("name", "approvalExpiresIn", "approvalExpiresInUnit", "respondents");
     }
 
     @Test
@@ -108,6 +137,162 @@ class AiAgentUtilsApprovalToolGateTest {
 
         assertThat(toolCallbacks).hasSize(2);
         assertThat(toolCallbacks).allMatch(ApprovalGateToolCallback.class::isInstance);
+    }
+
+    @Test
+    void testTheCallbacksOfAGateAreOfferedUnwrappedAndRefusedOnceTheirToolIsDisabled() {
+        ToolCallback toolCallback = mock(ToolCallback.class);
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("SLACK_SEND_MESSAGE")
+                .description("Send a message")
+                .inputSchema("{}")
+                .build());
+        when(aiAgentToolFacade.getFunctionToolCallback(any(), nullable(ComponentConnection.class), any()))
+            .thenReturn(toolCallback);
+
+        ClusterElementToolCallbacks governedToolCallbacks = new ClusterElementToolCallbacks(
+            aiAgentToolFacade, clusterElementDefinitionService, List.of(mock(ComponentRuleEnforcer.class)));
+
+        ClusterElementDefinition<MultipleConnectionsToolCallbackProviderFunction> gateDefinition =
+            new AiAgentUtilsApprovalToolGate(
+                governedToolCallbacks, clusterElementDefinitionService).clusterElementDefinition;
+
+        when(clusterElementDefinitionService.<Object>getClusterElement("aiAgentUtils", 1, "approvalToolGate"))
+            .thenReturn(gateDefinition.getElement());
+        when(clusterElementDefinitionService.<Object>getClusterElement("slack", 1, "sendMessage"))
+            .thenReturn(new Object());
+
+        ActionContextAware actionContext = suspendableActionContext();
+
+        List<ToolCallback> toolCallbacks = governedToolCallbacks.build(
+            new ClusterElement(
+                null, null,
+                Map.of(
+                    "clusterElements",
+                    Map.of("tools", List.of(Map.of("name", "slack_1", "type", "slack/v1/sendMessage")))),
+                null,
+                "aiAgentUtils/v1/approvalToolGate", Map.of("name", "gate"), "approvalToolGate_1"),
+            Map.of(), actionContext);
+
+        assertThat(toolCallbacks).hasSize(1);
+        assertThat(toolCallbacks.getFirst()).isInstanceOf(ApprovalGateToolCallback.class);
+
+        doThrow(new ComponentDisabledException("disabled by an administrator", mock(ErrorType.class)))
+            .when(clusterElementDefinitionService)
+            .checkToolEnabled("slack", 1, "sendMessage");
+
+        assertThatThrownBy(() -> toolCallbacks.getFirst()
+            .call("{}")).hasMessage("disabled by an administrator");
+
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testTheListSetOnTheGateIsStoredWithThePausedRun() throws Exception {
+        ActionContextAware actionContext = suspendableActionContext();
+
+        ToolCallback gatedToolCallback = getGatedToolCallback(
+            Map.of("respondents", List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com"))), actionContext);
+
+        gatedToolCallback.call("{}");
+
+        ArgumentCaptor<Suspend> suspendArgumentCaptor = ArgumentCaptor.forClass(Suspend.class);
+
+        verify(actionContext, atLeastOnce()).suspend(suspendArgumentCaptor.capture());
+
+        Suspend suspend = suspendArgumentCaptor.getValue();
+
+        assertThat(Respondents.fromContinueParameters(suspend.continueParameters()))
+            .contains(List.of(new Respondent(Place.BYTECHEF, "ana@example.com", null)));
+    }
+
+    @Test
+    void testAnEmptyListSetOnTheGateFailsTheCall() throws Exception {
+        assertTheCallFailsBecauseNobodyIsListed(List.of());
+    }
+
+    @Test
+    void testANullListSetOnTheGateFailsTheCall() throws Exception {
+        assertTheCallFailsBecauseNobodyIsListed(null);
+    }
+
+    private void assertTheCallFailsBecauseNobodyIsListed(@Nullable List<Map<String, String>> respondents)
+        throws Exception {
+
+        ActionContextAware actionContext = suspendableActionContext();
+        Map<String, Object> parameters = new HashMap<>();
+
+        parameters.put("respondents", respondents);
+
+        ToolCallback gatedToolCallback = getGatedToolCallback(parameters, actionContext);
+
+        assertThatThrownBy(() -> gatedToolCallback.call("{}"))
+            .isInstanceOf(ToolSuspensionException.class)
+            .hasMessage("Who Can Answer lists nobody, so nobody could answer.");
+
+        verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testAMalformedListSetOnTheGateFails() {
+        assertThatThrownBy(
+            () -> getGatedToolCallback(
+                Map.of("respondents", List.of(Map.of("place", "SLACK"))), suspendableActionContext()))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageStartingWith("Who Can Answer has an entry without a known place or without an ID.");
+    }
+
+    private ToolCallback getGatedToolCallback(Map<String, ?> parameters, ActionContextAware actionContext)
+        throws Exception {
+
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("grepTool")
+                .description("Search")
+                .inputSchema("{}")
+                .build());
+        when(clusterElementToolCallbacks.buildForApprovalGate(any(), any(), any(ActionContext.class)))
+            .thenReturn(List.of(toolCallback));
+        when(clusterElementDefinitionService.getClusterElementDefinition(any(), anyInt(), any()))
+            .thenReturn(mock(com.bytechef.platform.component.domain.ClusterElementDefinition.class));
+
+        MultipleConnectionsToolCallbackProviderFunction providerFunction =
+            approvalGate.clusterElementDefinition.getElement();
+
+        ToolCallbackProvider toolCallbackProvider = providerFunction.apply(
+            ParametersFactory.create(parameters), ParametersFactory.create(Map.of()),
+            ParametersFactory.create(
+                Map.of(
+                    "clusterElements",
+                    Map.of("tools", List.of(Map.of("name", "grepTool_1", "type", "aiAgentUtils/v1/grepTool"))))),
+            Map.of(), actionContext);
+
+        return toolCallbackProvider.getToolCallbacks()[0];
+    }
+
+    private static ActionContextAware suspendableActionContext() {
+        ActionContextAware actionContext = actionContext();
+        AtomicReference<Suspend> suspendReference = new AtomicReference<>();
+
+        doAnswer(invocation -> {
+            suspendReference.set(invocation.getArgument(0));
+
+            return null;
+        }).when(actionContext)
+            .suspend(any());
+
+        when(actionContext.getSuspend()).thenAnswer(invocation -> suspendReference.get());
+        when(actionContext.getApprovalLinks(any())).thenReturn(
+            new ApprovalLinks(
+                "https://example.com", "abc123", "https://example.com/job/resume/abc123",
+                "https://example.com/resume/abc123"));
+
+        return actionContext;
     }
 
     @Test

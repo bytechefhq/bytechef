@@ -63,12 +63,26 @@ public interface JobService {
 
     Job getTaskExecutionJob(long taskExecutionId);
 
-    Job resumeToStatusStarted(long id);
+    /**
+     * Restarts a STOPPED, FAILED or PAYMENT_REQUIRED job from its current step. A WAITING job is refused: only the end
+     * of its wait may continue it, see {@link #tryClaimResume(Job)}.
+     */
+    Job restartToStatusStarted(long id);
 
+    /**
+     * Moves a WAITING job to STARTED. Only the caller that gets {@code true} may continue the job.
+     */
     boolean tryClaimResume(Job job);
 
-    Job setStatusToStarted(long id);
+    /**
+     * Moves a CREATED job to STARTED, or to PAYMENT_REQUIRED when a {@link JobStartGuard} refuses it. The result is
+     * empty when the job has already left CREATED. Run the job only when it is returned and its status is STARTED.
+     */
+    Optional<Job> setStatusToStarted(long id);
 
+    /**
+     * Stops a STARTED or WAITING job as STOPPED, closing its wait in the same write, and a CREATED job as CANCELLED.
+     */
     Job setStatusToStopped(long id);
 
     Job update(Job job);

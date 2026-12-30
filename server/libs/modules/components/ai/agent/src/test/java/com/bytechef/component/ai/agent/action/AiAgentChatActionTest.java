@@ -16,6 +16,7 @@
 
 package com.bytechef.component.ai.agent.action;
 
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.COMPONENT_DISABLED_MESSAGE;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.CONVERSATION_ID;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.FAILING_TOOL_NAME;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.LOOK_UP_TOOL_NAME;
@@ -29,11 +30,13 @@ import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.cr
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createExtensions;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createInputParametersWithoutResponse;
-import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManager;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.createToolCallingManagerFactory;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.disableTestTools;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.findLastToolResponseMessage;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.mockJson;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.textResponse;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toPersistedContinueParameters;
+import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toPersistedGatedToolContinueParameters;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toolCall;
 import static com.bytechef.component.ai.agent.action.AiAgentResumeTestSupport.toolCallResponse;
 import static com.bytechef.platform.ai.constant.AiAgentSimulationConstants.RESPONSE_PROMPT;
@@ -78,6 +81,7 @@ import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRec
 import com.bytechef.platform.component.definition.ai.agent.GuardrailsFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.RagFunction;
+import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailCheckFunction;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailContext;
 import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailStage;
@@ -118,6 +122,7 @@ import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.tool.ToolCallbackProvider;
 import reactor.core.scheduler.Scheduler;
 
 /**
@@ -368,7 +373,8 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(true),
@@ -398,7 +404,8 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false, false, true),
@@ -426,7 +433,8 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of()));
         ActionContext actionContext = createRecordingActionContext(new AtomicReference<>());
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
@@ -454,7 +462,8 @@ class AiAgentChatActionTest {
 
         MultipleConnectionsPerformFunction performFunction = getPerformFunction(
             AiAgentChatAction.of(
-                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of()));
+                mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+                List.of()));
 
         Throwable throwable = catchThrowable(() -> performFunction.apply(
             createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
@@ -764,7 +773,8 @@ class AiAgentChatActionTest {
             eq("testComponent"), eq(1), eq("testGuardrail"))).thenReturn(guardrailsFunction);
 
         AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of());
 
         AtomicReference<ActionContext.Suspend> firstTurnSuspend = new AtomicReference<>();
 
@@ -1178,6 +1188,60 @@ class AiAgentChatActionTest {
     }
 
     @Test
+    void testTheRunStopsAtTheMaxToolCallsOfTheAgent() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> toolCallResponse(LOOK_UP_TOOL_NAME, "call_" + callNumber));
+
+        Object performResult = getPerformFunction(chatActionDefinition).apply(
+            createInputParametersWithMaxToolCalls(2), createConnectionParameters(), createExtensions(false),
+            createActionContext(new AtomicReference<>()));
+
+        assertThat(performResult).asString()
+            .contains("Total tool call limit (2) exceeded");
+        assertThat(prompts).hasSize(3);
+    }
+
+    @Test
+    void testTheToolCallCountContinuesAfterAnApproval() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = createChatActionDefinition(
+            prompts, callNumber -> callNumber == 1
+                ? toolCallResponse(
+                    toolCall(LOOK_UP_TOOL_NAME, FIRST_TOOL_CALL_ID),
+                    toolCall(SUSPENDING_TOOL_NAME, SECOND_TOOL_CALL_ID),
+                    toolCall(LOOK_UP_TOOL_NAME, THIRD_TOOL_CALL_ID))
+                : toolCallResponse(LOOK_UP_TOOL_NAME, "call_" + callNumber));
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        Parameters inputParameters = createInputParametersWithMaxToolCalls(4);
+
+        getPerformFunction(chatActionDefinition).apply(
+            inputParameters, createConnectionParameters(), createExtensions(false),
+            createActionContext(suspendReference));
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            inputParameters, createConnectionParameters(), createExtensions(false),
+            toPersistedContinueParameters(suspendReference.get()),
+            MockParametersFactory.create(Map.of("approved", true)), createActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).asString()
+            .contains("Total tool call limit (4) exceeded");
+        assertThat(prompts).hasSize(3);
+    }
+
+    private static Parameters createInputParametersWithMaxToolCalls(int maxToolCalls) {
+        Map<String, Object> inputParameters = new HashMap<>(createInputParameters("TEXT").toMap());
+
+        inputParameters.put("maxToolCalls", maxToolCalls);
+
+        return MockParametersFactory.create(inputParameters);
+    }
+
+    @Test
     void testASecondSuspendingCallOfTheRoundSuspendsAgainOnResumeWithoutAskingTheModel() throws Exception {
         List<Prompt> prompts = new ArrayList<>();
 
@@ -1235,6 +1299,96 @@ class AiAgentChatActionTest {
                     SECOND_TOOL_CALL_ID + "_deferred", SUSPENDING_TOOL_NAME, "{\"approved\":false}"));
     }
 
+    @Test
+    void testTheModelIsToldThatTheProviderOfAnApprovedToolWasDisabledAndTheRunGoesOn() throws Exception {
+        List<Prompt> prompts = new ArrayList<>();
+
+        ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService(
+            createChatModel(prompts, callNumber -> switch (callNumber) {
+                case 1 -> toolCallResponse(
+                    toolCall(SUSPENDING_TOOL_NAME, FIRST_TOOL_CALL_ID),
+                    toolCall(LOOK_UP_TOOL_NAME, SECOND_TOOL_CALL_ID));
+                case 2 -> toolCallResponse(toolCall(LOOK_UP_TOOL_NAME, THIRD_TOOL_CALL_ID));
+                default -> finalAnswer();
+            }), null);
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of());
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createActionContext(suspendReference));
+
+        disableTestTools(clusterElementDefinitionService);
+
+        Object resumeResult = getResumePerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            toPersistedGatedToolContinueParameters(suspendReference.get(), SUSPENDING_TOOL_NAME),
+            MockParametersFactory.create(Map.of("approved", true)), createActionContext(new AtomicReference<>()));
+
+        assertThat(resumeResult).isEqualTo(FINAL_ANSWER);
+        assertThat(prompts).hasSize(3);
+
+        List<ToolResponseMessage> toolResponseMessages = findToolResponseMessages(prompts.get(2)
+            .getInstructions());
+
+        assertThat(toolResponseMessages).hasSize(3);
+
+        Map<String, ?> approvedResult = JsonUtils.readMap(toolResponseMessages.getFirst()
+            .getResponses()
+            .getFirst()
+            .responseData());
+
+        assertThat(approvedResult.get("approvedByReviewer")).isEqualTo(true);
+        assertThat(approvedResult.get("error")).isEqualTo(COMPONENT_DISABLED_MESSAGE);
+        assertThat(toolResponseMessages.get(1)
+            .getResponses()).containsExactly(
+                new ToolResponseMessage.ToolResponse(
+                    SECOND_TOOL_CALL_ID + "_deferred", LOOK_UP_TOOL_NAME, COMPONENT_DISABLED_MESSAGE));
+        assertThat(toolResponseMessages.getLast()
+            .getResponses()).containsExactly(
+                new ToolResponseMessage.ToolResponse(
+                    THIRD_TOOL_CALL_ID, LOOK_UP_TOOL_NAME, COMPONENT_DISABLED_MESSAGE));
+    }
+
+    @Test
+    void testADeferredToolThatIsMissingForAnotherReasonStillFails() throws Exception {
+        ClusterElementDefinitionService clusterElementDefinitionService = createClusterElementDefinitionService(
+            createChatModel(
+                new ArrayList<>(),
+                callNumber -> toolCallResponse(
+                    toolCall(SUSPENDING_TOOL_NAME, FIRST_TOOL_CALL_ID),
+                    toolCall(LOOK_UP_TOOL_NAME, SECOND_TOOL_CALL_ID))),
+            null);
+
+        AiAgentChatAction.ChatActionDefinitionWrapper chatActionDefinition = AiAgentChatAction.of(
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of());
+
+        AtomicReference<ActionContext.Suspend> suspendReference = new AtomicReference<>();
+
+        getPerformFunction(chatActionDefinition).apply(
+            createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+            createActionContext(suspendReference));
+
+        ToolCallbackProviderFunction toolCallbackProviderFunction =
+            (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from();
+
+        when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+            "testComponent", 1, "testTools")).thenReturn(toolCallbackProviderFunction);
+
+        assertThatThrownBy(
+            () -> getResumePerformFunction(chatActionDefinition).apply(
+                createInputParameters("TEXT"), createConnectionParameters(), createExtensions(false),
+                toPersistedContinueParameters(suspendReference.get()),
+                MockParametersFactory.create(Map.of("approved", true)),
+                createActionContext(new AtomicReference<>())))
+                    .hasMessageContaining("No ToolCallback found");
+    }
+
     private static List<ToolResponseMessage> findToolResponseMessages(List<Message> messages) {
         return messages.stream()
             .filter(ToolResponseMessage.class::isInstance)
@@ -1288,7 +1442,7 @@ class AiAgentChatActionTest {
         return AiAgentChatAction.of(
             mock(AiAgentToolFacade.class),
             createClusterElementDefinitionService(createChatModel(prompts, responseFunction), chatMemoryResult),
-            createToolCallingManager(), List.of());
+            createToolCallingManagerFactory(), List.of());
     }
 
     private static ActionContextAware createRecordingActionContext(
@@ -1339,7 +1493,8 @@ class AiAgentChatActionTest {
         }
 
         return AiAgentChatAction.of(
-            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManager(), List.of());
+            mock(AiAgentToolFacade.class), clusterElementDefinitionService, createToolCallingManagerFactory(),
+            List.of());
     }
 
     private static MultipleConnectionsPerformFunction getPerformFunction(

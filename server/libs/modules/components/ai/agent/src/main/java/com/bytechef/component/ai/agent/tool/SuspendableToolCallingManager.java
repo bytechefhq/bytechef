@@ -42,9 +42,11 @@ import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
@@ -120,7 +122,9 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
 
         AgentToolSuspensionStorage.put(
             continueParameters,
-            new AgentToolSuspension(ConversationState.from(conversation), getPendingToolCalls(conversation, suspend)),
+            new AgentToolSuspension(
+                ConversationState.from(conversation), getPendingToolCalls(conversation, suspend),
+                getToolWorkflowNodeNames(prompt, conversation)),
             actionContext);
 
         actionContext.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
@@ -129,6 +133,42 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .conversationHistory(withEmptiedLastToolResponse(conversation))
             .returnDirect(true)
             .build();
+    }
+
+    private static Map<String, String> getToolWorkflowNodeNames(Prompt prompt, List<Message> conversation) {
+        if (!(prompt.getOptions() instanceof ToolCallingChatOptions toolCallingChatOptions)) {
+            return Map.of();
+        }
+
+        List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+
+        if (toolCallbacks == null) {
+            return Map.of();
+        }
+
+        Set<String> calledToolNames = new HashSet<>();
+
+        for (Message message : conversation) {
+            if (message instanceof AssistantMessage assistantMessage) {
+                for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
+                    calledToolNames.add(toolCall.name());
+                }
+            }
+        }
+
+        Map<String, String> toolWorkflowNodeNames = new HashMap<>();
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            if (toolCallback instanceof WorkflowNodeToolCallback workflowNodeToolCallback &&
+                calledToolNames.contains(toolDefinition.name())) {
+
+                toolWorkflowNodeNames.put(toolDefinition.name(), workflowNodeToolCallback.getWorkflowNodeName());
+            }
+        }
+
+        return toolWorkflowNodeNames;
     }
 
     private List<PendingToolCall> getPendingToolCalls(List<Message> conversation, ActionContext.Suspend suspend) {
@@ -218,7 +258,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .orElse(null);
 
         if (toolCallGeneration == null) {
-            return executeDelegateToolCalls(prompt, chatResponse);
+            return executeDelegateToolCalls(prompt, List.of(), chatResponse);
         }
 
         AssistantMessage assistantMessage = toolCallGeneration.getOutput();
@@ -226,7 +266,7 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
 
         if (toolCalls.size() < 2) {
-            return executeDelegateToolCalls(prompt, chatResponse);
+            return executeDelegateToolCalls(prompt, List.of(), chatResponse);
         }
 
         List<Message> previousMessages = null;
@@ -254,11 +294,24 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
                 .toolCalls(List.of(toolCall))
                 .build();
 
-            ToolExecutionResult toolExecutionResult = executeDelegateToolCalls(
-                prompt,
-                new ChatResponse(
-                    List.of(new Generation(singleToolCallAssistantMessage, toolCallGeneration.getMetadata())),
-                    chatResponse.getMetadata()));
+            ToolExecutionResult toolExecutionResult;
+
+            try {
+                toolExecutionResult = executeDelegateToolCalls(
+                    prompt, toolResponses,
+                    new ChatResponse(
+                        List.of(new Generation(singleToolCallAssistantMessage, toolCallGeneration.getMetadata())),
+                        chatResponse.getMetadata()));
+            } catch (ToolCallLimitExceededException exception) {
+                if (suspend == null) {
+                    throw exception;
+                }
+
+                toolResponses.add(
+                    new ToolResponseMessage.ToolResponse(toolCall.id(), toolCall.name(), NOT_EXECUTED_TOOL_RESULT));
+
+                continue;
+            }
 
             List<Message> conversation = toolExecutionResult.conversationHistory();
 
@@ -302,14 +355,86 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .build();
     }
 
-    private ToolExecutionResult executeDelegateToolCalls(Prompt prompt, ChatResponse chatResponse) {
-        throwIfInterrupted();
-
-        ToolExecutionResult toolExecutionResult = delegate.executeToolCalls(prompt, chatResponse);
+    private ToolExecutionResult executeDelegateToolCalls(
+        Prompt prompt, List<ToolResponseMessage.ToolResponse> roundToolResponses, ChatResponse chatResponse) {
 
         throwIfInterrupted();
 
-        return toolExecutionResult;
+        List<Message> instructions = prompt.getInstructions();
+
+        List<Message> countedInstructions = getCountedInstructions(instructions, roundToolResponses);
+
+        if (countedInstructions.equals(instructions)) {
+            ToolExecutionResult toolExecutionResult = delegate.executeToolCalls(prompt, chatResponse);
+
+            throwIfInterrupted();
+
+            return toolExecutionResult;
+        }
+
+        ToolExecutionResult toolExecutionResult = delegate.executeToolCalls(
+            new Prompt(countedInstructions, prompt.getOptions()), chatResponse);
+
+        throwIfInterrupted();
+
+        List<Message> countedConversation = toolExecutionResult.conversationHistory();
+
+        List<Message> conversation = new ArrayList<>(instructions);
+
+        conversation.addAll(
+            countedConversation.subList(countedInstructions.size(), countedConversation.size()));
+
+        return ToolExecutionResult.builder()
+            .conversationHistory(conversation)
+            .returnDirect(toolExecutionResult.returnDirect())
+            .build();
+    }
+
+    private static List<Message> getCountedInstructions(
+        List<Message> instructions, List<ToolResponseMessage.ToolResponse> roundToolResponses) {
+
+        List<Message> countedInstructions = new ArrayList<>();
+
+        for (Message instruction : instructions) {
+            if (instruction instanceof ToolResponseMessage toolResponseMessage) {
+                List<ToolResponseMessage.ToolResponse> toolResponses = toolResponseMessage.getResponses();
+
+                List<ToolResponseMessage.ToolResponse> executedToolResponses = getExecutedToolResponses(toolResponses);
+
+                if (executedToolResponses.size() < toolResponses.size()) {
+                    countedInstructions.add(
+                        ToolResponseMessage.builder()
+                            .responses(executedToolResponses)
+                            .metadata(toolResponseMessage.getMetadata())
+                            .build());
+
+                    continue;
+                }
+            }
+
+            countedInstructions.add(instruction);
+        }
+
+        List<ToolResponseMessage.ToolResponse> executedRoundToolResponses = getExecutedToolResponses(
+            roundToolResponses);
+
+        if (!executedRoundToolResponses.isEmpty()) {
+            countedInstructions.add(
+                ToolResponseMessage.builder()
+                    .responses(executedRoundToolResponses)
+                    .build());
+        }
+
+        return countedInstructions;
+    }
+
+    private static List<ToolResponseMessage.ToolResponse> getExecutedToolResponses(
+        List<ToolResponseMessage.ToolResponse> toolResponses) {
+
+        return toolResponses.stream()
+            .filter(toolResponse -> !NOT_EXECUTED_TOOL_RESULT.equals(toolResponse.responseData()) &&
+                !DeferredToolCallReplay.DEFERRED_TOOL_RESULT.equals(toolResponse.responseData()))
+            .toList();
     }
 
     private static void throwIfInterrupted() {

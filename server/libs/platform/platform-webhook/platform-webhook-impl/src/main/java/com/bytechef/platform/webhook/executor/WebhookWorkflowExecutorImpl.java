@@ -32,6 +32,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.component.definition.AppEventComponentDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.component.trigger.TriggerOutput;
@@ -51,6 +52,7 @@ import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -85,6 +87,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         "Workflows that return a synchronous response can't contain steps that pause the run, such as approval " +
             "or wait steps. Step '%s' (%s) would pause it. Use a trigger that responds asynchronously, or remove " +
             "the step.";
+    private static final String TRIGGER_NOT_CALLABLE_MESSAGE =
+        "Trigger '%s' can't be called at its webhook address. Fire its App Event instead.";
 
     private static final Logger log = LoggerFactory.getLogger(WebhookWorkflowExecutorImpl.class);
 
@@ -127,6 +131,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @Override
     public void executeAsync(WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest) {
+        checkTriggerCallable(workflowExecutionId);
+
         eventPublisher.publishEvent(
             new TriggerWebhookEvent(new WebhookParameters(workflowExecutionId, webhookRequest)));
     }
@@ -134,6 +140,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @Override
     public CompletableFuture<Void> executeAsync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge) {
+
+        checkTriggerCallable(workflowExecutionId);
 
         TriggerOutput triggerOutput = webhookWorkflowSyncExecutor.execute(workflowExecutionId, webhookRequest);
 
@@ -180,6 +188,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     @Override
     public @Nullable Object executeSync(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, LongConsumer jobIdListener) {
+
+        checkTriggerCallable(workflowExecutionId);
 
         Object outputs;
 
@@ -256,6 +266,14 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             return CompletableFuture.completedFuture(null);
         }
 
+        try {
+            checkTriggerCallable(workflowExecutionId);
+        } catch (ConfigurationException configurationException) {
+            sseStreamBridge.onError(configurationException);
+
+            return CompletableFuture.completedFuture(null);
+        }
+
         CompletableFuture<Void> future = executeAsync(workflowExecutionId, webhookRequest, sseStreamBridge);
 
         future.whenComplete((unused, throwable) -> {
@@ -273,19 +291,35 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
     public JobResumeOutcome resumeStreaming(
         String resumeId, Map<String, Object> data, SseStreamBridge sseStreamBridge) {
 
+        return resumeStreaming(resumeId, data, null, sseStreamBridge);
+    }
+
+    @Override
+    public JobResumeOutcome resumeStreaming(
+        String resumeId, Map<String, Object> data, @Nullable Responder responder, SseStreamBridge sseStreamBridge) {
+
         if (suspendedJobResumer == null) {
             throw new IllegalStateException("Resuming a suspended job is not available in this server");
         }
 
-        return suspendedJobResumer.resumeStreaming(resumeId, data, sseStreamBridge, registration -> {});
+        return suspendedJobResumer.resumeStreaming(resumeId, data, responder, sseStreamBridge, registration -> {});
     }
 
     @Override
     public WebhookTriggerFlags getWebhookTriggerFlags(WorkflowExecutionId workflowExecutionId) {
-        WorkflowNodeType workflowNodeType = getComponentOperation(workflowExecutionId);
+        WorkflowNodeType workflowNodeType = getTriggerType(workflowExecutionId);
 
         return triggerDefinitionService.getWebhookTriggerFlags(
             workflowNodeType.name(), workflowNodeType.version(), workflowNodeType.operation());
+    }
+
+    @Override
+    public WorkflowNodeType getTriggerType(WorkflowExecutionId workflowExecutionId) {
+        Workflow workflow = workflowService.getWorkflow(getWorkflowId(workflowExecutionId));
+
+        WorkflowTrigger workflowTrigger = WorkflowTrigger.of(workflowExecutionId.getTriggerName(), workflow);
+
+        return WorkflowNodeType.ofType(workflowTrigger.getType());
     }
 
     @Override
@@ -401,6 +435,16 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             .orElseGet(WebhookValidateResponse::badRequest);
     }
 
+    private void checkTriggerCallable(WorkflowExecutionId workflowExecutionId) {
+        WorkflowNodeType triggerType = getTriggerType(workflowExecutionId);
+
+        if (AppEventComponentDefinition.isAppEventTrigger(triggerType)) {
+            throw new ConfigurationException(
+                TRIGGER_NOT_CALLABLE_MESSAGE.formatted(workflowExecutionId.getTriggerName()),
+                WebhookErrorType.TRIGGER_NOT_CALLABLE);
+        }
+    }
+
     private void collectWebhookResponse(
         TaskExecutionCompleteEvent taskExecutionCompleteEvent,
         AtomicReference<@Nullable Object> collectedWebhookResponse) {
@@ -459,14 +503,6 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         }
 
         return Duration.ofMillis(timeout);
-    }
-
-    private WorkflowNodeType getComponentOperation(WorkflowExecutionId workflowExecutionId) {
-        Workflow workflow = workflowService.getWorkflow(getWorkflowId(workflowExecutionId));
-
-        WorkflowTrigger workflowTrigger = WorkflowTrigger.of(workflowExecutionId.getTriggerName(), workflow);
-
-        return WorkflowNodeType.ofType(workflowTrigger.getType());
     }
 
     private Optional<WorkflowTask> findSuspendingTask(String workflowId) {

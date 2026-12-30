@@ -21,10 +21,13 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactory;
+import com.bytechef.component.ai.agent.tool.AgentToolCallingManagerFactoryImpl;
 import com.bytechef.component.ai.llm.ChatModel.Format;
 import com.bytechef.component.ai.llm.ChatModel.ResponseFormat;
 import com.bytechef.component.definition.ActionContext;
@@ -32,6 +35,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -43,6 +47,8 @@ import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -62,13 +68,16 @@ import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.DefaultToolCallingManager;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
-import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import org.springframework.ai.tool.execution.ToolExecutionExceptionProcessor;
+import org.springframework.ai.tool.observation.ToolCallingObservationConvention;
 import org.springframework.ai.tool.resolution.DelegatingToolCallbackResolver;
+import org.springframework.ai.tool.resolution.ToolCallbackResolver;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import reactor.core.publisher.Flux;
 
 /**
@@ -76,6 +85,8 @@ import reactor.core.publisher.Flux;
  */
 final class AiAgentResumeTestSupport {
 
+    static final String COMPONENT_DISABLED_MESSAGE =
+        "Component 'testComponent' is disabled by an administrator and cannot be executed.";
     static final String CONVERSATION_ID = "conversation_1";
     static final String FAILING_TOOL_NAME = "failingApproval";
     static final String LOOK_UP_TOOL_NAME = "lookUp";
@@ -87,10 +98,21 @@ final class AiAgentResumeTestSupport {
     private AiAgentResumeTestSupport() {
     }
 
-    static ToolCallingManager createToolCallingManager() {
-        return DefaultToolCallingManager.builder()
-            .toolCallbackResolver(new DelegatingToolCallbackResolver(List.of()))
-            .build();
+    static AgentToolCallingManagerFactory createToolCallingManagerFactory() {
+        DefaultListableBeanFactory beanFactory = new DefaultListableBeanFactory();
+
+        ToolCallbackResolver toolCallbackResolver = new DelegatingToolCallbackResolver(List.of());
+
+        beanFactory.registerSingleton("toolCallbackResolver", toolCallbackResolver);
+
+        return new AgentToolCallingManagerFactoryImpl(
+            DefaultToolCallingManager.builder()
+                .toolCallbackResolver(toolCallbackResolver)
+                .build(),
+            beanFactory.getBeanProvider(ObservationRegistry.class),
+            beanFactory.getBeanProvider(ToolCallingObservationConvention.class),
+            beanFactory.getBeanProvider(ToolCallbackResolver.class),
+            beanFactory.getBeanProvider(ToolExecutionExceptionProcessor.class));
     }
 
     static ChatModel createChatModel(List<Prompt> prompts, Function<Integer, ChatResponse> responseFunction) {
@@ -157,6 +179,12 @@ final class AiAgentResumeTestSupport {
         }
 
         return clusterElementDefinitionService;
+    }
+
+    static void disableTestTools(ClusterElementDefinitionService clusterElementDefinitionService) {
+        doThrow(new ComponentDisabledException(COMPONENT_DISABLED_MESSAGE, mock(ErrorType.class)))
+            .when(clusterElementDefinitionService)
+            .checkToolEnabled("testComponent", 1, "testTools");
     }
 
     static Parameters createInputParameters(String responseFormat) {
