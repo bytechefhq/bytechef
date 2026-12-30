@@ -48,6 +48,7 @@ import com.bytechef.automation.task.web.graphql.ApprovalTaskGraphQlController.Ap
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.expression.MethodSecurityExpressionContributor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -104,8 +105,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 @MockitoBean(types = {
     ApprovalTaskRuleApprovalResolver.class, ApprovalTaskService.class, ApprovalTokens.class,
     JobPrincipalAccessorRegistry.class, JobResumeFacade.class, JobService.class, PermissionService.class,
-    PrincipalJobService.class,
-    ProjectDeploymentService.class, TaskExecutionService.class, WorkflowService.class
+    PrincipalJobService.class, ProjectDeploymentService.class, TaskExecutionService.class, UserService.class,
+    WorkflowService.class
 })
 class ApprovalTaskGraphQlControllerIntTest {
 
