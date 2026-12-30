@@ -46,6 +46,7 @@ import com.bytechef.platform.component.runner.TaskRunnerConnection;
 import com.bytechef.platform.component.runner.TaskRunnerRequest;
 import com.bytechef.platform.component.runner.remote.CleanupMode;
 import com.bytechef.platform.component.runner.remote.Deadline;
+import com.bytechef.platform.component.runner.remote.DefaultImages;
 import com.bytechef.platform.component.runner.remote.RemoteJobContext;
 import com.bytechef.platform.component.runner.remote.RemoteJobExit;
 import com.bytechef.platform.component.runner.remote.RemoteJobHandle;
@@ -129,10 +130,6 @@ public class DockerTaskRunnerBackend implements RemoteTaskRunnerBackend {
 
     private static final Pattern MEMORY_PATTERN = Pattern.compile("^(\\d+)\\s*([bkmg])?$", Pattern.CASE_INSENSITIVE);
 
-    private static final Map<String, String> DEFAULT_IMAGES = Map.of(
-        "bash", "ubuntu:24.04", "javascript", "node:22-alpine", "js", "node:22-alpine", "python", "python:3.12-slim",
-        "shell", "ubuntu:24.04");
-
     private final BiFunction<String, Duration, DockerClient> dockerClientFactory;
 
     @Autowired
@@ -171,8 +168,8 @@ public class DockerTaskRunnerBackend implements RemoteTaskRunnerBackend {
                 .description(
                     "The container image the code runs in, as a registry reference such as " +
                         "ghcr.io/acme/tools:1.4. It must contain the interpreter for the action's " +
-                        "language. Defaults to an official image for the language: Ubuntu for Bash and " +
-                        "shell commands, Node.js for JavaScript and Python for Python.")
+                        "language. Defaults to an image for the language, such as Ubuntu for Bash and " +
+                        "shell commands, Node.js for JavaScript, Python for Python and Ruby for Ruby.")
                 .required(false));
         properties.add(
             array(ENTRYPOINT)
@@ -795,15 +792,10 @@ public class DockerTaskRunnerBackend implements RemoteTaskRunnerBackend {
             return image;
         }
 
-        String defaultImage = DEFAULT_IMAGES.get(languageId);
-
-        if (defaultImage == null) {
-            throw new IllegalArgumentException(
+        return DefaultImages.find(languageId)
+            .orElseThrow(() -> new IllegalArgumentException(
                 "The docker runner has no default image for language '%s'; name one on the task runner"
-                    .formatted(languageId));
-        }
-
-        return defaultImage;
+                    .formatted(languageId)));
     }
 
     @Nullable

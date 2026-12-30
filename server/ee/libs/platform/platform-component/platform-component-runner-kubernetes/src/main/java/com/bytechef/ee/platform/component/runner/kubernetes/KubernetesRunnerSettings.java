@@ -22,6 +22,7 @@ import static com.bytechef.platform.component.runner.TaskRunnerConstants.USERNAM
 import com.bytechef.component.definition.ComponentDsl.ModifiableValueProperty;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.Property.ControlType;
+import com.bytechef.platform.component.runner.remote.DefaultImages;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
@@ -57,9 +58,6 @@ record KubernetesRunnerSettings(
     static final String TOLERATIONS = "tolerations";
 
     private static final String DEFAULT_FILE_SIDECAR_IMAGE = "busybox:1.36";
-    private static final Map<String, String> DEFAULT_IMAGES = Map.of(
-        "bash", "ubuntu:24.04", "javascript", "node:22-alpine", "js", "node:22-alpine", "python", "python:3.12-slim",
-        "shell", "ubuntu:24.04");
     private static final int MAX_QUANTITY_LENGTH = 64;
     private static final Set<String> TOLERATION_EFFECTS = Set.of("NoSchedule", "PreferNoSchedule", "NoExecute");
     private static final Set<String> TOLERATION_OPERATORS = Set.of("Equal", "Exists");
@@ -91,13 +89,10 @@ record KubernetesRunnerSettings(
         String image = text(parameters.getString(IMAGE));
 
         if (image == null) {
-            image = DEFAULT_IMAGES.get(languageId);
-        }
-
-        if (image == null) {
-            throw new IllegalArgumentException(
-                "The kubernetes runner has no default image for language '%s'; name one on the task runner"
-                    .formatted(languageId));
+            image = DefaultImages.find(languageId)
+                .orElseThrow(() -> new IllegalArgumentException(
+                    "The kubernetes runner has no default image for language '%s'; name one on the task runner"
+                        .formatted(languageId)));
         }
 
         Map<String, String> resources = parameters.getMap(RESOURCES, String.class, Map.of());
@@ -135,8 +130,8 @@ record KubernetesRunnerSettings(
                 .description(
                     "The container image the code runs in, as a registry reference such as " +
                         "ghcr.io/acme/tools:1.4. It must contain the interpreter for the action's " +
-                        "language. Defaults to an official image for the language: Ubuntu for Bash and " +
-                        "shell commands, Node.js for JavaScript and Python for Python.")
+                        "language. Defaults to an image for the language, such as Ubuntu for Bash and " +
+                        "shell commands, Node.js for JavaScript, Python for Python and Ruby for Ruby.")
                 .required(false));
         properties.add(
             array(ENTRYPOINT)

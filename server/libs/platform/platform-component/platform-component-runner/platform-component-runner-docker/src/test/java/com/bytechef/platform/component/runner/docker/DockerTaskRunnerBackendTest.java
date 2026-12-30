@@ -195,7 +195,7 @@ class DockerTaskRunnerBackendTest {
     @Test
     void testValidateRejectsALanguageTheBootstrapCannotExecute() {
         TaskRunnerRequest request = new TaskRunnerRequest(
-            "ruby", "puts 1", List.of(), Map.of(), Map.of(), Map.of(), List.of(),
+            "cobol", "DISPLAY 1", List.of(), Map.of(), Map.of(), Map.of(), List.of(),
             ParametersFactory.create(Map.of()), ParametersFactory.create(Map.of("image", IMAGE)),
             TEST_TIMEOUT, Map.of(), mock(ActionContext.class));
 
@@ -203,7 +203,7 @@ class DockerTaskRunnerBackendTest {
 
         assertThatThrownBy(() -> taskRunner.validate(request))
             .isInstanceOf(IllegalArgumentException.class)
-            .hasMessageContaining("ruby");
+            .hasMessageContaining("cobol");
     }
 
     @Test
