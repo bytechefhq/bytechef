@@ -68,6 +68,6 @@ public class FileStorageDownloadAction {
             throw new IllegalStateException("Server returned responseCode=%s".formatted(statusCode));
         }
 
-        return (FileEntry) response.getBody();
+        return response.getBody(FileEntry.class);
     }
 }
