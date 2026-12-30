@@ -323,6 +323,8 @@ test.describe('The chat of an app run by ByteChef', () => {
         await expect(chat).toBeHidden();
         await expect(getViewButton(page, 'Chat')).toBeFocused();
 
+        await waitForGuard(page);
+
         await page.keyboard.press('Enter');
 
         await expect(messageBox).toBeFocused();
