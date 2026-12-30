@@ -384,8 +384,11 @@ Tasks inbox section). Load-bearing pieces:
     Editing or reloading a message archives everything after it, also what a look stored. When the card itself stays, it
     is open again and the next look stores the answer or the next request and the decision anew, with new ids, because
     the stores also ignore the id of an archived event.
-    The answer of a run without a reply step is the last text streamed after the request. `requestedAt` in the event of
-    the chat channel says when the request was raised. A card without it counts from the time it was stored.
+    The answer of a run is its last reply after the request, else the last text streamed after the request, else an
+    earlier reply (`JobReplies.fetchAnswer`). `requestedAt` in the event of the chat channel says when the request was
+    raised. A card without it counts from the time it was stored.
+    The page loads the chat again when a look closes a card it shows as open. When the card is still open after that,
+    the page does not load the chat again for it. When the card was closed and an edit opens it again, it does.
     A streamed turn is stored after its finished event was sent, so the first look can come before the request is in
     the history. The answer then names the request in none of its three lists, as it does for a request without a run
     id. The page goes on asking for two minutes from the first such answer
