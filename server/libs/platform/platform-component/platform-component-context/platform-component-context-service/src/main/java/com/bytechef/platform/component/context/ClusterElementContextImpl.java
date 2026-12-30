@@ -43,7 +43,11 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
 
     private final @Nullable ApprovalTokens approvalTokens;
     private final CacheManager cacheManager;
+    private final String clusterElementName;
     private final @Nullable ClusterElementResolverFunction clusterElementResolver;
+    private final @Nullable ComponentConnection componentConnection;
+    private final String componentName;
+    private final int componentVersion;
     private final DataStorage dataStorage;
     private final boolean editorEnvironment;
     private final @Nullable Long environmentId;
@@ -71,7 +75,11 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
 
         this.approvalTokens = builder.approvalTokens;
         this.cacheManager = builder.cacheManager;
+        this.clusterElementName = builder.clusterElementName;
         this.clusterElementResolver = builder.clusterElementResolver;
+        this.componentConnection = builder.componentConnection;
+        this.componentName = builder.componentName;
+        this.componentVersion = builder.componentVersion;
         this.dataStorage = builder.dataStorage;
         this.editorEnvironment = builder.editorEnvironment;
         this.environmentId = builder.environmentId;
@@ -131,6 +139,31 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
             .type(type)
             .workflowId(workflowId)
             .build();
+    }
+
+    @Override
+    public ClusterElementContextAware withoutRunControl() {
+        if (runControlDisabled) {
+            return this;
+        }
+
+        return builder(
+            componentName, componentVersion, clusterElementName, editorEnvironment, cacheManager, dataStorage,
+            eventPublisher, httpClientExecutor, tempFileStorage)
+                .approvalTokens(approvalTokens)
+                .clusterElementResolver(clusterElementResolver)
+                .componentConnection(componentConnection)
+                .environmentId(environmentId)
+                .jobId(jobId)
+                .jobPrincipalId(jobPrincipalId)
+                .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
+                .logFileStorageWriter(logFileStorageWriter)
+                .publicUrl(publicUrl)
+                .runControlDisabled(true)
+                .taskExecutionId(taskExecutionId)
+                .type(type)
+                .workflowId(workflowId)
+                .build();
     }
 
     @Override

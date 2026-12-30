@@ -188,6 +188,8 @@ public class WaitAskAndWaitAction {
             return null;
         }
 
+        actionContextAware.checkRunControl();
+
         ApprovalLinks approvalLinks = actionContextAware.getApprovalLinks(expiresAt);
 
         if (approvalLinks == null) {
