@@ -92,6 +92,7 @@ import com.bytechef.ee.platform.component.rule.tool.componentrule.ComponentRuleT
 import com.bytechef.ee.platform.component.rule.tool.config.ComponentRuleAgentToolCallbackContributorConfiguration;
 import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.ai.tool.config.ReportProblemAgentToolCallbackContributorConfiguration;
 import com.bytechef.platform.ai.tool.config.SearchDocsAgentToolCallbackContributorConfiguration;
@@ -122,6 +123,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.advisor.toolsearch.ToolSearchToolCallingAdvisor;
 import org.springframework.ai.chat.model.ChatModel;
@@ -237,6 +239,7 @@ public final class AiHubAgentFixtures {
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
     private boolean toolSearchAvailable;
+    private @Nullable WorkspaceGuardrailsProvider workspaceGuardrailsProvider;
 
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
         this(catalogToolNames, mock(AiHubChatService.class), mock(AiHubToolApprovalService.class));
@@ -294,6 +297,14 @@ public final class AiHubAgentFixtures {
         return new AiHubAgentFixtures(BUILD_WORKFLOW_TOOL_NAMES, aiHubChatService, aiHubToolApprovalService);
     }
 
+    public AiHubAgentFixtures withWorkspaceGuardrailsProvider(
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider) {
+
+        this.workspaceGuardrailsProvider = workspaceGuardrailsProvider;
+
+        return this;
+    }
+
     public AiHubAgentFixtures withToolSearch() {
         toolSearchAvailable = true;
 
@@ -310,7 +321,8 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubAskSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, askToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider(),
+            workspaceGuardrailsProviderProvider());
     }
 
     public AiHubSpringAIAgent buildAgent() throws AGUIException {
@@ -323,7 +335,8 @@ public final class AiHubAgentFixtures {
         return aiHubConfiguration.aiHubBuildSpringAIAgent(
             aiHubSessionMemory, defaultChatModel, buildToolCallbacks(), securityContextRehydrator, aiHubApprovalGate,
             inFlightAiHubRunRegistry, aiHubChatClientResolver, webSearchToolCallbackProvider,
-            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider());
+            aiHubMemoryToolCallbackProvider, appliedSkillResolverProvider(), toolSearchAdvisorProvider(),
+            workspaceGuardrailsProviderProvider());
     }
 
     public AiHubModeToolCallbacks askToolCallbacks() {
@@ -451,6 +464,16 @@ public final class AiHubAgentFixtures {
     private ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
         return toolSearchAvailable ? availableProvider(mock(ToolSearchToolCallingAdvisor.class))
             : mock(ObjectProvider.class);
+    }
+
+    private ObjectProvider<WorkspaceGuardrailsProvider> workspaceGuardrailsProviderProvider() {
+        StaticListableBeanFactory staticListableBeanFactory = new StaticListableBeanFactory();
+
+        if (workspaceGuardrailsProvider != null) {
+            staticListableBeanFactory.addBean("workspaceGuardrailsProvider", workspaceGuardrailsProvider);
+        }
+
+        return staticListableBeanFactory.getBeanProvider(WorkspaceGuardrailsProvider.class);
     }
 
     private static ToolCallback stubToolCallback(String name) {

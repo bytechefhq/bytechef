@@ -33,6 +33,7 @@ import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
+import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer.WorkflowAccessScope;
@@ -43,6 +44,7 @@ import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.automation.configuration.tool.security.ProjectCopilotWorkflowAccessAuthorizer;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
@@ -103,6 +105,25 @@ class CopilotChatFacadeTest {
     @AfterEach
     void afterEach() {
         SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void testEveryCopilotAgentGetsTheWorkspaceGuardrails() {
+        CopilotSpringAIAgent firstAgent = mock(CopilotSpringAIAgent.class);
+        CopilotSpringAIAgent secondAgent = mock(CopilotSpringAIAgent.class);
+
+        when(firstAgent.getAgentId()).thenReturn("first");
+        when(secondAgent.getAgentId()).thenReturn("second");
+
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of(
+            mock(WorkspaceGuardrailsProvider.class));
+
+        new CopilotChatFacadeImpl(
+            mock(AgUiService.class), List.of(firstAgent, secondAgent), Optional.empty(), Optional.empty(), List.of(),
+            mock(SourceRegistry.class), workspaceGuardrailsProviders);
+
+        verify(firstAgent).setWorkspaceGuardrailsProviders(workspaceGuardrailsProviders);
+        verify(secondAgent).setWorkspaceGuardrailsProviders(workspaceGuardrailsProviders);
     }
 
     @Test
@@ -1207,7 +1228,8 @@ class CopilotChatFacadeTest {
             CopilotChatFacadeTest::workspaceAccessChecker);
 
         return new CopilotChatFacadeImpl(
-            agUiService, localAgents, workspaceAccessChecker, userService, workflowAccessAuthorizers, sourceRegistry);
+            agUiService, localAgents, workspaceAccessChecker, userService, workflowAccessAuthorizers, sourceRegistry,
+            List.of());
     }
 
     private static WorkspaceAccessChecker workspaceAccessChecker(PermissionService permissionService) {

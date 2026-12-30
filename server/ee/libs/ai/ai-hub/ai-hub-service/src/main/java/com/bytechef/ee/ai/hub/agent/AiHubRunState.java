@@ -30,6 +30,7 @@ public final class AiHubRunState {
         state.set(AiHubStateKeys.VERIFIED_THREAD_ID, threadId);
         state.set(AiHubStateKeys.VERIFIED_ENVIRONMENT_ID, environmentId);
         state.set(AiHubStateKeys.VERIFIED_TENANT_ID, tenantId);
+        state.set(AiHubStateKeys.CONTINUATION, false);
     }
 
     public static long resolveEnvironmentId(@Nullable Long rawEnvironmentId) {

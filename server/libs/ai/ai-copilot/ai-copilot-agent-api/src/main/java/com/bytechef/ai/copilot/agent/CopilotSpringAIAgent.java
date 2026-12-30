@@ -17,8 +17,10 @@
 package com.bytechef.ai.copilot.agent;
 
 import com.agui.core.agent.AgentSubscriber;
+import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
+import com.agui.core.event.RunErrorEvent;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.AssistantMessage;
 import com.agui.core.message.BaseMessage;
@@ -34,12 +36,14 @@ import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.copilot.util.UserMessageGuardrails;
 import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
@@ -80,6 +84,7 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
     private final @Nullable OverrideChatClientResolver overrideChatClientResolver;
     private @Nullable ReportProblemToolCallbacks reportProblemToolCallbacks;
     private @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
+    private List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of();
 
     protected CopilotSpringAIAgent(
         SpringAIAgent.Builder builder, @Nullable OverrideChatClientResolver overrideChatClientResolver)
@@ -117,7 +122,7 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
             () -> runWithEnvironment(
                 input,
                 () -> AiUsageContextHolder.runWith(
-                    createAiUsageContext(input), () -> super.run(input, decoratedSubscriber))));
+                    createAiUsageContext(input), () -> runChecked(input, decoratedSubscriber))));
     }
 
     @Autowired(required = false)
@@ -129,6 +134,10 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider) {
 
         this.webSearchToolCallbackProvider = webSearchToolCallbackProvider;
+    }
+
+    public void setWorkspaceGuardrailsProviders(List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
+        this.workspaceGuardrailsProviders = List.copyOf(workspaceGuardrailsProviders);
     }
 
     protected static String labeledSection(String label, @Nullable Object value) {
@@ -370,6 +379,29 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
         AgentRunErrorCode agentRunErrorCode = AgentRunErrorCode.of(throwable);
 
         return agentRunErrorCode == null ? null : agentRunErrorCode.name();
+    }
+
+    private void runChecked(RunAgentInput input, AgentSubscriber subscriber) {
+        RunAgentInput checkedInput;
+
+        try {
+            checkedInput = UserMessageGuardrails.check(input, workspaceGuardrailsProviders);
+        } catch (GuardrailsException exception) {
+            log.warn("{}: the workspace guardrails stopped run {}", getAgentId(), input.runId());
+
+            RunErrorEvent runErrorEvent = EventFactory.runErrorEvent(runErrorMessage(input, exception));
+
+            try {
+                emitEvent(EventFactory.runStartedEvent(input.threadId(), input.runId()), subscriber);
+                emitEvent(runErrorEvent, subscriber);
+            } finally {
+                subscriber.onRunFinalized(new AgentSubscriberParams(input.messages(), input.state(), this, input));
+            }
+
+            return;
+        }
+
+        super.run(checkedInput, subscriber);
     }
 
     private AiUsageContext createAiUsageContext(RunAgentInput input) {

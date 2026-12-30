@@ -21,6 +21,7 @@ import com.agui.server.LocalAgent;
 import com.agui.server.spring.AgUiParameters;
 import com.agui.server.spring.AgUiService;
 import com.bytechef.ai.agent.security.WorkspaceAccessChecker;
+import com.bytechef.ai.copilot.agent.CopilotSpringAIAgent;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
 import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
@@ -30,6 +31,7 @@ import com.bytechef.ai.copilot.util.Source;
 import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
 import com.bytechef.ai.copilot.util.SourceRegistry;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.NonPlatformUserAuthentication;
 import com.bytechef.platform.user.domain.User;
@@ -73,7 +75,7 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
     CopilotChatFacadeImpl(
         AgUiService agUiService, List<LocalAgent> localAgents, Optional<WorkspaceAccessChecker> workspaceAccessChecker,
         Optional<UserService> userService, List<CopilotWorkflowAccessAuthorizer> workflowAccessAuthorizers,
-        SourceRegistry sourceRegistry) {
+        SourceRegistry sourceRegistry, List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         this.agUiService = agUiService;
         this.localAgentMap = localAgents.stream()
@@ -82,6 +84,12 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
         this.sourceRegistry = sourceRegistry;
         this.userService = userService.orElse(null);
         this.workflowAccessAuthorizerMap = new HashMap<>();
+
+        for (LocalAgent localAgent : localAgents) {
+            if (localAgent instanceof CopilotSpringAIAgent copilotSpringAIAgent) {
+                copilotSpringAIAgent.setWorkspaceGuardrailsProviders(workspaceGuardrailsProviders);
+            }
+        }
 
         for (CopilotWorkflowAccessAuthorizer workflowAccessAuthorizer : workflowAccessAuthorizers) {
             this.workflowAccessAuthorizerMap.put(workflowAccessAuthorizer.workflowOwner(), workflowAccessAuthorizer);

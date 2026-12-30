@@ -9,6 +9,7 @@ package com.bytechef.ee.ai.hub.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
@@ -138,6 +139,7 @@ public class AiHubTurnToolDispatchIntTest {
     private static final String DEFAULT_MODEL = "claude-default";
     private static final String EMAIL = "jane.doe@example.com";
     private static final String MESSAGE = "Create a project that posts a daily Slack message";
+    private static final String MESSAGE_ID = "0b7c9f0e-6a43-4f5e-9c52-0d6a4b1c7e11";
     private static final Pattern PII_TOKEN_PATTERN = Pattern.compile("\\[PII_[A-Z0-9_]+_\\d+_[a-z0-9]{4}]");
     private static final String SECRET = "AKIAIOSFODNN7EXAMPLE";
     private static final Pattern SECRET_TOKEN_PATTERN = Pattern.compile("\\[REDACTED_SECRET_\\d+_[a-z0-9]{8}]");
@@ -164,6 +166,7 @@ public class AiHubTurnToolDispatchIntTest {
     private AiHubChatService aiHubChatService;
 
     private AiHubChat aiHubChat;
+    private AiHubAgents aiHubAgents;
     private AiHubApiController aiHubApiController;
     private AiHubAgentFixtures aiHubAgentFixtures;
     private @Nullable WorkspaceGuardrails workspaceGuardrails;
@@ -178,7 +181,8 @@ public class AiHubTurnToolDispatchIntTest {
 
         Hooks.enableAutomaticContextPropagation();
 
-        aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow(aiHubChatService, aiHubToolApprovalService);
+        aiHubAgentFixtures = AiHubAgentFixtures.withBuildWorkflow(aiHubChatService, aiHubToolApprovalService)
+            .withWorkspaceGuardrailsProvider(workspaceGuardrailsProvider);
         inFlightAiHubRunRegistry = aiHubAgentFixtures.inFlightAiHubRunRegistry;
 
         when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
@@ -198,7 +202,7 @@ public class AiHubTurnToolDispatchIntTest {
                 new ApplicationProperties(),
                 new CatalogChatClientResolverImpl(catalogChatModelFactory, aiProviderFacade)));
 
-        AiHubAgents aiHubAgents = new AiHubAgents(
+        aiHubAgents = new AiHubAgents(
             List.of(
                 aiHubAgentFixtures.askAgent(catalogChatModel, aiHubChatClientResolver),
                 aiHubAgentFixtures.buildAgent(catalogChatModel, aiHubChatClientResolver)));
@@ -528,6 +532,107 @@ public class AiHubTurnToolDispatchIntTest {
         assertThat(providerChatModel.prompts).isEmpty();
     }
 
+    @Test
+    public void testAMessageWithABlockedTermIsNeitherSentNorStored() {
+        activateDefaultProvider();
+        blockTerms(List.of("falcon"), List.of());
+
+        List<BaseEvent> events = runTurn("BUILD", null, "Create a project for Falcon");
+
+        assertThat(events).filteredOn(RunErrorEvent.class::isInstance)
+            .singleElement()
+            .extracting(event -> ((RunErrorEvent) event).getError())
+            .asString()
+            .contains("blocked term")
+            .doesNotContain("alcon");
+        assertThat(providerChatModel.prompts).isEmpty();
+        assertThat(getStoredTexts()).isEmpty();
+    }
+
+    @Test
+    public void testAMaskedMessageIsStoredMaskedAndCanBeSentAgain() {
+        activateDefaultProvider();
+        blockTerms(List.of(), List.of("falcon"));
+
+        for (int turn = 0; turn < 2; turn++) {
+            List<BaseEvent> events = runTurn("BUILD", null, "Create a project for Falcon");
+
+            assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        }
+
+        assertThat(providerChatModel.prompts).hasSize(2)
+            .allSatisfy(prompt -> assertThat(prompt.getContents()).doesNotContainIgnoringCase("falcon"));
+        assertThat(getStoredTexts()).filteredOn(text -> text.startsWith("Create"))
+            .containsExactly("Create a project for [BLOCKED]");
+    }
+
+    @Test
+    public void testAMessageStoredBeforeItsTermWasBlockedCanBeSentAgainWithoutAnError() {
+        activateDefaultProvider();
+        runTurn("BUILD", null, "Create a project for Falcon");
+        blockTerms(List.of(), List.of("falcon"));
+
+        List<BaseEvent> events = runTurn("BUILD", null, "Create a project for Falcon");
+
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(getStoredTexts()).contains("Create a project for [BLOCKED]");
+    }
+
+    @Test
+    public void testAContinuationIsNotCheckedForBlockedTermsButItsPromptIsHidden() {
+        activateDefaultProvider();
+        hideSensitiveData();
+
+        WorkspaceGuardrails sensitiveDataWorkspaceGuardrails = Objects.requireNonNull(workspaceGuardrails);
+
+        workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenAnswer(
+            invocation -> sensitiveDataWorkspaceGuardrails.guard(invocation.getArgument(0), false));
+
+        AiHubToolApproval aiHubToolApproval = mock(AiHubToolApproval.class);
+
+        when(aiHubToolApproval.getMode()).thenReturn("BUILD");
+        when(aiHubToolApproval.getRequestedByUserId()).thenReturn(USER_ID);
+
+        AiHubContinuationStarter aiHubContinuationStarter = new AiHubContinuationStarter(
+            new AiHubChatStreamer(inFlightAiHubRunRegistry, JsonMapper.builder()
+                .build()),
+            inFlightAiHubRunRegistry, aiHubAgents,
+            aiHubChatService);
+
+        String runId = aiHubContinuationStarter.startContinuation(
+            aiHubToolApproval, aiHubChat, WORKSPACE_ID, "[tool-approval #1] Created the project of " + EMAIL);
+
+        inFlightAiHubRunRegistry.attach(THREAD_ID, runId)
+            .filter(Attachment.Events.class::isInstance)
+            .map(attachment -> ((Attachment.Events) attachment).events())
+            .orElseThrow()
+            .collectList()
+            .block(Duration.ofSeconds(30));
+
+        assertThat(providerChatModel.prompts).singleElement()
+            .satisfies(prompt -> assertThat(prompt.getContents()).contains("Created the project of")
+                .doesNotContain(EMAIL));
+        verify(workspaceGuardrails, never()).checkUserMessages(any());
+    }
+
+    private void blockTerms(List<String> blockedTerms, List<String> maskedTerms) {
+        workspaceGuardrails = new WorkspaceGuardrailsImpl(
+            new GuardrailsPolicy(Set.of(), false, blockedTerms, maskedTerms), SensitiveDataRedactor.strict(List.of()),
+            new GuardrailsMetrics(mock(ObjectProvider.class)), JsonMapper.builder()
+                .build());
+    }
+
+    private List<String> getStoredTexts() {
+        return aiHubAgentFixtures.aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.all())
+            .stream()
+            .map(sessionEvent -> String.valueOf(sessionEvent.getMessage()
+                .getText()))
+            .toList();
+    }
+
     private void hideSensitiveData() {
         SensitiveDataRedactor sensitiveDataRedactor = SensitiveDataRedactor.strict(
             List.of(new RegexPiiDetector(), new RegexSecretDetector()));
@@ -613,7 +718,7 @@ public class AiHubTurnToolDispatchIntTest {
 
         UserMessage userMessage = new UserMessage();
 
-        userMessage.setId("message-1");
+        userMessage.setId(MESSAGE_ID);
         userMessage.setContent(message);
 
         List<BaseMessage> messages = new ArrayList<>();

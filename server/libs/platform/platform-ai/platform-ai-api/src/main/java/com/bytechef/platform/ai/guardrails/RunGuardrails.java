@@ -78,6 +78,13 @@ public final class RunGuardrails {
         return maskedMessages;
     }
 
+    public static String maskUserText(List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, String text) {
+        List<Message> messages = maskUserMessages(workspaceGuardrailsProviders, List.of(new UserMessage(text)));
+
+        return String.valueOf(messages.getFirst()
+            .getText());
+    }
+
     static List<WorkspaceGuardrails> resolve(
         List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, @Nullable AiUsageContext aiUsageContext) {
 

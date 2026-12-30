@@ -22,6 +22,17 @@ import org.junit.jupiter.api.Test;
 class AiHubRunStateTest {
 
     @Test
+    void testInjectDropsTheContinuationMarkerOfAClient() {
+        State state = new State();
+
+        state.set(AiHubStateKeys.CONTINUATION, true);
+
+        AiHubRunState.inject(state, 3L, 7L, "thread-1", 2L, "tenant-1");
+
+        assertThat(state.get(AiHubStateKeys.CONTINUATION)).isEqualTo(false);
+    }
+
+    @Test
     void testInjectSetsEveryVerifiedKey() {
         State state = new State();
 

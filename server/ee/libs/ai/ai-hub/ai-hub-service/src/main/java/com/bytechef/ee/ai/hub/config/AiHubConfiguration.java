@@ -55,6 +55,7 @@ import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.ee.automation.configuration.facade.ProjectCodeWorkflowFacade;
 import com.bytechef.ee.platform.customcomponent.configuration.facade.CustomComponentFacade;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryService;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -183,14 +184,16 @@ public class AiHubConfiguration {
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
         @Qualifier("aiHubAskToolSearchToolCallAdvisor") //
-        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
+        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider,
+        ObjectProvider<WorkspaceGuardrailsProvider> workspaceGuardrailsProviderProvider)
         throws AGUIException {
 
         return buildAgent(
             AiHubAgentType.AI_HUB_ASK, Mode.ASK, promptAiHubAskResource, aiHubAskToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
-            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider);
+            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider,
+            workspaceGuardrailsProviderProvider);
     }
 
     @Bean
@@ -203,14 +206,16 @@ public class AiHubConfiguration {
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
         @Qualifier("aiHubBuildToolSearchToolCallAdvisor") //
-        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
+        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider,
+        ObjectProvider<WorkspaceGuardrailsProvider> workspaceGuardrailsProviderProvider)
         throws AGUIException {
 
         return buildAgent(
             AiHubAgentType.AI_HUB_BUILD, Mode.BUILD, promptAiHubBuildResource, aiHubBuildToolCallbacks,
             aiHubSessionMemory, chatModel, securityContextRehydrator, aiHubApprovalGate, inFlightAiHubRunRegistry,
             aiHubChatClientResolver, webSearchToolCallbackProvider, aiHubMemoryToolCallbackProvider,
-            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider);
+            aiHubAppliedSkillResolverProvider, toolSearchToolCallAdvisorProvider,
+            workspaceGuardrailsProviderProvider);
     }
 
     @Bean
@@ -364,7 +369,8 @@ public class AiHubConfiguration {
         WebSearchToolCallbacks webSearchToolCallbackProvider,
         AiHubMemoryToolCallbackProvider aiHubMemoryToolCallbackProvider,
         ObjectProvider<AiHubAppliedSkillResolver> aiHubAppliedSkillResolverProvider,
-        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider)
+        ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchToolCallAdvisorProvider,
+        ObjectProvider<WorkspaceGuardrailsProvider> workspaceGuardrailsProviderProvider)
         throws AGUIException {
 
         ToolSearchToolCallingAdvisor toolSearchToolCallingAdvisor = toolSearchToolCallAdvisorProvider.getIfAvailable();
@@ -395,6 +401,9 @@ public class AiHubConfiguration {
         builder.webSearchToolCallbackProvider(webSearchToolCallbackProvider);
         builder.memoryToolCallbackProvider(aiHubMemoryToolCallbackProvider);
         builder.appliedSkillResolver(aiHubAppliedSkillResolverProvider.getIfAvailable());
+        builder.workspaceGuardrailsProviders(
+            workspaceGuardrailsProviderProvider.orderedStream()
+                .toList());
 
         return builder.build();
     }
