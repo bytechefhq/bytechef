@@ -57,6 +57,17 @@ class ScriptToolDefinitionTest {
         assertThat(element).isSameAs(scriptToolDefinition);
     }
 
+    @Test
+    void testActionNameIsTheNameOfTheActionInTheSameLanguage() {
+        PolyglotEngine polyglotEngine = mock(PolyglotEngine.class);
+
+        ScriptToolDefinition javaScriptToolDefinition = ScriptJavaScriptTool.of(polyglotEngine);
+        ScriptToolDefinition pythonToolDefinition = ScriptPythonTool.of(polyglotEngine);
+
+        assertThat(javaScriptToolDefinition.actionName()).isEqualTo("javascript");
+        assertThat(pythonToolDefinition.actionName()).isEqualTo("python");
+    }
+
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {
