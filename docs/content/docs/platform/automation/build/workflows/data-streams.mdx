@@ -27,7 +27,7 @@ A field that a record does not have, or that has no value, leaves an empty cell.
 
 A record with a field that the file has no column for stops the step with an error that names the field, because the header line is already written. The records written before it stay in the file. To write records that do not all have the same fields, map the fields with the Field Mapper, which gives every record the same ones, or start from a file whose header line has a column for every field.
 
-Values are separated with a comma, and quoted when they need it. A file that you add rows to must also use commas, and its last line must end with a line break.
+Values are separated with a comma, and quoted when they need it. A file that you add rows to must also use commas.
 
 For example, the records `{"name": "Ann", "age": 40}`, `{"age": 25, "name": "Jane"}` and `{"age": 31}` give:
 
