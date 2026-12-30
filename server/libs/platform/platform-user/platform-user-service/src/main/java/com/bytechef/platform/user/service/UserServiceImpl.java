@@ -371,6 +371,16 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public void deleteSignUpUser(String login) {
+        userRepository.findStoredByLogin(login)
+            .ifPresent(user -> {
+                deleteUser(user);
+
+                log.debug("Deleted sign-up User: {}", user);
+            });
+    }
+
+    @Override
     @Transactional
     public void disableTotp(String login) {
         userRepository.findStoredByLogin(login)

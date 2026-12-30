@@ -52,6 +52,13 @@ public interface UserService {
 
     void delete(String login);
 
+    /**
+     * Deletes the user that a sign-up left in the default tenant once the organization created by it is purged. Unlike
+     * {@link #delete(String)}, it does not require another active administrator, because the default tenant does not
+     * have to keep one.
+     */
+    void deleteSignUpUser(String login);
+
     void disableTotp(String login);
 
     void enableTotp(String login);

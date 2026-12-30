@@ -66,6 +66,6 @@ public class SignUpUserTenantPurgeContributor implements TenantPurgeContributor 
 
         userService.fetchUserByLogin(user.getLogin())
             .filter(signUpUser -> Strings.CI.equals(signUpUser.getEmail(), user.getEmail()))
-            .ifPresent(signUpUser -> userService.delete(signUpUser.getLogin()));
+            .ifPresent(signUpUser -> userService.deleteSignUpUser(signUpUser.getLogin()));
     }
 }
