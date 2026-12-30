@@ -38,7 +38,6 @@ import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
@@ -65,8 +64,8 @@ public class CsvFileItemWriter implements ItemWriter {
                     .description("The object property which contains a reference to the csv file to append to.")
                     .required(true));
 
+    private static final int BUFFER_SIZE = 8192;
     private static final char BYTE_ORDER_MARK = '\uFEFF';
-    private static final int FILE_END_LENGTH = 4;
 
     private BufferedWriter bufferedWriter;
     private CsvSchema csvSchema;
@@ -108,7 +107,7 @@ public class CsvFileItemWriter implements ItemWriter {
 
         bufferedWriter = new BufferedWriter(
             new OutputStreamWriter(
-                context.file(file -> file.getOutputStream(fileEntry)),
+                context.file(file -> file.getOutputStream(fileEntry, true)),
                 StandardCharsets.UTF_8));
     }
 
@@ -181,10 +180,6 @@ public class CsvFileItemWriter implements ItemWriter {
     }
 
     private static List<String> getHeaderNames(FileEntry fileEntry, Context context) {
-        if (context.file(file -> file.getContentLength(fileEntry)) == 0) {
-            return List.of();
-        }
-
         ObjectReader objectReader = CSV_MAPPER.readerFor(String[].class);
 
         objectReader = objectReader.withFeatures(
@@ -195,11 +190,7 @@ public class CsvFileItemWriter implements ItemWriter {
                 context.file(file -> file.getInputStream(fileEntry)),
                 StandardCharsets.UTF_8))) {
 
-            reader.mark(1);
-
-            if (reader.read() != BYTE_ORDER_MARK) {
-                reader.reset();
-            }
+            skipByteOrderMark(reader);
 
             try (MappingIterator<String[]> iterator = objectReader.readValues(reader)) {
                 if (!iterator.hasNext()) {
@@ -230,19 +221,23 @@ public class CsvFileItemWriter implements ItemWriter {
     }
 
     private static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
-        long contentLength = context.file(file -> file.getContentLength(fileEntry));
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(
+                context.file(file -> file.getInputStream(fileEntry)),
+                StandardCharsets.UTF_8))) {
 
-        if (contentLength == 0) {
-            return false;
-        }
+            skipByteOrderMark(reader);
 
-        try (InputStream inputStream = context.file(file -> file.getInputStream(fileEntry))) {
-            inputStream.skipNBytes(Math.max(0, contentLength - FILE_END_LENGTH));
+            char[] buffer = new char[BUFFER_SIZE];
+            char lastCharacter = '\n';
+            int length = reader.read(buffer);
 
-            String fileEnd = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+            while (length != -1) {
+                lastCharacter = buffer[length - 1];
+                length = reader.read(buffer);
+            }
 
-            return !fileEnd.endsWith("\n") && !fileEnd.endsWith("\r") &&
-                !fileEnd.equals(String.valueOf(BYTE_ORDER_MARK));
+            return lastCharacter != '\n' && lastCharacter != '\r';
         } catch (IOException e) {
             throw new RuntimeException("Failed to read the end of the CSV file", e);
         }
@@ -256,5 +251,13 @@ public class CsvFileItemWriter implements ItemWriter {
         }
 
         return simplifiedName.toLowerCase(Locale.ROOT);
+    }
+
+    private static void skipByteOrderMark(BufferedReader reader) throws IOException {
+        reader.mark(1);
+
+        if (reader.read() != BYTE_ORDER_MARK) {
+            reader.reset();
+        }
     }
 }
