@@ -134,6 +134,7 @@ export type AiAgent = {
   description?: Maybe<Scalars['String']['output']>;
   draftWorkflowId: Scalars['String']['output'];
   elements: Array<AiAgentElement>;
+  hasRespondents: Scalars['Boolean']['output'];
   id: Scalars['ID']['output'];
   instructions?: Maybe<Scalars['String']['output']>;
   lastModifiedDate?: Maybe<Scalars['String']['output']>;
@@ -142,6 +143,8 @@ export type AiAgent = {
   projectId: Scalars['ID']['output'];
   projectWorkflowUuid: Scalars['String']['output'];
   publishedDate?: Maybe<Scalars['String']['output']>;
+  respondents: Array<AiAgentRespondent>;
+  respondentsProblem?: Maybe<AiAgentRespondentsProblem>;
   settings?: Maybe<Scalars['Map']['output']>;
   title: Scalars['String']['output'];
   unpublishedChanges: Scalars['Boolean']['output'];
@@ -340,6 +343,34 @@ export enum AiAgentJudgeVerdictStatus {
   Fail = 'FAIL',
   NotApplicable = 'NOT_APPLICABLE',
   Pass = 'PASS'
+}
+
+export type AiAgentRespondent = {
+  __typename?: 'AiAgentRespondent';
+  activeAccount?: Maybe<Scalars['Boolean']['output']>;
+  id: Scalars['String']['output'];
+  name?: Maybe<Scalars['String']['output']>;
+  place: AiAgentRespondentPlace;
+};
+
+export type AiAgentRespondentInput = {
+  id: Scalars['String']['input'];
+  name?: InputMaybe<Scalars['String']['input']>;
+  place: AiAgentRespondentPlace;
+};
+
+export enum AiAgentRespondentPlace {
+  Bytechef = 'BYTECHEF',
+  Discord = 'DISCORD',
+  MicrosoftTeamsBot = 'MICROSOFT_TEAMS_BOT',
+  Slack = 'SLACK',
+  Telegram = 'TELEGRAM',
+  Whatsapp = 'WHATSAPP'
+}
+
+export enum AiAgentRespondentsProblem {
+  NobodyCanAnswer = 'NOBODY_CAN_ANSWER',
+  Unreadable = 'UNREADABLE'
 }
 
 export type AiAgentScenarioJudge = {
@@ -3284,6 +3315,7 @@ export type Mutation = {
   updateAiAgentEvalScenario: AiAgentEvalScenario;
   updateAiAgentEvalTest: AiAgentEvalTest;
   updateAiAgentJudge: AiAgentJudge;
+  updateAiAgentRespondents: Scalars['Boolean']['output'];
   updateAiAgentScenarioJudge: AiAgentScenarioJudge;
   updateAiAgentScenarioToolSimulation: AiAgentScenarioToolSimulation;
   updateAiAgentSettings: Scalars['Boolean']['output'];
@@ -4518,6 +4550,13 @@ export type MutationUpdateAiAgentJudgeArgs = {
   configuration?: InputMaybe<Scalars['Map']['input']>;
   id: Scalars['ID']['input'];
   name?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type MutationUpdateAiAgentRespondentsArgs = {
+  baseRespondents: Array<AiAgentRespondentInput>;
+  id: Scalars['ID']['input'];
+  respondents: Array<AiAgentRespondentInput>;
 };
 
 

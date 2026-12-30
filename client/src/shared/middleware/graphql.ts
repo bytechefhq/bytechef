@@ -627,7 +627,7 @@ export type AiAgentQueryVariables = Exact<{
 }>;
 
 
-export type AiAgentQuery = { aiAgent: { id: string, name: string, title: string, description: string | null, instructions: string | null, workspaceId: string | null, projectId: string, uuid: string, projectWorkflowUuid: string, unpublishedChanges: boolean, lastPublishedVersion: number, settings: any, lastModifiedDate: string | null, draftWorkflowId: string, channels: Array<{ id: string, channelType: string, position: number, parameters: any, connectionId: string | null }>, elements: Array<{ id: string, kind: string, referenceId: string | null, position: number, parameters: any, connectionId: string | null }> } | null };
+export type AiAgentQuery = { aiAgent: { id: string, name: string, title: string, description: string | null, instructions: string | null, workspaceId: string | null, projectId: string, uuid: string, projectWorkflowUuid: string, unpublishedChanges: boolean, lastPublishedVersion: number, respondentsProblem: Types.AiAgentRespondentsProblem | null, settings: any, lastModifiedDate: string | null, draftWorkflowId: string, channels: Array<{ id: string, channelType: string, position: number, parameters: any, connectionId: string | null }>, elements: Array<{ id: string, kind: string, referenceId: string | null, position: number, parameters: any, connectionId: string | null }>, respondents: Array<{ activeAccount: boolean | null, id: string, name: string | null, place: Types.AiAgentRespondentPlace }> } | null };
 
 export type AiAgentChannelDefinitionsQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -698,7 +698,7 @@ export type ImportAiAgentMutationVariables = Exact<{
 }>;
 
 
-export type ImportAiAgentMutation = { importAiAgent: { id: string, projectId: string, title: string } };
+export type ImportAiAgentMutation = { importAiAgent: { hasRespondents: boolean, id: string, projectId: string, title: string } };
 
 export type UpdateAiAgentMutationVariables = Exact<{
   input: Types.UpdateAiAgentInput;
@@ -720,6 +720,15 @@ export type UpdateAiAgentElementMutationVariables = Exact<{
 
 
 export type UpdateAiAgentElementMutation = { updateAiAgentElement: boolean };
+
+export type UpdateAiAgentRespondentsMutationVariables = Exact<{
+  id: string | number;
+  baseRespondents: Array<Types.AiAgentRespondentInput> | Types.AiAgentRespondentInput;
+  respondents: Array<Types.AiAgentRespondentInput> | Types.AiAgentRespondentInput;
+}>;
+
+
+export type UpdateAiAgentRespondentsMutation = { updateAiAgentRespondents: boolean };
 
 export type UpdateAiAgentSettingsMutationVariables = Exact<{
   id: string | number;
@@ -6156,6 +6165,13 @@ export const AiAgentDocument = new TypedDocumentString(`
       parameters
       connectionId
     }
+    respondents {
+      activeAccount
+      id
+      name
+      place
+    }
+    respondentsProblem
     settings
     lastModifiedDate
     draftWorkflowId
@@ -6433,6 +6449,7 @@ export const useExportAiAgentQuery = <
 export const ImportAiAgentDocument = new TypedDocumentString(`
     mutation importAiAgent($workspaceId: ID!, $json: String!, $projectId: ID) {
   importAiAgent(workspaceId: $workspaceId, json: $json, projectId: $projectId) {
+    hasRespondents
     id
     projectId
     title
@@ -6508,6 +6525,29 @@ export const useUpdateAiAgentElementMutation = <
       {
     mutationKey: ['updateAiAgentElement'],
     mutationFn: (variables?: UpdateAiAgentElementMutationVariables) => fetcher<UpdateAiAgentElementMutation, UpdateAiAgentElementMutationVariables>(UpdateAiAgentElementDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateAiAgentRespondentsDocument = new TypedDocumentString(`
+    mutation updateAiAgentRespondents($id: ID!, $baseRespondents: [AiAgentRespondentInput!]!, $respondents: [AiAgentRespondentInput!]!) {
+  updateAiAgentRespondents(
+    id: $id
+    baseRespondents: $baseRespondents
+    respondents: $respondents
+  )
+}
+    `);
+
+export const useUpdateAiAgentRespondentsMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateAiAgentRespondentsMutation, TError, UpdateAiAgentRespondentsMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateAiAgentRespondentsMutation, TError, UpdateAiAgentRespondentsMutationVariables, TContext>(
+      {
+    mutationKey: ['updateAiAgentRespondents'],
+    mutationFn: (variables?: UpdateAiAgentRespondentsMutationVariables) => fetcher<UpdateAiAgentRespondentsMutation, UpdateAiAgentRespondentsMutationVariables>(UpdateAiAgentRespondentsDocument, variables)(),
     ...options
   }
     )};
