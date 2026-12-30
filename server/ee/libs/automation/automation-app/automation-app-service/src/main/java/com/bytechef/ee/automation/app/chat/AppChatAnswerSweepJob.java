@@ -111,6 +111,30 @@ public class AppChatAnswerSweepJob {
         }
     }
 
+    private void finish(AppConversationMessage answer, Job job, Instant now) {
+        try {
+            appChatAnswerFinisher.finish(answer, job);
+        } catch (RuntimeException runtimeException) {
+            if (!isOverTimeLimit(answer, now)) {
+                throw runtimeException;
+            }
+
+            log.warn("Gave up reading the end of answer {} of an app chat", answer.getId(), runtimeException);
+
+            appChatAnswerFinisher.finishWithoutJob(answer);
+        }
+    }
+
+    private boolean isOverTimeLimit(AppConversationMessage answer, Instant now) {
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.Chat chat = app.getChat();
+
+        Instant createdDate = answer.getCreatedDate();
+
+        return createdDate.isBefore(now.minus(chat.getAnswerTimeLimit()));
+    }
+
     private void removeOwnerless(AppConversation appConversation) {
         Long answerId = appConversation.getRunningMessageId();
 
@@ -157,7 +181,7 @@ public class AppChatAnswerSweepJob {
         }
 
         if (!OPEN_STATUSES.contains(job.getStatus())) {
-            appChatAnswerFinisher.finish(answer, job);
+            finish(answer, job, now);
 
             return;
         }
@@ -166,11 +190,7 @@ public class AppChatAnswerSweepJob {
             return;
         }
 
-        ApplicationProperties.App app = applicationProperties.getApp();
-
-        ApplicationProperties.App.Chat chat = app.getChat();
-
-        if (answer.getEndReason() != null || createdDate.isBefore(now.minus(chat.getAnswerTimeLimit()))) {
+        if (answer.getEndReason() != null || isOverTimeLimit(answer, now)) {
             stop(answer, AppConversationEndReason.TIME_LIMIT);
         }
     }

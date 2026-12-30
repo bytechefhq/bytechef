@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 
 /**
@@ -63,6 +64,7 @@ class AppChatAnswerFinisherTest {
     private final TaskFileStorage taskFileStorage = mock(TaskFileStorage.class);
 
     private AppChatAnswerFinisher appChatAnswerFinisher;
+    private ApplicationProperties.App.Chat chat;
 
     @BeforeEach
     void beforeEach() {
@@ -70,7 +72,7 @@ class AppChatAnswerFinisherTest {
 
         ApplicationProperties.App app = applicationProperties.getApp();
 
-        ApplicationProperties.App.Chat chat = app.getChat();
+        chat = app.getChat();
 
         chat.setMaxAnswerLength(20);
 
@@ -142,12 +144,26 @@ class AppChatAnswerFinisherTest {
     }
 
     @Test
-    void testCompletedJobWithoutAReplyGivesAnEmptyText() {
+    void testCompletedJobWithoutAReplyFails() {
         when(taskExecutionService.fetchLastJobTaskExecution(JOB_ID)).thenReturn(Optional.empty());
 
         appChatAnswerFinisher.finish(answer, newJob(Job.Status.COMPLETED));
 
-        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.COMPLETED, "");
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.FAILED, "written so far");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {
+        0, -5
+    })
+    void testLimitBelowOneKeepsOneCharacter(int maxAnswerLength) {
+        chat.setMaxAnswerLength(maxAnswerLength);
+
+        stubOutput(Map.of("message", "Hello"));
+
+        appChatAnswerFinisher.finish(answer, newJob(Job.Status.COMPLETED));
+
+        verify(appConversationService).finishAnswer(ANSWER_ID, AppConversationMessageState.COMPLETED, "H");
     }
 
     @Test

@@ -1072,6 +1072,8 @@ public class ApplicationProperties implements InitializingBean {
 
             private Duration answerTimeLimit;
 
+            private int eventConcurrencyLimit;
+
             private int maxAnswerLength;
 
             private int maxMessageLength;
@@ -1092,6 +1094,10 @@ public class ApplicationProperties implements InitializingBean {
 
             public Duration getAnswerTimeLimit() {
                 return answerTimeLimit;
+            }
+
+            public int getEventConcurrencyLimit() {
+                return eventConcurrencyLimit;
             }
 
             public int getMaxAnswerLength() {
@@ -1132,6 +1138,10 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setAnswerTimeLimit(Duration answerTimeLimit) {
                 this.answerTimeLimit = answerTimeLimit;
+            }
+
+            public void setEventConcurrencyLimit(int eventConcurrencyLimit) {
+                this.eventConcurrencyLimit = eventConcurrencyLimit;
             }
 
             public void setMaxAnswerLength(int maxAnswerLength) {

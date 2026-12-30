@@ -20,6 +20,7 @@ import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.workflow.execution.util.WorkflowCallResults;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -85,8 +86,16 @@ public class AppChatAnswerFinisher {
 
         ApplicationProperties.App.Chat chat = app.getChat();
 
-        String text = AppChatFileAddresses.replace(readReply(job));
-        int maxAnswerLength = chat.getMaxAnswerLength();
+        Optional<String> replyOptional = readReply(job);
+
+        if (replyOptional.isEmpty()) {
+            end(answer, AppConversationMessageState.FAILED);
+
+            return;
+        }
+
+        String text = AppChatFileAddresses.replace(replyOptional.get());
+        int maxAnswerLength = Math.max(1, chat.getMaxAnswerLength());
 
         if (text.length() > maxAnswerLength) {
             appConversationService.updateEndReason(answer.getId(), AppConversationEndReason.TOO_LONG);
@@ -104,11 +113,9 @@ public class AppChatAnswerFinisher {
         appConversationService.finishAnswer(answer.getId(), state, answer.getText());
     }
 
-    private String readReply(Job job) {
-        Object output = WorkflowCallResults.fetchCallableResponseOutput(job, taskExecutionService, taskFileStorage)
-            .orElse(null);
-
-        return output instanceof Map<?, ?> outputMap ? toText(outputMap.get(MESSAGE)) : toText(output);
+    private Optional<String> readReply(Job job) {
+        return WorkflowCallResults.fetchCallableResponseOutput(job, taskExecutionService, taskFileStorage)
+            .map(output -> output instanceof Map<?, ?> outputMap ? toText(outputMap.get(MESSAGE)) : toText(output));
     }
 
     private static String toText(@Nullable Object message) {

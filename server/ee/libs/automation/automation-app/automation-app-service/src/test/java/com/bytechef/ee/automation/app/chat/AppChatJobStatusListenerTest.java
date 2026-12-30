@@ -9,7 +9,10 @@ package com.bytechef.ee.automation.app.chat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -18,6 +21,7 @@ import com.bytechef.atlas.coordinator.event.ApplicationEvent;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -36,6 +40,7 @@ import org.junit.jupiter.params.provider.EnumSource;
  */
 class AppChatJobStatusListenerTest {
 
+    private static final int EVENT_CONCURRENCY_LIMIT = 2;
     private static final long JOB_ID = 7L;
 
     private final AppChatAnswerFinisher appChatAnswerFinisher = mock(AppChatAnswerFinisher.class);
@@ -45,7 +50,8 @@ class AppChatJobStatusListenerTest {
     private final List<Runnable> tasks = new ArrayList<>();
 
     private final AppChatJobStatusListener appChatJobStatusListener = new AppChatJobStatusListener(
-        appChatAnswerFinisher, task -> tasks.add(task), appChatPauseHandler, appConversationService, jobService);
+        appChatAnswerFinisher, task -> tasks.add(task), appChatPauseHandler, newApplicationProperties(),
+        appConversationService, jobService);
 
     @Test
     void testEventThreadMakesNoQuery() {
@@ -63,6 +69,46 @@ class AppChatJobStatusListenerTest {
         appChatJobStatusListener.onApplicationEvent(new JobStatusApplicationEvent(JOB_ID, status));
 
         assertThat(tasks).isEmpty();
+    }
+
+    @Test
+    void testEventIsDroppedWhenAllPermitsAreTaken() {
+        when(jobService.fetchJob(anyLong())).thenAnswer(invocation -> {
+            long jobId = invocation.getArgument(0);
+
+            if (jobId < EVENT_CONCURRENCY_LIMIT) {
+                appChatJobStatusListener.onApplicationEvent(
+                    new JobStatusApplicationEvent(jobId + 1, Job.Status.COMPLETED));
+
+                Runnable nestedTask = tasks.getLast();
+
+                nestedTask.run();
+            }
+
+            return Optional.empty();
+        });
+
+        appChatJobStatusListener.onApplicationEvent(new JobStatusApplicationEvent(0L, Job.Status.COMPLETED));
+
+        Runnable task = tasks.getFirst();
+
+        task.run();
+
+        verify(jobService, times(EVENT_CONCURRENCY_LIMIT)).fetchJob(anyLong());
+        verify(jobService, never()).fetchJob((long) EVENT_CONCURRENCY_LIMIT);
+    }
+
+    @Test
+    void testPermitIsFreeAgainAfterAFailure() {
+        when(jobService.fetchJob(JOB_ID)).thenThrow(new IllegalStateException("database unavailable"));
+
+        for (int count = 0; count <= EVENT_CONCURRENCY_LIMIT; count++) {
+            tasks.clear();
+
+            publish(Job.Status.COMPLETED);
+        }
+
+        verify(jobService, times(EVENT_CONCURRENCY_LIMIT + 1)).fetchJob(JOB_ID);
     }
 
     @Test
@@ -128,6 +174,18 @@ class AppChatJobStatusListenerTest {
         when(jobService.fetchJob(JOB_ID)).thenThrow(new IllegalStateException("no database"));
 
         assertThatCode(() -> publish(Job.Status.COMPLETED)).doesNotThrowAnyException();
+    }
+
+    private static ApplicationProperties newApplicationProperties() {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.Chat chat = app.getChat();
+
+        chat.setEventConcurrencyLimit(EVENT_CONCURRENCY_LIMIT);
+
+        return applicationProperties;
     }
 
     private void publish(Job.Status status) {

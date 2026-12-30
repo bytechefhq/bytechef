@@ -711,6 +711,7 @@ class ApplicationPropertiesTest {
                 "test",
                 Map.ofEntries(
                     Map.entry("bytechef.app.chat.answer-time-limit", "10m"),
+                    Map.entry("bytechef.app.chat.event-concurrency-limit", "8"),
                     Map.entry("bytechef.app.chat.max-answer-length", "200000"),
                     Map.entry("bytechef.app.chat.max-message-length", "8000"),
                     Map.entry("bytechef.app.chat.max-running-answers", "3"),
@@ -726,6 +727,7 @@ class ApplicationPropertiesTest {
         App.Chat chat = app.getChat();
 
         assertThat(chat.getAnswerTimeLimit()).isEqualTo(Duration.ofMinutes(10));
+        assertThat(chat.getEventConcurrencyLimit()).isEqualTo(8);
         assertThat(chat.getMaxAnswerLength()).isEqualTo(200000);
         assertThat(chat.getMaxMessageLength()).isEqualTo(8000);
         assertThat(chat.getMaxRunningAnswers()).isEqualTo(3);
@@ -749,6 +751,7 @@ class ApplicationPropertiesTest {
         assertThat(properties).isNotNull();
         assertThat(properties)
             .containsEntry("bytechef.app.chat.answer-time-limit", "10m")
+            .containsEntry("bytechef.app.chat.event-concurrency-limit", 8)
             .containsEntry("bytechef.app.chat.max-answer-length", 200000)
             .containsEntry("bytechef.app.chat.max-message-length", 8000)
             .containsEntry("bytechef.app.chat.max-running-answers", 3)

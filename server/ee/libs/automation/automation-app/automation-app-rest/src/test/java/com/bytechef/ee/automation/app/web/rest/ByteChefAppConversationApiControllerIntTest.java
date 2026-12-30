@@ -23,6 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
@@ -95,7 +96,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 @ContextConfiguration(classes = ByteChefAppConversationTestConfiguration.class)
 @TestPropertySource(
     properties = {
-        "bytechef.app.bytechef-hosting.calls-per-minute=2",
+        "bytechef.app.bytechef-hosting.calls-per-minute=600",
         "bytechef.app.bytechef-hosting.max-request-bytes=1048576", "bytechef.edition=ee",
         "bytechef.security.content-security-policy=default-src 'self'", "bytechef.security.remember-me.key=test",
         "openapi.openAPIDefinition.base-path.automation=/api/automation"
@@ -134,6 +135,9 @@ class ByteChefAppConversationApiControllerIntTest {
 
     @MockitoBean
     private AppService appService;
+
+    @Autowired
+    private ApplicationProperties applicationProperties;
 
     @MockitoBean
     private AppUserAuthenticator appUserAuthenticator;
@@ -403,10 +407,27 @@ class ByteChefAppConversationApiControllerIntTest {
     }
 
     @Test
-    void testMessagesDoNotCountAsCallsOfTheApp() throws Exception {
-        for (int index = 0; index < 5; index++) {
+    void testReadsCountAsCallsOfTheAppAndMessagesDoNot() throws Exception {
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.BytechefHosting bytechefHosting = app.getBytechefHosting();
+
+        int callsPerMinute = bytechefHosting.getCallsPerMinute();
+
+        bytechefHosting.setCallsPerMinute(1);
+
+        try {
+            mockMvc.perform(get(CHAT_PATH, APP_INSTANCE_ID).session(session()));
+
+            assertProblem(get(CHAT_PATH, APP_INSTANCE_ID), 429, "APP_CALL_LIMIT_EXCEEDED");
+            assertProblem(get(CONVERSATION_PATH, APP_INSTANCE_ID), 429, "APP_CALL_LIMIT_EXCEEDED");
+
             mockMvc.perform(messageRequest(MESSAGE_BODY).session(session()))
                 .andExpect(status().isAccepted());
+            mockMvc.perform(withCsrf(post(STOP_PATH, APP_INSTANCE_ID)).session(session()))
+                .andExpect(status().isNoContent());
+        } finally {
+            bytechefHosting.setCallsPerMinute(callsPerMinute);
         }
     }
 

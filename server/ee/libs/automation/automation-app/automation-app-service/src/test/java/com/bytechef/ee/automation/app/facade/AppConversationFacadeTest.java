@@ -85,6 +85,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -421,6 +422,29 @@ class AppConversationFacadeTest {
         assertThat(sendMessage("Hello")).isEqualTo(new AppConversationMessageDTO(answer));
 
         verify(transactionStatus).setRollbackOnly();
+        verifyNoInteractions(webhookWorkflowExecutor);
+    }
+
+    @Test
+    void testCollisionWithAnotherMessageIsTriedOnceMore() {
+        when(appChatUsageService.increment(USER_ID, APP_INSTANCE_ID, TODAY))
+            .thenThrow(new DuplicateKeyException("app_chat_usage"))
+            .thenReturn(2);
+
+        assertThat(sendMessage("Hello")).isEqualTo(new AppConversationMessageDTO(answer));
+
+        verify(webhookWorkflowExecutor, times(1)).executeStreamed(
+            anyString(), anyLong(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testSecondCollisionIsNotFound() {
+        when(appChatUsageService.increment(USER_ID, APP_INSTANCE_ID, TODAY))
+            .thenThrow(new DuplicateKeyException("app_chat_usage"));
+
+        assertError(() -> sendMessage("Hello"), AppErrorType.APP_CONVERSATION_NOT_FOUND);
+
+        verify(appChatUsageService, times(2)).increment(USER_ID, APP_INSTANCE_ID, TODAY);
         verifyNoInteractions(webhookWorkflowExecutor);
     }
 

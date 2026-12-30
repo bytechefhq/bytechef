@@ -56,7 +56,7 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
 
     @GetMapping("/{id}/agents/{agentKey}/chat")
     public ResponseEntity<AppChatDTO> getChat(@PathVariable long id, @PathVariable String agentKey) {
-        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorizeWithoutCounting(id);
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorize(id);
 
         return toJsonResponse(HttpStatus.OK, runAs(appPrincipal, () -> appConversationFacade.getChat(agentKey)));
     }
@@ -65,7 +65,7 @@ public class ByteChefAppConversationApiController extends AbstractByteChefAppApi
     public ResponseEntity<AppConversationDTO> getConversation(
         @PathVariable long id, @PathVariable String conversationId) {
 
-        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorizeWithoutCounting(id);
+        AppPrincipal appPrincipal = byteChefAppCallAuthorizer.authorize(id);
 
         return toJsonResponse(
             HttpStatus.OK, runAs(appPrincipal, () -> appConversationFacade.getConversation(conversationId)));

@@ -59,6 +59,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -191,21 +192,20 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
 
         appChatRateLimiter.countMessage(caller.tenantId(), caller.userId(), caller.appInstanceId());
 
-        AppConversation newConversation = newConversation(
-            caller, agentKey, conversationId, reachedAgent.workflowUuid(), chatMemory.builtInMemory());
+        Supplier<StoredMessage> storeMessage = () -> storeMessage(
+            caller,
+            newConversation(
+                caller, agentKey, conversationId, reachedAgent.workflowUuid(), chatMemory.builtInMemory()),
+            clientMessageId, text);
 
         StoredMessage storedMessage;
 
         try {
-            storedMessage = Objects.requireNonNull(
-                transactionTemplate.execute(
-                    transactionStatus -> storeMessage(
-                        caller, newConversation, clientMessageId, text, transactionStatus)));
+            storedMessage = storeMessage.get();
         } catch (DuplicateKeyException duplicateKeyException) {
-            return fetchStoredAnswer(caller, agentKey, conversationId, clientMessageId)
-                .map(AppConversationMessageDTO::new)
-                .orElseThrow(() -> new ConfigurationException(
-                    "Conversation not found", duplicateKeyException, AppErrorType.APP_CONVERSATION_NOT_FOUND));
+            log.debug("Message {} met another one and is stored once more", clientMessageId, duplicateKeyException);
+
+            storedMessage = storeMessageAgain(storeMessage);
         }
 
         AppConversationMessage answer = storedMessage.answer();
@@ -447,6 +447,15 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
     }
 
     private StoredMessage storeMessage(
+        Caller caller, AppConversation newConversation, String clientMessageId, String text) {
+
+        return Objects.requireNonNull(
+            transactionTemplate.execute(
+                transactionStatus -> storeMessage(
+                    caller, newConversation, clientMessageId, text, transactionStatus)));
+    }
+
+    private StoredMessage storeMessage(
         Caller caller, AppConversation newConversation, String clientMessageId, String text,
         TransactionStatus transactionStatus) {
 
@@ -485,6 +494,15 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
             appConversation.getId(), clientMessageId, text);
 
         return new StoredMessage(answer, appConversation.getMemoryId(), true);
+    }
+
+    private static StoredMessage storeMessageAgain(Supplier<StoredMessage> storeMessage) {
+        try {
+            return storeMessage.get();
+        } catch (DuplicateKeyException duplicateKeyException) {
+            throw new ConfigurationException(
+                "Conversation not found", duplicateKeyException, AppErrorType.APP_CONVERSATION_NOT_FOUND);
+        }
     }
 
     private AppConversationDTO toConversationDTO(AppConversation appConversation) {

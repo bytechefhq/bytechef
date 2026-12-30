@@ -107,6 +107,32 @@ class AppChatAnswerSweepJobTest {
     }
 
     @Test
+    void testAnswerThatCannotBeFinishedEndsAfterTheTimeLimit() {
+        AppConversationMessage answer = stubAnswer(JOB_ID, Duration.ofSeconds(601));
+        Job job = stubJob(Job.Status.COMPLETED);
+
+        doThrow(new IllegalStateException("output unreadable")).when(appChatAnswerFinisher)
+            .finish(answer, job);
+
+        appChatAnswerSweepJob.sweepAnswers();
+
+        verify(appChatAnswerFinisher).finishWithoutJob(answer);
+    }
+
+    @Test
+    void testAnswerThatCannotBeFinishedIsTriedAgainWithinTheTimeLimit() {
+        AppConversationMessage answer = stubAnswer(JOB_ID, Duration.ofSeconds(599));
+        Job job = stubJob(Job.Status.COMPLETED);
+
+        doThrow(new IllegalStateException("output unreadable")).when(appChatAnswerFinisher)
+            .finish(answer, job);
+
+        appChatAnswerSweepJob.sweepAnswers();
+
+        verify(appChatAnswerFinisher, never()).finishWithoutJob(answer);
+    }
+
+    @Test
     void testAnswerWithoutAJobFails() {
         AppConversationMessage answer = stubAnswer(null, Duration.ofSeconds(121));
 

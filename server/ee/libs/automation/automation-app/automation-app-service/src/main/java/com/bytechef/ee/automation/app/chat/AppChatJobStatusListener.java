@@ -14,6 +14,7 @@ import com.bytechef.atlas.coordinator.event.listener.ApplicationEventListener;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.automation.app.service.AppConversationService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.component.constant.MetadataConstants;
@@ -22,6 +23,7 @@ import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.concurrent.Semaphore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -45,19 +47,25 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
     private final AppChatPauseHandler appChatPauseHandler;
     private final AppConversationService appConversationService;
     private final JobService jobService;
+    private final Semaphore semaphore;
 
     @SuppressFBWarnings("EI")
     public AppChatJobStatusListener(
         AppChatAnswerFinisher appChatAnswerFinisher,
         @Qualifier(AsyncConfiguration.APP_CHAT_EXECUTOR) Executor appChatExecutor,
-        AppChatPauseHandler appChatPauseHandler, AppConversationService appConversationService,
-        JobService jobService) {
+        AppChatPauseHandler appChatPauseHandler, ApplicationProperties applicationProperties,
+        AppConversationService appConversationService, JobService jobService) {
+
+        ApplicationProperties.App app = applicationProperties.getApp();
+
+        ApplicationProperties.App.Chat chat = app.getChat();
 
         this.appChatAnswerFinisher = appChatAnswerFinisher;
         this.appChatExecutor = appChatExecutor;
         this.appChatPauseHandler = appChatPauseHandler;
         this.appConversationService = appConversationService;
         this.jobService = jobService;
+        this.semaphore = new Semaphore(chat.getEventConcurrencyLimit());
     }
 
     @Override
@@ -72,12 +80,20 @@ public class AppChatJobStatusListener implements ApplicationEventListener {
     }
 
     private void handle(long jobId) {
+        if (!semaphore.tryAcquire()) {
+            log.debug("Left the state of job {} to the sweep of app chats", jobId);
+
+            return;
+        }
+
         try {
             jobService.fetchJob(jobId)
                 .filter(job -> MapUtils.getBoolean(job.getMetadata(), MetadataConstants.STARTED_FROM_APP, false))
                 .ifPresent(this::handle);
         } catch (RuntimeException runtimeException) {
             log.error("Could not handle the state of job {} for the chats of apps", jobId, runtimeException);
+        } finally {
+            semaphore.release();
         }
     }
 

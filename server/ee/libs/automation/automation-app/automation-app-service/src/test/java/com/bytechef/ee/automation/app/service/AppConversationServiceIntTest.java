@@ -40,9 +40,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -360,6 +363,26 @@ class AppConversationServiceIntTest {
         startAnswer(appConversation, "Hello");
 
         assertThat(appConversationService.getExpiredConversations(limit, 100)).containsExactly(expiredConversation);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "COMPLETED, PERSON, ", "COMPLETED, TIME_LIMIT, ", "COMPLETED, TOO_LONG, TOO_LONG", "STOPPED, PERSON, PERSON",
+        "FAILED, PAYMENT_REQUIRED, PAYMENT_REQUIRED"
+    })
+    void testCompletedAnswerKeepsNoReasonOfAStop(
+        AppConversationMessageState state, AppConversationEndReason endReason,
+        @Nullable AppConversationEndReason expectedEndReason) {
+
+        AppConversationMessage answer = startAnswer(createConversation(userId, AGENT_WORKFLOW_UUID), "Hello");
+
+        appConversationService.updateEndReason(answer.getId(), endReason);
+        appConversationService.finishAnswer(answer.getId(), state, "Hi");
+
+        AppConversationMessage storedAnswer = getAnswer(answer);
+
+        assertThat(storedAnswer.getState()).isEqualTo(state);
+        assertThat(storedAnswer.getEndReason()).isEqualTo(expectedEndReason);
     }
 
     @Test

@@ -138,6 +138,8 @@ bytechef:
     chat:
       # Maximum time an agent may work on one answer in the chat of an app.
       answer-time-limit: 10m
+      # Ended or waiting jobs that are checked at the same time on each server; the sweep checks the others.
+      event-concurrency-limit: 8
       # Longest answer that is stored, in characters; a longer one is cut.
       max-answer-length: 200000
       # Longest message a person can send, in characters.
