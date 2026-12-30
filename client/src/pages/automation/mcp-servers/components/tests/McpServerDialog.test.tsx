@@ -265,6 +265,30 @@ describe('McpServerDialog', () => {
         expect(hoisted.onOpenChange).not.toHaveBeenCalled();
     });
 
+    it('turns the limit back on after the second save failed', async () => {
+        const user = userEvent.setup();
+
+        hoisted.updateMutate.mockRejectedValueOnce(new Error('denied'));
+
+        renderDialog(existingMcpServer);
+
+        await user.click(getLimitToolsCheckbox());
+        await user.type(screen.getByPlaceholderText('Enter server name'), ' EU');
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.updateMutate).toHaveBeenCalledTimes(1));
+
+        await user.click(getLimitToolsCheckbox());
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.onOpenChange).toHaveBeenCalledWith(false));
+
+        expect(hoisted.toolAuthorizationMutate.mock.calls).toEqual([
+            [{enforceToolAuthorization: false, id: '7'}],
+            [{enforceToolAuthorization: true, id: '7'}],
+        ]);
+    });
+
     it('locks the limit and authentication for a user who cannot manage members', () => {
         hoisted.canManageMembers = false;
 
@@ -291,5 +315,42 @@ describe('McpServerDialog', () => {
 
         expect(screen.queryByRole('checkbox', {name: 'Limit tools by role'})).not.toBeInTheDocument();
         expect(getAuthenticationCheckbox()).toBeEnabled();
+    });
+
+    it('turns the limit off with authentication in the community edition', async () => {
+        const user = userEvent.setup();
+
+        hoisted.ceEdition = true;
+
+        renderDialog(existingMcpServer);
+
+        await user.click(getAuthenticationCheckbox());
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.onOpenChange).toHaveBeenCalledWith(false));
+
+        expect(hoisted.toolAuthorizationMutate).toHaveBeenCalledExactlyOnceWith({
+            enforceToolAuthorization: false,
+            id: '7',
+        });
+        expect(hoisted.toolAuthorizationMutate.mock.invocationCallOrder[0]).toBeLessThan(
+            hoisted.updateMutate.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('keeps the hidden limit in the community edition when authentication stays on', async () => {
+        const user = userEvent.setup();
+
+        hoisted.ceEdition = true;
+
+        renderDialog(existingMcpServer);
+
+        await user.click(getAuthenticationCheckbox());
+        await user.click(getAuthenticationCheckbox());
+        await user.click(screen.getByRole('button', {name: 'Save'}));
+
+        await waitFor(() => expect(hoisted.onOpenChange).toHaveBeenCalledWith(false));
+
+        expect(hoisted.toolAuthorizationMutate).not.toHaveBeenCalled();
     });
 });

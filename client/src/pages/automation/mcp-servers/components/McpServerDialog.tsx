@@ -49,8 +49,8 @@ const McpServerDialog = ({
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
 }) => {
-    const [initialMcpServer] = useState(mcpServer);
     const [internalOpen, setInternalOpen] = useState(false);
+    const [savedMcpServer, setSavedMcpServer] = useState(mcpServer);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -90,30 +90,42 @@ const McpServerDialog = ({
         updateMcpServerMutation.isPending ||
         updateMcpServerToolAuthorizationMutation.isPending;
 
-    const updateMcpServer = async (initialServer: McpServer, values: FormValuesType) => {
+    const updateMcpServer = async (savedServer: McpServer, values: FormValuesType) => {
+        const newEnforceToolAuthorization = ceEdition
+            ? savedServer.enforceToolAuthorization && values.authenticationRequired
+            : values.enforceToolAuthorization;
+
         const serverChanged =
-            values.authenticationRequired !== initialServer.authenticationRequired ||
-            values.enabled !== initialServer.enabled ||
-            values.name !== initialServer.name;
-        const toolAuthorizationChanged =
-            !ceEdition && values.enforceToolAuthorization !== initialServer.enforceToolAuthorization;
+            values.authenticationRequired !== savedServer.authenticationRequired ||
+            values.enabled !== savedServer.enabled ||
+            values.name !== savedServer.name;
+        const toolAuthorizationChanged = newEnforceToolAuthorization !== savedServer.enforceToolAuthorization;
 
-        const saveServer = () =>
-            updateMcpServerMutation.mutateAsync({
-                id: initialServer.id,
-                input: {
-                    authenticationRequired: values.authenticationRequired,
-                    enabled: values.enabled,
-                    name: values.name,
-                },
-            });
-        const saveToolAuthorization = () =>
-            updateMcpServerToolAuthorizationMutation.mutateAsync({
-                enforceToolAuthorization: values.enforceToolAuthorization,
-                id: initialServer.id,
+        const saveServer = async () => {
+            const input = {
+                authenticationRequired: values.authenticationRequired,
+                enabled: values.enabled,
+                name: values.name,
+            };
+
+            await updateMcpServerMutation.mutateAsync({id: savedServer.id, input});
+
+            setSavedMcpServer((currentServer) => currentServer && {...currentServer, ...input});
+        };
+
+        const saveToolAuthorization = async () => {
+            await updateMcpServerToolAuthorizationMutation.mutateAsync({
+                enforceToolAuthorization: newEnforceToolAuthorization,
+                id: savedServer.id,
             });
 
-        if (toolAuthorizationChanged && !values.enforceToolAuthorization) {
+            setSavedMcpServer(
+                (currentServer) =>
+                    currentServer && {...currentServer, enforceToolAuthorization: newEnforceToolAuthorization}
+            );
+        };
+
+        if (toolAuthorizationChanged && !newEnforceToolAuthorization) {
             await saveToolAuthorization();
         }
 
@@ -121,15 +133,15 @@ const McpServerDialog = ({
             await saveServer();
         }
 
-        if (toolAuthorizationChanged && values.enforceToolAuthorization) {
+        if (toolAuthorizationChanged && newEnforceToolAuthorization) {
             await saveToolAuthorization();
         }
     };
 
     const onSubmit = async (values: FormValuesType) => {
         try {
-            if (initialMcpServer) {
-                await updateMcpServer(initialMcpServer, values);
+            if (savedMcpServer) {
+                await updateMcpServer(savedMcpServer, values);
             } else {
                 await createMcpServerMutation.mutateAsync({
                     input: {
