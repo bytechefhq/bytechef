@@ -21,8 +21,14 @@ const AccountErrorPage = () => {
                     </CardDescription>
                 </CardHeader>
 
+                {location.state?.registerLink && (
+                    <Link to="/register">
+                        <Button label="Register" />
+                    </Link>
+                )}
+
                 <Link to="/login">
-                    <Button label="Go back" />
+                    <Button label="Go back" variant={location.state?.registerLink ? 'outline' : 'default'} />
                 </Link>
             </Card>
         </PublicLayoutContainer>

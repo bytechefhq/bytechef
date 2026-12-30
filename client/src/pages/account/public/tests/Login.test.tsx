@@ -232,6 +232,37 @@ it('should redirect to account-error page when ?error=oauth2 is present', async 
     });
 });
 
+it.each([
+    [
+        'account_not_found',
+        'No ByteChef account exists for this email. Register first, or ask your administrator for an invitation.',
+    ],
+    [
+        'email_not_verified',
+        'Your Google or GitHub account has no verified email address. Verify it there and try again.',
+    ],
+    [
+        'organization_exists',
+        'This ByteChef installation already has an organization. Ask its administrator for an invitation.',
+    ],
+    ['sign_up_disabled', 'Registration is turned off. Ask your administrator for an invitation.'],
+    ['unknown_reason', 'Failed to sign in with social provider. Please try again or use email/password.'],
+])('should explain the refusal when the reason is %s', async (reason, message) => {
+    render(
+        <MemoryRouter initialEntries={[`/login?error=oauth2&reason=${reason}`]}>
+            <Routes>
+                <Route element={<Login />} path="/login" />
+
+                <Route element={<AccountErrorPage />} path="/account-error" />
+            </Routes>
+        </MemoryRouter>
+    );
+
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(new RegExp(reason))).not.toBeInTheDocument();
+    expect(screen.queryAllByRole('link', {name: 'Register'})).toHaveLength(reason === 'account_not_found' ? 1 : 0);
+});
+
 it('should redirect to account-error page when ?error=saml is present', async () => {
     render(
         <MemoryRouter initialEntries={['/login?error=saml']}>
@@ -423,4 +454,23 @@ describe('SSO discovery', () => {
 
         expect(ssoDiscoveryCalls()).toHaveLength(0);
     });
+});
+
+it.each([
+    ['Continue with Google', '/oauth2/authorization/google'],
+    ['Continue with Github', '/oauth2/authorization/github'],
+])('should open the provider from the Login page with %s', async (label, url) => {
+    const location = {href: ''};
+
+    vi.stubGlobal('location', location);
+
+    (useFeatureFlagsStore as unknown as Mock).mockReturnValue((featureFlag: string) => featureFlag === 'ff-1874');
+
+    renderLoginPage();
+
+    await userEvent.click(screen.getByText(label));
+
+    expect(location.href).toBe(url);
+
+    vi.unstubAllGlobals();
 });

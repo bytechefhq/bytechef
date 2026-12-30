@@ -157,7 +157,7 @@ const Register = () => {
                                     icon={<img alt="Google logo" src={googleLogo} />}
                                     label="Continue with Google"
                                     onClick={() => {
-                                        window.location.href = '/oauth2/authorization/google';
+                                        window.location.href = '/oauth2/authorization/google?registration=true';
                                     }}
                                     size="lg"
                                     variant="outline"
@@ -167,7 +167,7 @@ const Register = () => {
                                     icon={<img alt="Github logo" className="dark:invert" src={githubLogo} />}
                                     label="Continue with Github"
                                     onClick={() => {
-                                        window.location.href = '/oauth2/authorization/github';
+                                        window.location.href = '/oauth2/authorization/github?registration=true';
                                     }}
                                     size="lg"
                                     variant="outline"

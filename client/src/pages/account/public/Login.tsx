@@ -4,6 +4,7 @@ import LoadingIcon from '@/components/LoadingIcon';
 import {Card, CardContent, CardHeader, CardTitle} from '@/components/ui/card';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {getSocialLoginError} from '@/pages/account/public/social-login-error-utils';
 import {getLoginRedirect, rememberLoginRedirect, requiresFullPageLoad} from '@/shared/auth/login-redirect-utils';
 import useCeEdition from '@/shared/edition/useCeEdition';
 import {useAnalytics} from '@/shared/hooks/useAnalytics';
@@ -180,10 +181,7 @@ const Login = () => {
     useEffect(() => {
         if (searchParams.get('error') === 'oauth2') {
             void navigate('/account-error', {
-                state: {
-                    error: 'Failed to sign in with social provider. Please try again or use email/password.',
-                    fromInternalFlow: true,
-                },
+                state: {...getSocialLoginError(searchParams.get('reason')), fromInternalFlow: true},
             });
         }
 
