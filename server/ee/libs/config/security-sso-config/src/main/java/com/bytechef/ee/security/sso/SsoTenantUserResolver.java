@@ -71,6 +71,24 @@ public final class SsoTenantUserResolver {
                 .flatMap(this::createTenantUser));
     }
 
+    public Optional<TenantUser> resolveTenantUser(User signedInUser, String tenantId) {
+        if (tenantService.isMultiTenantEnabled()) {
+            String email = signedInUser.getEmail();
+
+            if (email == null || !List.of(tenantId)
+                .equals(tenantService.getTenantIdsByUserEmail(email))) {
+
+                log.warn(
+                    "Refusing the SSO sign-in of {}: its email is not used in tenant {} alone", signedInUser.getLogin(),
+                    tenantId);
+
+                return Optional.empty();
+            }
+        }
+
+        return SsoTenants.callInTenant(tenantId, () -> createTenantUser(signedInUser));
+    }
+
     private Optional<User> activateUser(User user) {
         if (user.isActivated()) {
             return Optional.of(user);

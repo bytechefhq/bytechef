@@ -29,5 +29,6 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-user:platform-user-rest"))
     testImplementation(project(":server:libs:platform:platform-user:platform-user-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
+    testImplementation(project(":server:ee:libs:core:tenant:tenant-multi-service"))
     testImplementation(project(":server:ee:libs:platform:platform-user:platform-user-service"))
 }
