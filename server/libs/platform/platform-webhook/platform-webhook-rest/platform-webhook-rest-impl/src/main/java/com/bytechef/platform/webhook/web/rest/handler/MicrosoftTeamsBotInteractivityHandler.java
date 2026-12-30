@@ -268,13 +268,7 @@ public class MicrosoftTeamsBotInteractivityHandler {
             try {
                 for (Connection connection : connectionService.getConnections("microsoftTeamsBot", 1, platformType)) {
                     try {
-                        Map<String, ?> parameters = connection.getParameters();
-
-                        String connectionClientId = getString(parameters, "clientId");
-
-                        if (connectionClientId != null && clientId.equalsIgnoreCase(connectionClientId.strip()) &&
-                            isSameMicrosoftTenant(getString(parameters, "tenantId"), microsoftTenantId)) {
-
+                        if (isOfBot(connection, clientId, microsoftTenantId)) {
                             connections.add(connection);
                         }
                     } catch (RuntimeException runtimeException) {
@@ -295,6 +289,15 @@ public class MicrosoftTeamsBotInteractivityHandler {
         }
 
         return new ConnectionLookup(connections, failed);
+    }
+
+    static boolean isOfBot(Connection connection, String clientId, @Nullable String microsoftTenantId) {
+        Map<String, ?> parameters = connection.getParameters();
+
+        String connectionClientId = getString(parameters, "clientId");
+
+        return connectionClientId != null && clientId.equalsIgnoreCase(connectionClientId.strip()) &&
+            isSameMicrosoftTenant(getString(parameters, "tenantId"), microsoftTenantId);
     }
 
     private static boolean isSameMicrosoftTenant(
@@ -360,7 +363,7 @@ public class MicrosoftTeamsBotInteractivityHandler {
         return action == null ? null : asMap(action.get("data"));
     }
 
-    private static @Nullable String getMicrosoftTenantId(Map<String, ?> activity) {
+    static @Nullable String getMicrosoftTenantId(Map<String, ?> activity) {
         String tenantId = getString(asMap(activity.get("conversation")), "tenantId");
 
         if (tenantId != null) {
@@ -372,13 +375,13 @@ public class MicrosoftTeamsBotInteractivityHandler {
         return channelData == null ? null : getString(asMap(channelData.get("tenant")), "id");
     }
 
-    private static String getResponderId(Map<String, ?> activity) {
+    static String getResponderId(Map<String, ?> activity) {
         String id = getString(asMap(activity.get("from")), "aadObjectId");
 
         return id == null ? "" : id;
     }
 
-    private static @Nullable String getResponderName(Map<String, ?> activity) {
+    static @Nullable String getResponderName(Map<String, ?> activity) {
         String name = getString(asMap(activity.get("from")), "name");
 
         if (name == null) {
@@ -389,6 +392,16 @@ public class MicrosoftTeamsBotInteractivityHandler {
             .strip();
 
         return cleanName.isEmpty() ? null : cleanName;
+    }
+
+    private static Map<String, Object> toCard(String text, String fallbackText) {
+        return Map.of(
+            "type", "AdaptiveCard", "$schema", "https://adaptivecards.io/schemas/adaptive-card.json", "version", "1.5",
+            "fallbackText", fallbackText, "body", List.of(Map.of("type", "TextBlock", "text", text, "wrap", true)));
+    }
+
+    static Map<String, Object> toResolvedCard(String text, @Nullable String name) {
+        return toCard(name == null ? text : text + " by " + escape(name), text);
     }
 
     private static String toInvalidAnswerText(List<String> errors) {
@@ -427,7 +440,7 @@ public class MicrosoftTeamsBotInteractivityHandler {
             MicrosoftTeamsBotCardUpdater.getFailureName(runtimeException));
     }
 
-    private static @Nullable Map<String, ?> parse(String rawBody) {
+    static @Nullable Map<String, ?> parse(String rawBody) {
         try {
             return JsonUtils.readMap(rawBody);
         } catch (RuntimeException runtimeException) {
@@ -476,14 +489,7 @@ public class MicrosoftTeamsBotInteractivityHandler {
         }
 
         private static Reply resolved(String text, @Nullable String name) {
-            return new Reply(null, toCard(name == null ? text : text + " by " + escape(name), text));
-        }
-
-        private static Map<String, Object> toCard(String text, String fallbackText) {
-            return Map.of(
-                "type", "AdaptiveCard", "$schema", "https://adaptivecards.io/schemas/adaptive-card.json", "version",
-                "1.5", "fallbackText", fallbackText, "body",
-                List.of(Map.of("type", "TextBlock", "text", text, "wrap", true)));
+            return new Reply(null, toResolvedCard(text, name));
         }
     }
 

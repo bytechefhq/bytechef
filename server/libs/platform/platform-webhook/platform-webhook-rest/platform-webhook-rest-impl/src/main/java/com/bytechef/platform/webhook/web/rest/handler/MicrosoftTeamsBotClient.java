@@ -53,7 +53,7 @@ public class MicrosoftTeamsBotClient {
     }
 
     void sendText(String serviceUrl, String conversationId, List<Connection> connections, String text) {
-        String failure = "Could not send a Microsoft Teams message";
+        String failure = toFailure("Could not send a Microsoft Teams message", connections);
 
         URI uri = toActivitiesUri(serviceUrl, conversationId);
 
@@ -76,7 +76,9 @@ public class MicrosoftTeamsBotClient {
             List.of(
                 Map.of("contentType", MicrosoftTeamsBotCardUpdater.CARD_CONTENT_TYPE, "content", card)));
 
-        return send(HttpMethod.PUT, uri, connections, message, "Could not update a Microsoft Teams card");
+        return send(
+            HttpMethod.PUT, uri, connections, message,
+            toFailure("Could not update a Microsoft Teams card", connections));
     }
 
     private boolean send(
@@ -142,6 +144,14 @@ public class MicrosoftTeamsBotClient {
 
                     return statusCode.value();
                 });
+    }
+
+    static String toFailure(String failure, List<Connection> connections) {
+        List<Long> connectionIds = connections.stream()
+            .map(Connection::getId)
+            .toList();
+
+        return failure + " with the connections " + connectionIds;
     }
 
     private static Set<Credentials> toCredentials(List<Connection> connections) {
