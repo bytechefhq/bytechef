@@ -1158,6 +1158,36 @@ class UserServiceIntTest {
         assertThat(persistentTokenRepository.findAllByUserId(userId)).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "null, new@example.com", "5, johndoe"
+    })
+    void testUpdateOfTheAccountKeepsTheLoginOfABoundUser(Long identityProviderId, String expectedLogin) {
+        user.setIdentityProviderId(identityProviderId);
+        user.setLogin("johndoe");
+
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(user.getLogin(), null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            userService.update("Jane", "Smith", "new@example.com", "en", null);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getFirstName()).isEqualTo("Jane");
+            assertThat(storedUser.getLogin()).isEqualTo(expectedLogin);
+        });
+    }
+
     @Test
     void testUpdateOfAPendingInvitationKeepsItsActivationKey() {
         long userId = saveInvitee(Instant.now(), true);
