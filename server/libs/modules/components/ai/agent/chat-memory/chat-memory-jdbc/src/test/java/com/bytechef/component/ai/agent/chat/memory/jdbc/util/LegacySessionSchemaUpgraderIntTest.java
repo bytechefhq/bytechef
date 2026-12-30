@@ -43,6 +43,8 @@ import org.springframework.jdbc.datasource.init.DatabasePopulatorUtils;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
  * Creates the tables as the community Spring AI Session library did in a user's own database, fills them, and reads
@@ -51,33 +53,32 @@ import org.testcontainers.containers.PostgreSQLContainer;
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("SQL_INJECTION_JDBC")
+@Testcontainers
 class LegacySessionSchemaUpgraderIntTest {
+
+    @Container
+    private static final MySQLContainer<?> MYSQL_CONTAINER = new MySQLContainer<>("mysql:8.4");
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRESQL_CONTAINER = new PostgreSQLContainer<>("postgres:14-alpine");
 
     private Connection connection;
 
     @Test
     void testUpgradeKeepsTheSessionsOfAPostgreSqlDatabase() throws Exception {
-        try (PostgreSQLContainer<?> postgreSQLContainer = new PostgreSQLContainer<>("postgres:14-alpine")) {
-            postgreSQLContainer.start();
-
-            assertUpgradeKeepsTheSessions(
-                new DriverManagerDataSource(
-                    postgreSQLContainer.getJdbcUrl(), postgreSQLContainer.getUsername(),
-                    postgreSQLContainer.getPassword()),
-                "postgresql");
-        }
+        assertUpgradeKeepsTheSessions(
+            new DriverManagerDataSource(
+                POSTGRESQL_CONTAINER.getJdbcUrl(), POSTGRESQL_CONTAINER.getUsername(),
+                POSTGRESQL_CONTAINER.getPassword()),
+            "postgresql");
     }
 
     @Test
     void testUpgradeKeepsTheSessionsOfAMySqlDatabase() throws Exception {
-        try (MySQLContainer<?> mySQLContainer = new MySQLContainer<>("mysql:8.4")) {
-            mySQLContainer.start();
-
-            assertUpgradeKeepsTheSessions(
-                new DriverManagerDataSource(
-                    mySQLContainer.getJdbcUrl(), mySQLContainer.getUsername(), mySQLContainer.getPassword()),
-                "mysql");
-        }
+        assertUpgradeKeepsTheSessions(
+            new DriverManagerDataSource(
+                MYSQL_CONTAINER.getJdbcUrl(), MYSQL_CONTAINER.getUsername(), MYSQL_CONTAINER.getPassword()),
+            "mysql");
     }
 
     @Test
