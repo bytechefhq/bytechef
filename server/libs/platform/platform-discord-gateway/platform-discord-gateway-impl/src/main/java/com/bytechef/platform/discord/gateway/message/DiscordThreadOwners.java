@@ -40,6 +40,11 @@ final class DiscordThreadOwners {
         .expireAfterWrite(Duration.ofDays(1))
         .build();
 
+    private final Cache<String, Boolean> threads = Caffeine.newBuilder()
+        .maximumSize(MAX_SIZE)
+        .expireAfterWrite(Duration.ofDays(1))
+        .build();
+
     DiscordThreadOwners(DiscordRestClient discordRestClient) {
         this.discordRestClient = discordRestClient;
     }
@@ -72,5 +77,32 @@ final class DiscordThreadOwners {
         }
 
         return ownerId.equals(discordBotConnection.getBotUserId());
+    }
+
+    boolean isThread(DiscordBotConnection discordBotConnection, String channelId) {
+        Boolean thread = threads.getIfPresent(channelId);
+
+        if (thread == null) {
+            try {
+                thread = DiscordMessageFilter.isThread(
+                    discordRestClient.getChannelType(discordBotConnection.getToken(), channelId));
+            } catch (DiscordRestException exception) {
+                if (exception.isRefused()) {
+                    DiscordBot discordBot = discordBotConnection.getDiscordBot();
+
+                    log.info(
+                        "Discord bot {} cannot read the type of a channel, so it is not handled as a thread: {}",
+                        discordBot.botId(), DiscordRestException.describe(exception));
+
+                    return false;
+                }
+
+                throw exception;
+            }
+
+            threads.put(channelId, thread);
+        }
+
+        return thread;
     }
 }
