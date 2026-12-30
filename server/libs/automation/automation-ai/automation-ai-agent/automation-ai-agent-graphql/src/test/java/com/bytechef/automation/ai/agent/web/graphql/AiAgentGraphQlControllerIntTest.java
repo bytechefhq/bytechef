@@ -17,9 +17,11 @@
 package com.bytechef.automation.ai.agent.web.graphql;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -31,16 +33,21 @@ import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO.AiAgentDeploymentTriggerDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO.AiAgentDeploymentWorkflowDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentsProblem;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
 import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.ai.agent.web.graphql.config.AiAgentGraphQlConfigurationSharedMocks;
 import com.bytechef.automation.ai.agent.web.graphql.config.AiAgentGraphQlTestConfiguration;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -588,6 +595,140 @@ class AiAgentGraphQlControllerIntTest {
             .path("aiAgent.settings")
             .entity(Map.class)
             .isEqualTo(Map.of("builtInTools", Map.of("webSearch", true)));
+    }
+
+    @Test
+    void testAiAgentReturnsItsRespondents() {
+        when(agentFacade.getAgent(1L)).thenReturn(createAgentDTOWithRespondents());
+        when(agentFacade.getAgentRespondents(1L)).thenReturn(
+            List.of(
+                new AiAgentRespondentDTO(Place.BYTECHEF, "ana@example.com", "Ana", true),
+                new AiAgentRespondentDTO(Place.BYTECHEF, "marko@example.com", null, false),
+                new AiAgentRespondentDTO(Place.SLACK, "U1", null, null)));
+
+        when(agentFacade.fetchAgentRespondentsProblem(1L))
+            .thenReturn(Optional.of(AiAgentRespondentsProblem.UNREADABLE));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    aiAgent(id: "1") {
+                        hasRespondents
+                        respondentsProblem
+                        respondents {
+                            place
+                            id
+                            name
+                            activeAccount
+                        }
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .verify()
+            .path("aiAgent.hasRespondents")
+            .entity(Boolean.class)
+            .isEqualTo(true)
+            .path("aiAgent.respondentsProblem")
+            .entity(String.class)
+            .isEqualTo("UNREADABLE")
+            .path("aiAgent.respondents")
+            .matchesJsonStrictly("""
+                [
+                    {"place": "BYTECHEF", "id": "ana@example.com", "name": "Ana", "activeAccount": true},
+                    {"place": "BYTECHEF", "id": "marko@example.com", "name": null, "activeAccount": false},
+                    {"place": "SLACK", "id": "U1", "name": null, "activeAccount": null}
+                ]
+                """);
+    }
+
+    @Test
+    void testAiAgentSettingsDoNotContainTheRespondents() {
+        when(agentFacade.getAgent(1L)).thenReturn(createAgentDTOWithRespondents());
+
+        this.graphQlTester
+            .document("""
+                query {
+                    aiAgent(id: "1") {
+                        settings
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .verify()
+            .path("aiAgent.settings")
+            .entity(Map.class)
+            .isEqualTo(Map.of("maxToolCalls", 7));
+    }
+
+    @Test
+    void testAiAgentsDoNotLookUpRespondentsUnlessAsked() {
+        when(agentFacade.getAgents(10L)).thenReturn(List.of(createAgentDTOWithRespondents()));
+
+        this.graphQlTester
+            .document("""
+                query {
+                    aiAgents(workspaceId: "10") {
+                        id
+                        hasRespondents
+                    }
+                }
+                """)
+            .execute()
+            .errors()
+            .verify()
+            .path("aiAgents[0].hasRespondents")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(agentFacade, never()).getAgentRespondents(anyLong());
+    }
+
+    @Test
+    void testUpdateAiAgentRespondentsPassesTheListOn() {
+        this.graphQlTester
+            .document("""
+                mutation {
+                    updateAiAgentRespondents(
+                        id: "5",
+                        baseRespondents: [{place: SLACK, id: "U1"}],
+                        respondents: [{place: BYTECHEF, id: "ana@example.com", name: "Ana"}, {place: SLACK, id: "U1"}])
+                }
+                """)
+            .execute()
+            .errors()
+            .verify()
+            .path("updateAiAgentRespondents")
+            .entity(Boolean.class)
+            .isEqualTo(true);
+
+        verify(agentFacade).updateAgentRespondents(
+            5L, List.of(new Respondent(Place.SLACK, "U1", null)),
+            List.of(new Respondent(Place.BYTECHEF, "ana@example.com", "Ana"), new Respondent(Place.SLACK, "U1", null)));
+
+        this.graphQlTester
+            .document("""
+                mutation {
+                    updateAiAgentRespondents(id: "5", baseRespondents: [], respondents: [])
+                }
+                """)
+            .execute()
+            .errors()
+            .verify();
+
+        verify(agentFacade).updateAgentRespondents(5L, List.of(), List.of());
+    }
+
+    private AiAgentDTO createAgentDTOWithRespondents() {
+        AiAgent agent = createMockAgent(1L, "agent-one", "Agent One", "desc", 10L);
+
+        agent.setSettings(
+            Map.of(
+                "maxToolCalls", 7, "respondents", List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com"))));
+
+        return new AiAgentDTO(agent, 100L, List.of(), List.of(), true, 0, null);
     }
 
     private AiAgent createMockAgent(long id, String name, String title, String description, Long workspaceId) {
