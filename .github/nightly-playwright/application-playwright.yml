@@ -21,4 +21,4 @@ bytechef:
   webhook:
     discord.public-key: ${DISCORD_PUBLIC_KEY}
     whatsapp.verify-token: ${BYTECHEF_WHATSAPP_VERIFY_TOKEN}
-  webhook-delivery.allowed-hosts: localhost,127.0.0.1
+  webhook-delivery.allowed-private-hosts: localhost,127.0.0.1

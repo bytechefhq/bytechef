@@ -90,7 +90,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
         TriggerSubscriptionDeliveryTaskHandlerIntTest.WebhookDeliveryConfiguration.class
     },
     properties = {
-        "bytechef.webhook-delivery.allowed-hosts=127.0.0.1", "bytechef.webhook-delivery.concurrency-limit=2",
+        "bytechef.webhook-delivery.allowed-private-hosts=127.0.0.1", "bytechef.webhook-delivery.concurrency-limit=2",
         "bytechef.webhook-delivery.max-pending-deliveries=10", "spring.liquibase.contexts=configuration,user"
     })
 @Import(PostgreSQLContainerConfiguration.class)

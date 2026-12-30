@@ -16,11 +16,13 @@
 
 package com.bytechef.commons.util;
 
+import java.math.BigInteger;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
@@ -95,7 +97,7 @@ public final class UrlValidatorUtils {
             throw new UrlValidationException("URL must contain a valid host");
         }
 
-        if (isAllowlisted(host, allowedHosts)) {
+        if (isAllowlisted(host, allowedHosts) || isInAllowedRange(host, allowedHosts)) {
             return;
         }
 
@@ -125,12 +127,76 @@ public final class UrlValidatorUtils {
 
     private static boolean isAllowlisted(String host, Set<String> allowedHosts) {
         for (String allowedHost : allowedHosts) {
-            if (allowedHost.equalsIgnoreCase(host)) {
+            if (allowedHost.equalsIgnoreCase(host) || matchesWildcard(host, allowedHost)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static boolean isInAllowedRange(String host, Set<String> allowedHosts) {
+        List<String> allowedRanges = allowedHosts.stream()
+            .filter(allowedHost -> allowedHost.contains("/"))
+            .toList();
+
+        if (allowedRanges.isEmpty()) {
+            return false;
+        }
+
+        try {
+            InetAddress[] addresses = InetAddress.getAllByName(host);
+
+            return addresses.length > 0 && Arrays.stream(addresses)
+                .allMatch(address -> allowedRanges.stream()
+                    .anyMatch(allowedRange -> isInRange(address, allowedRange)));
+        } catch (UnknownHostException unknownHostException) {
+            return false;
+        }
+    }
+
+    private static boolean isInRange(InetAddress address, String range) {
+        int separatorIndex = range.indexOf('/');
+
+        byte[] networkBytes;
+        int prefixLength;
+
+        try {
+            InetAddress networkAddress = InetAddress.ofLiteral(range.substring(0, separatorIndex));
+
+            networkBytes = networkAddress.getAddress();
+            prefixLength = Integer.parseInt(range.substring(separatorIndex + 1));
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw new UrlValidationException("Invalid allowed address range: " + range, illegalArgumentException);
+        }
+
+        if (prefixLength < 0 || prefixLength > networkBytes.length * 8) {
+            throw new UrlValidationException("Invalid allowed address range: " + range);
+        }
+
+        byte[] addressBytes = address.getAddress();
+
+        if (addressBytes.length != networkBytes.length) {
+            return false;
+        }
+
+        int hostBitCount = networkBytes.length * 8 - prefixLength;
+
+        BigInteger networkPrefix = new BigInteger(1, networkBytes).shiftRight(hostBitCount);
+        BigInteger addressPrefix = new BigInteger(1, addressBytes).shiftRight(hostBitCount);
+
+        return networkPrefix.equals(addressPrefix);
+    }
+
+    private static boolean matchesWildcard(String host, String allowedHost) {
+        if (!allowedHost.startsWith("*.") || allowedHost.length() < 3) {
+            return false;
+        }
+
+        String suffix = allowedHost.substring(1);
+
+        return host.length() > suffix.length() &&
+            host.regionMatches(true, host.length() - suffix.length(), suffix, 0, suffix.length());
     }
 
     private static boolean isNat64Address(byte[] bytes) {

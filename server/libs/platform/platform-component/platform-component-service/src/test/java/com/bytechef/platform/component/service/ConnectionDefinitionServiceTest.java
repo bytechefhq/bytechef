@@ -122,7 +122,7 @@ class ConnectionDefinitionServiceTest {
 
         ApplicationProperties.Oauth2.Discovery discovery = oauth2.getDiscovery();
 
-        discovery.setAllowedHosts(List.of("localhost"));
+        discovery.setAllowedPrivateHosts(List.of("localhost"));
 
         connectionDefinitionService = new ConnectionDefinitionServiceImpl(
             applicationProperties, componentDefinitionRegistry, contextFactory,
@@ -584,7 +584,7 @@ class ConnectionDefinitionServiceTest {
 
         assertUrlNotAllowed(throwable);
 
-        assertThat(throwable).hasMessageContaining("bytechef.oauth2.discovery.allowed-hosts");
+        assertThat(throwable).hasMessageContaining("bytechef.oauth2.discovery.allowed-private-hosts");
 
         wireMock.verify(0, postRequestedFor(urlEqualTo("/token")));
     }
@@ -609,7 +609,7 @@ class ConnectionDefinitionServiceTest {
 
         assertUrlNotAllowed(throwable);
 
-        assertThat(throwable).hasMessageContaining("bytechef.oauth2.discovery.allowed-hosts");
+        assertThat(throwable).hasMessageContaining("bytechef.oauth2.discovery.allowed-private-hosts");
 
         wireMock.verify(0, postRequestedFor(urlEqualTo("/token")));
     }
