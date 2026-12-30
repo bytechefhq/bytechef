@@ -4,7 +4,7 @@ export interface VariableI {
     value: string;
 }
 
-export type VariableScopeType = {type: 'WORKSPACE'; workspaceId: number};
+export type VariableScopeType = {type: 'WORKSPACE'; workspaceId: number} | {type: 'EMBEDDED'};
 
 export interface VariablesApiI {
     useWorkflowVariablesQuery: (

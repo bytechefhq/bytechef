@@ -31,13 +31,13 @@ describe('useWorkflowVariables', () => {
         expect(useWorkflowVariablesQueryMock).toHaveBeenCalledWith({type: 'WORKSPACE', workspaceId: 7}, 2);
     });
 
-    it('passes no scope in embedded', () => {
+    it('queries the embedded variables in embedded', () => {
         usePlatformTypeStore.setState({currentType: PlatformType.EMBEDDED});
         useWorkspaceStore.setState({currentWorkspaceId: 7});
 
         renderHook(() => useWorkflowVariables());
 
-        expect(useWorkflowVariablesQueryMock).toHaveBeenCalledWith(undefined, 2);
+        expect(useWorkflowVariablesQueryMock).toHaveBeenCalledWith({type: 'EMBEDDED'}, 2);
     });
 
     it('passes no scope when no workspace is selected', () => {

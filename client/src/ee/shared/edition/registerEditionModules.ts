@@ -11,7 +11,7 @@ import {
 import {registerChatApi} from '@/shared/edition/chat/chatApi';
 import {registerProjectGitApi} from '@/shared/edition/project-git/projectGitApi';
 import {registerVariablesApi} from '@/shared/edition/variables/variablesApi';
-import {useWorkspaceVariablesQuery} from '@/shared/middleware/graphql';
+import {useEmbeddedVariablesQuery, useWorkspaceVariablesQuery} from '@/shared/middleware/graphql';
 import {useApplicationInfoStore} from '@/shared/stores/useApplicationInfoStore';
 import {useQueryClient} from '@tanstack/react-query';
 import {useCallback} from 'react';
@@ -69,7 +69,19 @@ registerVariablesApi({
             },
             {enabled: scope?.type === 'WORKSPACE'}
         );
+        const embeddedQuery = useEmbeddedVariablesQuery(
+            {environmentId: `${environmentId}`},
+            {enabled: scope?.type === 'EMBEDDED'}
+        );
 
-        return {data: scope?.type === 'WORKSPACE' ? workspaceQuery.data?.workspaceVariables : undefined};
+        if (scope?.type === 'WORKSPACE') {
+            return {data: workspaceQuery.data?.workspaceVariables};
+        }
+
+        if (scope?.type === 'EMBEDDED') {
+            return {data: embeddedQuery.data?.embeddedVariables};
+        }
+
+        return {data: undefined};
     },
 });
