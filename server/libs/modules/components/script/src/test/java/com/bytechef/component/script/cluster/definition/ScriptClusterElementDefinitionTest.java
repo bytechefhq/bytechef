@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
@@ -33,6 +34,7 @@ import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.datastream.ItemProcessor;
 import com.bytechef.platform.component.polyglot.ScriptSandboxMode;
 import com.bytechef.platform.component.runner.PolyglotEngine;
+import com.bytechef.platform.component.runner.ScriptCaller;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -54,6 +56,9 @@ class ScriptClusterElementDefinitionTest {
         polyglotEngine = mock(PolyglotEngine.class);
         inputParameters = mock(Parameters.class);
         connectionParameters = mock(Parameters.class);
+
+        when(inputParameters.getString("script")).thenReturn("function perform(input, context) {}");
+
         context = mock(
             ClusterElementContext.class,
             withSettings().extraInterfaces(ClusterElementContextAware.class));
@@ -81,7 +86,7 @@ class ScriptClusterElementDefinitionTest {
 
         when(polyglotEngine.execute(
             eq(ScriptSandboxMode.STRICT), eq(null), eq("js"), any(Parameters.class), eq(null),
-            any(ClusterElementContextAware.class)))
+            eq(ScriptCaller.DATA_STREAM), any(ClusterElementContextAware.class)))
                 .thenReturn(expectedResult);
 
         Map<String, Object> result = scriptClusterElementDefinition.process(
@@ -91,7 +96,7 @@ class ScriptClusterElementDefinitionTest {
 
         verify(polyglotEngine).execute(
             eq(ScriptSandboxMode.STRICT), eq(null), eq("js"), any(Parameters.class), eq(null),
-            any(ClusterElementContextAware.class));
+            eq(ScriptCaller.DATA_STREAM), any(ClusterElementContextAware.class));
     }
 
     @Test
@@ -103,7 +108,7 @@ class ScriptClusterElementDefinitionTest {
 
         when(polyglotEngine.execute(
             eq(ScriptSandboxMode.STRICT), eq(null), eq("js"), parametersCaptor.capture(), eq(null),
-            any(ClusterElementContextAware.class)))
+            eq(ScriptCaller.DATA_STREAM), any(ClusterElementContextAware.class)))
                 .thenReturn(expectedResult);
 
         scriptClusterElementDefinition.process(item, inputParameters, connectionParameters, context);
@@ -119,7 +124,7 @@ class ScriptClusterElementDefinitionTest {
 
         when(polyglotEngine.execute(
             eq(ScriptSandboxMode.STRICT), eq(null), eq("js"), any(Parameters.class), eq(null),
-            any(ClusterElementContextAware.class)))
+            eq(ScriptCaller.DATA_STREAM), any(ClusterElementContextAware.class)))
                 .thenReturn(null);
 
         Map<String, Object> result = scriptClusterElementDefinition.process(
@@ -135,12 +140,26 @@ class ScriptClusterElementDefinitionTest {
 
         when(polyglotEngine.execute(
             eq(ScriptSandboxMode.STRICT), eq(null), eq("js"), any(Parameters.class), eq(null),
-            any(ClusterElementContextAware.class)))
+            eq(ScriptCaller.DATA_STREAM), any(ClusterElementContextAware.class)))
                 .thenReturn(expectedResult);
 
         Map<String, Object> result = scriptClusterElementDefinition.process(
             item, inputParameters, connectionParameters, context);
 
         assertThat(result).isEqualTo(expectedResult);
+    }
+
+    @Test
+    void testProcessWithoutAScriptReturnsTheItem() {
+        Map<String, Object> item = Map.of("name", "John");
+
+        when(inputParameters.getString("script")).thenReturn(" ");
+
+        Map<String, Object> result = scriptClusterElementDefinition.process(
+            item, inputParameters, connectionParameters, context);
+
+        assertThat(result).isEqualTo(item);
+
+        verifyNoInteractions(polyglotEngine);
     }
 }

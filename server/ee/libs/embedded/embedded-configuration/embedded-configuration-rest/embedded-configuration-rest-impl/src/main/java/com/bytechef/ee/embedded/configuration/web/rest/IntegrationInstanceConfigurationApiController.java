@@ -21,7 +21,6 @@ import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationMoveIm
 import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationMoveRequestModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationMoveResultModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.ConfigurationUpgradeRequestModel;
-import com.bytechef.ee.embedded.configuration.web.rest.model.CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.IntegrationInstanceConfigurationModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.IntegrationInstanceConfigurationWorkflowModel;
 import com.bytechef.ee.embedded.configuration.web.rest.model.UpdateConnectionCredentialsRequestModel;
@@ -82,16 +81,6 @@ public class IntegrationInstanceConfigurationApiController implements Integratio
             integrationInstanceConfigurationFacade.createIntegrationInstanceConfiguration(
                 conversionService.convert(
                     integrationInstanceConfigurationModel, IntegrationInstanceConfigurationDTO.class)));
-    }
-
-    @Override
-    public ResponseEntity<CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel>
-        createIntegrationInstanceConfigurationWorkflowJob(Long id, String workflowId) {
-
-        return ResponseEntity.ok(
-            new CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel().jobId(
-                integrationInstanceConfigurationFacade.createIntegrationInstanceConfigurationWorkflowJob(
-                    id, workflowId)));
     }
 
     @Override

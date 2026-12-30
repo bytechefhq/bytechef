@@ -23,11 +23,18 @@ import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.tenant.TenantContext;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.batch.core.BatchStatus;
+import org.springframework.batch.core.ExitStatus;
+import org.springframework.batch.core.annotation.AfterStep;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.batch.infrastructure.item.Chunk;
 import org.springframework.batch.infrastructure.item.ExecutionContext;
 import org.springframework.batch.infrastructure.item.ItemStreamException;
 import org.springframework.batch.infrastructure.item.ItemStreamWriter;
+import org.springframework.core.NestedExceptionUtils;
 
 /**
  * @author Ivica Cardic
@@ -35,8 +42,10 @@ import org.springframework.batch.infrastructure.item.ItemStreamWriter;
 public class ItemStreamWriterDelegate extends AbstractItemStreamDelegate
     implements ItemStreamWriter<Map<String, Object>> {
 
+    private static final Logger log = LoggerFactory.getLogger(ItemStreamWriterDelegate.class);
+
     private final ClusterElementDefinitionService clusterElementDefinitionService;
-    private ItemWriter itemWriter;
+    private @Nullable ItemWriter itemWriter;
 
     public ItemStreamWriterDelegate(
         ClusterElementDefinitionService clusterElementDefinitionService, ContextFactory contextFactory) {
@@ -46,9 +55,46 @@ public class ItemStreamWriterDelegate extends AbstractItemStreamDelegate
         this.clusterElementDefinitionService = clusterElementDefinitionService;
     }
 
+    @AfterStep
+    public @Nullable ExitStatus afterStep(StepExecution stepExecution) {
+        try {
+            close();
+        } catch (Exception exception) {
+            log.error("The destination was not closed correctly", exception);
+
+            if (stepExecution.getStatus() != BatchStatus.COMPLETED) {
+                return null;
+            }
+
+            Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
+
+            String message = "The destination was not closed correctly, so the last rows may not be saved: " +
+                (cause.getMessage() == null ? cause.toString() : cause.getMessage());
+
+            ItemStreamException itemStreamException = new ItemStreamException(message);
+
+            itemStreamException.addSuppressed(exception);
+
+            stepExecution.addFailureException(itemStreamException);
+            stepExecution.setStatus(BatchStatus.FAILED);
+
+            return ExitStatus.FAILED.addExitDescription(message);
+        }
+
+        return null;
+    }
+
     @Override
     public void close() throws ItemStreamException {
-        itemWriter.close();
+        if (itemWriter == null) {
+            return;
+        }
+
+        ItemWriter openItemWriter = itemWriter;
+
+        itemWriter = null;
+
+        openItemWriter.close();
     }
 
     @Override

@@ -37,7 +37,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
-import com.bytechef.automation.configuration.facade.MicrosoftTeamsBotGuard;
+import com.bytechef.automation.configuration.facade.BotGuard;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacadeImpl;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
@@ -1091,7 +1091,7 @@ class ProjectCodeWorkflowFacadeIntTest {
     @EnableMethodSecurity(proxyTargetClass = true)
     @ImportAutoConfiguration(AutomationMethodSecurityConfiguration.class)
     @Import({
-        MicrosoftTeamsBotGuard.class, ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowFacadeImpl.class,
+        BotGuard.class, ProjectCodeWorkflowDraftFacadeImpl.class, ProjectCodeWorkflowFacadeImpl.class,
         ProjectDeploymentFacadeImpl.class
     })
     static class Config {

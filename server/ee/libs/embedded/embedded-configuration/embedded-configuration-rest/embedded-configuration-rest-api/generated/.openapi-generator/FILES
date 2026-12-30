@@ -35,7 +35,6 @@ src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/Configuratio
 src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/ConnectedUserProjectWorkflowModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/ConnectionBaseModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/ConnectionModel.java
-src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/CreateIntegrationInstanceConfigurationWorkflowJob200ResponseModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/CredentialStatusModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/EnvironmentModel.java
 src/main/java/com/bytechef/ee/embedded/configuration/web/rest/model/IntegrationBasicModel.java

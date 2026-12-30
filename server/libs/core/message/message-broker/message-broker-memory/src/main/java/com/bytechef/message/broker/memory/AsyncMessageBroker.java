@@ -16,6 +16,7 @@
 
 package com.bytechef.message.broker.memory;
 
+import com.bytechef.classloader.util.ClassLoaderUtils;
 import com.bytechef.message.Retryable;
 import com.bytechef.message.route.MessageRoute;
 import io.micrometer.context.ContextSnapshot;
@@ -39,6 +40,7 @@ import org.springframework.beans.factory.DisposableBean;
 import org.springframework.boot.thread.Threading;
 import org.springframework.core.env.Environment;
 import org.springframework.util.Assert;
+import org.springframework.util.ClassUtils;
 
 /**
  * An asynchronous implementation of a message broker for routing messages to subscribed listeners. This class extends
@@ -62,11 +64,13 @@ public class AsyncMessageBroker extends AbstractMessageBroker implements Disposa
 
     private static final long SHUTDOWN_AWAIT_SECONDS = 5;
 
+    private final ClassLoader classLoader;
     private final ExecutorService executor;
     private final boolean virtualThreads;
     private final Map<MessageRoute, ExecutorService> orderedRouteExecutors = new ConcurrentHashMap<>();
 
     public AsyncMessageBroker(Environment environment) {
+        this.classLoader = ClassUtils.getDefaultClassLoader();
         this.virtualThreads = Threading.VIRTUAL.isActive(environment);
 
         if (virtualThreads) {
@@ -105,11 +109,11 @@ public class AsyncMessageBroker extends AbstractMessageBroker implements Disposa
 
         for (Receiver receiver : Validate.notNull(receivers, "receivers")) {
             dispatchExecutor.execute(
-                () -> {
+                () -> ClassLoaderUtils.runWithClassLoader(classLoader, () -> {
                     try (ContextSnapshot.Scope scope = contextSnapshot.setThreadLocals()) {
                         receiver.receive(message);
                     }
-                });
+                }));
         }
     }
 

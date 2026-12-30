@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.component.remote.grpc;
 
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementCallMcpToolRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementCheckToolEnabledRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteDynamicPropertiesRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteOptionsRequest;
@@ -18,15 +19,17 @@ import com.bytechef.ee.platform.component.remote.grpc.proto.OutputResponseResult
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteOptions;
 import com.bytechef.ee.platform.component.remote.grpc.proto.RemoteProperties;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ValueResponse;
-import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import com.google.protobuf.ByteString;
+import com.google.protobuf.Empty;
 import io.grpc.stub.StreamObserver;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -51,17 +54,28 @@ public class ClusterElementDefinitionFacadeRemoteServiceGrpcServer
     public void callMcpTool(ClusterElementCallMcpToolRequest request, StreamObserver<ValueResponse> responseObserver) {
         Map<String, Object> arguments = componentProtoMapper.toMap(request.getArguments());
 
-        Map<String, Object> result = clusterElementDefinitionFacade.callMcpTool(
-            request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
-            componentProtoMapper.toMap(request.getInputParameters()),
-            request.hasConnectionId() ? request.getConnectionId() : null, request.getToolName(),
-            arguments == null ? Map.of() : arguments);
+        respond(
+            responseObserver,
+            () -> toValueResponse(
+                clusterElementDefinitionFacade.callMcpTool(
+                    request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
+                    componentProtoMapper.toMap(request.getInputParameters()),
+                    request.hasConnectionId() ? request.getConnectionId() : null, request.getToolName(),
+                    arguments == null ? Map.of() : arguments)));
+    }
 
-        responseObserver.onNext(
-            ValueResponse.newBuilder()
-                .setValue(componentProtoMapper.toBytes(result))
-                .build());
-        responseObserver.onCompleted();
+    @Override
+    public void checkToolEnabled(
+        ClusterElementCheckToolEnabledRequest request, StreamObserver<Empty> responseObserver) {
+
+        respond(
+            responseObserver,
+            () -> {
+                clusterElementDefinitionFacade.checkToolEnabled(
+                    request.getComponentName(), request.getComponentVersion(), request.getClusterElementName());
+
+                return Empty.getDefaultInstance();
+            });
     }
 
     @Override
@@ -127,44 +141,59 @@ public class ClusterElementDefinitionFacadeRemoteServiceGrpcServer
 
     @Override
     public void executeTool(ClusterElementExecuteToolRequest request, StreamObserver<ValueResponse> responseObserver) {
-        Long connectionId = request.hasConnectionId() ? request.getConnectionId() : null;
-        Long environmentId = request.hasEnvironmentId() ? request.getEnvironmentId() : null;
-        PlatformType platformType = request.hasPlatformType() ? PlatformType.valueOf(request.getPlatformType()) : null;
-        Object result;
-
-        if (request.hasComponentVersion()) {
-            result = clusterElementDefinitionFacade.executeTool(
-                request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
-                componentProtoMapper.toMap(request.getInputParameters()), connectionId, environmentId,
-                platformType, request.getEditorEnvironment());
-        } else {
-            result = clusterElementDefinitionFacade.executeTool(
-                request.getComponentName(), request.getClusterElementName(),
-                componentProtoMapper.toMap(request.getInputParameters()), connectionId, request.getEnvironmentId(),
-                platformType);
-        }
-
-        responseObserver.onNext(
-            ValueResponse.newBuilder()
-                .setValue(componentProtoMapper.toBytes(result))
-                .build());
-        responseObserver.onCompleted();
+        respond(responseObserver, () -> toValueResponse(executeTool(request)));
     }
 
     @Override
     public void listMcpTools(
         ClusterElementListMcpToolsRequest request, StreamObserver<ValueResponse> responseObserver) {
 
-        List<McpRemoteTool> mcpRemoteTools = clusterElementDefinitionFacade.listMcpTools(
-            request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
-            componentProtoMapper.toMap(request.getInputParameters()),
-            request.hasConnectionId() ? request.getConnectionId() : null);
+        respond(
+            responseObserver,
+            () -> toValueResponse(
+                clusterElementDefinitionFacade.listMcpTools(
+                    request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
+                    componentProtoMapper.toMap(request.getInputParameters()),
+                    request.hasConnectionId() ? request.getConnectionId() : null)));
+    }
 
-        responseObserver.onNext(
-            ValueResponse.newBuilder()
-                .setValue(componentProtoMapper.toBytes(mcpRemoteTools))
-                .build());
+    private Object executeTool(ClusterElementExecuteToolRequest request) {
+        Long connectionId = request.hasConnectionId() ? request.getConnectionId() : null;
+        Long environmentId = request.hasEnvironmentId() ? request.getEnvironmentId() : null;
+        PlatformType platformType = request.hasPlatformType() ? PlatformType.valueOf(request.getPlatformType()) : null;
+
+        if (request.hasComponentVersion()) {
+            return clusterElementDefinitionFacade.executeTool(
+                request.getComponentName(), request.getComponentVersion(), request.getClusterElementName(),
+                componentProtoMapper.toMap(request.getInputParameters()), connectionId, environmentId,
+                platformType, request.getEditorEnvironment());
+        }
+
+        return clusterElementDefinitionFacade.executeTool(
+            request.getComponentName(), request.getClusterElementName(),
+            componentProtoMapper.toMap(request.getInputParameters()), connectionId, request.getEnvironmentId(),
+            platformType);
+    }
+
+    private static <T> void respond(StreamObserver<T> responseObserver, Supplier<T> responseSupplier) {
+        T response;
+
+        try {
+            response = responseSupplier.get();
+        } catch (ComponentDisabledException componentDisabledException) {
+            responseObserver.onError(ComponentDisabledErrors.toStatusException(componentDisabledException));
+
+            return;
+        }
+
+        responseObserver.onNext(response);
         responseObserver.onCompleted();
+    }
+
+    private ValueResponse toValueResponse(@Nullable Object value) {
+        return ValueResponse.newBuilder()
+            .setValue(componentProtoMapper.toBytes(value))
+            .build();
     }
 
     @SuppressWarnings("unchecked")

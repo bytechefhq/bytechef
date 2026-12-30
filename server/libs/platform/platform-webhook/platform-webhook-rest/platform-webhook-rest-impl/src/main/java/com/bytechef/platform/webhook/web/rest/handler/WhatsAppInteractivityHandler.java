@@ -16,10 +16,11 @@
 
 package com.bytechef.platform.webhook.web.rest.handler;
 
-import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.definition.approval.QuestionButtonPayload;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.webhook.web.rest.handler.WhatsAppPayloadUtils.Message;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -28,22 +29,17 @@ import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.Callable;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 /**
  * @author Ivica Cardic
@@ -52,9 +48,7 @@ public class WhatsAppInteractivityHandler {
 
     private static final Logger log = LoggerFactory.getLogger(WhatsAppInteractivityHandler.class);
 
-    private static final String GRAPH_API_URL = "https://graph.facebook.com/v25.0/";
-
-    private static final String BUTTON_REPLY = "button_reply";
+    private static final List<String> REPLY_TYPES = List.of("button_reply", "list_reply");
 
     private static final String ALREADY_RESOLVED_TEXT = "ℹ️ This approval was already resolved.";
     private static final String EXPIRED_TEXT = "⌛ This approval expired before it was resolved.";
@@ -67,13 +61,21 @@ public class WhatsAppInteractivityHandler {
         "This approval is still open, but the run is waiting for another step first. "
             + "Try again once that step is done.";
 
+    private static final String QUESTION_CLOSED_TEXT = "This question was already answered or has expired.";
+    private static final String QUESTION_JOB_FAILED_TEXT =
+        "The run ended, so this question can no longer be answered.";
+    private static final String QUESTION_NOT_READY_TEXT =
+        "The run cannot take this answer yet. Try again in a moment, or answer on the page.";
+    private static final String QUESTION_WAITING_FOR_ANOTHER_STEP_TEXT =
+        "Another step of this run is waiting first. Please answer again later.";
+
     private static final VerifiedConnection UNAVAILABLE = VerifiedConnection.unverified();
 
     private final ApprovalResolutionLookup approvalResolutionLookup;
     private final ConnectionService connectionService;
     private final JobResumeFacade jobResumeFacade;
     private final @Nullable ApprovalTokens approvalTokens;
-    private final RestClient restClient;
+    private final WhatsAppGraphClient whatsAppGraphClient;
 
     @SuppressFBWarnings("EI")
     public WhatsAppInteractivityHandler(
@@ -84,7 +86,7 @@ public class WhatsAppInteractivityHandler {
         this.connectionService = connectionService;
         this.jobResumeFacade = jobResumeFacade;
         this.approvalTokens = approvalTokens;
-        this.restClient = restClient;
+        this.whatsAppGraphClient = new WhatsAppGraphClient(restClient);
     }
 
     public enum Result {
@@ -109,54 +111,42 @@ public class WhatsAppInteractivityHandler {
     }
 
     public Result handle(String rawBody, @Nullable String signature) {
-        if (!rawBody.contains(BUTTON_REPLY)) {
+        if (REPLY_TYPES.stream()
+            .noneMatch(rawBody::contains)) {
+
             return Result.IGNORED;
         }
 
-        Map<String, ?> payload = parse(rawBody);
-
-        if (payload == null) {
-            return Result.IGNORED;
-        }
-
-        List<ApprovalReply> approvalReplies = new ArrayList<>();
+        List<RequestReply> requestReplies = new ArrayList<>();
         boolean otherMessages = false;
 
-        for (Map<String, ?> entry : asMaps(payload.get("entry"))) {
-            for (Map<String, ?> change : asMaps(entry.get("changes"))) {
-                Map<String, ?> value = asMap(change.get("value"));
+        for (Message message : WhatsAppPayloadUtils.getMessages(rawBody)) {
+            RequestReply requestReply = toRequestReply(message);
 
-                if (value == null) {
-                    continue;
-                }
+            if (requestReply == null) {
+                otherMessages = true;
 
-                for (Map<String, ?> message : asMaps(value.get("messages"))) {
-                    ApprovalReply approvalReply = toApprovalReply(value, message);
-
-                    if (approvalReply == null) {
-                        otherMessages = true;
-                    } else {
-                        approvalReplies.add(approvalReply);
-                    }
-                }
+                answerUnusablePick(message, rawBody, signature);
+            } else {
+                requestReplies.add(requestReply);
             }
         }
 
-        if (approvalReplies.isEmpty()) {
+        if (requestReplies.isEmpty()) {
             return Result.IGNORED;
         }
 
-        Map<String, VerifiedConnection> verifiedConnections = new HashMap<>();
+        Map<Receiver, VerifiedConnection> verifiedConnections = new HashMap<>();
 
-        for (ApprovalReply approvalReply : approvalReplies) {
-            String tenantId = approvalReply.tenantId();
+        for (RequestReply requestReply : requestReplies) {
+            Receiver receiver = requestReply.receiver();
 
-            if (verifiedConnections.containsKey(tenantId)) {
+            if (verifiedConnections.containsKey(receiver)) {
                 continue;
             }
 
             VerifiedConnection verifiedConnection =
-                signature == null ? null : findVerifiedConnection(tenantId, rawBody, signature);
+                signature == null ? null : findVerifiedConnection(receiver, rawBody, signature);
 
             if (verifiedConnection == UNAVAILABLE) {
                 return Result.UNAVAILABLE;
@@ -168,39 +158,72 @@ public class WhatsAppInteractivityHandler {
                 return Result.UNAUTHORIZED;
             }
 
-            verifiedConnections.put(tenantId, verifiedConnection);
+            verifiedConnections.put(receiver, verifiedConnection);
         }
 
-        for (ApprovalReply approvalReply : approvalReplies) {
-            resolve(approvalReply, verifiedConnections.get(approvalReply.tenantId()));
+        for (RequestReply requestReply : requestReplies) {
+            resolve(requestReply, verifiedConnections.get(requestReply.receiver()));
         }
 
         return otherMessages ? Result.HANDLED_PARTIALLY : Result.HANDLED;
     }
 
-    private void resolve(ApprovalReply approvalReply, VerifiedConnection verifiedConnection) {
-        String resumeId = approvalReply.resumeId();
+    private void answerUnusablePick(Message message, String rawBody, @Nullable String signature) {
+        Map<String, ?> content = message.content();
+
+        String replyId = fetchReplyId(WhatsAppPayloadUtils.asMap(content.get("interactive")));
+
+        if (signature == null || replyId == null || fetchPick(replyId) == null) {
+            return;
+        }
+
+        Receiver receiver = new Receiver(
+            WhatsAppPayloadUtils.fetchPhoneNumberId(message.value()), TenantContext.getCurrentTenantId());
+
+        VerifiedConnection verifiedConnection = findVerifiedConnection(receiver, rawBody, signature);
+
+        if (verifiedConnection == null || verifiedConnection == UNAVAILABLE) {
+            return;
+        }
+
+        log.info("A WhatsApp button or list row of a question has an unknown or expired id");
+
+        whatsAppGraphClient.sendText(verifiedConnection.connection(), fetchSender(content), QUESTION_CLOSED_TEXT);
+    }
+
+    private void resolve(RequestReply requestReply, VerifiedConnection verifiedConnection) {
+        String resumeId = requestReply.resumeId();
+        String sender = requestReply.sender();
+        QuestionButtonPayload.Pick pick = requestReply.pick();
 
         Responder responder = Responder.whatsApp(
-            Objects.requireNonNullElse(approvalReply.sender(), ""), approvalReply.userName(),
-            verifiedConnection.connectionIds());
+            Objects.requireNonNullElse(sender, ""), requestReply.userName(), verifiedConnection.connectionIds());
 
         JobResumeOutcome outcome;
 
         try {
             outcome = resumeInTenant(
-                approvalReply.tenantId(),
-                () -> jobResumeFacade.resumeJob(resumeId, Map.of("approved", approvalReply.approved()), responder));
+                requestReply.receiver()
+                    .tenantId(),
+                () -> pick == null
+                    ? jobResumeFacade.resumeJob(resumeId, Map.of("approved", requestReply.approved()), responder)
+                    : jobResumeFacade.resumeJobWithChoices(
+                        resumeId, Map.of(pick.questionIndex(), List.of(pick.optionIndex())), responder));
         } catch (ApprovalInputException approvalInputException) {
-            reply(verifiedConnection.connection(), approvalReply.sender(), NOT_A_DECISION_TEXT);
+            whatsAppGraphClient.sendText(
+                verifiedConnection.connection(), sender,
+                pick == null ? NOT_A_DECISION_TEXT : String.join("; ", approvalInputException.getErrors()));
 
             return;
         }
 
         if (outcome != JobResumeOutcome.OK) {
-            log.warn("WhatsApp in-place approval resolution returned {}", outcome);
+            log.warn(
+                "WhatsApp in-place {} resolution returned {}", pick == null ? "approval" : "question", outcome);
 
-            reply(verifiedConnection.connection(), approvalReply.sender(), toReplyText(resumeId, outcome));
+            whatsAppGraphClient.sendText(
+                verifiedConnection.connection(), sender,
+                pick == null ? toReplyText(resumeId, outcome) : toQuestionReplyText(resumeId, outcome));
         }
     }
 
@@ -216,30 +239,77 @@ public class WhatsAppInteractivityHandler {
         }
     }
 
-    private @Nullable ApprovalReply toApprovalReply(Map<String, ?> value, Map<String, ?> message) {
-        Map<String, ?> interactive = asMap(message.get("interactive"));
-        Map<String, ?> buttonReply = interactive == null ? null : asMap(interactive.get(BUTTON_REPLY));
+    private @Nullable RequestReply toRequestReply(Message message) {
+        Map<String, ?> content = message.content();
 
-        if (buttonReply == null || !(buttonReply.get("id") instanceof String buttonId) || buttonId.length() < 3) {
+        String replyId = fetchReplyId(WhatsAppPayloadUtils.asMap(content.get("interactive")));
+
+        if (replyId == null) {
             return null;
         }
 
-        if (!buttonId.startsWith("a:") && !buttonId.startsWith("d:")) {
+        QuestionButtonPayload.Pick pick = fetchPick(replyId);
+
+        String resumeId;
+
+        if (pick != null) {
+            resumeId = resolveResumeId(pick.shortId());
+        } else if (replyId.startsWith("a:") || replyId.startsWith("d:")) {
+            resumeId = replyId.substring(2);
+        } else {
             return null;
         }
 
-        String resumeId = buttonId.substring(2);
-
-        String tenantId = resolveTenantId(resumeId);
+        String tenantId = resumeId == null ? null : resolveTenantId(resumeId);
 
         if (tenantId == null) {
             return null;
         }
 
-        String sender = message.get("from") instanceof String from && !from.isBlank() ? from : null;
+        String sender = fetchSender(content);
 
-        return new ApprovalReply(
-            buttonId.startsWith("a:"), resumeId, sender, tenantId, extractContactName(value, sender));
+        return new RequestReply(
+            replyId.startsWith("a:"), pick,
+            new Receiver(WhatsAppPayloadUtils.fetchPhoneNumberId(message.value()), tenantId), resumeId, sender,
+            WhatsAppPayloadUtils.fetchContactName(message.value(), sender));
+    }
+
+    private static QuestionButtonPayload.@Nullable Pick fetchPick(String replyId) {
+        return QuestionButtonPayload.parse(replyId)
+            .filter(QuestionButtonPayload.Pick.class::isInstance)
+            .map(QuestionButtonPayload.Pick.class::cast)
+            .orElse(null);
+    }
+
+    private static @Nullable String fetchReplyId(@Nullable Map<String, ?> interactive) {
+        if (interactive == null) {
+            return null;
+        }
+
+        for (String replyType : REPLY_TYPES) {
+            Map<String, ?> reply = WhatsAppPayloadUtils.asMap(interactive.get(replyType));
+
+            if (reply != null && reply.get("id") instanceof String replyId && replyId.length() >= 3) {
+                return replyId;
+            }
+        }
+
+        return null;
+    }
+
+    private static @Nullable String fetchSender(Map<String, ?> content) {
+        return content.get("from") instanceof String from && !from.isBlank() ? from : null;
+    }
+
+    private String toQuestionReplyText(String resumeId, JobResumeOutcome outcome) {
+        return switch (outcome) {
+            case GONE -> QUESTION_CLOSED_TEXT;
+            case JOB_FAILED -> QUESTION_JOB_FAILED_TEXT;
+            case NOT_ALLOWED -> JobResumeFacade.NOT_ALLOWED_TEXT;
+            case INVALID_ID -> approvalResolutionLookup.isQueued(resumeId)
+                ? QUESTION_WAITING_FOR_ANOTHER_STEP_TEXT : QUESTION_NOT_READY_TEXT;
+            case OK, NOT_YET_SUSPENDED, REVIEWER_REQUIRED, STREAMING_NOT_ALLOWED -> QUESTION_NOT_READY_TEXT;
+        };
     }
 
     private String toReplyText(String resumeId, JobResumeOutcome outcome) {
@@ -258,40 +328,13 @@ public class WhatsAppInteractivityHandler {
         };
     }
 
-    private void reply(Connection connection, @Nullable String recipient, String text) {
-        Map<String, ?> parameters = connection.getParameters();
-
-        Object accessToken = parameters.get("systemUserAccessToken");
-        Object phoneNumberId = parameters.get("phoneNumberId");
-
-        if (!(accessToken instanceof String accessTokenString) || accessTokenString.isBlank() ||
-            !(phoneNumberId instanceof String phoneNumberIdString) || phoneNumberIdString.isBlank() ||
-            recipient == null) {
-
-            log.warn("Could not reply to the WhatsApp approver: the connection or the callback lacks reply details");
-
-            return;
+    private @Nullable String resolveResumeId(String shortId) {
+        if (approvalTokens == null) {
+            return null;
         }
 
-        try {
-            restClient.post()
-                .uri(GRAPH_API_URL + phoneNumberIdString + "/messages")
-                .header("Authorization", "Bearer " + accessTokenString)
-                .body(
-                    Map.of(
-                        "messaging_product", "whatsapp", "recipient_type", "individual", "to", recipient,
-                        "type", "text", "text", Map.of("body", text)))
-                .retrieve()
-                .toBodilessEntity();
-        } catch (RestClientResponseException restClientResponseException) {
-            log.warn(
-                "Could not reply to the WhatsApp approver; Graph answered {}",
-                restClientResponseException.getStatusCode());
-        } catch (Exception exception) {
-            Class<? extends Exception> exceptionClass = exception.getClass();
-
-            log.warn("Could not reply to the WhatsApp approver: {}", exceptionClass.getName());
-        }
+        return approvalTokens.parseShortToken(shortId)
+            .orElse(null);
     }
 
     private @Nullable String resolveTenantId(String resumeId) {
@@ -313,27 +356,17 @@ public class WhatsAppInteractivityHandler {
     }
 
     private @Nullable VerifiedConnection findVerifiedConnection(
-        String tenantId, String rawBody, String signature) {
+        Receiver receiver, String rawBody, String signature) {
 
-        return TenantContext.callWithTenantId(tenantId, () -> {
-            byte[] signatureBytes = signature.getBytes(StandardCharsets.UTF_8);
+        return TenantContext.callWithTenantId(receiver.tenantId(), () -> {
             boolean enumerationFailed = false;
             List<Connection> connections = new ArrayList<>();
 
             for (PlatformType platformType : PlatformType.values()) {
                 try {
                     for (Connection connection : connectionService.getConnections("whatsApp", 1, platformType)) {
-                        Object appSecret = connection.getParameters()
-                            .get("appSecret");
-
-                        if (appSecret instanceof String appSecretString && !appSecretString.isBlank()) {
-                            String expected = "sha256=" + hmacSha256Hex(appSecretString, rawBody);
-
-                            if (MessageDigest.isEqual(
-                                expected.getBytes(StandardCharsets.UTF_8), signatureBytes)) {
-
-                                connections.add(connection);
-                            }
+                        if (WhatsAppRequestVerifier.isSigned(connection, rawBody, signature)) {
+                            connections.add(connection);
                         }
                     }
                 } catch (Exception exception) {
@@ -344,6 +377,10 @@ public class WhatsAppInteractivityHandler {
             }
 
             if (!connections.isEmpty()) {
+                connections.sort(
+                    Comparator.comparing(
+                        connection -> !WhatsAppRequestVerifier.isSentTo(connection, receiver.phoneNumberId())));
+
                 return VerifiedConnection.of(connections);
             }
 
@@ -351,63 +388,11 @@ public class WhatsAppInteractivityHandler {
         });
     }
 
-    private static String hmacSha256Hex(String secret, String rawBody) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-
-            HexFormat hexFormat = HexFormat.of();
-
-            return hexFormat.formatHex(mac.doFinal(rawBody.getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception exception) {
-            throw new IllegalStateException("Unable to compute the WhatsApp request signature", exception);
-        }
+    private record Receiver(@Nullable String phoneNumberId, String tenantId) {
     }
 
-    private static @Nullable Map<String, ?> parse(String rawBody) {
-        try {
-            return JsonUtils.readMap(rawBody);
-        } catch (Exception exception) {
-            return null;
-        }
-    }
-
-    private static @Nullable String extractContactName(Map<String, ?> value, @Nullable String sender) {
-        List<Map<String, ?>> contacts = asMaps(value.get("contacts"));
-
-        Map<String, ?> contact = contacts.stream()
-            .filter(curContact -> sender != null && sender.equals(curContact.get("wa_id")))
-            .findFirst()
-            .orElseGet(() -> contacts.isEmpty() ? null : contacts.getFirst());
-
-        Map<String, ?> profile = contact == null ? null : asMap(contact.get("profile"));
-
-        return profile != null && profile.get("name") instanceof String name && !name.isBlank() ? name : null;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static @Nullable Map<String, ?> asMap(@Nullable Object value) {
-        return value instanceof Map<?, ?> map ? (Map<String, ?>) map : null;
-    }
-
-    private static List<Map<String, ?>> asMaps(@Nullable Object value) {
-        List<Map<String, ?>> maps = new ArrayList<>();
-
-        if (value instanceof List<?> list) {
-            for (Object item : list) {
-                Map<String, ?> map = asMap(item);
-
-                if (map != null) {
-                    maps.add(map);
-                }
-            }
-        }
-
-        return maps;
-    }
-
-    private record ApprovalReply(
-        boolean approved, String resumeId, @Nullable String sender, String tenantId, @Nullable String userName) {
+    private record RequestReply(
+        boolean approved, QuestionButtonPayload.@Nullable Pick pick, Receiver receiver, String resumeId,
+        @Nullable String sender, @Nullable String userName) {
     }
 }

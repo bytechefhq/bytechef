@@ -1,0 +1,14 @@
+---
+label: "Retries a failed step while a called workflow waits"
+tasks:
+- name: "parallel"
+  type: "parallel/v1"
+  parameters:
+    tasks:
+    - name: "callChild"
+      type: "subflow/v1"
+      parameters:
+        workflowUuid: "subflow-resumable-child"
+    - name: "failOnce"
+      type: "failOnce/v1"
+      maxRetries: 1

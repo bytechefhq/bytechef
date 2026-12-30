@@ -8,6 +8,7 @@ The full detail of a workflow execution, including inputs, outputs, error and ta
 Name | Type
 ------------ | -------------
 `id` | number
+`source` | [WorkflowExecutionSource](WorkflowExecutionSource.md)
 `status` | [WorkflowExecutionStatus](WorkflowExecutionStatus.md)
 `startDate` | Date
 `endDate` | Date
@@ -26,6 +27,7 @@ import type { WorkflowExecution } from ''
 // TODO: Update the object below with actual values
 const example = {
   "id": null,
+  "source": null,
   "status": null,
   "startDate": null,
   "endDate": null,

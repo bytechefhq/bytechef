@@ -7,10 +7,10 @@
 
 package com.bytechef.ee.platform.user.scim.facade;
 
+import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.audit.ScimGroupAuditEvents;
 import com.bytechef.ee.platform.user.scim.audit.ScimGroupAuditMapper;
 import com.bytechef.ee.platform.user.scim.model.ScimGroup;
-import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.service.AuthorityService;
@@ -25,7 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author Ivica Cardic
  */
 @Component
-@ConditionalOnEEVersion
+@ConditionalOnScim
 @Transactional
 public class ScimGroupFacade {
 

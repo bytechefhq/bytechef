@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.mcp.server.security.web.oauth2.config;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.config.Customizer.withDefaults;
@@ -113,6 +114,8 @@ public class ManagementMcpOAuth2ResourceServerIntTestConfiguration {
 
         when(userService.fetchUserByLogin("admin@localhost.com"))
             .thenAnswer(invocation -> intTestState.getAdminUser());
+
+        when(userService.isUserActivated(anyString())).thenReturn(true);
 
         return userService;
     }

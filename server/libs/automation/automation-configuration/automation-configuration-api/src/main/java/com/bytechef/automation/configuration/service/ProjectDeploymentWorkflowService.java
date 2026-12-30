@@ -47,6 +47,17 @@ public interface ProjectDeploymentWorkflowService {
 
     void disableProjectDeploymentWorkflowByConnectionId(long connectionId);
 
+    /**
+     * Looks up the row the deployment has for the workflow: the row of exactly this workflow id, otherwise the row of a
+     * later version of the same workflow.
+     *
+     * @param projectDeploymentId the project deployment id
+     * @param workflowId          the workflow id
+     * @return the deployment workflow, or empty when the workflow is not deployed
+     */
+    Optional<ProjectDeploymentWorkflow> fetchDeployedProjectDeploymentWorkflow(
+        long projectDeploymentId, String workflowId);
+
     @Transactional(readOnly = true)
     Optional<ProjectDeploymentWorkflow> fetchProjectDeploymentWorkflow(long projectDeploymentId, String workflowId);
 

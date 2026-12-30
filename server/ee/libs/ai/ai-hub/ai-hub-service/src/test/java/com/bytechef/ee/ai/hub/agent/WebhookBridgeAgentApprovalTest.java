@@ -41,6 +41,7 @@ import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
+import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -71,6 +72,7 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class WebhookBridgeAgentApprovalTest {
 
+    private static final Responder ADMIN = Responder.byteChef("admin@localhost.com", "admin");
     private static final long CHAT_ID = 11L;
     private static final long JOB_ID = 77L;
     private static final String RESUME_ID = "signed-token";
@@ -118,7 +120,7 @@ class WebhookBridgeAgentApprovalTest {
         });
 
         LocalAgent agent = webhookBridgeAgent.decideApproval(
-            createChat(), RESUME_ID, true, Map.of("comment", "Go ahead"));
+            createChat(), RESUME_ID, true, Map.of("comment", "Go ahead"), ADMIN);
 
         assertThat(sessionMessages()).hasSize(5);
 
@@ -128,7 +130,7 @@ class WebhookBridgeAgentApprovalTest {
         verify(subscriber).onRunStartedEvent(any());
         verify(subscriber).onRunFinishedEvent(any());
         verify(webhookWorkflowExecutor).resumeStreaming(
-            eq(RESUME_ID), eq(Map.of("approved", true, "comment", "Go ahead")), any(SseStreamBridge.class));
+            eq(RESUME_ID), eq(Map.of("approved", true, "comment", "Go ahead")), eq(ADMIN), any(SseStreamBridge.class));
 
         List<Message> messages = sessionMessages();
 
@@ -146,11 +148,11 @@ class WebhookBridgeAgentApprovalTest {
             sseStreamBridge.onComplete();
         });
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, false, Map.of()));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, false, Map.of(), ADMIN));
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(webhookWorkflowExecutor).resumeStreaming(
-            eq(RESUME_ID), eq(Map.of("approved", false)), any(SseStreamBridge.class));
+            eq(RESUME_ID), eq(Map.of("approved", false)), eq(ADMIN), any(SseStreamBridge.class));
 
         List<Message> messages = sessionMessages();
 
@@ -165,11 +167,11 @@ class WebhookBridgeAgentApprovalTest {
             sseStreamBridge.onComplete();
         });
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, null, Map.of("reason", "Late")));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, null, Map.of("reason", "Late"), ADMIN));
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(webhookWorkflowExecutor).resumeStreaming(
-            eq(RESUME_ID), eq(Map.of("reason", "Late")), any(SseStreamBridge.class));
+            eq(RESUME_ID), eq(Map.of("reason", "Late")), eq(ADMIN), any(SseStreamBridge.class));
 
         List<Message> messages = sessionMessages();
 
@@ -181,7 +183,7 @@ class WebhookBridgeAgentApprovalTest {
         AiHubChat aiHubChat = createChat();
 
         assertThatThrownBy(
-            () -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, null, Map.of("reason", "Again")))
+            () -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, null, Map.of("reason", "Again"), ADMIN))
                 .isInstanceOf(ConflictException.class)
                 .hasMessage("This question has expired or was already answered.");
     }
@@ -190,11 +192,11 @@ class WebhookBridgeAgentApprovalTest {
     void testTheDecisionFieldWinsOverAFormFieldOfTheSameName() {
         givenResume(JobResumeOutcome.OK, SseStreamBridge::onComplete);
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, false, Map.of("approved", true)));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, false, Map.of("approved", true), ADMIN));
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(webhookWorkflowExecutor).resumeStreaming(
-            eq(RESUME_ID), eq(Map.of("approved", false)), any(SseStreamBridge.class));
+            eq(RESUME_ID), eq(Map.of("approved", false)), eq(ADMIN), any(SseStreamBridge.class));
     }
 
     @Test
@@ -203,7 +205,7 @@ class WebhookBridgeAgentApprovalTest {
 
         givenResume(JobResumeOutcome.OK, sseStreamBridgeReference::set);
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of()));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of(), ADMIN));
 
         verify(subscriber, timeout(5000)).onRunStartedEvent(any());
         verify(subscriber, never()).onRunFinalized(any());
@@ -233,7 +235,7 @@ class WebhookBridgeAgentApprovalTest {
             sseStreamBridge.onSuspend();
         });
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of()));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of(), ADMIN));
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
         verify(subscriber).onCustomEvent(any());
@@ -253,7 +255,7 @@ class WebhookBridgeAgentApprovalTest {
 
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
             .isInstanceOf(ConflictException.class)
             .hasMessage("This approval has expired or was already resolved, and can no longer be submitted.");
 
@@ -266,11 +268,28 @@ class WebhookBridgeAgentApprovalTest {
 
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
             .isInstanceOf(ConflictException.class)
             .hasMessage(
                 "This request needs an identified approver. It is still open: an administrator can approve it " +
                     "under Approval Tasks in ByteChef.");
+
+        assertThat(sessionMessages()).hasSize(3);
+    }
+
+    @Test
+    void testAPersonWhoIsNotListedIsRefusedAndNothingIsKept() {
+        givenResume(JobResumeOutcome.NOT_ALLOWED, null);
+
+        AiHubChat aiHubChat = createChat();
+
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
+            .isInstanceOf(ConflictException.class)
+            .hasMessage("You can't answer this. Ask the person who set it up for access.");
+        assertThatThrownBy(
+            () -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, null, Map.of("reason", "Late"), ADMIN))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("You can't answer this. Ask the person who set it up for access.");
 
         assertThat(sessionMessages()).hasSize(3);
     }
@@ -281,7 +300,7 @@ class WebhookBridgeAgentApprovalTest {
 
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
             .isInstanceOf(ConflictException.class)
             .hasMessage("Failed to submit your decision. Please try again.");
 
@@ -290,12 +309,12 @@ class WebhookBridgeAgentApprovalTest {
 
     @Test
     void testAnApprovalWithInvalidInputsIsRefusedWithTheProblemsAndIsNotKept() {
-        when(webhookWorkflowExecutor.resumeStreaming(anyString(), anyMap(), any(SseStreamBridge.class)))
+        when(webhookWorkflowExecutor.resumeStreaming(anyString(), anyMap(), eq(ADMIN), any(SseStreamBridge.class)))
             .thenThrow(new ApprovalInputException(List.of("'Reason' is required")));
 
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
             .isInstanceOf(ConflictException.class)
             .hasMessage("The approval form is incomplete: 'Reason' is required.");
 
@@ -304,12 +323,12 @@ class WebhookBridgeAgentApprovalTest {
 
     @Test
     void testADecisionThatCannotBeSentSaysSoAndIsNotKept() {
-        when(webhookWorkflowExecutor.resumeStreaming(anyString(), anyMap(), any(SseStreamBridge.class)))
+        when(webhookWorkflowExecutor.resumeStreaming(anyString(), anyMap(), eq(ADMIN), any(SseStreamBridge.class)))
             .thenThrow(new IllegalStateException("Resume failed"));
 
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
             .isInstanceOf(ConfigurationException.class)
             .hasMessage("Failed to submit your decision. Please try again.");
 
@@ -323,26 +342,27 @@ class WebhookBridgeAgentApprovalTest {
             sseStreamBridge.onComplete();
         });
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of()));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of(), ADMIN));
 
         verify(subscriber, timeout(5000)).onRunFinalized(any());
 
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, RESUME_ID, true, Map.of(), ADMIN))
             .isInstanceOf(ConflictException.class);
 
-        verify(webhookWorkflowExecutor).resumeStreaming(anyString(), anyMap(), any(SseStreamBridge.class));
+        verify(webhookWorkflowExecutor).resumeStreaming(anyString(), anyMap(), eq(ADMIN), any(SseStreamBridge.class));
     }
 
     @Test
     void testAnApprovalThisChatDoesNotHoldIsNotFound() {
         AiHubChat aiHubChat = createChat();
 
-        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, "other-token", true, Map.of()))
+        assertThatThrownBy(() -> webhookBridgeAgent.decideApproval(aiHubChat, "other-token", true, Map.of(), ADMIN))
             .isInstanceOf(NotFoundException.class);
 
-        verify(webhookWorkflowExecutor, never()).resumeStreaming(anyString(), anyMap(), any(SseStreamBridge.class));
+        verify(webhookWorkflowExecutor, never()).resumeStreaming(anyString(), anyMap(), any(), any());
+        verify(webhookWorkflowExecutor, never()).resumeStreaming(anyString(), anyMap(), any());
     }
 
     @Test
@@ -350,7 +370,7 @@ class WebhookBridgeAgentApprovalTest {
         givenResume(
             JobResumeOutcome.OK, sseStreamBridge -> sseStreamBridge.onError(new RuntimeException("Job failed: boom")));
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of()));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of(), ADMIN));
 
         ArgumentCaptor<RunErrorEvent> errorCaptor = ArgumentCaptor.forClass(RunErrorEvent.class);
 
@@ -378,7 +398,7 @@ class WebhookBridgeAgentApprovalTest {
             sseStreamBridge.onEvent("Sending");
         });
 
-        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of()));
+        run(webhookBridgeAgent.decideApproval(createChat(), RESUME_ID, true, Map.of(), ADMIN));
 
         verify(subscriber, timeout(5000)).onTextMessageContentEvent(any());
 
@@ -395,7 +415,7 @@ class WebhookBridgeAgentApprovalTest {
 
     private void givenResume(JobResumeOutcome outcome, Consumer<SseStreamBridge> resumedRun) {
         doAnswer(invocation -> {
-            SseStreamBridge sseStreamBridge = invocation.getArgument(2);
+            SseStreamBridge sseStreamBridge = invocation.getArgument(3);
 
             if (outcome == JobResumeOutcome.OK && resumedRun != null) {
                 resumedRun.accept(sseStreamBridge);
@@ -404,7 +424,7 @@ class WebhookBridgeAgentApprovalTest {
             return outcome;
         })
             .when(webhookWorkflowExecutor)
-            .resumeStreaming(eq(RESUME_ID), anyMap(), any(SseStreamBridge.class));
+            .resumeStreaming(eq(RESUME_ID), anyMap(), eq(ADMIN), any(SseStreamBridge.class));
     }
 
     private void run(LocalAgent agent) {

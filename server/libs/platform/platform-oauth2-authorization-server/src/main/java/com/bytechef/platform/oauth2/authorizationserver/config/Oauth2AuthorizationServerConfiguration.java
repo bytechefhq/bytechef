@@ -38,6 +38,8 @@ import com.bytechef.platform.oauth2.authorizationserver.token.McpResourceAudienc
 import com.bytechef.platform.oauth2.authorizationserver.web.LoginRedirectAuthenticationEntryPoint;
 import com.bytechef.platform.security.web.mcp.McpEndpoint;
 import com.bytechef.platform.security.web.mcp.SelfIssuedJwtDecoder;
+import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.filter.DeactivatedUserFilter;
 import com.bytechef.tenant.TenantContext;
 import com.nimbusds.jose.jwk.source.JWKSource;
 import com.nimbusds.jose.proc.SecurityContext;
@@ -83,6 +85,7 @@ import org.springframework.security.oauth2.server.authorization.token.JwtGenerat
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenCustomizer;
 import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.MediaTypeRequestMatcher;
@@ -108,7 +111,8 @@ public class Oauth2AuthorizationServerConfiguration {
     SecurityFilterChain oauth2AuthorizationServerSecurityFilterChain(
         ApplicationProperties applicationProperties, HttpSecurity http,
         AuthorizationServerSettings authorizationServerSettings, JwtDecoder jwtDecoder,
-        RegisteredClientRepository registeredClientRepository, ObjectProvider<McpEndpoint> mcpEndpointProvider)
+        RegisteredClientRepository registeredClientRepository, ObjectProvider<McpEndpoint> mcpEndpointProvider,
+        ObjectProvider<UserService> userServiceProvider)
         throws Exception {
 
         String consentPageUri = getConsentPageUri(applicationProperties.getPublicUrl());
@@ -166,6 +170,7 @@ public class Oauth2AuthorizationServerConfiguration {
                     authorizationServerSettings.getTokenRevocationEndpoint(),
                     authorizationServerSettings.getTokenIntrospectionEndpoint(), jwtDecoder),
                 SecurityContextHolderFilter.class)
+            .addFilterAfter(new DeactivatedUserFilter(userServiceProvider), LogoutFilter.class)
             .exceptionHandling(exceptionHandling -> exceptionHandling.defaultAuthenticationEntryPointFor(
                 new LoginRedirectAuthenticationEntryPoint(), createHtmlRequestMatcher()));
 

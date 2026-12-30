@@ -13,7 +13,10 @@ dependencies {
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.springframework.data:spring-data-jdbc")
     testImplementation("org.springframework.security:spring-security-config")
+    testImplementation(project(":server:ee:libs:platform:platform-component-policy:platform-component-policy-visibility"))
     testImplementation(project(":server:libs:config:liquibase-config"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-context:platform-component-context-api"))
+    testImplementation(project(":server:libs:platform:platform-component:platform-component-service"))
     testImplementation(project(":server:libs:test:test-int-support"))
     testImplementation(project(":server:libs:test:test-support"))
 }

@@ -31,6 +31,7 @@ import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
+import com.bytechef.platform.user.exception.UserDeactivatedException;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
@@ -56,6 +57,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.validator.routines.EmailValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -128,16 +130,20 @@ public class UserServiceImpl implements UserService {
                         .minus(NOT_ACTIVATED_USER_RETENTION_DAYS, ChronoUnit.DAYS));
             })
             .flatMap(user -> {
-                if (userRepository.clearActivationKey(Objects.requireNonNull(user.getId()), key) == 0) {
+                long userId = Objects.requireNonNull(user.getId());
+
+                if (userRepository.clearActivationKey(userId, key) == 0) {
                     return Optional.empty();
                 }
 
-                user.setActivated(true);
-                user.setActivationKey(null);
-                user.setInvited(false);
-                user.setPassword(passwordEncoder.encode(newPassword));
+                User claimedUser = userRepository.findById(userId)
+                    .orElseThrow(UserNotFoundException::new);
 
-                User savedUser = userRepository.save(user);
+                claimedUser.setActivated(true);
+                claimedUser.setInvited(false);
+                claimedUser.setPassword(passwordEncoder.encode(newPassword));
+
+                User savedUser = userRepository.save(claimedUser);
 
                 this.clearUserCaches(savedUser);
 
@@ -162,8 +168,6 @@ public class UserServiceImpl implements UserService {
             .filter(user -> !user.isInvited())
             .map(user -> {
                 User activatedUser = activateRegisteredUser(user);
-
-                clearUserCachesAfterCommit(activatedUser);
 
                 suspendingTransactionTemplate.executeWithoutResult(
                     status -> activatedUserConsumer.accept(activatedUser));
@@ -211,7 +215,7 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public void changePassword(String currentClearTextPassword, String newPassword) {
         SecurityUtils.fetchCurrentUserLogin()
-            .flatMap(userRepository::findByLogin)
+            .flatMap(userRepository::findStoredByLogin)
             .ifPresent(user -> {
                 String currentEncryptedPassword = user.getPassword();
 
@@ -288,10 +292,32 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public Optional<User> deactivate(long id) {
+        return userRepository.findLockedById(id)
+            .map(user -> {
+                user.setActivated(false);
+                user.setActivationKey(null);
+
+                User savedUser = userRepository.save(user);
+
+                persistentTokenRepository.deleteAllByUserId(id);
+
+                clearUserCaches(savedUser);
+
+                log.debug("Deactivated user: {}", savedUser);
+
+                return savedUser;
+            });
+    }
+
+    @Override
     public void delete(String login) {
-        userRepository.findByLogin(login)
+        userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
-                userRepository.delete(user);
+                long userId = Objects.requireNonNull(user.getId());
+
+                persistentTokenRepository.deleteAllByUserId(userId);
+                userRepository.deleteById(userId);
 
                 this.clearUserCaches(user);
 
@@ -302,7 +328,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void disableTotp(String login) {
-        userRepository.findByLogin(login)
+        userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
                 user.setTotpEnabled(false);
                 user.setTotpSecret(null);
@@ -316,7 +342,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public void enableTotp(String login) {
-        userRepository.findByLogin(login)
+        userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
                 user.setTotpEnabled(true);
 
@@ -367,10 +393,12 @@ public class UserServiceImpl implements UserService {
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority) {
 
-        Optional<User> existingUser = userRepository.findByAuthProviderAndProviderId(authProvider, providerId);
+        Optional<User> existingUser = userRepository.findLockedByAuthProviderAndProviderId(authProvider, providerId);
 
         if (existingUser.isPresent()) {
             User user = existingUser.get();
+
+            activatePendingUser(user);
 
             user.setFirstName(firstName);
             user.setLastName(lastName);
@@ -383,21 +411,18 @@ public class UserServiceImpl implements UserService {
             return user;
         }
 
-        Optional<User> existingEmailUser = userRepository.findByEmailIgnoreCase(email);
+        Optional<User> existingEmailUser = userRepository.findLockedByEmailIgnoreCase(email);
 
         if (existingEmailUser.isPresent()) {
             User user = existingEmailUser.get();
+
+            activatePendingUser(user);
 
             user.setAuthProvider(authProvider);
             user.setProviderId(providerId);
             user.setFirstName(firstName);
             user.setLastName(lastName);
             user.setImageUrl(imageUrl);
-
-            if (!user.isActivated()) {
-                user.setActivated(true);
-                user.setActivationKey(null);
-            }
 
             user = userRepository.save(user);
 
@@ -442,7 +467,7 @@ public class UserServiceImpl implements UserService {
     @Override
     @Transactional
     public String generateTotpSecret(String login) {
-        Optional<User> optionalUser = userRepository.findByLogin(login);
+        Optional<User> optionalUser = userRepository.findStoredByLogin(login);
 
         if (optionalUser.isEmpty()) {
             return totpSecretGenerator.generate();
@@ -480,6 +505,13 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public boolean isUserActivated(String login) {
+        return userRepository.isActivatedByLogin(login)
+            .orElse(false);
+    }
+
+    @Override
     public void removeOldPersistentTokens() {
         LocalDate now = LocalDate.now();
 
@@ -493,7 +525,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Optional<User> requestPasswordReset(String email) {
-        return userRepository.findByEmailIgnoreCase(email)
+        return userRepository.findStoredByEmailIgnoreCase(email)
             .filter(User::isActivated)
             .map(user -> {
                 user.setResetKey(RandomUtils.generateResetKey());
@@ -515,7 +547,7 @@ public class UserServiceImpl implements UserService {
 
         String login = userDTO.getLogin();
 
-        userRepository.findByLogin(login.toLowerCase())
+        userRepository.findStoredByLogin(login.toLowerCase())
             .ifPresent(existingUser -> {
                 boolean removed = removePendingRegistration(existingUser);
 
@@ -526,7 +558,7 @@ public class UserServiceImpl implements UserService {
 
         String email = userDTO.getEmail();
 
-        userRepository.findByEmailIgnoreCase(email)
+        userRepository.findStoredByEmailIgnoreCase(email)
             .ifPresent(existingUser -> {
                 boolean removed = removePendingRegistration(existingUser);
 
@@ -600,6 +632,13 @@ public class UserServiceImpl implements UserService {
 
                 user.setExternalId(userDTO.getExternalId());
                 user.setImageUrl(userDTO.getImageUrl());
+
+                if (user.isActivated() && !userDTO.isActivated()) {
+                    user.setActivationKey(null);
+
+                    persistentTokenRepository.deleteAllByUserId(userDTO.getId());
+                }
+
                 user.setActivated(userDTO.isActivated());
                 user.setLangKey(userDTO.getLangKey());
 
@@ -640,8 +679,10 @@ public class UserServiceImpl implements UserService {
         }
 
         SecurityUtils.fetchCurrentUserLogin()
-            .flatMap(userRepository::findByLogin)
+            .flatMap(userRepository::findStoredByLogin)
             .ifPresent(user -> {
+                clearUserCaches(user);
+
                 user.setFirstName(firstName);
                 user.setLastName(lastName);
 
@@ -691,7 +732,15 @@ public class UserServiceImpl implements UserService {
 
         if (id != null) {
             userRepository.findById(id)
-                .ifPresent(this::clearUserCaches);
+                .ifPresent(storedUser -> {
+                    clearUserCaches(storedUser);
+
+                    if (storedUser.isActivated() && !user.isActivated()) {
+                        user.setActivationKey(null);
+
+                        persistentTokenRepository.deleteAllByUserId(id);
+                    }
+                });
         }
 
         User savedUser = userRepository.save(user);
@@ -701,7 +750,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void unlinkProvider(String login) {
-        User user = userRepository.findByLogin(login)
+        User user = userRepository.findStoredByLogin(login)
             .orElseThrow(UserNotFoundException::new);
 
         user.setAuthProvider(UserConstants.AUTH_PROVIDER_LOCAL);
@@ -718,7 +767,7 @@ public class UserServiceImpl implements UserService {
             .flatMap(cachedUser -> userRepository.findById(Objects.requireNonNull(cachedUser.getId())))
             .orElse(null);
 
-        if (user == null || user.getTotpSecret() == null) {
+        if (user == null || !user.isActivated() || user.getTotpSecret() == null) {
             return false;
         }
 
@@ -751,13 +800,14 @@ public class UserServiceImpl implements UserService {
                 LocalDateTimeUtils.toLocalDateTime(
                     Instant.now()
                         .minus(NOT_ACTIVATED_USER_RETENTION_DAYS, ChronoUnit.DAYS)))
-            .forEach(user -> {
-                log.debug("Deleting not activated user {}", user.getLogin());
+            .forEach(user -> userRepository.lockPendingRegistration(user.getId(), user.getActivationKey())
+                .ifPresent(userId -> {
+                    log.debug("Deleting not activated user {}", user.getLogin());
 
-                userRepository.delete(user);
+                    userRepository.deleteById(userId);
 
-                this.clearUserCaches(user);
-            });
+                    this.clearUserCaches(user);
+                }));
     }
 
     private static ApplicationProperties.Security.TwoFactorAuthentication getTwoFactorAuthentication(
@@ -798,14 +848,44 @@ public class UserServiceImpl implements UserService {
         return savedUser;
     }
 
+    private static void activatePendingUser(User user) {
+        if (user.isActivated()) {
+            return;
+        }
+
+        if (user.getActivationKey() == null) {
+            throw new UserDeactivatedException();
+        }
+
+        user.setActivated(true);
+        user.setActivationKey(null);
+    }
+
     private void clearUserCaches(User user) {
-        Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_BY_LOGIN_CACHE))
-            .evict(TenantCacheKeyUtils.getKey(user.getLogin()));
+        evictUser(UserRepository.USERS_BY_LOGIN_CACHE, user.getLogin());
 
         if (user.getEmail() != null) {
-            Objects.requireNonNull(cacheManager.getCache(UserRepository.USERS_BY_EMAIL_CACHE))
-                .evict(TenantCacheKeyUtils.getKey(user.getEmail()));
+            evictUser(UserRepository.USERS_BY_EMAIL_CACHE, user.getEmail());
         }
+    }
+
+    private void evictUser(String cacheName, String key) {
+        Cache cache = Objects.requireNonNull(cacheManager.getCache(cacheName));
+        Object tenantKey = TenantCacheKeyUtils.getKey(key);
+
+        cache.evict(tenantKey);
+
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCommit() {
+                cache.evict(tenantKey);
+            }
+        });
     }
 
     private boolean isTotpLockoutEnabled() {
@@ -833,16 +913,6 @@ public class UserServiceImpl implements UserService {
         }
     }
 
-    private void clearUserCachesAfterCommit(User user) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-
-            @Override
-            public void afterCommit() {
-                clearUserCaches(user);
-            }
-        });
-    }
-
     private boolean removePendingRegistration(User existingUser) {
         if (existingUser.isActivated() || existingUser.getActivationKey() == null || existingUser.isInvited()) {
             return false;
@@ -852,7 +922,7 @@ public class UserServiceImpl implements UserService {
             existingUser.getId(), existingUser.getActivationKey());
 
         if (lockedUserId.isPresent()) {
-            userRepository.delete(existingUser);
+            userRepository.deleteById(lockedUserId.get());
         } else if (userRepository.existsById(existingUser.getId())) {
             return false;
         }

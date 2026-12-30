@@ -41,7 +41,7 @@ Create an API Key if your backend calls the embedded API for your users without 
 2. Click **New API Key** and enter a name.
 3. Copy the **secret key**. It is shown only once.
 
-Send it as `Authorization: Bearer <secret>` to the public API routes that start with `/{externalUserId}`, for example `GET /api/embedded/v1/{externalUserId}/integrations`. With an API Key, the path segment identifies the connected user instead of a JWT `sub` claim, so a request without it is rejected. Workflow execution history is not part of the public API; view it in the ByteChef UI under **Embedded → Workflow Executions**.
+Send it as `Authorization: Bearer <secret>` to the public API routes that start with `/{externalUserId}`, for example `GET /api/embedded/v1/{externalUserId}/integrations`. With an API Key, the path segment identifies the connected user instead of a JWT `sub` claim, so a request without it is rejected. Your backend can list and read a connected user's runs, and [restart a failed one](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run). The ByteChef UI shows them under **Embedded → Workflow Executions**.
 
 ---
 
@@ -158,18 +158,21 @@ When the user clicks the button, the SDK opens the Connect dialog, runs the auth
 If your integration's workflows use an **App Event** trigger, fire them for the connected user with a `POST` to the embedded API:
 
 ```http
-POST /api/embedded/v1/app-events HTTP/1.1
+POST /api/embedded/v1/app-events/order.placed HTTP/1.1
 Host: your-bytechef-host.example.com
 Authorization: Bearer <end-user JWT>
 Content-Type: application/json
+Idempotency-Key: order-ord_1234
 X-Environment: DEVELOPMENT
 
 {"orderId": "ord_1234", "total": 99.5}
 ```
 
-The JWT `sub` claim identifies the connected user. ByteChef starts an execution for every enabled workflow of that user that has an **App Event** trigger, and passes the request body to each as the trigger's output. From your backend, use an API Key with `POST /api/embedded/v1/{externalUserId}/app-events`. The endpoint takes no event name, so the App Event selected on a trigger does not limit which workflows start.
+The JWT `sub` claim identifies the connected user. ByteChef starts an execution for every enabled workflow of that user that has an **App Event** trigger with the `order.placed` event selected, and passes the request body to each as the trigger's output. From your backend, use an API Key with `POST /api/embedded/v1/{externalUserId}/app-events/order.placed`.
 
-See **[App Events](/platform/embedded/build/app-events)** for how to declare event names and JSON schemas.
+The `Idempotency-Key` header is required. Use a new key for each occurrence of the event. If the request fails with a `500` or gets no response, repeat it with the same key and the same body: workflows that already started do not start again.
+
+See **[App Events](/platform/embedded/build/app-events)** for how to declare events, select one in a trigger and handle each response.
 
 ---
 

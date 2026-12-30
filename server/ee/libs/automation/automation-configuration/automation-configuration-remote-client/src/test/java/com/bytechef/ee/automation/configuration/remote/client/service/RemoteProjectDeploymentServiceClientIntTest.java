@@ -128,6 +128,34 @@ class RemoteProjectDeploymentServiceClientIntTest {
     }
 
     @Test
+    void testFetchProjectDeploymentByProjectAndEnvironment() {
+        Project project = automationConfigurationIntTestData.createProject("Fetched", workspace.getId());
+
+        ProjectDeployment projectDeployment = automationConfigurationIntTestData.createProjectDeployment(
+            "Fetched Deployment", project.getId(), 1, Environment.STAGING, List.of());
+
+        assertThat(remoteProjectDeploymentServiceClient.fetchProjectDeployment(project.getId(), Environment.STAGING))
+            .get()
+            .extracting(ProjectDeployment::getId, ProjectDeployment::getName)
+            .containsExactly(projectDeployment.getId(), "Fetched Deployment");
+        assertThat(
+            remoteProjectDeploymentServiceClient.fetchProjectDeployment(project.getId(), Environment.PRODUCTION))
+                .isEmpty();
+        assertThat(remoteProjectDeploymentServiceClient.fetchProjectDeployment(Long.MAX_VALUE, Environment.STAGING))
+            .isEmpty();
+    }
+
+    @Test
+    void testFetchProjectDeploymentByProjectAndEnvironmentFailsWhenTheServerIsNotAvailable() {
+        server.shutdownNow();
+
+        assertThatThrownBy(
+            () -> remoteProjectDeploymentServiceClient.fetchProjectDeployment(1L, Environment.STAGING))
+                .isInstanceOf(StatusRuntimeException.class)
+                .hasMessageStartingWith("UNAVAILABLE");
+    }
+
+    @Test
     void testGetProjectDeploymentReturnsTheStoredDeployment() {
         Project project = automationConfigurationIntTestData.createProject("Live Project", workspace.getId());
         Tag tag = automationConfigurationIntTestData.createTag("live");

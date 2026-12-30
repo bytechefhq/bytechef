@@ -111,11 +111,59 @@ public class JobFacadeImpl implements JobFacade {
         return startJob(job, workflow);
     }
 
+    @Override
+    @Transactional
+    public long createJobWithoutStarting(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("createJobWithoutStarting must be called in a transaction");
+        }
+
+        Workflow workflow = workflowService.getWorkflow(jobParametersDTO.getWorkflowId());
+
+        Job job = jobService.create(jobParametersDTO, workflow, jobCreatedCallback);
+
+        long jobId = Validate.notNull(job.getId(), "id");
+
+        log.debug("Job id={}, label='{}' created without starting", jobId, job.getLabel());
+
+        FileEntry contextFileEntry = storeInitialContext(jobId, job, workflow);
+
+        deleteContextFileOnRollback(contextFileEntry);
+
+        contextService.push(jobId, Context.Classname.JOB, contextFileEntry);
+
+        eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
+
+        return jobId;
+    }
+
+    private void deleteContextFileOnRollback(FileEntry contextFileEntry) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+
+            @Override
+            public void afterCompletion(int status) {
+                // With an unknown outcome the file is kept: the commit may have succeeded and the run then needs it.
+                if (status == STATUS_ROLLED_BACK) {
+                    deleteFilesQuietly(List.of(() -> taskFileStorage.deleteContextValue(contextFileEntry)));
+                }
+            }
+        });
+    }
+
     private long startJob(Job job, Workflow workflow) {
         long jobId = Validate.notNull(job.getId(), "id");
 
         log.debug("Job id={}, label='{}' created", jobId, job.getLabel());
 
+        contextService.push(jobId, Context.Classname.JOB, storeInitialContext(jobId, job, workflow));
+
+        eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
+        eventPublisher.publishEvent(new StartJobEvent(jobId));
+
+        return jobId;
+    }
+
+    private FileEntry storeInitialContext(long jobId, Job job, Workflow workflow) {
         Map<String, Object> initialContext = new HashMap<>(job.getInputs());
 
         List<String> disabledTaskNames = WorkflowTaskUtils.getDisabledTaskNames(workflow.getTasks());
@@ -128,14 +176,7 @@ public class JobFacadeImpl implements JobFacade {
             initialContext.put(Evaluator.DISABLED_TASK_NAMES, disabledTaskNames);
         }
 
-        contextService.push(
-            jobId, Context.Classname.JOB,
-            taskFileStorage.storeContextValue(jobId, Context.Classname.JOB, initialContext));
-
-        eventPublisher.publishEvent(new JobStatusApplicationEvent(jobId, job.getStatus()));
-        eventPublisher.publishEvent(new StartJobEvent(jobId));
-
-        return jobId;
+        return taskFileStorage.storeContextValue(jobId, Context.Classname.JOB, initialContext);
     }
 
     @Override
@@ -294,6 +335,11 @@ public class JobFacadeImpl implements JobFacade {
     @Override
     public void resumeClaimedJob(long id, @Nullable Long taskExecutionId, @Nullable Map<String, ?> data) {
         eventPublisher.publishEvent(ResumeJobEvent.ofStartedJob(id, taskExecutionId, data));
+    }
+
+    @Override
+    public void startCreatedJob(long jobId) {
+        eventPublisher.publishEvent(new StartJobEvent(jobId));
     }
 
     @Override

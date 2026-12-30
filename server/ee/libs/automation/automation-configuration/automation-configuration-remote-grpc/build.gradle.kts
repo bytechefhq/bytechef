@@ -1,6 +1,7 @@
 dependencies {
     api(project(":server:ee:libs:automation:automation-configuration:automation-configuration-remote-grpc-proto"))
     api(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
+    api(project(":server:libs:platform:platform-discord-gateway:platform-discord-gateway-api"))
     api(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-api"))
 
     implementation("org.springframework:spring-context")

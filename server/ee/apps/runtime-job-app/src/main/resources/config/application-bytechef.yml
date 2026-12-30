@@ -1,7 +1,8 @@
 bytechef:
   ai:
     agent-utils:
-      # Hosts the web fetch and A2A agent tools may reach although they resolve to a private or loopback address
+      # Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach although they
+      # resolve to a private or loopback address (names, wildcards or ranges)
       allowed-private-hosts: []
       file-system:
         # Offer the File System, Glob, Grep and List Directory tools, which read and write files on the server's disk
@@ -50,6 +51,9 @@ bytechef:
     # Cache provider (CAFFEINE) default: CAFFEINE
     provider: CAFFEINE
   component:
+    bash:
+      # Register the Bash component, which runs scripts on the server as the server's OS user
+      enabled: false
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
       enabled: false
@@ -64,6 +68,14 @@ bytechef:
         test-retention: 24h
         # Largest size of one Claude Code workspace; 0 means no limit
         max-size: 1GB
+    filesystem:
+      # Register the Filesystem component, which reads and writes files on the server
+      enabled: false
+    http:
+      # Hosts that component HTTP requests may reach although they resolve to a private or loopback address
+      # (comma-separated host names, "*.corp.local" wildcards or "10.0.0.0/8" ranges). When empty, every private address
+      # is refused, also for redirects and proxies.
+      allowed-private-hosts:
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job execution)
     enabled: true

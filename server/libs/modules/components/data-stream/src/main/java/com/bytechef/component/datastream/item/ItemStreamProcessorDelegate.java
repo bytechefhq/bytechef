@@ -54,6 +54,6 @@ public class ItemStreamProcessorDelegate extends AbstractItemStreamDelegate
     @Override
     protected void doBeforeStep(StepExecution stepExecution) {
         itemProcessor = clusterElementDefinitionService.getClusterElement(
-            componentName, componentVersion, clusterElementName);
+            componentName, componentVersion, clusterElementName, PROCESSOR);
     }
 }

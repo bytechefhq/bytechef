@@ -29,6 +29,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.event.JobDeletedEvent;
 import com.bytechef.platform.openquestion.config.OpenQuestionIntTestConfiguration;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.repository.OpenQuestionRepository;
@@ -297,6 +298,18 @@ public class OpenQuestionCloseListenerIntTest {
 
         assertOpenQuestion(queuedOpenQuestion, null, true);
         assertOpenQuestion(claimedOpenQuestion, ANSWER_MESSAGE_ID, true);
+        assertOpenQuestion(otherJobOpenQuestion, null, false);
+    }
+
+    @Test
+    public void testDeletedJobClosesItsQuestions() {
+        OpenQuestion openQuestion = createOpenQuestion(JOB_ID, toSignedToken(createJobResumeId(JOB_ID)));
+        OpenQuestion otherJobOpenQuestion = createOpenQuestion(
+            OTHER_JOB_ID, toSignedToken(createJobResumeId(OTHER_JOB_ID)));
+
+        publishAndCommit(new JobDeletedEvent(JOB_ID));
+
+        assertOpenQuestion(openQuestion, null, true);
         assertOpenQuestion(otherJobOpenQuestion, null, false);
     }
 

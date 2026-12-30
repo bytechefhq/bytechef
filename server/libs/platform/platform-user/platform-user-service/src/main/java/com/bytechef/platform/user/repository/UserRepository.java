@@ -43,7 +43,11 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     String USERS_BY_EMAIL_CACHE = "UserRepository.usersByEmail";
 
     @Modifying
-    @Query("UPDATE \"user\" SET activation_key = NULL WHERE id = :id AND activation_key = :activationKey")
+    @Query("""
+        UPDATE "user"
+        SET activation_key = NULL, version = version + 1
+        WHERE id = :id AND activation_key = :activationKey
+        """)
     int clearActivationKey(@Param("id") long id, @Param("activationKey") String activationKey);
 
     long countAllByActivatedIsTrue();
@@ -77,7 +81,8 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
     @Modifying
     @Query("""
         UPDATE "user"
-        SET failed_totp_attempts = failed_totp_attempts + 1,
+        SET version = version + 1,
+            failed_totp_attempts = failed_totp_attempts + 1,
             totp_lockout_until =
                 CASE WHEN failed_totp_attempts + 1 >= :maxFailedAttempts THEN :lockoutUntil ELSE totp_lockout_until END
         WHERE id = :id AND (totp_lockout_until IS NULL OR totp_lockout_until <= :now)
@@ -87,11 +92,31 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
         @Param("lockoutUntil") Instant lockoutUntil);
 
     @Modifying
-    @Query("UPDATE \"user\" SET failed_totp_attempts = 0, totp_lockout_until = NULL WHERE id = :id")
+    @Query("""
+        UPDATE "user"
+        SET failed_totp_attempts = 0, totp_lockout_until = NULL, version = version + 1
+        WHERE id = :id
+        """)
     void resetTotpAttempts(@Param("id") long id);
 
     @Lock(LockMode.PESSIMISTIC_WRITE)
     Optional<User> findLockedByActivationKey(String activationKey);
+
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByAuthProviderAndProviderId(String authProvider, String providerId);
+
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedByEmailIgnoreCase(String email);
+
+    @Lock(LockMode.PESSIMISTIC_WRITE)
+    Optional<User> findLockedById(long id);
+
+    Optional<User> findStoredByEmailIgnoreCase(String email);
+
+    Optional<User> findStoredByLogin(String login);
+
+    @Query("SELECT activated FROM \"user\" WHERE login = :login")
+    Optional<Boolean> isActivatedByLogin(@Param("login") String login);
 
     @Query("""
         SELECT id FROM "user"

@@ -7,6 +7,7 @@ const hoisted = vi.hoisted(() => ({
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
+        editingProviderId: undefined as string | undefined,
         isEditing: false,
         name: 'Acme SSO',
         open: true,
@@ -21,7 +22,7 @@ vi.mock('../hooks/useIdentityProviderDialog', () => ({
         clientSecret: 'client-secret',
         domainInput: '',
         domains: ['acme.com'],
-        editingProviderId: undefined,
+        editingProviderId: hoisted.state.editingProviderId,
         handleAddDomain: vi.fn(),
         handleOpenChange: hoisted.handleOpenChange,
         handleRemoveDomain: vi.fn(),
@@ -57,6 +58,7 @@ vi.mock('../hooks/useIdentityProviderDialog', () => ({
 
 beforeEach(() => {
     windowResizeObserver();
+    hoisted.state.editingProviderId = undefined;
     hoisted.state.isEditing = false;
     hoisted.state.name = 'Acme SSO';
     hoisted.state.open = true;
@@ -126,6 +128,22 @@ describe('IdentityProviderDialog', () => {
     });
 
     describe('interactions', () => {
+        it('should open the service provider metadata at the address the server serves it from', async () => {
+            const openSpy = vi.spyOn(window, 'open').mockReturnValue(null);
+
+            hoisted.state.editingProviderId = '7';
+            hoisted.state.isEditing = true;
+            hoisted.state.providerType = 'SAML';
+
+            render(<IdentityProviderDialog />);
+
+            await userEvent.click(screen.getByRole('button', {name: 'Download SP Metadata'}));
+
+            expect(openSpy).toHaveBeenCalledWith('/saml2/metadata/saml-7', '_blank');
+
+            openSpy.mockRestore();
+        });
+
         // Cancel closes through DialogClose, which drives onOpenChange — the
         // dialog must not also wire its own close handler onto the button.
         it('should close exactly once when cancel is clicked', async () => {

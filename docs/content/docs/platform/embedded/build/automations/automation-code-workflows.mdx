@@ -189,9 +189,11 @@ new invocation surface:
   uuid. Requires a **Request** trigger, the same contract integration workflows follow - see
   [Request Triggers](/platform/embedded/build/request-triggers) for the trigger operations, the
   response and the errors.
-- **Async** - `POST /api/embedded/v1/app-events`. Requires the **App Event** trigger. Every enabled,
-  non-dangling reference whose workflow declares that trigger fires when the connected user's app
-  event is posted, alongside their integration workflows.
+- **Async** - `POST /api/embedded/v1/app-events/{eventName}`, with a required `Idempotency-Key` header.
+  Requires the **App Event** trigger, with the id of the App Event as a fixed value in its `appEventId`
+  parameter. Every enabled, non-dangling reference whose workflow selects this event fires, alongside the
+  connected user's integration workflows - see [App Events](/platform/embedded/build/app-events) for the
+  key, the responses and how to repeat a request.
 
 Deploy-time validation is advisory, not a hard rejection: a workflow with no trigger that can start it
 (none, or only a manual one) still deploys, but the deploy returns a warning for it, which the Import dialog shows. A
@@ -199,8 +201,8 @@ workflow with a component trigger, such as Gmail **New Email**, needs no call: o
 trigger starts it.
 
 Both endpoints resolve the whole bridge, not just code-workflow references: the async endpoint's
-fan-out iterates every `ConnectedUserProjectWorkflow` row for the connected user, firing both
-reference-mode rows (code workflows) and copy-mode rows (visual bridge copies, addressed by the
+fan-out checks every enabled automation of the connected user for a trigger that selects the event,
+both references (code workflows) and copies (visual bridge copies, addressed by the
 copy's own workflow uuid, not the template's). The sync endpoint resolves the same shapes against a
 single `workflowUuid`: a connected user's own copy uuid dispatches directly; a catalog uuid the user
 holds a reference to runs that reference; a catalog template uuid the user has already copied runs

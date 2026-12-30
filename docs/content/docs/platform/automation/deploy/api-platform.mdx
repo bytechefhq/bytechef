@@ -38,7 +38,7 @@ The trigger is where you declare the endpoint's contract, as JSON schemas:
 |---|---|
 | **Request** | Schemas for the request's **Headers**, **Parameters**, and **Body**. The parameters schema also receives any URI-template variables matched out of the endpoint path. |
 | **Response** | Schemas for the **Success**, **Invalid Input**, **Internal Error**, and **Forbidden** responses. |
-| **Timeout (ms)** | How long the caller's request is held open. The maximum wait is **5 minutes**. |
+| **Timeout (ms)** | How long the caller's request is held open. The maximum wait is **5 minutes**. When it is reached, the run fails, its current step is cancelled, and the workflows it called are stopped. |
 
 Calls are **synchronous**: the request is held open until the workflow completes and is then answered with the
 workflow's output, on the request thread rather than by polling. There is no fire-and-forget variant of this trigger,

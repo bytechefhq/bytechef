@@ -19,10 +19,14 @@ package com.bytechef.platform.workflow.execution.facade;
 import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.exception.DiscordBotErrorType;
 import com.bytechef.platform.scheduler.TriggerScheduler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
@@ -111,6 +115,13 @@ public class TriggerLifecycleFacadeImpl implements TriggerLifecycleFacade {
     public void executeTriggerEnable(
         String workflowId, WorkflowExecutionId workflowExecutionId, WorkflowNodeType triggerWorkflowNodeType,
         Map<String, ?> triggerParameters, Long connectionId, String webhookUrl, long environmentId) {
+
+        if (workflowExecutionId.getType() != PlatformType.AUTOMATION &&
+            DiscordBot.isDiscordBotTrigger(triggerWorkflowNodeType)) {
+
+            throw new ConfigurationException(
+                "This trigger works only in Automation", DiscordBotErrorType.TRIGGER_WORKS_ONLY_IN_AUTOMATION);
+        }
 
         TriggerDefinition triggerDefinition = triggerDefinitionService.getTriggerDefinition(
             triggerWorkflowNodeType.name(), triggerWorkflowNodeType.version(), triggerWorkflowNodeType.operation());

@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -33,6 +34,8 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.mock.env.MockEnvironment;
 
 /**
@@ -119,6 +122,45 @@ class AsyncMessageBrokerTest {
             .hasSizeGreaterThan(1);
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "ORDERED,false", "ORDERED,true", "UNORDERED,false", "UNORDERED,true"
+    })
+    void receiverRunsWithTheApplicationClassLoaderWhenSentFromAForeignThread(
+        TestRoute testRoute, boolean virtualThreads) throws Exception {
+
+        MockEnvironment mockEnvironment = new MockEnvironment();
+
+        mockEnvironment.setProperty("spring.threads.virtual.enabled", String.valueOf(virtualThreads));
+
+        AsyncMessageBroker asyncMessageBroker = new AsyncMessageBroker(mockEnvironment);
+        CompletableFuture<ClassLoader> receiverClassLoader = new CompletableFuture<>();
+
+        asyncMessageBroker.receive(testRoute, message -> {
+            Thread receiverThread = Thread.currentThread();
+
+            receiverClassLoader.complete(receiverThread.getContextClassLoader());
+        });
+
+        Thread currentThread = Thread.currentThread();
+
+        ClassLoader applicationClassLoader = currentThread.getContextClassLoader();
+
+        currentThread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+
+        try {
+            asyncMessageBroker.send(testRoute, "message");
+        } finally {
+            currentThread.setContextClassLoader(applicationClassLoader);
+        }
+
+        try {
+            assertThat(receiverClassLoader.get(5, TimeUnit.SECONDS)).isSameAs(applicationClassLoader);
+        } finally {
+            asyncMessageBroker.shutdown();
+        }
+    }
+
     @Test
     void differentOrderedRoutesRunOnIndependentThreads() throws InterruptedException {
         CountDownLatch latch = new CountDownLatch(2);
@@ -149,6 +191,7 @@ class AsyncMessageBrokerTest {
             .isTrue();
         assertThat(routeAThreadNames)
             .as("route A thread name should not overlap with route B")
+            .isNotEmpty()
             .doesNotContainAnyElementsOf(routeBThreadNames);
     }
 

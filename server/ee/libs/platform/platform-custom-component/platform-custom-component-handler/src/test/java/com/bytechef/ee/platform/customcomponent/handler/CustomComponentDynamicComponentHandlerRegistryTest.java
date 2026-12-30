@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.customcomponent.configuration.domain.CustomComponent;
 import com.bytechef.ee.platform.customcomponent.configuration.service.CustomComponentService;
 import com.bytechef.ee.platform.customcomponent.file.storage.CustomComponentFileStorage;
@@ -51,8 +52,7 @@ class CustomComponentDynamicComponentHandlerRegistryTest {
 
     @BeforeEach
     void setUp() {
-        registry = new CustomComponentDynamicComponentHandlerRegistry(
-            cacheManager, customComponentFileStorage, customComponentService);
+        registry = createRegistry(false);
     }
 
     @Test
@@ -128,6 +128,72 @@ class CustomComponentDynamicComponentHandlerRegistryTest {
         when(customComponentService.fetchCustomComponent("test", 2)).thenReturn(Optional.of(draft));
 
         assertThat(registry.fetchComponentHandler("test", 2)).isEmpty();
+    }
+
+    @Test
+    void testGetComponentHandlersExcludesStoredJavaComponentWhenJavaDisabled() {
+        CustomComponent customComponent = publishedCustomComponent("stored", 1, CustomComponent.Language.JAVA);
+
+        when(customComponentService.getCustomComponents()).thenReturn(List.of(customComponent));
+
+        try (MockedStatic<ComponentHandlerLoader> componentHandlerLoader = mockStatic(ComponentHandlerLoader.class)) {
+            assertThat(registry.getComponentHandlers()).isEmpty();
+            assertThat(registry.getComponentHandlers("stored")).isEmpty();
+
+            componentHandlerLoader.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void testFetchComponentHandlerExcludesStoredJavaComponentWhenJavaDisabled() {
+        CustomComponent customComponent = publishedCustomComponent("stored", 1, CustomComponent.Language.JAVA);
+
+        when(customComponentService.fetchCustomComponent("stored", 1)).thenReturn(Optional.of(customComponent));
+
+        try (MockedStatic<ComponentHandlerLoader> componentHandlerLoader = mockStatic(ComponentHandlerLoader.class)) {
+            assertThat(registry.fetchComponentHandler("stored", 1)).isEmpty();
+
+            componentHandlerLoader.verifyNoInteractions();
+        }
+    }
+
+    @Test
+    void testStoredJavaComponentLoadsWhenJavaEnabled() {
+        registry = createRegistry(true);
+
+        CustomComponent customComponent = publishedCustomComponent("stored", 1, CustomComponent.Language.JAVA);
+
+        when(customComponentService.getCustomComponents()).thenReturn(List.of(customComponent));
+        when(customComponentService.fetchCustomComponent("stored", 1)).thenReturn(Optional.of(customComponent));
+
+        ComponentHandler componentHandler = mock(ComponentHandler.class);
+
+        when(componentHandler.getDefinition()).thenReturn(mock(ComponentDefinition.class));
+
+        try (MockedStatic<ComponentHandlerLoader> componentHandlerLoader = mockStatic(ComponentHandlerLoader.class)) {
+            componentHandlerLoader
+                .when(() -> ComponentHandlerLoader.loadComponentHandler(
+                    any(), eq(CustomComponent.Language.JAVA), any(), any()))
+                .thenReturn(componentHandler);
+
+            assertThat(registry.getComponentHandlers()).hasSize(1);
+            assertThat(registry.fetchComponentHandler("stored", 1)).isPresent();
+        }
+    }
+
+    private CustomComponentDynamicComponentHandlerRegistry createRegistry(boolean javaEnabled) {
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        ApplicationProperties.Component component = applicationProperties.getComponent();
+
+        ApplicationProperties.Component.CustomComponent customComponent = component.getCustomComponent();
+
+        ApplicationProperties.Component.CustomComponent.Java java = customComponent.getJava();
+
+        java.setEnabled(javaEnabled);
+
+        return new CustomComponentDynamicComponentHandlerRegistry(
+            applicationProperties, cacheManager, customComponentFileStorage, customComponentService);
     }
 
     private static CustomComponent publishedCustomComponent(

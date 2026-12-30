@@ -16,6 +16,7 @@
 
 package com.bytechef.async.config;
 
+import com.bytechef.classloader.util.ClassLoaderUtils;
 import com.bytechef.tenant.concurrent.TenantTaskDecorator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -37,6 +38,7 @@ import org.springframework.core.task.support.ContextPropagatingTaskDecorator;
 import org.springframework.scheduling.annotation.AsyncConfigurer;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
+import org.springframework.util.ClassUtils;
 import org.springframework.web.servlet.config.annotation.AsyncSupportConfigurer;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
@@ -48,6 +50,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @EnableScheduling
 public class AsyncConfiguration implements AsyncConfigurer {
 
+    public static final String DISCORD_GATEWAY_EXECUTOR = "discordGatewayExecutor";
     public static final String MESSAGE_EVENT_EXECUTOR = "messageEventExecutor";
     public static final String TASK_EXECUTOR = "taskExecutor";
     public static final String TEST_RUN_EXECUTOR = "testRunExecutor";
@@ -70,11 +73,16 @@ public class AsyncConfiguration implements AsyncConfigurer {
         ContextPropagatingTaskDecorator contextPropagatingTaskDecorator, Environment environment,
         TaskExecutionProperties taskExecutionProperties) {
 
+        ClassLoader classLoader = ClassUtils.getDefaultClassLoader();
         TenantTaskDecorator tenantTaskDecorator = new TenantTaskDecorator();
 
         this.environment = environment;
-        this.taskDecorator = runnable -> tenantTaskDecorator.decorate(
-            contextPropagatingTaskDecorator.decorate(runnable));
+        this.taskDecorator = runnable -> {
+            Runnable decoratedRunnable = tenantTaskDecorator.decorate(
+                contextPropagatingTaskDecorator.decorate(runnable));
+
+            return () -> ClassLoaderUtils.runWithClassLoader(classLoader, decoratedRunnable);
+        };
         this.taskExecutionProperties = taskExecutionProperties;
     }
 
@@ -89,6 +97,16 @@ public class AsyncConfiguration implements AsyncConfigurer {
         return createExecutor(
             taskExecutionProperties.getThreadNamePrefix(),
             concurrencyLimit == null ? SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY : concurrencyLimit);
+    }
+
+    @Bean(name = DISCORD_GATEWAY_EXECUTOR)
+    AsyncTaskExecutor discordGatewayExecutor() {
+        SimpleAsyncTaskExecutor executor = createExecutor(
+            "discord-gateway-", SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY);
+
+        executor.setCancelRemainingTasksOnClose(true);
+
+        return executor;
     }
 
     @Bean(name = MESSAGE_EVENT_EXECUTOR)

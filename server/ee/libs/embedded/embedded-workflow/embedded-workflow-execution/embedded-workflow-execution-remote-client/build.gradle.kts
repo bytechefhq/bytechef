@@ -13,6 +13,7 @@ dependencies {
     testImplementation("org.springframework.grpc:spring-grpc-core")
     testImplementation(project(":server:libs:atlas:atlas-configuration:atlas-configuration-api"))
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-api"))
+    testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:test:test-support"))
     testImplementation(testFixtures(project(":server:ee:libs:core:remote:remote-grpc")))
 }

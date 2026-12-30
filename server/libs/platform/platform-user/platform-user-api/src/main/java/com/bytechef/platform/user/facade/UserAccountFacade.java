@@ -17,6 +17,7 @@
 package com.bytechef.platform.user.facade;
 
 import com.bytechef.platform.user.domain.PersistentToken;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.dto.LinkedAccountDTO;
 import java.util.List;
@@ -36,5 +37,5 @@ public interface UserAccountFacade {
 
     void unlinkProvider(String provider);
 
-    void updateAccount(AdminUserDTO userDTO);
+    User updateAccount(AdminUserDTO userDTO);
 }

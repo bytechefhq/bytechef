@@ -19,6 +19,9 @@ package com.bytechef.commons.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -163,5 +166,125 @@ class UrlValidatorUtilsTest {
         assertThat(UrlValidatorUtils.resolvesToPrivateAddress("127.0.0.1")).isTrue();
         assertThat(UrlValidatorUtils.resolvesToPrivateAddress("1.1.1.1")).isFalse();
         assertThat(UrlValidatorUtils.resolvesToPrivateAddress("nonexistent.invalid")).isFalse();
+    }
+
+    @Test
+    void testAllowedRange() {
+        Set<String> allowedHosts = Set.of("10.1.0.0/16", "192.168.1.7/32", "fd00::/8");
+
+        assertThat(UrlValidatorUtils.isValid("http://10.1.255.3", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://192.168.1.7", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://[fd12::1]", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("https://1.1.1.1", allowedHosts)).isTrue();
+
+        assertThat(UrlValidatorUtils.isValid("http://10.2.0.1", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://192.168.1.8", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://[fc00::1]", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://169.254.169.254", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://[64:ff9b::a01:1]", allowedHosts)).isFalse();
+    }
+
+    @Test
+    void testAllowedRangeWithUnalignedPrefix() {
+        Set<String> allowedHosts = Set.of("172.16.0.0/12");
+
+        assertThat(UrlValidatorUtils.isValid("http://172.31.255.255", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://127.0.0.1", allowedHosts)).isFalse();
+    }
+
+    @Test
+    void testAllowedRangeAppliesToResolvedNames() {
+        assertThat(UrlValidatorUtils.isValid("http://localhost", Set.of("127.0.0.0/8", "::1/128"))).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://localhost", Set.of("10.0.0.0/8"))).isFalse();
+    }
+
+    @Test
+    void testInvalidAllowedRangeIsReported() {
+        for (String range : Set.of("10.0.0.0/33", "10.0.0.0/-1", "10.0.0.0/x", "corp.local/8")) {
+            assertThatThrownBy(() -> UrlValidatorUtils.validate("http://10.0.0.1", Set.of(range)))
+                .isInstanceOf(UrlValidationException.class)
+                .hasMessageContaining(range);
+        }
+    }
+
+    @Test
+    void testAllowedWildcard() {
+        Set<String> allowedHosts = Set.of("*.corp.invalid");
+
+        assertThat(UrlValidatorUtils.isValid("http://jira.corp.invalid", allowedHosts)).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://API.Jira.Corp.invalid:8080", allowedHosts)).isTrue();
+
+        assertThat(UrlValidatorUtils.isValid("http://corp.invalid", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://evilcorp.invalid", allowedHosts)).isFalse();
+        assertThat(UrlValidatorUtils.isValid("http://127.0.0.1", Set.of("*"))).isFalse();
+    }
+
+    @Test
+    void testInvalidRangeIsReportedWhenTheAllowedHostsAreValidated() {
+        for (String entry : List.of(
+            "https://jira.internal", "jira.internal/", "10.0.0.0/33", "10.0.0.0/", "10.0.0.0/255.0.0.0", "/8")) {
+
+            assertThatThrownBy(() -> UrlValidatorUtils.validateAllowedHosts(List.of("localhost", entry)))
+                .as(entry)
+                .isInstanceOf(UrlValidationException.class)
+                .hasMessageContaining(entry);
+        }
+
+        UrlValidatorUtils.validateAllowedHosts(
+            List.of("localhost", "*.corp.local", "10.0.0.0/8", "::1/128", "[fd00::]/8"));
+    }
+
+    @Test
+    void testMessagesDoNotRevealTheUrl() {
+        assertThatThrownBy(
+            () -> UrlValidatorUtils.validate("http://nonexistent.invalid/bot123?api_key=secret", Set.of()))
+                .isInstanceOf(UrlValidationException.class)
+                .hasMessageContaining("nonexistent.invalid")
+                .hasMessageNotContaining("secret")
+                .hasMessageNotContaining("bot123");
+
+        assertThatThrownBy(() -> UrlValidatorUtils.validate("http://1.1.1.1/mcp?api_key=secret", Set.of(), true))
+            .isInstanceOf(UrlValidationException.class)
+            .hasMessageNotContaining("secret");
+    }
+
+    @Test
+    void testIpv6AddressMatchesWithAndWithoutBrackets() {
+        assertThat(UrlValidatorUtils.isValid("http://[::1]:8080", Set.of("::1"))).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://[::1]:8080", Set.of("[::1]"))).isTrue();
+        assertThat(UrlValidatorUtils.isValid("http://[::1]:8080", Set.of("::2"))).isFalse();
+    }
+
+    @Test
+    void testRequireHttpsAcceptsHttpInAnAllowedRangeAndWildcard() {
+        UrlValidatorUtils.validate("http://10.0.0.5/mcp", Set.of("10.0.0.0/8"), true);
+        UrlValidatorUtils.validate("http://login.corp.invalid/mcp", Set.of("*.corp.invalid"), true);
+
+        assertThatThrownBy(() -> UrlValidatorUtils.validate("http://1.1.1.1/mcp", Set.of("10.0.0.0/8"), true))
+            .isInstanceOf(UrlValidationException.class)
+            .hasMessageContaining("https");
+    }
+
+    @Test
+    void testEveryResolvedAddressIsChecked() throws UnknownHostException {
+        InetAddress allowedAddress = InetAddress.getByName("10.0.0.5");
+        InetAddress otherPrivateAddress = InetAddress.getByName("192.168.1.7");
+        InetAddress publicAddress = InetAddress.getByName("1.1.1.1");
+
+        List<UrlValidatorUtils.AddressRange> allowedRanges = UrlValidatorUtils.toAllowedRanges(
+            List.of("10.0.0.0/8"));
+
+        assertThat(
+            UrlValidatorUtils.isInAllowedRange(new InetAddress[] {
+                allowedAddress, publicAddress
+            }, allowedRanges)).isFalse();
+
+        UrlValidatorUtils.validateAddresses("mixed.internal", new InetAddress[] {
+            allowedAddress, publicAddress
+        }, allowedRanges);
+
+        assertThatThrownBy(() -> UrlValidatorUtils.validateAddresses("mixed.internal", new InetAddress[] {
+            allowedAddress, otherPrivateAddress
+        }, allowedRanges)).isInstanceOf(UrlValidationException.class);
     }
 }

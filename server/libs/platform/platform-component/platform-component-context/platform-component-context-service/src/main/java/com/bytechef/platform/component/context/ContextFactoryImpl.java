@@ -54,6 +54,7 @@ public class ContextFactoryImpl implements ContextFactory {
     private final EditorLogFileStorage editorLogFileStorage;
     private final EditorTempFileStorage editorTempFileStorage;
     private final ApplicationEventPublisher eventPublisher;
+    private final ApplicationProperties.Component.Http httpProperties;
     private final LogFileStorage logFileStorage;
     private final TempFileStorage tempFileStorage;
     private final TriggerLogFileStorage triggerLogFileStorage;
@@ -75,6 +76,8 @@ public class ContextFactoryImpl implements ContextFactory {
         this.editorLogFileStorage = editorLogFileStorage;
         this.editorTempFileStorage = editorTempFileStorage;
         this.eventPublisher = eventPublisher;
+        this.httpProperties = applicationProperties.getComponent()
+            .getHttp();
         this.logFileStorage = logFileStorage;
         this.tempFileStorage = tempFileStorage;
         this.tracer = tracer;
@@ -249,7 +252,7 @@ public class ContextFactoryImpl implements ContextFactory {
     }
 
     private HttpClientExecutor getHttpClientExecutor(boolean editorEnvironment) {
-        return new HttpClientExecutor(applicationContext, getTempFileStorage(editorEnvironment));
+        return new HttpClientExecutor(applicationContext, httpProperties, getTempFileStorage(editorEnvironment));
     }
 
     private LogFileStorageWriter getLogFileStorageWriter(boolean editorEnvironment) {

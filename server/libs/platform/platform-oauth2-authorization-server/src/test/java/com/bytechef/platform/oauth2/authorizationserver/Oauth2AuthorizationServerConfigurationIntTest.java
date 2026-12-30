@@ -20,6 +20,8 @@ import static com.bytechef.platform.oauth2.authorizationserver.config.MultiTenan
 import static com.bytechef.platform.oauth2.authorizationserver.config.MultiTenantSchemaIntTestConfiguration.GLOBEX_TENANT_ID;
 import static com.bytechef.platform.oauth2.authorizationserver.config.MultiTenantSchemaIntTestConfiguration.getDatabaseSchema;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
 
 import com.bytechef.commons.util.EncodingUtils;
@@ -33,6 +35,7 @@ import com.bytechef.platform.oauth2.authorizationserver.tenant.SessionTenantFilt
 import com.bytechef.platform.oauth2.authorizationserver.tenant.TenantKeyedTokenValues;
 import com.bytechef.platform.oauth2.authorizationserver.tenant.TenantRoutingOAuth2AuthorizationService;
 import com.bytechef.platform.oauth2.authorizationserver.web.graphql.RegisteredClientGraphQlController;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.domain.TenantKey;
@@ -91,6 +94,7 @@ import org.springframework.security.web.FilterChainProxy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.test.context.NestedTestConfiguration;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -139,8 +143,13 @@ class Oauth2AuthorizationServerConfigurationIntTest {
         @LocalServerPort
         private int port;
 
+        @MockitoBean
+        private UserService userService;
+
         @BeforeEach
         void beforeEach() {
+            when(userService.isUserActivated("user")).thenReturn(true);
+
             JdbcTemplate jdbcTemplate = new JdbcTemplate(dataSource);
 
             jdbcTemplate.update("DELETE FROM oauth2_authorization");
@@ -331,6 +340,47 @@ class Oauth2AuthorizationServerConfigurationIntTest {
                 assertThat(extractJwtClaim(injectedCodeAccessToken, "tenant_id")).isEqualTo(SESSION_TENANT_ID);
                 assertThat(TenantKeyedTokenValues.parseTenantId(injectedCodeRefreshToken)).contains(SESSION_TENANT_ID);
             }
+        }
+
+        @Test
+        void testSessionOfADeactivatedUserIssuesNoCode() throws Exception {
+            when(userService.isUserActivated("user")).thenReturn(false);
+
+            try (HttpClient httpClient = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .build()) {
+
+                String sessionCookie = login(httpClient);
+
+                String authorizeQuery = "response_type=code" +
+                    "&client_id=" + CLIENT_ID +
+                    "&redirect_uri=" + URLEncoder.encode(REDIRECT_URI, StandardCharsets.UTF_8) +
+                    "&scope=" + URLEncoder.encode(SCOPE, StandardCharsets.UTF_8) +
+                    "&code_challenge=" + createCodeChallenge() +
+                    "&code_challenge_method=S256";
+
+                HttpRequest authorizeRequest = HttpRequest.newBuilder()
+                    .uri(URI.create("http://localhost:" + port + "/oauth2/authorize?" + authorizeQuery))
+                    .header("Accept", "text/html")
+                    .header("Cookie", sessionCookie)
+                    .GET()
+                    .build();
+
+                HttpResponse<String> authorizeResponse = httpClient.send(
+                    authorizeRequest, HttpResponse.BodyHandlers.ofString());
+
+                assertThat(authorizeResponse.statusCode()).isEqualTo(401);
+
+                HttpResponse<String> repeatedAuthorizeResponse = httpClient.send(
+                    authorizeRequest, HttpResponse.BodyHandlers.ofString());
+
+                assertThat(repeatedAuthorizeResponse.statusCode()).isEqualTo(302);
+                assertThat(repeatedAuthorizeResponse.headers()
+                    .firstValue("Location")
+                    .orElseThrow()).startsWith("/login?redirect=");
+            }
+
+            verify(userService).isUserActivated("user");
         }
 
         @Test
@@ -1039,8 +1089,13 @@ class Oauth2AuthorizationServerConfigurationIntTest {
 
         private String registeredClientId;
 
+        @MockitoBean
+        private UserService userService;
+
         @BeforeEach
         void beforeEach() {
+            when(userService.isUserActivated("user")).thenReturn(true);
+
             deleteAllRows();
 
             registeredClientId = UUID.randomUUID()

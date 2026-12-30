@@ -39,6 +39,7 @@ import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.apache.commons.lang3.RandomStringUtils;
@@ -49,6 +50,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -73,6 +75,9 @@ class UserManagementFacadeIntTest {
 
     @Autowired
     private AuthorityRepository authorityRepository;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
     private MailService mailService;
@@ -288,6 +293,24 @@ class UserManagementFacadeIntTest {
         userManagementFacade.updateUserRole("last-admin", AuthorityConstants.USER);
 
         assertThat(getAuthorityNames("last-admin")).containsExactly(AuthorityConstants.USER);
+    }
+
+    @Test
+    void testUpdateUserRoleKeepsAUserDeactivatedOnAnotherNodeDeactivated() {
+        User user = saveUser("demoted", "demoted@example.com");
+
+        assertThat(userManagementFacade.fetchUser("demoted")).isPresent();
+
+        jdbcTemplate.update(
+            "UPDATE \"user\" SET activated = false, version = version + 1 WHERE id = ?", user.getId());
+
+        userManagementFacade.updateUserRole("demoted", AuthorityConstants.ADMIN);
+
+        User storedUser = userRepository.findById(Objects.requireNonNull(user.getId()))
+            .orElseThrow();
+
+        assertThat(storedUser.isActivated()).isFalse();
+        assertThat(getAuthorityNames("demoted")).containsExactly(AuthorityConstants.ADMIN);
     }
 
     private static void authenticateAs(String authority) {

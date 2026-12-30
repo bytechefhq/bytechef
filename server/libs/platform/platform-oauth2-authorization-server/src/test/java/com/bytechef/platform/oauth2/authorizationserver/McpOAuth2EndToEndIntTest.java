@@ -197,7 +197,8 @@ class McpOAuth2EndToEndIntTest {
 
         User user = mock(User.class);
 
-        when(user.isActivated()).thenReturn(true);
+        when(userService.isUserActivated(USER_LOGIN)).thenReturn(true);
+        when(userService.isUserActivated(OTHER_USER_LOGIN)).thenReturn(true);
         when(userService.fetchUserByLogin(USER_LOGIN)).thenAnswer(invocation -> fetchAcmeUser(user));
         when(userService.fetchUserByLogin(OTHER_USER_LOGIN)).thenAnswer(invocation -> fetchAcmeUser(user));
     }

@@ -139,7 +139,7 @@ A few instance-wide switches shape the whole deployment:
 
 ## Verifying the resolved configuration
 
-Once the instance is running, the effective, merged configuration is exposed through the Actuator `env` endpoint at `/actuator/env`. That endpoint is protected - it is reachable only with the system administrator credentials set via `BYTECHEF_SECURITY_SYSTEM_USERNAME` / `BYTECHEF_SECURITY_SYSTEM_PASSWORD`. See [Observability](/platform/use-bytechef/self-hosted/management/observability) for the full Actuator surface.
+Once the instance is running, the effective, merged configuration is exposed through the Actuator `env` endpoint at `/actuator/env`. That endpoint is protected - it is reachable only with the system administrator credentials set via `BYTECHEF_SECURITY_SYSTEM_USERNAME` / `BYTECHEF_SECURITY_SYSTEM_PASSWORD`. In a distributed Enterprise deployment, add `env` to `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE` first. See [Observability](/platform/use-bytechef/self-hosted/management/observability) for the full Actuator surface.
 
 ## Running multiple instances
 

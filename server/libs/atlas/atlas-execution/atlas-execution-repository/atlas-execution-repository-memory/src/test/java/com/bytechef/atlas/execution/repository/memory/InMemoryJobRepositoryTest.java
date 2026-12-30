@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.tenant.TenantContext;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.AfterEach;
@@ -160,6 +161,26 @@ class InMemoryJobRepositoryTest {
         assertEquals(Job.Status.STOPPED, getStoredStatus(jobId));
     }
 
+    @Test
+    void testUpdateStatusToStartedIfCreated() {
+        long jobId = saveJob(101L, Job.Status.CREATED);
+
+        Job staleJob = getStoredJob(jobId);
+
+        Instant startDate = Instant.parse("2026-12-28T10:00:00Z");
+
+        assertEquals(1, inMemoryJobRepository.updateStatusToStartedIfCreated(jobId, startDate));
+        assertEquals(0, inMemoryJobRepository.updateStatusToStartedIfCreated(jobId, startDate.plusSeconds(1)));
+
+        Job startedJob = getStoredJob(jobId);
+
+        assertEquals(Job.Status.STARTED, startedJob.getStatus());
+        assertEquals(0, startedJob.getCurrentTask());
+        assertEquals(startDate, startedJob.getStartDate());
+        assertEquals(startDate, startedJob.getLastModifiedDate());
+        assertThrows(OptimisticLockingFailureException.class, () -> inMemoryJobRepository.save(staleJob));
+    }
+
     private Job getStoredJob(long jobId) {
         return inMemoryJobRepository.findById(jobId)
             .orElseThrow();
@@ -172,10 +193,14 @@ class InMemoryJobRepositoryTest {
     }
 
     private long saveJob(Long parentTaskExecutionId) {
+        return saveJob(parentTaskExecutionId, Job.Status.STARTED);
+    }
+
+    private long saveJob(Long parentTaskExecutionId, Job.Status status) {
         Job job = new Job();
 
         job.setParentTaskExecutionId(parentTaskExecutionId);
-        job.setStatus(Job.Status.STARTED);
+        job.setStatus(status);
         job.setWorkflowId("demo:1234");
 
         Job savedJob = inMemoryJobRepository.save(job);

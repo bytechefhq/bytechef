@@ -18,6 +18,7 @@ package com.bytechef.platform.user.service;
 
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +34,7 @@ public class PersistentTokenServiceImpl implements PersistentTokenService {
 
     private final PersistentTokenRepository persistentTokenRepository;
 
+    @SuppressFBWarnings("EI")
     public PersistentTokenServiceImpl(PersistentTokenRepository persistentTokenRepository) {
         this.persistentTokenRepository = persistentTokenRepository;
     }

@@ -39,8 +39,8 @@ class EmbeddedPlatformUserApiKeySecurityConfigurerTest {
     @ValueSource(strings = {
         "/api/embedded/v1/user-1/integrations",
         "/api/embedded/v1/integrations",
-        "/api/embedded/v1/app-events",
-        "/api/embedded/v1/user-1/app-events",
+        "/api/embedded/v1/app-events/order.placed",
+        "/api/embedded/v1/user-1/app-events/order.placed",
         "/api/embedded/v1/workflows/some-uuid",
         "/api/embedded/v1/automation/projects",
         "/api/embedded/v1/automation-project-code-workflows-extra",

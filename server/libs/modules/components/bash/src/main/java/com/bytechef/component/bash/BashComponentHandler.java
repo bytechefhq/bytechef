@@ -21,14 +21,16 @@ import static com.bytechef.component.definition.ComponentDsl.component;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.bash.action.BashExecuteAction;
 import com.bytechef.component.definition.ComponentDefinition;
-import com.google.auto.service.AutoService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 
 /**
  * The Bash component executes arbitrary Bash scripts.
  *
  * @author Ivica Cardic
  */
-@AutoService(ComponentHandler.class)
+@Component("bash_v1_ComponentHandler")
+@ConditionalOnProperty(prefix = "bytechef.component.bash", name = "enabled", havingValue = "true")
 public class BashComponentHandler implements ComponentHandler {
 
     private static final ComponentDefinition COMPONENT_DEFINITION = component("bash")
