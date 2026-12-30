@@ -11,6 +11,8 @@ import com.bytechef.ai.copilot.security.CopilotWorkflowAccessAuthorizer;
 import com.bytechef.ai.copilot.util.Source.WorkflowOwner;
 import com.bytechef.ee.embedded.configuration.facade.IntegrationWorkflowFacade;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.stereotype.Component;
 
@@ -40,5 +42,10 @@ class IntegrationCopilotWorkflowAccessAuthorizer implements CopilotWorkflowAcces
         integrationWorkflowFacade.getIntegrationWorkflow(workflowId);
 
         return WorkflowAccessScope.NONE;
+    }
+
+    @Override
+    public boolean isRunWithoutWorkflowAllowed() {
+        return SecurityUtils.hasCurrentUserThisAuthority(AuthorityConstants.ADMIN);
     }
 }

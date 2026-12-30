@@ -26,6 +26,7 @@ public final class CopilotConstants {
     public static final String STATE_AUTHENTICATION = "authentication";
     public static final String STATE_ADDITIONAL_SYSTEM_PROMPT = "additionalSystemPrompt";
     public static final String STATE_CONVERSATION_SCOPE = "conversationScope";
+    public static final String STATE_EMBEDDED = "embedded";
     public static final String STATE_PROJECT_OWNER = "projectOwner";
     public static final String STATE_SCOPED_PROJECT_ID = "scopedProjectId";
     public static final String STATE_TENANT_ID = "tenantId";

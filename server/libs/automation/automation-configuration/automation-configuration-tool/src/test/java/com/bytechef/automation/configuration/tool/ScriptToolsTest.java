@@ -55,6 +55,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
@@ -82,6 +84,7 @@ class ScriptToolsTest {
     private WorkflowValidatorFacade workflowValidatorFacade;
 
     @Nested
+    @ExtendWith(OutputCaptureExtension.class)
     class ScopedProjectTest {
 
         @BeforeEach
@@ -107,6 +110,23 @@ class ScriptToolsTest {
                     .hasMessageContaining("was not found in this chat's project");
 
             verify(projectWorkflowFacade, never()).getProjectWorkflow(anyString());
+        }
+
+        @Test
+        void testFailedUpdateLogsNoPartOfTheCode(CapturedOutput capturedOutput) {
+            when(projectWorkflowService.getWorkflowProjectWorkflow("wf-uuid-1"))
+                .thenReturn(new ProjectWorkflow(OWN_PROJECT_ID, 1, "wf-uuid-1"));
+            when(projectWorkflowFacade.getProjectWorkflow("wf-uuid-1"))
+                .thenThrow(new IllegalStateException("Unrecognized token 'secret-token'"));
+
+            ScriptTools scriptTools = newTools();
+
+            assertThatCode(
+                () -> scriptTools.updateScriptComponentCode("wf-uuid-1", "code", "script_1", scopedToolContext()))
+                    .isInstanceOf(ExecutionException.class);
+
+            assertThat(capturedOutput.getAll()).contains("Failed to update Script component")
+                .doesNotContain("secret-token");
         }
 
         @Test

@@ -65,6 +65,25 @@ class AiHubToolApprovalGraphQlControllerIntTest {
     }
 
     @Test
+    void testArgumentsWithAHiddenSecretShowTheLabel() {
+        AiHubToolApproval aiHubToolApproval = new AiHubToolApproval();
+
+        aiHubToolApproval.setId(99L);
+        aiHubToolApproval.setArguments("{\"key\":\"AKIAIOSFODNN7EXAMPLE\"}");
+        aiHubToolApproval.setLabelledArguments("{\"key\":\"[REDACTED_SECRET_1_0a1b2c3d]\"}");
+
+        when(aiHubToolApprovalFacade.list(7L, 10L)).thenReturn(List.of(aiHubToolApproval));
+
+        GraphQlTester.Response response = graphQlTester
+            .document("{ aiHubToolApprovals(workspaceId: \"7\", chatId: \"10\") { id arguments } }")
+            .execute();
+
+        response.path("aiHubToolApprovals[0].arguments")
+            .entity(String.class)
+            .isEqualTo("{\"key\":\"[REDACTED_SECRET_1_0a1b2c3d]\"}");
+    }
+
+    @Test
     void testResolveApprovalReturnsTheResolution() {
         AiHubToolApprovalFacade.Resolution resolution = new AiHubToolApprovalFacade.Resolution(
             approval(AiHubToolApproval.Status.APPROVED), "run-1");

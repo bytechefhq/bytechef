@@ -69,7 +69,7 @@ public final class ToolCallBudget implements ToolCallingManager {
         return ChatClient.builder(
             chatModel, ObservationRegistry.NOOP, null, null,
             ToolCallingAdvisor.builder()
-                .toolCallingManager(toolCallingManager()))
+                .toolCallingManager(toolCallingManager(true)))
             .defaultAdvisors(new TextGenerationFirstAdvisor(), new SubAgentToolCallLimitAdvisor());
     }
 
@@ -93,9 +93,7 @@ public final class ToolCallBudget implements ToolCallingManager {
     }
 
     public static ToolCallingManager toolCallingManager() {
-        DefaultToolCallingManager.Builder builder = limit(ToolCallingManager.builder());
-
-        return guard(new UnknownToolRecoveringToolCallingManager(builder.build()));
+        return toolCallingManager(false);
     }
 
     @Override
@@ -124,6 +122,12 @@ public final class ToolCallBudget implements ToolCallingManager {
         }
 
         return delegate.executeToolCalls(prompt, chatResponse);
+    }
+
+    private static ToolCallingManager toolCallingManager(boolean serverToolsOnly) {
+        DefaultToolCallingManager.Builder builder = limit(ToolCallingManager.builder());
+
+        return guard(new UnknownToolRecoveringToolCallingManager(builder.build(), serverToolsOnly));
     }
 
     private static CallKey callKey(AssistantMessage.ToolCall toolCall) {

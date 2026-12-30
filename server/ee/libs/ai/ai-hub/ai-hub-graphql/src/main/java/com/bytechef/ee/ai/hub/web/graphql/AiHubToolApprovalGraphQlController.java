@@ -50,6 +50,11 @@ public class AiHubToolApprovalGraphQlController {
         return aiHubToolApprovalFacade.resolve(workspaceId, approvalId, approved, comment);
     }
 
+    @SchemaMapping(typeName = "AiHubToolApproval", field = "arguments")
+    public String toolApprovalArguments(AiHubToolApproval aiHubToolApproval) {
+        return aiHubToolApproval.getVisibleArguments();
+    }
+
     @SchemaMapping(typeName = "AiHubToolApproval", field = "status")
     public String toolApprovalStatus(AiHubToolApproval aiHubToolApproval) {
         return aiHubToolApproval.getStatus()

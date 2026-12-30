@@ -47,7 +47,7 @@ const SWITCHES: {description: string; label: string; name: SwitchNameType}[] = [
 
 const BLOCKING_MODES: {description: string; label: string; value: WorkspaceGuardrailsBlockingMode}[] = [
     {
-        description: 'The agent step fails and nothing is sent to the model.',
+        description: 'The agent step or the chat turn fails and nothing is sent to the model.',
         label: 'Stop the run',
         value: WorkspaceGuardrailsBlockingMode.Block,
     },
@@ -117,8 +117,8 @@ const GuardrailsForm = ({savedSettings, workspaceId}: GuardrailsFormProps) => {
     return (
         <div className="flex w-full flex-1 flex-col gap-6 px-4 py-2 3xl:mx-auto 3xl:w-4/5">
             <p className="text-sm text-content-neutral-secondary">
-                These checks cover the AI Agent steps in this workspace. They do not cover workflows of connected users,
-                AI Hub chats or the Copilot. Run logs in ByteChef still show the real values.
+                These checks cover the AI Agent steps, the AI Hub chats and the Copilot of this workspace. They do not
+                cover workflows of connected users. Chats and run logs in ByteChef still show the real values.
             </p>
 
             {SWITCHES.map(({description, label, name}) => (

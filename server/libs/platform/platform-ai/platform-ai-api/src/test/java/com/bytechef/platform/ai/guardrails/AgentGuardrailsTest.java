@@ -33,6 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @author Ivica Cardic
@@ -65,6 +67,30 @@ class AgentGuardrailsTest {
 
         assertThat(checkedToolCallback.call("{}")).isEqualTo("done");
         assertThat(checkedToolCallback.call("{}", toolContext)).isEqualTo("done with context");
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void testUnreadablePolicyIsLoggedWithItsCause(CapturedOutput capturedOutput) {
+        assertThatThrownBy(
+            () -> AgentGuardrails.of(
+                List.of((platformType, jobPrincipalId, workflowId) -> {
+                    throw new IllegalStateException("database error");
+                }), mock(Context.class)))
+                    .isInstanceOf(GuardrailsException.class)
+                    .hasMessage("The workspace guardrails could not be read");
+        assertThat(capturedOutput.getAll()).contains("IllegalStateException: database error");
+    }
+
+    @Test
+    void testRefusalOfAProviderKeepsItsReason() {
+        GuardrailsException guardrailsException = new GuardrailsException("no workspace");
+
+        assertThatThrownBy(
+            () -> AgentGuardrails.of(
+                List.of((platformType, jobPrincipalId, workflowId) -> {
+                    throw guardrailsException;
+                }), mock(Context.class))).isSameAs(guardrailsException);
     }
 
     @Test

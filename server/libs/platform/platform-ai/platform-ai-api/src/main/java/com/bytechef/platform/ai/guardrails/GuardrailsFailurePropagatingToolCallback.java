@@ -18,6 +18,7 @@ package com.bytechef.platform.ai.guardrails;
 
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -31,13 +32,27 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
 final class GuardrailsFailurePropagatingToolCallback implements ToolCallback {
 
     private final ToolCallback delegate;
-    private final AtomicReference<@Nullable GuardrailsException> failureReference;
+    private final Runnable failureCheck;
+    private final Consumer<GuardrailsException> failureRecorder;
 
     GuardrailsFailurePropagatingToolCallback(
         ToolCallback delegate, AtomicReference<@Nullable GuardrailsException> failureReference) {
 
+        this(delegate, failureReference::set, () -> {
+            GuardrailsException failure = failureReference.get();
+
+            if (failure != null) {
+                throw failure;
+            }
+        });
+    }
+
+    GuardrailsFailurePropagatingToolCallback(
+        ToolCallback delegate, Consumer<GuardrailsException> failureRecorder, Runnable failureCheck) {
+
         this.delegate = delegate;
-        this.failureReference = failureReference;
+        this.failureCheck = failureCheck;
+        this.failureRecorder = failureRecorder;
     }
 
     @Override
@@ -72,16 +87,12 @@ final class GuardrailsFailurePropagatingToolCallback implements ToolCallback {
                 throw exception;
             }
 
-            failureReference.set(guardrailsException);
+            failureRecorder.accept(guardrailsException);
 
             throw guardrailsException;
         }
 
-        GuardrailsException failure = failureReference.get();
-
-        if (failure != null) {
-            throw failure;
-        }
+        failureCheck.run();
 
         return result;
     }

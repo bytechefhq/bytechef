@@ -19,6 +19,7 @@ package com.bytechef.ai.tool;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.usage.RunEndingFailure;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 
 /**
@@ -30,6 +31,8 @@ public final class DelegateToolErrors {
     }
 
     public static String toToolError(Class<?> sourceClass, String toolName, RuntimeException exception) {
+        RunEndingFailure.throwIfCausedBy(exception);
+
         RuntimeException failure = exception;
 
         if (exception instanceof ToolExecutionException && exception.getCause() instanceof RuntimeException cause) {

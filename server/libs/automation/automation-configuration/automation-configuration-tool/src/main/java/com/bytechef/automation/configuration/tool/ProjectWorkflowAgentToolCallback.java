@@ -26,6 +26,7 @@ import com.bytechef.ai.tool.catalog.SubAgentChatModelResolution;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.ThrowableUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
@@ -102,7 +103,7 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
         @Nullable PersistedWorkflowChecker persistedWorkflowChecker) {
 
         this(
-            chatClientFactory, chatModelResolver, "buildWorkflow", DESCRIPTION,
+            chatClientFactory, chatModelResolver, AutomationConfigurationAgentType.BUILD_WORKFLOW.key(), DESCRIPTION,
             AutomationConfigurationAgentType.BUILD_WORKFLOW,
             persistedWorkflowChecker);
     }
@@ -173,7 +174,7 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
                     .content());
 
             if (result == null) {
-                log.warn("workflow_editor subagent returned null for request='{}'", request);
+                log.warn("workflow_editor subagent returned null for a request of {} characters", request.length());
 
                 return ToolErrors.toolError("workflow_editor subagent returned null");
             }
@@ -186,9 +187,8 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
             return (trailer == null ? result : result + trailer) + checkReport;
         } catch (JacksonException exception) {
             log.warn(
-                "buildWorkflow rejected malformed tool input: {} — first 200 chars of input: {}",
-                exception.getMessage(),
-                toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
+                "buildWorkflow rejected malformed tool input of {} characters: {}",
+                toolInput == null ? 0 : toolInput.length(), exception.getClass());
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
@@ -236,7 +236,7 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
                         .content());
             } catch (RuntimeException exception) {
                 log.warn("The attempt to fix the errors in the workflow {} buildWorkflow saved failed", workflowId,
-                    exception);
+                    ThrowableUtils.withoutMessages(exception));
 
                 fixAttemptFailed = true;
             }
@@ -257,7 +257,8 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
         try {
             return persistedWorkflowChecker == null ? null : persistedWorkflowChecker.check(workflowId);
         } catch (RuntimeException exception) {
-            log.warn("Could not validate the workflow {} buildWorkflow saved", workflowId, exception);
+            log.warn("Could not validate the workflow {} buildWorkflow saved", workflowId,
+                ThrowableUtils.withoutMessages(exception));
 
             return null;
         }
@@ -267,7 +268,8 @@ public class ProjectWorkflowAgentToolCallback implements ToolCallback {
         try {
             return persistedWorkflowChecker == null ? List.of() : persistedWorkflowChecker.checkWarnings(workflowId);
         } catch (RuntimeException exception) {
-            log.warn("Could not read the warnings of the workflow {} buildWorkflow saved", workflowId, exception);
+            log.warn("Could not read the warnings of the workflow {} buildWorkflow saved", workflowId,
+                ThrowableUtils.withoutMessages(exception));
 
             return List.of();
         }

@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.authorization.AuthorizationDeniedException;
@@ -35,7 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(ObjectMapperSetupExtension.class)
+@ExtendWith({
+    ObjectMapperSetupExtension.class, OutputCaptureExtension.class
+})
 class AbstractDataSyncToolCallbackTest {
 
     @Test
@@ -87,6 +91,18 @@ class AbstractDataSyncToolCallbackTest {
         TestToolCallback toolCallback = new TestToolCallback(() -> "done");
 
         assertThat(toolCallback.call("{\"id\": 1, \"connectionID\": 5}")).contains("error", "connectionID");
+    }
+
+    @Test
+    void testFailedCallLogsNoExceptionMessage(CapturedOutput capturedOutput) {
+        call(() -> {
+            throw new NoSuchElementException("Component secret-token not found");
+        });
+        call(UnwritableResult::new);
+
+        assertThat(capturedOutput.getAll())
+            .contains("testTool failed", "testTool finished, but its result could not be written")
+            .doesNotContain("secret-token", "broken");
     }
 
     private static String call(Supplier<Object> operation) {

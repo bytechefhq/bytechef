@@ -22,6 +22,8 @@ import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.EvaluatorFunctionDefinition;
 import com.bytechef.evaluator.EvaluatorFunctionDefinitionFactory;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
@@ -73,12 +75,14 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
     private final WorkflowNodeOutputFacade workflowNodeOutputFacade;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
     private final OverrideChatClientResolver overrideChatClientResolver;
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
 
     public PropertyCopilotGeneratorImpl(
         Evaluator evaluator, PropertyCopilotPromptBuilder promptBuilder,
         List<EvaluatorFunctionDefinitionFactory> evaluatorFunctionDefinitionFactories,
         WorkflowNodeOutputFacade workflowNodeOutputFacade, ObjectProvider<MeterRegistry> meterRegistryProvider,
-        OverrideChatClientResolver overrideChatClientResolver) {
+        OverrideChatClientResolver overrideChatClientResolver,
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
 
         this.evaluator = evaluator;
         this.promptBuilder = promptBuilder;
@@ -86,6 +90,7 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
         this.workflowNodeOutputFacade = workflowNodeOutputFacade;
         this.meterRegistryProvider = meterRegistryProvider;
         this.overrideChatClientResolver = overrideChatClientResolver;
+        this.workspaceGuardrailsProviders = workspaceGuardrailsProviders;
     }
 
     @Override
@@ -124,7 +129,10 @@ public class PropertyCopilotGeneratorImpl implements PropertyCopilotGenerator {
             .build();
 
         try {
-            return AiUsageContextHolder.callWith(aiUsageContext, () -> action.apply(effectiveRequest));
+            return AiUsageContextHolder.callWith(
+                aiUsageContext, () -> action.apply(
+                    effectiveRequest.withPrompt(
+                        RunGuardrails.checkUserText(workspaceGuardrailsProviders, effectiveRequest.prompt()))));
         } finally {
             if (previousEnvironment == null) {
                 EnvironmentContext.clear();

@@ -66,6 +66,7 @@ dependencies {
     implementation(project(":server:ee:libs:platform:platform-custom-component:platform-custom-component-configuration:platform-custom-component-configuration-api"))
     implementation(project(":server:libs:platform:platform-ai:platform-ai-tool-api"))
 
+    testImplementation("io.micrometer:context-propagation")
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-service"))
     testImplementation("io.projectreactor:reactor-test")
     testImplementation(project(":server:libs:ai:ai-copilot:ai-copilot-tool-api"))
@@ -112,6 +113,8 @@ dependencies {
     }
     testImplementation(project(":server:libs:test:test-support"))
     testImplementation(project(":server:libs:platform:platform-ai:platform-ai-provider:platform-ai-provider-service"))
+    testImplementation(project(":server:libs:platform:platform-ai:platform-ai-sensitive-data"))
+    testImplementation(project(":server:ee:libs:platform:platform-ai:platform-ai-guardrails:platform-ai-guardrails-service"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-api"))
     testImplementation(project(":server:ee:libs:platform:platform-audit:platform-audit-service"))
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))

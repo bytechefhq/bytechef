@@ -33,8 +33,15 @@ import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.SecretLabels;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.user.domain.User;
@@ -47,6 +54,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -172,17 +180,28 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         Runnable threadRelease = threadReleaseOptional.get();
 
         AiHubToolApproval decided;
-        String toolResult;
+        Outcome outcome;
 
         try {
             decided = persistDecision(aiHubToolApproval, currentUserId, approved, comment);
 
-            toolResult = approved ? executeAndPersistOutcome(decided, aiHubChat, workspaceId) : null;
+            outcome = approved
+                ? executeAndPersistOutcome(decided, aiHubChat, workspaceId) : new Outcome(null, false);
+
+            if (outcome.stoppedByGuardrails()) {
+                aiHubChatService.appendToolApprovalNotice(decided);
+            }
         } finally {
             threadRelease.run();
         }
 
-        String runId = startContinuation(decided, aiHubChat, workspaceId, toolResult);
+        if (outcome.stoppedByGuardrails()) {
+            log.warn("The workspace guardrails stopped the tool of approval id={}", decided.getId());
+
+            return new Resolution(decided, null);
+        }
+
+        String runId = startContinuation(decided, aiHubChat, workspaceId, outcome.toolResult());
 
         return new Resolution(decided, runId);
     }
@@ -205,7 +224,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     private void supersedeIfToolCallDropped(AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat) {
         if (aiHubChatService.containsActiveToolCall(
             aiHubChat.getThreadId(), aiHubToolApproval.getToolCallId(), aiHubToolApproval.getToolName(),
-            aiHubToolApproval.getArguments())) {
+            aiHubToolApproval.getVisibleArguments())) {
 
             return;
         }
@@ -250,18 +269,17 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         }
     }
 
-    private @Nullable String
-        executeAndPersistOutcome(AiHubToolApproval decided, AiHubChat aiHubChat, long workspaceId) {
-        String toolResult = execute(decided, aiHubChat, workspaceId);
+    private Outcome executeAndPersistOutcome(AiHubToolApproval decided, AiHubChat aiHubChat, long workspaceId) {
+        Outcome outcome = execute(decided, aiHubChat, workspaceId);
 
         if (decided.getStatus() == AiHubToolApproval.Status.FAILED) {
             aiHubToolApprovalService.save(decided);
         }
 
-        return toolResult;
+        return outcome;
     }
 
-    private @Nullable String execute(AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId) {
+    private Outcome execute(AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId) {
         Optional<ToolCallback> callbackOptional = findCallback(aiHubToolApproval);
 
         if (callbackOptional.isEmpty()) {
@@ -269,7 +287,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
             aiHubToolApproval
                 .setExecutionError("Tool " + aiHubToolApproval.getToolName() + " is no longer available in this chat");
 
-            return null;
+            return new Outcome(null, false);
         }
 
         long requesterUserId = aiHubToolApproval.getRequestedByUserId();
@@ -281,7 +299,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
                     + requesterUserId
                     + " could not be established");
 
-            return null;
+            return new Outcome(null, false);
         }
 
         return call(aiHubToolApproval, aiHubChat, workspaceId, callbackOptional.get());
@@ -293,11 +311,21 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         return userOptional.isEmpty();
     }
 
-    private @Nullable String call(
+    private Outcome call(
         AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat, long workspaceId, ToolCallback resolvedCallback) {
 
-        ToolCallback callback = RehydrateContextToolCallback.wrap(
-            NonEmptyToolCallback.wrap(resolvedCallback), securityContextRehydrator);
+        if (SecretLabels.contains(aiHubToolApproval.getArguments())) {
+            aiHubToolApproval.setStatus(AiHubToolApproval.Status.FAILED);
+            aiHubToolApproval.setExecutionError(
+                "Tool " + aiHubToolApproval.getToolName() + " was not run because its arguments contain a label that " +
+                    "stands for a hidden secret");
+
+            return new Outcome(null, false);
+        }
+
+        ToolCallback callback = RunGuardrails.toServerToolCallback(
+            RehydrateContextToolCallback.wrap(NonEmptyToolCallback.wrap(resolvedCallback), securityContextRehydrator),
+            UnaryOperator.identity());
         Map<String, Object> toolContextMap = toolContextFor(aiHubToolApproval, aiHubChat, workspaceId);
 
         if (DelegatingToolCallback.unwrap(resolvedCallback) instanceof ClusterElementToolCallback) {
@@ -306,14 +334,34 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
 
         ToolContext toolContext = new ToolContext(toolContextMap);
 
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        AiUsageContext aiUsageContext = builder.conversationId(aiHubChat.getThreadId())
+            .environmentId((long) aiHubChat.getEnvironmentId())
+            .userId(aiHubToolApproval.getRequestedByUserId())
+            .workspaceId(workspaceId)
+            .build();
+
         try {
-            return callback.call(aiHubToolApproval.getArguments(), toolContext);
+            String toolResult = AiUsageContextHolder.callWith(
+                aiUsageContext, () -> callback.call(aiHubToolApproval.getArguments(), toolContext));
+
+            GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+            guardrailsRun.throwIfFailed();
+
+            return new Outcome(ToolApprovalSecrets.hide(aiHubToolApproval, toolResult), false);
         } catch (RuntimeException exception) {
+            GuardrailsException guardrailsException = GuardrailsException.findCause(exception);
+
+            RuntimeException failure = guardrailsException == null ? exception : guardrailsException;
+
             aiHubToolApproval.setStatus(AiHubToolApproval.Status.FAILED);
             aiHubToolApproval.setExecutionError(
-                exception.getMessage() == null ? exception.toString() : exception.getMessage());
+                ToolApprovalSecrets.hide(
+                    aiHubToolApproval, failure.getMessage() == null ? failure.toString() : failure.getMessage()));
 
-            return null;
+            return new Outcome(null, guardrailsException != null);
         }
     }
 
@@ -410,5 +458,8 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
         return securityContextRehydrator.withUserSecurityContext(
             requesterUserId,
             () -> aiHubContinuationStarter.startContinuation(aiHubToolApproval, aiHubChat, workspaceId, message));
+    }
+
+    private record Outcome(@Nullable String toolResult, boolean stoppedByGuardrails) {
     }
 }

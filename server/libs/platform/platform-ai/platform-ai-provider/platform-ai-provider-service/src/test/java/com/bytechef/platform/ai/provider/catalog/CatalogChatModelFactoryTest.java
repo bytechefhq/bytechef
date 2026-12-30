@@ -21,12 +21,16 @@ import static com.bytechef.component.ai.llm.constant.LLMConstants.REASONING_EFFO
 import static com.bytechef.component.ai.llm.constant.LLMConstants.TEMPERATURE;
 import static com.bytechef.component.ai.llm.constant.LLMConstants.THINKING;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.component.ai.llm.anthropic.constant.AnthropicConstants;
+import com.bytechef.platform.ai.guardrails.CatalogGuardedChatModel;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.usage.AiUsageRecordingChatModel;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -38,7 +42,7 @@ import org.springframework.ai.chat.prompt.ChatOptions;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class CatalogChatModelFactoryTest {
 
-    private final CatalogChatModelFactory factory = new CatalogChatModelFactory();
+    private final CatalogChatModelFactory factory = new CatalogChatModelFactory(List.of());
 
     @Test
     void testCreateChatModelForOpenAiReturnsModel() {
@@ -160,5 +164,16 @@ class CatalogChatModelFactoryTest {
             Provider.ANTHROPIC, "claude-opus-5-5", "sk-test-key", null, ReasoningEffort.HIGH, 0.5);
 
         assertThat(chatModel).isNotNull();
+    }
+
+    @Test
+    void testCreatedModelIsGuardedWhenAGuardrailsProviderExists() {
+        CatalogChatModelFactory guardingFactory = new CatalogChatModelFactory(
+            List.of(mock(WorkspaceGuardrailsProvider.class)));
+
+        org.springframework.ai.chat.model.ChatModel chatModel = guardingFactory.createChatModel(
+            Provider.OPEN_AI, "gpt-4o", "sk-test-key", null);
+
+        assertThat(chatModel).isInstanceOf(CatalogGuardedChatModel.class);
     }
 }

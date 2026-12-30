@@ -78,7 +78,7 @@ public class CopilotWorkflowGeneratorImpl implements CopilotWorkflowGenerator {
         stateMap.put("workflowId", workflowId);
         stateMap.put("mode", Mode.BUILD.name());
         stateMap.put("autonomous", true);
-
+        stateMap.put(CopilotConstants.STATE_EMBEDDED, true);
         stateMap.put(CopilotConstants.STATE_TENANT_ID, TenantContext.getCurrentTenantId());
         stateMap.put(AgentStateConstants.STATE_ENVIRONMENT_ID, environmentId);
         stateMap.put(CopilotConstants.STATE_SCOPED_PROJECT_ID, projectId);

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -27,6 +28,8 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 
 /**
  * @version ee
@@ -68,7 +71,8 @@ class AiHubChatTitleGeneratorTest {
     }
 
     @Test
-    void testGenerateTitleTruncatesOverlyLongResponses() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void testGenerateTitleTruncatesOverlyLongResponses(CapturedOutput capturedOutput) {
         String longResponse = "This is a very long title that exceeds the sixty character limit set by the service";
 
         assertThat(longResponse.length()).isGreaterThan(60);
@@ -82,6 +86,8 @@ class AiHubChatTitleGeneratorTest {
         String title = aiHubChatTitleGenerator.generateTitle(messages);
 
         assertThat(title).isEmpty();
+        assertThat(capturedOutput.getAll()).contains("over-length response")
+            .doesNotContain("very long title");
     }
 
     @Test
@@ -105,6 +111,21 @@ class AiHubChatTitleGeneratorTest {
         assertThatThrownBy(() -> aiHubChatTitleGenerator.generateTitle(messages))
             .isInstanceOf(ExecutionException.class)
             .hasCauseReference(upstream);
+    }
+
+    @Test
+    void testGenerateTitleShowsWhyTheGuardrailsStoppedIt() {
+        stubDefaultChatOptions();
+
+        when(chatModel.call(any(Prompt.class))).thenThrow(
+            new IllegalStateException(new GuardrailsException("The workspace guardrails could not be read")));
+
+        List<AiHubChatMessage> messages = List.of(
+            new AiHubChatMessage("event-1", "USER", "Hello", Instant.now(), null));
+
+        assertThatThrownBy(() -> aiHubChatTitleGenerator.generateTitle(messages))
+            .isInstanceOf(ExecutionException.class)
+            .hasMessage("The workspace guardrails could not be read");
     }
 
     private void stubDefaultChatOptions() {

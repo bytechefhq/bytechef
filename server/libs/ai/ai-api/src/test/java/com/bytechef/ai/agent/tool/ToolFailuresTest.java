@@ -18,17 +18,22 @@ package com.bytechef.ai.agent.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
 import java.util.NoSuchElementException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.access.AccessDeniedException;
 
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(OutputCaptureExtension.class)
 class ToolFailuresTest {
 
     private static final ErrorType ERROR_TYPE = new ErrorType() {
@@ -77,6 +82,25 @@ class ToolFailuresTest {
 
         assertThat(executionException).hasMessage("Failed to do it: IllegalStateException");
         assertThat(executionException.getErrorKey()).isEqualTo(100);
+    }
+
+    @Test
+    void testLogsNoExceptionMessage(CapturedOutput capturedOutput) {
+        ch.qos.logback.classic.Logger logger = (ch.qos.logback.classic.Logger) log;
+
+        logger.setLevel(Level.DEBUG);
+
+        toExecutionException(new IllegalStateException("Unrecognized token 'secret-token'"));
+        toExecutionException(new IllegalArgumentException("Unknown type secret-token"));
+        toExecutionException(new AccessDeniedException("No access to secret-token"));
+
+        logger.setLevel(null);
+
+        assertThat(capturedOutput.getAll())
+            .contains(
+                "doIt: Failed to do it", "doIt: access denied", "java.lang.IllegalStateException",
+                "java.lang.IllegalArgumentException")
+            .doesNotContain("secret-token");
     }
 
     private static ExecutionException toExecutionException(RuntimeException exception) {

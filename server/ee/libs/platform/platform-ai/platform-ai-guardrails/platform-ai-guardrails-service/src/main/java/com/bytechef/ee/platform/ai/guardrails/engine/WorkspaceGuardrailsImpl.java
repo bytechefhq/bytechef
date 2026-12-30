@@ -43,9 +43,16 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
             +
             "connection.";
 
+    private static final String MASKED_SECRET_SERVER_TOOL_REFUSAL =
+        "The tool was not run because its arguments contain a label that stands for a secret, which the " +
+            "workspace guardrails hid, and this tool cannot get the secret behind it. Do not report success, and " +
+            "do not call the tool again without the secret unless you tell the user what is missing. Tell the user " +
+            "to enter the secret themselves, for example in a connection.";
+
     private final @Nullable Pattern blockedTermPattern;
     private final GuardrailsMetrics guardrailsMetrics;
     private final GuardrailsPolicy guardrailsPolicy;
+    private final Set<String> labelReceivingToolNames;
     private final @Nullable Pattern maskedTermPattern;
     private final SensitiveTextGuard sensitiveTextGuard;
 
@@ -53,26 +60,37 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
         GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
         GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper) {
 
+        this(guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper, Set.of(), Set.of());
+    }
+
+    public WorkspaceGuardrailsImpl(
+        GuardrailsPolicy guardrailsPolicy, SensitiveDataRedactor sensitiveDataRedactor,
+        GuardrailsMetrics guardrailsMetrics, ObjectMapper objectMapper, Set<String> secretRestoringToolNames,
+        Set<String> labelReceivingToolNames) {
+
         this.blockedTermPattern = createTermPattern(guardrailsPolicy.blockedTerms());
         this.guardrailsMetrics = guardrailsMetrics;
         this.guardrailsPolicy = guardrailsPolicy;
+        this.labelReceivingToolNames = Set.copyOf(labelReceivingToolNames);
         this.maskedTermPattern = createTermPattern(guardrailsPolicy.maskedTerms());
         this.sensitiveTextGuard = new SensitiveTextGuard(
             guardrailsPolicy, sensitiveDataRedactor, guardrailsMetrics, objectMapper,
-            SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT);
+            SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT, secretRestoringToolNames);
+    }
+
+    @Override
+    public Optional<String> checkServerToolInput(String toolName, String toolInput) {
+        boolean refused = labelReceivingToolNames.contains(toolName)
+            ? sensitiveTextGuard.containsUnknownSecretLabel(toolInput)
+            : sensitiveTextGuard.containsMaskedSecret(toolInput);
+
+        return refused ? refuseToolCall(MASKED_SECRET_SERVER_TOOL_REFUSAL) : Optional.empty();
     }
 
     @Override
     public Optional<String> checkToolInput(String toolInput) {
-        if (!sensitiveTextGuard.containsMaskedSecret(toolInput)) {
-            return Optional.empty();
-        }
-
-        log.warn("A tool was not run because its arguments contain a hidden secret");
-
-        guardrailsMetrics.record("tool_call_refused");
-
-        return Optional.of(MASKED_SECRET_REFUSAL);
+        return sensitiveTextGuard.containsMaskedSecret(toolInput)
+            ? refuseToolCall(MASKED_SECRET_REFUSAL) : Optional.empty();
     }
 
     @Override
@@ -97,6 +115,12 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
     }
 
     @Override
+    public String hideSecrets(String toolName, String text) {
+        return labelReceivingToolNames.contains(toolName)
+            ? sensitiveTextGuard.hideSecrets(text) : sensitiveTextGuard.hideSecrets(toolName, text);
+    }
+
+    @Override
     public boolean isMemoryRedacted() {
         Set<SensitiveKind> redactedKinds = guardrailsPolicy.redactedKinds();
 
@@ -104,8 +128,26 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
     }
 
     @Override
+    public String labelSecrets(String text) {
+        return sensitiveTextGuard.labelSecrets(text);
+    }
+
+    @Override
+    public List<Message> maskUserMessages(List<Message> messages) {
+        return messages.stream()
+            .map(message -> message instanceof UserMessage
+                ? GuardedChatModel.mapTexts(message, this::maskTerms) : message)
+            .toList();
+    }
+
+    @Override
     public List<Message> redactForMemory(List<Message> messages) {
         return GuardedChatModel.mapMessages(messages, sensitiveTextGuard::label);
+    }
+
+    @Override
+    public String restoreSecrets(String toolName, String toolInput) {
+        return sensitiveTextGuard.restoreSecrets(toolName, toolInput);
     }
 
     private String checkTerms(String text) {
@@ -118,11 +160,19 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
                 "The message was blocked by the workspace guardrails because it contains a blocked term");
         }
 
-        if (maskedTermPattern == null) {
+        return maskTerms(maskedTermPattern, text);
+    }
+
+    private String maskTerms(String text) {
+        return maskTerms(maskedTermPattern, maskTerms(blockedTermPattern, text));
+    }
+
+    private String maskTerms(@Nullable Pattern termPattern, String text) {
+        if (termPattern == null) {
             return text;
         }
 
-        Matcher matcher = maskedTermPattern.matcher(text);
+        Matcher matcher = termPattern.matcher(text);
 
         if (!matcher.find()) {
             return text;
@@ -131,6 +181,14 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
         guardrailsMetrics.record("blocked_term");
 
         return matcher.replaceAll(Matcher.quoteReplacement(BLOCKED_TERM_LABEL));
+    }
+
+    private Optional<String> refuseToolCall(String refusal) {
+        log.warn("A tool was not run because its arguments contain a hidden secret");
+
+        guardrailsMetrics.record("tool_call_refused");
+
+        return Optional.of(refusal);
     }
 
     private static @Nullable Pattern createTermPattern(List<String> terms) {

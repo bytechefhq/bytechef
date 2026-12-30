@@ -318,6 +318,10 @@ public class SpringAIAgent extends LocalAgent {
         return Collections.emptyList();
     }
 
+    protected ToolCallback reportToolCalls(ToolCallback toolCallback, AgUiToolCallListener listener) {
+        return new AgUiFunctionToolCallback(toolCallback, listener);
+    }
+
     protected boolean hasTools() {
         return !toolCallbacks.isEmpty() || !tools.isEmpty();
     }
@@ -479,7 +483,7 @@ public class SpringAIAgent extends LocalAgent {
                 chatRequest = chatRequest.toolCallbacks(
                     mergedCallbacks
                         .stream()
-                        .map(toolCallback -> new AgUiFunctionToolCallback(
+                        .map(toolCallback -> this.reportToolCalls(
                             toolCallback,
                             new ToolCallEventEmitter(
                                 textMessageStream, toolEventConsumer,
@@ -508,7 +512,7 @@ public class SpringAIAgent extends LocalAgent {
 
         advisorParameters.put(
             TOOL_CALLBACK_DECORATOR_KEY,
-            (UnaryOperator<ToolCallback>) toolCallback -> new AgUiFunctionToolCallback(
+            (UnaryOperator<ToolCallback>) toolCallback -> this.reportToolCalls(
                 toolCallback,
                 new ToolCallEventEmitter(
                     textMessageStream, toolEventConsumer, throwable -> this.toolErrorMessage(input, throwable))));

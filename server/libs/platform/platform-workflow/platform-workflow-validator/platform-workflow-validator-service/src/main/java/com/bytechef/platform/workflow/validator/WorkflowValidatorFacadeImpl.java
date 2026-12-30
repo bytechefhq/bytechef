@@ -22,6 +22,7 @@ import com.bytechef.atlas.configuration.util.WorkflowTaskUtils;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.commons.util.ThrowableUtils;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.definition.BaseProperty.ResourceType;
 import com.bytechef.evaluator.Evaluator;
@@ -217,7 +218,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             return WorkflowTaskUtils.getDisabledTaskNames(parsedWorkflow.getTasks());
         } catch (RuntimeException runtimeException) {
             if (log.isDebugEnabled()) {
-                log.debug("Disabled tasks of the workflow could not be read: {}", runtimeException.getMessage());
+                log.debug(
+                    "Disabled tasks of the workflow could not be read",
+                    ThrowableUtils.withoutMessages(runtimeException));
             }
 
             return List.of();
@@ -365,7 +368,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             appendNodesFormulaErrors(workflowJsonNode.get("triggers"), errors);
             appendNodesFormulaErrors(workflowJsonNode.get("tasks"), errors);
         } catch (Exception e) {
-            log.debug("Failed to check the formulas of the workflow", e);
+            log.debug("Failed to check the formulas of the workflow", ThrowableUtils.withoutMessages(e));
         }
     }
 
@@ -442,7 +445,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             appendMissingNodeDefinitions(workflowJsonNode.get("triggers"), true, errors);
             appendMissingNodeDefinitions(workflowJsonNode.get("tasks"), false, errors);
         } catch (Exception e) {
-            log.debug("Failed to check the node definitions of the workflow", e);
+            log.debug("Failed to check the node definitions of the workflow", ThrowableUtils.withoutMessages(e));
         }
     }
 
@@ -529,7 +532,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
         try {
             workflowNodeType = WorkflowNodeType.ofType(type);
         } catch (RuntimeException runtimeException) {
-            log.debug("Failed to parse the node type '{}'", type, runtimeException);
+            log.debug("Failed to parse the node type '{}'", type, ThrowableUtils.withoutMessages(runtimeException));
 
             return null;
         }
@@ -580,7 +583,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             appendMissingNodeConnections(workflowJsonNode.get("triggers"), workflowId, environmentId, errors);
             appendMissingNodeConnections(workflowJsonNode.get("tasks"), workflowId, environmentId, errors);
         } catch (Exception e) {
-            log.debug("Failed to check the connections of workflow '{}'", workflowId, e);
+            log.debug(
+                "Failed to check the connections of workflow '{}'", workflowId,
+                ThrowableUtils.withoutMessages(e));
         }
     }
 
@@ -687,7 +692,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
             return connectionComponentName == null || connectionComponentName.equals(componentName);
         } catch (Exception e) {
-            log.debug("Failed to read the component of connection '{}'", connectionId, e);
+            log.debug(
+                "Failed to read the component of connection '{}'", connectionId,
+                ThrowableUtils.withoutMessages(e));
 
             return true;
         }
@@ -762,7 +769,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
                 return connection.getName();
             }
         } catch (Exception e) {
-            log.debug("Failed to read the credential status of connection '{}'", connectionId, e);
+            log.debug(
+                "Failed to read the credential status of connection '{}'", connectionId,
+                ThrowableUtils.withoutMessages(e));
         }
 
         return null;
@@ -775,7 +784,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             return workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
                 workflowId, workflowNodeName, environmentId);
         } catch (Exception e) {
-            log.debug("Failed to read the test connections of node '{}'", workflowNodeName, e);
+            log.debug(
+                "Failed to read the test connections of node '{}'", workflowNodeName,
+                ThrowableUtils.withoutMessages(e));
 
             return List.of();
         }
@@ -800,7 +811,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
             return title == null ? componentDefinition.getName() : title;
         } catch (Exception e) {
-            log.debug("Failed to resolve the component of node type '{}'", type, e);
+            log.debug("Failed to resolve the component of node type '{}'", type, ThrowableUtils.withoutMessages(e));
 
             return null;
         }
@@ -821,7 +832,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
                 workflowJsonNode.get("tasks"), false, workflowId, environmentId, nodeOutputMap,
                 nodeVariableOutputMap, sampleOutputContext);
         } catch (Exception e) {
-            log.debug("Failed to build config-aware node output map; falling back to static validation", e);
+            log.debug(
+                "Failed to build config-aware node output map; falling back to static validation",
+                ThrowableUtils.withoutMessages(e));
         }
 
         return new NodeOutputMaps(nodeOutputMap, nodeVariableOutputMap);
@@ -838,7 +851,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             sampleOutputContext.putAll(
                 workflowTestConfigurationService.getWorkflowTestConfigurationInputs(workflowId, environmentId));
         } catch (Exception e) {
-            log.debug("Failed to read the test configuration inputs of workflow '{}'", workflowId, e);
+            log.debug(
+                "Failed to read the test configuration inputs of workflow '{}'", workflowId,
+                ThrowableUtils.withoutMessages(e));
         }
 
         return sampleOutputContext;
@@ -936,7 +951,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
                 .filter(workflowNodeTestOutput -> isOfType(workflowNodeTestOutput, workflowNodeType))
                 .orElse(null);
         } catch (Exception e) {
-            log.debug("Failed to read the test output of node '{}'", name, e);
+            log.debug("Failed to read the test output of node '{}'", name, ThrowableUtils.withoutMessages(e));
         }
 
         return null;
@@ -957,7 +972,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
             return toOutputPropertyInfo(workflowNodeTestOutput.getOutput(typeClass));
         } catch (Exception e) {
-            log.debug("Failed to read the test output of node '{}'", name, e);
+            log.debug("Failed to read the test output of node '{}'", name, ThrowableUtils.withoutMessages(e));
         }
 
         return null;
@@ -1002,7 +1017,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
             return toOutputPropertyInfo(outputResponse);
         } catch (Exception e) {
             // Best-effort: connection-needed or otherwise unresolvable dynamic output → fall back to the static path.
-            log.debug("Failed to resolve dynamic output for node type '{}'; falling back to the static path", type, e);
+            log.debug(
+                "Failed to resolve dynamic output for node type '{}'; falling back to the static path", type,
+                ThrowableUtils.withoutMessages(e));
         }
 
         return null;
@@ -1028,7 +1045,7 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
 
             return toOutputPropertyInfo(outputResponse);
         } catch (Exception e) {
-            log.debug("Failed to resolve variable output for node type '{}'", type, e);
+            log.debug("Failed to resolve variable output for node type '{}'", type, ThrowableUtils.withoutMessages(e));
         }
 
         return null;
@@ -1042,7 +1059,9 @@ public class WorkflowValidatorFacadeImpl implements WorkflowValidatorFacade {
         try {
             return evaluator.evaluate(inputParameters, sampleOutputContext);
         } catch (Exception e) {
-            log.debug("Failed to evaluate the parameters against the previous node sample outputs", e);
+            log.debug(
+                "Failed to evaluate the parameters against the previous node sample outputs",
+                ThrowableUtils.withoutMessages(e));
         }
 
         return inputParameters;

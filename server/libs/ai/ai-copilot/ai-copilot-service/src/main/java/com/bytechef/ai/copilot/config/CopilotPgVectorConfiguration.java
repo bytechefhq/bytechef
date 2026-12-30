@@ -19,12 +19,14 @@ package com.bytechef.ai.copilot.config;
 import com.bytechef.ai.copilot.annotation.ConditionalOnCopilot;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.pgvector.util.PgVectorSchemaUtils;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.llm.Provider;
 import com.bytechef.platform.ai.provider.facade.AiProviderFacade;
 import com.bytechef.platform.configuration.ai.EmbeddingProviderStatusProvider;
 import com.openai.client.okhttp.OpenAIOkHttpClient;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.document.MetadataMode;
@@ -166,24 +168,28 @@ public class CopilotPgVectorConfiguration {
     @Bean(defaultCandidate = false)
     public EmbeddingModel copilotQueryEmbeddingModel(
         ApplicationProperties applicationProperties, AiProviderFacade aiProviderFacade,
-        PgVectorStoreProperties properties) {
+        PgVectorStoreProperties properties,
+        ObjectProvider<WorkspaceGuardrailsProvider> workspaceGuardrailsProviderProvider) {
 
         ApplicationProperties.Ai ai = applicationProperties.getAi();
 
         Provider provider = queryEmbeddingProvider(ai);
+        List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = workspaceGuardrailsProviderProvider
+            .orderedStream()
+            .toList();
 
         if (provider == Provider.OLLAMA) {
             return new CopilotQueryEmbeddingModel(
                 aiProviderFacade, provider,
                 credentials -> ollamaEmbeddingModel(ai, credentials.apiKey(), credentials.url()),
-                properties.getDimensions());
+                properties.getDimensions(), workspaceGuardrailsProviders);
         }
 
         String model = openAiEmbeddingModelName(ai);
 
         return new CopilotQueryEmbeddingModel(
             aiProviderFacade, provider, credentials -> openAiEmbeddingModel(credentials.apiKey(), model),
-            properties.getDimensions());
+            properties.getDimensions(), workspaceGuardrailsProviders);
     }
 
     private static Provider queryEmbeddingProvider(ApplicationProperties.Ai ai) {

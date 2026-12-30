@@ -29,12 +29,15 @@ import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.CopilotGenerationException;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
 import com.bytechef.platform.security.web.authentication.CredentialType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -71,6 +74,28 @@ class WorkflowDescriptionCopilotGeneratorTest {
             new WorkflowDescriptionCopilotRequest("wf1", null, 0));
 
         assertThat(result.value()).isEqualTo("Syncs records nightly.");
+    }
+
+    @Test
+    void testModelIsCalledForTheWorkflow() {
+        WorkflowDescriptionCopilotGeneratorImpl generator =
+            generatorReturning("{\"label\":\"Sync\"}", "Syncs records.");
+        AtomicReference<GuardrailsTarget> guardrailsTargetReference = new AtomicReference<>();
+
+        when(chatModel.call(any(Prompt.class))).thenAnswer(_ -> {
+            guardrailsTargetReference.set(GuardrailsTarget.of(AiUsageContextHolder.fetchCurrent()));
+
+            return ChatResponse.builder()
+                .generations(List.of(new Generation(new AssistantMessage("Syncs records."))))
+                .build();
+        });
+
+        generator.generate(new WorkflowDescriptionCopilotRequest("wf1", null, 0));
+
+        GuardrailsTarget guardrailsTarget = guardrailsTargetReference.get();
+
+        assertThat(guardrailsTarget.workflowId()).isEqualTo("wf1");
+        assertThat(guardrailsTarget.installationScoped()).isFalse();
     }
 
     @Test

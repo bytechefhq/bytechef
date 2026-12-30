@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.tool;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -104,6 +105,25 @@ class AiHubApprovalGateToolCallbackTest {
         assertThat(saved.getLlmProvider()).isEqualTo("anthropic");
         assertThat(saved.getLlmModel()).isEqualTo("claude-fable-5-1");
         assertThat(saved.getLlmReasoningEffort()).isEqualTo(ReasoningEffort.EXTRA);
+    }
+
+    @Test
+    void testCallWithALabelThatNoLaterRunResolvesIsRefusedWithoutAnApproval() {
+        String result = gate(Set.of(), Set.of()).call(
+            "{\"request\":\"Use [REDACTED_SECRET_1_0a1b2c3d]\"}", toolContext());
+
+        assertThat(result).contains("error", "needs an approval", "Do not report success");
+        verify(aiHubToolApprovalService, never()).createPending(any());
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testUngatedCallWithALabelRuns() {
+        String toolInput = "{\"request\":\"Use [REDACTED_SECRET_1_0a1b2c3d]\"}";
+
+        assertThat(gate(Set.of(), Set.of("deleteProject")).call(toolInput, toolContext()))
+            .isEqualTo("{\"deleted\":true}");
+        verify(delegate).call(eq(toolInput), any());
     }
 
     @Test

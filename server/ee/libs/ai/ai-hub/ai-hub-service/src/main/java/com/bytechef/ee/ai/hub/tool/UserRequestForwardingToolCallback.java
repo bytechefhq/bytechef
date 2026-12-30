@@ -8,6 +8,7 @@
 package com.bytechef.ee.ai.hub.tool;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -56,7 +57,7 @@ public class UserRequestForwardingToolCallback implements ToolCallback {
 
     @Override
     public String call(String toolInput, @Nullable ToolContext toolContext) {
-        String userMessage = fetchUserMessage(toolContext);
+        String userMessage = fetchForwardedUserMessage(toolContext);
 
         if (userMessage == null) {
             return delegate.call(toolInput, toolContext);
@@ -77,6 +78,12 @@ public class UserRequestForwardingToolCallback implements ToolCallback {
         input.put(REQUEST, request + USER_MESSAGE_HEADER + userMessage);
 
         return delegate.call(JsonUtils.write(input), toolContext);
+    }
+
+    private static @Nullable String fetchForwardedUserMessage(@Nullable ToolContext toolContext) {
+        String userMessage = fetchUserMessage(toolContext);
+
+        return userMessage == null ? null : RunGuardrails.labelForwardedText(userMessage);
     }
 
     private static @Nullable String fetchUserMessage(@Nullable ToolContext toolContext) {

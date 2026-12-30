@@ -26,9 +26,12 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.agui.core.agent.AgentSubscriber;
+import com.agui.core.agent.AgentSubscriberParams;
 import com.agui.core.agent.RunAgentInput;
 import com.agui.core.context.Context;
+import com.agui.core.event.BaseEvent;
 import com.agui.core.event.RunErrorEvent;
+import com.agui.core.event.RunStartedEvent;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.BaseMessage;
 import com.agui.core.message.SystemMessage;
@@ -41,9 +44,14 @@ import com.bytechef.ai.agent.IncompleteChatModelSelectionException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.agent.SelectedChatModelUnavailableException;
 import com.bytechef.ai.copilot.constant.CopilotConstants;
+import com.bytechef.ai.copilot.util.UserMessageGuardrails;
 import com.bytechef.ai.tool.ReportProblemToolCallbacks;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.automation.configuration.tool.agent.ConverterSpringAIAgent;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.llm.NoChatProviderActivatedException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
@@ -57,7 +65,9 @@ import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -438,6 +448,87 @@ class CopilotSpringAIAgentTest {
     }
 
     @Nested
+    class UserMessageGuardrailsTest {
+
+        private final WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        private final WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        @BeforeEach
+        void beforeEach() {
+            when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+                .thenReturn(Optional.of(workspaceGuardrails));
+        }
+
+        @Test
+        void testBlockedMessageStopsTheRunWithAStartAndOneError() throws AGUIException {
+            when(workspaceGuardrails.checkUserMessages(any())).thenThrow(new GuardrailsException("blocked"));
+
+            TenantCapturingAgent agent = newTenantCapturingAgent();
+
+            agent.setWorkspaceGuardrailsProviders(List.of(workspaceGuardrailsProvider));
+
+            List<BaseEvent> events = new ArrayList<>();
+            AtomicInteger finalizedRuns = new AtomicInteger();
+
+            agent.run(newInput(stateWithTenantId(CALLER_TENANT_ID)), new AgentSubscriber() {
+
+                @Override
+                public void onEvent(BaseEvent event) {
+                    events.add(event);
+                }
+
+                @Override
+                public void onRunFinalized(AgentSubscriberParams agentSubscriberParams) {
+                    finalizedRuns.incrementAndGet();
+                }
+            });
+
+            assertThat(events).hasSize(2);
+            assertThat(events.getFirst()).isInstanceOf(RunStartedEvent.class);
+            assertThat(events.getLast()).isInstanceOfSatisfying(
+                RunErrorEvent.class, runErrorEvent -> assertThat(runErrorEvent.getError()).isEqualTo("blocked"));
+            assertThat(finalizedRuns).hasValue(1);
+            assertThat(agent.getCapturedTenantId()).isNull();
+        }
+
+        @Test
+        void testOnlyTheNewMessageIsCheckedAndEarlierOnesAreMasked() {
+            when(workspaceGuardrails.checkUserMessages(any())).thenAnswer(
+                invocation -> append(invocation.getArgument(0), " checked"));
+            when(workspaceGuardrails.maskUserMessages(any())).thenAnswer(
+                invocation -> append(invocation.getArgument(0), " masked"));
+
+            RunAgentInput input = newInput(new State(), "first", "second");
+
+            AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.COPILOT);
+
+            RunAgentInput checkedInput = AiUsageContextHolder.callWith(
+                builder.build(),
+                () -> UserMessageGuardrails.check(input, List.of(workspaceGuardrailsProvider)));
+
+            List<BaseMessage> messages = input.messages();
+            List<BaseMessage> checkedMessages = checkedInput.messages();
+
+            assertThat(checkedMessages).hasSameSizeAs(messages);
+            assertThat(checkedMessages).filteredOn(UserMessage.class::isInstance)
+                .extracting(BaseMessage::getContent)
+                .containsExactly("first masked", "second checked");
+            assertThat(checkedMessages).extracting(BaseMessage::getId)
+                .containsExactlyElementsOf(messages.stream()
+                    .map(BaseMessage::getId)
+                    .toList());
+            assertThat(UserMessageGuardrails.check(input, List.of())).isSameAs(input);
+        }
+
+        private static List<Message> append(List<Message> messages, String suffix) {
+            return messages.stream()
+                .<Message>map(
+                    message -> new org.springframework.ai.chat.messages.UserMessage(message.getText() + suffix))
+                .toList();
+        }
+    }
+
+    @Nested
     class TenantContextTest {
 
         @Test
@@ -469,6 +560,23 @@ class CopilotSpringAIAgentTest {
             assertThat(aiUsageContext.workflowId()).isEqualTo("workflow-1");
             assertThat(aiUsageContext.workspaceId()).isEqualTo(3L);
             assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+        }
+
+        @Test
+        void testRunOfAnEmbeddedSourceIsInstallationScoped() throws AGUIException {
+            State state = stateWithTenantId(CALLER_TENANT_ID);
+
+            state.set(CopilotConstants.STATE_EMBEDDED, true);
+            state.set("workflowId", "workflow-1");
+
+            TenantCapturingAgent agent = newTenantCapturingAgent();
+
+            agent.run(newInput(state), new AgentSubscriber() {});
+
+            AiUsageContext aiUsageContext = agent.capturedAiUsageContext.get();
+
+            assertThat(aiUsageContext.guardrailsRun()
+                .isInstallationScoped()).isTrue();
         }
 
         @Test

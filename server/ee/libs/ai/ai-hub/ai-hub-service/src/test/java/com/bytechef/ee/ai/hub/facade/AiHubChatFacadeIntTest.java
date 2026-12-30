@@ -39,6 +39,7 @@ import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
 import com.bytechef.ee.ai.hub.agent.AiHubSpringAIAgent;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
+import com.bytechef.ee.ai.hub.agent.TurnAcceptedSubscriber;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
 import com.bytechef.ee.ai.hub.agent.WebhookResumeRegistry;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
@@ -53,11 +54,14 @@ import com.bytechef.ee.ai.hub.repository.AiHubChatRepository;
 import com.bytechef.ee.ai.hub.repository.AiHubToolApprovalRepository;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
+import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.domain.User;
@@ -72,6 +76,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -166,6 +171,12 @@ public class AiHubChatFacadeIntTest {
             mock(WebhookResumeRegistry.class), mock(ApplicationEventPublisher.class));
 
         aiHubChatFacade = chatFacade(aiHubChatService, aiHubToolApprovalService, List.of(askAgent, buildAgent));
+
+        when(askAgent.runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class))).thenAnswer(invocation -> {
+            acceptTurn(invocation.getArgument(1));
+
+            return null;
+        });
     }
 
     @AfterEach
@@ -222,6 +233,25 @@ public class AiHubChatFacadeIntTest {
 
         assertThat(titleMessages).extracting(AiHubChatMessage::content)
             .containsExactly("Hello");
+    }
+
+    @Test
+    public void testGenerateTitleRunsForTheWorkspaceOfTheChat() {
+        AiHubChat existingChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+        AtomicReference<AiUsageContext> aiUsageContextReference = new AtomicReference<>();
+
+        when(aiHubChatTitleGenerator.generateTitle(anyList())).thenAnswer(invocation -> {
+            aiUsageContextReference.set(AiUsageContextHolder.fetchCurrent());
+
+            return "Fresh title";
+        });
+
+        aiHubChatFacade.generateChatTitle(WORKSPACE_ID, existingChat.getId());
+
+        AiUsageContext aiUsageContext = aiUsageContextReference.get();
+
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(aiUsageContext.conversationId()).isEqualTo(THREAD_ID);
     }
 
     @Test
@@ -545,6 +575,8 @@ public class AiHubChatFacadeIntTest {
         List<AiHubToolApproval.Status> statusWhenAgentRan = new ArrayList<>();
 
         when(askAgent.runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class))).thenAnswer(invocation -> {
+            acceptTurn(invocation.getArgument(1));
+
             statusWhenAgentRan.add(getApprovalStatus(pendingApproval.getId()));
 
             return null;
@@ -568,6 +600,8 @@ public class AiHubChatFacadeIntTest {
         List<String> userTextsWhenAgentRan = new ArrayList<>();
 
         when(askAgent.runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class))).thenAnswer(invocation -> {
+            acceptTurn(invocation.getArgument(1));
+
             userTextsWhenAgentRan.addAll(activeUserTexts());
 
             return null;
@@ -631,8 +665,69 @@ public class AiHubChatFacadeIntTest {
                     .isInstanceOf(IllegalStateException.class);
 
         assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+    }
 
-        verify(askAgent, never()).runAgent(any(), any());
+    @Test
+    public void testRefusedTurnKeepsThePendingApproval() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", toolCallMessage("deleteWorkflow"), Instant.ofEpochMilli(100));
+
+        AiHubToolApproval pendingApproval = savePendingApproval(aiHubChat.getId());
+
+        when(askAgent.runAgent(any(RunAgentParameters.class), any(AgentSubscriber.class))).thenReturn(null);
+
+        startTurn(Mode.ASK, agUiParameters("run-1"));
+
+        assertThat(getApprovalStatus(pendingApproval.getId())).isEqualTo(AiHubToolApproval.Status.PENDING);
+        assertThat(activeUserTexts()).isEmpty();
+    }
+
+    @Test
+    public void testPreviewIsTheLastStoredMessageOfTheUser() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        createSession(THREAD_ID);
+
+        appendEvent(THREAD_ID, "event-100", new UserMessage("Ask [BLOCKED]"), Instant.ofEpochMilli(100));
+        appendEvent(
+            THREAD_ID, "event-200", new UserMessage("[tool-approval #1 rejected]\nTool: deleteWorkflow"),
+            Instant.ofEpochMilli(200));
+
+        aiHubChatFacade.updateChat(
+            WORKSPACE_ID, aiHubChat.getId(), new AiHubChatPatch(null, "Ask Falcon", null));
+
+        AiHubChat updatedChat = getChat(aiHubChat.getId());
+
+        assertThat(updatedChat.getLastPreview()).isEqualTo("Ask [BLOCKED]");
+    }
+
+    @Test
+    public void testPreviewOfAChatWithoutAStoredMessageIsNotSaved() {
+        AiHubChat aiHubChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+
+        createSession(THREAD_ID);
+
+        aiHubChatFacade.updateChat(
+            WORKSPACE_ID, aiHubChat.getId(), new AiHubChatPatch(null, "Ask Falcon", null));
+
+        AiHubChat updatedChat = getChat(aiHubChat.getId());
+
+        assertThat(updatedChat.getLastPreview()).isNull();
+    }
+
+    @Test
+    public void testPreviewOfAWorkflowChatIsSavedAsSent() {
+        AiHubChat aiHubChat = saveWorkflowChat(OWNER_USER_ID, WORKSPACE_ID, AiHubChatKind.WORKFLOW_CHAT);
+
+        aiHubChatFacade.updateChat(
+            WORKSPACE_ID, aiHubChat.getId(), new AiHubChatPatch(null, "Hi workflow", null));
+
+        AiHubChat updatedChat = getChat(aiHubChat.getId());
+
+        assertThat(updatedChat.getLastPreview()).isEqualTo("Hi workflow");
     }
 
     @Test
@@ -898,6 +993,12 @@ public class AiHubChatFacadeIntTest {
             .filter(UserMessage.class::isInstance)
             .map(Message::getText)
             .toList();
+    }
+
+    private static void acceptTurn(AgentSubscriber agentSubscriber) {
+        TurnAcceptedSubscriber turnAcceptedSubscriber = (TurnAcceptedSubscriber) agentSubscriber;
+
+        turnAcceptedSubscriber.onTurnAccepted();
     }
 
     private static AssistantMessage toolCallMessage(String toolName) {

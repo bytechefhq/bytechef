@@ -53,6 +53,17 @@ public class WorkspaceGuardrailsSettingsServiceImpl implements WorkspaceGuardrai
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<WorkspaceGuardrailsSettings> getWorkspaceGuardrailsSettings() {
+        List<Property> properties = propertyService.getProperties(
+            List.of(WorkspaceGuardrailsSettings.PROPERTY_KEY), Property.Scope.WORKSPACE, null);
+
+        return properties.stream()
+            .map(property -> toSettings(property.getValue()))
+            .toList();
+    }
+
+    @Override
     public WorkspaceGuardrailsSettings saveWorkspaceGuardrailsSettings(
         long workspaceId, WorkspaceGuardrailsSettings settings) {
 

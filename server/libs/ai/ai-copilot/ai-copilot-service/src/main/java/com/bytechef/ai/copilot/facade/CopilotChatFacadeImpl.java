@@ -112,7 +112,7 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
         boolean build = mode == Mode.BUILD;
 
-        WorkflowAccessScope workflowAccessScope = authorizeWorkflowAccess(source.workflowOwner(), stateMap, build);
+        WorkflowAccessScope workflowAccessScope = authorizeWorkflowAccess(source, stateMap, build);
 
         if (workflowAccessScope.workspaceId() != null) {
             stateMap.put(CopilotConstants.STATE_WORKSPACE_ID, workflowAccessScope.workspaceId());
@@ -120,13 +120,21 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
 
         authorizeWorkspaceAccess(stateMap, build);
 
+        if (!source.isEmbedded() && stateMap.get(CopilotConstants.STATE_WORKSPACE_ID) == null) {
+            throw new AccessDeniedException("The Copilot run has no workspace");
+        }
+
         stateMap.remove(CopilotConstants.STATE_AUTHENTICATED_USER_ID);
         stateMap.remove(CopilotConstants.STATE_CONVERSATION_SCOPE);
-        stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
+        stateMap.remove(CopilotConstants.STATE_EMBEDDED);
         stateMap.remove(CopilotConstants.STATE_SCOPED_PROJECT_ID);
 
         if (workflowAccessScope.projectId() != null) {
             stateMap.put(CopilotConstants.STATE_SCOPED_PROJECT_ID, workflowAccessScope.projectId());
+        }
+
+        if (source.isEmbedded()) {
+            stateMap.put(CopilotConstants.STATE_EMBEDDED, true);
         }
 
         String login = SecurityUtils.fetchCurrentUserLogin()
@@ -141,6 +149,8 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
             userId == null
                 ? String.join(":", "app", tenantId, "login", URLEncoder.encode(login, StandardCharsets.UTF_8))
                 : String.join(":", "app", tenantId, "user", String.valueOf(userId)));
+
+        agUiParameters.setTools(List.of());
 
         return agUiService.runAgent(localAgent, agUiParameters);
     }
@@ -174,17 +184,22 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
     }
 
     private WorkflowAccessScope authorizeWorkflowAccess(
-        WorkflowOwner workflowOwner, Map<String, Object> stateMap, boolean build) {
+        Source source, Map<String, Object> stateMap, boolean build) {
+
+        WorkflowOwner workflowOwner = source.workflowOwner();
+
+        CopilotWorkflowAccessAuthorizer workflowAccessAuthorizer = workflowAccessAuthorizerMap.get(workflowOwner);
 
         if (!(stateMap.get("workflowId") instanceof String workflowId) || workflowId.isBlank()) {
-            if (workflowOwner.workflowRequired()) {
+            boolean runWithoutWorkflowAllowed = !source.isEmbedded() ||
+                (workflowAccessAuthorizer != null && workflowAccessAuthorizer.isRunWithoutWorkflowAllowed());
+
+            if (workflowOwner.workflowRequired() || !runWithoutWorkflowAllowed) {
                 throw new AccessDeniedException("The Copilot run has no workflow");
             }
 
             return WorkflowAccessScope.NONE;
         }
-
-        CopilotWorkflowAccessAuthorizer workflowAccessAuthorizer = workflowAccessAuthorizerMap.get(workflowOwner);
 
         if (workflowAccessAuthorizer == null) {
             throw new AccessDeniedException("Workflow authorization is not available");

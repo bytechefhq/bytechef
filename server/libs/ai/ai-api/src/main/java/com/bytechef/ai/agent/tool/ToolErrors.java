@@ -17,6 +17,7 @@
 package com.bytechef.ai.agent.tool;
 
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.ThrowableUtils;
 import com.bytechef.exception.AbstractException;
 import java.util.List;
 import java.util.Map;
@@ -55,16 +56,14 @@ public final class ToolErrors {
         try {
             return JsonUtils.write(Map.of("error", message));
         } catch (RuntimeException exception) {
-            log.error(
-                "Failed to serialise tool error response for message '{}': {}", message, exception.toString(),
-                exception);
+            log.error("Failed to serialise tool error response", ThrowableUtils.withoutMessages(exception));
 
             return "{\"error\":\"serialization failure\"}";
         }
     }
 
     /**
-     * Logs a tool-callback {@link RuntimeException} at WARN with sanitised exception text and returns a typed tool
+     * Logs a tool-callback {@link RuntimeException} at WARN without the exception messages and returns a typed tool
      * error string the agent loop can recover from. Use as the {@code catch (RuntimeException)} arm of every
      * {@code call(toolInput, toolContext)} method so a transient DB outage, NPE, or 4xx/5xx from a downstream service
      * does not abort the entire agent run.
@@ -80,7 +79,7 @@ public final class ToolErrors {
 
         Logger sourceLogger = LoggerFactory.getLogger(sourceClass);
 
-        sourceLogger.warn("{} failed: {}", toolName, exception.toString(), exception);
+        sourceLogger.warn("{} failed", toolName, ThrowableUtils.withoutMessages(exception));
 
         return toolError(describeFailure(toolName, exception));
     }
@@ -89,9 +88,7 @@ public final class ToolErrors {
         try {
             return jsonMapper.writeValueAsString(Map.of("error", message));
         } catch (RuntimeException exception) {
-            log.error(
-                "Failed to serialise tool error response for message '{}': {}", message, exception.toString(),
-                exception);
+            log.error("Failed to serialise tool error response", ThrowableUtils.withoutMessages(exception));
 
             return "{\"error\":\"serialization failure\"}";
         }
@@ -102,7 +99,7 @@ public final class ToolErrors {
 
         Logger sourceLogger = LoggerFactory.getLogger(sourceClass);
 
-        sourceLogger.warn("{} failed: {}", toolName, exception.toString(), exception);
+        sourceLogger.warn("{} failed", toolName, ThrowableUtils.withoutMessages(exception));
 
         return toolError(jsonMapper, describeFailure(toolName, exception));
     }

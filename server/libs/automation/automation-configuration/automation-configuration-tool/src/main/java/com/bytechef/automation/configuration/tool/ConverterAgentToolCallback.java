@@ -26,6 +26,7 @@ import com.bytechef.ai.tool.catalog.SubAgentChatModelResolution;
 import com.bytechef.ai.tool.catalog.SubAgentChatModelResolver;
 import com.bytechef.automation.configuration.tool.util.WorkflowPersistCaptureUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.ThrowableUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -100,7 +101,7 @@ public class ConverterAgentToolCallback implements ToolCallback {
     @Override
     public ToolDefinition getToolDefinition() {
         return ToolDefinition.builder()
-            .name("importWorkflow")
+            .name(AutomationConfigurationAgentType.IMPORT_WORKFLOW.key())
             .description(DESCRIPTION)
             .inputSchema(INPUT_SCHEMA)
             .build();
@@ -183,9 +184,8 @@ public class ConverterAgentToolCallback implements ToolCallback {
                 "\" but has no converted definition yet. Call importWorkflow again with this workflowId to continue.";
         } catch (JacksonException exception) {
             log.warn(
-                "importWorkflow rejected malformed tool input: {} — first 200 chars of input: {}",
-                exception.getMessage(),
-                toolInput == null ? "<null>" : toolInput.substring(0, Math.min(toolInput.length(), 200)));
+                "importWorkflow rejected malformed tool input of {} characters: {}",
+                toolInput == null ? 0 : toolInput.length(), exception.getClass());
 
             return ToolErrors.invalidInput(exception);
         } catch (ChatModelUnavailableException exception) {
@@ -219,7 +219,7 @@ public class ConverterAgentToolCallback implements ToolCallback {
         String trailer = WorkflowPersistCaptureUtils.renderTrailer(forwardedContext);
 
         if (trailer == null && content.isBlank()) {
-            log.warn("converter subagent finished without an answer for request='{}'", request);
+            log.warn("converter subagent finished without an answer for a request of {} characters", request.length());
 
             return ToolErrors.toolError("importWorkflow finished without an answer and without saving a workflow");
         }
@@ -228,7 +228,7 @@ public class ConverterAgentToolCallback implements ToolCallback {
     }
 
     private static String nullResultError(String request) {
-        log.warn("converter subagent returned null for request='{}'", request);
+        log.warn("converter subagent returned null for a request of {} characters", request.length());
 
         return ToolErrors.toolError("converter subagent returned null");
     }
@@ -241,7 +241,8 @@ public class ConverterAgentToolCallback implements ToolCallback {
         try {
             targetWorkflowManager.deleteWorkflow(workflowId, new ToolContext(forwardedContext));
         } catch (RuntimeException exception) {
-            log.warn("importWorkflow failed to delete the empty workflow {} it created", workflowId, exception);
+            log.warn("importWorkflow failed to delete the empty workflow {} it created", workflowId,
+                ThrowableUtils.withoutMessages(exception));
         }
     }
 

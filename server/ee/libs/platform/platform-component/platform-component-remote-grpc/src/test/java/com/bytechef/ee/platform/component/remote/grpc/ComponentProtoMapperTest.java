@@ -24,6 +24,9 @@ import com.bytechef.component.definition.TriggerDefinition.WebhookEnableOutput;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
 import com.bytechef.component.schedule.ScheduleComponentHandler;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.ComponentDefinition;
@@ -33,6 +36,7 @@ import com.bytechef.platform.component.trigger.TriggerOutput;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.domain.OutputResponse;
 import com.bytechef.platform.scheduler.TriggerScheduler;
+import com.google.protobuf.ByteString;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -75,6 +79,25 @@ class ComponentProtoMapperTest {
                 .withEqualsForFieldsMatchingRegexes(this::jsonEquals, FREE_FORM_FIELDS)
                 .isEqualTo(componentDefinition);
         }
+    }
+
+    @Test
+    void testAiUsageContextRoundTripLeavesOutTheGuardrailsRun() {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        AiUsageContext aiUsageContext = builder.workspaceId(3L)
+            .guardrailsRun(GuardrailsRun.ofInstallation())
+            .build();
+
+        ByteString bytes = componentProtoMapper.toBytes(aiUsageContext);
+
+        assertThat(bytes.toStringUtf8()).doesNotContain("guardrailsRun");
+
+        AiUsageContext roundTripAiUsageContext = componentProtoMapper.toAiUsageContext(bytes);
+
+        assertThat(roundTripAiUsageContext).isEqualTo(aiUsageContext);
+        assertThat(roundTripAiUsageContext.guardrailsRun()
+            .isInstallationScoped()).isFalse();
     }
 
     @Test

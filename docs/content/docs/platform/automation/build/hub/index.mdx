@@ -202,4 +202,4 @@ BYTECHEF_AI_HUB_ENABLED=false
 
 It uses the models you activate in [AI Providers](/platform/settings/ai/ai-providers), so at least one chat provider must be set up for the environment. Until then, the AI Hub page shows **No AI provider set up** instead of the composer. Admins get a button to the AI Providers page; other users are asked to contact an administrator. Workflow chats still work, because they run workflows instead of a model.
 
-The workspace's [Guardrails](/platform/automation/settings/ai-agents/guardrails) policy covers AI Agent steps in workflows. It does not cover AI Hub chats.
+The workspace's [Guardrails](/platform/automation/settings/ai-agents/guardrails) policy also covers AI Hub chats. The model provider gets tokens and labels instead of the values that the policy hides, while the chat and your tools keep the real ones. A message with a blocked term ends the turn, or is stored with the term hidden, depending on the policy.

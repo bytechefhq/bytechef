@@ -10,6 +10,7 @@ package com.bytechef.ee.ai.hub.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,8 +54,16 @@ import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.guardrails.CatalogGuardedChatModel;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
@@ -83,7 +92,11 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.model.ToolContext;
+import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.session.CreateSessionRequest;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
@@ -106,6 +119,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 @SpringBootTest(
     classes = AiHubIntTestConfiguration.class,
     properties = {
@@ -121,6 +135,9 @@ public class AiHubToolApprovalFacadeIntTest {
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
     private static final String OWNER_LOGIN = "owner";
     private static final long OTHER_WORKSPACE_ID = 8L;
+    private static final String SECRET = "AKIAIOSFODNN7EXAMPLE";
+    private static final String SECRET_LABEL = "[REDACTED_SECRET_1_0a1b2c3d]";
+    private static final String SECRET_ARGUMENTS = "{\"definition\":\"" + SECRET + "\"}";
     private static final long STRANGER_ID = 4L;
     private static final String STRANGER_LOGIN = "stranger";
     private static final String THREAD_ID = "thread-1";
@@ -542,6 +559,31 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApprovedExecutionBindsTheAiUsageContextOfTheChat() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        List<AiUsageContext> observedAiUsageContexts = new ArrayList<>();
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(invocation -> {
+            observedAiUsageContexts.add(AiUsageContextHolder.fetchCurrent());
+
+            return "{\"deleted\":true}";
+        });
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(observedAiUsageContexts).hasSize(1);
+
+        AiUsageContext aiUsageContext = observedAiUsageContexts.getFirst();
+
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.AI_HUB);
+        assertThat(aiUsageContext.conversationId()).isEqualTo(THREAD_ID);
+        assertThat(aiUsageContext.userId()).isEqualTo(CHAT_OWNER_ID);
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+    }
+
+    @Test
     public void testApprovedExecutionCarriesTheChatsModelAndReasoningEffort() {
         AiHubToolApproval aiHubToolApproval = buildPendingApproval(TOOL_NAME, "BUILD");
 
@@ -591,6 +633,145 @@ public class AiHubToolApprovalFacadeIntTest {
         assertThat(persistedApproval.getExecutionError()).isEqualTo("boom");
         assertThat(continuationMessage(capturedParameters(buildAgent))).contains("approved but the tool failed")
             .contains("Error: boom");
+    }
+
+    @Test
+    public void testApprovedToolGetsTheSecretWhileItsResultShowsTheLabel() {
+        AiHubToolApproval aiHubToolApproval = pendingApprovalWithAHiddenSecret();
+
+        when(gatedDelegate.call(eq(SECRET_ARGUMENTS), any())).thenReturn("Saved " + SECRET);
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("Saved [REDACTED_SECRET]")
+            .doesNotContain(SECRET);
+    }
+
+    @Test
+    public void testErrorOfAnApprovedToolThatRepeatsTheSecretShowsTheLabel() {
+        AiHubToolApproval aiHubToolApproval = pendingApprovalWithAHiddenSecret();
+
+        when(gatedDelegate.call(eq(SECRET_ARGUMENTS), any())).thenThrow(new RuntimeException("Refused " + SECRET));
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(getApproval(aiHubToolApproval.getId()).getExecutionError()).isEqualTo("Refused [REDACTED_SECRET]");
+        assertThat(continuationMessage(capturedParameters(buildAgent))).doesNotContain(SECRET);
+    }
+
+    @Test
+    public void testApprovedCallWithALabelThatHasNoSecretIsNotRun() {
+        AiHubToolApproval aiHubToolApproval = buildPendingApproval(TOOL_NAME, "BUILD");
+
+        String labelledArguments = SECRET_ARGUMENTS.replace(SECRET, SECRET_LABEL);
+
+        aiHubToolApproval.setArguments(labelledArguments);
+
+        AiHubToolApproval savedApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        appendToolCall(TOOL_NAME, labelledArguments);
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, savedApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(getApproval(savedApproval.getId()).getExecutionError())
+            .contains("a label that stands for a hidden secret");
+        verify(gatedDelegate, never()).call(any(), any());
+    }
+
+    @Test
+    public void testResultOfAnApprovedHelperHidesASecretThatTheHelperRead() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        ChatModel helperChatModel = createSecretHidingChatModel();
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(
+            invocation -> helperChatModel.call("Help") + ", saved " + SECRET);
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("Done, saved [REDACTED_SECRET")
+            .doesNotContain(SECRET);
+    }
+
+    @Test
+    public void testErrorOfAnApprovedHelperHidesASecretThatTheHelperRead() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        ChatModel helperChatModel = createSecretHidingChatModel();
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(invocation -> {
+            throw new IllegalStateException(helperChatModel.call("Help") + ", cannot save " + SECRET);
+        });
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        AiHubToolApproval persistedApproval = getApproval(aiHubToolApproval.getId());
+
+        assertThat(persistedApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(persistedApproval.getExecutionError()).isEqualTo("Done, cannot save " + SECRET_LABEL);
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("cannot save " + SECRET_LABEL)
+            .doesNotContain(SECRET);
+    }
+
+    @Test
+    public void testApprovedToolStoppedByTheGuardrailsFailsWithoutAContinuation() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenThrow(
+            new IllegalStateException("helper failed", new GuardrailsException("Stopped by the workspace guardrails")));
+
+        assertThatApprovalIsStoppedByGuardrails(aiHubToolApproval, "Stopped by the workspace guardrails");
+    }
+
+    @Test
+    public void testHelperOfAnApprovedToolUsesTheGuardrailsOfTheChatsWorkspace() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        ChatModel guardedChatModel = mock(ChatModel.class);
+        List<GuardrailsTarget> guardrailsTargets = new ArrayList<>();
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(guardedChatModel.call(any(Prompt.class))).thenReturn(chatResponse("Guarded reply"));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(guardedChatModel);
+        when(workspaceGuardrails.hideSecrets(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenAnswer(invocation -> {
+                guardrailsTargets.add(invocation.getArgument(0));
+
+                return Optional.of(workspaceGuardrails);
+            });
+
+        useHelper(workspaceGuardrailsProvider);
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+        assertThat(guardrailsTargets).extracting(GuardrailsTarget::workspaceId)
+            .containsExactly(WORKSPACE_ID);
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("Guarded reply");
+    }
+
+    @Test
+    public void testHelperThatHidesAGuardrailsFailureStillFailsTheApproval() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenThrow(new IllegalStateException("database error"));
+
+        useHelper(workspaceGuardrailsProvider);
+
+        assertThatApprovalIsStoppedByGuardrails(aiHubToolApproval, "The workspace guardrails could not be read");
     }
 
     @Test
@@ -743,6 +924,56 @@ public class AiHubToolApprovalFacadeIntTest {
             securityContextRehydrator, transactionManager, clock);
     }
 
+    private void assertThatApprovalIsStoppedByGuardrails(AiHubToolApproval aiHubToolApproval, String reason) {
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        AiHubToolApproval persistedApproval = getApproval(aiHubToolApproval.getId());
+
+        assertThat(persistedApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(persistedApproval.getExecutionError()).isEqualTo(reason);
+        assertThat(resolution.runId()).isNull();
+        assertThat(inFlightAiHubRunRegistry.isInFlight(THREAD_ID)).isFalse();
+        assertThat(lastActiveMessageText()).contains("approved but the tool failed")
+            .contains("Error: " + reason);
+
+        verify(buildAgent, never()).runAgent(any(), any());
+    }
+
+    private static ChatModel createSecretHidingChatModel() {
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+        ChatModel guardedChatModel = mock(ChatModel.class);
+
+        when(guardedChatModel.call(any(Prompt.class))).thenReturn(chatResponse("Done"));
+        when(workspaceGuardrails.guard(any(), anyBoolean())).thenReturn(guardedChatModel);
+        when(workspaceGuardrails.restoreSecrets(any(), any())).thenAnswer(invocation -> invocation.getArgument(1));
+        when(workspaceGuardrails.hideSecrets(eq(TOOL_NAME), any())).thenAnswer(
+            invocation -> invocation.getArgument(1, String.class)
+                .replace(SECRET, SECRET_LABEL));
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenReturn(Optional.of(workspaceGuardrails));
+
+        return CatalogGuardedChatModel.of(mock(ChatModel.class), List.of(workspaceGuardrailsProvider));
+    }
+
+    private void useHelper(WorkspaceGuardrailsProvider workspaceGuardrailsProvider) {
+        ChatModel helperChatModel = CatalogGuardedChatModel.of(
+            mock(ChatModel.class), List.of(workspaceGuardrailsProvider));
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenAnswer(invocation -> {
+            try {
+                return helperChatModel.call("Help");
+            } catch (RuntimeException exception) {
+                return "The helper could not finish";
+            }
+        });
+    }
+
+    private static ChatResponse chatResponse(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
     private void assertRefusedToolMarksFailed(
         ClusterElementDefinitionFacade clusterElementDefinitionFacade, String executionError) {
 
@@ -870,6 +1101,21 @@ public class AiHubToolApprovalFacadeIntTest {
         appendToolCall(toolName, ARGUMENTS);
 
         return aiHubToolApproval;
+    }
+
+    private AiHubToolApproval pendingApprovalWithAHiddenSecret() {
+        String labelledArguments = SECRET_ARGUMENTS.replace(SECRET, SECRET_LABEL);
+
+        AiHubToolApproval aiHubToolApproval = buildPendingApproval(TOOL_NAME, "BUILD");
+
+        aiHubToolApproval.setArguments(SECRET_ARGUMENTS);
+        aiHubToolApproval.setLabelledArguments(labelledArguments);
+
+        AiHubToolApproval savedApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        appendToolCall(TOOL_NAME, labelledArguments);
+
+        return savedApproval;
     }
 
     private static AiHubChat buildChat() {

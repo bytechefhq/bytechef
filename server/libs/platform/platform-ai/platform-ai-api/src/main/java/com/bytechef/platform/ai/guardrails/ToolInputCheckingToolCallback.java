@@ -33,10 +33,14 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
 final class ToolInputCheckingToolCallback implements ToolCallback {
 
     private final ToolCallback delegate;
+    private final boolean serverTool;
     private final List<WorkspaceGuardrails> workspaceGuardrails;
 
-    ToolInputCheckingToolCallback(ToolCallback delegate, List<WorkspaceGuardrails> workspaceGuardrails) {
+    ToolInputCheckingToolCallback(
+        ToolCallback delegate, List<WorkspaceGuardrails> workspaceGuardrails, boolean serverTool) {
+
         this.delegate = delegate;
+        this.serverTool = serverTool;
         this.workspaceGuardrails = workspaceGuardrails;
     }
 
@@ -60,15 +64,30 @@ final class ToolInputCheckingToolCallback implements ToolCallback {
         return call(toolInput, () -> delegate.call(toolInput, toolContext));
     }
 
-    private String call(String toolInput, Supplier<String> toolCall) {
-        for (WorkspaceGuardrails curWorkspaceGuardrails : workspaceGuardrails) {
-            Optional<String> refusal = curWorkspaceGuardrails.checkToolInput(toolInput);
-
-            if (refusal.isPresent()) {
-                return JsonUtils.write(Map.of("error", refusal.get()));
-            }
+    private Optional<String> checkToolInput(String toolInput) {
+        if (!serverTool) {
+            return workspaceGuardrails.stream()
+                .flatMap(curWorkspaceGuardrails -> curWorkspaceGuardrails.checkToolInput(toolInput)
+                    .stream())
+                .findFirst();
         }
 
-        return toolCall.get();
+        ToolDefinition toolDefinition = getToolDefinition();
+
+        String restoredToolInput = SecretRestoringToolCallback.restoreSecrets(
+            workspaceGuardrails, toolDefinition, toolInput);
+
+        return workspaceGuardrails.stream()
+            .flatMap(
+                curWorkspaceGuardrails -> curWorkspaceGuardrails
+                    .checkServerToolInput(toolDefinition.name(), restoredToolInput)
+                    .stream())
+            .findFirst();
+    }
+
+    private String call(String toolInput, Supplier<String> toolCall) {
+        Optional<String> refusal = checkToolInput(toolInput);
+
+        return refusal.isPresent() ? JsonUtils.write(Map.of("error", refusal.get())) : toolCall.get();
     }
 }

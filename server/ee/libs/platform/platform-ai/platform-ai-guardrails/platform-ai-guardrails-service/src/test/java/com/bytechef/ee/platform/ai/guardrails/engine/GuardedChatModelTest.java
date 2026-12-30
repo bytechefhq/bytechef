@@ -745,7 +745,7 @@ class GuardedChatModelTest {
     void testPromptThatTakesTooLongFails() {
         SensitiveTextGuard sensitiveTextGuard = new SensitiveTextGuard(
             createPolicy(false), createRedactor(), createMetrics(), OBJECT_MAPPER,
-            Duration.ZERO);
+            Duration.ZERO, Set.of());
 
         assertThatThrownBy(() -> sensitiveTextGuard.hide(List.of("Hello")))
             .isInstanceOf(GuardrailsViolationException.class)
@@ -756,7 +756,7 @@ class GuardedChatModelTest {
     void testAllTextsOfAPromptShareOneTimeBudget() {
         SensitiveTextGuard sensitiveTextGuard = new SensitiveTextGuard(
             createPolicy(false), SensitiveDataRedactor.strict(List.of(new SlowDetector())), createMetrics(),
-            OBJECT_MAPPER, Duration.ofMillis(300));
+            OBJECT_MAPPER, Duration.ofMillis(300), Set.of());
 
         List<String> texts = IntStream.range(0, 20)
             .mapToObj(index -> "Text " + index)
@@ -840,7 +840,7 @@ class GuardedChatModelTest {
     private static SensitiveTextGuard createSensitiveTextGuard(boolean replyScanned) {
         return new SensitiveTextGuard(
             createPolicy(replyScanned), createRedactor(), createMetrics(), OBJECT_MAPPER,
-            SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT);
+            SensitiveTextGuard.DEFAULT_PROMPT_TIMEOUT, Set.of());
     }
 
     private static List<String> findTokens(String text) {

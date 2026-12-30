@@ -26,13 +26,33 @@ import org.springframework.ai.chat.model.ChatModel;
  */
 public interface WorkspaceGuardrails {
 
+    default Optional<String> checkServerToolInput(String toolName, String toolInput) {
+        return checkToolInput(toolInput);
+    }
+
     Optional<String> checkToolInput(String toolInput);
 
     List<Message> checkUserMessages(List<Message> messages);
 
     ChatModel guard(ChatModel chatModel, boolean jsonResponse);
 
+    default String hideSecrets(String toolName, String text) {
+        return text;
+    }
+
     boolean isMemoryRedacted();
 
+    default String labelSecrets(String text) {
+        return text;
+    }
+
+    default List<Message> maskUserMessages(List<Message> messages) {
+        return checkUserMessages(messages);
+    }
+
     List<Message> redactForMemory(List<Message> messages);
+
+    default String restoreSecrets(String toolName, String toolInput) {
+        return toolInput;
+    }
 }

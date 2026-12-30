@@ -20,6 +20,8 @@ import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.tenant.TenantContext;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -30,10 +32,28 @@ public record AiUsageContext(
     @Nullable Long workspaceId, @Nullable Long userId, @Nullable String userLogin, @Nullable String agentId,
     @Nullable String conversationId, @Nullable Long connectedUserId, @Nullable Long jobPrincipalId,
     @Nullable Long jobId, @Nullable Long taskExecutionId, @Nullable String workflowId,
-    @Nullable String componentName, @Nullable String provider) {
+    @Nullable String componentName, @Nullable String provider, @JsonIgnore GuardrailsRun guardrailsRun) {
+
+    public AiUsageContext {
+        guardrailsRun = guardrailsRun == null ? new GuardrailsRun() : guardrailsRun;
+    }
 
     public static Builder builder(AiUsageSource source) {
         return new Builder(source);
+    }
+
+    public AiUsageContext inWorkspace(long workspaceId) {
+        Long currentWorkspaceId =
+            guardrailsRun.getWorkspaceId() == null ? this.workspaceId : guardrailsRun.getWorkspaceId();
+
+        if (!guardrailsRun.isInstallationScoped() && Objects.equals(currentWorkspaceId, workspaceId)) {
+            return this;
+        }
+
+        Builder builder = toBuilder();
+
+        return builder.guardrailsRun(guardrailsRun.forWorkspace(workspaceId))
+            .build();
     }
 
     public AiUsageContext withComponentName(String componentName) {
@@ -73,6 +93,7 @@ public record AiUsageContext(
         builder.workflowId = workflowId;
         builder.componentName = componentName;
         builder.provider = provider;
+        builder.guardrailsRun = guardrailsRun;
 
         return builder;
     }
@@ -95,6 +116,7 @@ public record AiUsageContext(
         private @Nullable String workflowId;
         private @Nullable String componentName;
         private @Nullable String provider;
+        private GuardrailsRun guardrailsRun = new GuardrailsRun();
 
         private Builder(AiUsageSource source) {
             this.source = source;
@@ -133,6 +155,12 @@ public record AiUsageContext(
             if (environmentId != null) {
                 this.environmentId = environmentId.intValue();
             }
+
+            return this;
+        }
+
+        public Builder guardrailsRun(GuardrailsRun guardrailsRun) {
+            this.guardrailsRun = guardrailsRun;
 
             return this;
         }
@@ -194,7 +222,8 @@ public record AiUsageContext(
         public AiUsageContext build() {
             return new AiUsageContext(
                 source, tenantId, environmentId, platformType, workspaceId, userId, userLogin, agentId, conversationId,
-                connectedUserId, jobPrincipalId, jobId, taskExecutionId, workflowId, componentName, provider);
+                connectedUserId, jobPrincipalId, jobId, taskExecutionId, workflowId, componentName, provider,
+                guardrailsRun);
         }
     }
 }

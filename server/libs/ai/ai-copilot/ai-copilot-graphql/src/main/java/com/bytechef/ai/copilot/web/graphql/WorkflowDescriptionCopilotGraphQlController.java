@@ -23,6 +23,7 @@ import com.bytechef.ai.copilot.workflow.WorkflowDescriptionCopilotRequest;
 import com.bytechef.ai.copilot.workflow.WorkflowDescriptionCopilotResult;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.graphql.error.GraphQlBadRequestException;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
@@ -54,7 +55,7 @@ public class WorkflowDescriptionCopilotGraphQlController {
             result = workflowDescriptionCopilotFacade.generateWorkflowDescription(
                 new WorkflowDescriptionCopilotRequest(
                     input.workflowId(), input.workflowNodeName(), input.environmentId()));
-        } catch (ChatModelUnavailableException | CopilotGenerationException exception) {
+        } catch (ChatModelUnavailableException | CopilotGenerationException | GuardrailsException exception) {
             throw new GraphQlBadRequestException(exception.getMessage(), exception);
         }
 

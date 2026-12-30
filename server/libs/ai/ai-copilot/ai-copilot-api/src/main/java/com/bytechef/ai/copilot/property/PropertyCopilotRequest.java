@@ -47,6 +47,12 @@ public record PropertyCopilotRequest(
             currentValue);
     }
 
+    public PropertyCopilotRequest withPrompt(String prompt) {
+        return new PropertyCopilotRequest(
+            prompt, mode, workflowId, workflowNodeName, propertyPath, propertyType, dynamic, environmentId,
+            currentValue);
+    }
+
     public boolean hasCurrentValue() {
         return currentValue != null && !currentValue.isBlank();
     }

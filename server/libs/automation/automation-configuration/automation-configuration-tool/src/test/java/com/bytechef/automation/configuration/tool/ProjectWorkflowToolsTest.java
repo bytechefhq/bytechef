@@ -111,6 +111,8 @@ import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.DefaultToolCallResultConverter;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.JsonNode;
@@ -495,6 +497,50 @@ class ProjectWorkflowToolsTest {
             assertThat(projectWorkflowInfo.workflowId()).isEqualTo("wf-new");
 
             verify(projectWorkflowFacade, never()).getProjectWorkflow("wf-target");
+        }
+    }
+
+    @Nested
+    @ExtendWith(OutputCaptureExtension.class)
+    class FailureLogTest {
+
+        @Test
+        void testFailedSaveLogsNoPartOfTheDefinition(CapturedOutput capturedOutput) {
+            IllegalStateException exception = new IllegalStateException("Unrecognized token 'secrettoken'");
+
+            when(projectWorkflowFacade.addWorkflow(5L, DEFINITION)).thenThrow(exception);
+            when(projectWorkflowFacade.getProjectWorkflow("wf-1")).thenThrow(exception);
+
+            ProjectWorkflowTools projectWorkflowTools = newTools(mock(ToolArtifactRecorder.class));
+
+            assertThatThrownBy(() -> projectWorkflowTools.createProjectWorkflow(5L, DEFINITION, toolContext))
+                .isInstanceOf(ExecutionException.class);
+            assertThatThrownBy(() -> projectWorkflowTools.updateWorkflow("wf-1", DEFINITION, 3, null, toolContext))
+                .isInstanceOf(ExecutionException.class);
+
+            assertThat(capturedOutput.getAll()).contains("Failed to create workflow", "Failed to update workflow")
+                .doesNotContain("secrettoken");
+        }
+
+        @Test
+        void testFailedRecordingLogsNoPartOfTheDefinition(CapturedOutput capturedOutput) {
+            ToolArtifactRecorder toolArtifactRecorder = mock(ToolArtifactRecorder.class);
+
+            doThrow(new IllegalStateException("Cannot store secrettoken")).when(toolArtifactRecorder)
+                .recordWorkflowArtifact(any(), anyBoolean(), any(), anyLong(), any(), any());
+
+            String definition = "{\"label\": secrettoken}";
+
+            when(projectWorkflowFacade.addWorkflow(5L, definition))
+                .thenReturn(buildProjectWorkflow(11L, 5L, "wf-1"));
+
+            ProjectWorkflowTools projectWorkflowTools = newTools(toolArtifactRecorder);
+
+            projectWorkflowTools.createProjectWorkflow(5L, definition, toolContext);
+
+            assertThat(capturedOutput.getAll())
+                .contains("Could not read the label", "Failed to record workflow artifact")
+                .doesNotContain("secrettoken");
         }
     }
 

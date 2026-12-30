@@ -17,6 +17,7 @@ import com.bytechef.automation.getting.started.signal.AutomationGettingStartedSi
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
 import com.bytechef.ee.ai.hub.agent.AiHubChatStreamer;
 import com.bytechef.ee.ai.hub.agent.AiHubChatTitleGenerator;
+import com.bytechef.ee.ai.hub.agent.AiHubContinuationStarter;
 import com.bytechef.ee.ai.hub.agent.AiHubRunState;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
@@ -75,6 +76,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
     private static final Logger log = LoggerFactory.getLogger(AiHubChatFacadeImpl.class);
 
+    private static final int MAX_PREVIEW_LENGTH = 200;
     private static final String NO_IN_FLIGHT_RUN_MESSAGE = "No in-flight run for thread";
     private static final String UNKNOWN_THREAD_MESSAGE = "Unknown thread";
 
@@ -319,16 +321,14 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
-            List<AiHubToolApproval> closedApprovals =
-                aiHubToolApprovalService.closePending(Objects.requireNonNull(aiHubChat.getId()));
-
-            for (AiHubToolApproval closedApproval : closedApprovals) {
-                aiHubChatService.appendToolApprovalNotice(closedApproval);
+            if (aiHubChatKind.isWebhookBridged()) {
+                closePendingApprovals(aiHubChat);
             }
 
             prepareParameters(agUiParameters, aiHubChat.getUserId(), workspaceId, threadId, resolvedEnvironmentId);
 
-            SseEmitter sseEmitter = aiHubChatStreamer.stream(agent, agUiParameters, run);
+            SseEmitter sseEmitter = aiHubChatStreamer.stream(
+                agent, agUiParameters, run, () -> closePendingApprovals(aiHubChat));
 
             aiHubUsedSignalRecorder.record();
 
@@ -349,7 +349,45 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public AiHubChat updateChat(long workspaceId, long id, AiHubChatPatch aiHubChatPatch) {
-        return aiHubChatService.patch(id, workspaceId, aiHubChatPatch);
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        if (aiHubChatPatch.lastPreview() == null || aiHubChatKind.isWebhookBridged()) {
+            return aiHubChatService.patch(id, workspaceId, aiHubChatPatch);
+        }
+
+        String lastPreview = fetchLastPreview(id, workspaceId);
+
+        if (lastPreview == null && aiHubChatPatch.title() == null && aiHubChatPatch.status() == null) {
+            return aiHubChat;
+        }
+
+        return aiHubChatService.patch(
+            id, workspaceId, new AiHubChatPatch(aiHubChatPatch.title(), lastPreview, aiHubChatPatch.status()));
+    }
+
+    private void closePendingApprovals(AiHubChat aiHubChat) {
+        List<AiHubToolApproval> closedApprovals =
+            aiHubToolApprovalService.closePending(Objects.requireNonNull(aiHubChat.getId()));
+
+        for (AiHubToolApproval closedApproval : closedApprovals) {
+            aiHubChatService.appendToolApprovalNotice(closedApproval);
+        }
+    }
+
+    private @Nullable String fetchLastPreview(long id, long workspaceId) {
+        List<AiHubChatMessage> aiHubChatMessages = aiHubChatService.loadMessages(id, workspaceId);
+
+        return aiHubChatMessages.reversed()
+            .stream()
+            .filter(aiHubChatMessage -> "USER".equalsIgnoreCase(aiHubChatMessage.role()))
+            .map(AiHubChatMessage::content)
+            .filter(content -> !content.isBlank())
+            .filter(content -> !content.startsWith(AiHubContinuationStarter.CONTINUATION_PREFIX))
+            .map(content -> content.substring(0, Math.min(MAX_PREVIEW_LENGTH, content.length())))
+            .findFirst()
+            .orElse(null);
     }
 
     private Optional<Responder> fetchResponder() {

@@ -23,11 +23,13 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.EventFactory;
 import com.agui.server.LocalAgent;
+import com.agui.spring.ai.AgUiToolCallListener;
 import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
 import com.bytechef.ai.agent.tool.CurrentAgentContext;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.copilot.util.UserMessageGuardrails;
 import com.bytechef.ai.tool.WebSearchToolCallbacks;
 import com.bytechef.ai.tool.advisor.TokenUsageLoggerAdvisor;
 import com.bytechef.ai.tool.advisor.ToolCallBudget;
@@ -52,6 +54,9 @@ import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.RehydrateContextToolCallback;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
@@ -118,6 +123,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     private final SecurityContextRehydrator securityContextRehydrator;
     private final List<ToolCallback> toolCallbacks;
     private final @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
+    private final List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders;
 
     @SuppressFBWarnings("CT_CONSTRUCTOR_THROW")
     protected AiHubSpringAIAgent(final Builder builder) throws AGUIException {
@@ -132,6 +138,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             Objects.requireNonNull(builder.securityContextRehydrator, "securityContextRehydrator");
         this.toolCallbacks = List.copyOf(builder.wrappedToolCallbacks);
         this.webSearchToolCallbackProvider = builder.webSearchToolCallbackProvider;
+        this.workspaceGuardrailsProviders = builder.workspaceGuardrailsProviders;
     }
 
     public static Builder builder() {
@@ -236,7 +243,7 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
             AiUsageContextHolder.runWith(
                 createAiUsageContext(input.state()),
                 () -> CurrentAgentContext.runWith(
-                    AgentTypeRegistry.fromKey(getAgentId()), null, () -> super.run(input, subscriber)));
+                    AgentTypeRegistry.fromKey(getAgentId()), null, () -> runChecked(input, subscriber)));
         } finally {
             pendingAppliedSkillsEvents.remove(subscriber);
 
@@ -350,6 +357,42 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         }
 
         return null;
+    }
+
+    private RunAgentInput checkInput(RunAgentInput input) {
+        State state = input.state();
+
+        if (state != null && Boolean.TRUE.equals(state.get(AiHubStateKeys.CONTINUATION))) {
+            return input;
+        }
+
+        return UserMessageGuardrails.check(input, workspaceGuardrailsProviders);
+    }
+
+    private void runChecked(RunAgentInput input, AgentSubscriber subscriber) {
+        RunAgentInput checkedInput;
+
+        try {
+            checkedInput = checkInput(input);
+        } catch (GuardrailsException exception) {
+            log.warn("{}: the workspace guardrails stopped run {}", getAgentId(), input.runId());
+
+            RunErrorEvent runErrorEvent = EventFactory.runErrorEvent(runErrorMessage(input, exception));
+
+            try {
+                emitEvent(runErrorEvent, subscriber);
+            } finally {
+                subscriber.onRunFinalized(new AgentSubscriberParams(input.messages(), input.state(), this, input));
+            }
+
+            return;
+        }
+
+        if (subscriber instanceof TurnAcceptedSubscriber turnAcceptedSubscriber) {
+            turnAcceptedSubscriber.onTurnAccepted();
+        }
+
+        super.run(checkedInput, subscriber);
     }
 
     private AiUsageContext createAiUsageContext(State state) {
@@ -571,8 +614,25 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     }
 
     @Override
+    protected ToolCallback reportToolCalls(ToolCallback toolCallback, AgUiToolCallListener listener) {
+        return RunGuardrails.toServerToolCallback(
+            toolCallback, restoringToolCallback -> super.reportToolCalls(restoringToolCallback, listener));
+    }
+
+    @Override
     protected boolean splitsTextAtToolCalls() {
         return true;
+    }
+
+    @Override
+    protected String runErrorMessage(RunAgentInput input, Throwable throwable) {
+        GuardrailsException guardrailsException = GuardrailsException.findCause(throwable);
+
+        if (guardrailsException != null) {
+            return guardrailsException.getMessage();
+        }
+
+        return super.runErrorMessage(input, throwable);
     }
 
     @Override
@@ -766,7 +826,14 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
         private @Nullable Mode mode;
         private @Nullable WebSearchToolCallbacks webSearchToolCallbackProvider;
         private final List<ToolCallback> pendingToolCallbacks = new ArrayList<>();
+        private List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders = List.of();
         private final List<ToolCallback> wrappedToolCallbacks = new ArrayList<>();
+
+        public Builder workspaceGuardrailsProviders(List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders) {
+            this.workspaceGuardrailsProviders = List.copyOf(workspaceGuardrailsProviders);
+
+            return this;
+        }
 
         @SuppressFBWarnings("EI_EXPOSE_REP2")
         public Builder securityContextRehydrator(SecurityContextRehydrator securityContextRehydrator) {

@@ -17,22 +17,31 @@
 package com.bytechef.automation.ai.tool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.tool.CoreAgentType;
+import com.bytechef.ai.tool.DelegateToolErrors;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
+import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import org.assertj.core.api.InstanceOfAssertFactories;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +56,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class WorkspaceScopedSubAgentToolCallbackTest {
+
+    private static final String LABEL = "[REDACTED_SECRET_1_0a1b2c3d]";
+    private static final String SECRET = "fake-secret-of-workspace-43";
 
     private ContextCapturingDelegate delegate;
     private WorkspaceScopedSubAgentToolCallback toolCallback;
@@ -175,6 +187,92 @@ class WorkspaceScopedSubAgentToolCallbackTest {
             .containsEntry(AutomationToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 42L)
             .containsEntry(AgentToolInvocationContext.TOOL_CONTEXT_WORKSPACE_ID_KEY, 42L);
         assertThat(delegate.capturedInput).contains("list servers");
+    }
+
+    @Test
+    void testDelegateRunsInAUsageContextOfTheResolvedWorkspaceWhenNoneIsBound() {
+        toolCallback.call("{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"STAGING\"}");
+
+        AiUsageContext aiUsageContext = delegate.capturedAiUsageContext;
+
+        assertThat(aiUsageContext.source()).isEqualTo(AiUsageSource.COPILOT);
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(42L);
+        assertThat(aiUsageContext.environmentId()).isEqualTo(1);
+        assertThat(aiUsageContext.agentId()).isEqualTo(CoreAgentType.UNKNOWN.key());
+        assertThat(AiUsageContextHolder.fetchCurrent()).isNull();
+    }
+
+    @Test
+    void testDelegateKeepsTheUsageContextOfTheSameWorkspace() {
+        AiUsageContext aiUsageContext = createAiUsageContext(42L);
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext,
+            () -> toolCallback.call(
+                "{\"request\": \"list servers\", \"workspaceId\": 42, \"environment\": \"STAGING\"}"));
+
+        assertThat(delegate.capturedAiUsageContext).isSameAs(aiUsageContext);
+    }
+
+    @Test
+    void testDelegateForAnotherWorkspaceRunsInAChildOfTheGuardrailsRun() {
+        AiUsageContext aiUsageContext = createAiUsageContext(42L);
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext,
+            () -> toolCallback.call(
+                "{\"request\": \"list servers\", \"workspaceId\": 43, \"environment\": \"STAGING\"}"));
+
+        GuardrailsRun guardrailsRun = delegate.capturedAiUsageContext.guardrailsRun();
+
+        assertThat(guardrailsRun.getParent()).isSameAs(aiUsageContext.guardrailsRun());
+        assertThat(guardrailsRun.getWorkspaceId()).isEqualTo(43L);
+        assertThat(delegate.capturedAiUsageContext).isEqualTo(aiUsageContext);
+    }
+
+    @Test
+    void testRequestWithALabelIsNotSentToAnotherWorkspace() {
+        AiUsageContext aiUsageContext = createAiUsageContext(42L);
+
+        String result = AiUsageContextHolder.callWith(
+            aiUsageContext,
+            () -> toolCallback.call(
+                "{\"request\": \"use [REDACTED_SECRET_1_0a1b2c3d]\", \"workspaceId\": 43, " +
+                    "\"environment\": \"STAGING\"}"));
+
+        assertThat(result).contains("error", "another workspace", "Do not report success");
+        assertThat(delegate.capturedInput).isNull();
+    }
+
+    @Test
+    void testRequestWithALabelIsSentToTheSameWorkspace() {
+        String result = AiUsageContextHolder.callWith(
+            createAiUsageContext(42L),
+            () -> toolCallback.call(
+                "{\"request\": \"use [REDACTED_SECRET_1_0a1b2c3d]\", \"workspaceId\": 42, " +
+                    "\"environment\": \"STAGING\"}"));
+
+        assertThat(result).isEqualTo("done");
+        assertThat(delegate.capturedInput).contains("[REDACTED_SECRET_1_0a1b2c3d]");
+    }
+
+    @Test
+    void testSecretThatADelegateReadsInAnotherWorkspaceIsReturnedAsALabel() {
+        String result = callInAnotherWorkspace(new SecretReadingDelegate(null));
+
+        assertThat(result).isEqualTo("Read " + LABEL);
+    }
+
+    @Test
+    void testSecretInTheFailureOfADelegateInAnotherWorkspaceIsNotReturned() {
+        ChatModelUnavailableException exception = new ChatModelUnavailableException("Cannot use " + SECRET);
+
+        assertThat(DelegateToolErrors.toToolError(getClass(), "secret_agent", exception)).contains(SECRET);
+
+        String result = callInAnotherWorkspace(new SecretReadingDelegate(exception));
+
+        assertThat(result).contains("error")
+            .doesNotContain(SECRET);
     }
 
     @Test
@@ -353,6 +451,23 @@ class WorkspaceScopedSubAgentToolCallbackTest {
             .doesNotContain("secret");
     }
 
+    private String callInAnotherWorkspace(ToolCallback secretReadingDelegate) {
+        WorkspaceScopedSubAgentToolCallback secretReadingToolCallback = new WorkspaceScopedSubAgentToolCallback(
+            secretReadingDelegate, workspaceFacade);
+
+        return AiUsageContextHolder.callWith(
+            createAiUsageContext(42L),
+            () -> secretReadingToolCallback.call(
+                "{\"request\": \"read it\", \"workspaceId\": 43, \"environment\": \"STAGING\"}"));
+    }
+
+    private static AiUsageContext createAiUsageContext(long workspaceId) {
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        return builder.workspaceId(workspaceId)
+            .build();
+    }
+
     private static final class FailingDelegate implements ToolCallback {
 
         private final RuntimeException failure;
@@ -381,8 +496,53 @@ class WorkspaceScopedSubAgentToolCallbackTest {
         }
     }
 
+    private static final class SecretReadingDelegate implements ToolCallback {
+
+        private final @Nullable RuntimeException failure;
+
+        private SecretReadingDelegate(@Nullable RuntimeException failure) {
+            this.failure = failure;
+        }
+
+        @Override
+        public ToolDefinition getToolDefinition() {
+            return ToolDefinition.builder()
+                .name("secret_agent")
+                .description("Reads a secret.")
+                .inputSchema("{\"type\": \"object\", \"properties\": {\"request\": {\"type\": \"string\"}}}")
+                .build();
+        }
+
+        @Override
+        public String call(String toolInput) {
+            return call(toolInput, null);
+        }
+
+        @Override
+        public String call(String toolInput, @Nullable ToolContext toolContext) {
+            WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+
+            when(workspaceGuardrails.hideSecrets(anyString(), anyString())).thenAnswer(
+                invocation -> invocation.getArgument(1, String.class)
+                    .replace(SECRET, LABEL));
+
+            AiUsageContext aiUsageContext = Objects.requireNonNull(AiUsageContextHolder.fetchCurrent());
+
+            GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+            guardrailsRun.resolveGuardrails(() -> List.of(workspaceGuardrails));
+
+            if (failure != null) {
+                throw failure;
+            }
+
+            return "Read " + SECRET;
+        }
+    }
+
     private static final class ContextCapturingDelegate implements ToolCallback {
 
+        private AiUsageContext capturedAiUsageContext;
         private Map<String, Object> capturedContext;
         private Environment capturedEnvironment;
         private String capturedInput;
@@ -404,6 +564,7 @@ class WorkspaceScopedSubAgentToolCallbackTest {
 
         @Override
         public String call(String toolInput, ToolContext toolContext) {
+            capturedAiUsageContext = AiUsageContextHolder.fetchCurrent();
             capturedInput = toolInput;
             capturedContext = toolContext == null ? null : toolContext.getContext();
             capturedEnvironment = EnvironmentContext.fetchCurrentEnvironment();

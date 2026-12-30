@@ -16,6 +16,7 @@
 
 package com.bytechef.ai.agent.tool;
 
+import com.bytechef.commons.util.ThrowableUtils;
 import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.ExecutionException;
 import java.util.NoSuchElementException;
@@ -38,7 +39,7 @@ public final class ToolFailures {
         }
 
         if (exception instanceof AccessDeniedException) {
-            log.warn("{}: access denied: {}", invocation, exception.getMessage());
+            log.warn("{}: access denied", invocation, ThrowableUtils.withoutMessages(exception));
 
             return new ExecutionException(
                 failureMessage + ": not permitted, the current user lacks permission for this operation", exception,
@@ -46,12 +47,12 @@ public final class ToolFailures {
         }
 
         if (exception instanceof IllegalArgumentException || exception instanceof NoSuchElementException) {
-            log.debug("{}: {}: {}", invocation, failureMessage, exception.getMessage());
+            log.debug("{}: {}", invocation, failureMessage, ThrowableUtils.withoutMessages(exception));
 
             return new ExecutionException(failureMessage + ": " + exception.getMessage(), exception, errorType);
         }
 
-        log.error("{}: {}", invocation, failureMessage, exception);
+        log.error("{}: {}", invocation, failureMessage, ThrowableUtils.withoutMessages(exception));
 
         return new ExecutionException(
             failureMessage + ": " + ToolErrors.toUserFacingDetail(exception), exception, errorType);

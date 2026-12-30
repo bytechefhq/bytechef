@@ -28,6 +28,8 @@ public final class AiHubStateKeys {
 
     public static final String APPLIED_SKILLS = SERVER_KEY_PREFIX + "appliedSkills";
 
+    public static final String CONTINUATION = SERVER_KEY_PREFIX + "continuation";
+
     public static final String USER_SELECTED_LLM_PROVIDER_KEY = "userSelectedLlmProvider";
 
     public static final String USER_SELECTED_LLM_MODEL_KEY = "userSelectedLlmModel";

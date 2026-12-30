@@ -31,6 +31,10 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ai.agent.ChatModelUnavailableException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.facade.WorkflowNodeOutputFacade;
@@ -41,6 +45,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -49,6 +54,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -92,13 +98,74 @@ class PropertyCopilotGeneratorTest {
 
         generator = new PropertyCopilotGeneratorImpl(
             evaluator, new PropertyCopilotPromptBuilder(), List.of(), workflowNodeOutputFacade, meterRegistryProvider,
-            overrideChatClientResolver);
+            overrideChatClientResolver, List.of());
     }
 
     @AfterEach
     void tearDown() {
         EnvironmentContext.clear();
         SecurityContextHolder.clearContext();
+    }
+
+    @Nested
+    class GuardrailsTest {
+
+        private final WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        private final WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        @BeforeEach
+        @SuppressWarnings("unchecked")
+        void beforeEach() {
+            when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+                .thenReturn(Optional.of(workspaceGuardrails));
+
+            generator = new PropertyCopilotGeneratorImpl(
+                evaluator, new PropertyCopilotPromptBuilder(), List.of(), workflowNodeOutputFacade,
+                mock(ObjectProvider.class), overrideChatClientResolver, List.of(workspaceGuardrailsProvider));
+        }
+
+        @Test
+        void testBlockedTermInThePromptStopsTheGeneration() {
+            when(workspaceGuardrails.checkUserMessages(any())).thenThrow(new GuardrailsException("blocked"));
+
+            assertThatThrownBy(() -> generator.generate(textRequest(1))).isInstanceOf(GuardrailsException.class);
+
+            verify(chatModel, never()).call(any(Prompt.class));
+        }
+
+        @Test
+        void testGuardrailsAreThoseOfTheWorkflow() {
+            when(workspaceGuardrails.checkUserMessages(any())).thenThrow(new GuardrailsException("blocked"));
+
+            assertThatThrownBy(() -> generator.generate(textRequest(1))).isInstanceOf(GuardrailsException.class);
+
+            ArgumentCaptor<GuardrailsTarget> guardrailsTargetArgumentCaptor =
+                ArgumentCaptor.forClass(GuardrailsTarget.class);
+
+            verify(workspaceGuardrailsProvider).getWorkspaceGuardrails(guardrailsTargetArgumentCaptor.capture());
+
+            GuardrailsTarget guardrailsTarget = guardrailsTargetArgumentCaptor.getValue();
+
+            assertThat(guardrailsTarget.workflowId()).isEqualTo("wf1");
+            assertThat(guardrailsTarget.installationScoped()).isFalse();
+        }
+
+        @Test
+        void testMaskedPromptIsSentToTheModel() {
+            givenModelReplies("a constant value");
+
+            when(workspaceGuardrails.checkUserMessages(any())).thenReturn(List.of(new UserMessage("About [BLOCKED]")));
+
+            generator.generate(textRequest(1));
+
+            ArgumentCaptor<Prompt> promptArgumentCaptor = ArgumentCaptor.forClass(Prompt.class);
+
+            verify(chatModel).call(promptArgumentCaptor.capture());
+
+            Prompt prompt = promptArgumentCaptor.getValue();
+
+            assertThat(prompt.getContents()).contains("About [BLOCKED]");
+        }
     }
 
     @Nested
