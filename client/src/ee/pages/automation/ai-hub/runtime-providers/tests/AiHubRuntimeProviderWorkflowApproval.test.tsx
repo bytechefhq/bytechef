@@ -281,6 +281,27 @@ describe('AiHubRuntimeProvider deciding a workflow approval', () => {
         expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
     });
 
+    it('pauses the chat when the continued run asks somewhere else', async () => {
+        renderCard();
+
+        await clickButton('Approve');
+
+        act(() => {
+            const [eventSource] = FakeEventSource.instances;
+
+            eventSource.emit({...RUN, type: EventType.RUN_STARTED});
+            eventSource.emit({
+                name: 'approval_request',
+                type: EventType.CUSTOM,
+                value: {askedIn: 'APPROVAL_TASKS', askedJobId: 78, resumeId: 'notice-1'},
+            });
+            eventSource.emit({...RUN, type: EventType.RUN_FINISHED});
+        });
+
+        expect(approvalParts()[1].data).toMatchObject({askedIn: 'APPROVAL_TASKS', resumeId: 'notice-1'});
+        expect(aiHubChatsStore.getState().chatActivity['thread-1']).toBe('paused');
+    });
+
     it('shows one card when the same request arrives again', async () => {
         renderCard();
 

@@ -1,5 +1,6 @@
 import {
     type ApprovalRequestDataI,
+    type AskedInType,
     type ClosedRunType,
 } from '@/shared/components/ai-chat/messages/ApprovalRequestMessage';
 import {type ThreadMessageLike} from '@assistant-ui/react';
@@ -19,6 +20,8 @@ export interface WorkflowApprovalDecisionI {
     working?: boolean;
 }
 
+const isAskedIn = (value: unknown): value is AskedInType => value === 'APPROVAL_TASKS' || value === 'ELSEWHERE';
+
 const isClosedRun = (value: unknown): value is ClosedRunType => value === 'ENDED' || value === 'FINISHED';
 
 const toOptionalString = (value: unknown) => (typeof value === 'string' ? value : undefined);
@@ -35,6 +38,7 @@ export function toApprovalRequestData(value: unknown): ApprovalRequestDataI | nu
     }
 
     return {
+        askedIn: isAskedIn(approvalRequest.askedIn) ? approvalRequest.askedIn : undefined,
         expiresAt: toOptionalString(approvalRequest.expiresAt),
         formDescription: toOptionalString(approvalRequest.formDescription),
         formTitle: toOptionalString(approvalRequest.formTitle),
