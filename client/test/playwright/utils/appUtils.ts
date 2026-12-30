@@ -435,7 +435,7 @@ export async function saveAppNeeds(apiContext: APIRequestContext, appId: string,
     await graphql(
         apiContext,
         'mutation updateAppNeeds($appId: ID!, $needs: AppNeedsInput!) { updateAppNeeds(appId: $appId, needs: $needs) { needsAccepted } }',
-        {appId, needs: {apiCollections: [], connections: [], tables: [], workflows: [], ...needs}}
+        {appId, needs: {agents: [], apiCollections: [], connections: [], tables: [], workflows: [], ...needs}}
     );
 }
 
