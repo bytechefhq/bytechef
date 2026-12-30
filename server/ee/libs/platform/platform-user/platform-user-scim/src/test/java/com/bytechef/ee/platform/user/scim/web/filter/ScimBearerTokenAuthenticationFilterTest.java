@@ -18,6 +18,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
+import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
@@ -33,6 +34,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -47,7 +50,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
  */
 class ScimBearerTokenAuthenticationFilterTest {
 
-    private static final String API_KEY = "scim-api-key";
+    private static final String API_KEY = createScimKey("000007");
     private static final String SCIM_USERS_URI = "/api/scim/v2/Users";
 
     private final IdentityProviderService identityProviderService = mock(IdentityProviderService.class);
@@ -125,9 +128,8 @@ class ScimBearerTokenAuthenticationFilterTest {
     }
 
     @Test
-    void testUnknownApiKeyIsRejectedAfterCheckingEveryTenant() throws Exception {
-        when(tenantService.getTenantIds()).thenReturn(List.of("000001", "000002"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY)).thenReturn(Optional.empty());
+    void testUnknownApiKeyIsRejectedAfterOneLookup() throws Exception {
+        when(tenantService.getTenantIds()).thenReturn(List.of("000001", "000002", "000007"));
 
         MockFilterChain filterChain = new MockFilterChain();
 
@@ -136,37 +138,64 @@ class ScimBearerTokenAuthenticationFilterTest {
         assertUnauthorized("Invalid SCIM API key");
         assertThat(filterChain.getRequest()).isNull();
 
-        verify(identityProviderService, times(2)).fetchByScimApiKey(API_KEY);
+        verify(identityProviderService, times(1)).fetchByScimKey(anyString());
     }
 
     @Test
-    void testApiKeyIsLookedUpWithinEachTenantContext() throws Exception {
+    void testApiKeyIsLookedUpOnlyInItsOwnTenant() throws Exception {
         List<String> lookupTenantIds = new ArrayList<>();
 
         when(tenantService.getTenantIds()).thenReturn(List.of("000001", "000002", "000003"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY)).thenAnswer(invocation -> {
-            String currentTenantId = TenantContext.getCurrentTenantId();
+        when(identityProviderService.fetchByScimKey(anyString())).thenAnswer(invocation -> {
+            lookupTenantIds.add(TenantContext.getCurrentTenantId());
 
-            lookupTenantIds.add(currentTenantId);
-
-            if (currentTenantId.equals("000002")) {
-                return Optional.of(createIdentityProvider(5L, "Okta"));
-            }
-
-            return Optional.empty();
+            return Optional.of(createIdentityProvider(5L, "Okta"));
         });
 
         scimBearerTokenAuthenticationFilter.doFilter(
-            createScimRequest("Bearer " + API_KEY), response, new MockFilterChain());
+            createScimRequest("Bearer " + createScimKey("000002")), response, new MockFilterChain());
 
-        assertThat(lookupTenantIds).containsExactly("000001", "000002");
+        assertThat(lookupTenantIds).containsExactly("000002");
         assertThat(response.getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "000009", "public", "bytechef_000007", "000007\"; --", "000007 ", "../000007"
+    })
+    void testApiKeyOfAnUnknownTenantIsRejectedWithoutALookup(String tenantId) throws Exception {
+        when(tenantService.getTenantIds()).thenReturn(List.of("000007"));
+
+        MockFilterChain filterChain = new MockFilterChain();
+
+        scimBearerTokenAuthenticationFilter.doFilter(
+            createScimRequest("Bearer " + createScimKey(tenantId)), response, filterChain);
+
+        assertUnauthorized("Invalid SCIM API key");
+        assertThat(filterChain.getRequest()).isNull();
+
+        verifyNoInteractions(identityProviderService);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "plain-key", "scim_000007", "scim__short"
+    })
+    void testAValueThatIsNotAScimKeyIsRejectedWithoutALookup(String apiKey) throws Exception {
+        MockFilterChain filterChain = new MockFilterChain();
+
+        scimBearerTokenAuthenticationFilter.doFilter(createScimRequest("Bearer " + apiKey), response, filterChain);
+
+        assertUnauthorized("Invalid SCIM API key");
+        assertThat(filterChain.getRequest()).isNull();
+
+        verifyNoInteractions(identityProviderService, tenantService);
     }
 
     @Test
     void testValidApiKeyRunsChainInTenantAndScimSecurityContext() throws Exception {
         when(tenantService.getTenantIds()).thenReturn(List.of("000007"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY))
+        when(identityProviderService.fetchByScimKey(API_KEY))
             .thenReturn(Optional.of(createIdentityProvider(5L, "Okta")));
 
         AtomicReference<String> chainTenantId = new AtomicReference<>();
@@ -185,7 +214,9 @@ class ScimBearerTokenAuthenticationFilterTest {
         Authentication authentication = chainAuthentication.get();
 
         assertThat(chainTenantId.get()).isEqualTo("000007");
-        assertThat(authentication).isNotNull();
+        assertThat(authentication).isInstanceOfSatisfying(
+            ScimClientAuthentication.class,
+            scimClientAuthentication -> assertThat(scimClientAuthentication.getIdentityProviderId()).isEqualTo(5L));
         assertThat(authentication.isAuthenticated()).isTrue();
         assertThat(authentication.getPrincipal()).isEqualTo("scim:Okta (5)");
         assertThat(authentication.getCredentials()).isNull();
@@ -201,7 +232,7 @@ class ScimBearerTokenAuthenticationFilterTest {
         SecurityContextHolder.setContext(previousSecurityContext);
 
         when(tenantService.getTenantIds()).thenReturn(List.of("000007"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY))
+        when(identityProviderService.fetchByScimKey(API_KEY))
             .thenReturn(Optional.of(createIdentityProvider(5L, "Okta")));
 
         scimBearerTokenAuthenticationFilter.doFilter(
@@ -219,7 +250,7 @@ class ScimBearerTokenAuthenticationFilterTest {
         SecurityContextHolder.setContext(previousSecurityContext);
 
         when(tenantService.getTenantIds()).thenReturn(List.of("000007"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY))
+        when(identityProviderService.fetchByScimKey(API_KEY))
             .thenReturn(Optional.of(createIdentityProvider(5L, "Okta")));
 
         ServletException servletException = new ServletException("downstream failure");
@@ -249,7 +280,7 @@ class ScimBearerTokenAuthenticationFilterTest {
         String longName = "A".repeat(80);
 
         when(tenantService.getTenantIds()).thenReturn(List.of("000007"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY))
+        when(identityProviderService.fetchByScimKey(API_KEY))
             .thenReturn(Optional.of(createIdentityProvider(123L, longName)));
 
         String principal = filterAndCapturePrincipal();
@@ -262,7 +293,7 @@ class ScimBearerTokenAuthenticationFilterTest {
     @Test
     void testMissingIdentityProviderNameProducesPrincipalWithIdOnly() throws Exception {
         when(tenantService.getTenantIds()).thenReturn(List.of("000007"));
-        when(identityProviderService.fetchByScimApiKey(API_KEY))
+        when(identityProviderService.fetchByScimKey(API_KEY))
             .thenReturn(Optional.of(createIdentityProvider(9L, null)));
 
         String principal = filterAndCapturePrincipal();
@@ -279,7 +310,7 @@ class ScimBearerTokenAuthenticationFilterTest {
 
         assertUnauthorized("Invalid SCIM API key");
 
-        verify(identityProviderService, never()).fetchByScimApiKey(anyString());
+        verify(identityProviderService, never()).fetchByScimKey(anyString());
     }
 
     private void assertUnauthorized(String expectedDetail) throws Exception {
@@ -321,12 +352,15 @@ class ScimBearerTokenAuthenticationFilterTest {
         return request;
     }
 
+    private static String createScimKey(String tenantId) {
+        return "scim_" + tenantId + "_" + "a_-".repeat(14) + "b";
+    }
+
     private static IdentityProvider createIdentityProvider(long id, String name) {
         IdentityProvider identityProvider = new IdentityProvider();
 
         identityProvider.setId(id);
         identityProvider.setName(name);
-        identityProvider.setScimApiKey(API_KEY);
 
         return identityProvider;
     }

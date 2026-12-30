@@ -90,10 +90,10 @@ import org.springframework.web.cors.CorsConfigurationSource;
 class ScimSecurityConfigurationIntTest {
 
     private static final String[] ENABLING_PROPERTIES = {
-        "bytechef.edition=ee", "bytechef.security.sso.enabled=true", "bytechef.tenant.mode=multi"
+        "bytechef.edition=ee", "bytechef.security.sso.enabled=true"
     };
     private static final MediaType SCIM_JSON = MediaType.parseMediaType("application/scim+json");
-    private static final String SCIM_API_KEY = "scim-api-key-value";
+    private static final String SCIM_API_KEY = "scim_000001_" + "a_-".repeat(14) + "b";
     private static final String SCIM_USERS_PATH = "/api/scim/v2/Users";
     private static final String TENANT_ID = "000001";
 
@@ -136,13 +136,13 @@ class ScimSecurityConfigurationIntTest {
 
         when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(tenantService.getTenantIds()).thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID, TENANT_ID));
-        when(identityProviderService.fetchByScimApiKey(SCIM_API_KEY))
+        when(identityProviderService.fetchByScimKey(SCIM_API_KEY))
             .thenAnswer(invocation -> TENANT_ID.equals(TenantContext.getCurrentTenantId())
                 ? Optional.of(identityProvider) : Optional.empty());
     }
 
     @Test
-    void testConfigurationIsActiveOnlyForEnterpriseMultiTenantSso() {
+    void testConfigurationIsActiveOnlyForEnterpriseSso() {
         ApplicationContextRunner applicationContextRunner = new ApplicationContextRunner()
             .withUserConfiguration(ScimSecurityConfiguration.class)
             .withBean(IdentityProviderService.class, () -> mock(IdentityProviderService.class))
@@ -153,6 +153,15 @@ class ScimSecurityConfigurationIntTest {
             .run(context -> {
                 assertThat(context).hasSingleBean(SecurityConfigurerContributor.class);
             });
+
+        for (String tenantMode : List.of("single", "multi")) {
+            applicationContextRunner
+                .withPropertyValues(ENABLING_PROPERTIES)
+                .withPropertyValues("bytechef.tenant.mode=" + tenantMode)
+                .run(context -> {
+                    assertThat(context).hasSingleBean(SecurityConfigurerContributor.class);
+                });
+        }
 
         for (String missingProperty : ENABLING_PROPERTIES) {
             String[] propertyValues = Arrays.stream(ENABLING_PROPERTIES)

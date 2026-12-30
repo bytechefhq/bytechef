@@ -9,9 +9,11 @@ package com.bytechef.ee.platform.user.service;
 
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.repository.IdentityProviderRepository;
+import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.constant.UserConstants;
+import com.bytechef.tenant.TenantContext;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
@@ -75,8 +77,23 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<IdentityProvider> fetchByScimApiKey(String scimApiKey) {
-        return identityProviderRepository.findByScimApiKey(scimApiKey);
+    public Optional<IdentityProvider> fetchByScimKey(String scimKey) {
+        return identityProviderRepository.findByScimKeyHash(ScimKeyUtils.hash(scimKey));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<IdentityProvider> fetchIdentityProvider(long id) {
+        return identityProviderRepository.findById(id);
+    }
+
+    @Override
+    public String generateScimKey(long id) {
+        String scimKey = ScimKeyUtils.createKey(TenantContext.getCurrentTenantId());
+
+        updateScimKeyHash(id, ScimKeyUtils.hash(scimKey));
+
+        return scimKey;
     }
 
     @Override
@@ -93,6 +110,11 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
     }
 
     @Override
+    public void revokeScimKey(long id) {
+        updateScimKeyHash(id, null);
+    }
+
+    @Override
     public IdentityProvider update(IdentityProvider identityProvider) {
         IdentityProvider existingIdentityProvider = getIdentityProvider(identityProvider.getId());
 
@@ -106,13 +128,21 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
 
         validate(identityProvider);
 
-        return identityProviderRepository.save(identityProvider);
+        identityProviderRepository.save(identityProvider);
+
+        return getIdentityProvider(identityProvider.getId());
     }
 
     @Override
     @Transactional(readOnly = true)
     public String getDecryptedClientSecret(IdentityProvider identityProvider) {
         return encryption.decrypt(identityProvider.getClientSecret());
+    }
+
+    private void updateScimKeyHash(long id, @Nullable String scimKeyHash) {
+        if (identityProviderRepository.updateScimKeyHash(id, scimKeyHash) == 0) {
+            throw new NoSuchElementException("Identity provider not found: " + id);
+        }
     }
 
     private static void checkRequired(@Nullable String value, String name, String identityProviderDescription) {
