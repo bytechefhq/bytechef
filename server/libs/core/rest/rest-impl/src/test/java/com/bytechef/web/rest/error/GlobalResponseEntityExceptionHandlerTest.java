@@ -28,15 +28,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.exception.TooManyRequestsException;
 import java.io.EOFException;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -110,6 +113,37 @@ class GlobalResponseEntityExceptionHandlerTest {
 
         assertNotNull(properties);
         assertEquals(100, properties.get("errorKey"));
+    }
+
+    @Test
+    void testTooManyRequestsExceptionReturnsItsStatusAndRetryAfter() {
+        ResponseEntity<ProblemDetail> responseEntity = exceptionHandler.handleTooManyRequestsException(
+            new TooManyRequestsException("Try again in 7 seconds.", Duration.ofSeconds(7)), newRequest());
+
+        ProblemDetail problemDetail = responseEntity.getBody();
+        HttpHeaders httpHeaders = responseEntity.getHeaders();
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, responseEntity.getStatusCode());
+        assertEquals("7", httpHeaders.getFirst(HttpHeaders.RETRY_AFTER));
+        assertEquals(MediaType.APPLICATION_PROBLEM_JSON, httpHeaders.getContentType());
+        assertNotNull(problemDetail);
+        assertEquals("Try again in 7 seconds.", problemDetail.getDetail());
+        assertEquals("Too Many Requests", problemDetail.getTitle());
+    }
+
+    @Test
+    void testWrappedTooManyRequestsExceptionKeepsItsStatus() {
+        Throwable throwable = new RuntimeException(
+            new CompletionException(new TooManyRequestsException("Limit reached.", null)));
+
+        ResponseEntity<ProblemDetail> responseEntity = exceptionHandler.handleAnyException(throwable, newRequest());
+
+        assertNotNull(responseEntity);
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, responseEntity.getStatusCode());
+
+        HttpHeaders httpHeaders = responseEntity.getHeaders();
+
+        assertNull(httpHeaders.getFirst(HttpHeaders.RETRY_AFTER));
     }
 
     @Test

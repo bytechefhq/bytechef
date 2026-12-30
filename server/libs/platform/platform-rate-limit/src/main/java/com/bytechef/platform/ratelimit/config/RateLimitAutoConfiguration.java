@@ -27,16 +27,20 @@ import com.bytechef.platform.ratelimit.web.RequestLimitFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 
 /**
  * @author Ivica Cardic
  */
-@AutoConfiguration
+@AutoConfiguration(afterName = "com.bytechef.platform.plan.config.PlatformPlanAutoConfiguration")
+@ConditionalOnBean(PlanLimitsProvider.class)
 public class RateLimitAutoConfiguration {
 
     static final int REQUEST_LIMIT_FILTER_ORDER = 0;
@@ -63,21 +67,26 @@ public class RateLimitAutoConfiguration {
     }
 
     @Bean
-    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-    FilterRegistrationBean<RequestLimitFilter> requestLimitFilterRegistrationBean(RequestLimiter requestLimiter) {
-        FilterRegistrationBean<RequestLimitFilter> filterRegistrationBean = new FilterRegistrationBean<>(
-            new RequestLimitFilter(requestLimiter));
-
-        filterRegistrationBean.setOrder(REQUEST_LIMIT_FILTER_ORDER);
-
-        return filterRegistrationBean;
-    }
-
-    @Bean
     RequestLimiter requestLimiter(
         PlanLimitsProvider planLimitsProvider, RateLimiter rateLimiter,
         ObjectProvider<MeterRegistry> meterRegistryProvider) {
 
         return new RequestLimiter(planLimitsProvider, rateLimiter, meterRegistryProvider);
+    }
+
+    @Configuration(proxyBeanMethods = false)
+    @ConditionalOnClass(name = "jakarta.servlet.Filter")
+    @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+    static class RequestLimitFilterConfiguration {
+
+        @Bean
+        FilterRegistrationBean<RequestLimitFilter> requestLimitFilterRegistrationBean(RequestLimiter requestLimiter) {
+            FilterRegistrationBean<RequestLimitFilter> filterRegistrationBean = new FilterRegistrationBean<>(
+                new RequestLimitFilter(requestLimiter));
+
+            filterRegistrationBean.setOrder(REQUEST_LIMIT_FILTER_ORDER);
+
+            return filterRegistrationBean;
+        }
     }
 }

@@ -27,6 +27,7 @@ import com.bytechef.automation.configuration.service.WorkspaceApiKeyService;
 import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.ai.a2a.A2AAgentCardFactory;
 import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.plan.provider.PlanLimitsProvider;
 import com.bytechef.platform.security.service.ApiKeyService;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -86,6 +87,11 @@ public class AutomationA2AServerSecurityIntTestConfiguration {
         when(permissionService.getMyWorkspaceRole(anyLong())).thenReturn("EDITOR");
 
         return permissionService;
+    }
+
+    @Bean
+    PlanLimitsProvider planLimitsProvider() {
+        return mock(PlanLimitsProvider.class);
     }
 
     @Bean

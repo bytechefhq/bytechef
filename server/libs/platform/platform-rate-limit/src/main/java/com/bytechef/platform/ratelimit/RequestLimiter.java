@@ -31,6 +31,7 @@ import org.springframework.beans.factory.ObjectProvider;
  */
 public class RequestLimiter {
 
+    static final String CONCURRENT_RUN_LABEL = "concurrent_run";
     static final String REJECTION_COUNTER = "bytechef_plan_limit_rejection";
     static final String UNCHECKED_COUNTER = "bytechef_plan_limit_unchecked";
 
@@ -57,7 +58,27 @@ public class RequestLimiter {
         return requestLimitType.getRequestsPerMinute(planLimits) != null;
     }
 
+    public void recordConcurrentRunRejection(int maxConcurrentExecutions) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        increment(REJECTION_COUNTER, CONCURRENT_RUN_LABEL);
+
+        if (warningThrottle.tryAcquire(CONCURRENT_RUN_LABEL + ":" + tenantId)) {
+            log.warn("Tenant {} reached its limit of {} concurrent workflow runs", tenantId, maxConcurrentExecutions);
+        }
+    }
+
     public RateLimitDecision tryConsume(RequestLimitType requestLimitType) {
+        RateLimitDecision rateLimitDecision = consumeIfAvailable(requestLimitType);
+
+        if (!rateLimitDecision.allowed()) {
+            recordRejection(requestLimitType);
+        }
+
+        return rateLimitDecision;
+    }
+
+    public RateLimitDecision consumeIfAvailable(RequestLimitType requestLimitType) {
         String tenantId = TenantContext.getCurrentTenantId();
 
         PlanLimits planLimits = planLimitsProvider.getPlanLimits(tenantId);
@@ -74,36 +95,35 @@ public class RequestLimiter {
             key, new RateLimitPolicy(requestsPerMinute, planLimits.burstMultiplier()));
 
         if (!rateLimitDecision.checked()) {
-            increment(UNCHECKED_COUNTER, requestLimitType);
-        }
-
-        if (!rateLimitDecision.allowed()) {
-            recordRejection(requestLimitType, tenantId, requestsPerMinute, key);
+            increment(UNCHECKED_COUNTER, requestLimitType.getLabel());
         }
 
         return rateLimitDecision;
     }
 
-    private void increment(String counterName, RequestLimitType requestLimitType) {
+    private void increment(String counterName, String label) {
         MeterRegistry meterRegistry = meterRegistryProvider.getIfAvailable();
 
         if (meterRegistry != null) {
             Counter.builder(counterName)
-                .tag("limit", requestLimitType.getLabel())
+                .tag("limit", label)
                 .register(meterRegistry)
                 .increment();
         }
     }
 
-    private void recordRejection(
-        RequestLimitType requestLimitType, String tenantId, int requestsPerMinute, String key) {
+    private void recordRejection(RequestLimitType requestLimitType) {
+        String label = requestLimitType.getLabel();
+        String tenantId = TenantContext.getCurrentTenantId();
 
-        increment(REJECTION_COUNTER, requestLimitType);
+        increment(REJECTION_COUNTER, label);
 
-        if (warningThrottle.tryAcquire(key)) {
+        if (warningThrottle.tryAcquire(label + ":" + tenantId)) {
+            PlanLimits planLimits = planLimitsProvider.getPlanLimits(tenantId);
+
             log.warn(
-                "Tenant {} reached its {} limit of {} requests per minute", tenantId, requestLimitType.getLabel(),
-                requestsPerMinute);
+                "Tenant {} reached its {} limit of {} per minute", tenantId, label,
+                requestLimitType.getRequestsPerMinute(planLimits));
         }
     }
 }

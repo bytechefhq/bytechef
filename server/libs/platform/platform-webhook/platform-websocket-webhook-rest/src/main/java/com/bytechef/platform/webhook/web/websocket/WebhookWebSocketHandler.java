@@ -18,6 +18,7 @@ package com.bytechef.platform.webhook.web.websocket;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
+import com.bytechef.exception.TooManyRequestsException;
 import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.job.sync.SseStreamBridge;
 import com.bytechef.platform.ratelimit.RateLimitDecision;
@@ -183,6 +184,12 @@ public class WebhookWebSocketHandler extends TextWebSocketHandler {
             } finally {
                 TenantContext.setCurrentTenantId(currentTenantId);
             }
+        } catch (TooManyRequestsException tooManyRequestsException) {
+            Map<String, Object> error = new LinkedHashMap<>();
+            error.put("event", "error");
+            error.put("message", tooManyRequestsException.getMessage());
+
+            sendMessage(session, error);
         } catch (Exception exception) {
             log.error("Error executing workflow", exception);
 

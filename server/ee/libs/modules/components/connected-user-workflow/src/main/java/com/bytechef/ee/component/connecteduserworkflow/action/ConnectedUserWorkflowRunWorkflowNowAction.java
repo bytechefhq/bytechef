@@ -21,6 +21,7 @@ import com.bytechef.ee.embedded.configuration.connecteduserworkflow.ConnectedUse
 import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.HashMap;
@@ -67,7 +68,8 @@ public class ConnectedUserWorkflowRunWorkflowNowAction {
 
         try {
             AutomationAuthorizationContext.callSkippingChecks(
-                () -> principalJobFacade.createJob(jobParametersDTO, projectDeploymentId, PlatformType.AUTOMATION));
+                () -> principalJobFacade.createJob(
+                    jobParametersDTO, projectDeploymentId, PlatformType.AUTOMATION, JobStartSource.AGENT));
         } catch (RuntimeException | Error exception) {
             throw exception;
         } catch (Throwable throwable) {

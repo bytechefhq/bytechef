@@ -28,6 +28,7 @@ public enum RequestLimitType {
     A2A("a2a", PlanLimits::syncRequestsPerMinute),
     API("api", PlanLimits::apiRequestsPerMinute),
     MCP("mcp", PlanLimits::syncRequestsPerMinute),
+    RUN("run", PlanLimits::asyncRequestsPerMinute),
     SYNC("sync", PlanLimits::syncRequestsPerMinute);
 
     private final String label;

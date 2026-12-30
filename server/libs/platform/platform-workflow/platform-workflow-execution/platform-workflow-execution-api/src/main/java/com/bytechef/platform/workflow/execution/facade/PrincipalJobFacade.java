@@ -19,6 +19,7 @@ package com.bytechef.platform.workflow.execution.facade;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import java.util.function.LongConsumer;
 
 /**
@@ -29,6 +30,9 @@ public interface PrincipalJobFacade {
     long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO, PlatformType platformType);
 
     long createJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type);
+
+    long createJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, JobStartSource jobStartSource);
 
     /**
      * Creates a job owned by the given principal without starting it. The callback receives the job id after the job is
@@ -49,4 +53,7 @@ public interface PrincipalJobFacade {
     long createPrincipalLinkedJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType platformType);
 
     Job createSyncJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type);
+
+    Job createSyncJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, JobStartSource jobStartSource);
 }

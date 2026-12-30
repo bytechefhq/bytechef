@@ -91,6 +91,7 @@ import com.bytechef.platform.mcp.repository.McpToolRepository;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashMap;
@@ -518,7 +519,7 @@ class EmbeddedMcpToolFacadeIntTest {
     void testCallOfWorkflowToolSeedsReservedTriggerNameInput() {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(List.of());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
 
@@ -527,7 +528,8 @@ class EmbeddedMcpToolFacadeIntTest {
         ArgumentCaptor<JobParametersDTO> jobParametersDTOArgumentCaptor =
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any());
+        verify(principalJobFacade).createJob(jobParametersDTOArgumentCaptor.capture(), anyLong(), any(),
+            eq(JobStartSource.CALLER));
 
         JobParametersDTO jobParametersDTO = jobParametersDTOArgumentCaptor.getValue();
 
@@ -541,7 +543,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "script_1", "type", "script/v1/java")));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
 
@@ -551,7 +553,8 @@ class EmbeddedMcpToolFacadeIntTest {
             ArgumentCaptor.forClass(JobParametersDTO.class);
 
         verify(principalJobFacade).createJob(
-            jobParametersDTOArgumentCaptor.capture(), eq(integrationInstanceId), eq(PlatformType.EMBEDDED));
+            jobParametersDTOArgumentCaptor.capture(), eq(integrationInstanceId), eq(PlatformType.EMBEDDED),
+            eq(JobStartSource.CALLER));
         verify(jobCompletionAwaiter).await(5L, JobCompletionAwaiter.DEFAULT_SYNC_TIMEOUT);
         verify(principalJobFacade, never()).createSyncJob(any(), anyLong(), any());
 
@@ -571,7 +574,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         job.setOutputs(outputsFileEntry);
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
         when(taskExecutionService.fetchLastJobTaskExecution(5L)).thenReturn(Optional.empty());
         doAnswer(invocation -> Map.of("greeting", "hello")).when(taskFileStorage)
@@ -593,7 +596,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         job.setOutputs(outputsFileEntry);
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
         when(taskExecutionService.fetchLastJobTaskExecution(5L)).thenReturn(Optional.empty());
         doAnswer(invocation -> Map.of("status", "approval_required")).when(taskFileStorage)
@@ -612,7 +615,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "script_1", "type", "script/v1/java")));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.STARTED)));
 
@@ -630,7 +633,7 @@ class EmbeddedMcpToolFacadeIntTest {
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
         when(taskExecutionService.getTaskExecution(11L))
             .thenReturn(
@@ -647,7 +650,8 @@ class EmbeddedMcpToolFacadeIntTest {
                 assertThat(externalInvocationEvent.jobId()).isEqualTo(5L);
             });
 
-        verify(principalJobFacade).createJob(any(), eq(integrationInstanceId), eq(PlatformType.EMBEDDED));
+        verify(principalJobFacade).createJob(any(), eq(integrationInstanceId), eq(PlatformType.EMBEDDED),
+            eq(JobStartSource.CALLER));
     }
 
     @Test
@@ -655,7 +659,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "requestApproval_1", "type", "approval/v1/requestApproval")));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.STOPPED)));
         when(taskExecutionService.fetchLastJobTaskExecution(5L))
@@ -685,7 +689,7 @@ class EmbeddedMcpToolFacadeIntTest {
         job.setMetadata(
             Map.of(MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
         when(taskExecutionService.getTaskExecution(11L))
             .thenReturn(taskExecution("delay_1", "delay/v1/delay", TaskExecution.Status.STARTED));
@@ -715,7 +719,7 @@ class EmbeddedMcpToolFacadeIntTest {
                 MetadataConstants.JOB_RESUME_ID, "resume-1", MetadataConstants.QUESTION_RESUME, true,
                 MetadataConstants.TASK_EXECUTION_RESUME_ID, 11L));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any())).thenReturn(CompletableFuture.completedFuture(job));
         when(taskExecutionService.getTaskExecution(11L))
             .thenReturn(taskExecution("agent_1", "aiAgent/v1/agent", TaskExecution.Status.STARTED));
@@ -774,13 +778,14 @@ class EmbeddedMcpToolFacadeIntTest {
 
         ToolCallback toolCallback = toolCallbacks.getFirst();
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
 
         toolCallback.call("{}");
 
-        verify(principalJobFacade).createJob(any(), eq(integrationInstanceId), eq(PlatformType.EMBEDDED));
+        verify(principalJobFacade).createJob(any(), eq(integrationInstanceId), eq(PlatformType.EMBEDDED),
+            eq(JobStartSource.CALLER));
     }
 
     @Test
@@ -1092,7 +1097,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         assertAccountRequired(firstToolCallback.call("{}"), "myComponent", "Private");
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(1L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(1L);
         when(jobCompletionAwaiter.await(anyLong(), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
 
@@ -1101,7 +1106,8 @@ class EmbeddedMcpToolFacadeIntTest {
         ArgumentCaptor<JobParametersDTO> jobParametersArgumentCaptor = ArgumentCaptor.captor();
 
         verify(principalJobFacade).createJob(
-            jobParametersArgumentCaptor.capture(), eq(secondIntegrationInstanceId), eq(PlatformType.EMBEDDED));
+            jobParametersArgumentCaptor.capture(), eq(secondIntegrationInstanceId), eq(PlatformType.EMBEDDED),
+            eq(JobStartSource.CALLER));
 
         JobParametersDTO jobParametersDTO = jobParametersArgumentCaptor.getValue();
 
@@ -1219,7 +1225,7 @@ class EmbeddedMcpToolFacadeIntTest {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(
             List.of(Map.of("name", "requestApproval_1", "type", "approval/v1/requestApproval")));
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.failedFuture(new TimeoutException("Job 5 did not finish within PT5M")));
 
@@ -1352,7 +1358,7 @@ class EmbeddedMcpToolFacadeIntTest {
     void testWorkflowToolRunIsRecordedAgainstItsJob() {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(List.of());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.completedFuture(job(Job.Status.COMPLETED)));
 
@@ -1379,7 +1385,7 @@ class EmbeddedMcpToolFacadeIntTest {
     void testTimedOutWorkflowToolRunIsRecordedAsATimeoutAgainstItsJob() {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(List.of());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any())).thenReturn(5L);
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any())).thenReturn(5L);
         when(jobCompletionAwaiter.await(eq(5L), any()))
             .thenReturn(CompletableFuture.failedFuture(new TimeoutException("Job 5 did not finish within PT5M")));
 
@@ -1398,7 +1404,7 @@ class EmbeddedMcpToolFacadeIntTest {
     void testWorkflowToolRunThatFailsToStartIsRecordedAsAnError() {
         ToolCallback toolCallback = getConnectedWorkflowToolCallback(List.of());
 
-        when(principalJobFacade.createJob(any(), anyLong(), any()))
+        when(principalJobFacade.createJob(any(), anyLong(), any(), any()))
             .thenThrow(new IllegalArgumentException("Missing required input: email"));
 
         assertThatThrownBy(() -> toolCallback.call("{}"))
@@ -1718,7 +1724,7 @@ class EmbeddedMcpToolFacadeIntTest {
 
         verify(clusterElementDefinitionFacade, never()).executeTool(
             any(), anyInt(), any(), any(), any(), anyLong(), any());
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
     }
 
     private Map<String, Object> getInputSchema(ToolCallback toolCallback) {

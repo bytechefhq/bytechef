@@ -28,6 +28,7 @@ import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.message.event.listener.MessageEventListener;
 import com.bytechef.message.route.MessageRoute;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.facade.JobRunLimiter;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacadeImpl;
 import com.zaxxer.hikari.HikariDataSource;
 import java.lang.reflect.InvocationTargetException;
@@ -63,7 +64,8 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
     AppEventDispatchFacadeImpl.class, AppEventDispatchIntTestFixture.class, AppEventDispatchServiceImpl.class,
     AppEventJobFacadeImpl.class, AppEventRequestServiceImpl.class, EmbeddedWorkflowExecutionIntTestConfiguration.class,
     IntegrationInstanceConfigurationWorkflowServiceImpl.class, IntegrationInstanceWorkflowServiceImpl.class,
-    IntegrationJobPrincipalAccessor.class, JobPrincipalAccessorRegistry.class, PrincipalJobFacadeImpl.class
+    IntegrationJobPrincipalAccessor.class, JobPrincipalAccessorRegistry.class, JobRunLimiter.class,
+    PrincipalJobFacadeImpl.class
 })
 public class AppEventDispatchIntTestConfiguration {
 

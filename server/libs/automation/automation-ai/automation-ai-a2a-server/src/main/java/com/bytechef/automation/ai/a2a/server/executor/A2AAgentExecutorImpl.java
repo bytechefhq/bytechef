@@ -58,7 +58,9 @@ import com.bytechef.platform.external.invocation.ExternalInvocationSource;
 import com.bytechef.platform.external.invocation.ExternalInvocationStatus;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.JobExecutionErrors;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.JobSuspends;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.platform.workflow.execution.token.ApprovalFormUrls;
@@ -205,7 +207,11 @@ public class A2AAgentExecutorImpl implements A2AAgentExecutor {
         try {
             jobId = principalJobFacade.createJob(
                 new JobParametersDTO(projectDeploymentWorkflow.getWorkflowId(), inputs, metadata),
-                projectDeploymentWorkflow.getProjectDeploymentId(), PlatformType.AUTOMATION);
+                projectDeploymentWorkflow.getProjectDeploymentId(), PlatformType.AUTOMATION, JobStartSource.CALLER);
+        } catch (RunLimitExceededException runLimitExceededException) {
+            recordSkillCall(eventBuilder, startNanos, ExternalInvocationStatus.ERROR, runLimitExceededException);
+
+            return A2AAgentRun.of(A2AAgentResult.ofFailed(runLimitExceededException.getMessage()));
         } catch (RuntimeException runtimeException) {
             recordSkillCall(eventBuilder, startNanos, ExternalInvocationStatus.ERROR, runtimeException);
 

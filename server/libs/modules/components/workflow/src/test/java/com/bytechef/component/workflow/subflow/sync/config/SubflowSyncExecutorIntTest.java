@@ -66,6 +66,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.mock.env.MockEnvironment;
@@ -113,16 +114,10 @@ class SubflowSyncExecutorIntTest {
         jobService = new JobServiceImpl(
             new InMemoryJobRepository(taskExecutionRepository, JSON_MAPPER));
 
-        when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION))).thenAnswer(invocation -> {
-            JobParametersDTO jobParametersDTO = invocation.getArgument(0);
-
-            Job job =
-                jobService.create(jobParametersDTO, workflowService.getWorkflow(jobParametersDTO.getWorkflowId()));
-
-            jobPrincipalIds.put(Objects.requireNonNull(job.getId()), invocation.getArgument(1));
-
-            return job;
-        });
+        when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION)))
+            .thenAnswer(this::createJob);
+        when(principalJobFacade.createSyncJob(any(), anyLong(), eq(PlatformType.AUTOMATION), any()))
+            .thenAnswer(this::createJob);
         when(childJobPrincipalFactory.createChildJob(anyLong(), any())).thenAnswer(invocation -> {
             JobParametersDTO jobParametersDTO = invocation.getArgument(1);
 
@@ -199,6 +194,16 @@ class SubflowSyncExecutorIntTest {
             Duration.ofSeconds(10), () -> TenantContext.callWithTenantId(
                 "public",
                 () -> subflowSyncExecutor.execute("tool-uuid", "newWorkflowCall", Map.of(), false, null, null)));
+    }
+
+    private Job createJob(InvocationOnMock invocation) {
+        JobParametersDTO jobParametersDTO = invocation.getArgument(0);
+
+        Job job = jobService.create(jobParametersDTO, workflowService.getWorkflow(jobParametersDTO.getWorkflowId()));
+
+        jobPrincipalIds.put(Objects.requireNonNull(job.getId()), invocation.getArgument(1));
+
+        return job;
     }
 
     private void addWorkflow(String workflowId, String tasks, String outputs) {

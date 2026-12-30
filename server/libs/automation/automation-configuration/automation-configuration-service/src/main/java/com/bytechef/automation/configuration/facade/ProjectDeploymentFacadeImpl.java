@@ -84,6 +84,7 @@ import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
@@ -404,7 +405,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             new JobParametersDTO(
                 workflowId, projectDeploymentWorkflow.getInputs(),
                 Map.of("projectVersion", projectDeployment.getProjectVersion())),
-            id, PlatformType.AUTOMATION);
+            id, PlatformType.AUTOMATION, JobStartSource.CALLER);
     }
 
     @Override

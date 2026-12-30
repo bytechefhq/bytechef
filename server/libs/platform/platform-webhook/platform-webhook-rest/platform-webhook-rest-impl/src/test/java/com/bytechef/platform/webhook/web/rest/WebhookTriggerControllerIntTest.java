@@ -61,8 +61,10 @@ import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppInteractivityHandler;
 import com.bytechef.platform.webhook.web.rest.handler.WhatsAppTypedAnswerHandler;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import com.bytechef.web.rest.error.GlobalResponseEntityExceptionHandler;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -83,6 +85,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.ContextConfiguration;
@@ -155,6 +158,9 @@ class WebhookTriggerControllerIntTest {
 
     @MockitoBean
     private TempFileStorage tempFileStorage;
+
+    @Autowired
+    private WebhookTriggerController webhookTriggerController;
 
     @MockitoBean
     private WebhookWorkflowExecutor webhookWorkflowExecutor;
@@ -760,6 +766,40 @@ class WebhookTriggerControllerIntTest {
         verify(webhookWorkflowExecutor, times(5)).executeAsync(any(), any());
     }
 
+    @Test
+    void testARefusedSyncRunIsAnsweredWithTooManyRequests() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(SYNC_EXECUTION_FLAGS);
+        when(webhookWorkflowExecutor.executeSync(any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        createMockMvcWithControllerAdvice().perform(post("/webhooks/{id}", workflowExecutionId.toString()))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().doesNotExist(HttpHeaders.RETRY_AFTER))
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+            .andExpect(
+                jsonPath("$.detail")
+                    .value("Concurrent workflow run limit reached. Try again when a running workflow finishes."));
+    }
+
+    @Test
+    void testARefusedStreamingRunIsAnsweredWithTooManyRequests() throws Exception {
+        when(webhookWorkflowExecutor.getWebhookTriggerFlags(any())).thenReturn(ASYNC_EXECUTION_FLAGS);
+        when(webhookWorkflowExecutor.stream(any(), any(), any()))
+            .thenThrow(RunLimitExceededException.ofConcurrentRuns());
+
+        createMockMvcWithControllerAdvice()
+            .perform(
+                post("/webhooks/{id}/sse", workflowExecutionId.toString()).accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isTooManyRequests())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    private MockMvc createMockMvcWithControllerAdvice() {
+        return MockMvcBuilders.standaloneSetup(webhookTriggerController)
+            .setControllerAdvice(new GlobalResponseEntityExceptionHandler())
+            .build();
+    }
+
     private static String getWorkflowExecutionIdString(String tenantId) {
         return TenantContext.callWithTenantId(
             tenantId,
@@ -771,7 +811,7 @@ class WebhookTriggerControllerIntTest {
         Set<String> usedKeys = ConcurrentHashMap.newKeySet();
 
         RequestLimiter tenantRequestLimiter = new RequestLimiter(
-            tenantId -> new PlanLimits(null, 1, 1),
+            tenantId -> new PlanLimits(null, null, null, 1, 1, null),
             (key, rateLimitPolicy) -> usedKeys.add(key)
                 ? RateLimitDecision.ALLOWED : RateLimitDecision.refused(Duration.ofSeconds(60)),
             new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));

@@ -37,7 +37,10 @@ import com.bytechef.ee.embedded.configuration.facade.ConnectedUserWorkflowFacade
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.JobStartSource;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -191,7 +194,8 @@ class ConnectedUserWorkflowActionsTest {
 
         ArgumentCaptor<JobParametersDTO> jobParametersDTOCaptor = ArgumentCaptor.forClass(JobParametersDTO.class);
 
-        verify(principalJobFacade).createJob(jobParametersDTOCaptor.capture(), eq(11L), eq(PlatformType.AUTOMATION));
+        verify(principalJobFacade).createJob(jobParametersDTOCaptor.capture(), eq(11L), eq(PlatformType.AUTOMATION),
+            eq(JobStartSource.AGENT));
 
         JobParametersDTO jobParametersDTO = jobParametersDTOCaptor.getValue();
 
@@ -212,7 +216,20 @@ class ConnectedUserWorkflowActionsTest {
 
         assertThat(String.valueOf(resultMap.get("message"))).contains("The zendesk connection is not set");
 
-        verify(principalJobFacade, never()).createJob(any(), anyLong(), any());
+        verify(principalJobFacade, never()).createJob(any(), anyLong(), any(), any());
+    }
+
+    @Test
+    void testRunWorkflowNowTellsTheAgentWhyTheRunIsRefused() {
+        when(
+            connectedUserWorkflowFacade.getRunTarget(CONNECTED_USER_RUN, CONNECTED_USER_WORKFLOW_TARGET, WORKFLOW_UUID))
+                .thenReturn(new ConnectedUserWorkflowRunTarget("workflow-id", 11L, null, Map.of()));
+        when(principalJobFacade.createJob(any(), anyLong(), any(), eq(JobStartSource.AGENT)))
+            .thenThrow(RunLimitExceededException.ofRunRate(Duration.ofSeconds(7)));
+
+        assertThatThrownBy(() -> perform("runWorkflowNow", withTarget(Map.of("workflowUuid", WORKFLOW_UUID))))
+            .isInstanceOf(RunLimitExceededException.class)
+            .hasMessage("Workflow run limit reached. Try again in 7 seconds.");
     }
 
     @Test

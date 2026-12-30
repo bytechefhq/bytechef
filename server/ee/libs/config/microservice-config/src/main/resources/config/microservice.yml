@@ -586,8 +586,16 @@ bytechef:
       # Public API requests (/api/automation/v1, /api/embedded/v1, /api/platform/v1) per minute and tenant; at least 1,
       # not set means no limit
       # api-requests-per-minute: 600
+      # Workflow runs started per minute and tenant; at least 1, not set means no limit. Runs started by a trigger count
+      # but are never refused
+      # async-requests-per-minute: 300
       # Requests a tenant may send in one burst, as a multiple of the limit per minute
       burst-multiplier: 2
+      # Workflow runs of a tenant that are active at the same time; at least 1, not set means no limit. Runs started by a
+      # trigger count but are never refused
+      # max-concurrent-executions: 50
+      # An active run that made no progress for this long no longer counts as active. Keep it longer than the task timeout
+      stale-execution-after: 25h
       # Webhook and API Platform (/api/o) requests per minute and tenant; at least 1, not set means no limit. The same
       # number applies to MCP tool calls and to A2A requests, each counted on its own
       # sync-requests-per-minute: 300

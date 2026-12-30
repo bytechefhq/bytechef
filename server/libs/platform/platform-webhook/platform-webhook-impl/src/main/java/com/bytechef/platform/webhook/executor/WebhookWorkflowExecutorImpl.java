@@ -47,10 +47,12 @@ import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry.Registrati
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent;
 import com.bytechef.platform.workflow.coordinator.event.TriggerWebhookEvent.WebhookParameters;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.PendingWebhookEnables;
 import com.bytechef.platform.workflow.execution.SuspendingTasks;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessor;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
+import com.bytechef.platform.workflow.execution.exception.RunLimitExceededException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
@@ -180,11 +182,13 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
             List<Map<String, ?>> outputsList = new ArrayList<>();
 
             for (Object triggerOutputValue : triggerOutputValues) {
+                JobStartSource jobStartSource = outputsList.isEmpty() ? JobStartSource.REQUEST : JobStartSource.TRIGGER;
+
                 AtomicReference<@Nullable Object> collectedWebhookResponse = new AtomicReference<>();
 
                 Job job = executeSyncJob(
                     workflowExecutionId, workflowId, inputMap, triggerOutputValue, collectedWebhookResponse, timeout,
-                    jobIdListener);
+                    jobIdListener, jobStartSource);
 
                 Object webhookResponse = collectedWebhookResponse.get();
 
@@ -205,7 +209,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
             Job job = executeSyncJob(
                 workflowExecutionId, workflowId, inputMap, triggerOutput.value(), collectedWebhookResponse, timeout,
-                jobIdListener);
+                jobIdListener, JobStartSource.REQUEST);
 
             Object webhookResponse = collectedWebhookResponse.get();
 
@@ -377,12 +381,8 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
         jobMetadata.put(MetadataConstants.STREAMED_EXECUTION, true);
 
-        long jobId = TenantContext.callWithTenantId(
-            workflowExecutionId.getTenantId(),
-            () -> principalJobFacade.createJob(
-                new JobParametersDTO(workflowId, inputs, jobMetadata),
-                workflowExecutionId.getJobPrincipalId(),
-                workflowExecutionId.getType()));
+        long jobId = createStreamedJob(
+            workflowExecutionId, new JobParametersDTO(workflowId, inputs, jobMetadata));
 
         Registration registration = sseStreamBridgeRegistry.register(jobId, sseStreamBridge);
 
@@ -396,15 +396,32 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
         return closedCompletion.toCompletableFuture();
     }
 
+    private long createStreamedJob(WorkflowExecutionId workflowExecutionId, JobParametersDTO jobParametersDTO) {
+        try {
+            return TenantContext.callWithTenantId(
+                workflowExecutionId.getTenantId(),
+                () -> principalJobFacade.createJob(
+                    jobParametersDTO, workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getType(),
+                    JobStartSource.REQUEST));
+        } catch (RuntimeException runtimeException) {
+            if (runtimeException.getCause() instanceof RunLimitExceededException runLimitExceededException) {
+                throw runLimitExceededException;
+            }
+
+            throw runtimeException;
+        }
+    }
+
     private Job executeSyncJob(
         WorkflowExecutionId workflowExecutionId, String workflowId, Map<String, ?> inputMap, Object triggerOutputValue,
         AtomicReference<@Nullable Object> collectedWebhookResponse, @Nullable Duration timeout,
-        LongConsumer jobIdListener) {
+        LongConsumer jobIdListener, JobStartSource jobStartSource) {
 
         long jobId = jobSyncExecutor.startJob(
             createJobParameters(workflowExecutionId, workflowId, inputMap, triggerOutputValue),
             jobParameters -> principalJobFacade.createSyncJob(
-                jobParameters, workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getType()));
+                jobParameters, workflowExecutionId.getJobPrincipalId(), workflowExecutionId.getType(),
+                jobStartSource));
 
         jobIdListener.accept(jobId);
 

@@ -48,6 +48,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.List;
@@ -412,8 +413,9 @@ class ProjectDeploymentFacadeAuditIntTest {
 
         String workflowId = publishedProjectWorkflow.getWorkflowId();
 
-        when(principalJobFacade.createJob(any(), eq(projectDeploymentId), eq(PlatformType.AUTOMATION)))
-            .thenReturn(42L);
+        when(principalJobFacade.createJob(
+            any(), eq(projectDeploymentId), eq(PlatformType.AUTOMATION), eq(JobStartSource.CALLER)))
+                .thenReturn(42L);
 
         projectDeploymentFacade.createProjectDeploymentWorkflowJob(projectDeploymentId, workflowId);
 

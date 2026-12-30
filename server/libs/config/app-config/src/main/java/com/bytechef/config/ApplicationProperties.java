@@ -6164,9 +6164,24 @@ public class ApplicationProperties implements InitializingBean {
             private Integer apiRequestsPerMinute;
 
             /**
+             * Workflow runs a tenant may start per minute; must be at least 1
+             */
+            private Integer asyncRequestsPerMinute;
+
+            /**
              * Requests a tenant may send in one burst, as a multiple of the limit per minute; must be at least 1
              */
             private int burstMultiplier;
+
+            /**
+             * Workflow runs of a tenant that may be active at the same time; must be at least 1
+             */
+            private Integer maxConcurrentExecutions;
+
+            /**
+             * Time without progress after which an active workflow run no longer counts as active
+             */
+            private Duration staleExecutionAfter;
 
             /**
              * Webhook and API Platform requests a tenant may send per minute, MCP tool calls and A2A requests are
@@ -6178,8 +6193,20 @@ public class ApplicationProperties implements InitializingBean {
                 return apiRequestsPerMinute;
             }
 
+            public Integer getAsyncRequestsPerMinute() {
+                return asyncRequestsPerMinute;
+            }
+
             public int getBurstMultiplier() {
                 return burstMultiplier;
+            }
+
+            public Integer getMaxConcurrentExecutions() {
+                return maxConcurrentExecutions;
+            }
+
+            public Duration getStaleExecutionAfter() {
+                return staleExecutionAfter;
             }
 
             public Integer getSyncRequestsPerMinute() {
@@ -6190,8 +6217,20 @@ public class ApplicationProperties implements InitializingBean {
                 this.apiRequestsPerMinute = apiRequestsPerMinute;
             }
 
+            public void setAsyncRequestsPerMinute(Integer asyncRequestsPerMinute) {
+                this.asyncRequestsPerMinute = asyncRequestsPerMinute;
+            }
+
             public void setBurstMultiplier(int burstMultiplier) {
                 this.burstMultiplier = burstMultiplier;
+            }
+
+            public void setMaxConcurrentExecutions(Integer maxConcurrentExecutions) {
+                this.maxConcurrentExecutions = maxConcurrentExecutions;
+            }
+
+            public void setStaleExecutionAfter(Duration staleExecutionAfter) {
+                this.staleExecutionAfter = staleExecutionAfter;
             }
 
             public void setSyncRequestsPerMinute(Integer syncRequestsPerMinute) {

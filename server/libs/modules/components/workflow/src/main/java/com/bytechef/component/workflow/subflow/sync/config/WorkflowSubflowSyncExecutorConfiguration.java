@@ -57,6 +57,7 @@ import com.bytechef.platform.job.sync.executor.SyncChildJobPrincipalFactory;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory.ChildJobTarget;
@@ -191,7 +192,8 @@ public class WorkflowSubflowSyncExecutorConfiguration {
                             childJobTarget.workflowId(), subflow.inputsName(), inputs, depth, editorEnvironment,
                             environmentId),
                         jobParametersDTO -> principalJobFacade.createSyncJob(
-                            jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION),
+                            jobParametersDTO, childJobTarget.jobPrincipalId(), PlatformType.AUTOMATION,
+                            JobStartSource.AGENT),
                         true, taskExecutionCompleteEvent -> {});
                 } else {
                     job = jobSyncExecutor.execute(

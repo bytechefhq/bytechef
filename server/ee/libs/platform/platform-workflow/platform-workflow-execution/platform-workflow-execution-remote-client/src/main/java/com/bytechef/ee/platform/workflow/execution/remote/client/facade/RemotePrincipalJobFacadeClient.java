@@ -18,6 +18,7 @@ import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.CreatePrinc
 import com.bytechef.ee.platform.workflow.execution.remote.grpc.proto.PrincipalJobFacadeRemoteServiceGrpc;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.workflow.execution.JobStartSource;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import java.time.Duration;
 import java.util.concurrent.TimeUnit;
@@ -73,6 +74,14 @@ public class RemotePrincipalJobFacadeClient implements PrincipalJobFacade {
     }
 
     @Override
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    public long createJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, JobStartSource jobStartSource) {
+
+        return createJob(jobParametersDTO, jobPrincipalId, type);
+    }
+
+    @Override
     public long createJobWithoutStarting(
         JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, LongConsumer jobCreatedCallback) {
 
@@ -83,6 +92,14 @@ public class RemotePrincipalJobFacadeClient implements PrincipalJobFacade {
     public Job createSyncJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type) {
         return platformWorkflowExecutionProtoMapper.toJob(
             getStub().createSyncJob(toCreatePrincipalJobRequest(jobParametersDTO, jobPrincipalId, type)));
+    }
+
+    @Override
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    public Job createSyncJob(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, JobStartSource jobStartSource) {
+
+        return createSyncJob(jobParametersDTO, jobPrincipalId, type);
     }
 
     @Override

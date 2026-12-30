@@ -25,6 +25,7 @@ import com.bytechef.platform.plan.config.PlatformPlanAutoConfiguration;
 import com.bytechef.platform.ratelimit.LocalRateLimiter;
 import com.bytechef.platform.ratelimit.RateLimiter;
 import com.bytechef.platform.ratelimit.RedisRateLimiter;
+import com.bytechef.platform.ratelimit.RequestLimiter;
 import com.bytechef.platform.ratelimit.web.RequestLimitFilter;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -60,6 +61,14 @@ class RateLimitAutoConfigurationTest {
             .rootCause()
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("bytechef.plan.enforcement.provider=redis needs a Redis connection"));
+    }
+
+    @Test
+    void testWithoutAPlanLimitsProviderNothingIsRegistered() {
+        new ApplicationContextRunner()
+            .withConfiguration(AutoConfigurations.of(RateLimitAutoConfiguration.class))
+            .run(context -> assertThat(context).hasNotFailed()
+                .doesNotHaveBean(RequestLimiter.class));
     }
 
     @Test

@@ -16,23 +16,36 @@
 
 package com.bytechef.platform.plan.domain;
 
+import java.time.Duration;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 public record PlanLimits(
-    @Nullable Integer apiRequestsPerMinute, @Nullable Integer syncRequestsPerMinute, int burstMultiplier) {
+    @Nullable Integer apiRequestsPerMinute, @Nullable Integer asyncRequestsPerMinute,
+    @Nullable Integer maxConcurrentExecutions, @Nullable Integer syncRequestsPerMinute, int burstMultiplier,
+    @Nullable Duration staleExecutionAfter) {
 
-    public static final PlanLimits UNLIMITED = new PlanLimits(null, null, 1);
+    public static final PlanLimits UNLIMITED = new PlanLimits(null, null, null, null, 1, null);
 
     public PlanLimits {
         validateLimit("apiRequestsPerMinute", apiRequestsPerMinute);
+        validateLimit("asyncRequestsPerMinute", asyncRequestsPerMinute);
+        validateLimit("maxConcurrentExecutions", maxConcurrentExecutions);
         validateLimit("syncRequestsPerMinute", syncRequestsPerMinute);
 
         if (burstMultiplier < 1) {
             throw new IllegalArgumentException(
                 "Plan limit burstMultiplier must be at least 1, but it is " + burstMultiplier);
+        }
+
+        if (maxConcurrentExecutions != null &&
+            (staleExecutionAfter == null || !staleExecutionAfter.isPositive())) {
+
+            throw new IllegalArgumentException(
+                "Plan limit maxConcurrentExecutions needs a positive staleExecutionAfter, but it is " +
+                    staleExecutionAfter);
         }
     }
 

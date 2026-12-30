@@ -22,6 +22,7 @@ import com.bytechef.exception.AbstractErrorType;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.exception.TooManyRequestsException;
 import graphql.GraphQLError;
 import graphql.Scalars;
 import graphql.execution.ExecutionStepInfo;
@@ -96,6 +97,17 @@ class GlobalDataFetcherExceptionResolverTest {
         assertThat(graphQLError.getErrorType()).isEqualTo(GraphQlErrorType.CONFLICT);
         assertThat(graphQLError.getMessage()).isEqualTo("Already decided");
         assertThat(graphQLError.getExtensions()).containsEntry("errorCode", "error.string.101");
+    }
+
+    @Test
+    void testTooManyRequestsExceptionResolvesToBadRequestWithItsMessage() {
+        GraphQLError graphQLError = globalDataFetcherExceptionResolver.resolveToSingleError(
+            new TooManyRequestsException("Limit reached.", null), createDataFetchingEnvironment());
+
+        assertThat(graphQLError).isNotNull();
+        assertThat(graphQLError.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+        assertThat(graphQLError.getMessage()).isEqualTo("Limit reached.");
+        assertThat(graphQLError.getExtensions()).containsEntry("errorCode", "TOO_MANY_REQUESTS");
     }
 
     @Test
