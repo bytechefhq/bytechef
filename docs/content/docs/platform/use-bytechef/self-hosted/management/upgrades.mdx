@@ -34,6 +34,47 @@ Because migrations run at startup, always take a database backup before deployin
 
 ## Changes that need action
 
+### Component HTTP requests refuse internal addresses
+
+HTTP requests that components send, such as those of the **HTTP Client** component, API connectors and the
+**File Storage** download action, no longer reach loopback, private, link-local and carrier-grade NAT addresses. The same
+check applies to redirects and proxies. A workflow that calls an internal service fails after the upgrade with an error
+such as `URL host 'jira.internal' resolves to a private or loopback address, which is not allowed`.
+
+Before you upgrade, list the internal hosts your workflows call:
+
+```bash
+BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS=jira.internal,*.corp.local,10.0.0.0/8
+```
+
+Follow these rules for the entries:
+
+- Write a host name without a scheme, port or path: `jira.internal`, not `https://jira.internal:8080/`.
+- `*.corp.local` matches every subdomain, but not `corp.local` itself. A `*` alone matches nothing.
+- A range covers a host when each of its internal addresses is in one of the listed ranges.
+
+ByteChef does not start when an entry that contains `/` is not a valid range, and the error names the setting. This also
+applies to the other private host lists. Keep the list as short as you can: every workflow author can reach every host on
+it. In a distributed deployment, set the list on every app.
+
+If your server reaches the internet through a proxy and cannot resolve external host names itself, list the external hosts
+your workflows call too. Otherwise their requests fail with `Cannot resolve URL host`.
+
+OAuth2 token and refresh requests of connections other than **MCP Client** are not checked.
+
+### Private host lists have a new name
+
+`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS` is now `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS`, and
+`BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` is now `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_PRIVATE_HOSTS`. The former names still
+work, so you can rename them later.
+
+### Distributed apps expose fewer actuator endpoints
+
+In a distributed Enterprise deployment, the apps now expose only the `health`, `info` and `metrics` actuator
+endpoints. To use another one, such as `loggers`, list it with the others in
+`MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`. Actuator uses the same port as the app and some of the apps do not require a
+login, so block `/actuator/**` at your ingress and keep the ports of the other apps on the internal network.
+
 ### Components that are off by default
 
 The **Bash** and **Filesystem** components give workflows direct access to the server, so they are off unless you turn
@@ -44,34 +85,6 @@ Before you upgrade, look for steps whose type starts with `bash/v1` or `filesyst
   trust every workflow author with the server itself.
 - Replace Bash steps with the Script component's Bash action, which needs an enabled runner. See
   [Migrating from the Bash component](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component).
-
-### Component HTTP requests refuse internal addresses
-
-HTTP requests that components send, such as those of the **HTTP Client** component, API connectors and the
-**File Storage** download action, no longer reach loopback, private, link-local and carrier-grade NAT addresses. The same
-check applies to redirects and proxies. A workflow that calls an internal service fails after the upgrade with
-`resolves to a private or loopback address, which is not allowed`.
-
-Before you upgrade, list the internal hosts your workflows call:
-
-```bash
-BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS=jira.internal,*.corp.local,10.0.0.0/8
-```
-
-The list accepts host names, `*.corp.local` wildcards and address ranges. Keep it as short as you can: every workflow
-author can reach every host on it.
-
-### Private host lists have a new name
-
-`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS` is now `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS`, and
-`BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` is now `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_PRIVATE_HOSTS`. The former names still
-work, so you can rename them later.
-
-### Distributed apps expose fewer actuator endpoints
-
-In a distributed Enterprise deployment, the apps now expose only the `health`, `info`, `metrics` and `prometheus` actuator
-endpoints. To use another one, such as `loggers`, list it with the others in
-`MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`, and keep the actuator port off the public network.
 
 ## Before every upgrade
 

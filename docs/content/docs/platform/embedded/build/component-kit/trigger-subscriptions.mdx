@@ -58,7 +58,7 @@ subscription overrides it; otherwise there is no secret and no event is sent.
 - The URL must use `http` or `https` and have a host.
 - A host that does not resolve, or that resolves to a private, loopback, link-local, CGNAT, IPv6 unique-local or
   multicast address, is rejected, unless the host is listed in `bytechef.webhook-delivery.allowed-private-hosts`
-  (comma-separated, matched exactly and ignoring case).
+  (comma-separated host names, ignoring case, `*.corp.local` wildcards or `10.0.0.0/8` ranges).
 - The rules apply when you save the environment URL, when you create or update a subscription, and again at delivery
   time. At delivery time, a host that does not resolve counts as a network error, so the delivery is retried.
 
