@@ -146,6 +146,22 @@ class AiAgentServiceIntTest {
     }
 
     @Test
+    void testUpdateRespondentsSavesTheAgent() {
+        AiAgent agent = agentService.create(getAgent("support-bot"));
+
+        Map<String, Object> settings = Map.of(
+            "respondents", List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com")));
+
+        agent.setSettings(settings);
+
+        AiAgent updatedAgent = agentService.updateRespondents(agent, 0, 1);
+
+        AiAgent savedAgent = agentService.getAgent(updatedAgent.getId());
+
+        assertThat(savedAgent.getSettings()).isEqualTo(settings);
+    }
+
+    @Test
     void testDeleteAgent() {
         AiAgent agent = agentService.create(getAgent("support-bot"));
 

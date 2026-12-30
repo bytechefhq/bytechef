@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.automation.ai.agent.channel.AgentChannelResolver;
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
@@ -48,7 +49,12 @@ import com.bytechef.component.microsoft.teams.bot.MicrosoftTeamsBotComponentHand
 import com.bytechef.component.slack.SlackComponentHandler;
 import com.bytechef.component.telegram.TelegramComponentHandler;
 import com.bytechef.component.whatsapp.WhatsAppComponentHandler;
+import com.bytechef.evaluator.Evaluator;
+import com.bytechef.evaluator.SpelEvaluator;
 import com.bytechef.jackson.config.JacksonConfiguration;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.domain.Property;
@@ -82,6 +88,9 @@ class AiAgentWorkflowUtilsTest {
     private static final String MCP_TOOLS_TYPE = "mcpClient/v1/mcpTools";
     private static final UUID AGENT_UUID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final String STORED_SCHEDULE_PROMPT = "Summarize today's news";
+
+    private static final List<Respondent> RESPONDENTS = List.of(
+        new Respondent(Place.BYTECHEF, "ana@example.com", "Ana ${secret}"), new Respondent(Place.SLACK, "U1", null));
 
     private static final SubAgentResolver NO_SUB_AGENTS = referenceId -> {
         throw new AssertionError("Task 8 fixtures carry no SUB_AGENT elements");
@@ -2565,6 +2574,174 @@ class AiAgentWorkflowUtilsTest {
                 "conversationId", "text", null, "text", "channel", null, Map.of(), Map.of(), null, "threadId", null,
                 personIdPath),
             new ApprovalDelivery("acme", "acme", true, approvalPropertyNames), null);
+    }
+
+    @Test
+    void testRespondentsAreWrittenToTheGateAndTheApprovalTool() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                createAgentWithRespondents(), List.of(createChannel(AiAgentChannelType.CHAT, 1L, 0, Map.of())),
+                gatedAndApprovalToolElements()));
+
+        Object gateRespondents = parameters(findTool(tools, "aiAgentUtils/v1/approvalToolGate")).get("respondents");
+
+        assertThat(gateRespondents).isEqualTo(
+            List.of(
+                Map.of("place", "BYTECHEF", "id", "ana@example.com", "name", "=literal:Ana ${secret}"),
+                Map.of("place", "SLACK", "id", "U1")));
+        assertThat(parameters(findTool(tools, "approval/v1/requestApproval"))).isEqualTo(
+            Map.of("respondents", gateRespondents));
+        assertThat(parameters(findTool(tools, "aiAgentUtils/v1/askUserQuestionTool")))
+            .doesNotContainKey("respondents");
+    }
+
+    @Test
+    void testApprovalTaskChannelAlwaysRunsWithRespondents() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                createAgentWithRespondents(), List.of(createChannel(AiAgentChannelType.CHAT, 1L, 0, Map.of())),
+                gatedAndApprovalToolElements()));
+
+        for (String type : List.of("aiAgentUtils/v1/approvalToolGate", "approval/v1/requestApproval")) {
+            assertThat(approvalChannels(findTool(tools, type)))
+                .extracting(
+                    approvalChannel -> approvalChannel.get("type"),
+                    approvalChannel -> approvalChannel.get("parameters"))
+                .containsExactly(tuple("chat/v1/chat", Map.of()), tuple("approvalTask/v1/approvalTask", Map.of()));
+        }
+    }
+
+    @Test
+    void testTheGateReadsTheSavedRespondents() {
+        Evaluator evaluator = SpelEvaluator.builder()
+            .build();
+
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                createAgentWithRespondents(), twoChannelFixtureChannels(), gatedAndApprovalToolElements()));
+
+        for (String type : List.of("aiAgentUtils/v1/approvalToolGate", "approval/v1/requestApproval")) {
+            Map<String, Object> evaluatedParameters = evaluator.evaluate(
+                parameters(findTool(tools, type)), Map.of("secret", "leaked"));
+
+            assertThat(Respondents.fromContinueParameters(evaluatedParameters)).contains(RESPONDENTS);
+        }
+    }
+
+    @Test
+    void testAnUnreadableListLetsNobodyAnswer() {
+        AiAgent agent = createAgentWithRespondents();
+
+        agent.setSettings(Map.of("respondents", "anyone"));
+
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(agent, twoChannelFixtureChannels(), gatedAndApprovalToolElements()));
+
+        for (String type : List.of("aiAgentUtils/v1/approvalToolGate", "approval/v1/requestApproval")) {
+            assertThat(parameters(findTool(tools, type)).get("respondents")).isEqualTo(List.of());
+        }
+    }
+
+    @Test
+    void testAnMcpServerThatAsksFirstGetsTheRespondentsWithoutAnApprovalGateElement() {
+        List<Map<String, Object>> tools = tools(
+            generateClusterElements(
+                createAgentWithRespondents(), twoChannelFixtureChannels(),
+                List.of(createMcpElement(1L, createPermissions("allow", "ask"), false))));
+
+        assertThat(parameters(findTool(tools, "aiAgentUtils/v1/approvalToolGate")))
+            .containsOnlyKeys("name", "respondents");
+    }
+
+    @Test
+    void testTheQuestionToolOfAScheduledAgentGetsNoRespondents() {
+        AiAgentChannel scheduleChannel = scheduleChannel(4L, 1, slackQuestionChannel("C1"));
+
+        scheduleChannel.setConnectionId(77L);
+
+        Map<String, Object> askUserQuestionTool = askUserQuestionTool(
+            createAgentWithRespondents(), List.of(scheduleChannel));
+
+        assertThat(approvalChannels(askUserQuestionTool)).hasSize(1);
+        assertThat(JsonUtils.write(askUserQuestionTool)).doesNotContain("respondents", "ana@example.com");
+    }
+
+    @Test
+    void testASlackAgentWithRespondentsAsksItsQuestionsWithoutThem() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgentWithRespondents(), List.of(createChannel("slack", 20L, 0, Map.of())),
+            gatedAndApprovalToolElements(), createComponentChannelResolver(new SlackComponentHandler()));
+
+        Map<String, Object> askUserQuestionTool = toolByType(
+            clusterElements, "aiAgentUtils/v1/askUserQuestionTool");
+
+        assertThat(approvalChannels(askUserQuestionTool))
+            .extracting(approvalChannel -> approvalChannel.get("name"))
+            .containsExactly("slack_1_question");
+        assertThat(JsonUtils.write(askUserQuestionTool)).doesNotContain("respondents", "ana@example.com");
+
+        for (String type : List.of("aiAgentUtils/v1/approvalToolGate", "approval/v1/requestApproval")) {
+            Map<String, Object> approvalTool = toolByType(clusterElements, type);
+
+            assertThat(parameters(approvalTool)).containsKey("respondents");
+            assertThat(JsonUtils.write(approvalTool)).doesNotContain("questionPersonId", "questionConversationId");
+        }
+    }
+
+    @Test
+    void testConnectionRefsMatchTheChannelNodesWithRespondents() {
+        AiAgent agent = createAgentWithRespondents();
+
+        String definition = generate(
+            agent, twoChannelFixtureChannels(), gatedAndApprovalToolElements(), NO_SUB_AGENTS, null,
+            CHANNEL_RESOLVER);
+
+        List<String> connectionKeys = buildConnectionRefs(
+            agent, twoChannelFixtureChannels(), gatedAndApprovalToolElements(), CHANNEL_RESOLVER)
+                .stream()
+                .filter(connectionRef -> "aiAgent_1".equals(connectionRef.workflowNodeName()))
+                .map(AiAgentWorkflowUtils.ConnectionRef::workflowConnectionKey)
+                .toList();
+
+        assertThat(connectionKeys)
+            .contains("stripe_1", "telegram_1_approvalGate", "telegram_1_approvalTool")
+            .allSatisfy(connectionKey -> assertThat(definition).contains("\"" + connectionKey + "\""));
+    }
+
+    @Test
+    void testTheInputOfTheAgentTaskHasNoRespondents() {
+        Map<String, Object> parsed = JsonUtils.read(
+            generate(
+                createAgentWithRespondents(), twoChannelFixtureChannels(), gatedAndApprovalToolElements(),
+                NO_SUB_AGENTS, null, CHANNEL_RESOLVER),
+            new TypeReference<>() {});
+
+        WorkflowTask workflowTask = new WorkflowTask(tasks(parsed).get(1));
+
+        Map<String, ?> input = workflowTask.evaluateParameters(Map.of(), SpelEvaluator.builder()
+            .build(), true);
+
+        assertThat(input).isNotEmpty();
+        assertThat(JsonUtils.write(input)).doesNotContain("respondents", "ana@example.com");
+    }
+
+    private static AiAgent createAgentWithRespondents() {
+        AiAgent agent = createAgent();
+
+        Map<String, Object> parameters = Respondents.toContinueParameters(RESPONDENTS, List.of());
+
+        agent.setSettings(Map.of("respondents", parameters.get("respondents")));
+
+        return agent;
+    }
+
+    private static List<AiAgentElement> gatedAndApprovalToolElements() {
+        AiAgentElement approvalToolElement = new AiAgentElement(1L, AiAgentElement.KIND_APPROVAL_TOOL);
+
+        approvalToolElement.setId(4L);
+        approvalToolElement.setPosition(4);
+
+        return List.of(createRefundElement(2L), createApprovalGateElement(3L), approvalToolElement);
     }
 
     private static Map<String, Object> slackQuestionChannel(String channel) {

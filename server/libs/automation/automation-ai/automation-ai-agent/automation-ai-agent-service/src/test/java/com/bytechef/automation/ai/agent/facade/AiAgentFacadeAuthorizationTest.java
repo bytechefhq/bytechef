@@ -188,6 +188,21 @@ class AiAgentFacadeAuthorizationTest {
     }
 
     @Test
+    void testUpdateAgentRespondentsRequiresAgentEdit() {
+        assertExpression(AGENT_EDIT_BY_ID, "updateAgentRespondents", long.class, List.class, List.class);
+    }
+
+    @Test
+    void testGetAgentRespondentsRequiresAgentView() {
+        assertExpression(AGENT_VIEW_BY_ID, "getAgentRespondents", long.class);
+    }
+
+    @Test
+    void testFetchAgentRespondentsProblemRequiresAgentView() {
+        assertExpression(AGENT_VIEW_BY_ID, "fetchAgentRespondentsProblem", long.class);
+    }
+
+    @Test
     void testAddAgentChannelRequiresAgentEdit() {
         assertExpression(AGENT_EDIT_BY_AGENT_ID, "addAgentChannel", long.class, String.class, Map.class, Long.class);
     }
@@ -250,7 +265,7 @@ class AiAgentFacadeAuthorizationTest {
 
         assertThat(facadeMethods)
             .as("methods of AiAgentFacade (empty here means the discovery filter is broken, not that all is well)")
-            .hasSize(30);
+            .hasSize(33);
 
         assertThat(
             facadeMethods.stream()

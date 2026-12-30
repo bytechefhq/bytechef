@@ -21,11 +21,15 @@ import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentsProblem;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -42,6 +46,10 @@ public interface AiAgentFacade {
 
     AiAgentDTO getAgent(long id);
 
+    Optional<AiAgentRespondentsProblem> fetchAgentRespondentsProblem(long id);
+
+    List<AiAgentRespondentDTO> getAgentRespondents(long id);
+
     List<AiAgentDTO> getAgents(long workspaceId);
 
     List<AiAgentDeploymentDTO> getAgentDeployments(long workspaceId);
@@ -53,6 +61,8 @@ public interface AiAgentFacade {
     List<ChatAgentDTO> getWorkspaceChatAgents(long workspaceId, long environmentId);
 
     AiAgentDTO updateAgent(long id, String title, String description, String instructions);
+
+    void updateAgentRespondents(long id, List<Respondent> baseRespondents, List<Respondent> respondents);
 
     void updateAgentSettings(long id, Map<String, Object> settings);
 

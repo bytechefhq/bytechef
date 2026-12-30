@@ -106,6 +106,14 @@ public final class McpToolPermissions {
             toolPermissions.containsValue(McpToolPermission.ASK);
     }
 
+    public McpToolPermission getReadOnlyToolsPermission() {
+        return readOnlyToolsPermission;
+    }
+
+    public McpToolPermission getWriteToolsPermission() {
+        return writeToolsPermission;
+    }
+
     public McpToolPermission resolve(String remoteToolName, @Nullable Boolean readOnlyHint) {
         McpToolPermission toolPermission = toolPermissions.get(remoteToolName);
 
