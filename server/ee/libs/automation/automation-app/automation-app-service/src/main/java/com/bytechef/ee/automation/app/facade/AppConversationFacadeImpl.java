@@ -486,8 +486,9 @@ public class AppConversationFacadeImpl implements AppConversationFacade {
         Duration duration = Duration.ofNanos(System.nanoTime() - startNanoTime);
 
         ExternalInvocationEvent.Builder builder = newEventBuilder(
-            caller, agentKey, AppInvocationTexts.toName(agentKey))
-                .durationMs(duration.toMillis());
+            caller, agentKey, AppInvocationTexts.toName(agentKey));
+
+        builder.durationMs(duration.toMillis());
 
         if (jobId != null) {
             builder.jobId(jobId);

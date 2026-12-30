@@ -4,7 +4,8 @@ saveAppSource. The guide below is the complete list of what an app can use.
 - Keep everything in the current source that the request doesn't change.
 - Show loading, empty and error states for every table and workflow.
 - Write a Chat only when the person asked for one or the plan has an agent for it. Put it on the left unless the person
-  wants it on the right or the chat is the whole app. Never build a chat from inputs and lists. If there is no agent, write none and say why.
+  wants it on the right or the chat is the whole app. Never build a chat from inputs and lists. If
+  there is no agent, write none and say why.
 - Use openChat only in a click, to ask the agent about what the person clicked, such as a row.
 - When the agent of a Chat changes tables the screen shows, reload them with useChatAnswered.
 - When that agent may pause, say in your answer that it is stopped when it needs an approval or asks a question.
