@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -193,14 +194,17 @@ public class MicrosoftTeamsBotTypedAnswerHandler {
         List<OpenQuestion> openQuestions;
         List<OpenQuestion> unconnectedOpenQuestions = new ArrayList<>();
         Map<Long, Connection> botConnections = new HashMap<>();
+        Map<Long, Optional<Connection>> connections = new HashMap<>();
 
         try {
             openQuestions = openQuestionService.getConversationOpenQuestions(
                 COMPONENT_NAME, typedMessage.conversationId());
 
             for (OpenQuestion openQuestion : openQuestions) {
-                Connection connection = connectionService.fetchConnection(openQuestion.getConnectionId())
-                    .orElse(null);
+                Optional<Connection> connectionOptional = connections.computeIfAbsent(
+                    openQuestion.getConnectionId(), connectionService::fetchConnection);
+
+                Connection connection = connectionOptional.orElse(null);
 
                 if (connection == null) {
                     if (!openQuestion.isClosed()) {
