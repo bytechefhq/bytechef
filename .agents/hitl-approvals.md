@@ -10,7 +10,7 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
-  A reply typed in Slack, Telegram, WhatsApp or Discord can answer a question, never an approval or a form.
+  A reply typed in Slack, Telegram, WhatsApp, Discord or Microsoft Teams can answer a question, never an approval or a form.
   In a streamed chat (`STREAMED_EXECUTION` on the job) a question is asked in the chat and the tool's channels are
   ignored. When a chat's connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run
   without an answer.
@@ -19,7 +19,7 @@ Tasks inbox section). Load-bearing pieces:
   channel delivered. A channel whose `questionTriggerName` is set is used only in runs of that trigger; a schedule's
   `questionChannel` (`AiAgentWorkflowUtils`, checked when the agent is published in
   `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack, Telegram,
-  WhatsApp or Discord agent (see "Questions in a Slack conversation" and the sections after it). Slack (`SlackQuestionBlocks`, `signingSecret`),
+  WhatsApp, Discord or Microsoft Teams Bot agent (see "Questions in a Slack conversation" and the sections after it). Slack (`SlackQuestionBlocks`, `signingSecret`),
   Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken` or `answeredThroughTrigger`), Discord (`DiscordQuestionComponents`, public key or `answeredThroughTrigger`) and
   the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message, and WhatsApp shows one
   single-choice question as buttons or a list (`WhatsAppQuestionChoices`, `appSecret`); anything they cannot show,
@@ -418,7 +418,7 @@ Tasks inbox section). Load-bearing pieces:
 ## Questions in a Slack conversation
 
 An agent that a Slack message starts asks in the conversation of that message, and a typed reply there answers the
-question. Telegram, WhatsApp and Discord do this too, see the next sections. Not tried in a real Slack workspace.
+question. Telegram, WhatsApp, Discord and the Microsoft Teams Bot do this too, see the next sections. Not tried in a real Slack workspace.
 
 - **The channel.** With Ask user question on, `AiAgentWorkflowUtils.buildConversationQuestionChannel` adds a question
   channel for each agent channel whose trigger declares a person (`agentRequest().personId(path)`) and whose approval
@@ -514,8 +514,8 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
   - A typed message that has claimed the row and then loses to a click is dropped: it neither answers nor starts a run.
     The log names the question, the job and the outcome.
   - When the resume still throws on Slack's last retry, the message is lost.
-- **Not built:** typed answers in messengers other than Slack, Telegram, WhatsApp (Meta) and Discord, to Ask and Wait
-  and to the questions of a schedule.
+- **Not built:** typed answers in messengers other than Slack, Telegram, WhatsApp (Meta), Discord and the Microsoft Teams
+  Bot, to Ask and Wait and to the questions of a schedule.
 
 ## Questions in a Telegram chat
 
@@ -625,6 +625,38 @@ question. It works as in Slack except for what follows. Not tried with a real bo
 - **Known limits:**
   - A message that arrives while ByteChef restarts is lost, as every message to the bot.
   - Without the Message Content intent, a message in a server has no text unless it mentions the bot.
+
+## Questions in a Microsoft Teams conversation
+
+An agent that a message to a Microsoft Teams bot starts asks in that chat or thread, and a typed message there answers
+the question. It works as in Slack except for what follows. Not tried with a real bot.
+
+- **The receipt** is returned for every question with a `questionPersonId`, also when the card has only the link, so
+  typing answers it too. The conversation id of a channel names the thread, so the receipt has no thread id. The person
+  is `from.id`, not the Entra object ID, because a guest can have none.
+- **Which messages.** A POST to the `/webhooks/{id}` or `/webhooks/{id}/sse` of a Teams New Message trigger, after
+  `MicrosoftTeamsBotInteractivityHandler` found that it is not a card press. The message needs text and no picture or
+  file. Teams adds a `text/html` attachment to a formatted message, and that one is ignored. The shared
+  `/microsoft-teams/interactivity` address takes no typed answers.
+- **Which connection.** The Bot Framework JWT names the bot. Per stored question, the App ID of its connection must
+  be that of the message, and so must the Microsoft tenant when both are known and the connection has it as a GUID.
+- **Which question.** Teams message ids are not compared, so time decides: the `timestamp` must be after `created_date`.
+  A quote (`quotedReply` entity) of the question needs no later time. A quote of another message answers nothing in a
+  private or group chat. In a channel it still answers, because the thread already names the place,
+  unless the quoted question was itself answered by typing: its row is still found, so the message passes on. While a
+  question is still being posted, any quote waits for it.
+- **Waiting.** ByteChef does not count on Teams to send a message again. While the result is `RETRY`, the handler tries
+  every 500 milliseconds for up to 10 seconds inside the request, and then once more as the last attempt. Then a question
+  that is still being posted or a step that is not suspended passes on, and a resume that throws drops the message and
+  releases the claim. A lookup that fails before any resume failed passes on at once.
+- **After an answer** the card is replaced by `MicrosoftTeamsBotCardUpdater`, which the presses use too.
+- **Known limits:**
+  - `created_date` is the server's clock and `timestamp` is Microsoft's, so the servers need a synchronised clock. When a
+    message from up to 30 seconds before the question passes on, the log says so.
+  - In a channel or a group chat the bot sees only messages that mention it. Teams does not deliver document files to it
+    there, so the text of such a message is taken as the answer.
+  - Only a `quotedReply` entity counts as a quote. To check with a real bot: that its `messageId` is the id that the send
+    call returned, and that a quote of an unrelated message carries it too.
 
 ## AI-agent approval gate
 
