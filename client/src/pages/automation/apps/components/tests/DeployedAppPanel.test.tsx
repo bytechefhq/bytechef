@@ -6,6 +6,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import DeployedAppPanel from '../DeployedAppPanel';
 
 const hoisted = vi.hoisted(() => ({
+    agentsFailing: false,
     appInstanceAgents: [] as AppAgentType[],
     confirmedNeeds: [] as Record<string, unknown>[],
     listScopes: {apiCollections: true, connections: true, projectDeployments: true, projects: true, tables: true},
@@ -32,8 +33,8 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         isLoading: false,
     })),
     useAppInstanceAgentsQuery: vi.fn(() => ({
-        data: {appInstanceAgents: hoisted.appInstanceAgents},
-        isError: false,
+        data: hoisted.agentsFailing ? undefined : {appInstanceAgents: hoisted.appInstanceAgents},
+        isError: hoisted.agentsFailing,
     })),
     useAppMissingNeedsQuery: vi.fn(() => ({data: {appMissingNeeds: hoisted.missingNeeds}})),
     useDataTablesQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
@@ -145,6 +146,7 @@ describe('DeployedAppPanel', () => {
             projects: true,
             tables: true,
         };
+        hoisted.agentsFailing = false;
         hoisted.appInstanceAgents = [];
         hoisted.missingNeeds = [];
 
@@ -271,6 +273,24 @@ describe('DeployedAppPanel', () => {
 
         expect(within(dunningItem).getByText('Filled with this deployment')).toBeInTheDocument();
         expect(within(dunningItem).queryByText('Slack: Send message')).not.toBeInTheDocument();
+    });
+
+    it('says that what a confirmed agent can do could not be loaded, and nothing at a workflow', () => {
+        hoisted.agentsFailing = true;
+        hoisted.confirmedNeeds = [
+            hoisted.confirmedNeeds[1],
+            {
+                ...hoisted.confirmedNeeds[1],
+                key: 'support',
+                kind: 'AGENT',
+                need: {label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'},
+                needHash: 'hash-support',
+            },
+        ];
+
+        renderPanel();
+
+        expect(screen.getAllByText('What this agent can do could not be loaded.')).toHaveLength(1);
     });
 
     it('lists the confirmed needs, marks the ones the live version does not use and withdraws one', async () => {

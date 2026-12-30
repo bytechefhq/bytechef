@@ -15,6 +15,7 @@ export const toAgentTool = (
     approval: AppAgentApproval.None,
     block: AppAgentBlock.Never,
     componentName: 'slack',
+    depth: 0,
     kind: AppAgentToolKind.Tool,
     label: 'Slack: Send message',
     name: 'sendMessage',

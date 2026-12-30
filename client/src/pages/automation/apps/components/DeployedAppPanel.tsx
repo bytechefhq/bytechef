@@ -131,7 +131,11 @@ const DeployedAppPanel = ({
         hasConfirmedKind(confirmedNeedsData, AppNeedKind.Agent) ||
         hasConfirmedKind(confirmedNeedsData, AppNeedKind.Workflow);
 
-    const {appAgents, getAbilities} = useAppAgents({appInstanceId: appInstance.id, enabled: runsWorkflows});
+    const {
+        appAgents,
+        failed: agentsFailed,
+        getAbilities,
+    } = useAppAgents({appInstanceId: appInstance.id, enabled: runsWorkflows});
 
     const {workflowLabel} = useAppWorkflowNames(
         appInstance.workspaceId,
@@ -235,6 +239,7 @@ const DeployedAppPanel = ({
                 group === 'agents' || group === 'workflows'
                     ? getAbilities(need as AppAgentNeedType | AppWorkflowNeedType)
                     : undefined,
+            agentFailed: group === 'agents' && agentsFailed,
             details,
             linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, tableNeeds) : [],
             title,
@@ -390,7 +395,7 @@ const DeployedAppPanel = ({
                         {confirmedNeeds.length > 0 && (
                             <ul className="space-y-2">
                                 {confirmedNeeds.map((confirmedNeed) => {
-                                    const {abilities, details, linkTexts, title, visitorTexts} =
+                                    const {abilities, agentFailed, details, linkTexts, title, visitorTexts} =
                                         describeConfirmedNeed(confirmedNeed);
                                     const fillingName = getFillingName(confirmedNeed);
 
@@ -415,7 +420,7 @@ const DeployedAppPanel = ({
 
                                                 <AppLinkTexts texts={linkTexts} />
 
-                                                {abilities && <AppAgentAbilities abilities={abilities} />}
+                                                <AppAgentAbilities abilities={abilities} failed={agentFailed} />
 
                                                 <span className="text-xs">
                                                     {fillingName ? `Filled with ${fillingName}` : 'Filled'}

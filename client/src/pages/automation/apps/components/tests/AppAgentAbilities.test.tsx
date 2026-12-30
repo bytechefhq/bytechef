@@ -79,9 +79,14 @@ describe('AppAgentAbilities', () => {
                     tools: [
                         toAgentTool({kind: AppAgentToolKind.McpServer, label: 'Docs'}),
                         toAgentTool({...calledAgent, approval: AppAgentApproval.Asks}),
-                        toAgentTool({label: 'Stripe: Refund', viaAgent: 'Refund agent'}),
-                        toAgentTool({kind: AppAgentToolKind.Agent, label: 'Audit agent', viaAgent: 'Refund agent'}),
-                        toAgentTool({label: 'Sheets: Add row', viaAgent: 'Audit agent'}),
+                        toAgentTool({depth: 1, label: 'Stripe: Refund', viaAgent: 'Refund agent'}),
+                        toAgentTool({
+                            depth: 1,
+                            kind: AppAgentToolKind.Agent,
+                            label: 'Audit agent',
+                            viaAgent: 'Refund agent',
+                        }),
+                        toAgentTool({depth: 2, label: 'Sheets: Add row', viaAgent: 'Audit agent'}),
                         toAgentTool({kind: AppAgentToolKind.KnowledgeBase, label: 'Handbook'}),
                     ],
                 })}
@@ -107,9 +112,35 @@ describe('AppAgentAbilities', () => {
         expect(within(auditItem).queryByText('Stripe: Refund')).not.toBeInTheDocument();
     });
 
+    it('keeps the tools of two called agents with the same name apart', () => {
+        const calledAgent = toAgentTool({kind: AppAgentToolKind.Agent, label: 'Helper'});
+
+        render(
+            <AppAgentAbilities
+                abilities={toAgentAbilities({
+                    tools: [
+                        calledAgent,
+                        toAgentTool({depth: 1, label: 'Stripe: Refund', viaAgent: 'Helper'}),
+                        calledAgent,
+                        toAgentTool({depth: 1, label: 'Sheets: Add row', viaAgent: 'Helper'}),
+                    ],
+                })}
+            />
+        );
+
+        const [firstItem, secondItem] = Array.from(
+            screen.getByRole('list', {name: 'What the agent can do'}).children
+        ) as HTMLElement[];
+
+        expect(within(firstItem).getByText('Stripe: Refund')).toBeInTheDocument();
+        expect(within(firstItem).queryByText('Sheets: Add row')).not.toBeInTheDocument();
+        expect(within(secondItem).getByText('Sheets: Add row')).toBeInTheDocument();
+    });
+
     it.each([
         [AppAgentState.Hidden, 'You cannot see what this agent can do.'],
         [AppAgentState.Unavailable, 'This agent is not available.'],
+        [AppAgentState.Unreadable, 'What this agent can do could not be loaded.'],
     ])('shows one sentence and no tool for an agent that is %s', (state, text) => {
         render(<AppAgentAbilities abilities={toAgentAbilities({chatMemory: false, state})} preview={true} />);
 

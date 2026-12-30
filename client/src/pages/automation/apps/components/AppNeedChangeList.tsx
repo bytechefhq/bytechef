@@ -20,7 +20,7 @@ const NeedLines = ({label, lines = []}: NeedLinesProps) => (
         {label && <span className="font-medium">{label}</span>}
 
         <ul aria-label={label}>
-            {lines.map((line, index) => (
+            {lines.filter(Boolean).map((line, index) => (
                 <li className="break-words" key={`${index}:${line}`}>
                     <bdi>{toVisibleName(line)}</bdi>
                 </li>
@@ -36,8 +36,8 @@ interface AppNeedChangeListProps {
 
 const AppNeedChangeList = ({changes, showChange = true}: AppNeedChangeListProps) => (
     <ul className="divide-y divide-stroke-neutral-primary rounded-md border border-stroke-neutral-secondary">
-        {changes.map((change) => (
-            <li className="flex flex-col gap-1 px-3 py-2 text-sm" key={`${change.group}:${change.key}`}>
+        {changes.map((change, index) => (
+            <li className="flex flex-col gap-1 px-3 py-2 text-sm" key={`${index}:${change.group}:${change.key}`}>
                 <div className="flex items-center gap-2">
                     <bdi className="min-w-0 font-medium break-words">{toVisibleName(change.key)}</bdi>
 

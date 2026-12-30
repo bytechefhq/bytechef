@@ -19,6 +19,8 @@ interface ToolNodeI {
     tool: AppAgentToolType;
 }
 
+const FAILED_TEXT = 'What this agent can do could not be loaded.';
+
 const HIDDEN_TEXT = 'You cannot see what this agent can do.';
 
 const UNAVAILABLE_TEXT = 'This agent is not available.';
@@ -39,6 +41,7 @@ const STATE_TEXTS: Record<AppAgentState, string> = {
     [AppAgentState.Available]: '',
     [AppAgentState.Hidden]: HIDDEN_TEXT,
     [AppAgentState.Unavailable]: UNAVAILABLE_TEXT,
+    [AppAgentState.Unreadable]: FAILED_TEXT,
 };
 
 const toToolNodes = (tools: AppAgentToolType[]): ToolNodeI[] => {
@@ -46,9 +49,7 @@ const toToolNodes = (tools: AppAgentToolType[]): ToolNodeI[] => {
     const openAgentNodes: ToolNodeI[] = [];
 
     for (const tool of tools) {
-        while (openAgentNodes.length > 0 && openAgentNodes[openAgentNodes.length - 1].tool.label !== tool.viaAgent) {
-            openAgentNodes.pop();
-        }
+        openAgentNodes.length = Math.min(openAgentNodes.length, tool.depth);
 
         const toolNode: ToolNodeI = {children: [], tool};
 
@@ -124,11 +125,16 @@ const getTexts = (abilities: AppAgentAbilitiesType, preview: boolean): AppLinkTe
 };
 
 interface AppAgentAbilitiesProps {
-    abilities: AppAgentAbilitiesType;
+    abilities?: AppAgentAbilitiesType;
+    failed?: boolean;
     preview?: boolean;
 }
 
-const AppAgentAbilities = ({abilities, preview = false}: AppAgentAbilitiesProps) => {
+const AppAgentAbilities = ({abilities, failed = false, preview = false}: AppAgentAbilitiesProps) => {
+    if (!abilities) {
+        return failed ? <p className="text-sm text-content-neutral-secondary">{FAILED_TEXT}</p> : null;
+    }
+
     if (abilities.state !== AppAgentState.Available) {
         return <p className="text-sm text-content-neutral-secondary">{STATE_TEXTS[abilities.state]}</p>;
     }

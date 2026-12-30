@@ -16,6 +16,7 @@ const DEPLOYMENT_QUERY_KEYS = [
     ['aiAgentDeployments'],
     ['dataSyncDeployments'],
     ['app'],
+    ['appBindableAgents'],
     ['appConfirmedNeeds'],
     ['appInstance'],
     ['appInstanceAgents'],

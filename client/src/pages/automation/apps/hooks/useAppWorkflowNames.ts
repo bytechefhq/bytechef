@@ -40,6 +40,10 @@ const useAppWorkflowNames = (workspaceId: string, enabled = true, appAgents: App
 
     const workflowLabel = useCallback<AppWorkflowLabelResolverType>(
         ({label, projectUuid, workflowUuid}) => {
+            if (!workflowUuid) {
+                return '';
+            }
+
             const workflowItem = workflowItems.find(
                 (item) => item.projectUuid === projectUuid && item.value === workflowUuid
             );
@@ -55,7 +59,11 @@ const useAppWorkflowNames = (workspaceId: string, enabled = true, appAgents: App
             const projectName =
                 projects?.find((project) => project.uuid === projectUuid)?.name ?? appAgent?.projectName;
 
-            return `${projectName ?? projectUuid} / ${appAgent?.abilities.label || label || workflowUuid}`;
+            const agentName = appAgent?.abilities.label || label;
+
+            return projectName || !agentName
+                ? `${projectName ?? projectUuid} / ${agentName || workflowUuid}`
+                : agentName;
         },
         [appAgents, projects, workflowItems]
     );

@@ -28,7 +28,9 @@ const {RENAMED_LINK_COLUMNS} = vi.hoisted(() => ({
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: undefined as Record<string, unknown> | undefined,
     acceptedNeedsSha256: 'shown-hash',
+    agentsFailing: false,
     appInstanceAgents: [] as AppAgentType[],
+    bindableAgents: [] as Record<string, unknown>[],
     preview: undefined as Record<string, unknown> | undefined,
     scopes: [] as string[],
     scopesLoading: false,
@@ -37,6 +39,7 @@ const hoisted = vi.hoisted(() => ({
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
     useAppAgentsQuery: vi.fn(() => ({data: {appAgents: []}, isError: false})),
+    useAppBindableAgentsQuery: vi.fn(() => ({data: {appBindableAgents: hoisted.bindableAgents}, isError: false})),
     useAppDraftQuery: vi.fn(() => ({
         data: {
             appDraft: {
@@ -47,8 +50,8 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         },
     })),
     useAppInstanceAgentsQuery: vi.fn(() => ({
-        data: {appInstanceAgents: hoisted.appInstanceAgents},
-        isError: false,
+        data: hoisted.agentsFailing ? undefined : {appInstanceAgents: hoisted.appInstanceAgents},
+        isError: hoisted.agentsFailing,
     })),
     useAppPreviewQuery: vi.fn(() => ({data: {appPreview: hoisted.preview}, error: null, isLoading: false})),
     useAppUserAuthAvailableQuery: vi.fn(() => ({data: {appUserAuthAvailable: true}, isLoading: false})),
@@ -138,7 +141,24 @@ describe('AppPreviewTab', () => {
         mockScrollIntoView();
 
         hoisted.acceptedNeedsSha256 = 'shown-hash';
+        hoisted.agentsFailing = false;
         hoisted.appInstanceAgents = [];
+        hoisted.bindableAgents = [
+            {
+                projectDeploymentId: '91',
+                projectDeploymentName: 'Shared dev',
+                projectName: 'Shared',
+                projectUuid: 'project-4',
+                workflowUuid: 'support-agent',
+            },
+            {
+                projectDeploymentId: '92',
+                projectDeploymentName: 'Shared test',
+                projectName: 'Shared',
+                projectUuid: 'project-4',
+                workflowUuid: 'support-agent',
+            },
+        ];
         hoisted.scopes = ['APP_MANAGE', 'DATA_TABLE_VIEW', 'DATA_TABLE_EDIT'];
         hoisted.scopesLoading = false;
         projectsHoisted.failing = false;
@@ -275,6 +295,46 @@ describe('AppPreviewTab', () => {
             expect(screen.getByText('Shared / Support agent')).toBeInTheDocument();
             expect(screen.getByText('Slack: Send message')).toBeInTheDocument();
             expect(screen.getByText("In the preview the agent's tools act for real.")).toBeInTheDocument();
+        });
+
+        it('does not show the tools of the saved deployment for one that is chosen but not saved', async () => {
+            hoisted.acceptedNeeds = {...emptyNeeds, agents: [agentNeed('support', 'project-4')]};
+            hoisted.appInstanceAgents = [toAppAgent({workflowUuid: 'support-agent'})];
+            hoisted.preview = {
+                ...hoisted.preview,
+                choices: {
+                    appInstanceId: '77',
+                    needs: [{fillingId: '91', key: 'support', kind: 'AGENT', movedLinkColumns: [], needHash: 'h'}],
+                },
+                missingNeeds: [],
+            };
+
+            renderTab();
+
+            await chooseOption('Deployment for the agent support', 'Shared test');
+
+            expect(screen.getByText('Save the choices to see what the agent can do there.')).toBeInTheDocument();
+            expect(screen.queryByText('Slack: Send message')).not.toBeInTheDocument();
+        });
+
+        it('says that no switched-on deployment runs the agent', () => {
+            hoisted.acceptedNeeds = {...emptyNeeds, agents: [agentNeed('support', 'project-4')]};
+            hoisted.bindableAgents = [];
+
+            renderTab();
+
+            expect(
+                screen.getByText('No switched-on Development deployment runs this agent for you to choose.')
+            ).toBeInTheDocument();
+        });
+
+        it('says that it could not load what the agent can do', () => {
+            hoisted.acceptedNeeds = {...emptyNeeds, agents: [agentNeed('dunning', 'project-3')]};
+            hoisted.agentsFailing = true;
+
+            renderTab();
+
+            expect(screen.getByText('What this agent can do could not be loaded.')).toBeInTheDocument();
         });
 
         it('shows what an agent can do that the app calls as a workflow', () => {

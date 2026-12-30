@@ -124,19 +124,25 @@ const CheckboxField = ({ariaLabel, checked, id, label, onCheckedChange}: Checkbo
 );
 
 interface NeedFieldsetProps {
+    autoFocus: boolean;
     children: ReactNode;
     needKey: string;
     onKeyChange: (key: string) => void;
     onRemove: () => void;
 }
 
-const NeedFieldset = ({children, needKey, onKeyChange, onRemove}: NeedFieldsetProps) => (
+const NeedFieldset = ({autoFocus, children, needKey, onKeyChange, onRemove}: NeedFieldsetProps) => (
     <li className="space-y-3 rounded-md border border-stroke-neutral-secondary p-3">
         <div className="flex items-end gap-2">
             <fieldset className="flex-1 space-y-1 border-0 p-0">
                 <Label>Key</Label>
 
-                <Input aria-label="Key" onChange={(event) => onKeyChange(event.target.value)} value={needKey} />
+                <Input
+                    aria-label="Key"
+                    autoFocus={autoFocus}
+                    onChange={(event) => onKeyChange(event.target.value)}
+                    value={needKey}
+                />
             </fieldset>
 
             <Button aria-label="Remove need" icon={<TrashIcon />} onClick={onRemove} size="icon" variant="ghost" />
@@ -482,16 +488,23 @@ const TableNeedEditor = ({idPrefix, isStandalone, need, onChange, savedNeed, wor
 
 interface WorkflowNeedEditorProps extends Omit<NeedEditorProps<AppWorkflowNeedType>, 'workspaceId'> {
     workflowItems: AppWorkflowItemI[];
+    workflowName: string;
 }
 
-const WorkflowNeedEditor = ({need, onChange, workflowItems}: WorkflowNeedEditorProps) => {
+const WorkflowNeedEditor = ({need, onChange, workflowItems, workflowName}: WorkflowNeedEditorProps) => {
+    const listed = !need.workflowUuid || workflowItems.some(({value}) => value === need.workflowUuid);
+
+    const items = listed
+        ? workflowItems
+        : [...workflowItems, {label: workflowName, projectUuid: need.projectUuid, value: need.workflowUuid}];
+
     return (
         <fieldset className="space-y-1 border-0 p-0">
             <Label>Workflow</Label>
 
             <ComboBox
                 aria-label="Workflow"
-                items={workflowItems}
+                items={items}
                 onChange={(item) => {
                     if (item) {
                         onChange({
@@ -508,6 +521,8 @@ const WorkflowNeedEditor = ({need, onChange, workflowItems}: WorkflowNeedEditorP
     );
 };
 
+const NO_AGENTS_TEXT = 'There is no agent you can use. Create one under Agents first.';
+
 interface AppAgentItemI {
     [key: string]: string;
     agentLabel: string;
@@ -519,11 +534,13 @@ interface AppAgentItemI {
 interface AgentNeedEditorProps {
     agentItems: AppAgentItemI[];
     agentLabel: string;
+    loading: boolean;
     need: AppAgentNeedType;
     onChange: (need: AppAgentNeedType) => void;
+    onOpen: () => void;
 }
 
-const AgentNeedEditor = ({agentItems, agentLabel, need, onChange}: AgentNeedEditorProps) => {
+const AgentNeedEditor = ({agentItems, agentLabel, loading, need, onChange, onOpen}: AgentNeedEditorProps) => {
     const listed = !need.workflowUuid || agentItems.some(({value}) => value === need.workflowUuid);
 
     const items = listed
@@ -544,6 +561,7 @@ const AgentNeedEditor = ({agentItems, agentLabel, need, onChange}: AgentNeedEdit
 
             <ComboBox
                 aria-label="Agent"
+                emptyMessage={loading ? 'Loading…' : NO_AGENTS_TEXT}
                 items={items}
                 onChange={(item) => {
                     if (item) {
@@ -555,6 +573,7 @@ const AgentNeedEditor = ({agentItems, agentLabel, need, onChange}: AgentNeedEdit
                         });
                     }
                 }}
+                onOpen={onOpen}
                 value={need.workflowUuid || undefined}
             />
         </fieldset>
@@ -771,24 +790,34 @@ interface AppNeedsEditorProps {
 }
 
 const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
+    const [addedNeed, setAddedNeed] = useState<{group: AppNeedGroupType; index: number} | undefined>();
+    const [agentPickerOpened, setAgentPickerOpened] = useState(false);
     const [editedNeeds, setEditedNeeds] = useState<AppNeedsType | undefined>();
     const [errors, setErrors] = useState<string[]>([]);
     const [editedSavedTables, setEditedSavedTables] = useState<(AppTableNeedType | undefined)[] | undefined>();
+    const [saved, setSaved] = useState(false);
+
+    const savedTextRef = useRef<HTMLParagraphElement | null>(null);
 
     const queryClient = useQueryClient();
 
     const {data, error, isLoading} = useAppDraftQuery({appId: app.id});
 
-    const {appAgents, getAbilities} = useAppAgents({appId: app.id});
+    const {appAgents, failed, getAbilities, loaded} = useAppAgents({appId: app.id, editedAgents: editedNeeds?.agents});
 
     const {workflowItems, workflowLabel} = useAppWorkflowNames(app.workspaceId, true, appAgents);
 
-    const {data: workspaceAgentsData} = useWorkspaceAppAgentsQuery({workspaceId: app.workspaceId});
+    const {data: workspaceAgentsData, isLoading: workspaceAgentsLoading} = useWorkspaceAppAgentsQuery(
+        {workspaceId: app.workspaceId},
+        {enabled: agentPickerOpened}
+    );
 
     const updateAppNeedsMutation = useUpdateAppNeedsMutation({
         onSuccess: () => {
+            setAddedNeed(undefined);
             setEditedNeeds(undefined);
             setEditedSavedTables(undefined);
+            setSaved(true);
 
             void invalidateAppDraftQueries(queryClient);
         },
@@ -814,25 +843,24 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     const allowedGroups = getAllowedNeedGroups(app.kind);
 
     const agentItems = useMemo<AppAgentItemI[]>(
-        () => [
-            ...new Map(
-                (workspaceAgentsData?.workspaceAppAgents ?? []).map(
-                    ({label, projectName, projectUuid, workflowUuid}) => [
-                        workflowUuid,
-                        {
-                            agentLabel: label,
-                            label: `${projectName} / ${label}`,
-                            projectUuid,
-                            value: workflowUuid,
-                        },
-                    ]
-                )
-            ).values(),
-        ],
+        () =>
+            [
+                ...new Map(
+                    (workspaceAgentsData?.workspaceAppAgents ?? []).map(
+                        ({label, projectName, projectUuid, workflowUuid}) => [
+                            workflowUuid,
+                            {
+                                agentLabel: label,
+                                label: `${projectName} / ${label}`,
+                                projectUuid,
+                                value: workflowUuid,
+                            },
+                        ]
+                    )
+                ).values(),
+            ].sort((first, second) => first.label.localeCompare(second.label)),
         [workspaceAgentsData]
     );
-
-    const hasNoAgents = workspaceAgentsData?.workspaceAppAgents.length === 0;
 
     const updateNeed = <GroupType extends AppNeedGroupType>(
         group: GroupType,
@@ -847,6 +875,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
             groupNeeds.splice(index, 1);
         }
 
+        setSaved(false);
         setEditedNeeds({...needs, [group]: groupNeeds});
         setEditedSavedTables(
             group === 'tables' && !need ? savedTables.filter((_, tableIndex) => tableIndex !== index) : savedTables
@@ -854,6 +883,8 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     };
 
     const addNeed = (group: AppNeedGroupType) => {
+        setAddedNeed({group, index: needs[group].length});
+        setSaved(false);
         setEditedNeeds({...needs, [group]: [...needs[group], NEW_NEEDS[group]]});
         setEditedSavedTables(savedTables);
     };
@@ -896,6 +927,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                         need={need as AppWorkflowNeedType}
                         onChange={onChange}
                         workflowItems={workflowItems}
+                        workflowName={workflowLabel(need as AppWorkflowNeedType)}
                     />
 
                     {abilities && <AppAgentAbilities abilities={abilities} />}
@@ -911,11 +943,17 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                     <AgentNeedEditor
                         agentItems={agentItems}
                         agentLabel={workflowLabel(need as AppAgentNeedType)}
+                        loading={workspaceAgentsLoading}
                         need={need as AppAgentNeedType}
                         onChange={onChange}
+                        onOpen={() => setAgentPickerOpened(true)}
                     />
 
-                    {abilities && <AppAgentAbilities abilities={abilities} />}
+                    {abilities || failed || loaded || !(need as AppAgentNeedType).workflowUuid ? (
+                        <AppAgentAbilities abilities={abilities} failed={failed} />
+                    ) : (
+                        <p className="text-sm text-content-neutral-secondary">Loading…</p>
+                    )}
                 </>
             );
         }
@@ -941,6 +979,12 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         );
     };
 
+    useEffect(() => {
+        if (saved) {
+            savedTextRef.current?.focus();
+        }
+    }, [saved]);
+
     return (
         <PageLoader errors={[error as Error | null]} loading={isLoading}>
             <div className="flex flex-col gap-6">
@@ -958,6 +1002,7 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                         <ul className="space-y-2">
                             {needs[group].map((need, index) => (
                                 <NeedFieldset
+                                    autoFocus={addedNeed?.group === group && addedNeed.index === index}
                                     key={index}
                                     needKey={need.key}
                                     onKeyChange={(key) => updateNeed(group, index, {...need, key})}
@@ -972,25 +1017,14 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                             <p className="text-sm text-content-neutral-secondary">The app cannot show a chat yet.</p>
                         )}
 
-                        {group === 'agents' && hasNoAgents && (
-                            <p className="text-sm text-content-neutral-secondary">
-                                There is no agent you can use. Create one under Agents first.
-                            </p>
-                        )}
-
-                        <Button
-                            disabled={group === 'agents' && hasNoAgents}
-                            label={ADD_NEED_LABELS[group]}
-                            onClick={() => addNeed(group)}
-                            variant="outline"
-                        />
+                        <Button label={ADD_NEED_LABELS[group]} onClick={() => addNeed(group)} variant="outline" />
                     </section>
                 ))}
 
                 {errors.length > 0 && (
                     <ul className="space-y-1 text-sm text-content-destructive" role="alert">
-                        {errors.map((message) => (
-                            <li className="break-words" key={message}>
+                        {errors.map((message, index) => (
+                            <li className="break-words" key={`${index}:${message}`}>
                                 {toVisibleName(message)}
                             </li>
                         ))}
@@ -1011,6 +1045,17 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                             </p>
                         )}
                     </section>
+                )}
+
+                {saved && (
+                    <p
+                        className="text-sm text-content-neutral-secondary outline-none"
+                        ref={savedTextRef}
+                        role="status"
+                        tabIndex={-1}
+                    >
+                        The needs are saved and accepted.
+                    </p>
                 )}
 
                 <div className="flex justify-end gap-2">

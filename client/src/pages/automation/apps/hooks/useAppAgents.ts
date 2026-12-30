@@ -1,4 +1,9 @@
-import {AppAgentFieldsFragment, useAppAgentsQuery, useAppInstanceAgentsQuery} from '@/shared/middleware/graphql';
+import {
+    AppAgentFieldsFragment,
+    AppNeedChoicesInput,
+    useAppAgentsQuery,
+    useAppInstanceAgentsQuery,
+} from '@/shared/middleware/graphql';
 import {useCallback, useMemo} from 'react';
 
 export type AppAgentType = AppAgentFieldsFragment;
@@ -11,12 +16,29 @@ export interface AppAgentRefI {
 interface UseAppAgentsProps {
     appId?: string;
     appInstanceId?: string;
+    choices?: AppNeedChoicesInput;
+    editedAgents?: AppAgentRefI[];
     enabled?: boolean;
+    projectVersion?: number;
 }
 
-const useAppAgents = ({appId, appInstanceId, enabled = true}: UseAppAgentsProps) => {
+const NO_AGENTS: AppAgentRefI[] = [];
+
+const isSameAgent = (first: AppAgentRefI, second: AppAgentRefI) =>
+    first.projectUuid === second.projectUuid && first.workflowUuid === second.workflowUuid;
+
+const useAppAgents = ({
+    appId,
+    appInstanceId,
+    choices,
+    editedAgents = NO_AGENTS,
+    enabled = true,
+    projectVersion,
+}: UseAppAgentsProps) => {
     const {data: appInstanceAgentsData, isError: appInstanceAgentsError} = useAppInstanceAgentsQuery(
-        {appInstanceId: appInstanceId!},
+        projectVersion == null
+            ? {appInstanceId: appInstanceId!}
+            : {appInstanceId: appInstanceId!, choices, projectVersion},
         {enabled: enabled && !!appInstanceId}
     );
 
@@ -25,23 +47,56 @@ const useAppAgents = ({appId, appInstanceId, enabled = true}: UseAppAgentsProps)
         {enabled: enabled && !!appId}
     );
 
+    const savedAgents = appAgentsData?.appAgents;
+
+    const unsavedAgents = useMemo(
+        () =>
+            savedAgents
+                ? editedAgents
+                      .filter(
+                          (editedAgent, index) =>
+                              !!editedAgent.projectUuid &&
+                              !!editedAgent.workflowUuid &&
+                              !savedAgents.some((savedAgent) => isSameAgent(savedAgent, editedAgent)) &&
+                              editedAgents.findIndex((agent) => isSameAgent(agent, editedAgent)) === index
+                      )
+                      .map(({projectUuid, workflowUuid}) => ({key: workflowUuid, projectUuid, workflowUuid}))
+                : [],
+        [editedAgents, savedAgents]
+    );
+
+    const hasUnsavedAgents = enabled && !!appId && unsavedAgents.length > 0;
+
+    const {data: unsavedAgentsData, isError: unsavedAgentsError} = useAppAgentsQuery(
+        {agents: unsavedAgents, appId: appId!},
+        {enabled: hasUnsavedAgents}
+    );
+
     const appAgents = useMemo<AppAgentType[]>(
-        () => [...(appInstanceAgentsData?.appInstanceAgents ?? []), ...(appAgentsData?.appAgents ?? [])],
-        [appAgentsData, appInstanceAgentsData]
+        () => [
+            ...(appInstanceAgentsData?.appInstanceAgents ?? []),
+            ...(savedAgents ?? []),
+            ...((hasUnsavedAgents && unsavedAgentsData?.appAgents) || []),
+        ],
+        [appInstanceAgentsData, hasUnsavedAgents, savedAgents, unsavedAgentsData]
     );
 
     const getAbilities = useCallback(
-        ({projectUuid, workflowUuid}: AppAgentRefI) =>
-            appAgents.find((appAgent) => appAgent.projectUuid === projectUuid && appAgent.workflowUuid === workflowUuid)
-                ?.abilities,
+        (agent: AppAgentRefI) => appAgents.find((appAgent) => isSameAgent(appAgent, agent))?.abilities,
         [appAgents]
     );
 
     return {
         appAgents,
-        failed: (!appInstanceAgentsData && appInstanceAgentsError) || (!appAgentsData && appAgentsError),
+        failed:
+            (!appInstanceAgentsData && appInstanceAgentsError) ||
+            (!appAgentsData && appAgentsError) ||
+            (hasUnsavedAgents && !unsavedAgentsData && unsavedAgentsError),
         getAbilities,
-        loaded: (!appInstanceId || !!appInstanceAgentsData) && (!appId || !!appAgentsData),
+        loaded:
+            (!appInstanceId || !!appInstanceAgentsData) &&
+            (!appId || !!appAgentsData) &&
+            (!hasUnsavedAgents || !!unsavedAgentsData),
     };
 };
 
