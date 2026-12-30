@@ -561,17 +561,7 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
                 return JobResumeOutcome.INVALID_ID;
             }
 
-            if (!signedToken && JobSuspends.isSuspendedForApproval(job)) {
-                log.warn("Rejected an unsigned resume id for job {}: an approval needs a signed token",
-                    jobResumeId.getJobId());
-
-                return JobResumeOutcome.INVALID_ID;
-            }
-
-            if (!signedToken && JobSuspends.isSuspendedForQuestion(job)) {
-                log.warn("Rejected an unsigned resume id for job {}: a question needs a signed token",
-                    jobResumeId.getJobId());
-
+            if (!signedToken && isSignedTokenRequired(job, jobResumeId)) {
                 return JobResumeOutcome.INVALID_ID;
             }
 
@@ -969,6 +959,24 @@ public class JobResumeFacadeImpl implements JobResumeFacade {
 
     private static boolean isDecision(@Nullable Map<String, Object> data) {
         return data != null && data.get(APPROVED) instanceof Boolean;
+    }
+
+    private static boolean isSignedTokenRequired(Job job, JobResumeId jobResumeId) {
+        if (JobSuspends.isSuspendedForApproval(job)) {
+            log.warn("Rejected an unsigned resume id for job {}: an approval needs a signed token",
+                jobResumeId.getJobId());
+
+            return true;
+        }
+
+        if (JobSuspends.isSuspendedForQuestion(job)) {
+            log.warn("Rejected an unsigned resume id for job {}: a question needs a signed token",
+                jobResumeId.getJobId());
+
+            return true;
+        }
+
+        return false;
     }
 
     private boolean isReviewerMissing(Job job, Map<String, Object> resumeData, ResumeMode resumeMode) {
