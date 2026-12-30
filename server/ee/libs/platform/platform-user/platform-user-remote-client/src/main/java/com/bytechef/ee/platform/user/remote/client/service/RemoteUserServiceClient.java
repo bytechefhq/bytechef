@@ -259,6 +259,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public void reserveIdentity(String identity) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void unbindIdentityProvider(long identityProviderId) {
         throw new UnsupportedOperationException();
     }

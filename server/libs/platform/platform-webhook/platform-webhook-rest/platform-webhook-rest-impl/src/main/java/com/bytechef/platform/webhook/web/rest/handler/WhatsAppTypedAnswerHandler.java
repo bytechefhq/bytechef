@@ -34,6 +34,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -145,14 +146,17 @@ public class WhatsAppTypedAnswerHandler {
 
         List<OpenQuestion> openQuestions;
         List<OpenQuestion> unverifiedOpenQuestions = new ArrayList<>();
+        Map<Long, Optional<Connection>> connections = new HashMap<>();
         Map<Long, Connection> verifiedConnections = new HashMap<>();
 
         try {
             openQuestions = openQuestionService.getConversationOpenQuestions(COMPONENT_NAME, typedMessage.from());
 
             for (OpenQuestion openQuestion : openQuestions) {
-                Connection connection = connectionService.fetchConnection(openQuestion.getConnectionId())
-                    .orElse(null);
+                Optional<Connection> connectionOptional = connections.computeIfAbsent(
+                    openQuestion.getConnectionId(), connectionService::fetchConnection);
+
+                Connection connection = connectionOptional.orElse(null);
 
                 if (connection != null &&
                     !WhatsAppRequestVerifier.isSentTo(connection, typedMessage.phoneNumberId())) {
