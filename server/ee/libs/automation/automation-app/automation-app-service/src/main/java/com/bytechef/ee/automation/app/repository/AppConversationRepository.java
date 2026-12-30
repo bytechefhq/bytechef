@@ -68,7 +68,9 @@ public interface AppConversationRepository extends ListCrudRepository<AppConvers
     @Modifying
     @Query("""
         UPDATE app_conversation SET deletion_start_date = :deletionStartDate, version = version + 1
-         WHERE id = :id AND deletion_start_date IS NULL AND running_message_id IS NULL
+         WHERE id = :id AND version = :version AND deletion_start_date IS NULL AND running_message_id IS NULL
         """)
-    int updateDeletionStartDate(@Param("id") long id, @Param("deletionStartDate") Instant deletionStartDate);
+    int updateDeletionStartDate(
+        @Param("id") long id, @Param("version") int version,
+        @Param("deletionStartDate") Instant deletionStartDate);
 }

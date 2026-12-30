@@ -209,8 +209,9 @@ public class AppConversationServiceImpl implements AppConversationService {
     }
 
     @Override
-    public boolean startDeletion(long conversationId, Instant deletionStartDate) {
-        return appConversationRepository.updateDeletionStartDate(conversationId, deletionStartDate) == 1;
+    public boolean startDeletion(AppConversation appConversation, Instant deletionStartDate) {
+        return appConversationRepository.updateDeletionStartDate(
+            appConversation.getId(), appConversation.getVersion(), deletionStartDate) == 1;
     }
 
     @Override

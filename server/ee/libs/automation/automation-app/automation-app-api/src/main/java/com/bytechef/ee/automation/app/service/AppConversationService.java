@@ -57,7 +57,7 @@ public interface AppConversationService {
 
     AppConversationMessage startAnswer(long conversationId, String clientMessageId, String text);
 
-    boolean startDeletion(long conversationId, Instant deletionStartDate);
+    boolean startDeletion(AppConversation appConversation, Instant deletionStartDate);
 
     boolean updateEndReason(long answerId, AppConversationEndReason endReason);
 

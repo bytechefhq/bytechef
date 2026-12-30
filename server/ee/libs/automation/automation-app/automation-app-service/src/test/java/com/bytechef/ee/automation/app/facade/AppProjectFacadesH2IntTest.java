@@ -702,13 +702,15 @@ class AppProjectFacadesH2IntTest {
 
         jdbcTemplate.update("DELETE FROM \"user\" WHERE id = ?", CHAT_USER_ID);
 
-        assertThat(appConversationService.getOwnerlessConversations(1)).containsExactly(appConversation);
+        List<AppConversation> ownerlessConversations = appConversationService.getOwnerlessConversations(1);
+
+        assertThat(ownerlessConversations).containsExactly(appConversation);
         assertThat(
             appConversationService.getExpiredConversations(
                 Instant.now()
                     .plusSeconds(60),
                 1)).containsExactly(appConversation);
-        assertThat(appConversationService.startDeletion(conversationId, Instant.now())).isTrue();
+        assertThat(appConversationService.startDeletion(ownerlessConversations.getFirst(), Instant.now())).isTrue();
         assertThat(appConversationService.getPartlyDeletedConversations()).containsExactly(appConversation);
 
         appConversationService.deleteMessages(conversationId);

@@ -368,12 +368,18 @@ class AppConversationServiceIntTest {
 
         AppConversationMessage answer = startAnswer(appConversation, "Hello");
 
-        assertThat(appConversationService.startDeletion(appConversation.getId(), Instant.now())).isFalse();
+        assertThat(appConversationService.startDeletion(getConversation(appConversation), Instant.now())).isFalse();
 
         appConversationService.finishAnswer(answer.getId(), AppConversationMessageState.COMPLETED, "Hi");
 
-        assertThat(appConversationService.startDeletion(appConversation.getId(), Instant.now())).isTrue();
-        assertThat(appConversationService.startDeletion(appConversation.getId(), Instant.now())).isFalse();
+        assertThat(appConversationService.startDeletion(appConversation, Instant.now()))
+            .as("a message came after the conversation was read")
+            .isFalse();
+
+        AppConversation storedConversation = getConversation(appConversation);
+
+        assertThat(appConversationService.startDeletion(storedConversation, Instant.now())).isTrue();
+        assertThat(appConversationService.startDeletion(storedConversation, Instant.now())).isFalse();
 
         Instant tomorrow = Instant.now()
             .plus(Duration.ofDays(1));
