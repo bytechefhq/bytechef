@@ -95,11 +95,17 @@ public class AppReachResolverImpl implements AppReachResolver {
         long appInstanceId = appInstance.getId();
 
         ConfirmedRows<AgentNeed> agentRows = new ConfirmedRows<>();
+        boolean agentNeeded = liveNeeds.stream()
+            .map(AppNeeds::agents)
+            .anyMatch(agentNeeds -> !agentNeeds.isEmpty());
 
-        for (AppAgent row : appAgentService.getConfirmedRows(appInstanceId)) {
-            agentRows.add(
-                row.getAgentKey(),
-                new Confirmed<>(readNeed(row.getNeed(), AgentNeed.class), row.getProjectDeploymentId()), row.getId());
+        if (agentNeeded) {
+            for (AppAgent row : appAgentService.getConfirmedRows(appInstanceId)) {
+                agentRows.add(
+                    row.getAgentKey(),
+                    new Confirmed<>(readNeed(row.getNeed(), AgentNeed.class), row.getProjectDeploymentId()),
+                    row.getId());
+            }
         }
 
         ConfirmedRows<ApiCollectionNeed> apiCollectionRows = new ConfirmedRows<>();
