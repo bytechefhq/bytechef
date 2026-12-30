@@ -1,9 +1,12 @@
+import {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
+import {toAppAgent} from '@/pages/automation/apps/tests/appAgentFixtures';
 import {render, screen, stubMutation, userEvent, within} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import DeployedAppPanel from '../DeployedAppPanel';
 
 const hoisted = vi.hoisted(() => ({
+    appInstanceAgents: [] as AppAgentType[],
     confirmedNeeds: [] as Record<string, unknown>[],
     listScopes: {apiCollections: true, connections: true, projectDeployments: true, projects: true, tables: true},
     missingNeeds: [] as Record<string, unknown>[],
@@ -27,6 +30,10 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         },
         error: null,
         isLoading: false,
+    })),
+    useAppInstanceAgentsQuery: vi.fn(() => ({
+        data: {appInstanceAgents: hoisted.appInstanceAgents},
+        isError: false,
     })),
     useAppMissingNeedsQuery: vi.fn(() => ({data: {appMissingNeeds: hoisted.missingNeeds}})),
     useDataTablesQuery: vi.fn((_variables: unknown, options: {enabled?: boolean}) => ({
@@ -138,6 +145,7 @@ describe('DeployedAppPanel', () => {
             projects: true,
             tables: true,
         };
+        hoisted.appInstanceAgents = [];
         hoisted.missingNeeds = [];
 
         hoisted.confirmedNeeds = [
@@ -228,6 +236,41 @@ describe('DeployedAppPanel', () => {
         );
 
         expect(screen.getByRole('switch', {name: 'Enable app Customer portal'})).toBeDisabled();
+    });
+
+    it('shows the deployment of a confirmed agent and what it can do', () => {
+        const confirmedAgent = {
+            ...hoisted.confirmedNeeds[1],
+            key: 'support',
+            kind: 'AGENT',
+            need: {label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'},
+            needHash: 'hash-support',
+            usedByLiveVersion: true,
+        };
+
+        hoisted.appInstanceAgents = [toAppAgent()];
+        hoisted.confirmedNeeds = [
+            confirmedAgent,
+            {
+                ...confirmedAgent,
+                fillingId: null,
+                key: 'dunning',
+                need: {label: 'Dunning agent', projectUuid: 'project-3', workflowUuid: 'agent-31'},
+                needHash: 'hash-dunning',
+            },
+        ];
+
+        renderPanel();
+
+        const supportItem = screen.getByRole('listitem', {name: 'Shared / agent-41'});
+
+        expect(within(supportItem).getByText('Filled with Shared Production')).toBeInTheDocument();
+        expect(within(supportItem).getByText('Slack: Send message')).toBeInTheDocument();
+
+        const dunningItem = screen.getByRole('listitem', {name: 'Shared / agent-31'});
+
+        expect(within(dunningItem).getByText('Filled with this deployment')).toBeInTheDocument();
+        expect(within(dunningItem).queryByText('Slack: Send message')).not.toBeInTheDocument();
     });
 
     it('lists the confirmed needs, marks the ones the live version does not use and withdraws one', async () => {

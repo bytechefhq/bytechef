@@ -8,9 +8,11 @@ import useProjectDeploymentApps, {
 } from '@/pages/automation/apps/hooks/useProjectDeploymentApps';
 import {
     describeMissingAppNeed,
+    fromConfirmedAppNeed,
     getMissingNeedLinkTexts,
     getMissingNeedVisitorTexts,
 } from '@/pages/automation/apps/utils/appDeployedNeeds';
+import {AppAgentNeedType} from '@/pages/automation/apps/utils/appNeeds';
 import {
     TABLE_VISITORS_LABEL,
     getNeededTableSignInTexts,
@@ -30,6 +32,7 @@ import {
     useAppVersionsQuery,
 } from '@/shared/middleware/graphql';
 import {useGetProjectVersionWorkflowsQuery} from '@/shared/queries/automation/projectWorkflows.queries';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {Fragment, useCallback, useEffect, useMemo, useState} from 'react';
 
 const toReviewStateKey = (appInstanceId: string, projectVersion: number) => `${appInstanceId}:${projectVersion}`;
@@ -106,6 +109,23 @@ const AppReviewItem = ({
         [checksOnlineScreen, confirmedNeedsData, projectUuid]
     );
 
+    const calledAgents = useMemo(
+        () =>
+            checksOnlineScreen
+                ? (confirmedNeedsData?.appConfirmedNeeds.needs ?? []).flatMap((confirmedNeed) => {
+                      if (confirmedNeed.kind !== AppNeedKind.Agent || !confirmedNeed.usedByLiveVersion) {
+                          return [];
+                      }
+
+                      const agentNeed = fromConfirmedAppNeed(confirmedNeed.kind, confirmedNeed.need)
+                          .need as AppAgentNeedType;
+
+                      return agentNeed.projectUuid === projectUuid && agentNeed.workflowUuid ? [agentNeed] : [];
+                  })
+                : [],
+        [checksOnlineScreen, confirmedNeedsData, projectUuid]
+    );
+
     const onlineProjectVersion = appInstance.currentDeployment?.appVersion.projectVersion ?? appInstance.projectVersion;
 
     const comparesInputSchemas =
@@ -137,9 +157,21 @@ const AppReviewItem = ({
         return [...new Set(neededWorkflowUuids)].filter((workflowUuid) => disabledWorkflowUuids.includes(workflowUuid));
     }, [appInstance.enabled, disabledWorkflowUuids, newAppVersion, projectUuid]);
 
+    const switchedOffAgents =
+        appInstance.enabled && projectUuid
+            ? (newAppVersion?.neededAgents ?? []).filter(
+                  (neededAgent) =>
+                      neededAgent.projectUuid === projectUuid &&
+                      disabledWorkflowUuids.includes(neededAgent.workflowUuid)
+              )
+            : [];
+
     const {workflowLabel} = useAppWorkflowNames(
         appInstance.workspaceId,
-        calledWorkflowUuids.length > 0 || switchedOffWorkflowUuids.length > 0
+        calledAgents.length > 0 ||
+            calledWorkflowUuids.length > 0 ||
+            switchedOffAgents.length > 0 ||
+            switchedOffWorkflowUuids.length > 0
     );
 
     const missingNeeds = useMemo(
@@ -147,8 +179,18 @@ const AppReviewItem = ({
         [appInstance.enabled, inNewVersion, missingNeedsData]
     );
 
-    const toWorkflowLabels = (workflowUuids: string[]) =>
-        workflowUuids.map((workflowUuid) => workflowLabel({projectUuid: projectUuid!, workflowUuid})).join(', ');
+    const toWorkflowLabels = (
+        workflowUuids: string[],
+        agents: Pick<AppAgentNeedType, 'label' | 'workflowUuid'>[] = []
+    ) =>
+        [
+            ...new Set(
+                [...workflowUuids.map((workflowUuid) => ({label: undefined, workflowUuid})), ...agents].map(
+                    ({label, workflowUuid}) =>
+                        toVisibleName(workflowLabel({label, projectUuid: projectUuid!, workflowUuid}))
+                )
+            ),
+        ].join(', ');
 
     const checking =
         (inNewVersion === undefined && !appVersionsError) ||
@@ -166,6 +208,12 @@ const AppReviewItem = ({
     const droppedWorkflowUuids = calledWorkflowUuids.filter(
         (workflowUuid) => !workflows.some((workflow) => workflow.workflowUuid === workflowUuid)
     );
+
+    const droppedAgents = calledAgents.filter(
+        ({workflowUuid}) => !workflows.some((workflow) => workflow.workflowUuid === workflowUuid)
+    );
+
+    const dropsCalled = droppedAgents.length > 0 || droppedWorkflowUuids.length > 0;
 
     const changedWorkflowUuids = calledWorkflowUuids.filter((workflowUuid) => {
         const newWorkflow = workflows.find((workflow) => workflow.workflowUuid === workflowUuid);
@@ -217,8 +265,9 @@ const AppReviewItem = ({
         leavesDeployment ||
         checkFailed ||
         missingNeeds.length > 0 ||
-        droppedWorkflowUuids.length > 0 ||
+        dropsCalled ||
         changedWorkflowUuids.length > 0 ||
+        switchedOffAgents.length > 0 ||
         switchedOffWorkflowUuids.length > 0 ||
         describedTables.length > 0;
 
@@ -245,9 +294,9 @@ const AppReviewItem = ({
                 <p className="text-content-destructive-primary">{`${appInstance.app.name} could not be checked.`}</p>
             )}
 
-            {droppedWorkflowUuids.length > 0 && (
+            {dropsCalled && (
                 <p className="text-content-warning-primary">
-                    {`The screen of ${appInstance.app.name} that is online still calls ${toWorkflowLabels(droppedWorkflowUuids)}, which version V${newProjectVersion} drops. Those calls fail until a release of the app that no longer calls it is online.`}
+                    {`The screen of ${appInstance.app.name} that is online still calls ${toWorkflowLabels(droppedWorkflowUuids, droppedAgents)}, which version V${newProjectVersion} drops. Those calls fail until a release of the app that no longer calls it is online.`}
                 </p>
             )}
 
@@ -260,6 +309,12 @@ const AppReviewItem = ({
             {switchedOffWorkflowUuids.length > 0 && (
                 <p className="text-content-warning-primary">
                     {`${appInstance.app.name} needs ${toWorkflowLabels(switchedOffWorkflowUuids)}, which is switched off. Its calls fail until the workflow is switched on.`}
+                </p>
+            )}
+
+            {switchedOffAgents.length > 0 && (
+                <p className="text-content-warning-primary">
+                    {`${appInstance.app.name} needs ${toWorkflowLabels([], switchedOffAgents)}, which is switched off. Its calls fail until the agent is switched on.`}
                 </p>
             )}
 

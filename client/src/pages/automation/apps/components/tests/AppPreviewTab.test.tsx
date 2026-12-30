@@ -1,3 +1,5 @@
+import {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
+import {toAppAgent} from '@/pages/automation/apps/tests/appAgentFixtures';
 import {GraphQLResponseError} from '@/shared/middleware/graphqlFetcher';
 import {
     act,
@@ -14,7 +16,7 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppPreviewTab from '../AppPreviewTab';
 
-const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
+const emptyNeeds = {agents: [], apiCollections: [], connections: [], tables: [], workflows: []};
 
 const {RENAMED_LINK_COLUMNS} = vi.hoisted(() => ({
     RENAMED_LINK_COLUMNS: [
@@ -26,6 +28,7 @@ const {RENAMED_LINK_COLUMNS} = vi.hoisted(() => ({
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: undefined as Record<string, unknown> | undefined,
     acceptedNeedsSha256: 'shown-hash',
+    appInstanceAgents: [] as AppAgentType[],
     preview: undefined as Record<string, unknown> | undefined,
     scopes: [] as string[],
     scopesLoading: false,
@@ -33,6 +36,7 @@ const hoisted = vi.hoisted(() => ({
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppAgentsQuery: vi.fn(() => ({data: {appAgents: []}, isError: false})),
     useAppDraftQuery: vi.fn(() => ({
         data: {
             appDraft: {
@@ -41,6 +45,10 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                 appId: '5',
             },
         },
+    })),
+    useAppInstanceAgentsQuery: vi.fn(() => ({
+        data: {appInstanceAgents: hoisted.appInstanceAgents},
+        isError: false,
     })),
     useAppPreviewQuery: vi.fn(() => ({data: {appPreview: hoisted.preview}, error: null, isLoading: false})),
     useAppUserAuthAvailableQuery: vi.fn(() => ({data: {appUserAuthAvailable: true}, isLoading: false})),
@@ -130,6 +138,7 @@ describe('AppPreviewTab', () => {
         mockScrollIntoView();
 
         hoisted.acceptedNeedsSha256 = 'shown-hash';
+        hoisted.appInstanceAgents = [];
         hoisted.scopes = ['APP_MANAGE', 'DATA_TABLE_VIEW', 'DATA_TABLE_EDIT'];
         hoisted.scopesLoading = false;
         projectsHoisted.failing = false;
@@ -182,12 +191,98 @@ describe('AppPreviewTab', () => {
             acceptedNeedsSha256: 'shown-hash',
             appId: '5',
             choices: {
+                agents: [],
                 apiCollections: [],
                 connections: [],
                 projectDeployments: [{id: '91', key: 'notify'}],
                 tables: [{id: '40', key: 'requests'}],
             },
             workflowProjectDeploymentId: '90',
+        });
+    });
+
+    describe('with agents', () => {
+        const agentNeed = (key: string, projectUuid: string) => ({
+            key,
+            label: `${key} agent`,
+            projectUuid,
+            workflowUuid: `${key}-agent`,
+        });
+
+        const renderTab = () =>
+            render(<AppPreviewTab app={{id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'} as never} />);
+
+        it('asks for the deployment of this project when only an agent of it is needed', async () => {
+            hoisted.acceptedNeeds = {...emptyNeeds, agents: [agentNeed('dunning', 'project-3')]};
+
+            renderTab();
+
+            expect(screen.queryByRole('combobox', {name: 'Deployment for the agent dunning'})).not.toBeInTheDocument();
+
+            await chooseOption('Development deployment of this project', 'Billing dev');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+                acceptedNeedsSha256: 'shown-hash',
+                appId: '5',
+                choices: {agents: [], apiCollections: [], connections: [], projectDeployments: [], tables: []},
+                workflowProjectDeploymentId: '90',
+            });
+        });
+
+        it('asks for the deployment of an agent of another project', async () => {
+            hoisted.acceptedNeeds = {...emptyNeeds, agents: [agentNeed('support', 'project-4')]};
+
+            renderTab();
+
+            expect(
+                screen.queryByRole('combobox', {name: 'Development deployment of this project'})
+            ).not.toBeInTheDocument();
+
+            await chooseOption('Deployment for the agent support', 'Shared dev');
+            await userEvent.click(screen.getByRole('button', {name: 'Save choices'}));
+
+            expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
+                acceptedNeedsSha256: 'shown-hash',
+                appId: '5',
+                choices: {
+                    agents: [{id: '91', key: 'support'}],
+                    apiCollections: [],
+                    connections: [],
+                    projectDeployments: [],
+                    tables: [],
+                },
+            });
+        });
+
+        it('starts from the saved deployment of an agent and shows what the agent can do for real', () => {
+            hoisted.acceptedNeeds = {...emptyNeeds, agents: [agentNeed('support', 'project-4')]};
+            hoisted.appInstanceAgents = [toAppAgent({workflowUuid: 'support-agent'})];
+            hoisted.preview = {
+                ...hoisted.preview,
+                choices: {
+                    appInstanceId: '77',
+                    needs: [{fillingId: '91', key: 'support', kind: 'AGENT', movedLinkColumns: [], needHash: 'h'}],
+                },
+                missingNeeds: [],
+            };
+
+            renderTab();
+
+            expect(screen.getByRole('combobox', {name: 'Deployment for the agent support'})).toHaveTextContent(
+                'Shared dev'
+            );
+            expect(screen.getByText('Shared / Support agent')).toBeInTheDocument();
+            expect(screen.getByText('Slack: Send message')).toBeInTheDocument();
+            expect(screen.getByText("In the preview the agent's tools act for real.")).toBeInTheDocument();
+        });
+
+        it('shows what an agent can do that the app calls as a workflow', () => {
+            hoisted.appInstanceAgents = [toAppAgent({workflowUuid: 'w2'})];
+
+            renderTab();
+
+            expect(screen.getByText('Slack: Send message')).toBeInTheDocument();
         });
     });
 
@@ -281,6 +376,7 @@ describe('AppPreviewTab', () => {
                 acceptedNeedsSha256: 'shown-hash',
                 appId: '5',
                 choices: {
+                    agents: [],
                     apiCollections: [],
                     connections: [],
                     projectDeployments: [],
@@ -695,6 +791,7 @@ describe('AppPreviewTab', () => {
             acceptedNeedsSha256: 'shown-hash',
             appId: '5',
             choices: {
+                agents: [],
                 apiCollections: [],
                 connections: [{id: '5', key: 'chat'}],
                 projectDeployments: [],
@@ -714,7 +811,7 @@ describe('AppPreviewTab', () => {
         expect(setChoicesMutation.mutate).toHaveBeenCalledWith({
             acceptedNeedsSha256: 'shown-hash',
             appId: '5',
-            choices: {apiCollections: [], connections: [], projectDeployments: [], tables: []},
+            choices: {agents: [], apiCollections: [], connections: [], projectDeployments: [], tables: []},
             workflowProjectDeploymentId: '90',
         });
     });
@@ -744,6 +841,7 @@ describe('AppPreviewTab', () => {
             acceptedNeedsSha256: 'shown-hash',
             appId: '5',
             choices: {
+                agents: [],
                 apiCollections: [],
                 connections: [],
                 projectDeployments: [{id: '91', key: 'notify'}],
@@ -795,6 +893,7 @@ describe('AppPreviewTab', () => {
                 acceptedNeedsSha256: 'new-hash',
                 appId: '5',
                 choices: {
+                    agents: [],
                     apiCollections: [],
                     connections: [],
                     projectDeployments: [],

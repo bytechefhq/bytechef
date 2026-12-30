@@ -6,9 +6,11 @@ import Switch from '@/components/Switch/Switch';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
 import {APP_DATA_TABLE_OPERATIONS, APP_DATA_TABLE_OPERATION_LABELS} from '@/pages/automation/apps/constants';
+import useAppAgents from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppWorkflowNames, {AppWorkflowItemI} from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import {
     AppLinkNeedType,
@@ -27,6 +29,7 @@ import {getTableLinkTexts} from '@/pages/automation/apps/utils/appLinkTexts';
 import {
     APP_NEED_GROUP_LABELS,
     APP_PROXY_METHODS,
+    AppAgentNeedType,
     AppApiCollectionNeedType,
     AppConnectionNeedType,
     AppNeedGroupType,
@@ -52,6 +55,7 @@ import {
     useAppDraftQuery,
     useDataTablesQuery,
     useUpdateAppNeedsMutation,
+    useWorkspaceAppAgentsQuery,
 } from '@/shared/middleware/graphql';
 import {useGetComponentDefinitionsQuery} from '@/shared/queries/automation/componentDefinitions.queries';
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
@@ -61,6 +65,7 @@ import {PlusIcon, TrashIcon, XIcon} from 'lucide-react';
 import {ReactNode, useEffect, useMemo, useRef, useState} from 'react';
 
 const ADD_NEED_LABELS: Record<AppNeedGroupType, string> = {
+    agents: 'Add agent',
     apiCollections: 'Add API collection',
     connections: 'Add connection',
     tables: 'Add data table',
@@ -68,6 +73,7 @@ const ADD_NEED_LABELS: Record<AppNeedGroupType, string> = {
 };
 
 const NEW_NEEDS: {[GroupType in AppNeedGroupType]: AppNeedsType[GroupType][number]} = {
+    agents: {key: '', label: null, projectUuid: '', workflowUuid: ''},
     apiCollections: {endpoints: [], key: '', name: ''},
     connections: {
         actionNames: [],
@@ -502,6 +508,59 @@ const WorkflowNeedEditor = ({need, onChange, workflowItems}: WorkflowNeedEditorP
     );
 };
 
+interface AppAgentItemI {
+    [key: string]: string;
+    agentLabel: string;
+    label: string;
+    projectUuid: string;
+    value: string;
+}
+
+interface AgentNeedEditorProps {
+    agentItems: AppAgentItemI[];
+    agentLabel: string;
+    need: AppAgentNeedType;
+    onChange: (need: AppAgentNeedType) => void;
+}
+
+const AgentNeedEditor = ({agentItems, agentLabel, need, onChange}: AgentNeedEditorProps) => {
+    const listed = !need.workflowUuid || agentItems.some(({value}) => value === need.workflowUuid);
+
+    const items = listed
+        ? agentItems
+        : [
+              ...agentItems,
+              {
+                  agentLabel: need.label ?? '',
+                  label: agentLabel,
+                  projectUuid: need.projectUuid,
+                  value: need.workflowUuid,
+              },
+          ];
+
+    return (
+        <fieldset className="space-y-1 border-0 p-0">
+            <Label>Agent</Label>
+
+            <ComboBox
+                aria-label="Agent"
+                items={items}
+                onChange={(item) => {
+                    if (item) {
+                        onChange({
+                            ...need,
+                            label: item.agentLabel as string,
+                            projectUuid: item.projectUuid as string,
+                            workflowUuid: item.value,
+                        });
+                    }
+                }}
+                value={need.workflowUuid || undefined}
+            />
+        </fieldset>
+    );
+};
+
 const ConnectionNeedEditor = ({idPrefix, need, onChange, workspaceId}: NeedEditorProps<AppConnectionNeedType>) => {
     const {data: connections} = useGetWorkspaceConnectionsQuery({
         environmentId: DEVELOPMENT_ENVIRONMENT,
@@ -720,7 +779,11 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
 
     const {data, error, isLoading} = useAppDraftQuery({appId: app.id});
 
-    const {workflowItems, workflowLabel} = useAppWorkflowNames(app.workspaceId);
+    const {appAgents, getAbilities} = useAppAgents({appId: app.id});
+
+    const {workflowItems, workflowLabel} = useAppWorkflowNames(app.workspaceId, true, appAgents);
+
+    const {data: workspaceAgentsData} = useWorkspaceAppAgentsQuery({workspaceId: app.workspaceId});
 
     const updateAppNeedsMutation = useUpdateAppNeedsMutation({
         onSuccess: () => {
@@ -749,6 +812,27 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
     );
 
     const allowedGroups = getAllowedNeedGroups(app.kind);
+
+    const agentItems = useMemo<AppAgentItemI[]>(
+        () => [
+            ...new Map(
+                (workspaceAgentsData?.workspaceAppAgents ?? []).map(
+                    ({label, projectName, projectUuid, workflowUuid}) => [
+                        workflowUuid,
+                        {
+                            agentLabel: label,
+                            label: `${projectName} / ${label}`,
+                            projectUuid,
+                            value: workflowUuid,
+                        },
+                    ]
+                )
+            ).values(),
+        ],
+        [workspaceAgentsData]
+    );
+
+    const hasNoAgents = workspaceAgentsData?.workspaceAppAgents.length === 0;
 
     const updateNeed = <GroupType extends AppNeedGroupType>(
         group: GroupType,
@@ -803,13 +887,36 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
         }
 
         if (group === 'workflows') {
+            const abilities = getAbilities(need as AppWorkflowNeedType);
+
             return (
-                <WorkflowNeedEditor
-                    idPrefix={idPrefix}
-                    need={need as AppWorkflowNeedType}
-                    onChange={onChange}
-                    workflowItems={workflowItems}
-                />
+                <>
+                    <WorkflowNeedEditor
+                        idPrefix={idPrefix}
+                        need={need as AppWorkflowNeedType}
+                        onChange={onChange}
+                        workflowItems={workflowItems}
+                    />
+
+                    {abilities && <AppAgentAbilities abilities={abilities} />}
+                </>
+            );
+        }
+
+        if (group === 'agents') {
+            const abilities = getAbilities(need as AppAgentNeedType);
+
+            return (
+                <>
+                    <AgentNeedEditor
+                        agentItems={agentItems}
+                        agentLabel={workflowLabel(need as AppAgentNeedType)}
+                        need={need as AppAgentNeedType}
+                        onChange={onChange}
+                    />
+
+                    {abilities && <AppAgentAbilities abilities={abilities} />}
+                </>
             );
         }
 
@@ -861,7 +968,22 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                             ))}
                         </ul>
 
-                        <Button label={ADD_NEED_LABELS[group]} onClick={() => addNeed(group)} variant="outline" />
+                        {group === 'agents' && needs.agents.length > 0 && (
+                            <p className="text-sm text-content-neutral-secondary">The app cannot show a chat yet.</p>
+                        )}
+
+                        {group === 'agents' && hasNoAgents && (
+                            <p className="text-sm text-content-neutral-secondary">
+                                There is no agent you can use. Create one under Agents first.
+                            </p>
+                        )}
+
+                        <Button
+                            disabled={group === 'agents' && hasNoAgents}
+                            label={ADD_NEED_LABELS[group]}
+                            onClick={() => addNeed(group)}
+                            variant="outline"
+                        />
                     </section>
                 ))}
 

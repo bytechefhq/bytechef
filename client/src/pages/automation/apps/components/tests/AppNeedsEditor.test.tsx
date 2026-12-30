@@ -1,3 +1,5 @@
+import {AppAgentType} from '@/pages/automation/apps/hooks/useAppAgents';
+import {EVERYONE_TEXT, toAppAgent} from '@/pages/automation/apps/tests/appAgentFixtures';
 import {
     act,
     mockScrollIntoView,
@@ -13,16 +15,19 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AppNeedsEditor from '../AppNeedsEditor';
 
-const emptyNeeds = {apiCollections: [], connections: [], tables: [], workflows: []};
+const emptyNeeds = {agents: [], apiCollections: [], connections: [], tables: [], workflows: []};
 
 const hoisted = vi.hoisted(() => ({
     acceptedNeeds: null as Record<string, unknown> | null,
+    appAgents: [] as AppAgentType[],
     draftNeeds: undefined as Record<string, unknown> | undefined,
     needsAccepted: true,
+    workspaceAgents: [] as Record<string, unknown>[],
 }));
 
 vi.mock('@/shared/middleware/graphql', async () => ({
     ...(await vi.importActual<Record<string, unknown>>('@/shared/middleware/graphql')),
+    useAppAgentsQuery: vi.fn(() => ({data: {appAgents: hoisted.appAgents}, isError: false})),
     useAppComponentOperationsQuery: vi.fn(() => ({
         data: {appComponentOperations: {actionNames: ['sendMessage', 'listChannels'], toolNames: []}},
     })),
@@ -110,6 +115,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
         },
     })),
     useUpdateAppNeedsMutation: vi.fn(),
+    useWorkspaceAppAgentsQuery: vi.fn(() => ({data: {workspaceAppAgents: hoisted.workspaceAgents}})),
 }));
 
 vi.mock('@/shared/queries/automation/projects.queries', async () => ({
@@ -151,6 +157,26 @@ const byteChefApp = {id: '5', kind: 'BYTECHEF', projectId: '3', workspaceId: '7'
 
 const standaloneApp = {id: '5', kind: 'STANDALONE', projectId: '3', workspaceId: '7'} as never;
 
+const supportAgent = {
+    label: 'Support agent',
+    projectDeploymentId: '91',
+    projectDeploymentName: 'Shared dev',
+    projectId: '4',
+    projectName: 'Shared',
+    projectUuid: 'project-4',
+    workflowUuid: 'agent-41',
+};
+
+const billingAgent = {
+    label: 'Dunning agent',
+    projectDeploymentId: null,
+    projectDeploymentName: null,
+    projectId: '3',
+    projectName: 'Billing',
+    projectUuid: 'project-3',
+    workflowUuid: 'agent-31',
+};
+
 const chooseOption = async (comboboxName: string, optionText: string) => {
     await userEvent.click(screen.getByRole('combobox', {name: comboboxName}));
     await userEvent.click(await screen.findByRole('option', {name: optionText}));
@@ -162,8 +188,112 @@ describe('AppNeedsEditor', () => {
         windowResizeObserver();
         mockScrollIntoView();
 
+        hoisted.appAgents = [];
         hoisted.draftNeeds = emptyNeeds;
         hoisted.needsAccepted = true;
+        hoisted.workspaceAgents = [supportAgent, {...supportAgent, projectDeploymentId: '92'}, billingAgent];
+    });
+
+    describe('with agents', () => {
+        const chatText = 'The app cannot show a chat yet.';
+
+        const savedAgent = {key: 'support', label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'};
+
+        it.each([
+            ['an app that ByteChef runs', byteChefApp],
+            ['a standalone app', standaloneApp],
+        ])('adds an agent to %s and saves it', async (_label, app) => {
+            render(<AppNeedsEditor app={app} />);
+
+            expect(screen.queryByText(chatText)).not.toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Add agent'}));
+            await userEvent.type(screen.getByRole('textbox', {name: 'Key'}), 'support');
+            await userEvent.click(screen.getByRole('combobox', {name: 'Agent'}));
+
+            expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+                'Shared / Support agent',
+                'Billing / Dunning agent',
+            ]);
+
+            await userEvent.click(screen.getByRole('option', {name: 'Shared / Support agent'}));
+
+            expect(screen.getByText(chatText)).toBeInTheDocument();
+            expect(
+                within(screen.getByRole('region', {name: 'What saving accepts'})).getByText('Shared / Support agent')
+            ).toBeInTheDocument();
+
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
+                appId: '5',
+                needs: {
+                    ...emptyNeeds,
+                    agents: [{key: 'support', projectUuid: 'project-4', workflowUuid: 'agent-41'}],
+                },
+            });
+        });
+
+        it('shows what a saved agent can do and removes it', async () => {
+            hoisted.appAgents = [toAppAgent()];
+            hoisted.draftNeeds = {...emptyNeeds, agents: [savedAgent]};
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            const agents = screen.getByRole('region', {name: 'Agent'});
+
+            expect(within(agents).getByRole('combobox', {name: 'Agent'})).toHaveTextContent('Shared / Support agent');
+            expect(within(agents).getByText('Slack: Send message')).toBeInTheDocument();
+            expect(within(agents).getByText(EVERYONE_TEXT)).toBeInTheDocument();
+
+            await userEvent.click(within(agents).getByRole('button', {name: 'Remove need'}));
+            await userEvent.click(screen.getByRole('button', {name: 'Save and accept needs'}));
+
+            expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({appId: '5', needs: emptyNeeds});
+        });
+
+        it('names a saved agent that the person can no longer choose', () => {
+            hoisted.draftNeeds = {...emptyNeeds, agents: [savedAgent]};
+            hoisted.workspaceAgents = [billingAgent];
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(screen.getByRole('combobox', {name: 'Agent'})).toHaveTextContent('Shared / Support agent');
+        });
+
+        it('shows what an agent can do that the app calls as a workflow', () => {
+            hoisted.appAgents = [toAppAgent({key: 'ask', usedAsWorkflow: true})];
+            hoisted.draftNeeds = {
+                ...emptyNeeds,
+                workflows: [
+                    {
+                        inputSchema: null,
+                        key: 'ask',
+                        outputSchema: null,
+                        projectUuid: 'project-4',
+                        workflowUuid: 'agent-41',
+                    },
+                ],
+            };
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            const workflows = screen.getByRole('region', {name: 'Workflow'});
+
+            expect(within(workflows).getByText('Slack: Send message')).toBeInTheDocument();
+            expect(screen.queryByText(chatText)).not.toBeInTheDocument();
+        });
+
+        it('says that there is no agent to add', () => {
+            hoisted.workspaceAgents = [];
+
+            render(<AppNeedsEditor app={byteChefApp} />);
+
+            expect(
+                screen.getByText('There is no agent you can use. Create one under Agents first.')
+            ).toBeInTheDocument();
+            expect(screen.getByRole('button', {name: 'Add agent'})).toBeDisabled();
+        });
     });
 
     it('offers workflows and data tables to every app, and connections and API collections to a standalone app only', () => {
@@ -195,6 +325,7 @@ describe('AppNeedsEditor', () => {
         expect(updateNeedsMutation.mutate).toHaveBeenCalledWith({
             appId: '5',
             needs: {
+                agents: [],
                 apiCollections: [],
                 connections: [],
                 tables: [

@@ -7,6 +7,7 @@ import ProjectDeploymentAppsReview from '../ProjectDeploymentAppsReview';
 const hoisted = vi.hoisted(() => ({
     appInstances: [] as Record<string, unknown>[],
     appVersions: {} as Record<string, number[]>,
+    confirmedAgents: [] as Record<string, unknown>[],
     failing: [] as string[],
     loading: [] as string[],
     loadingMissingNeedsVersions: [] as number[],
@@ -21,6 +22,7 @@ const hoisted = vi.hoisted(() => ({
             needHash: string;
         }>
     >,
+    neededAgents: [] as Record<string, unknown>[],
     neededTables: [] as Record<string, unknown>[],
     neededTablesByVersion: {} as Record<number, Record<string, unknown>[]>,
     neededWorkflows: [] as {projectUuid: string; workflowUuid: string}[],
@@ -94,6 +96,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                                   needHash: 'hash-archive',
                                   usedByLiveVersion: false,
                               },
+                              ...hoisted.confirmedAgents,
                           ],
                       },
                   },
@@ -118,6 +121,7 @@ vi.mock('@/shared/middleware/graphql', async () => ({
                           gitCommitSha: null,
                           gitRef: null,
                           id: `${variables.appId}-${projectVersion}`,
+                          neededAgents: hoisted.neededAgents,
                           neededTables: hoisted.neededTablesByVersion[projectVersion] ?? hoisted.neededTables,
                           neededWorkflows: hoisted.neededWorkflows,
                           projectVersion,
@@ -199,8 +203,10 @@ describe('ProjectDeploymentAppsReview', () => {
             appInstance({app: {id: '3', name: 'Stock overview', status: 'ACTIVE'}, enabled: false, id: '12'}),
         ];
         hoisted.appVersions = {'1': [6, 7], '2': [7, 8], '3': [7, 8]};
+        hoisted.confirmedAgents = [];
         hoisted.failing = [];
         hoisted.loading = [];
+        hoisted.neededAgents = [];
         hoisted.loadingMissingNeedsVersions = [];
         hoisted.neededTables = [];
         hoisted.neededTablesByVersion = {};
@@ -792,6 +798,59 @@ describe('ProjectDeploymentAppsReview', () => {
         renderReview(vi.fn(), 8, [callableWorkflow('approve-workflow', '{"type":"object"}')]);
 
         expect(screen.getByText(/whose input schema version V8 changes/)).toBeInTheDocument();
+    });
+
+    describe('with an agent of the project', () => {
+        const agent = {key: 'dunning', label: 'Dunning agent', projectUuid: 'project-3', workflowUuid: 'dunning-agent'};
+
+        const confirmedAgent = {
+            fillingId: null,
+            key: 'dunning',
+            kind: 'AGENT',
+            need: {label: agent.label, projectUuid: agent.projectUuid, workflowUuid: agent.workflowUuid},
+            needHash: 'hash-dunning',
+            usedByLiveVersion: true,
+        };
+
+        it('warns that the version drops an agent the online screen uses', () => {
+            hoisted.confirmedAgents = [confirmedAgent];
+
+            renderReview(vi.fn(), 8, [callableWorkflow('approve-workflow')]);
+
+            expect(
+                screen.getByText(
+                    'The screen of Customer portal that is online still calls Billing / dunning-agent, which version V8 drops. Those calls fail until a release of the app that no longer calls it is online.'
+                )
+            ).toBeInTheDocument();
+        });
+
+        it('does not compare the input schema of an agent', () => {
+            hoisted.confirmedAgents = [confirmedAgent];
+            hoisted.versionWorkflows = {
+                6: [callableWorkflow('approve-workflow'), callableWorkflow('dunning-agent')],
+                7: [callableWorkflow('approve-workflow'), callableWorkflow('dunning-agent')],
+            };
+
+            renderReview(vi.fn(), 8, [
+                callableWorkflow('approve-workflow'),
+                callableWorkflow('dunning-agent', '{"type":"object"}'),
+            ]);
+
+            expect(screen.queryByText(/whose input schema version V8 changes/)).not.toBeInTheDocument();
+            expect(screen.queryByText(/which version V8 drops/)).not.toBeInTheDocument();
+        });
+
+        it('warns that an agent the version needs is switched off', () => {
+            hoisted.neededAgents = [agent];
+
+            renderReview(vi.fn(), 8, [callableWorkflow('approve-workflow')], ['dunning-agent']);
+
+            expect(
+                screen.getByText(
+                    'Customer portal needs Billing / dunning-agent, which is switched off. Its calls fail until the agent is switched on.'
+                )
+            ).toBeInTheDocument();
+        });
     });
 
     it('warns, without blocking, when a workflow of the project that a switched-on app needs is switched off', async () => {

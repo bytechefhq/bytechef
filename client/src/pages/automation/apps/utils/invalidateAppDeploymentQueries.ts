@@ -4,6 +4,7 @@ export const APP_DEPLOYMENT_QUERY_KEYS: QueryKey[] = [
     ['app'],
     ['appConfirmedNeeds'],
     ['appInstance'],
+    ['appInstanceAgents'],
     ['appMissingNeeds'],
     ['appReleases'],
     ['apps'],

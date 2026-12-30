@@ -46,7 +46,7 @@ const toUnreadSources = (overrides: Partial<UnreadSourcesI> = {}): UnreadSources
             {
                 failed: false,
                 publishSource: {
-                    acceptedNeeds: {apiCollections: [], connections: [], tables: [], workflows: []},
+                    acceptedNeeds: {agents: [], apiCollections: [], connections: [], tables: [], workflows: []},
                     acceptedSha256: 'a',
                     acceptedSource: 'const next = 1;',
                     appId: '5',
@@ -183,6 +183,30 @@ describe('ProjectAppPublishReview', () => {
         expect(consoleError).not.toHaveBeenCalledWith(expect.stringContaining('same key'), expect.anything());
 
         consoleError.mockRestore();
+    });
+
+    it('lets a person publish an app whose agent is missing', async () => {
+        const onContentKeyChange = vi.fn();
+
+        render(
+            <ProjectAppPublishReview
+                acknowledgedContentKeys={[]}
+                onContentKeyChange={onContentKeyChange}
+                reviews={[
+                    {
+                        ...changedReview,
+                        contentKey: 'app:5f1c:agent:a1:1',
+                        state: AppPublishReviewState.AgentMissing,
+                    },
+                ]}
+            />
+        );
+
+        expect(screen.getByText('An agent it needs is not in the draft of the project.')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByText('Publish anyway'));
+
+        expect(onContentKeyChange).toHaveBeenCalledWith('app:5f1c:agent:a1:1', true);
     });
 
     it('says what allowing does when nothing can be ticked', () => {

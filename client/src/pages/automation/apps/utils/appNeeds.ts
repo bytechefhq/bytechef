@@ -19,18 +19,27 @@ export type AppConnectionNeedType = AppNeedsType['connections'][number];
 
 export type AppApiCollectionNeedType = AppNeedsType['apiCollections'][number];
 
+export type AppAgentNeedType = AppNeedsType['agents'][number];
+
 export type AppNeedGroupType = keyof AppNeedsType;
 
-export const EMPTY_APP_NEEDS: AppNeedsType = {apiCollections: [], connections: [], tables: [], workflows: []};
+export const EMPTY_APP_NEEDS: AppNeedsType = {
+    agents: [],
+    apiCollections: [],
+    connections: [],
+    tables: [],
+    workflows: [],
+};
 
 export const APP_NEED_GROUP_LABELS: Record<AppNeedGroupType, string> = {
+    agents: 'Agent',
     apiCollections: 'API collection',
     connections: 'Connection',
     tables: 'Data table',
     workflows: 'Workflow',
 };
 
-export const APP_NEED_GROUPS: AppNeedGroupType[] = ['workflows', 'tables', 'connections', 'apiCollections'];
+export const APP_NEED_GROUPS: AppNeedGroupType[] = ['workflows', 'tables', 'connections', 'apiCollections', 'agents'];
 
 export const APP_PROXY_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
 
@@ -47,7 +56,7 @@ const CALLER_ID_COLUMN_TYPES: ColumnType[] = [ColumnType.Number, ColumnType.Stri
 const NOW_COLUMN_TYPES: ColumnType[] = [ColumnType.Date, ColumnType.DateTime];
 
 export const getAllowedNeedGroups = (kind: AppKind): AppNeedGroupType[] =>
-    kind === AppKind.Bytechef ? ['workflows', 'tables'] : APP_NEED_GROUPS;
+    kind === AppKind.Bytechef ? ['workflows', 'tables', 'agents'] : APP_NEED_GROUPS;
 
 const toFlatKey = (key: string) => key.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
 
@@ -318,6 +327,12 @@ export const validateAppNeeds = (kind: AppKind, needs: AppNeedsType): string[] =
         }
     }
 
+    for (const agentNeed of needs.agents) {
+        if (!agentNeed.workflowUuid) {
+            errors.push(`'${agentNeed.key}' needs an agent.`);
+        }
+    }
+
     needs.tables.forEach((tableNeed) => checkTableNeed(tableNeed, errors));
 
     checkOwnerColumnConflicts(needs.tables, errors);
@@ -349,6 +364,7 @@ export const validateAppNeeds = (kind: AppKind, needs: AppNeedsType): string[] =
 };
 
 export const toAppNeedsInput = (needs: AppNeedsType): AppNeedsInput => ({
+    agents: needs.agents.map(({key, projectUuid, workflowUuid}) => ({key, projectUuid, workflowUuid})),
     apiCollections: needs.apiCollections.map(({endpoints, key, name}) => ({endpoints, key, name})),
     connections: needs.connections.map(
         ({actionNames, componentName, connectionVersion, key, proxyAllowedMethods, proxyEnabled, toolNames}) => ({
@@ -390,15 +406,15 @@ export const toAppNeedsInput = (needs: AppNeedsType): AppNeedsInput => ({
 const formatList = (label: string, names: string[]) => (names.length > 0 ? `${label}: ${names.join(', ')}` : '');
 
 export type AppWorkflowLabelResolverType = (
-    workflowNeed: Pick<AppWorkflowNeedType, 'projectUuid' | 'workflowUuid'>
+    workflowNeed: Pick<AppWorkflowNeedType, 'projectUuid' | 'workflowUuid'> & {label?: string | null}
 ) => string;
 
 export interface DescribeAppNeedOptionsI {
     workflowLabel?: AppWorkflowLabelResolverType;
 }
 
-const defaultWorkflowLabel: AppWorkflowLabelResolverType = ({projectUuid, workflowUuid}) =>
-    `${projectUuid} / ${workflowUuid}`;
+const defaultWorkflowLabel: AppWorkflowLabelResolverType = ({label, projectUuid, workflowUuid}) =>
+    `${projectUuid} / ${label || workflowUuid}`;
 
 const describeServerSetValue = ({column, type, value}: AppTableNeedType['serverSetValues'][number]) =>
     type === AppServerSetValueType.Constant ? `${column} (${type}: ${JSON.stringify(value)})` : `${column} (${type})`;
@@ -415,6 +431,10 @@ export const describeAppNeed = (
 ): string[] => {
     if (group === 'workflows') {
         return [workflowLabel(need as AppWorkflowNeedType)];
+    }
+
+    if (group === 'agents') {
+        return [workflowLabel(need as AppAgentNeedType)];
     }
 
     if (group === 'tables') {
@@ -450,6 +470,7 @@ export const describeAppNeed = (
 };
 
 const APP_NEED_FIELD_LABELS: {[GroupType in AppNeedGroupType]: Record<string, string>} = {
+    agents: {projectUuid: 'project', workflowUuid: 'agent'},
     apiCollections: {endpoints: 'endpoints', name: 'API collection'},
     connections: {
         actionNames: 'actions',

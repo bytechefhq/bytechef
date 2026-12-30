@@ -24,6 +24,7 @@ import {
 export type MissingAppNeedType = AppMissingNeedsQuery['appMissingNeeds'][number];
 
 export const APP_NEED_KIND_GROUPS: Record<AppNeedKind, AppNeedGroupType> = {
+    [AppNeedKind.Agent]: 'agents',
     [AppNeedKind.ApiCollection]: 'apiCollections',
     [AppNeedKind.Connection]: 'connections',
     [AppNeedKind.Table]: 'tables',
@@ -31,6 +32,7 @@ export const APP_NEED_KIND_GROUPS: Record<AppNeedKind, AppNeedGroupType> = {
 };
 
 export const APP_NEED_KIND_LABELS: Record<AppNeedKind, string> = {
+    [AppNeedKind.Agent]: 'agent',
     [AppNeedKind.ApiCollection]: 'API collection',
     [AppNeedKind.Connection]: 'connection',
     [AppNeedKind.Table]: 'table',
@@ -99,6 +101,18 @@ export const fromConfirmedAppNeed = (kind: AppNeedKind, storedNeed: unknown): Co
                 proxyAllowedMethods: toStringList(need.proxyAllowedMethods),
                 proxyEnabled: Boolean(need.proxyEnabled),
                 toolNames: toStringList(need.toolNames),
+            },
+        };
+    }
+
+    if (group === 'agents') {
+        return {
+            group,
+            need: {
+                key: '',
+                label: (need.label as string | null | undefined) ?? null,
+                projectUuid: String(need.projectUuid ?? ''),
+                workflowUuid: String(need.workflowUuid ?? ''),
             },
         };
     }

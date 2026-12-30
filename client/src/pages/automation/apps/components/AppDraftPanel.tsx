@@ -5,6 +5,7 @@ import {Checkbox} from '@/components/ui/checkbox';
 import {Label} from '@/components/ui/label';
 import AppNeedChangeList from '@/pages/automation/apps/components/AppNeedChangeList';
 import ByteChefAppSourceCard from '@/pages/automation/apps/components/ByteChefAppSourceCard';
+import useAppAgents from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
 import useShownRevisionChanges, {
     OwnRevisionI,
@@ -192,7 +193,9 @@ const AppDraftPanel = ({app, canDeploy = false, previewAppInstanceId}: AppDraftP
         {enabled: app.kind === AppKind.Bytechef}
     );
 
-    const {workflowLabel} = useAppWorkflowNames(app.workspaceId);
+    const {appAgents} = useAppAgents({appId: app.id});
+
+    const {workflowLabel} = useAppWorkflowNames(app.workspaceId, true, appAgents);
 
     const invalidateDraft = () => void invalidateAppDraftQueries(queryClient);
 

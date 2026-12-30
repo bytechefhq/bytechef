@@ -80,6 +80,7 @@ export const APP_USER_AUTH_MODE_LABELS: Record<AppUserAuthMode, string> = {
 };
 
 export const APP_NEED_LIST_ERRORS: Record<AppNeedKind, string> = {
+    [AppNeedKind.Agent]: 'The projects and their deployments could not be loaded.',
     [AppNeedKind.ApiCollection]: 'The API collections could not be loaded.',
     [AppNeedKind.Connection]: 'The connections could not be loaded.',
     [AppNeedKind.Table]: 'The data tables could not be loaded.',

@@ -14,6 +14,8 @@ describe('resetAppQueries', () => {
             ['byteChefAppSourceDiff', {appId: '5'}],
         ];
         const listQueryKeys = [
+            ['appAgents', {appId: '5'}],
+            ['appInstanceAgents', {appInstanceId: '13'}],
             ['appPreview', {appId: '5'}],
             ['apps', {workspaceId: '7'}],
             ['appsLeavingDraftCount', {projectId: '3', projectVersion: 1}],

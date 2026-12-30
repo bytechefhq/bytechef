@@ -80,7 +80,7 @@ describe('ProjectPublishDialog', () => {
             MyWorkspaceScopes: () => ({myWorkspaceScopes: ['APP_MANAGE']}),
             byteChefAppPublishSource: ({appId}) => ({
                 byteChefAppPublishSource: {
-                    acceptedNeeds: {apiCollections: [], connections: [], tables: [], workflows: []},
+                    acceptedNeeds: {agents: [], apiCollections: [], connections: [], tables: [], workflows: []},
                     acceptedSource: 'const next = 1;',
                     appId,
                     contentKey: `app:u${appId}:unread:1`,

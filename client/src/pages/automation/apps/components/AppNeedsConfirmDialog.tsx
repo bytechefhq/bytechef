@@ -9,9 +9,11 @@ import {
     DialogMain,
 } from '@/components/Dialog';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppNeedChoiceField, {AppNeedChoiceItemI} from '@/pages/automation/apps/components/AppNeedChoiceField';
 import {APP_NEED_LIST_ERRORS} from '@/pages/automation/apps/constants';
+import useAppAgents from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListScopes';
 import useInvalidateAppDeploymentQueries from '@/pages/automation/apps/hooks/useInvalidateAppDeploymentQueries';
 import {
@@ -39,13 +41,15 @@ import {
 import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/connections.queries';
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {useGetWorkspaceProjectsQuery} from '@/shared/queries/automation/projects.queries';
+import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {useMemo, useState} from 'react';
 
-type ChoiceGroupType = 'apiCollections' | 'connections' | 'projectDeployments' | 'tables';
+type ChoiceGroupType = 'agents' | 'apiCollections' | 'connections' | 'projectDeployments' | 'tables';
 
 type NeedChoiceStatusType = 'cannotList' | 'failed' | 'loading' | 'pick' | 'runsHere';
 
 const KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
+    [AppNeedKind.Agent]: 'agents',
     [AppNeedKind.ApiCollection]: 'apiCollections',
     [AppNeedKind.Connection]: 'connections',
     [AppNeedKind.Table]: 'tables',
@@ -53,6 +57,7 @@ const KIND_CHOICE_GROUPS: Record<AppNeedKind, ChoiceGroupType> = {
 };
 
 const KIND_CHOICE_LABELS: Record<AppNeedKind, string> = {
+    [AppNeedKind.Agent]: 'Agent deployment',
     [AppNeedKind.ApiCollection]: 'API collection',
     [AppNeedKind.Connection]: 'Connection',
     [AppNeedKind.Table]: 'Data table',
@@ -60,6 +65,7 @@ const KIND_CHOICE_LABELS: Record<AppNeedKind, string> = {
 };
 
 const CANNOT_LIST_NOTES: Record<AppNeedKind, string> = {
+    [AppNeedKind.Agent]: 'You cannot list projects and their deployments here.',
     [AppNeedKind.ApiCollection]: 'You cannot list API collections here.',
     [AppNeedKind.Connection]: 'You cannot list connections here.',
     [AppNeedKind.Table]: 'You cannot list tables here.',
@@ -73,6 +79,7 @@ interface NeedChoiceI {
     kind: AppNeedKind;
     label: string;
     linkTexts: AppLinkTextI[];
+    missingNeed: MissingAppNeedType;
     note?: string;
     status: NeedChoiceStatusType;
     suggestion?: string;
@@ -109,8 +116,50 @@ const toMissingList = (needChoice: Omit<NeedChoiceI, 'status'>, failed: boolean)
 const hasKind = (missingNeeds: MissingAppNeedType[], kind: AppNeedKind) =>
     missingNeeds.some((missingNeed) => missingNeed.kind === kind);
 
+const RUN_NEED_KINDS = [AppNeedKind.Agent, AppNeedKind.Workflow];
+
+const hasRunNeed = (missingNeeds: MissingAppNeedType[]) =>
+    missingNeeds.some((missingNeed) => RUN_NEED_KINDS.includes(missingNeed.kind));
+
+interface MissingAgentProps {
+    appAgents: ReturnType<typeof useAppAgents>;
+    missingNeed: MissingAppNeedType;
+}
+
+const MissingAgent = ({appAgents, missingNeed}: MissingAgentProps) => {
+    const {failed, getAbilities, loaded} = appAgents;
+
+    if (!RUN_NEED_KINDS.includes(missingNeed.kind)) {
+        return null;
+    }
+
+    const {label, projectUuid, workflowUuid} = toRecord(missingNeed.need);
+
+    const abilities = getAbilities({projectUuid: String(projectUuid), workflowUuid: String(workflowUuid)});
+
+    if (!abilities && (missingNeed.kind === AppNeedKind.Workflow || (!loaded && !failed))) {
+        return null;
+    }
+
+    const agentLabel = abilities?.label || (typeof label === 'string' ? label : '');
+
+    return (
+        <>
+            {agentLabel && <bdi className="block text-sm break-words">{toVisibleName(agentLabel)}</bdi>}
+
+            {abilities ? (
+                <AppAgentAbilities abilities={abilities} />
+            ) : (
+                <p className="text-sm text-content-neutral-secondary">
+                    {failed ? 'What this agent can do could not be loaded.' : 'You cannot see what this agent can do.'}
+                </p>
+            )}
+        </>
+    );
+};
+
 export interface AppNeedsConfirmDialogInstanceI {
-    app: {name: string};
+    app: {id: string; name: string};
     environmentId: string;
     hostingTarget: AppHostingTarget;
     id: string;
@@ -136,6 +185,7 @@ const AppNeedsConfirmDialog = ({
     projectVersion,
 }: AppNeedsConfirmDialogProps) => {
     const [choices, setChoices] = useState<Record<ChoiceGroupType, Record<string, string>>>({
+        agents: {},
         apiCollections: {},
         connections: {},
         projectDeployments: {},
@@ -146,6 +196,12 @@ const AppNeedsConfirmDialog = ({
 
     const listScopes = useAppNeedListScopes(appInstance);
 
+    const appAgents = useAppAgents({
+        appId: appInstance.app.id,
+        appInstanceId: appInstance.id,
+        enabled: hasRunNeed(missingNeeds),
+    });
+
     const {data: dataTablesData, isError: dataTablesError} = useDataTablesQuery(
         {environmentId: appInstance.environmentId, workspaceId: appInstance.workspaceId},
         {enabled: canManage && listScopes.tables && hasKind(missingNeeds, AppNeedKind.Table)}
@@ -153,12 +209,12 @@ const AppNeedsConfirmDialog = ({
 
     const {data: projects, isError: projectsError} = useGetWorkspaceProjectsQuery(
         {id: Number(appInstance.workspaceId)},
-        canManage && listScopes.projects && hasKind(missingNeeds, AppNeedKind.Workflow)
+        canManage && listScopes.projects && hasRunNeed(missingNeeds)
     );
 
     const {data: projectDeployments, isError: projectDeploymentsError} = useGetWorkspaceProjectDeploymentsQuery(
         {environmentId: Number(appInstance.environmentId), id: Number(appInstance.workspaceId)},
-        canManage && listScopes.projectDeployments && hasKind(missingNeeds, AppNeedKind.Workflow)
+        canManage && listScopes.projectDeployments && hasRunNeed(missingNeeds)
     );
 
     const {data: connections, isError: connectionsError} = useGetWorkspaceConnectionsQuery(
@@ -202,10 +258,11 @@ const AppNeedsConfirmDialog = ({
                     kind,
                     label: `${KIND_CHOICE_LABELS[kind]} for "${key}"`,
                     linkTexts: getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone),
+                    missingNeed,
                     visitorTexts: getMissingNeedVisitorTexts(missingNeed, visitorContext),
                 };
 
-                if (kind === AppNeedKind.Workflow) {
+                if (RUN_NEED_KINDS.includes(kind)) {
                     if (!listScopes.projects || !listScopes.projectDeployments) {
                         return {...base, note: CANNOT_LIST_NOTES[kind], status: 'cannotList'};
                     }
@@ -213,6 +270,8 @@ const AppNeedsConfirmDialog = ({
                     if (!projects || !projectDeployments) {
                         return toMissingList(base, projectsError || projectDeploymentsError);
                     }
+
+                    const neededKind = kind === AppNeedKind.Agent ? 'agent' : 'workflow';
 
                     const neededProject = projects.find((project) => project.uuid === need.projectUuid);
 
@@ -233,8 +292,8 @@ const AppNeedsConfirmDialog = ({
                         ...base,
                         items,
                         note: neededProject
-                            ? `The workflow is in the project ${neededProject.name}: choose its deployment in ${environmentName}.`
-                            : 'The workflow is in a project you cannot see in this workspace.',
+                            ? `The ${neededKind} is in the project ${neededProject.name}: choose its deployment in ${environmentName}.`
+                            : `The ${neededKind} is in a project you cannot see in this workspace.`,
                         status: 'pick',
                         suggestion: items.length === 1 ? items[0].label : undefined,
                     };
@@ -368,6 +427,7 @@ const AppNeedsConfirmDialog = ({
         confirmAppNeedsMutation.mutate({
             appInstanceId: appInstance.id,
             choices: {
+                agents: toChoiceInputs('agents'),
                 apiCollections: toChoiceInputs('apiCollections'),
                 connections: toChoiceInputs('connections'),
                 projectDeployments: toChoiceInputs('projectDeployments'),
@@ -412,6 +472,8 @@ const AppNeedsConfirmDialog = ({
                                           />
 
                                           <AppLinkTexts texts={needChoice.linkTexts} />
+
+                                          <MissingAgent appAgents={appAgents} missingNeed={needChoice.missingNeed} />
 
                                           {needChoice.status === 'pick' && (
                                               <>
@@ -478,6 +540,8 @@ const AppNeedsConfirmDialog = ({
                                           <AppLinkTexts
                                               texts={getMissingNeedLinkTexts(missingNeed, visitorContext.isStandalone)}
                                           />
+
+                                          <MissingAgent appAgents={appAgents} missingNeed={missingNeed} />
                                       </li>
                                   ))}
                         </ul>

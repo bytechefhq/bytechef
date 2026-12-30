@@ -52,14 +52,76 @@ const connectionNeed = {
 const needsWith = (needs: Partial<AppNeedsType>): AppNeedsType => ({...EMPTY_APP_NEEDS, ...needs});
 
 describe('getAllowedNeedGroups', () => {
-    it('lets a standalone app need everything, and an app ByteChef runs workflows and data tables', () => {
+    it('lets a standalone app need everything, and an app ByteChef runs workflows, data tables and agents', () => {
         expect(getAllowedNeedGroups(AppKind.Standalone)).toEqual([
             'workflows',
             'tables',
             'connections',
             'apiCollections',
+            'agents',
         ]);
-        expect(getAllowedNeedGroups(AppKind.Bytechef)).toEqual(['workflows', 'tables']);
+        expect(getAllowedNeedGroups(AppKind.Bytechef)).toEqual(['workflows', 'tables', 'agents']);
+    });
+});
+
+describe('needs of agents', () => {
+    const agentNeed = {key: 'support', label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'};
+
+    const workflowLabel = ({label, projectUuid}: {label?: string | null; projectUuid: string}) =>
+        `${projectUuid} / ${label}`;
+
+    it('accepts an agent in each kind of app', () => {
+        expect(validateAppNeeds(AppKind.Bytechef, needsWith({agents: [agentNeed]}))).toEqual([]);
+        expect(validateAppNeeds(AppKind.Standalone, needsWith({agents: [agentNeed]}))).toEqual([]);
+    });
+
+    it('refuses an agent that is not chosen, and keys that collide', () => {
+        expect(validateAppNeeds(AppKind.Bytechef, needsWith({agents: [{...agentNeed, workflowUuid: ''}]}))).toEqual([
+            "'support' needs an agent.",
+        ]);
+        expect(
+            validateAppNeeds(
+                AppKind.Bytechef,
+                needsWith({
+                    agents: [
+                        {...agentNeed, key: 'first-line'},
+                        {...agentNeed, key: 'first_line'},
+                    ],
+                })
+            )
+        ).toEqual(["Agent keys 'first-line' and 'first_line' collide: both normalize to 'FIRST_LINE'."]);
+    });
+
+    it('sends no label', () => {
+        expect(toAppNeedsInput(needsWith({agents: [agentNeed]})).agents).toEqual([
+            {key: 'support', projectUuid: 'project-4', workflowUuid: 'agent-41'},
+        ]);
+    });
+
+    it('tells an added, a removed and a changed agent apart, and a new label is no change', () => {
+        const otherAgent = {...agentNeed, label: 'Sales agent', workflowUuid: 'agent-42'};
+
+        expect(diffAppNeeds(null, needsWith({agents: [agentNeed]}), {workflowLabel})).toEqual([
+            {after: ['project-4 / Support agent'], change: 'added', group: 'agents', key: 'support'},
+        ]);
+        expect(diffAppNeeds(needsWith({agents: [agentNeed]}), EMPTY_APP_NEEDS, {workflowLabel})).toEqual([
+            {before: ['project-4 / Support agent'], change: 'removed', group: 'agents', key: 'support'},
+        ]);
+        expect(
+            diffAppNeeds(needsWith({agents: [agentNeed]}), needsWith({agents: [otherAgent]}), {workflowLabel})
+        ).toEqual([
+            {
+                after: ['project-4 / Sales agent'],
+                before: ['project-4 / Support agent'],
+                change: 'changed',
+                changedFields: ['agent'],
+                group: 'agents',
+                key: 'support',
+            },
+        ]);
+        expect(
+            diffAppNeeds(needsWith({agents: [agentNeed]}), needsWith({agents: [{...agentNeed, label: 'Renamed'}]}))
+        ).toEqual([]);
     });
 });
 

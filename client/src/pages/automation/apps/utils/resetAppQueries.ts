@@ -8,6 +8,8 @@ const APP_RESET_QUERY_KEYS: QueryKey[] = [
 ];
 
 const APP_LIST_QUERY_KEYS: QueryKey[] = [
+    ['appAgents'],
+    ['appInstanceAgents'],
     ['appPreview'],
     ['apps'],
     ['appsLeavingDraftCount'],

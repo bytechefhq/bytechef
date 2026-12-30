@@ -2,6 +2,7 @@ import AlertDialog from '@/components/AlertDialog';
 import Button from '@/components/Button/Button';
 import {Sheet, SheetCloseButton, SheetContent, SheetTitle} from '@/components/ui/sheet';
 import {useGetApiCollectionsQuery} from '@/ee/shared/mutations/automation/apiCollections.queries';
+import AppAgentAbilities from '@/pages/automation/apps/components/AppAgentAbilities';
 import AppInstanceConfigurationDialog from '@/pages/automation/apps/components/AppInstanceConfigurationDialog';
 import AppInstanceDeploymentSettingsDialog from '@/pages/automation/apps/components/AppInstanceDeploymentSettingsDialog';
 import AppInstanceDialog from '@/pages/automation/apps/components/AppInstanceDialog';
@@ -11,6 +12,7 @@ import AppLinkTexts from '@/pages/automation/apps/components/AppLinkTexts';
 import AppReleasesList from '@/pages/automation/apps/components/AppReleasesList';
 import AppRotateKeyDialog from '@/pages/automation/apps/components/AppRotateKeyDialog';
 import {APP_USER_AUTH_MODE_LABELS, HOSTING_TARGET_LABELS} from '@/pages/automation/apps/constants';
+import useAppAgents from '@/pages/automation/apps/hooks/useAppAgents';
 import useAppInstanceMissingNeeds from '@/pages/automation/apps/hooks/useAppInstanceMissingNeeds';
 import useAppNeedListScopes from '@/pages/automation/apps/hooks/useAppNeedListScopes';
 import useAppWorkflowNames from '@/pages/automation/apps/hooks/useAppWorkflowNames';
@@ -24,7 +26,12 @@ import {
     getTableLinkTexts,
     toDistinctTexts,
 } from '@/pages/automation/apps/utils/appLinkTexts';
-import {AppTableNeedType, describeAppNeed} from '@/pages/automation/apps/utils/appNeeds';
+import {
+    AppAgentNeedType,
+    AppTableNeedType,
+    AppWorkflowNeedType,
+    describeAppNeed,
+} from '@/pages/automation/apps/utils/appNeeds';
 import {
     TABLE_VISITORS_LABEL,
     getUsedTableVisitorTexts,
@@ -44,6 +51,8 @@ import {useGetWorkspaceConnectionsQuery} from '@/shared/queries/automation/conne
 import {useGetWorkspaceProjectDeploymentsQuery} from '@/shared/queries/automation/projectDeployments.queries';
 import {toVisibleName} from '@/shared/util/visible-text-utils';
 import {ReactNode, useMemo, useState} from 'react';
+
+const RUN_NEED_KINDS = [AppNeedKind.Agent, AppNeedKind.Workflow];
 
 type ConfirmedNeedType = AppConfirmedNeedsFieldsFragment['needs'][number];
 
@@ -118,9 +127,16 @@ const DeployedAppPanel = ({
         appInstanceId: appInstance.id,
     });
 
+    const runsWorkflows =
+        hasConfirmedKind(confirmedNeedsData, AppNeedKind.Agent) ||
+        hasConfirmedKind(confirmedNeedsData, AppNeedKind.Workflow);
+
+    const {appAgents, getAbilities} = useAppAgents({appInstanceId: appInstance.id, enabled: runsWorkflows});
+
     const {workflowLabel} = useAppWorkflowNames(
         appInstance.workspaceId,
-        listScopes.projects && hasConfirmedKind(confirmedNeedsData, AppNeedKind.Workflow)
+        listScopes.projects && runsWorkflows,
+        appAgents
     );
 
     const {data: dataTablesData} = useDataTablesQuery(
@@ -130,7 +146,7 @@ const DeployedAppPanel = ({
 
     const {data: projectDeployments} = useGetWorkspaceProjectDeploymentsQuery(
         {environmentId: Number(appInstance.environmentId), id: Number(appInstance.workspaceId)},
-        listScopes.projectDeployments && hasConfirmedKind(confirmedNeedsData, AppNeedKind.Workflow)
+        listScopes.projectDeployments && runsWorkflows
     );
 
     const {data: connections} = useGetWorkspaceConnectionsQuery(
@@ -167,14 +183,14 @@ const DeployedAppPanel = ({
 
     const getFillingName = (confirmedNeed: ConfirmedNeedType) => {
         if (!confirmedNeed.fillingId) {
-            return confirmedNeed.kind === AppNeedKind.Workflow ? 'this deployment' : undefined;
+            return RUN_NEED_KINDS.includes(confirmedNeed.kind) ? 'this deployment' : undefined;
         }
 
         if (confirmedNeed.kind === AppNeedKind.Table) {
             return dataTablesData?.dataTables.find((dataTable) => dataTable.id === confirmedNeed.fillingId)?.baseName;
         }
 
-        if (confirmedNeed.kind === AppNeedKind.Workflow) {
+        if (RUN_NEED_KINDS.includes(confirmedNeed.kind)) {
             return (projectDeployments ?? []).find(
                 (projectDeployment) => String(projectDeployment.id) === confirmedNeed.fillingId
             )?.name;
@@ -215,6 +231,10 @@ const DeployedAppPanel = ({
         const [title, ...details] = describeAppNeed(group, need, {workflowLabel}).map(toVisibleName);
 
         return {
+            abilities:
+                group === 'agents' || group === 'workflows'
+                    ? getAbilities(need as AppAgentNeedType | AppWorkflowNeedType)
+                    : undefined,
             details,
             linkTexts: group === 'tables' ? getLinkTexts(confirmedNeed, tableNeeds) : [],
             title,
@@ -370,7 +390,7 @@ const DeployedAppPanel = ({
                         {confirmedNeeds.length > 0 && (
                             <ul className="space-y-2">
                                 {confirmedNeeds.map((confirmedNeed) => {
-                                    const {details, linkTexts, title, visitorTexts} =
+                                    const {abilities, details, linkTexts, title, visitorTexts} =
                                         describeConfirmedNeed(confirmedNeed);
                                     const fillingName = getFillingName(confirmedNeed);
 
@@ -394,6 +414,8 @@ const DeployedAppPanel = ({
                                                 <AppLinkTexts ariaLabel={TABLE_VISITORS_LABEL} texts={visitorTexts} />
 
                                                 <AppLinkTexts texts={linkTexts} />
+
+                                                {abilities && <AppAgentAbilities abilities={abilities} />}
 
                                                 <span className="text-xs">
                                                     {fillingName ? `Filled with ${fillingName}` : 'Filled'}
