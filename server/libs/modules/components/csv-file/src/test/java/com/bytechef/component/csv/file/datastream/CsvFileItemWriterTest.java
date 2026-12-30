@@ -39,6 +39,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -425,6 +426,39 @@ class CsvFileItemWriterTest {
         write(file, createRow("name", "Jane", "age", 25));
 
         assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo(csvContent + "name,age\nJane,25\n");
+    }
+
+    @Test
+    void testCloseReportsThatTheFileIsNotSaved() {
+        AtomicInteger closeCount = new AtomicInteger();
+        ByteArrayOutputStream file = new ByteArrayOutputStream() {
+
+            @Override
+            public void close() throws IOException {
+                closeCount.incrementAndGet();
+
+                throw new IOException("Upload rejected");
+            }
+        };
+
+        assertThatThrownBy(() -> write(file, createRow("name", "John"))).hasRootCauseMessage("Upload rejected");
+
+        csvFileItemWriter.close();
+
+        assertThat(closeCount).hasValue(1);
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("name\nJohn\n");
+    }
+
+    @Test
+    void testCloseAfterAnErrorAddsNothingToTheFile() {
+        ByteArrayOutputStream file = createFile("name,age\n");
+
+        assertThatThrownBy(() -> write(file, createRow("name", "John"), createRow("name", Map.of("first", "Jane"))))
+            .hasMessageContaining("nested Objects");
+
+        csvFileItemWriter.close();
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("name,age\nJohn,\n");
     }
 
     private static ByteArrayOutputStream createFile(String csvContent) {
