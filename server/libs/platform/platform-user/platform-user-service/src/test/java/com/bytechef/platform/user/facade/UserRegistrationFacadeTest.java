@@ -36,9 +36,11 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.webhook.SignUpWebhook;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import java.time.Duration;
@@ -46,8 +48,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import net.javacrumbs.shedlock.core.LockConfiguration;
+import net.javacrumbs.shedlock.core.LockProvider;
+import net.javacrumbs.shedlock.core.SimpleLock;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -65,6 +71,7 @@ class UserRegistrationFacadeTest {
 
     private ApplicationProperties applicationProperties;
     private MailService mailService;
+    private SignUpWebhook signUpWebhook;
     private TenantService tenantService;
     private User user;
     private UserRegistrationFacade userRegistrationFacade;
@@ -80,6 +87,7 @@ class UserRegistrationFacadeTest {
         signUp.setEnabled(true);
 
         mailService = mock(MailService.class);
+        signUpWebhook = mock(SignUpWebhook.class);
         tenantService = mock(TenantService.class);
         userService = mock(UserService.class);
 
@@ -88,6 +96,7 @@ class UserRegistrationFacadeTest {
         user.setActivationKey(ACTIVATION_KEY);
         user.setEmail(EMAIL);
 
+        when(signUpWebhook.isEmailDomainValid(EMAIL)).thenReturn(true);
         when(tenantService.createTenant()).thenReturn(TENANT_ID);
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
         when(userService.activateRegistration(eq(ACTIVATION_KEY), any())).thenAnswer(invocation -> {
@@ -99,7 +108,8 @@ class UserRegistrationFacadeTest {
         });
 
         userRegistrationFacade = new UserRegistrationFacadeImpl(
-            applicationProperties, mailService, tenantService, userService);
+            applicationProperties, mailService, signUpWebhook, tenantService,
+            new UserRegistrationLock(new InMemoryLockProvider()), userService);
     }
 
     @Test
@@ -183,7 +193,7 @@ class UserRegistrationFacadeTest {
             secondThread.start();
 
             await().atMost(Duration.ofSeconds(10))
-                .until(() -> secondThread.getState() == Thread.State.WAITING);
+                .until(() -> secondThread.getState() == Thread.State.TIMED_WAITING);
 
             verify(userService).activateRegistration(eq(ACTIVATION_KEY), any());
         } finally {
@@ -228,6 +238,16 @@ class UserRegistrationFacadeTest {
 
         verify(mailService).sendActivationEmail(user);
         verify(userService, never()).activateRegistration(any(), any());
+    }
+
+    @Test
+    void testRegisterUserWhenTheWebhookRefusesTheEmail() {
+        when(signUpWebhook.isEmailDomainValid(EMAIL)).thenReturn(false);
+
+        assertThatThrownBy(() -> userRegistrationFacade.registerUser(createUserDTO(), PASSWORD))
+            .isInstanceOf(InvalidEmailException.class);
+
+        verify(userService, never()).registerUser(any(), any());
     }
 
     @Test
@@ -295,5 +315,15 @@ class UserRegistrationFacadeTest {
         userDTO.setLogin(LOGIN);
 
         return userDTO;
+    }
+
+    private static class InMemoryLockProvider implements LockProvider {
+
+        private final Semaphore semaphore = new Semaphore(1);
+
+        @Override
+        public Optional<SimpleLock> lock(LockConfiguration lockConfiguration) {
+            return semaphore.tryAcquire() ? Optional.of(semaphore::release) : Optional.empty();
+        }
     }
 }

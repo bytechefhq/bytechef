@@ -18,6 +18,7 @@ package com.bytechef.platform.user.service;
 
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -73,6 +74,8 @@ public interface UserService {
         boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId);
 
     String generateTotpSecret(String login);
+
+    SocialUserStatus getSocialUserStatus(String authProvider, String providerId, @Nullable String email);
 
     Page<User> getAllActiveUsers(Pageable pageable);
 

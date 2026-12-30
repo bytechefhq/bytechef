@@ -18,20 +18,24 @@ package com.bytechef.platform.user.facade;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.mail.MailService;
+import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
+import com.bytechef.platform.user.dto.TenantUserDTO;
 import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.user.validator.PasswordValidator;
+import com.bytechef.platform.user.webhook.SignUpWebhook;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
-import java.util.concurrent.locks.Lock;
-import java.util.concurrent.locks.ReentrantLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -46,18 +50,21 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
     private final MailService mailService;
     private final ApplicationProperties.SignUp signUp;
-    private final Lock signUpActivationLock = new ReentrantLock();
+    private final SignUpWebhook signUpWebhook;
     private final TenantService tenantService;
+    private final UserRegistrationLock userRegistrationLock;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
     public UserRegistrationFacadeImpl(
-        ApplicationProperties applicationProperties, MailService mailService, TenantService tenantService,
-        UserService userService) {
+        ApplicationProperties applicationProperties, MailService mailService, SignUpWebhook signUpWebhook,
+        TenantService tenantService, UserRegistrationLock userRegistrationLock, UserService userService) {
 
         this.mailService = mailService;
         this.signUp = applicationProperties.getSignUp();
+        this.signUpWebhook = signUpWebhook;
         this.tenantService = tenantService;
+        this.userRegistrationLock = userRegistrationLock;
         this.userService = userService;
     }
 
@@ -97,6 +104,7 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
 
     @Override
     public void registerUser(AdminUserDTO userDTO, String password) {
+        validateEmailDomain(userDTO.getEmail());
         validateSignUp(userDTO);
 
         PasswordValidator.validate(password);
@@ -116,9 +124,29 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
             .ifPresent(mailService::sendActivationEmail);
     }
 
+    @Override
+    public TenantUserDTO signInSocialUser(SocialUserDTO socialUserDTO, boolean registration) {
+        if (tenantService.isMultiTenantEnabled()) {
+            return findOrCreateSocialUser(socialUserDTO, false);
+        }
+
+        SocialUserStatus socialUserStatus = getSocialUserStatus(socialUserDTO);
+
+        if (socialUserStatus == SocialUserStatus.EXISTING) {
+            return findOrCreateSocialUser(socialUserDTO, false);
+        }
+
+        if (socialUserStatus == SocialUserStatus.NOT_FOUND) {
+            validateSocialRegistration(socialUserDTO, registration);
+        }
+
+        return userRegistrationLock.callLocked(() -> registerSocialUser(socialUserDTO, registration));
+    }
+
     private Optional<User> activateUser(String key) {
         if (!tenantService.isMultiTenantEnabled()) {
-            return userService.activateRegistration(key);
+            return userRegistrationLock.callLocked(
+                () -> userService.activateRegistration(key, user -> checkOrganizationAbsent()));
         }
 
         String tenantId = tenantService.getTenantIdByUserActivationKey(key);
@@ -127,12 +155,26 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
             return TenantContext.callWithTenantId(tenantId, () -> userService.activateRegistration(key));
         }
 
-        signUpActivationLock.lock();
+        return userRegistrationLock.callLocked(
+            () -> userService.activateRegistration(key, this::createTenantIfAbsent));
+    }
 
-        try {
-            return userService.activateRegistration(key, this::createTenantIfAbsent);
-        } finally {
-            signUpActivationLock.unlock();
+    private void checkOrganizationAbsent() {
+        if (userService.countActiveUsers() > 0) {
+            throw new AccountResourceException(
+                "Organization already exists", AccountErrorType.ORGANIZATION_ALREADY_EXISTS);
+        }
+    }
+
+    private static void checkRegistrationRequested(boolean registration) {
+        if (!registration) {
+            throw new AccountResourceException("No account was found", AccountErrorType.ACCOUNT_NOT_FOUND);
+        }
+    }
+
+    private void checkSignUpEnabled(boolean multiTenantEnabled) {
+        if (!signUp.isEnabled() && (multiTenantEnabled || userService.countActiveUsers() > 0)) {
+            throw new AccountResourceException("Sign-up is disabled", AccountErrorType.SIGN_UP_DISABLED);
         }
     }
 
@@ -166,12 +208,63 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
         }
     }
 
+    private TenantUserDTO findOrCreateSocialUser(SocialUserDTO socialUserDTO, boolean autoProvision) {
+        User user = userService.findOrCreateSocialUser(
+            socialUserDTO.verifiedEmail(), socialUserDTO.firstName(), socialUserDTO.lastName(),
+            socialUserDTO.imageUrl(), socialUserDTO.authProvider(), socialUserDTO.providerId(), autoProvision,
+            AuthorityConstants.ADMIN, null);
+
+        return new TenantUserDTO(user, TenantContext.getCurrentTenantId());
+    }
+
+    private SocialUserStatus getSocialUserStatus(SocialUserDTO socialUserDTO) {
+        return userService.getSocialUserStatus(
+            socialUserDTO.authProvider(), socialUserDTO.providerId(), socialUserDTO.verifiedEmail());
+    }
+
+    private TenantUserDTO registerSocialUser(SocialUserDTO socialUserDTO, boolean registration) {
+        return switch (getSocialUserStatus(socialUserDTO)) {
+            case EXISTING -> findOrCreateSocialUser(socialUserDTO, false);
+            case PENDING_REGISTRATION -> {
+                checkOrganizationAbsent();
+
+                yield findOrCreateSocialUser(socialUserDTO, false);
+            }
+            case NOT_FOUND -> {
+                checkRegistrationRequested(registration);
+                checkSignUpEnabled(false);
+                checkOrganizationAbsent();
+
+                yield findOrCreateSocialUser(socialUserDTO, true);
+            }
+        };
+    }
+
+    private void validateSocialRegistration(SocialUserDTO socialUserDTO, boolean registration) {
+        String email = socialUserDTO.verifiedEmail();
+
+        if (email == null) {
+            throw new AccountResourceException(
+                "The identity provider supplied no verified email address", AccountErrorType.EMAIL_NOT_VERIFIED);
+        }
+
+        checkRegistrationRequested(registration);
+        checkSignUpEnabled(false);
+        checkOrganizationAbsent();
+
+        validateEmailDomain(email);
+    }
+
+    private void validateEmailDomain(String email) {
+        if (!signUpWebhook.isEmailDomainValid(email)) {
+            throw new InvalidEmailException(email);
+        }
+    }
+
     private void validateSignUp(AdminUserDTO userDTO) {
         boolean multiTenantEnabled = tenantService.isMultiTenantEnabled();
 
-        if (!signUp.isEnabled() && (multiTenantEnabled || userService.countActiveUsers() > 0)) {
-            throw new AccountResourceException("Sign-up is disabled", AccountErrorType.SIGN_UP_DISABLED);
-        }
+        checkSignUpEnabled(multiTenantEnabled);
 
         if (multiTenantEnabled) {
             if (tenantService.tenantIdsByUserLoginExist(userDTO.getLogin())) {
@@ -181,9 +274,8 @@ public class UserRegistrationFacadeImpl implements UserRegistrationFacade {
             if (tenantService.tenantIdsByUserEmailExist(userDTO.getEmail())) {
                 throw new EmailAlreadyUsedException();
             }
-        } else if (userService.countActiveUsers() > 0) {
-            throw new AccountResourceException(
-                "Organization already exists", AccountErrorType.ORGANIZATION_ALREADY_EXISTS);
+        } else {
+            checkOrganizationAbsent();
         }
     }
 }

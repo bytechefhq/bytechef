@@ -30,7 +30,6 @@ import com.bytechef.platform.user.facade.UserPasswordFacade;
 import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.web.rest.vm.KeyAndPasswordVM;
 import com.bytechef.platform.user.web.rest.vm.ManagedUserVM;
-import com.bytechef.platform.user.web.rest.webhook.SignUpWebhook;
 import com.bytechef.security.web.authentication.SessionLoginUpdater;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,7 +63,6 @@ public class AccountController {
 
     private static final Logger log = LoggerFactory.getLogger(AccountController.class);
 
-    private final SignUpWebhook signUpWebhook;
     private final UserAccountFacade userAccountFacade;
     private final UserMfaFacade userMfaFacade;
     private final UserPasswordFacade userPasswordFacade;
@@ -72,10 +70,9 @@ public class AccountController {
 
     @SuppressFBWarnings("EI")
     public AccountController(
-        SignUpWebhook signUpWebhook, UserAccountFacade userAccountFacade, UserMfaFacade userMfaFacade,
+        UserAccountFacade userAccountFacade, UserMfaFacade userMfaFacade,
         UserPasswordFacade userPasswordFacade, UserRegistrationFacade userRegistrationFacade) {
 
-        this.signUpWebhook = signUpWebhook;
         this.userAccountFacade = userAccountFacade;
         this.userMfaFacade = userMfaFacade;
         this.userPasswordFacade = userPasswordFacade;
@@ -95,12 +92,6 @@ public class AccountController {
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
     public void registerAccount(@Valid @RequestBody ManagedUserVM managedUserVM) {
-        String email = managedUserVM.getEmail();
-
-        if (!signUpWebhook.isEmailDomainValid(email)) {
-            throw new InvalidEmailException(email);
-        }
-
         userRegistrationFacade.registerUser(managedUserVM, managedUserVM.getPassword());
     }
 

@@ -33,6 +33,9 @@ public class AccountErrorType extends AbstractErrorType {
     public static final AccountErrorType QR_CODE_GENERATION_FAILED = new AccountErrorType(106);
     public static final AccountErrorType TOTP_LOCKED = new AccountErrorType(107);
     public static final AccountErrorType EMAIL_MANAGED_BY_IDENTITY_PROVIDER = new AccountErrorType(108);
+    public static final AccountErrorType REGISTRATION_BUSY = new AccountErrorType(109);
+    public static final AccountErrorType ACCOUNT_NOT_FOUND = new AccountErrorType(110);
+    public static final AccountErrorType EMAIL_NOT_VERIFIED = new AccountErrorType(111);
 
     private AccountErrorType(int errorKey) {
         super(AdminUserDTO.class, errorKey);

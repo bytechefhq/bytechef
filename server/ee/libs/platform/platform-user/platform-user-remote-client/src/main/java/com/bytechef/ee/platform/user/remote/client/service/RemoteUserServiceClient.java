@@ -19,6 +19,7 @@ import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.service.UserService;
 import io.grpc.Status;
@@ -202,6 +203,11 @@ public class RemoteUserServiceClient implements UserService {
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public SocialUserStatus getSocialUserStatus(String authProvider, String providerId, @Nullable String email) {
         throw new UnsupportedOperationException();
     }
 

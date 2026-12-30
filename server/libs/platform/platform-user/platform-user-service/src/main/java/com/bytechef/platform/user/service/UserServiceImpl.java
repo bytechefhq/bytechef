@@ -26,6 +26,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.dto.SocialUserStatus;
 import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.AccountErrorType;
 import com.bytechef.platform.user.exception.AccountResourceException;
@@ -578,6 +579,31 @@ public class UserServiceImpl implements UserService {
         log.debug("Created social login user: {}", newUser);
 
         return newUser;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public SocialUserStatus getSocialUserStatus(String authProvider, String providerId, @Nullable String email) {
+        Optional<User> linkedUserOptional = userRepository.findByAuthProviderAndProviderId(authProvider, providerId);
+
+        if (linkedUserOptional.isPresent()) {
+            return getSocialUserStatus(linkedUserOptional.get());
+        }
+
+        if (email == null) {
+            return SocialUserStatus.NOT_FOUND;
+        }
+
+        List<User> similarEmailUsers = userRepository.findAllByEmailIgnoreCaseOrderById(
+            UserIdentifierUtils.normalize(email));
+
+        if (similarEmailUsers.isEmpty()) {
+            return SocialUserStatus.NOT_FOUND;
+        }
+
+        return fetchSameEmailUser(similarEmailUsers, email)
+            .map(UserServiceImpl::getSocialUserStatus)
+            .orElse(SocialUserStatus.EXISTING);
     }
 
     @Override
@@ -1136,6 +1162,11 @@ public class UserServiceImpl implements UserService {
     private static boolean isActivationOrAuthorityLost(boolean activated, List<Long> authorityIds, User user) {
         return (activated && !user.isActivated()) || !user.getAuthorityIds()
             .containsAll(authorityIds);
+    }
+
+    private static SocialUserStatus getSocialUserStatus(User user) {
+        return isActivationPending(user) && !user.isInvited()
+            ? SocialUserStatus.PENDING_REGISTRATION : SocialUserStatus.EXISTING;
     }
 
     private static boolean isActivationPending(User user) {

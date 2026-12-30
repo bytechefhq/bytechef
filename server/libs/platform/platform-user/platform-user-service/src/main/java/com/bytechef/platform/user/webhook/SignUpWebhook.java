@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-package com.bytechef.platform.user.web.rest.webhook;
+package com.bytechef.platform.user.webhook;
 
 import java.io.IOException;
 import java.util.Map;
