@@ -91,7 +91,9 @@ const AgentDetailContent = ({agentId, className}: AgentDetailContentPropsI) => {
                             agentId={agent.id}
                             channels={channels}
                             elements={elements}
-                            key={externalChangeRevision}
+                            externalChangeRevision={externalChangeRevision}
+                            respondents={agent.respondents}
+                            respondentsProblem={agent.respondentsProblem}
                             settings={agent.settings}
                         />
                     </TabsContent>

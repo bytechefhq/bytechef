@@ -7,7 +7,9 @@ import useImportAiAgent from '../useImportAiAgent';
 
 const hoisted = vi.hoisted(() => ({
     importMutate: vi.fn(),
-    importOptions: undefined as {onError?: (error: unknown) => void; onSuccess?: () => void} | undefined,
+    importOptions: undefined as
+        | {onError?: (error: unknown) => void; onSuccess?: (data: {importAiAgent: {hasRespondents: boolean}}) => void}
+        | undefined,
     importPending: false,
     invalidateAgentQueriesMock: vi.fn(),
     toastErrorMock: vi.fn(),
@@ -111,7 +113,7 @@ describe('useImportAiAgent', () => {
         renderImportHook(9);
 
         act(() => {
-            hoisted.importOptions?.onSuccess?.();
+            hoisted.importOptions?.onSuccess?.({importAiAgent: {hasRespondents: false}});
         });
 
         await waitFor(() => expect(hoisted.invalidateAgentQueriesMock).toHaveBeenCalledWith(queryClient));
@@ -119,6 +121,22 @@ describe('useImportAiAgent', () => {
         expect(hoisted.toastSuccessMock).toHaveBeenCalledWith(
             'Agent imported. Re-attach its connections, skills, knowledge bases and sub-agents.'
         );
+    });
+
+    it.each([
+        [
+            true,
+            'Agent imported. Re-attach its connections, skills, knowledge bases and sub-agents. Check who can answer approvals.',
+        ],
+        [false, 'Agent imported. Re-attach its connections, skills, knowledge bases and sub-agents.'],
+    ])('asks to check who can answer only when the imported agent has a list (%s)', (hasRespondents, message) => {
+        renderImportHook(9);
+
+        act(() => {
+            hoisted.importOptions?.onSuccess?.({importAiAgent: {hasRespondents}});
+        });
+
+        expect(hoisted.toastSuccessMock).toHaveBeenCalledWith(message);
     });
 
     it.each([

@@ -25,10 +25,14 @@ const useImportAiAgent = ({projectId, workspaceId}: UseImportAiAgentParamsI): Us
         onError: (error) => {
             toast.error(error instanceof Error ? error.message : 'Failed to import the agent.');
         },
-        onSuccess: () => {
+        onSuccess: ({importAiAgent}) => {
             invalidateAgentQueries(queryClient);
 
-            toast.success('Agent imported. Re-attach its connections, skills, knowledge bases and sub-agents.');
+            const respondentsText = importAiAgent.hasRespondents ? ' Check who can answer approvals.' : '';
+
+            toast.success(
+                `Agent imported. Re-attach its connections, skills, knowledge bases and sub-agents.${respondentsText}`
+            );
         },
     });
 

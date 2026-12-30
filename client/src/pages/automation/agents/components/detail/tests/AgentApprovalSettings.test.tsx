@@ -1,4 +1,5 @@
 import {aiAgentChannelDefinitionsQueryResult} from '@/pages/automation/agents/hooks/aiAgentChannelDefinitions.fixture';
+import {AiAgentRespondentsProblem} from '@/shared/middleware/graphql';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {render, screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -28,10 +29,7 @@ const {
     addAgentElementMutate: vi.fn(),
     deleteAgentElementMutate: vi.fn(),
     getComponentDefinitionsQuery: vi.fn().mockReturnValue({
-        data: [
-            {name: 'chat', version: 1},
-            {name: 'slack', version: 1},
-        ],
+        data: [{name: 'approvalTask', version: 1}],
     }),
     getWorkspaceConnectionsQuery: vi.fn().mockReturnValue({data: []}),
     invalidateAgentQueriesMock: vi.fn(),
@@ -78,6 +76,18 @@ vi.mock('@/shared/middleware/graphql', () => ({
 
 vi.mock('@/pages/automation/agents/utils/invalidateAgentQueries', () => ({default: invalidateAgentQueriesMock}));
 
+vi.mock('@/pages/automation/agents/components/detail/AgentRespondentsField', () => ({
+    default: ({
+        agentId,
+        respondents,
+        respondentsProblem,
+    }: {
+        agentId: string;
+        respondents: unknown[];
+        respondentsProblem?: string;
+    }) => <div>{`respondents field of ${agentId} with ${respondents.length} ${respondentsProblem ?? ''}`}</div>,
+}));
+
 vi.mock('sonner', () => ({toast: {error: toastErrorMock}}));
 
 const wrap = (ui: ReactNode) => {
@@ -110,10 +120,7 @@ beforeEach(() => {
     updateAgentElementMutate.mockReset();
     getWorkspaceConnectionsQuery.mockReset().mockReturnValue({data: []});
     getComponentDefinitionsQuery.mockReset().mockReturnValue({
-        data: [
-            {name: 'chat', version: 1},
-            {name: 'slack', version: 1},
-        ],
+        data: [{name: 'approvalTask', version: 1}],
     });
     mutationPendingState.isAddPending = false;
     invalidateAgentQueriesMock.mockReset();
@@ -133,6 +140,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalToolElement]}
+                respondents={[]}
             />
         );
 
@@ -152,6 +160,7 @@ describe('AgentApprovalSettings', () => {
                     ] as any
                 }
                 elements={[approvalToolElement]}
+                respondents={[]}
             />
         );
 
@@ -167,6 +176,7 @@ describe('AgentApprovalSettings', () => {
                     {channelType: 'schedule', connectionId: null, id: 'schedule-1', parameters: {}, position: 2},
                 ]}
                 elements={[approvalToolElement]}
+                respondents={[]}
             />
         );
 
@@ -181,6 +191,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalToolElement]}
+                respondents={[]}
             />
         );
 
@@ -196,6 +207,7 @@ describe('AgentApprovalSettings', () => {
                 // eslint-disable-next-line @typescript-eslint/no-explicit-any
                 channels={[{channelType: 'workflowCall', id: 'wc-1', parameters: {}, position: 0}] as any}
                 elements={[approvalToolElement]}
+                respondents={[]}
             />
         );
 
@@ -205,7 +217,14 @@ describe('AgentApprovalSettings', () => {
     it('adds an APPROVAL_TOOL element when the request-approval switch is turned on', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
+        );
 
         await user.click(screen.getByRole('switch', {name: 'Agent may request approval'}));
 
@@ -220,6 +239,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalToolElement]}
+                respondents={[]}
             />
         );
 
@@ -231,7 +251,14 @@ describe('AgentApprovalSettings', () => {
     it('disables the request-approval switch while a mutation is pending', () => {
         mutationPendingState.isAddPending = true;
 
-        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
+        );
 
         expect(screen.getByRole('switch', {name: 'Agent may request approval'})).toBeDisabled();
     });
@@ -239,7 +266,14 @@ describe('AgentApprovalSettings', () => {
     it('adds an APPROVAL_GATE element when the tool-approval switch is turned on', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
+        );
 
         await user.click(screen.getByRole('switch', {name: 'Tool approval'}));
 
@@ -254,6 +288,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalGateElement]}
+                respondents={[]}
             />
         );
 
@@ -264,7 +299,12 @@ describe('AgentApprovalSettings', () => {
 
     it('shows the expiry input only once the tool-approval switch is on', async () => {
         const {unmount} = wrap(
-            <AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
         );
 
         expect(screen.queryByLabelText('Approval expires after (days)')).not.toBeInTheDocument();
@@ -276,6 +316,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalGateElement]}
+                respondents={[]}
             />
         );
 
@@ -283,7 +324,14 @@ describe('AgentApprovalSettings', () => {
     });
 
     it('hides the approval channels block when both switches are off', () => {
-        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
+        );
 
         expect(screen.queryByRole('button', {name: 'Add channel'})).not.toBeInTheDocument();
         expect(screen.queryByRole('listitem', {name: 'Chat'})).not.toBeInTheDocument();
@@ -295,6 +343,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalGateElement]}
+                respondents={[]}
             />
         );
 
@@ -309,6 +358,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[{...approvalGateElement, parameters: {approvalExpiresIn: 4}}]}
+                respondents={[]}
             />
         );
 
@@ -333,6 +383,7 @@ describe('AgentApprovalSettings', () => {
                 agentId="agent-1"
                 channels={approvalChannelsFixture}
                 elements={[approvalGateElement]}
+                respondents={[]}
             />
         );
 
@@ -352,7 +403,14 @@ describe('AgentApprovalSettings', () => {
     });
 
     it('refreshes the agent after each approval element change', () => {
-        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
+        );
 
         mutationOptions.add.onSuccess();
         mutationOptions.update.onSuccess();
@@ -362,12 +420,218 @@ describe('AgentApprovalSettings', () => {
     });
 
     it('reports a failed approval element change', () => {
-        wrap(<AgentApprovalSettings agentId="agent-1" channels={approvalChannelsFixture} elements={[]} />);
+        wrap(
+            <AgentApprovalSettings
+                agentId="agent-1"
+                channels={approvalChannelsFixture}
+                elements={[]}
+                respondents={[]}
+            />
+        );
 
         mutationOptions.add.onError(new Error('Not allowed'));
         mutationOptions.delete.onError('boom');
 
         expect(toastErrorMock).toHaveBeenCalledWith('Not allowed');
         expect(toastErrorMock).toHaveBeenCalledWith('Failed to save.');
+    });
+
+    describe('who can answer', () => {
+        const respondents = [
+            {activeAccount: true, id: 'ana@example.com', name: 'Ana', place: 'BYTECHEF'},
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        ] as any;
+
+        const createMcpElement = (writeToolsPermission: string) => ({
+            connectionId: 'conn-3',
+            id: 'mcp-1',
+            kind: 'TOOL',
+            parameters: {
+                actionName: 'mcpTools',
+                componentName: 'mcpClient',
+                componentVersion: 1,
+                parameters: {toolFilterType: 'permissions', writeToolsPermission},
+            },
+            position: 0,
+            referenceId: null,
+        });
+
+        it('shows the field when a switch is on, when an MCP server asks first, and when a list is saved', () => {
+            for (const elements of [[approvalToolElement], [approvalGateElement], [createMcpElement('ask')]]) {
+                const {unmount} = wrap(
+                    <AgentApprovalSettings
+                        agentId="agent-1"
+                        channels={approvalChannelsFixture}
+                        elements={elements}
+                        respondents={[]}
+                    />
+                );
+
+                expect(screen.getByText('respondents field of agent-1 with 0')).toBeInTheDocument();
+
+                unmount();
+            }
+
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[]}
+                    respondents={respondents}
+                />
+            );
+
+            expect(screen.getByText('respondents field of agent-1 with 1')).toBeInTheDocument();
+        });
+
+        it('shows the field when the saved list cannot be read', () => {
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[]}
+                    respondents={[]}
+                    respondentsProblem={'UNREADABLE' as AiAgentRespondentsProblem}
+                />
+            );
+
+            expect(screen.getByText('respondents field of agent-1 with 0 UNREADABLE')).toBeInTheDocument();
+        });
+
+        it('keeps the expiry field while the agent changes, and shows the new value after a change elsewhere', () => {
+            const createSettings = (approvalExpiresIn: number, externalChangeRevision: number) => (
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[{...approvalGateElement, parameters: {approvalExpiresIn}}]}
+                    externalChangeRevision={externalChangeRevision}
+                    respondents={[]}
+                />
+            );
+
+            const queryClient = new QueryClient();
+
+            const {rerender} = render(createSettings(5, 0), {
+                wrapper: ({children}) => <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>,
+            });
+
+            rerender(createSettings(9, 1));
+
+            expect(screen.getByLabelText('Approval expires after (days)')).toHaveValue(9);
+        });
+
+        it('hides the field when the agent cannot ask and has no list', () => {
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[createMcpElement('block')]}
+                    respondents={[]}
+                />
+            );
+
+            expect(screen.queryByText(/respondents field/)).not.toBeInTheDocument();
+        });
+
+        it.each([
+            [
+                'with a schedule',
+                [{channelType: 'schedule', connectionId: null, id: 's-1', parameters: {}, position: 2}],
+            ],
+            ['without a schedule', []],
+        ])('names the listed people instead of an administrator when there is a list, %s', (_name, channels) => {
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={[...approvalChannelsFixture, ...channels]}
+                    elements={[approvalToolElement]}
+                    respondents={respondents}
+                />
+            );
+
+            expect(
+                screen.getByText(
+                    "Approvals are delivered to the agent's channels: Chat, Slack. Each listed person also gets " +
+                        'every approval under Approval Tasks.'
+                )
+            ).toBeInTheDocument();
+            expect(screen.queryByText(/administrator/)).not.toBeInTheDocument();
+        });
+
+        it('says that listed people are asked only over the channels while the Approval Task component is disabled', () => {
+            getComponentDefinitionsQuery.mockReturnValue({data: []});
+
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[approvalToolElement]}
+                    respondents={respondents}
+                />
+            );
+
+            expect(
+                screen.getByText(
+                    "Approvals are delivered to the agent's channels: Chat, Slack. An administrator disabled the " +
+                        'Approval Task component, so listed people are asked only over these channels. A run fails ' +
+                        'when none of them can deliver an approval.'
+                )
+            ).toBeInTheDocument();
+        });
+
+        it('says that approvals fail while the Approval Task component is disabled and no channel can ask', () => {
+            getComponentDefinitionsQuery.mockReturnValue({data: []});
+
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={[]}
+                    elements={[approvalToolElement]}
+                    respondents={respondents}
+                />
+            );
+
+            expect(
+                screen.getByText(
+                    'This agent has no channel that can carry an approval. An administrator disabled the Approval ' +
+                        'Task component, so a run fails when it needs an approval.'
+                )
+            ).toBeInTheDocument();
+        });
+
+        it('does not promise Approval Tasks without a list while the Approval Task component is disabled', () => {
+            getComponentDefinitionsQuery.mockReturnValue({data: []});
+
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[approvalToolElement]}
+                    respondents={[]}
+                />
+            );
+
+            expect(
+                screen.getByText(
+                    "Approvals are delivered to the agent's channels: Chat, Slack. An administrator disabled the " +
+                        'Approval Task component, so a run fails when none of these channels can deliver an approval.'
+                )
+            ).toBeInTheDocument();
+        });
+
+        it('does not call the Approval Task component disabled before the components are loaded', () => {
+            getComponentDefinitionsQuery.mockReturnValue({data: undefined});
+
+            wrap(
+                <AgentApprovalSettings
+                    agentId="agent-1"
+                    channels={approvalChannelsFixture}
+                    elements={[approvalToolElement]}
+                    respondents={respondents}
+                />
+            );
+
+            expect(screen.queryByText(/disabled/)).not.toBeInTheDocument();
+        });
     });
 });
