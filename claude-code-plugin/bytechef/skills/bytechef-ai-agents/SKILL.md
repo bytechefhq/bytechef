@@ -92,6 +92,12 @@ To change an element, call `updateAiAgentElement` with the element id and the ne
 you want to keep. To swap the model, update the MODEL element rather than adding a second one.
 Remove an element with `deleteAiAgentElement` only after the user confirms; removing the MODEL
 element blocks publishing until a new one is added.
+
+When `getAiAgent` returns `whoCanAnswerRestricted` true, only listed people can answer the agent's
+approvals. The tools then refuse to delete the approval gate, the approval tool or a tool that needs
+approval, to remove `requiresApproval`, and to change an MCP server's connection or make its
+permissions less strict. Tell the user that a person makes such a change, and sets who can answer, on
+the agent's page in the ByteChef UI.
 <!-- /transport -->
 
 ## Channels
