@@ -1603,40 +1603,6 @@ class AbstractAiAgentChatActionTest {
         }
     }
 
-    private static final class ScriptedToolCallChatModel implements ChatModel {
-
-        private final List<Prompt> prompts = new ArrayList<>();
-        private final List<List<AssistantMessage.ToolCall>> toolCallRounds;
-
-        private ScriptedToolCallChatModel(List<List<AssistantMessage.ToolCall>> toolCallRounds) {
-            this.toolCallRounds = toolCallRounds;
-        }
-
-        @Override
-        public ChatResponse call(Prompt prompt) {
-            prompts.add(prompt);
-
-            AssistantMessage assistantMessage = prompts.size() > toolCallRounds.size()
-                ? new AssistantMessage("done")
-                : AssistantMessage.builder()
-                    .content("")
-                    .toolCalls(toolCallRounds.get(prompts.size() - 1))
-                    .build();
-
-            return new ChatResponse(List.of(new Generation(assistantMessage)));
-        }
-
-        @Override
-        public ChatOptions getOptions() {
-            return ToolCallingChatOptions.builder()
-                .build();
-        }
-
-        List<Prompt> getPrompts() {
-            return prompts;
-        }
-    }
-
     private static final class ToolLoopChatModel implements ChatModel {
 
         private static final int MAX_MODEL_CALLS = 5;
