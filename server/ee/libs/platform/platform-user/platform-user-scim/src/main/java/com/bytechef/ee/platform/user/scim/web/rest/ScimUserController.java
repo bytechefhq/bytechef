@@ -18,17 +18,18 @@ import com.bytechef.ee.platform.user.scim.model.ScimMeta;
 import com.bytechef.ee.platform.user.scim.model.ScimName;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
+import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.platform.user.domain.User;
-import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.exception.LastActiveAdminException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,16 +54,13 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnScim
 class ScimUserController {
 
-    private static final String EXTERNAL_ID = "externalId";
-    private static final String USER_NAME = "userName";
+    private static final String USER = "User";
 
     private final ScimUserFacade scimUserFacade;
-    private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    ScimUserController(ScimUserFacade scimUserFacade, UserService userService) {
+    ScimUserController(ScimUserFacade scimUserFacade) {
         this.scimUserFacade = scimUserFacade;
-        this.userService = userService;
     }
 
     @GetMapping
@@ -71,6 +69,7 @@ class ScimUserController {
         @RequestParam(defaultValue = "100") int count,
         @RequestParam(required = false) String filter) {
 
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
         int normalizedStartIndex = ScimPagination.normalizeStartIndex(startIndex);
         int normalizedCount = ScimPagination.normalizeCount(count);
 
@@ -81,61 +80,36 @@ class ScimUserController {
                 return ScimErrors.invalidFilter(filter);
             }
 
-            List<User> users;
-
-            if (USER_NAME.equalsIgnoreCase(scimFilter.attributeName())) {
-                String value = scimFilter.value();
-
-                Optional<User> user = userService.fetchUserByLogin(value.toLowerCase(Locale.ROOT));
-
-                users = user.stream()
-                    .toList();
-            } else if (EXTERNAL_ID.equalsIgnoreCase(scimFilter.attributeName())) {
-                users = userService.getUsersByExternalId(scimFilter.value());
-            } else {
-                return ScimErrors.invalidFilter(filter);
-            }
-
-            List<ScimUser> scimUsers = users.stream()
-                .map(this::toScimUser)
-                .toList();
+            List<ScimUser> scimUsers = toScimUsers(scimUserFacade.getUsers(identityProviderId, scimFilter));
 
             return ResponseEntity.ok(ScimListResponse.slice(scimUsers, normalizedStartIndex, normalizedCount));
         }
 
         if (normalizedCount == 0) {
-            return ResponseEntity.ok(ScimListResponse.of(List.of(), userService.countUsers(), normalizedStartIndex));
+            return ResponseEntity.ok(
+                ScimListResponse.of(List.of(), scimUserFacade.countUsers(identityProviderId), normalizedStartIndex));
         }
 
-        Page<User> userPage = userService.getAllManagedUsers(
-            ScimOffsetPageRequest.of(normalizedStartIndex, normalizedCount));
-
-        List<ScimUser> scimUsers = userPage.getContent()
-            .stream()
-            .map(this::toScimUser)
-            .toList();
+        Page<User> userPage = scimUserFacade.getUsers(
+            identityProviderId, ScimOffsetPageRequest.of(normalizedStartIndex, normalizedCount));
 
         return ResponseEntity.ok(
-            ScimListResponse.of(scimUsers, userPage.getTotalElements(), normalizedStartIndex));
+            ScimListResponse.of(
+                toScimUsers(userPage.getContent()), userPage.getTotalElements(), normalizedStartIndex));
     }
 
     @GetMapping("/{id}")
     ResponseEntity<Object> getUser(@PathVariable long id) {
-        Optional<User> user = userService.fetchUser(id);
-
-        if (user.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("User", String.valueOf(id)));
-        }
-
-        return ResponseEntity.ok(toScimUser(user.get()));
+        return toResponse(id, scimUserFacade.fetchUser(ScimClientAuthentication.getCurrentIdentityProviderId(), id));
     }
 
     @PostMapping
     ResponseEntity<ScimUser> createUser(@RequestBody ScimUser scimUser) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+
         ScimUserFacade.validate(scimUser);
 
-        User createdUser = scimUserFacade.createUser(scimUser);
+        User createdUser = scimUserFacade.createUser(identityProviderId, scimUser);
 
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(toScimUser(createdUser));
@@ -143,57 +117,69 @@ class ScimUserController {
 
     @PutMapping("/{id}")
     ResponseEntity<Object> replaceUser(@PathVariable long id, @RequestBody ScimUser scimUser) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+
         ScimUserFacade.validate(scimUser);
 
-        Optional<User> existingUser = userService.fetchUser(id);
+        Optional<User> userOptional = scimUserFacade.fetchUser(identityProviderId, id)
+            .flatMap(user -> ScimUserFacade.isDeactivation(user, scimUser)
+                ? scimUserFacade.deactivateUser(identityProviderId, id, scimUser)
+                : scimUserFacade.replaceUser(identityProviderId, id, scimUser));
 
-        if (existingUser.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("User", String.valueOf(id)));
-        }
-
-        Optional<User> updatedUser = ScimUserFacade.isDeactivation(existingUser.get(), scimUser)
-            ? scimUserFacade.deactivateUser(id, scimUser) : scimUserFacade.replaceUser(id, scimUser);
-
-        if (updatedUser.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("User", String.valueOf(id)));
-        }
-
-        return ResponseEntity.ok(toScimUser(updatedUser.get()));
+        return toResponse(id, userOptional);
     }
 
     @PatchMapping("/{id}")
     ResponseEntity<Object> patchUser(@PathVariable long id, @RequestBody ScimPatchRequest patchRequest) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+
         ScimUserFacade.validate(patchRequest);
 
-        Optional<User> existingUser = userService.fetchUser(id);
+        Optional<User> userOptional = scimUserFacade.fetchUser(identityProviderId, id)
+            .flatMap(user -> ScimUserFacade.isDeactivation(user, patchRequest)
+                ? scimUserFacade.deactivateUser(identityProviderId, id, patchRequest)
+                : scimUserFacade.patchUser(identityProviderId, id, patchRequest));
 
-        if (existingUser.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("User", String.valueOf(id)));
-        }
-
-        Optional<User> patchedUser = ScimUserFacade.isDeactivation(existingUser.get(), patchRequest)
-            ? scimUserFacade.deactivateUser(id, patchRequest) : scimUserFacade.patchUser(id, patchRequest);
-
-        if (patchedUser.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("User", String.valueOf(id)));
-        }
-
-        return ResponseEntity.ok(toScimUser(patchedUser.get()));
+        return toResponse(id, userOptional);
     }
 
     @DeleteMapping("/{id}")
-    ResponseEntity<Void> deleteUser(@PathVariable long id) {
-        if (!scimUserFacade.deleteUser(id)) {
-            return ResponseEntity.notFound()
-                .build();
+    ResponseEntity<Object> deleteUser(@PathVariable long id) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+
+        Optional<User> userOptional = scimUserFacade.fetchUser(identityProviderId, id);
+
+        if (userOptional.isPresent()) {
+            User user = userOptional.get();
+
+            if (user.isActivated()) {
+                userOptional = scimUserFacade.deactivateUser(identityProviderId, id);
+            }
+        }
+
+        if (userOptional.isEmpty()) {
+            return ScimErrors.notFound(USER, String.valueOf(id));
         }
 
         return ResponseEntity.noContent()
             .build();
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> handleAuthenticationException() {
+        return ScimErrors.unauthorized();
+    }
+
+    @ExceptionHandler({
+        DuplicateKeyException.class, IdentityProviderConflictException.class
+    })
+    ResponseEntity<Object> handleConflict() {
+        return ScimErrors.uniqueness("A user with the same userName or email already exists");
+    }
+
+    @ExceptionHandler(LastActiveAdminException.class)
+    ResponseEntity<Object> handleLastActiveAdminException(LastActiveAdminException lastActiveAdminException) {
+        return ScimErrors.forbidden(lastActiveAdminException.getMessage());
     }
 
     @ExceptionHandler(ScimBadRequestException.class)
@@ -201,19 +187,21 @@ class ScimUserController {
         return ScimErrors.badRequest(scimBadRequestException);
     }
 
-    @ExceptionHandler(DuplicateKeyException.class)
-    ResponseEntity<Object> handleDuplicateKeyException() {
-        return ScimErrors.uniqueness("A user with the same userName or email already exists");
+    private static ResponseEntity<Object> toResponse(long id, Optional<User> userOptional) {
+        if (userOptional.isEmpty()) {
+            return ScimErrors.notFound(USER, String.valueOf(id));
+        }
+
+        return ResponseEntity.ok(toScimUser(userOptional.get()));
     }
 
-    private Map<String, Object> notFoundError(String resourceType, String id) {
-        return Map.of(
-            "schemas", List.of("urn:ietf:params:scim:api:messages:2.0:Error"),
-            "detail", resourceType + " " + id + " not found",
-            "status", "404");
+    private static List<ScimUser> toScimUsers(List<User> users) {
+        return users.stream()
+            .map(ScimUserController::toScimUser)
+            .toList();
     }
 
-    private ScimUser toScimUser(User user) {
+    private static ScimUser toScimUser(User user) {
         ScimName scimName = new ScimName(
             ((user.getFirstName() != null ? user.getFirstName() : "") + " " +
                 (user.getLastName() != null ? user.getLastName() : "")).trim(),
@@ -226,7 +214,7 @@ class ScimUserController {
         }
 
         ScimMeta meta = new ScimMeta(
-            "User",
+            USER,
             user.getCreatedDate() != null ? user.getCreatedDate()
                 .toString() : null,
             user.getLastModifiedDate() != null ? user.getLastModifiedDate()
@@ -234,7 +222,8 @@ class ScimUserController {
             "/api/scim/v2/Users/" + user.getId());
 
         return new ScimUser(
-            List.of(ScimUser.SCHEMA), String.valueOf(user.getId()), user.getExternalId(), user.getLogin(), scimName,
+            List.of(ScimUser.SCHEMA), String.valueOf(user.getId()), user.getExternalId(), user.getScimUserName(),
+            scimName,
             scimName.formatted(), emails, user.isActivated(), List.of(), meta);
     }
 }

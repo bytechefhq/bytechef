@@ -73,6 +73,7 @@ interface ComponentConfigDialogPropsI {
     submitLabel?: string;
     picker?: ReactNode;
     excludedPropertyNames?: string[];
+    hideFromAi?: boolean;
     renderProperties?: (props: ComponentConfigPropertiesPropsI) => ReactNode;
     target: ComponentConfigDialogTargetI | null;
     title?: string;
@@ -89,6 +90,7 @@ const ComponentConfigDialog = ({
     connectionRequired,
     description,
     excludedPropertyNames,
+    hideFromAi,
     initialValues,
     onClose,
     onSubmit,
@@ -195,6 +197,7 @@ const ComponentConfigDialog = ({
                         controlPath="parameters"
                         formDisplayConditions={formDisplayConditions}
                         formState={form.formState}
+                        hideFromAi={hideFromAi}
                         properties={properties}
                         toolsMode
                     />

@@ -17,6 +17,7 @@ import {getRoleLabel} from '@/shared/util/role-utils';
 import {DownloadIcon, XIcon} from 'lucide-react';
 import {useMemo} from 'react';
 
+import IdentityProviderProvisioningSection from './IdentityProviderProvisioningSection';
 import useIdentityProviderDialog from './hooks/useIdentityProviderDialog';
 
 const IdentityProviderDialog = () => {
@@ -26,6 +27,7 @@ const IdentityProviderDialog = () => {
         defaultAuthority,
         domainInput,
         domains,
+        editingProvider,
         editingProviderId,
         handleAddDomain,
         handleOpenChange,
@@ -79,7 +81,7 @@ const IdentityProviderDialog = () => {
         <Dialog onOpenChange={handleOpenChange} open={open}>
             <DialogContent>
                 <DialogMain>
-                    <div className="flex flex-col gap-4">
+                    <div className="flex min-h-0 flex-1 flex-col gap-4">
                         <DialogHeader title={isEditing ? 'Edit Identity Provider' : 'Add Identity Provider'} />
 
                         <DialogBody>
@@ -398,6 +400,15 @@ const IdentityProviderDialog = () => {
                                         </fieldset>
                                     )}
                                 </div>
+
+                                {editingProvider && (
+                                    <IdentityProviderProvisioningSection
+                                        domains={editingProvider.domains}
+                                        identityProviderId={editingProvider.id}
+                                        key={editingProvider.id}
+                                        scimKeyConfigured={editingProvider.scimKeyConfigured}
+                                    />
+                                )}
                             </div>
                         </DialogBody>
 

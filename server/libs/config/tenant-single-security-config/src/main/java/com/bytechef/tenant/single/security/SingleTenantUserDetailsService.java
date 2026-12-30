@@ -21,6 +21,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.tenant.annotation.ConditionalOnSingleTenant;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -47,7 +48,8 @@ import org.springframework.stereotype.Component;
 @Component("userDetailsService")
 @ConditionalOnSingleTenant
 @ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
-public class SingleTenantUserDetailsService implements UserDetailsService, ApplicationContextAware {
+public class SingleTenantUserDetailsService
+    implements UserDetailsService, LoginUserDetailsLoader, ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(SingleTenantUserDetailsService.class);
 
@@ -58,6 +60,13 @@ public class SingleTenantUserDetailsService implements UserDetailsService, Appli
     @SuppressFBWarnings("EI")
     public SingleTenantUserDetailsService(AuthorityService authorityService) {
         this.authorityService = authorityService;
+    }
+
+    @Override
+    public UserDetails loadUserByLogin(String tenantId, String login) {
+        return getUserService().fetchUserByLogin(login)
+            .map(user -> createSpringSecurityUser(login, user))
+            .orElseThrow(() -> new UsernameNotFoundException("User " + login + " was not found in the database"));
     }
 
     @Override

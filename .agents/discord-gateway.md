@@ -61,11 +61,21 @@ hour has passed. 4014 means that Message Content is off in the Developer Portal:
 and a second 4014 stops the bot. The setting is read only for a new session, so switching it on for a connected bot
 needs the workflow to be switched off and on. 1000, 1001, 4007 and 4009 start a new session. Every other code resumes.
 
+## Presses and answers
+
+`DiscordEventHandler` (`-api`) is implemented in `platform-webhook-rest-impl` and looked up lazily, because this module
+does not depend on it. `onInteraction` returns the answer to a button press, and `DiscordInteractionHandler` posts it.
+Presses do not wait in `DiscordConversationQueue`, because Discord drops a press that is not answered within 3 seconds.
+`onMessage` returns whether a message was taken as the answer to an open question. A handler that throws counts as "not
+taken". See "Questions in a Discord conversation" in `.agents/hitl-approvals.md`.
+
 ## From message to run
 
 `DiscordMessageFilter` decides without network calls: direct message, mention, or any message in a thread. In a thread
-without a mention, `DiscordThreadOwners` asks Discord whether the bot started it. `DiscordMessageHandler` then checks
-that the workflow is enabled, creates the thread, and starts the run through `WebhookWorkflowExecutor.executeAsync`
+without a mention, `DiscordThreadOwners` asks Discord whether the bot started it. A reply to the bot passes the filter
+anywhere, but without a mention in a channel, or in a thread of somebody else, it can only answer a question.
+`DiscordMessageHandler` then checks that the workflow is enabled, offers the message as an answer, creates the thread,
+and starts the run through `WebhookWorkflowExecutor.executeAsync`
 with a request marked as validated. `webhookValidate` refuses every post, so no public address can start a run:
 `/webhooks/{id}` answers 401, `/sse` and the WebSocket fail with an error.
 
@@ -75,4 +85,4 @@ again. `executeAsync` only publishes a Spring event, so a message that the broke
 asynchronous webhook. The same message sent twice by Discord would start two runs; a resume sends only what the client
 has not seen.
 
-Never log the token, the message text, a person's name, the session id or the resume address.
+Never log the token, the message text, a person's name, the session id, the resume address or an interaction token.

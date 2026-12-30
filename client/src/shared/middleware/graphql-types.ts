@@ -2468,6 +2468,7 @@ export type IdentityProviderType = {
   mfaRequired: Scalars['Boolean']['output'];
   name: Scalars['String']['output'];
   nameIdFormat?: Maybe<Scalars['String']['output']>;
+  scimKeyConfigured: Scalars['Boolean']['output'];
   scopes?: Maybe<Scalars['String']['output']>;
   signingCertificate?: Maybe<Scalars['String']['output']>;
   type: Scalars['String']['output'];
@@ -3256,6 +3257,7 @@ export type Mutation = {
    * upstream model is unavailable so the client can surface a retryable error.
    */
   generateAiHubChatTitle: AiHubChat;
+  generateIdentityProviderScimKey: Scalars['String']['output'];
   generatePropertyValue: GeneratePropertyValuePayload;
   generateSpecification: GenerateSpecificationResponse;
   generateWorkflowDescription: GenerateWorkflowDescriptionPayload;
@@ -3326,6 +3328,7 @@ export type Mutation = {
   resolveAiHubToolApproval: AiHubToolApprovalResolution;
   restoreAssetFileVersion: AssetFile;
   restoreAutomationProjectVersion: Scalars['Boolean']['output'];
+  revokeIdentityProviderScimKey: Scalars['Boolean']['output'];
   revokeRegisteredClientGrant: Scalars['Boolean']['output'];
   revokeRegisteredClientGrants: Scalars['Boolean']['output'];
   rotateTriggerSubscriptionWebhookSecret: TriggerSubscriptionWebhookSettings;
@@ -4294,6 +4297,11 @@ export type MutationGenerateAiHubChatTitleArgs = {
 };
 
 
+export type MutationGenerateIdentityProviderScimKeyArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
 export type MutationGeneratePropertyValueArgs = {
   input: GeneratePropertyValueInput;
 };
@@ -4474,6 +4482,11 @@ export type MutationRestoreAssetFileVersionArgs = {
 export type MutationRestoreAutomationProjectVersionArgs = {
   id: Scalars['ID']['input'];
   projectVersion: Scalars['Int']['input'];
+};
+
+
+export type MutationRevokeIdentityProviderScimKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 

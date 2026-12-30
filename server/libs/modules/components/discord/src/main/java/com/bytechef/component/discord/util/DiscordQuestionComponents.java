@@ -86,14 +86,14 @@ public final class DiscordQuestionComponents {
         String requestKind =
             form ? ApprovalChannelFunction.REQUEST_KIND_FORM : ApprovalChannelFunction.REQUEST_KIND_QUESTION;
 
-        Optional<Message> message = of(inputs, "", shortId, formUrl, requestKind);
+        Optional<Message> message = of(inputs, "", shortId, formUrl, requestKind, null);
 
         return message.map(Message::rows);
     }
 
     public static Optional<Message> of(
         List<Map<String, ?>> inputs, String summaryText, @Nullable String shortId, @Nullable String formUrl,
-        @Nullable String requestKind) {
+        @Nullable String requestKind, @Nullable String typedAnswerHint) {
 
         if (shortId == null || shortId.length() < 2 || formUrl == null || formUrl.isBlank()) {
             return Optional.empty();
@@ -153,6 +153,10 @@ public final class DiscordQuestionComponents {
         }
 
         String content = toContent(fields, summaryText, oneTap, ownAnswer, freeText, form);
+
+        if (typedAnswerHint != null) {
+            content = content + "\n\n" + typedAnswerHint;
+        }
 
         if (content.length() > MAX_CONTENT_LENGTH) {
             return Optional.empty();

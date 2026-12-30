@@ -27,8 +27,10 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
+import com.bytechef.platform.user.exception.LastActiveAdminException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserDeactivatedException;
@@ -55,6 +57,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import org.apache.commons.validator.routines.EmailValidator;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -181,6 +184,44 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public User bindIdentityProvider(long id, long identityProviderId, String scimUserName, boolean active) {
+        if (!active) {
+            checkAnotherActiveAdminRemains(id);
+        }
+
+        User user = userRepository.findLockedById(id)
+            .orElseThrow(UserNotFoundException::new);
+
+        boolean pendingRegistration =
+            !user.isActivated() && !user.isInvited() && user.getActivationKey() != null;
+
+        if (user.getIdentityProviderId() != null || pendingRegistration) {
+            throw new IdentityProviderConflictException();
+        }
+
+        user.setIdentityProviderId(identityProviderId);
+        user.setScimUserName(scimUserName);
+
+        if (!active) {
+            user.setActivationKey(null);
+
+            persistentTokenRepository.deleteAllByUserId(id);
+        } else if (!user.isActivated()) {
+            user.setActivationKey(null);
+        }
+
+        user.setActivated(active);
+
+        User savedUser = userRepository.save(user);
+
+        clearUserCaches(savedUser);
+
+        log.debug("Bound user {} to identity provider {}", id, identityProviderId);
+
+        return savedUser;
+    }
+
+    @Override
     public Optional<User> completePasswordReset(String newPassword, String key) {
         log.debug("Reset user password for reset key {}", key);
 
@@ -297,6 +338,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Optional<User> deactivate(long id) {
+        checkAnotherActiveAdminRemains(id);
+
         return userRepository.findLockedById(id)
             .map(user -> {
                 user.setActivated(false);
@@ -319,6 +362,8 @@ public class UserServiceImpl implements UserService {
         userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
                 long userId = Objects.requireNonNull(user.getId());
+
+                checkAnotherActiveAdminRemains(userId);
 
                 removeWorkspaceMemberships(userId);
 
@@ -391,13 +436,14 @@ public class UserServiceImpl implements UserService {
     @Transactional
     public User findOrCreateSocialUser(
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
-        boolean autoProvision, String defaultAuthority) {
+        boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
         Optional<User> existingUser = userRepository.findLockedByAuthProviderAndProviderId(authProvider, providerId);
 
         if (existingUser.isPresent()) {
             User user = existingUser.get();
 
+            checkIdentityProvider(user, identityProviderId);
             activatePendingUser(user);
 
             user.setFirstName(firstName);
@@ -416,6 +462,7 @@ public class UserServiceImpl implements UserService {
         if (existingEmailUser.isPresent()) {
             User user = existingEmailUser.get();
 
+            checkIdentityProvider(user, identityProviderId);
             activatePendingUser(user);
 
             user.setAuthProvider(authProvider);
@@ -624,6 +671,9 @@ public class UserServiceImpl implements UserService {
             .map(user -> {
                 this.clearUserCaches(user);
 
+                boolean activated = user.isActivated();
+                List<Long> authorityIds = user.getAuthorityIds();
+
                 String login = userDTO.getLogin();
 
                 user.setLogin(login.toLowerCase());
@@ -657,6 +707,10 @@ public class UserServiceImpl implements UserService {
                             .filter(Optional::isPresent)
                             .map(Optional::get)
                             .collect(Collectors.toSet()));
+                }
+
+                if (isActivationOrAuthorityLost(activated, authorityIds, user)) {
+                    checkAnotherActiveAdminRemains(user);
                 }
 
                 user = userRepository.save(user);
@@ -696,8 +750,11 @@ public class UserServiceImpl implements UserService {
                     user.setEmail(email.toLowerCase());
                 }
 
+                if (user.getIdentityProviderId() == null) {
+                    user.setLogin(user.getEmail());
+                }
+
                 user.setLangKey(langKey);
-                user.setLogin(user.getEmail());
                 user.setImageUrl(imageUrl);
 
                 userRepository.save(user);
@@ -741,6 +798,10 @@ public class UserServiceImpl implements UserService {
                 .ifPresent(storedUser -> {
                     clearUserCaches(storedUser);
 
+                    if (isActivationOrAuthorityLost(storedUser.isActivated(), storedUser.getAuthorityIds(), user)) {
+                        checkAnotherActiveAdminRemains(user);
+                    }
+
                     if (storedUser.isActivated() && !user.isActivated()) {
                         user.setActivationKey(null);
 
@@ -752,6 +813,15 @@ public class UserServiceImpl implements UserService {
         User savedUser = userRepository.save(user);
 
         clearUserCaches(savedUser);
+    }
+
+    @Override
+    public void unbindIdentityProvider(long identityProviderId) {
+        List<User> users = userRepository.findAllByIdentityProviderId(identityProviderId);
+
+        userRepository.unbindIdentityProvider(identityProviderId);
+
+        users.forEach(this::clearUserCaches);
     }
 
     @Override
@@ -890,6 +960,39 @@ public class UserServiceImpl implements UserService {
         user.setActivationKey(null);
     }
 
+    private void checkAnotherActiveAdminRemains(User user) {
+        List<Long> authorityIds = user.getAuthorityIds();
+
+        boolean activeAdmin = user.isActivated() && authorityRepository.findByName(AuthorityConstants.ADMIN)
+            .map(Authority::getId)
+            .filter(authorityIds::contains)
+            .isPresent();
+
+        if (!activeAdmin) {
+            checkAnotherActiveAdminRemains(Objects.requireNonNull(user.getId()));
+        }
+    }
+
+    private void checkAnotherActiveAdminRemains(long userId) {
+        userRepository.lockActiveUserIdsByAuthorityName(AuthorityConstants.ADMIN);
+
+        List<Long> activeAdminIds = userRepository.findActiveUserIdsByAuthorityName(AuthorityConstants.ADMIN);
+
+        if (activeAdminIds.equals(List.of(userId))) {
+            throw new LastActiveAdminException();
+        }
+    }
+
+    private static void checkIdentityProvider(User user, @Nullable Long identityProviderId) {
+        Long userIdentityProviderId = user.getIdentityProviderId();
+
+        if (identityProviderId != null && userIdentityProviderId != null &&
+            !identityProviderId.equals(userIdentityProviderId)) {
+
+            throw new IdentityProviderConflictException();
+        }
+    }
+
     private void clearUserCaches(User user) {
         evictUser(UserRepository.USERS_BY_LOGIN_CACHE, user.getLogin());
 
@@ -915,6 +1018,11 @@ public class UserServiceImpl implements UserService {
                 cache.evict(tenantKey);
             }
         });
+    }
+
+    private static boolean isActivationOrAuthorityLost(boolean activated, List<Long> authorityIds, User user) {
+        return (activated && !user.isActivated()) || !user.getAuthorityIds()
+            .containsAll(authorityIds);
     }
 
     private boolean isTotpLockoutEnabled() {

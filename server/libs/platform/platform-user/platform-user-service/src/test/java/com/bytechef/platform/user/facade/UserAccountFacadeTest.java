@@ -37,9 +37,12 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -133,6 +136,67 @@ class UserAccountFacadeTest {
                     .isEqualTo(AccountErrorType.USER_NOT_FOUND.getErrorKey()));
 
         verify(userService, never()).update(any(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "user@example.com, true", "User@Example.com, true", "other@example.com, false"
+    })
+    void testUpdateAccountOfAUserOfAnIdentityProvider(String email, boolean accepted) {
+        user.setEmail(EMAIL);
+        user.setIdentityProviderId(5L);
+
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(email);
+        userDTO.setFirstName("Jane");
+
+        when(userService.getUser(1L)).thenReturn(user);
+
+        if (accepted) {
+            userAccountFacade.updateAccount(userDTO);
+
+            verify(userService).update("Jane", null, email, null, null);
+        } else {
+            assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+                .isInstanceOfSatisfying(
+                    AccountResourceException.class,
+                    exception -> assertThat(exception.getErrorKey())
+                        .isEqualTo(AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER.getErrorKey()));
+
+            verify(userService, never()).fetchUserByEmail(any());
+            verify(userService, never()).update(any(), any(), any(), any(), any());
+        }
+    }
+
+    @Test
+    void testUpdateAccountOfAnUnboundUserChangesTheEmail() {
+        user.setEmail(EMAIL);
+
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("other@example.com");
+
+        when(userService.getUser(1L)).thenReturn(user);
+
+        userAccountFacade.updateAccount(userDTO);
+
+        verify(userService).update(null, null, "other@example.com", null, null);
+    }
+
+    @Test
+    void testGetAccountTellsWhetherTheEmailIsManaged() {
+        user.setAuthorities(Set.of());
+
+        AdminUserDTO account = userAccountFacade.getAccount();
+
+        assertThat(account.isEmailManaged()).isFalse();
+
+        user.setIdentityProviderId(5L);
+
+        account = userAccountFacade.getAccount();
+
+        assertThat(account.isEmailManaged()).isTrue();
     }
 
     @Test

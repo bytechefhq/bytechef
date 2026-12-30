@@ -205,6 +205,8 @@ class RemoteUserServiceClientIntTest {
         createUser();
 
         if (!activated) {
+            createAnotherAdmin();
+
             userService.deactivate(
                 userService.getUser(LOGIN)
                     .getId());
@@ -258,6 +260,16 @@ class RemoteUserServiceClientIntTest {
         assertThat(fetchedUser.getAuthorityIds()).containsExactly(adminAuthority.getId());
         assertThat(fetchedUser.getPassword()).isNull();
         assertThat(fetchedUser.getResetKey()).isNull();
+    }
+
+    private void createAnotherAdmin() {
+        AdminUserDTO adminUserDTO = new AdminUserDTO();
+
+        adminUserDTO.setAuthorities(Set.of("ROLE_ADMIN"));
+        adminUserDTO.setEmail("another.admin@example.com");
+        adminUserDTO.setLogin("another.admin");
+
+        userService.create(adminUserDTO);
     }
 
     private User createUser() {

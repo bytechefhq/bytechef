@@ -24,9 +24,13 @@ public interface IdentityProviderFacade {
 
     void delete(Long id);
 
+    String generateScimKey(Long id);
+
     IdentityProvider getIdentityProvider(Long id);
 
     List<IdentityProvider> getIdentityProviders();
+
+    void revokeScimKey(Long id);
 
     IdentityProvider update(IdentityProvider identityProvider);
 }

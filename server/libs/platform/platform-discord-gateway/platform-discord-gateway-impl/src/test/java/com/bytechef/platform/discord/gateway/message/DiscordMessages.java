@@ -60,6 +60,15 @@ final class DiscordMessages {
         return message;
     }
 
+    static Map<String, Object> reply(int channelType, String content, String repliedAuthorId) {
+        Map<String, Object> message = guildMessage(channelType, content);
+
+        message.put("referenced_message", Map.of("id", "800", "author", Map.of("id", repliedAuthorId)));
+        message.put("type", 19);
+
+        return message;
+    }
+
     static Map<String, Object> with(Map<String, Object> message, String key, Object value) {
         message.put(key, value);
 

@@ -10,7 +10,7 @@ Tasks inbox section). Load-bearing pieces:
 - **Two primitives, disjoint jobs.** **Approval** is a decision: resume data carries a boolean `approved`, plus
   `comment` (valid on BOTH outcomes) and `approvedBy`. **AskUserQuestion** (`aiAgentUtils` `askUserQuestion` tool)
   is LLM clarification and resumes with `STREAMING_RESUME`. Typing in chat NEVER resolves an approval.
-  A reply typed in Slack, Telegram or WhatsApp can answer a question, never an approval or a form.
+  A reply typed in Slack, Telegram, WhatsApp or Discord can answer a question, never an approval or a form.
   In a streamed chat (`STREAMED_EXECUTION` on the job) a question is asked in the chat and the tool's channels are
   ignored. When a chat's connection is gone before the question arrives, `SseStreamBridgeRegistry` resumes the run
   without an answer.
@@ -18,10 +18,9 @@ Tasks inbox section). Load-bearing pieces:
   (`AiAgentUtilsAskUserQuestionTool.askOverChannels`) with `requestKind: QUESTION`, and suspends once at least one
   channel delivered. A channel whose `questionTriggerName` is set is used only in runs of that trigger; a schedule's
   `questionChannel` (`AiAgentWorkflowUtils`, checked when the agent is published in
-  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack, Telegram
-  or WhatsApp agent (see "Questions in a Slack conversation", "Questions in a Telegram chat" and "Questions in a
-  WhatsApp chat"). Slack (`SlackQuestionBlocks`, `signingSecret`),
-  Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken` or `answeredThroughTrigger`), Discord (`DiscordQuestionComponents`, public key) and
+  `AiAgentFacadeImpl.validateQuestionChannel`) is added that way, and so is the conversation of a Slack, Telegram,
+  WhatsApp or Discord agent (see "Questions in a Slack conversation" and the sections after it). Slack (`SlackQuestionBlocks`, `signingSecret`),
+  Telegram (`TelegramQuestionKeyboard`, `webhookSecretToken` or `answeredThroughTrigger`), Discord (`DiscordQuestionComponents`, public key or `answeredThroughTrigger`) and
   the Microsoft Teams Bot (`MicrosoftTeamsBotCards`) show supported fields in the message, and WhatsApp shows one
   single-choice question as buttons or a list (`WhatsAppQuestionChoices`, `appSecret`); anything they cannot show,
   and every other channel, links to the hosted form. Editor runs, synchronous runs and subagents never use the channels.
@@ -182,7 +181,8 @@ Tasks inbox section). Load-bearing pieces:
     secret as the `webhookSecretToken`. A press that cannot be verified answers 200 with a warning in the log, because Telegram would hold back the bot's other updates after an error;
     `UNAVAILABLE` answers 503.
   - Discord `/discord/interactivity`: Ed25519 check against `bytechef.webhook.discord.public-key`, and `PING` is
-    answered with `PONG`.
+    answered with `PONG`. The presses of a bot that starts an agent or a workflow arrive over its Gateway connection
+    instead, when its application has no Interactions Endpoint URL (see "Questions in a Discord conversation").
   - Mattermost `/mattermost/interactivity`: unsigned, so no `approvedBy`.
   - Microsoft Teams Bot `/microsoft-teams/interactivity` and the `/webhooks/{id}` of a Teams New Message trigger
     (`WebhookTriggerController` hands card presses to `MicrosoftTeamsBotInteractivityHandler` first): the Bot
@@ -418,7 +418,7 @@ Tasks inbox section). Load-bearing pieces:
 ## Questions in a Slack conversation
 
 An agent that a Slack message starts asks in the conversation of that message, and a typed reply there answers the
-question. Telegram and WhatsApp do this too, see the next sections. Not tried in a real Slack workspace.
+question. Telegram, WhatsApp and Discord do this too, see the next sections. Not tried in a real Slack workspace.
 
 - **The channel.** With Ask user question on, `AiAgentWorkflowUtils.buildConversationQuestionChannel` adds a question
   channel for each agent channel whose trigger declares a person (`agentRequest().personId(path)`) and whose approval
@@ -514,8 +514,8 @@ fails after `OK` is only logged. When the connections cannot be read and nothing
   - A typed message that has claimed the row and then loses to a click is dropped: it neither answers nor starts a run.
     The log names the question, the job and the outcome.
   - When the resume still throws on Slack's last retry, the message is lost.
-- **Not built:** typed answers in messengers other than Slack, Telegram and WhatsApp (Meta), to Ask and Wait and to the
-  questions of a schedule.
+- **Not built:** typed answers in messengers other than Slack, Telegram, WhatsApp (Meta) and Discord, to Ask and Wait
+  and to the questions of a schedule.
 
 ## Questions in a Telegram chat
 
@@ -590,6 +590,41 @@ question. It works as in Slack except for what follows. Not tried with a real nu
     message from up to 30 seconds before the question passes on, the log says so.
   - How often Meta sends a message again after a 503 was not measured.
   - A repeated delivery is recognised only while the question's row exists.
+
+## Questions in a Discord conversation
+
+An agent that a Discord message starts asks in that direct message or thread, and a typed message there answers the
+question. It works as in Slack except for what follows. Not tried with a real bot. For the connection itself, read
+`.agents/discord-gateway.md`.
+
+- **No webhook.** Presses and messages arrive over the Gateway connection of the bot. `platform-discord-gateway` hands
+  them to the `DiscordEventHandler` bean, which `platform-webhook-rest-impl` implements (`DiscordGatewayEventHandler`).
+  Discord authenticated the connection, so there is no signature to check.
+- **Presses.** `INTERACTION_CREATE` goes to `DiscordInteractivityHandler.handleVerified` with the tenant of the bot, and
+  a press or a menu choice for a request of another tenant is told that it cannot be answered there. The answer is a
+  POST to the interaction's callback. Discord waits 3 seconds for it. When the application has an Interactions Endpoint
+  URL, Discord sends the presses only there, and then the public key is needed.
+- **Buttons without a public key.** `answeredThroughTrigger` works as in Telegram, on the agent's own approval and
+  question channels.
+- **The receipt** is returned for every question with a `questionPersonId`, also when the message has only the link, so
+  typing answers it too. A thread has its own channel id, so the receipt has no thread id.
+- **Which messages.** `DiscordMessageHandler` offers each message with text and without files once, before it creates a
+  thread or starts a run. A repeated try of the same message does not offer it again. A message that is passed on starts
+  a run as usual. A reply to the bot is offered anywhere, also in a channel without a mention or in a thread that the
+  bot does not own. Such a reply only answers and never starts a run.
+- **Thread or channel.** Discord may leave `channel_type` out of a message. The handler then asks Discord for the type
+  of the channel before it offers the message, and remembers it for a day.
+- **Which connection.** Per stored question: the bot id in the token of its connection must be the bot that received the
+  message.
+- **Which question.** A reply to the message of a stored question narrows the choice to it. In a direct message or a
+  thread any other message can answer too, except a reply to another message of the bot. In a channel only a reply
+  answers. Message ids are compared as unsigned numbers. Only message type 19 is a reply; a forward is not.
+- **Waiting.** Discord does not send a message again. While the result is `RETRY`, the handler tries every second for 60
+  seconds, and the later messages of that channel wait. After that a question that is still being posted or a step that
+  is not suspended passes on, and a resume that throws drops the message.
+- **Known limits:**
+  - A message that arrives while ByteChef restarts is lost, as every message to the bot.
+  - Without the Message Content intent, a message in a server has no text unless it mentions the bot.
 
 ## AI-agent approval gate
 
