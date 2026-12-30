@@ -401,6 +401,11 @@ Tasks inbox section). Load-bearing pieces:
     `answered`. A look that fails halfway is repeated by the next one. The stored events have fixed ids. The JDBC and
     the in-memory session stores ignore an id they already have, so there nothing is stored twice. This is not
     proven for the other session stores.
+    Editing or reloading a message archives everything after it, also what a look stored. When the card itself stays, it
+    is open again and the next look stores the answer or the next request and the decision anew, with new ids, because
+    the stores also ignore the id of an archived event.
+    The answer of a run without a reply step is the last text streamed after the request. `requestedAt` in the event of
+    the chat channel says when the request was raised. A card without it counts from the time it was stored.
     A streamed turn is stored after its finished event was sent, so the first look can come before the request is in
     the history. The answer then names the request in none of its three lists, as it does for a request without a run
     id. The page goes on asking for two minutes from the first such answer
@@ -418,6 +423,9 @@ Tasks inbox section). Load-bearing pieces:
     the look names the request as working.
     The look takes the lock of a turn (`InFlightAiHubRunRegistry.tryStart(threadId, null)`) only when it has something
     to store. It has no run id, so no page attaches to it. While a turn runs, storing waits for a later look.
+    A message or an edit that arrives while a look stores waits for it, for up to five seconds
+    (`InFlightAiHubRunRegistry.awaitHoldRelease`). It is refused with `TURN_IN_FLIGHT` when a turn runs, or when the
+    look still holds the lock after that.
     A question that the chat shows as a message (`data-ask-user-question`) is not followed.
     The follower stores the card of a next request with the title "The workflow needs another answer". While the card
     is open, `ApprovalForm` loads and shows the title of the step. A closed card can show only the stored title.
