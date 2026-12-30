@@ -121,7 +121,7 @@ Enterprise Edition logs have their own retention:
 | [Message brokers](/platform/use-bytechef/self-hosted/configuration/message-brokers) | Choosing the broker that carries task dispatches between the coordinator and the workers. |
 | [Node roles and high availability](/platform/use-bytechef/self-hosted/configuration/node-roles) | Coordinator, worker and webhook nodes, what each edition includes, scheduler clustering, shared sessions and migrations. |
 | [File storage](/platform/use-bytechef/self-hosted/configuration/file-storage) | Where the opaque bytes a workflow produces are kept - S3, the filesystem, or the database. |
-| [Plan limits](/platform/use-bytechef/self-hosted/configuration/plan-limits) | Request rate limits per tenant for the public API, webhooks, MCP and A2A. |
+| [Plan limits](/platform/use-bytechef/self-hosted/configuration/plan-limits) | Limits per tenant on requests to the public API, webhooks, MCP and A2A, and on workflow runs. |
 
 ## Edition, tenancy, and sign-up
 

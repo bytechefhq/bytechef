@@ -1,10 +1,11 @@
 ---
 title: Plan Limits
-description: Limit how many API, webhook, MCP and A2A requests a tenant may send per minute.
+description: Limit how many requests a tenant may send per minute, how many workflow runs it may start, and how many may run at the same time.
 ---
 
 Plan limits cap what one tenant may consume, so that one tenant cannot slow down the others. The
-limits that are available today are **request rate limits**. Nothing is limited by default.
+limits that are available today are **request rate limits** and **workflow run limits**. Nothing is
+limited by default.
 
 ## Request rate limits
 
@@ -73,11 +74,72 @@ Over a WebSocket the caller receives an `error` event with the same text.
 - Calls to a webhook address that does not belong to an existing trigger. They are refused as before
   and do not use the budget of any tenant.
 - Requests that are not authenticated on an API that needs authentication.
-- Runs started by a schedule or a polling trigger.
+- Runs started by a schedule or a polling trigger. They send no request, but they count towards the
+  [workflow run limits](#workflow-run-limits).
+
+## Workflow run limits
+
+Two limits cap the workflow runs of a tenant:
+
+| What is limited | Limit |
+|---|---|
+| Runs started per minute | `BYTECHEF_PLAN_LIMITS_ASYNC_REQUESTS_PER_MINUTE` |
+| Runs in progress at the same time | `BYTECHEF_PLAN_LIMITS_MAX_CONCURRENT_EXECUTIONS` |
+
+```yaml
+bytechef:
+  plan:
+    limits:
+      async-requests-per-minute: 300
+      max-concurrent-executions: 50
+      stale-execution-after: 25h
+```
+
+An unset limit is not enforced, and a value of `0` or less stops the server from starting.
+`BYTECHEF_PLAN_LIMITS_BURST_MULTIPLIER` also applies to the runs started per minute.
+
+<Callout type="warn" title="Runs started by a trigger count, but they are never refused">
+    A run that is started by a schedule, a polling trigger, an app event or a webhook that does not wait for
+    the result has nobody to report a refusal to. ByteChef starts it even when the limit is reached, so no
+    event is lost. **A tenant can therefore exceed both limits with trigger runs.** While it does, the starts
+    in the table below that can be refused are refused.
+</Callout>
+
+| How the run starts | Runs per minute | Runs at the same time |
+|---|---|---|
+| Manual run of a deployment, in the user interface or through the public API | Counted, can be refused | Counted, can be refused |
+| A workflow called as an MCP tool or as an A2A skill | Counted, can be refused | Counted, can be refused |
+| A webhook call that waits for the result, also over SSE and WebSocket, and API Platform endpoints (`/api/o`) | Not counted, because the call already counts as a [request](#request-rate-limits) | Counted, can be refused |
+| A workflow that an AI agent starts as a tool | Counted, can be refused | Counted, never refused |
+| Schedule, polling trigger, app event, webhook that does not wait for the result | Counted, never refused | Counted, never refused |
+| Subflow of a running workflow | Not counted | Not counted |
+| Restarted run, or a run that continues after a wait or an approval | Not counted as a new start | Counted while it runs, never refused |
+| Test run in the workflow editor | Not counted | Not counted |
+
+When a trigger that waits for the result returns several items, only the first run can be refused. The runs of
+the other items start even when the limit is reached, so a call is never answered halfway.
+
+### What a caller of a refused run receives
+
+A refused start creates no run. Over HTTP the caller receives **429** with a problem detail, in the same form
+as for a refused request. The `Retry-After` header is present when the runs started per minute are the reason.
+It is absent when too many runs are in progress, because ByteChef does not know when one of them finishes.
+An MCP client receives a tool error, an A2A client a failed task, a WebSocket client an `error` event, and an
+AI agent an error it can read, each with the reason.
+
+### Which runs are in progress
+
+A run takes a place from its start until it completes, fails or is stopped. A run that waits, for example for
+an approval or in a wait step, takes no place while it waits.
+
+A run that made no progress for longer than `BYTECHEF_PLAN_LIMITS_STALE_EXECUTION_AFTER` (default `25h`) no
+longer takes a place, so that a run that was lost in a crash does not block the tenant. A run makes progress when one
+of its top-level steps finishes. Keep the value longer than your longest step: the default is one hour longer than the
+default task timeout of 24 hours. If you raise `BYTECHEF_WORKER_TASK_DEFAULT_TIMEOUT`, raise this value too.
 
 ## Several nodes
 
-`BYTECHEF_PLAN_ENFORCEMENT_PROVIDER` selects where requests are counted:
+`BYTECHEF_PLAN_ENFORCEMENT_PROVIDER` selects where requests and the runs started per minute are counted:
 
 - `LOCAL` (default) - each node counts on its own, in memory. With N nodes a tenant may send up to N
   times the limit. A restart starts with a full budget.
@@ -94,14 +156,21 @@ This setting does not add Redis to the `/actuator/health` status. Redis is part 
 server also uses it for something else, for example as the message broker or the cache, and in the
 distributed deployment.
 
+The runs in progress are counted in the database, so that limit is the same for all nodes and does not depend
+on this setting.
+
+In the [distributed deployment](/platform/use-bytechef/self-hosted/installation/distributed#request-rate-limits-in-ha)
+workflow run limits do not refuse runs that the webhook and configuration apps start.
+
 ## Observability
 
 Every refused request increments the `bytechef_plan_limit_rejection` counter. Its `limit` tag is `api`,
-`sync`, `mcp` or `a2a`. The server also logs a warning with the name of the tenant, at most once per
+`sync`, `mcp` or `a2a`, and `run` or `concurrent_run` for a refused workflow run. The server also logs a warning with the name of the tenant, at most once per
 minute for each tenant and limit.
 
 Every request that was allowed because it could not be checked in Redis increments the
-`bytechef_plan_limit_unchecked` counter, with the same `limit` tag. If this counter keeps growing, the
+`bytechef_plan_limit_unchecked` counter, with the same `limit` tag. A run start that could not be checked
+counts there with the tag `run`. If this counter keeps growing, the
 limits are not enforced.
 
 ## Coming soon
@@ -110,7 +179,6 @@ limits are not enforced.
     The limits in this section are planned and are not available yet.
 </Callout>
 
-- **Workflow runs** - a limit on how many runs a tenant starts, and on how many run at the same time.
 - **Monthly cost cap** - a limit on what a tenant spends in a calendar month.
 - **Quotas** - limits on the number of members and on file storage.
 

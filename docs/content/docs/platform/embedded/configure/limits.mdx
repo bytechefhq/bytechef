@@ -3,7 +3,7 @@ title: Limits and Concurrency
 description: Reference for the execution limits that apply to an embedded deployment, and the per-customer limits you enforce outside ByteChef.
 ---
 
-All connected users of an embedded deployment run their workflows on the same ByteChef engine. The engine applies deployment-wide concurrency limits and timeouts. It does not apply limits per connected user. You can limit the number of requests per tenant, see [Plan limits](#plan-limits).
+All connected users of an embedded deployment run their workflows on the same ByteChef engine. The engine applies deployment-wide concurrency limits and timeouts. It does not apply limits per connected user. You can limit the number of requests and workflow runs per tenant, see [Plan limits](#plan-limits).
 
 ## Deployment-wide limits
 
@@ -29,7 +29,7 @@ ByteChef does not limit, per connected user:
 - the number of workflow runs, or how many run at the same time;
 - the execution time a connected user's workflows consume.
 
-The number of workflow runs and their execution time are not limited per tenant either.
+The execution time of workflow runs is not limited per tenant either.
 
 Connected users therefore share worker capacity. A connected user who starts many runs increases the queue time of other connected users' runs. Data stays isolated: a run cannot read another tenant's data, connections or execution history. See [Tenant-isolated security](/platform/embedded/get-started/white-label-execution#tenant-isolated-security).
 
@@ -50,7 +50,9 @@ Use asynchronous triggers (App Events, webhooks, polling or scheduled triggers) 
 
 You can limit how many requests a tenant sends per minute. Requests to the embedded API, including App Events and Request trigger calls, count together against `BYTECHEF_PLAN_LIMITS_API_REQUESTS_PER_MINUTE`. All connected users of a tenant share this limit, so one busy connected user can use it up for the others. Requests above the limit return HTTP `429` with a `Retry-After` header. No limit is set by default. See [Plan Limits](/platform/use-bytechef/self-hosted/configuration/plan-limits).
 
-<Callout type="warn" title="Coming soon">Limits on workflow runs, a monthly cost cap, and quotas for members and storage are planned and are not available yet.</Callout>
+You can also limit how many workflow runs a tenant starts per minute (`BYTECHEF_PLAN_LIMITS_ASYNC_REQUESTS_PER_MINUTE`) and how many are in progress at the same time (`BYTECHEF_PLAN_LIMITS_MAX_CONCURRENT_EXECUTIONS`). All connected users of a tenant share these limits too. A Request trigger call that waits for the result, or a workflow called as an MCP tool, is refused when a limit it counts towards is reached. Runs started by App Events, schedules, polling triggers and webhooks that do not wait for the result count, but they are never refused, so they can exceed the limits. See [Workflow run limits](/platform/use-bytechef/self-hosted/configuration/plan-limits#workflow-run-limits).
+
+<Callout type="warn" title="Coming soon">A monthly cost cap, and quotas for members and storage are planned and are not available yet.</Callout>
 
 ## Related
 
