@@ -47,9 +47,12 @@ that a tool needs in the connection of the tool.
 
 AI Hub and Copilot use a numbered label, such as `[REDACTED_SECRET_1_a1b2c3d4]`. They put the real secret back in one
 case only: when a tool saves a workflow, a code workflow, a custom component, an API connector, or the settings of an
-agent or a data sync. A definition that you ask them to change therefore keeps its secrets. Every other tool that gets such
-a label is not run, and a reply shows the label instead of the secret. The tool calls that you see in the chat and an
-approval request show the label too, also when the approved tool then gets the secret.
+agent or a data sync. A definition that you ask them to change therefore keeps its secrets. The helpers that build or import
+a workflow, build a code workflow or build a custom component get the label, never the secret, and the tool that saves
+their work puts the secret back. Such a helper is not run with a label in two cases: when the call needs an approval, and
+when it works in another workspace than the chat. Every other tool that gets such a label is not run, and a reply shows the
+label instead of the secret. The tool calls that you see in the chat and an approval request show the label too, also when
+the approved tool then gets the secret.
 
 ### Chat memory
 
@@ -132,6 +135,8 @@ In AI Hub and Copilot, these parts are not covered:
 
 A helper can work in another workspace than the chat that started it. It then follows the policies of both workspaces. Its
 answer goes back to the model of the chat, which follows the policy of the chat's workspace.
+A secret that was hidden in the chat never goes with it: the helper is not run with the label of such a secret, and it does
+not get your message when the message contains one.
 
 A Copilot run needs a workspace and is refused without one. When the run is about a workflow, the policy of the workspace
 that owns the workflow applies. When it is not, the policy of the workspace that is open applies, so a person who belongs to
