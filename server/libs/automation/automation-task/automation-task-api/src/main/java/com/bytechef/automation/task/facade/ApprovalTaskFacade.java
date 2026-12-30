@@ -19,6 +19,7 @@ package com.bytechef.automation.task.facade;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.PendingApproval;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -39,6 +40,11 @@ public interface ApprovalTaskFacade {
     ApprovalTask createApprovalTask(ApprovalTask approvalTask);
 
     ApprovalTask createManualApprovalTask(ApprovalTask approvalTask);
+
+    RespondentApprovalTasks createRespondentApprovalTasks(
+        ApprovalTask approvalTask, List<String> emails, boolean onlyForOthers);
+
+    RespondentApprovalTasks fetchRespondentApprovalTasks(String jobResumeId, List<String> emails);
 
     ApprovalTask decideApprovalTask(long id, boolean approved, @Nullable String comment);
 

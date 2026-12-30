@@ -12,6 +12,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
@@ -78,9 +79,10 @@ public class MultiTenantUserDetailsService
 
         String lowercaseLogin = login.toLowerCase(Locale.ENGLISH);
 
-        String tenantId = getSingleTenantId(tenantService.getTenantIdsByUserLogin(lowercaseLogin), lowercaseLogin);
+        String tenantId = getSingleTenantId(tenantService.getTenantIdsByUserLogin(login), lowercaseLogin);
 
         return TenantContext.callWithTenantId(tenantId, () -> getUserService().fetchUserByLogin(lowercaseLogin))
+            .filter(user -> UserIdentifierUtils.isSame(user.getLogin(), login))
             .map(user -> createSpringSecurityUser(lowercaseLogin, user, tenantId))
             .orElseThrow(
                 () -> new UsernameNotFoundException("User " + lowercaseLogin + " was not found in the database"));

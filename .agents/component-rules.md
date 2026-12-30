@@ -264,8 +264,9 @@ approver workspace, through `ApprovalTaskRuleApprovalResolver.isRuleWorkspaceAdm
 `ApprovalTaskDecision` never shows the form while the route is unknown or `NOT_PAUSED`, because the form cannot approve
 a request a rule raised.
 
-The inbox reads are still for tenant admins only. A workspace admin can decide through the API, but the Approval Tasks
-page loads no tasks for them.
+The inbox reads are for tenant admins, and for the assignee of a task: everyone else sees only the tasks assigned to
+them. A task that a rule raised has no assignee, so a workspace admin can decide it through the API, but the Approval
+Tasks page does not list it for them.
 
 ## Workspace scoping
 

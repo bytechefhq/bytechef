@@ -125,6 +125,10 @@ public interface WebhookWorkflowExecutor {
     CompletableFuture<Void> stream(
         WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, SseStreamBridge sseStreamBridge);
 
+    CompletableFuture<Void> stream(
+        WorkflowExecutionId workflowExecutionId, WebhookRequest webhookRequest, Map<String, ?> metadata,
+        SseStreamBridge sseStreamBridge);
+
     /**
      * Resumes a suspended job in this server and streams the resumed run's events to {@code sseStreamBridge}, as the
      * {@code /job/resume/{id}} endpoint does for a client that accepts {@code text/event-stream}, without going through

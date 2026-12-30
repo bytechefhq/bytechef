@@ -25,6 +25,7 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
+import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory;
 import com.bytechef.component.ai.agent.chat.memory.builtin.util.BuiltInSessionRepositoryFactory.BuiltInSessionStore;
 import com.bytechef.ee.ai.hub.advisor.AiHubGatedToolFilterAdvisor;
@@ -235,14 +236,14 @@ public class AiHubConfiguration {
 
     @Bean
     WorkflowChatRequestFollower workflowChatRequestFollower(
-        AiHubSessionMemory aiHubSessionMemory, ApprovalTokens approvalTokens,
+        AiHubSessionMemory aiHubSessionMemory, ApprovalTaskFacade approvalTaskFacade, ApprovalTokens approvalTokens,
         InFlightAiHubRunRegistry inFlightAiHubRunRegistry, JobService jobService, JsonMapper jsonMapper,
         @Value("${bytechef.public-url:#{null}}") @Nullable String publicUrl, TaskExecutionService taskExecutionService,
         TaskFileStorage taskFileStorage) {
 
         return new WorkflowChatRequestFollower(
-            aiHubSessionMemory, approvalTokens, inFlightAiHubRunRegistry, jobService, jsonMapper, publicUrl,
-            taskExecutionService, taskFileStorage);
+            aiHubSessionMemory, approvalTaskFacade, approvalTokens, inFlightAiHubRunRegistry, jobService, jsonMapper,
+            publicUrl, taskExecutionService, taskFileStorage);
     }
 
     @Bean

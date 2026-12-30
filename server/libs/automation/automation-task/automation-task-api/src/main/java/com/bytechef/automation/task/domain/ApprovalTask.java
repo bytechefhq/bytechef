@@ -18,7 +18,9 @@ package com.bytechef.automation.task.domain;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -49,6 +51,10 @@ public final class ApprovalTask {
         HIGH, MEDIUM, LOW
     }
 
+    private static final String DEFAULT_REQUEST_NAME = "ApprovalTask";
+    private static final String ELLIPSIS = "\u2026";
+    private static final int MAX_NAME_LENGTH = 255;
+
     @Id
     private Long id;
 
@@ -57,6 +63,9 @@ public final class ApprovalTask {
 
     @Column
     private String description;
+
+    @Column("job_id")
+    private Long jobId;
 
     @Column("job_resume_id")
     private String jobResumeId;
@@ -100,12 +109,13 @@ public final class ApprovalTask {
 
     @PersistenceCreator
     public ApprovalTask(
-        Long id, String name, String description, String jobResumeId, int environment, int status, int priority,
-        Long assigneeId, Instant dueDate, int version) {
+        Long id, String name, String description, @Nullable Long jobId, String jobResumeId, int environment, int status,
+        int priority, Long assigneeId, Instant dueDate, int version) {
 
         this.id = id;
         this.name = name;
         this.description = description;
+        this.jobId = jobId;
         this.jobResumeId = jobResumeId;
         this.environment = environment;
         this.status = status;
@@ -117,6 +127,19 @@ public final class ApprovalTask {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public static ApprovalTask ofRequest(
+        @Nullable String title, @Nullable String description, String jobResumeId, @Nullable String expiresAt) {
+
+        return builder()
+            .name(title == null ? DEFAULT_REQUEST_NAME : shortenName(title))
+            .description(description)
+            .jobResumeId(jobResumeId)
+            .status(Status.OPEN)
+            .priority(Priority.MEDIUM)
+            .dueDate(toDueDate(expiresAt))
+            .build();
     }
 
     public void changeProgressStatus(Status targetStatus) {
@@ -189,6 +212,10 @@ public final class ApprovalTask {
         return description;
     }
 
+    public @Nullable Long getJobId() {
+        return jobId;
+    }
+
     public String getJobResumeId() {
         return jobResumeId;
     }
@@ -249,6 +276,10 @@ public final class ApprovalTask {
         this.description = description;
     }
 
+    public void setJobId(@Nullable Long jobId) {
+        this.jobId = jobId;
+    }
+
     public void setJobResumeId(String jobResumeId) {
         this.jobResumeId = jobResumeId;
     }
@@ -286,6 +317,32 @@ public final class ApprovalTask {
         }
     }
 
+    private static String shortenName(String name) {
+        if (name.length() <= MAX_NAME_LENGTH) {
+            return name;
+        }
+
+        int end = MAX_NAME_LENGTH - ELLIPSIS.length();
+
+        if (Character.isHighSurrogate(name.charAt(end - 1))) {
+            end--;
+        }
+
+        return name.substring(0, end) + ELLIPSIS;
+    }
+
+    private static @Nullable Instant toDueDate(@Nullable String expiresAt) {
+        if (expiresAt == null || expiresAt.isBlank()) {
+            return null;
+        }
+
+        try {
+            return Instant.parse(expiresAt);
+        } catch (DateTimeParseException dateTimeParseException) {
+            return null;
+        }
+    }
+
     private static <T extends Enum<T>> T toEnum(T[] values, int ordinal, String propertyName) {
         if (ordinal < 0 || ordinal >= values.length) {
             throw new IllegalStateException(
@@ -301,6 +358,7 @@ public final class ApprovalTask {
             "id=" + id +
             ", name='" + name + '\'' +
             ", description='" + description + '\'' +
+            ", jobId=" + jobId +
             ", jobResumeId='" + jobResumeId + '\'' +
             ", environment=" + environment +
             ", status=" + status +
@@ -323,6 +381,7 @@ public final class ApprovalTask {
         private Long id;
         private String name;
         private String description;
+        private Long jobId;
         private String jobResumeId;
         private Environment environment;
         private Status status;
@@ -348,6 +407,12 @@ public final class ApprovalTask {
 
         public Builder description(String description) {
             this.description = description;
+
+            return this;
+        }
+
+        public Builder jobId(@Nullable Long jobId) {
+            this.jobId = jobId;
 
             return this;
         }
@@ -400,6 +465,7 @@ public final class ApprovalTask {
             approvalTask.id = this.id;
             approvalTask.name = this.name;
             approvalTask.description = this.description;
+            approvalTask.jobId = jobId;
             approvalTask.jobResumeId = jobResumeId;
             approvalTask.environment = environment == null ? 0 : environment.ordinal();
             approvalTask.status = status == null ? Status.OPEN.ordinal() : status.ordinal();

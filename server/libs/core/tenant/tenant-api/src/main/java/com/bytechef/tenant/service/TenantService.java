@@ -30,6 +30,8 @@ public interface TenantService {
 
     String getTenantIdByUserActivationKey(String key);
 
+    List<String> getTenantIdsBySimilarUserEmail(String email);
+
     List<String> getTenantIdsByUserEmail(String email);
 
     List<String> getTenantIdsByUserLogin(String login);

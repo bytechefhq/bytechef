@@ -14,8 +14,9 @@ and resume after the user responds, inside the same conversation:
   user approves or rejects it in the chat. ByteChef records the login of the user as the approver,
   except when the user signed in through SAML. If the step has a
   [Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list, only
-  a user whose email is on the list can answer. Others read a message that they cannot, and the
-  request stays open. An approval that an agent rule asks for cannot be approved in the chat.
+  a user whose email is on the list can answer. For others the request stays open. What they
+  see is described under [Requests for someone else](#requests-for-someone-else). An approval that an
+  agent rule asks for cannot be approved in the chat.
 
 This uses the suspend and resume mechanism described in
 [Human in the Loop](/platform/automation/build/workflows/human-in-the-loop).
@@ -23,6 +24,25 @@ This uses the suspend and resume mechanism described in
 A chat can pause a run only when the reply is streamed. If the workflow has no streaming step
 after the pausing step, the chat shows an error that says the chat cannot pause the run for an
 approval or wait step. Add a streaming step, such as an AI Agent, after it.
+
+### Requests for someone else
+
+An approval can have a
+[Who Can Answer](/platform/automation/build/workflows/human-in-the-loop#who-can-answer) list. When you
+chat in the AI Hub and are on the list, the card works as usual. When you are not on it, the card has
+no buttons:
+
+- "Someone else has to approve this. The people who can were asked on their Approval Tasks page."
+  Each person on the list who has an active account got a task on the
+  [Approval Tasks](/platform/automation/build/workflows/human-in-the-loop#approval-tasks-inbox) page.
+- "Someone else has to approve this. Send this link to someone who can approve:" Nobody
+  got a task, although someone on the list has an active ByteChef account. Copy the link from the
+  card and send it to that person.
+- "Someone else has to approve this." Nobody on the list has an active ByteChef account, so a link
+  would not help. People of other places, such as Slack, answer in their channel. If there are none,
+  [nobody can answer](/platform/automation/build/workflows/human-in-the-loop#when-nobody-on-the-list-has-an-active-account).
+
+After someone answers, the card changes as described below.
 
 ### Requests answered outside the chat
 

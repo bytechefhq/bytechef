@@ -20,6 +20,7 @@ import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
 import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LastActiveAdminException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -171,7 +172,7 @@ class ScimUserController {
     }
 
     @ExceptionHandler({
-        DuplicateKeyException.class, IdentityProviderConflictException.class
+        DuplicateKeyException.class, EmailAlreadyUsedException.class, IdentityProviderConflictException.class
     })
     ResponseEntity<Object> handleConflict() {
         return ScimErrors.uniqueness("A user with the same userName or email already exists");

@@ -19,6 +19,7 @@ package com.bytechef.automation.task.service;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import java.util.List;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
@@ -33,17 +34,26 @@ public interface ApprovalTaskService {
 
     Optional<ApprovalTask> fetchApprovalTask(String name);
 
-    Optional<ApprovalTask> fetchApprovalTaskByJobResumeId(String jobResumeId);
-
     ApprovalTask getApprovalTask(long id);
 
     List<ApprovalTask> getApprovalTasks();
+
+    List<ApprovalTask> getAssignedApprovalTasks(long assigneeId, @Nullable Integer environmentId);
 
     List<ApprovalTask> getApprovalTasks(Integer environmentId);
 
     List<ApprovalTask> getApprovalTasks(List<Long> ids);
 
     List<ApprovalTask> getUnresolvedApprovalTasks();
+
+    /**
+     * Returns the unresolved tasks of a job and those that name a request but no job, because they were created before
+     * the job id was stored. The caller still has to compare the request of each task.
+     *
+     * @param jobId the job id
+     * @return the unresolved approval tasks that can belong to the job
+     */
+    List<ApprovalTask> getUnresolvedApprovalTasks(long jobId);
 
     /**
      * Persists the resolution the caller applied with {@link ApprovalTask#complete()} or {@link ApprovalTask#expire()}.

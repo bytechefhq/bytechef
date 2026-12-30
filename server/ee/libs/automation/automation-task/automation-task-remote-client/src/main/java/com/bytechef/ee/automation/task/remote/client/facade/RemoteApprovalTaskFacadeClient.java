@@ -10,12 +10,15 @@ package com.bytechef.ee.automation.task.remote.client.facade;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTaskDecisionRoute;
 import com.bytechef.automation.task.domain.PendingApproval;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.ee.automation.task.remote.grpc.ApprovalTaskProtoMapper;
 import com.bytechef.ee.automation.task.remote.grpc.proto.ApprovalTaskFacadeRemoteServiceGrpc;
 import com.bytechef.ee.automation.task.remote.grpc.proto.ApprovalTaskMessage;
 import com.bytechef.ee.automation.task.remote.grpc.proto.PendingApprovalsRequest;
 import com.bytechef.ee.automation.task.remote.grpc.proto.PendingApprovalsResponse;
+import com.bytechef.ee.automation.task.remote.grpc.proto.RespondentApprovalTasksRequest;
+import com.bytechef.ee.automation.task.remote.grpc.proto.RespondentApprovalTasksResponse;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import io.grpc.Status;
@@ -62,12 +65,32 @@ public class RemoteApprovalTaskFacadeClient implements ApprovalTaskFacade {
     }
 
     @Override
+    public RespondentApprovalTasks createRespondentApprovalTasks(
+        ApprovalTask approvalTask, List<String> emails, boolean onlyForOthers) {
+
+        RespondentApprovalTasksResponse respondentApprovalTasksResponse = call(
+            () -> getStub().createRespondentApprovalTasks(
+                RespondentApprovalTasksRequest.newBuilder()
+                    .setApprovalTask(approvalTaskProtoMapper.write(approvalTask))
+                    .addAllEmails(emails)
+                    .setOnlyForOthers(onlyForOthers)
+                    .build()));
+
+        return RespondentApprovalTasks.valueOf(respondentApprovalTasksResponse.getOutcome());
+    }
+
+    @Override
     public ApprovalTask decideApprovalTask(long id, boolean approved, @Nullable String comment) {
         throw new UnsupportedOperationException();
     }
 
     @Override
     public void deleteApprovalTask(long id) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public RespondentApprovalTasks fetchRespondentApprovalTasks(String jobResumeId, List<String> emails) {
         throw new UnsupportedOperationException();
     }
 

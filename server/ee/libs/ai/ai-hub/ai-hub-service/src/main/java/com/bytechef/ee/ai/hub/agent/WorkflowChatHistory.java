@@ -60,7 +60,7 @@ class WorkflowChatHistory {
 
     private static final List<String> APPROVAL_REQUEST_KEYS = List.of(
         "expiresAt", "formDescription", "formTitle", "formUrl", "requestKind", ApprovalRequestEvents.REQUESTED_AT,
-        RESUME_ID, RESUME_URL);
+        ApprovalRequestEvents.RESPONDENTS_ASKED, RESUME_ID, RESUME_URL);
 
     private final AiHubSessionMemory aiHubSessionMemory;
     private final JsonMapper jsonMapper;

@@ -30,6 +30,7 @@ import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.platform.security.exception.UserNotActivatedException;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
@@ -480,6 +481,37 @@ class PersistentTokenRememberMeServicesTest {
     }
 
     @Test
+    void testAutoLoginOfADeactivatedUserIsRefusedAndRemovesTheToken() {
+        mockStoredToken();
+
+        User deactivatedUser = createUser(FIRST_TENANT_ID);
+
+        deactivatedUser.setActivated(false);
+
+        when(userService.getUser(anyLong())).thenReturn(deactivatedUser);
+
+        assertThatThrownBy(() -> autoLogin())
+            .isInstanceOf(RememberMeAuthenticationException.class);
+
+        verify(persistentTokenService).delete(SERIES);
+
+        assertThat(savedTokens).isEmpty();
+    }
+
+    @Test
+    void testAutoLoginWithinTheUpgradeWindowRefusesAUserDeactivatedMeanwhile() {
+        mockStoredToken();
+
+        autoLogin();
+
+        when(((LoginUserDetailsLoader) userDetailsService).loadUserByLogin(FIRST_TENANT_ID, LOGIN))
+            .thenThrow(new UserNotActivatedException("not activated"));
+
+        assertThatThrownBy(() -> autoLogin())
+            .isInstanceOf(RememberMeAuthenticationException.class);
+    }
+
+    @Test
     void testAutoLoginOfATwoFactorUserRefusesATokenIssuedWithoutTheCode() {
         mockStoredToken();
         mockTwoFactorUser(true);
@@ -645,6 +677,7 @@ class PersistentTokenRememberMeServicesTest {
     private static User createUser(String tenantId) {
         User user = new User();
 
+        user.setActivated(true);
         user.setId(TenantContext.DEFAULT_TENANT_ID.equals(tenantId) ? 1L : Long.parseLong(tenantId));
         user.setLogin(LOGIN);
 

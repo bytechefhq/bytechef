@@ -39,6 +39,7 @@ import com.bytechef.platform.user.exception.UserNotFoundException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.code.DefaultCodeVerifier;
@@ -156,6 +157,25 @@ public class UserServiceImpl implements UserService {
                 this.clearUserCaches(savedUser);
 
                 return Optional.of(savedUser);
+            });
+    }
+
+    @Override
+    public Optional<User> activatePendingUser(long id) {
+        return userRepository.findLockedById(id)
+            .filter(user -> user.isActivated() || isActivationPending(user))
+            .map(user -> {
+                if (user.isActivated()) {
+                    return user;
+                }
+
+                activatePendingUser(user);
+
+                User savedUser = userRepository.save(user);
+
+                clearUserCaches(savedUser);
+
+                return savedUser;
             });
     }
 
@@ -287,7 +307,7 @@ public class UserServiceImpl implements UserService {
 
         String login = userDTO.getLogin();
 
-        user.setLogin(login.toLowerCase());
+        user.setLogin(UserIdentifierUtils.normalize(login));
         user.setFirstName(userDTO.getFirstName());
         user.setLastName(userDTO.getLastName());
 
@@ -295,10 +315,14 @@ public class UserServiceImpl implements UserService {
 
         if (email != null) {
             if (!EMAIL_VALIDATOR.isValid(userDTO.getEmail())) {
-                throw new InvalidEmailException(email.toLowerCase());
+                throw new InvalidEmailException(UserIdentifierUtils.normalize(email));
             }
 
-            user.setEmail(email.toLowerCase());
+            if (!getUsersBySimilarEmail(email).isEmpty()) {
+                throw new EmailAlreadyUsedException();
+            }
+
+            user.setEmail(UserIdentifierUtils.normalize(email));
         }
 
         user.setExternalId(userDTO.getExternalId());
@@ -418,7 +442,12 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Optional<User> fetchUserByEmail(String email) {
-        return userRepository.findByEmailIgnoreCase(email);
+        if (email == null) {
+            return Optional.empty();
+        }
+
+        return fetchSameEmailUser(
+            userRepository.findAllByEmailIgnoreCase(UserIdentifierUtils.normalize(email)), email);
     }
 
     @Override
@@ -438,7 +467,14 @@ public class UserServiceImpl implements UserService {
             User user = existingUser.get();
 
             checkIdentityProvider(user, identityProviderId);
-            activatePendingUser(user);
+
+            if (!user.isActivated()) {
+                if (!isActivationPending(user)) {
+                    throw createDeactivatedUserException(user, authProvider);
+                }
+
+                activatePendingUser(user);
+            }
 
             user.setFirstName(firstName);
             user.setLastName(lastName);
@@ -451,13 +487,35 @@ public class UserServiceImpl implements UserService {
             return user;
         }
 
-        Optional<User> existingEmailUser = userRepository.findLockedByEmailIgnoreCase(email);
+        if (email == null) {
+            throw new IllegalStateException("The identity provider supplied no verified email address");
+        }
 
-        if (existingEmailUser.isPresent()) {
-            User user = existingEmailUser.get();
+        List<User> similarEmailUsers = userRepository.findAllLockedByEmailIgnoreCaseOrderById(
+            UserIdentifierUtils.normalize(email));
+
+        if (!similarEmailUsers.isEmpty()) {
+            User user = fetchSameEmailUser(similarEmailUsers, email)
+                .orElseThrow(() -> {
+                    log.warn(
+                        "Refusing a {} sign-in: its email address only resembles the address of an existing user, or " +
+                            "matches several. Ids of these users: {}",
+                        authProvider, similarEmailUsers.stream()
+                            .map(User::getId)
+                            .toList());
+
+                    return new IllegalStateException("The email address does not identify exactly one user");
+                });
 
             checkIdentityProvider(user, identityProviderId);
-            activatePendingUser(user);
+
+            if (!user.isActivated()) {
+                if (!isActivationPending(user)) {
+                    throw createDeactivatedUserException(user, authProvider);
+                }
+
+                activatePendingUser(user);
+            }
 
             user.setAuthProvider(authProvider);
             user.setProviderId(providerId);
@@ -476,10 +534,16 @@ public class UserServiceImpl implements UserService {
             throw new IllegalStateException("Auto-provisioning is disabled for this identity provider");
         }
 
+        String normalizedEmail = UserIdentifierUtils.normalize(email);
+
+        if (!UserIdentifierUtils.isSame(email, normalizedEmail)) {
+            throw new IllegalStateException("The email address cannot be stored without changing it");
+        }
+
         User newUser = new User();
 
-        newUser.setLogin(email.toLowerCase());
-        newUser.setEmail(email.toLowerCase());
+        newUser.setLogin(normalizedEmail);
+        newUser.setEmail(normalizedEmail);
         newUser.setFirstName(firstName);
         newUser.setLastName(lastName);
         newUser.setImageUrl(imageUrl);
@@ -566,7 +630,7 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Optional<User> requestPasswordReset(String email) {
-        return userRepository.findStoredByEmailIgnoreCase(email)
+        return fetchSameEmailUser(getUsersBySimilarEmail(email), email)
             .filter(User::isActivated)
             .map(user -> {
                 user.setResetKey(RandomUtils.generateResetKey());
@@ -586,9 +650,17 @@ public class UserServiceImpl implements UserService {
             throw new InvalidEmailException(userDTO.getEmail());
         }
 
+        String email = userDTO.getEmail();
+
+        for (User existingUser : getUsersBySimilarEmail(email)) {
+            if (!UserIdentifierUtils.isSame(existingUser.getEmail(), email)) {
+                throw new EmailAlreadyUsedException();
+            }
+        }
+
         String login = userDTO.getLogin();
 
-        userRepository.findStoredByLogin(login.toLowerCase())
+        userRepository.findStoredByLogin(UserIdentifierUtils.normalize(login))
             .ifPresent(existingUser -> {
                 boolean removed = removePendingRegistration(existingUser);
 
@@ -597,29 +669,26 @@ public class UserServiceImpl implements UserService {
                 }
             });
 
-        String email = userDTO.getEmail();
+        for (User existingUser : getUsersBySimilarEmail(email)) {
+            if (!UserIdentifierUtils.isSame(existingUser.getEmail(), email) ||
+                !removePendingRegistration(existingUser)) {
 
-        userRepository.findStoredByEmailIgnoreCase(email)
-            .ifPresent(existingUser -> {
-                boolean removed = removePendingRegistration(existingUser);
-
-                if (!removed) {
-                    throw new EmailAlreadyUsedException();
-                }
-            });
+                throw new EmailAlreadyUsedException();
+            }
+        }
 
         User newUser = new User();
 
         String encryptedPassword = passwordEncoder.encode(password);
 
-        newUser.setLogin(login.toLowerCase());
+        newUser.setLogin(UserIdentifierUtils.normalize(login));
         // new user gets initially a generated password
         newUser.setPassword(encryptedPassword);
         newUser.setFirstName(userDTO.getFirstName());
         newUser.setLastName(userDTO.getLastName());
 
         if (email != null) {
-            newUser.setEmail(email.toLowerCase());
+            newUser.setEmail(UserIdentifierUtils.normalize(email));
         }
 
         newUser.setImageUrl(userDTO.getImageUrl());
@@ -664,14 +733,16 @@ public class UserServiceImpl implements UserService {
 
                 String login = userDTO.getLogin();
 
-                user.setLogin(login.toLowerCase());
+                user.setLogin(UserIdentifierUtils.normalize(login));
                 user.setFirstName(userDTO.getFirstName());
                 user.setLastName(userDTO.getLastName());
 
                 if (userDTO.getEmail() != null) {
                     String email = userDTO.getEmail();
 
-                    user.setEmail(email.toLowerCase());
+                    checkEmailChange(user, email);
+
+                    user.setEmail(UserIdentifierUtils.normalize(email));
                 }
 
                 user.setExternalId(userDTO.getExternalId());
@@ -735,7 +806,7 @@ public class UserServiceImpl implements UserService {
                 user.setLastName(lastName);
 
                 if (email != null) {
-                    user.setEmail(email.toLowerCase());
+                    user.setEmail(UserIdentifierUtils.normalize(email));
                 }
 
                 if (user.getIdentityProviderId() == null) {
@@ -778,14 +849,22 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<User> getUsersBySimilarEmail(String email) {
+        if (email == null) {
+            return List.of();
+        }
+
+        return userRepository.findAllByEmailIgnoreCaseOrderById(UserIdentifierUtils.normalize(email));
+    }
+
+    @Override
     public void save(User user) {
         Long id = user.getId();
 
         if (id != null) {
             userRepository.findById(id)
                 .ifPresent(storedUser -> {
-                    clearUserCaches(storedUser);
-
                     if (isActivationOrAuthorityLost(storedUser.isActivated(), storedUser.getAuthorityIds(), user)) {
                         checkAnotherActiveAdminRemains(user);
                     }
@@ -795,6 +874,8 @@ public class UserServiceImpl implements UserService {
 
                         persistentTokenRepository.deleteAllByUserId(id);
                     }
+
+                    clearUserCaches(storedUser);
                 });
         }
 
@@ -897,6 +978,14 @@ public class UserServiceImpl implements UserService {
         return twoFactorAuthentication;
     }
 
+    private void activatePendingUser(User user) {
+        revokeAccess(user);
+
+        user.setActivated(true);
+        user.setActivationKey(null);
+        user.setInvited(false);
+    }
+
     private User activateRegisteredUser(User user) {
         user.setActivated(true);
         user.setActivationKey(null);
@@ -910,17 +999,17 @@ public class UserServiceImpl implements UserService {
         return savedUser;
     }
 
-    private static void activatePendingUser(User user) {
-        if (user.isActivated()) {
+    private void checkEmailChange(User user, String email) {
+        if (UserIdentifierUtils.isSame(user.getEmail(), email)) {
             return;
         }
 
-        if (user.getActivationKey() == null) {
-            throw new UserDeactivatedException();
-        }
+        boolean used = getUsersBySimilarEmail(email).stream()
+            .anyMatch(similarEmailUser -> !Objects.equals(similarEmailUser.getId(), user.getId()));
 
-        user.setActivated(true);
-        user.setActivationKey(null);
+        if (used) {
+            throw new EmailAlreadyUsedException();
+        }
     }
 
     private void checkAnotherActiveAdminRemains(User user) {
@@ -960,8 +1049,30 @@ public class UserServiceImpl implements UserService {
         evictUser(UserRepository.USERS_BY_LOGIN_CACHE, user.getLogin());
 
         if (user.getEmail() != null) {
-            evictUser(UserRepository.USERS_BY_EMAIL_CACHE, user.getEmail());
+            evictUser(UserRepository.USERS_BY_EMAIL_CACHE, UserIdentifierUtils.normalize(user.getEmail()));
         }
+    }
+
+    private static UserDeactivatedException createDeactivatedUserException(User user, String authProvider) {
+        log.warn("Refusing a {} sign-in: user {} is deactivated", authProvider, user.getId());
+
+        return new UserDeactivatedException();
+    }
+
+    private static Optional<User> fetchSameEmailUser(List<User> users, String email) {
+        List<User> sameEmailUsers = users.stream()
+            .filter(user -> UserIdentifierUtils.isSame(user.getEmail(), email))
+            .toList();
+
+        if (sameEmailUsers.size() > 1) {
+            log.warn("Refusing an email lookup that matches {} users", sameEmailUsers.size());
+        }
+
+        if (sameEmailUsers.size() != 1) {
+            return Optional.empty();
+        }
+
+        return Optional.of(sameEmailUsers.getFirst());
     }
 
     private void evictUser(String cacheName, String key) {
@@ -986,6 +1097,18 @@ public class UserServiceImpl implements UserService {
     private static boolean isActivationOrAuthorityLost(boolean activated, List<Long> authorityIds, User user) {
         return (activated && !user.isActivated()) || !user.getAuthorityIds()
             .containsAll(authorityIds);
+    }
+
+    private static boolean isActivationPending(User user) {
+        return !user.isActivated() && user.getActivationKey() != null;
+    }
+
+    private void revokeAccess(User user) {
+        user.setPassword(passwordEncoder.encode(RandomUtils.generatePassword()));
+        user.setResetDate(null);
+        user.setResetKey(null);
+
+        persistentTokenRepository.deleteAllByUserId(Objects.requireNonNull(user.getId()));
     }
 
     private boolean isTotpLockoutEnabled() {
