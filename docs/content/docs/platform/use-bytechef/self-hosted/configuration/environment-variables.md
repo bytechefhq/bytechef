@@ -309,7 +309,7 @@ The Context Store sync engine writes records to Postgres by default (the same da
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_IDLE_RETENTION` | Remove deployed Claude Code workspaces in which nothing changed for this long. When empty, they are kept while their deployment exists | |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_MAX_SIZE` | Largest size of one Claude Code workspace. Write, Edit and MultiEdit are refused past it, and only cleanup commands run while a workspace is over it. `0` means no limit | `1GB` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_TEST_RETENTION` | How long the Claude Code workspaces of editor test runs are kept | `24h` |
-| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable uploading of Java (jar) custom components. When disabled, Java custom component uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java custom components continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `true` |
+| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable uploading of Java (jar) custom components, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java custom component uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java custom components continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `false` |
 | `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | List of components to exclude from registry | - |
 
 ## Coordinator Configuration
@@ -607,7 +607,7 @@ Settings of the [task runners](/platform/automation/build/workflows/task-runners
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_HOST` | Docker API the Docker runner uses, such as `tcp://docker:2375`. Empty means `DOCKER_HOST`, else the local socket | - |
 | `BYTECHEF_SCRIPT_RUNNERS_KUBERNETES_ENABLED` | Enable the Kubernetes runner (Enterprise): tasks run as pods on the cluster their `kubernetes` connection names | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED` | Enable the AWS Batch runner (Enterprise): tasks run as Batch jobs in the account their `aws` connection names. Write the type without its dash; `AWS_BATCH` is ignored | `false` |
-| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Set it to `false` on a multi-tenant installation | `true` |
+| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Disabled by default; enable it only on a trusted single-tenant installation | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST` | Let a Docker task name its own Docker API | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_VOLUME_MOUNTS` | Let a Docker task bind-mount host paths | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_WAIT` | Per-runner override of `runner-limits.max-wait`, as an ISO-8601 duration | - |
@@ -709,7 +709,7 @@ and trigger subscription events.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable uploading of Java (jar) code workflows. When disabled, Java code workflow uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java code workflows continue to work. | `true` |
+| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable uploading of Java (jar) code workflows, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java code workflow uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java code workflows continue to work. | `false` |
 
 ### Expression Functions
 

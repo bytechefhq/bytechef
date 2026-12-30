@@ -61,8 +61,8 @@ The language is taken from the uploaded file's extension.
 | Python | script file | `.py` | Yes |
 
 JavaScript and Python run on the GraalVM polyglot runtime - the same runtime behind the
-[Script component](#scripting-languages). Anything else is rejected as an unsupported language. An administrator can
-turn off Java uploads; see [Restricting Java code workflows](#restricting-java-code-workflows).
+[Script component](#scripting-languages). Anything else is rejected as an unsupported language. Java uploads are off
+by default and an administrator can turn them on; see [Restricting Java code workflows](#restricting-java-code-workflows).
 
 ## Sample projects
 
@@ -1181,10 +1181,10 @@ repository instead of taking an upload.
 
 ## Restricting Java code workflows
 
-A Java code workflow runs in-process. Administrators who don't want that can turn off Java uploads with
-`BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED=false` (default `true`): new Java uploads are rejected on every path -
-automation projects, catalog code projects and code integrations - while JavaScript and Python uploads and
-previously uploaded Java artifacts keep working.
+A Java code workflow runs in-process, on the server JVM with full host access and no sandbox. Java uploads are off by
+default (`BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED=false`); enable them only on a trusted single-tenant
+installation. While off, new Java uploads are rejected on every path - automation projects, catalog code projects and
+code integrations - while JavaScript and Python uploads and previously uploaded Java artifacts keep working.
 
 ## Scripting languages
 
