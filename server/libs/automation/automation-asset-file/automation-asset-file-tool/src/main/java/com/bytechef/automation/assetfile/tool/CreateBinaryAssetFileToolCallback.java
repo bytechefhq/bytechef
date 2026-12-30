@@ -52,8 +52,8 @@ public class CreateBinaryAssetFileToolCallback implements ToolCallback {
 
     private static final String DESCRIPTION = """
         Save a binary asset (image, PDF, or PowerPoint presentation) into the user's workspace files.
-        Use this when the agent has produced an image, pdf, or pptx document that should be stored
-        as a workspace asset. Encode the binary content as base64 before calling this tool.
+        Use this for content you already hold, and encode it as base64 before calling this tool.
+        To write a new presentation, use createPresentation instead when that tool is available.
         Supported MIME types: image/png, image/jpeg, image/webp, image/gif, application/pdf,
         application/vnd.openxmlformats-officedocument.presentationml.presentation.""";
 

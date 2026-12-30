@@ -46,6 +46,15 @@ class AssetFileToolCallbacksFactoryTest {
                 "updateAssetFileContent", "cloneAssetFile", "createAssetFileFromUrl");
     }
 
+    @Test
+    void testCreateBinaryAssetFileLeavesNewPresentationsToTheirOwnTool() {
+        ToolCallback toolCallback = new CreateBinaryAssetFileToolCallback(mock(AssetFileFacade.class));
+
+        assertThat(toolCallback.getToolDefinition()
+            .description()).contains("use createPresentation instead when that tool is available")
+                .contains("application/vnd.openxmlformats-officedocument.presentationml.presentation");
+    }
+
     private static List<String> toolNames(List<ToolCallback> toolCallbacks) {
         return toolCallbacks.stream()
             .map(toolCallback -> toolCallback.getToolDefinition()
