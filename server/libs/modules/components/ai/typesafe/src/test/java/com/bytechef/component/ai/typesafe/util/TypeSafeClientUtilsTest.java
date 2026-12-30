@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
-import org.springaicommunity.typesafe.TypeSafeClient;
+import org.springframework.ai.systemone.api.SystemOneClient;
 
 /**
  * @author Ivica Cardic
@@ -35,7 +35,7 @@ import org.springaicommunity.typesafe.TypeSafeClient;
 class TypeSafeClientUtilsTest {
 
     @Test
-    void testCreateTypeSafeClientSendsRequestsToTheBaseUrl() throws Exception {
+    void testCreateSystemOneClientSendsRequestsToTheBaseUrl() throws Exception {
         List<String> requestPaths = new CopyOnWriteArrayList<>();
 
         HttpServer httpServer = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
@@ -57,10 +57,10 @@ class TypeSafeClientUtilsTest {
                     "http://localhost:%d".formatted(httpServer.getAddress()
                         .getPort())));
 
-            TypeSafeClient typeSafeClient = TypeSafeClientUtils.createTypeSafeClient(
+            SystemOneClient systemOneClient = TypeSafeClientUtils.createSystemOneClient(
                 MockParametersFactory.create(Map.of()), connectionParameters);
 
-            assertThrows(RuntimeException.class, typeSafeClient::listModels);
+            assertThrows(RuntimeException.class, systemOneClient::listModels);
             assertEquals(List.of("/v1/models"), requestPaths);
         } finally {
             httpServer.stop(0);

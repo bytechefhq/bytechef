@@ -30,7 +30,6 @@ spring-cloud-dependencies = "2026.0.1"
 spring-shell = "4.0.4"
 springaicommunity-agent-utils = "0.14.0"
 springaicommunity-mcp-security = "0.1.15"
-springaicommunity-typesafe = "0.4.0"
 testcontainers = "1.21.3"
 
 [libraries]
@@ -84,7 +83,6 @@ org-springaicommunity-mcp-authorization-server = { module = "org.springaicommuni
 org-springaicommunity-mcp-server-security = { module = "org.springaicommunity:mcp-server-security", version.ref = "springaicommunity-mcp-security" }
 org-springaicommunity-spring-ai-agent-utils = { module = "org.springaicommunity:spring-ai-agent-utils", version.ref = "springaicommunity-agent-utils" }
 org-springaicommunity-spring-ai-agent-utils-docker-cli = { module = "org.springaicommunity:spring-ai-agent-utils-docker-cli", version.ref = "springaicommunity-agent-utils" }
-org-springaicommunity-typesafe-spring-ai = { module = "org.springaicommunity:typesafe-spring-ai", version.ref = "springaicommunity-typesafe" }
 org-springdoc-springdoc-openapi-starter-common = { module = "org.springdoc:springdoc-openapi-starter-common", version.ref = "org-springdoc" }
 org-springdoc-springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "org-springdoc" }
 org-wiremock-wiremock = "org.wiremock:wiremock-standalone:3.13.2"

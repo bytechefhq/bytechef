@@ -22,6 +22,8 @@ import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.REVI
 import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.SEVERITY_BLOCK_THRESHOLD;
 import static com.bytechef.component.definition.ComponentDsl.number;
 
+import com.bytechef.component.ai.typesafe.cluster.HazardBattery.Outcome;
+import com.bytechef.component.ai.typesafe.cluster.HazardBattery.Verdict;
 import com.bytechef.component.ai.typesafe.util.TypeSafeClientUtils;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -32,14 +34,9 @@ import com.bytechef.platform.component.definition.ai.agent.guardrails.GuardrailS
 import com.bytechef.platform.component.definition.ai.agent.guardrails.Violation;
 import java.io.Serializable;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import org.springaicommunity.typesafe.TypeSafeClient;
-import org.springaicommunity.typesafe.advisor.JevGuardrail;
-import org.springaicommunity.typesafe.advisor.JevGuardrail.Hazard;
-import org.springaicommunity.typesafe.advisor.JevGuardrail.Outcome;
-import org.springaicommunity.typesafe.advisor.JevGuardrail.Verdict;
+import org.springframework.ai.decision.DecisionModel;
 
 /**
  * @author Ivica Cardic
@@ -109,7 +106,7 @@ public final class TypeSafeGuardrail {
 
                     return screen(
                         name, input, inputParameters, text,
-                        TypeSafeClientUtils.createTypeSafeClient(inputParameters, context.connectionParameters()));
+                        TypeSafeClientUtils.createDecisionModel(inputParameters, context.connectionParameters()));
                 }
 
                 @Override
@@ -135,15 +132,20 @@ public final class TypeSafeGuardrail {
     }
 
     static Optional<Violation> screen(
-        String name, boolean input, Parameters inputParameters, String text, TypeSafeClient typeSafeClient) {
+        String name, boolean input, Parameters inputParameters, String text, DecisionModel decisionModel) {
 
         if (text == null || text.isBlank()) {
             return Optional.empty();
         }
 
-        JevGuardrail jevGuardrail = createGuardrail(input, inputParameters);
+        HazardBattery hazardBattery = input ? HazardBattery.INPUT : HazardBattery.OUTPUT;
 
-        Verdict verdict = jevGuardrail.screen(typeSafeClient, text);
+        double actionThreshold = inputParameters.getDouble(ACTION_THRESHOLD, DEFAULT_ACTION_THRESHOLD);
+        double reviewThreshold = inputParameters.getDouble(REVIEW_THRESHOLD, DEFAULT_REVIEW_THRESHOLD);
+
+        Verdict verdict = hazardBattery.screen(
+            decisionModel, text, actionThreshold, Math.min(reviewThreshold, actionThreshold),
+            inputParameters.getDouble(SEVERITY_BLOCK_THRESHOLD, DEFAULT_SEVERITY_BLOCK_THRESHOLD));
 
         Outcome outcome = verdict.outcome();
 
@@ -151,51 +153,20 @@ public final class TypeSafeGuardrail {
             return Optional.empty();
         }
 
-        List<String> hazards = verdict.triggered();
-
-        if (hazards.isEmpty()) {
-            hazards = verdict.flagged();
-        }
-
-        Map<String, Double> scores = verdict.scores();
+        Map<String, Double> hazards = verdict.hazards();
 
         double confidenceScore = 0;
 
-        for (String hazard : hazards) {
-            confidenceScore = Math.max(confidenceScore, scores.getOrDefault(hazard, 0.0));
+        for (double probability : hazards.values()) {
+            confidenceScore = Math.max(confidenceScore, probability);
         }
 
         Map<String, Serializable> info = new LinkedHashMap<>();
 
         info.put("outcome", outcome.name());
-        info.put("triggered", String.join(",", hazards));
+        info.put("triggered", String.join(",", hazards.keySet()));
         info.put("severity", verdict.severity());
 
         return Optional.of(Violation.ofClassification(name, Math.min(1.0, confidenceScore), info));
-    }
-
-    private static JevGuardrail createGuardrail(boolean input, Parameters inputParameters) {
-        JevGuardrail defaultGuardrail = JevGuardrail.defaultOutputBattery();
-
-        if (input) {
-            defaultGuardrail = JevGuardrail.defaultInputBattery();
-        }
-
-        double actionThreshold = inputParameters.getDouble(ACTION_THRESHOLD, DEFAULT_ACTION_THRESHOLD);
-        double reviewThreshold = inputParameters.getDouble(REVIEW_THRESHOLD, DEFAULT_REVIEW_THRESHOLD);
-
-        JevGuardrail.Builder builder = JevGuardrail.builder(defaultGuardrail.name())
-            .actionThreshold(actionThreshold)
-            .reviewThreshold(Math.min(reviewThreshold, actionThreshold))
-            .severityBlockThreshold(
-                inputParameters.getDouble(SEVERITY_BLOCK_THRESHOLD, DEFAULT_SEVERITY_BLOCK_THRESHOLD));
-
-        Map<String, Hazard> hazards = defaultGuardrail.hazards();
-
-        for (Map.Entry<String, Hazard> entry : hazards.entrySet()) {
-            builder.hazard(entry.getKey(), entry.getValue());
-        }
-
-        return builder.build();
     }
 }
