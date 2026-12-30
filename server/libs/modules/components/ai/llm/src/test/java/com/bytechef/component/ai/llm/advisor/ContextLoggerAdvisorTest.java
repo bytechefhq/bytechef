@@ -157,6 +157,20 @@ class ContextLoggerAdvisorTest {
     }
 
     @Test
+    void testASettingThatCannotBeReadDoesNotStopTheCall() {
+        OpenAiChatOptions chatOptions = mock(OpenAiChatOptions.class);
+
+        when(chatOptions.getReasoningEffort()).thenThrow(new IllegalStateException("The setting cannot be read"));
+
+        ChatClientResponse chatClientResponse = createChatClientResponse(new AssistantMessage("Hi there"));
+
+        assertThat(adviseCall(new Prompt("Hello", chatOptions), chatClientResponse, createActionContext()))
+            .isSameAs(chatClientResponse);
+        assertThat(logMessages).hasSize(1);
+        assertThat(logMessages.getFirst()).contains("Hi there");
+    }
+
+    @Test
     void testAResponseThatCannotBeWrittenDoesNotStopTheCall() {
         ChatClientResponse chatClientResponse = createChatClientResponse(
             AssistantMessage.builder()
