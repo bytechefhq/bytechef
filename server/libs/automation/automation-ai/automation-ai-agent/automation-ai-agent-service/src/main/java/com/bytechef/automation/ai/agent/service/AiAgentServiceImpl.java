@@ -16,9 +16,12 @@
 
 package com.bytechef.automation.ai.agent.service;
 
+import com.bytechef.automation.ai.agent.audit.AiAgentAuditEvents;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.repository.AiAgentRepository;
 import com.bytechef.automation.ai.agent.repository.AiAgentRepository.ProjectWorkflowProject;
+import com.bytechef.platform.audit.AuditData;
+import com.bytechef.platform.audit.Audited;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -151,5 +154,16 @@ public class AiAgentServiceImpl implements AiAgentService {
         currentAgent.setVersion(agent.getVersion());
 
         return agentRepository.save(currentAgent);
+    }
+
+    @Override
+    @Audited(event = AiAgentAuditEvents.AI_AGENT_RESPONDENTS_UPDATED, data = {
+        @AuditData(key = "aiAgentId", value = "#agent.id"),
+        @AuditData(key = "previousRespondentCount", value = "#previousRespondentCount"),
+        @AuditData(key = "respondentCount", value = "#respondentCount")
+    })
+    @SuppressWarnings("PMD.UnusedFormalParameter")
+    public AiAgent updateRespondents(AiAgent agent, int previousRespondentCount, int respondentCount) {
+        return update(agent);
     }
 }

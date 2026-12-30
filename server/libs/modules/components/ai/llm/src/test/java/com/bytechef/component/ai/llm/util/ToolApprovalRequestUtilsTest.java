@@ -37,6 +37,9 @@ import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
@@ -54,6 +57,8 @@ import org.junit.jupiter.api.Test;
  */
 class ToolApprovalRequestUtilsTest {
 
+    private static final ApprovalChannel APPROVAL_TASK_APPROVAL_CHANNEL = new ApprovalChannel(
+        "approvalTask", 1, "approvalTask", Map.of(), null);
     private static final ApprovalChannel CHAT_APPROVAL_CHANNEL = new ApprovalChannel(
         "chat", 1, "chat", Map.of(), null);
     private static final ApprovalChannel SLACK_APPROVAL_CHANNEL = new ApprovalChannel(
@@ -198,6 +203,39 @@ class ToolApprovalRequestUtilsTest {
     }
 
     @Test
+    void testListedPeopleAreAskedOverTheOtherChannelsWhileApprovalTasksAreDisabled() {
+        givenDeployedRun();
+        refuse("approvalTask", createDisabledException("approvalTask"));
+
+        ToolApprovalRequestUtils.raise(
+            createRequest(
+                null, List.of(SLACK_APPROVAL_CHANNEL, APPROVAL_TASK_APPROVAL_CHANNEL), createRespondentParameters()));
+
+        ActionContext.Suspend suspend = Objects.requireNonNull(suspendReference.get());
+
+        assertThat(suspend.continueParameters()
+            .get(MetadataConstants.DELIVERED_CHANNELS)).isEqualTo(List.of("slack"));
+    }
+
+    @Test
+    void testAnApprovalOfListedPeopleFailsWhenApprovalTasksAreDisabledAndTheRunHasNoChat() {
+        givenDeployedRun();
+        refuse("approvalTask", createDisabledException("approvalTask"));
+        refuse("chat", new IllegalStateException("not started from a chat conversation"));
+
+        assertThatThrownBy(
+            () -> ToolApprovalRequestUtils.raise(
+                createRequest(
+                    null, List.of(CHAT_APPROVAL_CHANNEL, APPROVAL_TASK_APPROVAL_CHANNEL),
+                    createRespondentParameters())))
+                        .isInstanceOf(ToolSuspensionException.class)
+                        .hasMessageContaining(getDisabledMessage("approvalTask"))
+                        .hasMessageNotContaining("ana@example.com");
+
+        assertThat(suspendReference.get()).isNull();
+    }
+
+    @Test
     void testADisabledDefaultChatChannelFailsTheRequest() {
         givenDeployedRun();
         refuse("chat", createDisabledException("chat"));
@@ -274,9 +312,22 @@ class ToolApprovalRequestUtilsTest {
     private ToolApprovalRequestUtils.Request createRequest(
         @Nullable ApprovalChannel requiredApprovalChannel, List<ApprovalChannel> approvalChannels) {
 
+        return createRequest(requiredApprovalChannel, approvalChannels, Map.of());
+    }
+
+    private ToolApprovalRequestUtils.Request createRequest(
+        @Nullable ApprovalChannel requiredApprovalChannel, List<ApprovalChannel> approvalChannels,
+        Map<String, Object> additionalContinueParameters) {
+
         return new ToolApprovalRequestUtils.Request(
             TOOL_NAME, TOOL_INPUT, "Approve tool call", "The agent wants to call the tool", EXPIRES_AT,
-            requiredApprovalChannel, approvalChannels, Map.of(), clusterElementDefinitionService, actionContext);
+            requiredApprovalChannel, approvalChannels, additionalContinueParameters, clusterElementDefinitionService,
+            actionContext);
+    }
+
+    private static Map<String, Object> createRespondentParameters() {
+        return Respondents.toContinueParameters(
+            List.of(new Respondent(Place.BYTECHEF, "ana@example.com", null)), List.of());
     }
 
     private void stubTitle(String name, String title) {

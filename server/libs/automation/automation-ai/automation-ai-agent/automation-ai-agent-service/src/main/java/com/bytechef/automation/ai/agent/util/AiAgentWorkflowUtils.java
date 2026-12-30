@@ -125,6 +125,9 @@ import com.bytechef.automation.ai.agent.util.AiAgentSettingsUtils.WebSearchProvi
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.domain.Property;
@@ -268,8 +271,10 @@ public final class AiAgentWorkflowUtils {
             connectionRefs.add(toElementConnectionRef(modelElements.getFirst()));
         }
 
+        boolean restricted = buildRespondents(agent.getSettings()) != null;
+
         List<ApprovalDeliveryChannel> approvalDeliveryChannels = buildApprovalDeliveryChannels(
-            channels, channelResolver);
+            channels, restricted, channelResolver);
 
         boolean approvalGateEnabled = singleElementOfKind(elements, KIND_APPROVAL_GATE) != null;
 
@@ -345,7 +350,7 @@ public final class AiAgentWorkflowUtils {
     }
 
     private static List<ApprovalDeliveryChannel> buildApprovalDeliveryChannels(
-        List<AiAgentChannel> channels, ChannelResolver channelResolver) {
+        List<AiAgentChannel> channels, boolean restricted, ChannelResolver channelResolver) {
 
         Map<Long, ChannelNode> channelNodes = new HashMap<>();
 
@@ -382,7 +387,8 @@ public final class AiAgentWorkflowUtils {
             deliveryChannels.add(
                 new ApprovalDeliveryChannel(
                     firstChannel.getId(), APPROVAL_TASK_COMPONENT + "_1", APPROVAL_TASK_COMPONENT, 1,
-                    APPROVAL_TASK_CHANNEL_ELEMENT_NAME, false, scheduled ? Map.of() : Map.of(FALLBACK, true)));
+                    APPROVAL_TASK_CHANNEL_ELEMENT_NAME, false,
+                    scheduled || restricted ? Map.of() : Map.of(FALLBACK, true)));
         }
 
         return deliveryChannels;
@@ -930,8 +936,9 @@ public final class AiAgentWorkflowUtils {
 
         List<Map<String, Object>> tools = new ArrayList<>();
 
+        Object respondents = buildRespondents(settings);
         List<ApprovalDeliveryChannel> approvalDeliveryChannels = buildApprovalDeliveryChannels(
-            channels, channelResolver);
+            channels, respondents != null, channelResolver);
         AiAgentElement approvalGateElement = singleElementOfKind(elements, KIND_APPROVAL_GATE);
 
         for (ToolSequenceEntry entry : buildToolSequence(
@@ -941,7 +948,8 @@ public final class AiAgentWorkflowUtils {
             if (gatedGroup != null) {
                 tools.add(
                     buildApprovalGateElement(
-                        gatedGroup, approvalDeliveryChannels, approvalGateElement, nodeNames, toolResolver));
+                        gatedGroup, approvalDeliveryChannels, approvalGateElement, respondents, nodeNames,
+                        toolResolver));
             } else {
                 tools.add(buildToolElement(Objects.requireNonNull(entry.ungatedTool()), toolResolver));
             }
@@ -980,7 +988,7 @@ public final class AiAgentWorkflowUtils {
         }
 
         if (singleElementOfKind(elements, AiAgentElement.KIND_APPROVAL_TOOL) != null) {
-            tools.add(buildApprovalToolElement(approvalDeliveryChannels, nodeNames));
+            tools.add(buildApprovalToolElement(approvalDeliveryChannels, respondents, nodeNames));
         }
 
         return tools;
@@ -1037,8 +1045,37 @@ public final class AiAgentWorkflowUtils {
         return element;
     }
 
+    private static @Nullable Object buildRespondents(Map<String, ?> settings) {
+        List<Respondent> respondents;
+
+        try {
+            respondents = AiAgentSettingsUtils.getRespondents(settings)
+                .orElse(null);
+        } catch (ConfigurationException configurationException) {
+            return List.of();
+        }
+
+        if (respondents == null) {
+            return null;
+        }
+
+        List<Respondent> literalRespondents = new ArrayList<>();
+
+        for (Respondent respondent : respondents) {
+            String name = respondent.name();
+
+            literalRespondents.add(
+                new Respondent(
+                    respondent.place(), respondent.id(), name == null ? null : Evaluator.toLiteral(name)));
+        }
+
+        Map<String, Object> parameters = Respondents.toContinueParameters(literalRespondents, List.of());
+
+        return parameters.get(Respondents.RESPONDENTS);
+    }
+
     private static Map<String, Object> buildApprovalToolElement(
-        List<ApprovalDeliveryChannel> approvalDeliveryChannels, NodeNames nodeNames) {
+        List<ApprovalDeliveryChannel> approvalDeliveryChannels, @Nullable Object respondents, NodeNames nodeNames) {
 
         String type = "%s/v1/%s".formatted(APPROVAL_COMPONENT, APPROVAL_TOOL_ELEMENT_NAME);
 
@@ -1046,7 +1083,8 @@ public final class AiAgentWorkflowUtils {
 
         approvalTool.put("name", nodeNames.next(APPROVAL_COMPONENT));
         approvalTool.put("type", type);
-        approvalTool.put("parameters", Map.of());
+        approvalTool.put(
+            "parameters", respondents == null ? Map.of() : Map.of(Respondents.RESPONDENTS, respondents));
 
         List<Map<String, Object>> channelEntries = buildApprovalChannelEntries(
             approvalDeliveryChannels, APPROVAL_TOOL_NODE_SUFFIX);
@@ -1169,7 +1207,7 @@ public final class AiAgentWorkflowUtils {
 
     private static Map<String, Object> buildApprovalGateElement(
         List<AiAgentElement> gatedTools, List<ApprovalDeliveryChannel> approvalDeliveryChannels,
-        @Nullable AiAgentElement approvalGateElement, NodeNames nodeNames,
+        @Nullable AiAgentElement approvalGateElement, @Nullable Object respondents, NodeNames nodeNames,
         ToolResolver toolResolver) {
 
         String gateNodeName = nodeNames.next(AI_AGENT_UTILS_COMPONENT);
@@ -1192,6 +1230,10 @@ public final class AiAgentWorkflowUtils {
             if (expiresInUnit != null) {
                 gateParameters.put(APPROVAL_EXPIRES_IN_UNIT_PARAM, expiresInUnit);
             }
+        }
+
+        if (respondents != null) {
+            gateParameters.put(Respondents.RESPONDENTS, respondents);
         }
 
         List<Map<String, Object>> gatedToolEntries = new ArrayList<>();

@@ -1,5 +1,7 @@
 dependencies {
+    implementation("jakarta.validation:jakarta.validation-api")
     implementation("org.apache.commons:commons-lang3")
+    implementation("org.hibernate.validator:hibernate-validator")
     implementation("org.springframework.boot:spring-boot-autoconfigure")
     implementation("org.springframework.data:spring-data-jdbc")
     implementation("org.springframework.security:spring-security-core")

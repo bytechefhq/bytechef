@@ -19,6 +19,11 @@ package com.bytechef.automation.ai.agent.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -33,6 +38,8 @@ import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentsProblem;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
 import com.bytechef.automation.ai.agent.event.AiAgentProjectPublishPreListener;
@@ -63,6 +70,8 @@ import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
@@ -73,19 +82,25 @@ import com.bytechef.platform.configuration.domain.WorkflowTestConfigurationConne
 import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.configuration.service.WorkflowTestConfigurationService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -118,6 +133,10 @@ class AiAgentFacadeIntTest {
         "componentName", "mathHelper", "componentVersion", 1, "actionName", "multiplication", "modelFilledInputs",
         List.of("firstNumber", "secondNumber"));
 
+    private static final Respondent ANA = new Respondent(Place.BYTECHEF, "ana@example.com", "Ana");
+
+    private static final Respondent MARKO = new Respondent(Place.BYTECHEF, "marko@example.com", null);
+
     @Autowired
     private AiAgentFacade agentFacade;
 
@@ -145,7 +164,7 @@ class AiAgentFacadeIntTest {
     @Autowired
     private AiAgentRepository agentRepository;
 
-    @Autowired
+    @MockitoSpyBean
     private AiAgentService agentService;
 
     @Autowired
@@ -176,6 +195,9 @@ class AiAgentFacadeIntTest {
     private TriggerDefinitionService triggerDefinitionService;
 
     @Autowired
+    private UserService userService;
+
+    @Autowired
     private WorkflowTestConfigurationService workflowTestConfigurationService;
 
     @Autowired
@@ -192,7 +214,7 @@ class AiAgentFacadeIntTest {
 
     @AfterEach
     void afterEach() {
-        Mockito.reset(clusterElementDefinitionFacade, triggerDefinitionService);
+        Mockito.reset(clusterElementDefinitionFacade, triggerDefinitionService, userService);
 
         agentElementRepository.deleteAll();
         agentChannelRepository.deleteAll();
@@ -3012,6 +3034,631 @@ class AiAgentFacadeIntTest {
 
         assertThat(agentChannelRepository.findById(scheduleChannel.getId()))
             .hasValueSatisfying(channel -> assertThat(channel.getConnectionId()).isNull());
+    }
+
+    @Test
+    void testUpdateAgentRespondentsSavesTheListAndCompilesIt() {
+        AiAgent agent = createAgent();
+
+        agentFacade.updateAgentSettings(agent.getId(), Map.of("maxToolCalls", 7));
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        verify(agentService).updateRespondents(any(), eq(0), eq(1));
+        assertThat(savedSettings(agent)).isEqualTo(
+            Map.of(
+                "maxToolCalls", 7,
+                "respondents", List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com", "name", "Ana"))));
+
+        agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, null, null);
+
+        assertThat(compiledRespondents(draftDefinition(agent)))
+            .isEqualTo(List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com", "name", "Ana")));
+
+        updateAgentRespondents(agent.getId(), List.of(MARKO));
+
+        assertThat(compiledRespondents(draftDefinition(agent)))
+            .isEqualTo(List.of(Map.of("place", "BYTECHEF", "id", "marko@example.com")));
+    }
+
+    @Test
+    void testThePublishedWorkflowHoldsTheList() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+
+        AiAgent agent = agentDTO.agent();
+
+        agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, null, null);
+        stubAccount("ana@example.com", true);
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        publishProject(agent, "v1");
+
+        ProjectWorkflow publishedProjectWorkflow = projectWorkflowService.getProjectWorkflows(agentDTO.projectId(), 1)
+            .getFirst();
+
+        Workflow publishedWorkflow = workflowService.getWorkflow(publishedProjectWorkflow.getWorkflowId());
+
+        assertThat(compiledRespondents(publishedWorkflow.getDefinition()))
+            .isEqualTo(List.of(Map.of("place", "BYTECHEF", "id", "ana@example.com", "name", "Ana")));
+    }
+
+    @Test
+    void testAStalePageCannotPutARemovedPersonBack() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA, MARKO));
+
+        List<Respondent> openedRespondents = List.of(ANA, MARKO);
+
+        agentFacade.updateAgentRespondents(agent.getId(), openedRespondents, List.of(ANA));
+
+        Respondent petra = new Respondent(Place.BYTECHEF, "petra@example.com", null);
+
+        assertThatThrownBy(
+            () -> agentFacade.updateAgentRespondents(
+                agent.getId(), openedRespondents, List.of(ANA, MARKO, petra)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage(
+                        "The Who Can Answer list was changed in the meantime. Check the current list and make your " +
+                            "change again.")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.RESPONDENTS_CHANGED.getErrorKey()));
+
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(ANA));
+
+        agentFacade.updateAgentRespondents(agent.getId(), List.of(ANA), List.of(ANA, petra));
+
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(ANA, petra));
+    }
+
+    @Test
+    void testAChangeThatIsSavedDuringAnotherChangeIsRefused() {
+        AiAgent agent = createAgent();
+
+        long agentId = agent.getId();
+
+        updateAgentRespondents(agentId, List.of(ANA));
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Mockito.doAnswer(invocation -> {
+                Object readAgent = invocation.callRealMethod();
+
+                runAndWait(
+                    executorService,
+                    () -> agentFacade.updateAgentRespondents(agentId, List.of(ANA), List.of(MARKO)));
+
+                return readAgent;
+            })
+                .doCallRealMethod()
+                .when(agentService)
+                .getAgent(agentId);
+
+            assertThatThrownBy(
+                () -> agentFacade.updateAgentRespondents(agentId, List.of(ANA), List.of(ANA, MARKO)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("changed in the meantime")
+                    .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                        .isEqualTo(AiAgentErrorType.RESPONDENTS_CHANGED.getErrorKey()));
+        }
+
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(MARKO));
+    }
+
+    @Test
+    void testAStalePageCannotAddThePersonOfAnEmptiedList() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+        updateAgentRespondents(agent.getId(), List.of());
+
+        assertConfigurationError(
+            () -> agentFacade.updateAgentRespondents(agent.getId(), List.of(ANA), List.of(ANA, MARKO)),
+            AiAgentErrorType.RESPONDENTS_CHANGED);
+
+        assertThat(savedSettings(agent)).doesNotContainKey("respondents");
+    }
+
+    @Test
+    void testARespondentOfByteChefNeedsAnEmail() {
+        AiAgent agent = createAgent();
+
+        assertConfigurationError(
+            () -> updateAgentRespondents(agent.getId(), List.of(new Respondent(Place.BYTECHEF, "ana", null))),
+            AiAgentErrorType.RESPONDENTS_INVALID);
+
+        assertThat(savedSettings(agent)).doesNotContainKey("respondents");
+    }
+
+    @Test
+    void testUpdateAgentRespondentsWithAnEmptyListRemovesTheKey() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+        updateAgentRespondents(agent.getId(), List.of());
+
+        verify(agentService).updateRespondents(any(), eq(1), eq(0));
+        assertThat(savedSettings(agent)).doesNotContainKey("respondents");
+    }
+
+    @Test
+    void testUpdateAgentRespondentsKeepsASavedEntryOfAnotherPlace() {
+        AiAgent agent = importAgentWithRespondents(List.of(Map.of("place", "SLACK", "id", "U1", "name", "Marko")));
+
+        Respondent slackRespondent = new Respondent(Place.SLACK, "U1", "Marko");
+
+        updateAgentRespondents(agent.getId(), List.of(slackRespondent, ANA));
+
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent)))
+            .contains(List.of(slackRespondent, ANA));
+    }
+
+    @Test
+    void testUpdateAgentRespondentsRefusesANewEntryOfAnotherPlace() {
+        AiAgent agent = importAgentWithRespondents(List.of(Map.of("place", "SLACK", "id", "U1")));
+
+        Map<String, ?> settings = savedSettings(agent);
+
+        for (Respondent respondent : List.of(
+            new Respondent(Place.SLACK, "U2", null), new Respondent(Place.TELEGRAM, "U1", null))) {
+
+            assertConfigurationError(
+                () -> updateAgentRespondents(agent.getId(), List.of(respondent)),
+                AiAgentErrorType.RESPONDENTS_INVALID);
+        }
+
+        assertThat(savedSettings(agent)).isEqualTo(settings);
+    }
+
+    @Test
+    void testUpdateAgentSettingsKeepsTheList() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        agentFacade.updateAgentSettings(agent.getId(), Map.of("maxToolCalls", 7));
+
+        assertThat((Object) savedSettings(agent).get("maxToolCalls")).isEqualTo(7);
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(ANA));
+
+        agentFacade.updateAgentSettings(agent.getId(), null);
+
+        assertThat(savedSettings(agent)).doesNotContainKey("maxToolCalls");
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(ANA));
+    }
+
+    @Test
+    void testUpdateAgentSettingsRefusesTheKey() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        Map<String, ?> settings = savedSettings(agent);
+        Map<String, Object> settingsWithoutPeople = new HashMap<>(Map.of("maxToolCalls", 7));
+
+        settingsWithoutPeople.put("respondents", null);
+
+        for (Map<String, Object> changedSettings : List.of(
+            settingsWithoutPeople, respondentSettings(List.of()),
+            respondentSettings(List.of(Map.of("place", "BYTECHEF", "id", "other@example.com"))))) {
+
+            assertConfigurationError(
+                () -> agentFacade.updateAgentSettings(agent.getId(), changedSettings),
+                AiAgentErrorType.RESPONDENTS_INVALID);
+        }
+
+        assertThat(savedSettings(agent)).isEqualTo(settings);
+    }
+
+    @Test
+    void testExportAndImportKeepTheRespondents() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        String exported = agentFacade.exportAgent(agent.getId());
+
+        clearInvocations(agentService);
+
+        AiAgentDTO importedDTO = agentFacade.importAgent(workspaceId, exported, null);
+
+        verify(agentService).updateRespondents(any(), eq(0), eq(1));
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(importedDTO.agent()))).contains(List.of(ANA));
+        assertThat(importedDTO.hasRespondents()).isTrue();
+    }
+
+    @Test
+    void testImportWithRespondentsNobodyCanUseCreatesNoAgent() {
+        Map<String, Object> settingsWithoutPeople = new HashMap<>();
+
+        settingsWithoutPeople.put("respondents", null);
+
+        for (Map<String, Object> settings : List.of(
+            settingsWithoutPeople, respondentSettings(List.of()),
+            respondentSettings(List.of(Map.of("place", "BYTECHEF", "id", "${x}"))),
+            respondentSettings(List.of(Map.of("place", "BYTECHEF", "id", "=x"))))) {
+
+            String json = JsonUtils.write(Map.of("title", "Imported Bot", "settings", settings));
+
+            assertImportFails(json, AiAgentErrorType.RESPONDENTS_INVALID, "Who Can Answer");
+        }
+
+        verify(agentService, never()).create(any());
+    }
+
+    @Test
+    void testUpdateAgentFromExportWithRespondentsNobodyCanUseThrowsAndChangesNothing() {
+        assertUpdateFromExportFails(
+            JsonUtils.write(Map.of("title", "Imported Bot", "settings", respondentSettings(List.of()))),
+            AiAgentErrorType.RESPONDENTS_INVALID);
+    }
+
+    @Test
+    void testUpdateAgentFromExportReplacesTheRespondents() {
+        AiAgent agent = createAgent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        agentFacade.updateAgentFromExport(
+            agent.getId(),
+            JsonUtils.write(
+                Map.of(
+                    "title", "Support Bot", "settings",
+                    respondentSettings(List.of(Map.of("place", "BYTECHEF", "id", "marko@example.com"))))));
+
+        verify(agentService).updateRespondents(any(), eq(1), eq(1));
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(MARKO));
+
+        agentFacade.updateAgentFromExport(agent.getId(), JsonUtils.write(Map.of("title", "Support Bot")));
+
+        verify(agentService).updateRespondents(any(), eq(1), eq(0));
+        assertThat(savedSettings(agent)).doesNotContainKey("respondents");
+    }
+
+    @Test
+    void testDuplicatedProjectKeepsTheRespondents() {
+        AiAgentDTO agentDTO = agentFacade.createAgent("Support Bot", null, workspaceId, null);
+        AiAgentDTO targetDTO = agentFacade.createAgent("Target", null, workspaceId, null);
+
+        updateAgentRespondents(agentId(agentDTO), List.of(ANA, MARKO));
+
+        clearInvocations(agentService);
+
+        List<AiAgentDTO> copiedDTOs = agentFacade.copyProjectAgents(
+            agentDTO.projectId(), targetDTO.projectId(), workspaceId);
+
+        verify(agentService).updateRespondents(any(), eq(0), eq(2));
+
+        AiAgentDTO copiedDTO = copiedDTOs.getFirst();
+
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(copiedDTO.agent())))
+            .contains(List.of(ANA, MARKO));
+    }
+
+    @Test
+    void testRestoreBringsBackTheRespondentsOfTheVersion() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+        AiAgent agent = agentDTO.agent();
+
+        stubAccount("ana@example.com", true);
+
+        publishProject(agent, "without a list");
+
+        updateAgentRespondents(agent.getId(), List.of(ANA, MARKO));
+
+        publishProject(agent, "with a list");
+
+        clearInvocations(agentService);
+
+        agentFacade.restoreProjectAgents(agentDTO.projectId(), 1);
+
+        verify(agentService).updateRespondents(any(), eq(2), eq(0));
+        assertThat(savedSettings(agent)).doesNotContainKey("respondents");
+
+        clearInvocations(agentService);
+
+        agentFacade.restoreProjectAgent(agentDTO.projectId(), 2, agent.getProjectWorkflowUuid());
+
+        verify(agentService).updateRespondents(any(), eq(0), eq(2));
+        assertThat(AiAgentSettingsUtils.getRespondents(savedSettings(agent))).contains(List.of(ANA, MARKO));
+    }
+
+    @Test
+    void testAWriterThatLeavesTheListAloneIsNotAudited() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+        AiAgentDTO targetDTO = agentFacade.createAgent("Target", null, workspaceId, null);
+
+        AiAgent agent = agentDTO.agent();
+
+        stubAccount("ana@example.com", true);
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        String exported = agentFacade.exportAgent(agent.getId());
+
+        publishProject(agent, "v1");
+
+        clearInvocations(agentService);
+
+        assertSavedWithoutRespondentAudit(
+            () -> updateAgentRespondents(agent.getId(), List.of(ANA)));
+        assertSavedWithoutRespondentAudit(
+            () -> agentFacade.updateAgentSettings(agent.getId(), Map.of("maxToolCalls", 7)));
+        assertSavedWithoutRespondentAudit(() -> agentFacade.updateAgentFromExport(agent.getId(), exported));
+        assertSavedWithoutRespondentAudit(() -> agentFacade.restoreProjectAgents(agentDTO.projectId(), 1));
+        assertSavedWithoutRespondentAudit(
+            () -> agentFacade.importAgent(workspaceId, JsonUtils.write(Map.of("title", "Imported Bot")), null));
+        assertSavedWithoutRespondentAudit(
+            () -> agentFacade.copyProjectAgents(targetDTO.projectId(), agentDTO.projectId(), workspaceId));
+    }
+
+    @Test
+    void testAnUnreadableSavedListCountsAsChanged() {
+        AiAgent agent = agentService.getAgent(createAgent().getId());
+
+        agent.setSettings(respondentSettings(List.of(Map.of("place", "BYTECHEF"))));
+
+        agentRepository.save(agent);
+
+        updateAgentRespondents(agent.getId(), List.of());
+
+        verify(agentService).updateRespondents(any(), eq(1), eq(0));
+        assertThat(savedSettings(agent)).doesNotContainKey("respondents");
+    }
+
+    @Test
+    void testAnUnreadableSavedListIsShownWithItsProblem() {
+        AiAgent agent = saveRawRespondents(
+            List.of("someone", Map.of("place", "BYTECHEF", "id", "ana"), Map.of("place", "SLACK", "id", "U1")));
+
+        assertThat(agentFacade.getAgentRespondents(agent.getId())).containsExactly(
+            new AiAgentRespondentDTO(Place.BYTECHEF, "ana", null, false),
+            new AiAgentRespondentDTO(Place.SLACK, "U1", null, null));
+        assertThat(agentFacade.fetchAgentRespondentsProblem(agent.getId()))
+            .contains(AiAgentRespondentsProblem.UNREADABLE);
+
+        AiAgentDTO agentDTO = agentFacade.getAgent(agent.getId());
+
+        assertThat(agentDTO.hasRespondents()).isTrue();
+
+        AiAgent textAgent = saveRawRespondents("anyone");
+
+        assertThat(agentFacade.getAgentRespondents(textAgent.getId())).isEmpty();
+        assertThat(agentFacade.fetchAgentRespondentsProblem(textAgent.getId()))
+            .contains(AiAgentRespondentsProblem.UNREADABLE);
+    }
+
+    @Test
+    void testAnUnreadableSavedListLetsNobodyAnswerAndTheAgentCanStillBeChanged() {
+        AiAgent agent = saveRawRespondents("anyone");
+
+        clearInvocations(agentService);
+
+        agentFacade.addAgentElement(agent.getId(), AiAgentElement.KIND_APPROVAL_TOOL, null, null, null);
+        agentFacade.updateAgentSettings(agent.getId(), Map.of("maxToolCalls", 7));
+
+        assertThat(savedSettings(agent)).isEqualTo(Map.of("maxToolCalls", 7, "respondents", "anyone"));
+        assertThat(compiledRespondents(draftDefinition(agent))).isEqualTo(List.of());
+
+        verify(agentService, never()).updateRespondents(any(), Mockito.anyInt(), Mockito.anyInt());
+    }
+
+    @Test
+    void testAnUnreadableSavedListIsNotPublishedAndCanBeRepaired() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+
+        AiAgent agent = saveRawRespondents(agentDTO.agent(), "anyone");
+
+        stubAccount("ana@example.com", true);
+
+        assertConfigurationError(() -> publishProject(agent, "v1"), AiAgentErrorType.RESPONDENTS_INVALID);
+        assertThat(agentFacade.isProjectPublishable(agentDTO.projectId())).isFalse();
+
+        agentFacade.updateAgentRespondents(agent.getId(), List.of(), List.of(ANA));
+
+        assertThat(agentFacade.fetchAgentRespondentsProblem(agent.getId())).isEmpty();
+        assertThatCode(() -> publishProject(agent, "v1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testTheProblemOfAListNobodyCanAnswer() {
+        AiAgent agent = importAgentWithRespondents(
+            List.of(
+                Map.of("place", "BYTECHEF", "id", "unknown@example.com"), Map.of("place", "SLACK", "id", "U1")));
+
+        assertThat(agentFacade.fetchAgentRespondentsProblem(agent.getId()))
+            .contains(AiAgentRespondentsProblem.NOBODY_CAN_ANSWER);
+
+        agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, null, 77L);
+
+        assertThat(agentFacade.fetchAgentRespondentsProblem(agent.getId())).isEmpty();
+        assertThat(agentFacade.fetchAgentRespondentsProblem(createAgent().getId())).isEmpty();
+    }
+
+    @Test
+    void testGetAgentRespondentsMarksUnknownAndDeactivatedAccounts() {
+        AiAgent agent = importAgentWithRespondents(
+            List.of(
+                Map.of("place", "BYTECHEF", "id", "ana@example.com", "name", "Ana"),
+                Map.of("place", "BYTECHEF", "id", "marko@example.com"),
+                Map.of("place", "BYTECHEF", "id", "unknown@example.com"), Map.of("place", "SLACK", "id", "U1")));
+
+        stubAccount("ana@example.com", true);
+        stubAccount("marko@example.com", false);
+
+        assertThat(agentFacade.getAgentRespondents(agent.getId())).containsExactly(
+            new AiAgentRespondentDTO(Place.BYTECHEF, "ana@example.com", "Ana", true),
+            new AiAgentRespondentDTO(Place.BYTECHEF, "marko@example.com", null, false),
+            new AiAgentRespondentDTO(Place.BYTECHEF, "unknown@example.com", null, false),
+            new AiAgentRespondentDTO(Place.SLACK, "U1", null, null));
+    }
+
+    @Test
+    void testAgentDTOHidesTheRespondents() {
+        AiAgent agent = createAgent();
+
+        agentFacade.updateAgentSettings(agent.getId(), Map.of("maxToolCalls", 7));
+
+        assertThat(agentFacade.getAgent(agent.getId())
+            .hasRespondents()).isFalse();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        AiAgentDTO agentDTO = agentFacade.getAgent(agent.getId());
+
+        assertThat(agentDTO.hasRespondents()).isTrue();
+        assertThat(agentDTO.settings()).isEqualTo(Map.of("maxToolCalls", 7));
+    }
+
+    @Test
+    void testPublishWithoutAnActiveRespondentIsRefused() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+
+        AiAgent agent = agentDTO.agent();
+
+        updateAgentRespondents(agent.getId(), List.of(ANA, MARKO));
+
+        stubAccount("marko@example.com", false);
+
+        assertThatThrownBy(() -> publishProject(agent, "v1"))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(
+                "Agent 'Support Bot' has nobody on its Who Can Answer list who can answer. Add the email of an " +
+                    "active ByteChef account.")
+            .satisfies(exception -> assertThat(((ConfigurationException) exception).getErrorKey())
+                .isEqualTo(AiAgentErrorType.NO_RESPONDENT_CAN_ANSWER.getErrorKey()));
+    }
+
+    @Test
+    void testPublishWithOneActiveRespondentIsAllowed() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+
+        AiAgent agent = agentDTO.agent();
+
+        updateAgentRespondents(
+            agent.getId(), List.of(MARKO, new Respondent(Place.BYTECHEF, "Ana@Example.com", null)));
+
+        stubAccount("Ana@Example.com", true);
+
+        assertThatCode(() -> publishProject(agent, "v1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testPublishWithARespondentOfAnotherPlaceNeedsItsChannel() {
+        AiAgent agent = importAgentWithRespondents(
+            List.of(
+                Map.of("place", "BYTECHEF", "id", "unknown@example.com"), Map.of("place", "SLACK", "id", "U1")));
+
+        agentFacade.addAgentElement(
+            agent.getId(), AiAgentElement.KIND_MODEL, null, Map.of("provider", "openAi", "model", "gpt-4"), null);
+        agentFacade.addAgentChannel(agent.getId(), "telegram", null, 77L);
+
+        assertConfigurationError(() -> publishProject(agent, "v1"), AiAgentErrorType.NO_RESPONDENT_CAN_ANSWER);
+
+        agentFacade.addAgentChannel(agent.getId(), SLACK_CHANNEL_TYPE, null, 77L);
+
+        assertThatCode(() -> publishProject(agent, "v1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testProjectWithoutAnActiveRespondentIsNotPublishable() {
+        AiAgentDTO agentDTO = createPublishableAgent("Support Bot");
+
+        AiAgent agent = agentDTO.agent();
+
+        long projectId = agentService.getProjectId(agent);
+
+        updateAgentRespondents(agent.getId(), List.of(ANA));
+
+        assertThat(agentFacade.isProjectPublishable(projectId)).isFalse();
+
+        stubAccount("ana@example.com", true);
+
+        assertThat(agentFacade.isProjectPublishable(projectId)).isTrue();
+    }
+
+    private void assertSavedWithoutRespondentAudit(Runnable runnable) {
+        runnable.run();
+
+        verify(agentService).update(any());
+        verify(agentService, never()).updateRespondents(any(), Mockito.anyInt(), Mockito.anyInt());
+
+        clearInvocations(agentService);
+    }
+
+    private AiAgent importAgentWithRespondents(List<Map<String, String>> respondents) {
+        AiAgentDTO importedDTO = agentFacade.importAgent(
+            workspaceId,
+            JsonUtils.write(Map.of("title", "Support Bot", "settings", respondentSettings(respondents))), null);
+
+        return importedDTO.agent();
+    }
+
+    private AiAgent saveRawRespondents(Object respondents) {
+        return saveRawRespondents(createAgent(), respondents);
+    }
+
+    private AiAgent saveRawRespondents(AiAgent createdAgent, Object respondents) {
+        AiAgent agent = agentService.getAgent(createdAgent.getId());
+
+        agent.setSettings(Map.of("respondents", respondents));
+
+        return agentRepository.save(agent);
+    }
+
+    private static Object compiledRespondents(String definition) {
+        Map<String, ?> definitionMap = JsonUtils.readMap(definition);
+
+        return findApprovalToolRespondents(definitionMap.get("tasks"));
+    }
+
+    private static @Nullable Object findApprovalToolRespondents(@Nullable Object node) {
+        if (node instanceof Collection<?> nodes) {
+            return nodes.stream()
+                .map(AiAgentFacadeIntTest::findApprovalToolRespondents)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
+        }
+
+        if (!(node instanceof Map<?, ?> nodeMap)) {
+            return null;
+        }
+
+        if ("approval/v1/requestApproval".equals(nodeMap.get("type")) &&
+            nodeMap.get("parameters") instanceof Map<?, ?> parameters) {
+
+            return parameters.get("respondents");
+        }
+
+        return findApprovalToolRespondents(nodeMap.values());
+    }
+
+    private void updateAgentRespondents(long agentId, List<Respondent> respondents) {
+        List<Respondent> baseRespondents = agentFacade.getAgentRespondents(agentId)
+            .stream()
+            .map(respondent -> new Respondent(respondent.place(), respondent.id(), respondent.name()))
+            .toList();
+
+        agentFacade.updateAgentRespondents(agentId, baseRespondents, respondents);
+    }
+
+    private static Map<String, Object> respondentSettings(List<Map<String, String>> respondents) {
+        return Map.of("respondents", respondents);
+    }
+
+    private Map<String, ?> savedSettings(AiAgent agent) {
+        AiAgent savedAgent = agentService.getAgent(agent.getId());
+
+        return savedAgent.getSettings();
+    }
+
+    private void stubAccount(String email, boolean activated) {
+        User user = new User();
+
+        user.setActivated(activated);
+        user.setEmail(email);
+
+        when(userService.fetchUserByEmail(email)).thenReturn(Optional.of(user));
     }
 
     private AiAgentChannel addSchedule(AiAgent agent, Map<String, Object> questionChannel, Long connectionId) {

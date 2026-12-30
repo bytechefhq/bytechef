@@ -30,6 +30,7 @@ public final class AiAgentAuditEvents {
     public static final String AI_AGENT_ELEMENT_DELETED = "AI_AGENT_ELEMENT_DELETED";
     public static final String AI_AGENT_ELEMENT_UPDATED = "AI_AGENT_ELEMENT_UPDATED";
     public static final String AI_AGENT_IMPORTED = "AI_AGENT_IMPORTED";
+    public static final String AI_AGENT_RESPONDENTS_UPDATED = "AI_AGENT_RESPONDENTS_UPDATED";
     public static final String AI_AGENT_UPDATED = "AI_AGENT_UPDATED";
 
     private AiAgentAuditEvents() {

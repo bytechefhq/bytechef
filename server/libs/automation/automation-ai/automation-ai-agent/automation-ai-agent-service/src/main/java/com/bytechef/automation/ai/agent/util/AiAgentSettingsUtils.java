@@ -28,15 +28,39 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.WEB_SEA
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.WEB_SEARCH_CONNECTION_ID;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.WEB_SEARCH_PROVIDER;
 
+import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
+import com.bytechef.platform.user.dto.AdminUserDTO;
+import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
+import jakarta.validation.ValidatorFactory;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.hibernate.validator.HibernateValidator;
+import org.hibernate.validator.messageinterpolation.ParameterMessageInterpolator;
 import org.jspecify.annotations.Nullable;
 
 /**
  * @author Ivica Cardic
  */
 public final class AiAgentSettingsUtils {
+
+    private static final int RESPONDENTS_UPPER_LIMIT = 50;
+    private static final ValidatorFactory VALIDATOR_FACTORY = Validation.byProvider(HibernateValidator.class)
+        .configure()
+        .messageInterpolator(new ParameterMessageInterpolator())
+        .buildValidatorFactory();
 
     private static final int TOOL_CALLS_UPPER_LIMIT = 1000;
 
@@ -131,6 +155,97 @@ public final class AiAgentSettingsUtils {
 
     public static @Nullable Long getWebSearchConnectionId(Map<String, ?> settings) {
         return MapUtils.getLong(builtInTools(settings), WEB_SEARCH_CONNECTION_ID);
+    }
+
+    public static Optional<List<Respondent>> getRespondents(Map<String, ?> settings) {
+        Optional<List<Respondent>> respondentsOptional;
+
+        try {
+            respondentsOptional = Respondents.fromContinueParameters(settings);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            throw createRespondentsInvalidException(illegalArgumentException.getMessage());
+        }
+
+        return respondentsOptional.map(AiAgentSettingsUtils::checkRespondents);
+    }
+
+    public static List<Respondent> getReadableRespondents(Map<String, ?> settings) {
+        try {
+            Optional<List<Respondent>> respondentsOptional = getRespondents(settings);
+
+            return respondentsOptional.orElse(List.of());
+        } catch (ConfigurationException configurationException) {
+            return readEntries(settings.get(Respondents.RESPONDENTS));
+        }
+    }
+
+    private static List<Respondent> readEntries(@Nullable Object value) {
+        List<Respondent> respondents = new ArrayList<>();
+
+        if (value instanceof Collection<?> entries) {
+            for (Object entry : entries) {
+                fetchRespondent(entry).ifPresent(respondents::add);
+            }
+        }
+
+        return respondents;
+    }
+
+    private static Optional<Respondent> fetchRespondent(@Nullable Object entry) {
+        try {
+            Optional<List<Respondent>> respondentsOptional = Respondents.fromContinueParameters(
+                Map.of(Respondents.RESPONDENTS, Collections.singletonList(entry)));
+
+            return respondentsOptional.map(List::getFirst);
+        } catch (IllegalArgumentException illegalArgumentException) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean isAccountEmail(String email) {
+        Validator validator = VALIDATOR_FACTORY.getValidator();
+
+        Set<ConstraintViolation<AdminUserDTO>> violations = validator.validateValue(
+            AdminUserDTO.class, "email", email);
+
+        return violations.isEmpty();
+    }
+
+    private static List<Respondent> checkRespondents(List<Respondent> respondents) {
+        if (respondents.isEmpty()) {
+            throw createRespondentsInvalidException(
+                "Who Can Answer lists nobody. Add a person, or remove the list.");
+        }
+
+        if (respondents.size() > RESPONDENTS_UPPER_LIMIT) {
+            throw createRespondentsInvalidException(
+                "Who Can Answer takes at most " + RESPONDENTS_UPPER_LIMIT + " people.");
+        }
+
+        List<Respondent> distinctRespondents = new ArrayList<>();
+
+        for (Respondent respondent : respondents) {
+            String id = respondent.id();
+
+            if (id.contains("${") || id.startsWith("=")) {
+                throw createRespondentsInvalidException("Who Can Answer takes fixed people, not formulas.");
+            }
+
+            if (respondent.place() == Place.BYTECHEF && !isAccountEmail(id)) {
+                throw createRespondentsInvalidException(
+                    "Who Can Answer needs the email of a ByteChef account for each ByteChef person.");
+            }
+
+            if (!Respondents.matches(distinctRespondents, respondent.place(), id)) {
+                distinctRespondents.add(respondent);
+            }
+        }
+
+        return List.copyOf(distinctRespondents);
+    }
+
+    private static ConfigurationException createRespondentsInvalidException(String message) {
+        return new ConfigurationException(message, AiAgentErrorType.RESPONDENTS_INVALID);
     }
 
     private static boolean isEnabled(Map<String, ?> settings, String key, boolean defaultValue) {
