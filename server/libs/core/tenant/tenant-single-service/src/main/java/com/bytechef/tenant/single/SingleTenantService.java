@@ -82,6 +82,11 @@ public class SingleTenantService implements TenantService {
     }
 
     @Override
+    public void lockUserIdentity(String identity) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean tenantIdsByUserEmailExist(String email) {
         throw new UnsupportedOperationException();
     }

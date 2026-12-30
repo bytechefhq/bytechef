@@ -24,10 +24,10 @@ import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
-import com.bytechef.tenant.service.TenantService;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,11 +59,10 @@ class CustomOidcUserServiceTest {
 
     private final AuthorityService authorityService = mock(AuthorityService.class);
     private final IdentityProviderService identityProviderService = mock(IdentityProviderService.class);
-    private final TenantService tenantService = mock(TenantService.class);
     private final UserService userService = mock(UserService.class);
 
     private final CustomOidcUserService customOidcUserService = new CustomOidcUserService(
-        authorityService, identityProviderService, tenantService, userService);
+        authorityService, identityProviderService, userService);
 
     @Test
     void testSocialSignInRejectsUnknownEmail() {
@@ -161,7 +160,6 @@ class CustomOidcUserServiceTest {
 
             return identityProvider;
         });
-        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
 
         customOidcUserService.loadUser(createOidcUserRequest("sso-000003-1", null));
 
@@ -178,20 +176,11 @@ class CustomOidcUserServiceTest {
         mockUnknownEmail();
         mockIdentityProvider(true);
 
-        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of("000004"));
+        when(userService.findOrCreateSocialUser(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
+            .thenThrow(new IdentityProviderConflictException());
 
         assertThatThrownBy(() -> customOidcUserService.loadUser(createOidcUserRequest("sso-000003-1", null)))
             .isInstanceOf(OAuth2AuthenticationException.class);
-
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of("000003"));
-        when(tenantService.getTenantIdsByUserLogin(EMAIL)).thenReturn(List.of("000004"));
-
-        assertThatThrownBy(() -> customOidcUserService.loadUser(createOidcUserRequest("sso-000003-1", null)))
-            .isInstanceOf(OAuth2AuthenticationException.class);
-
-        verify(userService, never()).findOrCreateSocialUser(
-            any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
     }
 
     private void mockIdentityProvider(boolean autoProvision) {

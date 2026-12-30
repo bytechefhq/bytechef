@@ -32,6 +32,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.ResourceLoaderAware;
 import org.springframework.core.io.ResourceLoader;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -182,6 +183,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
         multiTenantSpringLiquibase.setParameters(liquibaseProperties.getParameters());
 
         multiTenantSpringLiquibase.afterPropertiesSet();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockUserIdentity(String identity) {
+        tenantRepository.lockUserIdentity(identity);
     }
 
     @Override

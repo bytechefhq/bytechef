@@ -98,6 +98,8 @@ public interface UserService {
 
     Optional<User> requestPasswordReset(String email);
 
+    void reserveIdentity(String identity);
+
     void save(User user);
 
     void unbindIdentityProvider(long identityProviderId);
