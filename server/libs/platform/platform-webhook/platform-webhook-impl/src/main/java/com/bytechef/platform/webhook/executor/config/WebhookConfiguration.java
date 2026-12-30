@@ -49,6 +49,7 @@ import com.bytechef.platform.job.sync.executor.SyncChildJobPrincipalFactory;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskDispatcher;
 import com.bytechef.platform.job.sync.file.storage.InMemoryTaskFileStorage;
+import com.bytechef.platform.webhook.executor.CalledWorkflowSuspendDetector;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.SuspendedJobResumer;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
@@ -108,10 +109,12 @@ public class WebhookConfiguration {
 
     @Bean
     SseStreamBridgeRegistry sseStreamBridgeRegistry(
-        ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, ObjectProvider<MessageBroker> messageBrokerProvider) {
+        ObjectProvider<JobResumeFacade> jobResumeFacadeProvider, ObjectProvider<JobService> jobServiceProvider,
+        ObjectProvider<MessageBroker> messageBrokerProvider) {
 
         return new SseStreamBridgeRegistry(
-            jobResumeFacadeProvider.getIfAvailable(), messageBrokerProvider.getIfAvailable());
+            jobResumeFacadeProvider.getIfAvailable(), jobServiceProvider.getIfAvailable(),
+            messageBrokerProvider.getIfAvailable());
     }
 
     @Bean
@@ -142,7 +145,9 @@ public class WebhookConfiguration {
             () -> principalJobFacade, taskExecutionService, taskFileStorage, workflowService);
 
         return new WebhookWorkflowExecutorImpl(
-            cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry,
+            cacheManager,
+            new CalledWorkflowSuspendDetector(subflowAiAgentDataSource, subflowResolver, workflowService), evaluator,
+            eventPublisher, jobPrincipalAccessorRegistry,
             new JobSyncExecutor(
                 contextService, evaluator, eventPublisher, jobFacadeFactory, jobService, -1, asyncMessageBroker,
                 getAdditionalApplicationEventListeners(

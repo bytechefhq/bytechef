@@ -172,7 +172,8 @@ public interface WebhookWorkflowExecutor {
     boolean hasStreamingTask(WorkflowExecutionId workflowExecutionId);
 
     /**
-     * Checks whether the workflow contains a task that can pause the run: an approval, a wait or an approval gate.
+     * Checks whether the workflow, or a workflow or AI agent it calls, contains a task that can pause the run: an
+     * approval, a wait or an approval gate.
      *
      * @param workflowExecutionId the workflow execution id
      * @return {@code true} when the workflow contains a suspending task

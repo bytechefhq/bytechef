@@ -27,6 +27,7 @@ import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacadeImpl;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.service.TriggerDefinitionService;
 import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
+import com.bytechef.platform.webhook.executor.CalledWorkflowSuspendDetector;
 import com.bytechef.platform.webhook.executor.SseStreamBridgeRegistry;
 import com.bytechef.platform.webhook.executor.SuspendedJobResumer;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
@@ -88,7 +89,8 @@ public class AppEventTriggerIntTestConfiguration {
         TaskFileStorage taskFileStorage, WorkflowService workflowService) {
 
         return new WebhookWorkflowExecutorImpl(
-            cacheManager, evaluator, eventPublisher, jobPrincipalAccessorRegistry, mock(JobSyncExecutor.class),
+            cacheManager, mock(CalledWorkflowSuspendDetector.class), evaluator, eventPublisher,
+            jobPrincipalAccessorRegistry, mock(JobSyncExecutor.class),
             principalJobFacade, mock(SseStreamBridgeRegistry.class), mock(SuspendedJobResumer.class),
             mock(WebhookWorkflowSyncExecutor.class), taskFileStorage, mock(TriggerDefinitionService.class),
             workflowService);

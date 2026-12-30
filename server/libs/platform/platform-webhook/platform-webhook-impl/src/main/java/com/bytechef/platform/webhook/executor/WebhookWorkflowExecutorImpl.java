@@ -93,6 +93,7 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     private static final Logger log = LoggerFactory.getLogger(WebhookWorkflowExecutorImpl.class);
 
+    private final CalledWorkflowSuspendDetector calledWorkflowSuspendDetector;
     private final Evaluator evaluator;
     private final ApplicationEventPublisher eventPublisher;
     private final JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry;
@@ -108,14 +109,15 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @SuppressFBWarnings("EI")
     public WebhookWorkflowExecutorImpl(
-        CacheManager cacheManager, Evaluator evaluator, ApplicationEventPublisher eventPublisher,
-        JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
+        CacheManager cacheManager, CalledWorkflowSuspendDetector calledWorkflowSuspendDetector, Evaluator evaluator,
+        ApplicationEventPublisher eventPublisher, JobPrincipalAccessorRegistry jobPrincipalAccessorRegistry,
         JobSyncExecutor jobSyncExecutor, PrincipalJobFacade principalJobFacade,
         SseStreamBridgeRegistry sseStreamBridgeRegistry, @Nullable SuspendedJobResumer suspendedJobResumer,
         WebhookWorkflowSyncExecutor webhookWorkflowSyncExecutor, TaskFileStorage taskFileStorage,
         TriggerDefinitionService triggerDefinitionService,
         WorkflowService workflowService) {
 
+        this.calledWorkflowSuspendDetector = calledWorkflowSuspendDetector;
         this.evaluator = evaluator;
         this.eventPublisher = eventPublisher;
         this.jobPrincipalAccessorRegistry = jobPrincipalAccessorRegistry;
@@ -323,9 +325,12 @@ public class WebhookWorkflowExecutorImpl implements WebhookWorkflowExecutor {
 
     @Override
     public boolean hasSuspendingTask(WorkflowExecutionId workflowExecutionId) {
-        Optional<WorkflowTask> suspendingTask = findSuspendingTask(getWorkflowId(workflowExecutionId));
+        String workflowId = getWorkflowId(workflowExecutionId);
 
-        return suspendingTask.isPresent();
+        Optional<WorkflowTask> suspendingTask = findSuspendingTask(workflowId);
+
+        return suspendingTask.isPresent() || calledWorkflowSuspendDetector.callsSuspendingWorkflow(
+            workflowId, workflowExecutionId.getJobPrincipalId() == -1);
     }
 
     @Override
