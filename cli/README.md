@@ -406,8 +406,9 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
 
   `agents` names the AI agents the app uses, by the project and the workflow of the agent; `listAppAgents` of the
   management MCP server gives both. Everyone who can open the app
-  can use the agent's tools through it. The app cannot show a chat yet. A file without `agents` keeps the app's agents,
-  and the command names them; an empty `agents` object removes them.
+  can use the agent's tools through it. An app that runs in ByteChef shows a chat with an agent when
+  its source has a `Chat` component; a standalone app cannot show a chat yet. A file without `agents` keeps the app's
+  agents, and the command names them; an empty `agents` object removes them.
 
   An app that runs in ByteChef uses only `workflows`, `agents` and `tables`. A table need names its columns with their types and the
   operations; the app reads, filters and sorts only by the named columns and `id`:

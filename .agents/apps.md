@@ -703,6 +703,13 @@ normal end.
 The addresses of files (`/file-entries/...`) are replaced by `[file]` before a text is stored, because such an address
 opens the file for everybody who has it.
 
+**In the browser** the viewer page draws the chat (`viewer/chat`), never the frame. `<Chat>` of `@bytechef/app` draws nothing;
+it only sends the agent's key, the side, the width and the suggestions to the viewer, and `useChatAnswered` hears that an
+answer ended, without its text. The app never gets a message and cannot press anything: `useEarlyInputGuard` ignores
+clicks and Enter in the chat for 500 ms after each change that the app can cause, so every button there is a
+`ChatButton`. `chatClient.ts` sends and reads, `useAppChat.ts` follows the live text and falls back to reading every 5
+seconds after three gaps, and `ChatText.tsx` shows pictures as links and HTML as text.
+
 **Pauses.** Nobody can answer an approval or a question in this chat yet, so `AppChatPauseHandler` stops the answer with
 `APPROVAL` or `QUESTION`. A wait for a called agent or workflow and a timer go on. When a called job waits for a person,
 the handler walks up to the answer, at most 20 jobs, through `AgentSubflowLink` or the parent task execution.
@@ -3404,7 +3411,8 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
-- An app can have agents, but it cannot show a chat yet.
+- A standalone app can have agents, but it cannot show a chat yet.
+- The chat of an app run by ByteChef cannot answer an approval or a question of the agent; the answer is stopped.
 - A project file that was exported before apps had agents removes them when it is pulled or imported over the app.
 - Deleting an agent or a workflow does not warn that an app uses it. The settings and the check before publishing show it
   afterwards.
