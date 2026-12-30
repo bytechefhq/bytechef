@@ -1149,7 +1149,10 @@ With the default `false`:
 
 - Uploading a `.jar`, through the import dialog or the API, fails with `JAVA_CUSTOM_COMPONENT_UPLOAD_DISABLED`.
 - The import dialog accepts only `.js` and `.py` files.
-- JavaScript and Python components, and Java components uploaded before the switch, keep working.
+- Java components that are already stored are not loaded. They disappear from the component catalog, workflows that use
+  them fail at that step, and opening their actions and triggers fails with `JAVA_CUSTOM_COMPONENT_DISABLED`. They are
+  not deleted: they work again after the switch is turned on and the server is restarted.
+- JavaScript and Python components keep working.
 
 Code workflows have their own switch, `bytechef.workflow.code-workflow.java.enabled`. See
 [Environment Variables](/platform/use-bytechef/self-hosted/configuration/environment-variables#component-configuration).
