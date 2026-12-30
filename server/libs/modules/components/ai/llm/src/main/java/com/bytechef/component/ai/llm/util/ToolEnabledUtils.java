@@ -20,6 +20,8 @@ import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
 
@@ -28,6 +30,11 @@ import org.springframework.ai.tool.execution.ToolExecutionException;
  */
 public final class ToolEnabledUtils {
 
+    static final String CHECK_FAILED_MESSAGE =
+        "The tool was not run because ByteChef could not check whether an administrator disabled it. Try again later.";
+
+    private static final Logger log = LoggerFactory.getLogger(ToolEnabledUtils.class);
+
     private ToolEnabledUtils() {
     }
 
@@ -35,30 +42,30 @@ public final class ToolEnabledUtils {
         ClusterElement clusterElement, ToolDefinition toolDefinition,
         ClusterElementDefinitionService clusterElementDefinitionService) {
 
-        try {
-            checkToolEnabled(clusterElement, clusterElementDefinitionService);
-        } catch (RuntimeException exception) {
-            throw new ToolExecutionException(toolDefinition, exception);
+        Optional<RuntimeException> refusalOptional = fetchRefusal(clusterElement, clusterElementDefinitionService);
+
+        if (refusalOptional.isPresent()) {
+            throw new ToolExecutionException(toolDefinition, refusalOptional.get());
         }
     }
 
-    public static Optional<ComponentDisabledException> fetchDisabledException(
+    public static Optional<RuntimeException> fetchRefusal(
         ClusterElement clusterElement, ClusterElementDefinitionService clusterElementDefinitionService) {
 
         try {
-            checkToolEnabled(clusterElement, clusterElementDefinitionService);
+            clusterElementDefinitionService.checkToolEnabled(
+                clusterElement.getComponentName(), clusterElement.getComponentVersion(),
+                clusterElement.getClusterElementName());
+
+            return Optional.empty();
         } catch (ComponentDisabledException exception) {
             return Optional.of(exception);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Could not check whether tool '{}' of component '{}' is enabled, so it is refused",
+                clusterElement.getClusterElementName(), clusterElement.getComponentName(), exception);
+
+            return Optional.of(new IllegalStateException(CHECK_FAILED_MESSAGE, exception));
         }
-
-        return Optional.empty();
-    }
-
-    private static void checkToolEnabled(
-        ClusterElement clusterElement, ClusterElementDefinitionService clusterElementDefinitionService) {
-
-        clusterElementDefinitionService.checkToolEnabled(
-            clusterElement.getComponentName(), clusterElement.getComponentVersion(),
-            clusterElement.getClusterElementName());
     }
 }
