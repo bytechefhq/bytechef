@@ -81,6 +81,24 @@ class SubflowJobStatusEventListenerTest {
         verify(eventPublisher).publishEvent(any(StopJobEvent.class));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "COMPLETED", "FAILED", "STOPPED"
+    })
+    void testDoesNotTellTheCallerWhoseCallWasCancelled(Job.Status status) {
+        mockChildJob(Map.of());
+
+        when(taskExecutionService.getTaskExecution(PARENT_TASK_EXECUTION_ID)).thenReturn(
+            TaskExecution.builder()
+                .jobId(PARENT_JOB_ID)
+                .status(TaskExecution.Status.CANCELLED)
+                .build());
+
+        subflowJobStatusEventListener.onApplicationEvent(new JobStatusApplicationEvent(CHILD_JOB_ID, status));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
     private void mockChildJob(Map<String, ?> metadata) {
         Job childJob = new Job();
 
