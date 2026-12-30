@@ -11,7 +11,8 @@ properties, output schema, connection type and triggers.
 
 <Callout title="Availability">
     Custom components are an Enterprise Edition feature. **Settings → Custom Components** is open to the `ADMIN` and
-    `USER` authorities. Creating, importing, editing the source of and publishing a component require `ADMIN`.
+    `USER` authorities. Viewing the actions and triggers of a component, and creating, importing, editing the source of
+    and publishing one, require `ADMIN`.
     [API Connectors](/platform/settings/components/api-connectors) is a separate tab for admins.
 </Callout>
 
@@ -981,8 +982,8 @@ is a script component, clicking its row opens the source editor, so you can cont
 title and the name, a version badge (`v1`), a language badge (`JAVASCRIPT`, `PYTHON`, `JAVA`), a **Draft** or
 **Published** badge, an enable/disable switch, the last modified time, and a **⋮** menu with **Delete**.
 
-- The chevron at the start of every row expands it to show the component's actions and triggers, read-only, on an
-  **Actions** and a **Triggers** tab. The definition is loaded from the stored component when you expand the row; if a
+- For admins, the chevron at the start of every row expands it to show the component's actions and triggers, read-only,
+  on an **Actions** and a **Triggers** tab. The definition is loaded from the stored component when you expand the row; if a
   JavaScript or Python draft's source cannot be loaded, the row says so instead.
 - Clicking the title of a **JavaScript or Python** row opens its [source editor](#the-source-editor). Hovering such a
   row underlines the title.
