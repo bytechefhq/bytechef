@@ -1,0 +1,42 @@
+import {useCallback, useEffect, useInsertionEffect, useRef, useState} from 'react';
+
+import {type AppChatOptionsI, type AppChatType, INITIAL_CHAT_STATE, createAppChat} from './appChat';
+
+type UseAppChatOptionsType = Omit<AppChatOptionsI, 'onChange'>;
+
+export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessionEnded}: UseAppChatOptionsType) {
+    const [state, setState] = useState(INITIAL_CHAT_STATE);
+
+    const callbacksRef = useRef({onAnswered, onSessionEnded});
+    const chatRef = useRef<AppChatType>(undefined);
+
+    const newChat = useCallback(() => chatRef.current?.newChat(), []);
+    const reload = useCallback(() => void chatRef.current?.open(), []);
+    const send = useCallback(async (text: string) => (await chatRef.current?.send(text)) ?? false, []);
+    const stop = useCallback(() => void chatRef.current?.stop(), []);
+
+    useInsertionEffect(() => {
+        callbacksRef.current = {onAnswered, onSessionEnded};
+    });
+
+    useEffect(() => {
+        const chat = createAppChat({
+            agentKey,
+            instanceId,
+            isPreview,
+            onAnswered: () => callbacksRef.current.onAnswered(),
+            onChange: setState,
+            onSessionEnded: () => callbacksRef.current.onSessionEnded(),
+        });
+
+        chatRef.current = chat;
+
+        setState(INITIAL_CHAT_STATE);
+
+        void chat.open();
+
+        return chat.close;
+    }, [agentKey, instanceId, isPreview]);
+
+    return {...state, isWorking: state.messages.at(-1)?.state === 'RUNNING', newChat, reload, send, stop};
+}

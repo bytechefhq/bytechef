@@ -1,0 +1,287 @@
+import {CallError, SessionEndedError, UnreachableError, getInstanceUrl, postJson, readError} from '../callSender';
+
+export type ChatEndReasonType = 'APPROVAL' | 'PAYMENT_REQUIRED' | 'PERSON' | 'QUESTION' | 'TIME_LIMIT' | 'TOO_LONG';
+
+export interface ChatConversationI {
+    id: string;
+    messages: ChatMessageI[];
+}
+
+export interface ChatI {
+    agentLabel: string;
+    conversation: ChatConversationI | null;
+    maxMessageLength: number;
+    remembers: boolean;
+}
+
+export interface ChatMessageI {
+    endReason: ChatEndReasonType | null;
+    id: string;
+    role: 'ASSISTANT' | 'USER';
+    state: 'COMPLETED' | 'FAILED' | 'RUNNING' | 'STOPPED';
+    text: string;
+}
+
+export interface AnswerListenerI {
+    onConnection: (isConnected: boolean) => void;
+    onError: (error: Error) => void;
+    onMessage: (message: ChatMessageI) => void;
+}
+
+export type ChatClientType = ReturnType<typeof createChatClient>;
+
+const FAILED_TRIES_BEFORE_READING = 2;
+const MAXIMUM_GAPS = 3;
+const READING_INTERVAL = 5000;
+const RETRY_TIMES = [1000, 2000, 4000, 8000, 15_000];
+const SILENCE_LIMIT = 45_000;
+
+export function createChatClient(instanceId: string) {
+    const instanceUrl = getInstanceUrl(instanceId);
+
+    const getConversationUrl = (conversationId: string) =>
+        `${instanceUrl}/conversations/${encodeURIComponent(conversationId)}`;
+
+    const getAgentUrl = (agentKey: string) => `${instanceUrl}/agents/${encodeURIComponent(agentKey)}`;
+
+    const getConversation = (conversationId: string) => getJson<ChatConversationI>(getConversationUrl(conversationId));
+
+    return {
+        followAnswer: (conversationId: string, answer: ChatMessageI, listener: AnswerListenerI) =>
+            followAnswer({
+                answer,
+                eventsUrl: `${getConversationUrl(conversationId)}/events`,
+                listener,
+                readAnswer: async () => findLastAnswer(await getConversation(conversationId)),
+            }),
+        getChat: (agentKey: string) => getJson<ChatI>(`${getAgentUrl(agentKey)}/chat`),
+        getConversation,
+        sendMessage: async (agentKey: string, conversationId: string, clientMessageId: string, text: string) => {
+            const url = `${getAgentUrl(agentKey)}/conversations/${encodeURIComponent(conversationId)}/messages`;
+
+            const response = await postJson(url, JSON.stringify({clientMessageId, text}));
+
+            return await readJson<ChatMessageI>(response);
+        },
+        stopAnswer: async (conversationId: string) => {
+            const response = await postJson(`${getConversationUrl(conversationId)}/stop`, '{}');
+
+            if (!response.ok) {
+                throw await readError(response);
+            }
+        },
+    };
+}
+
+export function findLastAnswer({messages}: ChatConversationI) {
+    return messages.findLast(({role}) => role === 'ASSISTANT');
+}
+
+interface FollowOptionsI {
+    answer: ChatMessageI;
+    eventsUrl: string;
+    listener: AnswerListenerI;
+    readAnswer: () => Promise<ChatMessageI | undefined>;
+}
+
+function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI) {
+    let currentAnswer = answer;
+    let eventSource: EventSource | undefined;
+    let failedTries = 0;
+    let gapCount = 0;
+    let hasSnapshot = false;
+    let isStopped = false;
+    let retryCount = 0;
+    let silenceTimeoutId: ReturnType<typeof setTimeout> | undefined;
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+
+    const closeStream = () => {
+        clearTimeout(silenceTimeoutId);
+
+        eventSource?.close();
+
+        eventSource = undefined;
+    };
+
+    const stop = () => {
+        isStopped = true;
+
+        clearTimeout(timeoutId);
+
+        closeStream();
+    };
+
+    const show = (message: ChatMessageI) => {
+        currentAnswer = message;
+
+        if (message.state !== 'RUNNING') {
+            stop();
+        }
+
+        listener.onMessage(message);
+    };
+
+    const read = async () => {
+        try {
+            const message = await readAnswer();
+
+            if (isStopped) {
+                return false;
+            }
+
+            if (message) {
+                show(message);
+            }
+
+            return true;
+        } catch (error) {
+            if (!isStopped && isFinal(error)) {
+                stop();
+
+                listener.onError(error as Error);
+            }
+
+            return false;
+        }
+    };
+
+    const keepReading = async () => {
+        const isRead = await read();
+
+        if (!isStopped) {
+            listener.onConnection(isRead);
+
+            timeoutId = setTimeout(keepReading, READING_INTERVAL);
+        }
+    };
+
+    const recover = async () => {
+        closeStream();
+
+        failedTries = hasSnapshot ? 0 : failedTries + 1;
+
+        listener.onConnection(false);
+
+        if (failedTries >= FAILED_TRIES_BEFORE_READING) {
+            await keepReading();
+
+            return;
+        }
+
+        await read();
+
+        if (!isStopped) {
+            timeoutId = setTimeout(open, RETRY_TIMES[Math.min(retryCount++, RETRY_TIMES.length - 1)]);
+        }
+    };
+
+    const open = () => {
+        hasSnapshot = false;
+
+        const stream = new EventSource(eventsUrl);
+
+        eventSource = stream;
+
+        const listen = (name: string, receive: (data: string) => void) =>
+            stream.addEventListener(name, (event) => {
+                if (stream !== eventSource) {
+                    return;
+                }
+
+                watchSilence();
+
+                receive((event as MessageEvent<string>).data);
+            });
+
+        const receiveMessage = (data: string) => {
+            const {message} = JSON.parse(data) as {message: ChatMessageI};
+
+            hasSnapshot = true;
+
+            listener.onConnection(true);
+
+            show(message);
+        };
+
+        listen('done', receiveMessage);
+        listen('failed', receiveMessage);
+        listen('snapshot', receiveMessage);
+        listen('text', (data) => receiveText(JSON.parse(data) as {offset: number; text: string}));
+        listen('working', () => {
+            retryCount = 0;
+        });
+
+        stream.onerror = () => {
+            if (stream === eventSource) {
+                void recover();
+            }
+        };
+
+        watchSilence();
+    };
+
+    const receiveText = ({offset, text}: {offset: number; text: string}) => {
+        const {length} = currentAnswer.text;
+
+        if (offset > length) {
+            closeStream();
+
+            if (++gapCount > MAXIMUM_GAPS) {
+                void keepReading();
+            } else {
+                open();
+            }
+
+            return;
+        }
+
+        const newText = text.slice(length - offset);
+
+        if (newText) {
+            retryCount = 0;
+
+            show({...currentAnswer, text: currentAnswer.text + newText});
+        }
+    };
+
+    const watchSilence = () => {
+        clearTimeout(silenceTimeoutId);
+
+        silenceTimeoutId = setTimeout(() => void recover(), SILENCE_LIMIT);
+    };
+
+    open();
+
+    return stop;
+}
+
+async function getJson<T>(url: string) {
+    let response: Response;
+
+    try {
+        response = await fetch(url, {credentials: 'same-origin', method: 'GET'});
+    } catch {
+        throw new UnreachableError('The server could not be reached.');
+    }
+
+    return await readJson<T>(response);
+}
+
+function isFinal(error: unknown) {
+    return (
+        error instanceof SessionEndedError ||
+        (error instanceof CallError && (error.code === 'ACCESS_DENIED' || error.code === 'APP_CONVERSATION_NOT_FOUND'))
+    );
+}
+
+async function readJson<T>(response: Response) {
+    if (!response.ok) {
+        throw await readError(response);
+    }
+
+    try {
+        return (await response.json()) as T;
+    } catch {
+        throw new UnreachableError('The server could not answer the call.');
+    }
+}
