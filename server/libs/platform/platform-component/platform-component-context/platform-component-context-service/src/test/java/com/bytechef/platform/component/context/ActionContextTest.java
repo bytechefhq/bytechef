@@ -19,6 +19,7 @@ package com.bytechef.platform.component.context;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -269,6 +270,27 @@ class ActionContextTest {
         for (ActionContextAware contextWithoutRunControl : createContextsWithoutRunControl(actionContext)) {
             assertNull(contextWithoutRunControl.getSuspend());
         }
+    }
+
+    @Test
+    void testACopyOfAContextWithoutRunControlHasTheSameLimits() {
+        ActionContextAware contextWithoutRunControl = ActionContextImpl.builder(
+            "aiAgent", 1, "chat", true, mock(CacheManager.class), mock(DataStorage.class), applicationEventPublisher,
+            mock(HttpClientExecutor.class), mock(TempFileStorage.class), null)
+            .jobId(200L)
+            .pausableTestRun(true)
+            .runControlDisabled(true)
+            .tracer(mock(Tracer.class))
+            .build();
+
+        ActionContextAware copiedContext = contextWithoutRunControl.withoutTestRunPause();
+
+        copiedContext.event(event -> event.publishActionProgressEvent(50));
+
+        assertNotSame(contextWithoutRunControl, copiedContext);
+        assertThrows(
+            IllegalStateException.class, () -> copiedContext.suspend(new ActionContext.Suspend(Map.of(), null)));
+        verifyNoInteractions(applicationEventPublisher);
     }
 
     @Test
