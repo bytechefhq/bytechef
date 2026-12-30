@@ -275,6 +275,25 @@ describe('DeployedAppPanel', () => {
         expect(within(dunningItem).queryByText('Slack: Send message')).not.toBeInTheDocument();
     });
 
+    it('tells two confirmed needs with the same agent apart by their keys', () => {
+        const confirmedAgent = {
+            ...hoisted.confirmedNeeds[1],
+            key: 'support',
+            kind: 'AGENT',
+            need: {label: 'Support agent', projectUuid: 'project-4', workflowUuid: 'agent-41'},
+            needHash: 'hash-support',
+        };
+
+        hoisted.confirmedNeeds = [confirmedAgent, {...confirmedAgent, key: 'sales'}];
+
+        renderPanel();
+
+        const [supportItem, salesItem] = screen.getAllByRole('listitem', {name: 'Shared / agent-41'});
+
+        expect(within(supportItem).getByText('Key: support')).toBeInTheDocument();
+        expect(within(salesItem).getByText('Key: sales')).toBeInTheDocument();
+    });
+
     it('says that what a confirmed agent can do could not be loaded, and nothing at a workflow', () => {
         hoisted.agentsFailing = true;
         hoisted.confirmedNeeds = [

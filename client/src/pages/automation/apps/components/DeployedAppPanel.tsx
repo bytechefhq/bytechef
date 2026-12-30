@@ -410,6 +410,10 @@ const DeployedAppPanel = ({
                                                     {title}
                                                 </bdi>
 
+                                                <bdi className="text-xs break-words">
+                                                    {`Key: ${toVisibleName(confirmedNeed.key)}`}
+                                                </bdi>
+
                                                 {details.map((detail, index) => (
                                                     <bdi className="text-xs break-words" key={`${index}:${detail}`}>
                                                         {detail}
