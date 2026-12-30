@@ -263,6 +263,26 @@ abstract class AbstractAppProjectIntTest {
             appId, appDraft.sourceSha256(), appDraft.acceptedSourceSha256(), appDraft.needsSha256());
     }
 
+    int getLastProjectVersion(long versionedProjectId) {
+        Project project = projectService.getProject(versionedProjectId);
+
+        return project.getLastProjectVersion();
+    }
+
+    void renameAgent(long agentProjectId, String workflowUuid, String title) {
+        Project project = projectService.getProject(agentProjectId);
+
+        ProjectWorkflow projectWorkflow = projectWorkflowService
+            .fetchProjectWorkflow(
+                agentProjectId, project.getLastProjectVersion(), workflowUuid)
+            .orElseThrow();
+
+        Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+        workflowService.update(
+            projectWorkflow.getWorkflowId(), callableDefinition(title, OPEN_SCHEMA), workflow.getVersion());
+    }
+
     ProjectWorkflow addAgent(long agentProjectId, String title) {
         Workflow workflow = workflowService.create(
             callableDefinition(title, OPEN_SCHEMA), Workflow.Format.JSON, Workflow.SourceType.JDBC);

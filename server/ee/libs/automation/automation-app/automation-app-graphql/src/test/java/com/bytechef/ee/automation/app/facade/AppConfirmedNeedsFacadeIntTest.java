@@ -22,7 +22,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
@@ -1388,7 +1387,7 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         appConfirmedNeedsFacade.confirm(appInstanceId, projectVersion, agentChoice(agentDeploymentId));
         appInstanceFacade.enableAppInstance(appInstanceId, true);
 
-        renameAgent(otherAgent, "Sales helper");
+        renameAgent(otherAgent.projectId(), otherAgent.workflowUuid(), "Sales helper");
 
         appDraftFacade.updateNeeds(appId, AppNeeds.empty());
         appDraftFacade.updateNeeds(appId, otherAgent.needs());
@@ -1484,20 +1483,6 @@ class AppConfirmedNeedsFacadeIntTest extends AbstractAppDeploymentIntTest {
         projectFacade.publishProject(otherProjectId, null, false);
 
         return new OtherAgent(otherProjectId, getProjectUuid(otherProjectId), projectWorkflow.getUuidAsString());
-    }
-
-    private void renameAgent(OtherAgent otherAgent, String title) {
-        Project project = projectService.getProject(otherAgent.projectId());
-
-        ProjectWorkflow projectWorkflow = projectWorkflowService
-            .fetchProjectWorkflow(
-                otherAgent.projectId(), project.getLastProjectVersion(), otherAgent.workflowUuid())
-            .orElseThrow();
-
-        Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
-
-        workflowService.update(
-            projectWorkflow.getWorkflowId(), callableDefinition(title, OPEN_SCHEMA), workflow.getVersion());
     }
 
     private void assertMovedLinks(long appInstanceId, String... linkColumns) {
