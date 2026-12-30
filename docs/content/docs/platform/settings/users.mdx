@@ -55,13 +55,15 @@ The link is valid for 3 days and works once. To send a new link, delete the pend
 
 Only the organization role is editable here. Email and name are not. Workspace roles are managed separately, per workspace.
 
+The last active administrator cannot be changed to another role.
+
 ## Remove a user
 
-Click the **delete** (trash) icon on the row and confirm. The deletion cannot be undone. Removing a user revokes their access to the organization.
+Click the **delete** (trash) icon on the row and confirm. The deletion cannot be undone. Removing a user revokes their access to the organization. The last active administrator cannot be removed.
 
 ## When access ends
 
-When an account is removed, or deactivated through [SCIM](/platform/settings/identity-providers#what-gets-federated), ByteChef checks it on the next request, whichever way the user signed in:
+When an account is removed, or deactivated through [SCIM](/platform/settings/identity-providers#provision-users-with-scim), ByteChef checks it on the next request, whichever way the user signed in:
 
 - Every open browser session ends and the user is sent to the login page.
 - "Remember me" tokens are deleted, so a browser cannot sign the user back in.
@@ -156,7 +158,7 @@ Only a workspace **Admin** sees the role dropdown, the remove action, and the ad
 
 <EEBadge />
 
-Users who sign in through an external identity provider are matched to accounts by email. IdP group claims do not assign workspace roles; assign those per workspace. See [Identity Providers](/platform/settings/identity-providers).
+Users who sign in through an external identity provider are matched to accounts by email. IdP group claims and groups sent over SCIM do not assign workspace roles; assign those per workspace. See [Identity Providers](/platform/settings/identity-providers).
 
 ### What gets logged
 
