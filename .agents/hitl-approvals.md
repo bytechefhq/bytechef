@@ -27,8 +27,9 @@ Tasks inbox section). Load-bearing pieces:
   A called agent (`WorkflowCallAiAgentTool`) runs synchronously when its caller is synchronous or an editor run that
   cannot pause, so it does not ask. In a pausable test run it asks in the test chat. Otherwise its child job copies the caller's metadata (`SubflowChildJobLauncher`; `STREAMED_EXECUTION`
   and `SYNC_EXECUTION` are not among `AGENT_LINK_KEYS`) and gets its own trigger name. So under a streamed chat or a
-  synchronous caller it uses no channels, and it cannot ask in the caller's chat either, because the chat's SSE
-  bridges are registered for the caller's job id only (`SseStreamBridgeRegistry`). Otherwise it uses
+  synchronous caller it uses no channels, and it cannot ask in the caller's chat either, because its question event carries
+  its own job id and the chat's SSE bridge is registered for the caller's (`SseStreamBridgeRegistry`). An approval or a
+  form of a called workflow does reach that chat, see "Called workflows of a streamed chat". Otherwise it uses
   only channels on its own tool without a `questionTriggerName`: a schedule's `questionChannel` and a Slack
   conversation do not carry over.
   With no channels, or when
@@ -358,6 +359,20 @@ Tasks inbox section). Load-bearing pieces:
   within a tenant, and routes each event by the tenant in its metadata. `SseEmitterStreamBridge` maps `__eventType`
   payloads to named events. On COMPLETED, `SseStreamApplicationEventListener` sends a named `result` event (taken from
   the `WEBHOOK_RESPONSE`-tagged task) before the terminal status event.
+- **Called workflows of a streamed chat.** A job that a streamed run starts, directly or nested, carries the id of that
+  run as `STREAM_JOB_ID` (`SubflowChildJobLauncher` for the Subflow and Call AI Agent steps,
+  `AgentSubflowLaunchListener` for the tools of an agent). Read it with `StreamJobUtils.fetchStreamJobId`.
+  - A tool's child also gets `STARTED_BY` and `RESTARTED_BY`, but only under a streamed run, and never
+    `STREAMED_EXECUTION`: with it, Ask User Question would stop using its own channels.
+  - `ChatApprovalChannel` sends the card to the bridge of `STREAM_JOB_ID`. Everything else on the card, its token
+    included, belongs to the child job, so an answer resumes the child.
+  - When the child then waits for a person, `SseStreamApplicationEventListener` sends a `WAITING` status for the
+    streamed run first and for the child second. The first ends the chat's turn. In the other order the leftover status
+    would end the stream of a quick answer.
+  - `SseStreamBridgeRegistry.registerForResume` holds the new bridge under the child's id, because the child's events
+    show that it runs again, and then moves it to the streamed run, whose events and answer follow.
+  - A run that no chat started has no `STREAM_JOB_ID` and behaves as before.
+  - Text that an agent in a called workflow streams still does not reach the chat.
 - **Sync callers cannot pause.**
   - `SuspendingTasks` (`platform-workflow-execution-api`) tells the steps that can pause a run: `approval/`, `wait/`
     and `waitForApproval/` tasks, and AI agents with an `approvalToolGate` or an `approval/v<n>/requestApproval` tool
@@ -365,7 +380,10 @@ Tasks inbox section). Load-bearing pieces:
     run the first runs its child inline and the second answers without pausing.
   - Chats stream a workflow that can pause, whether or not one of its actions streams: `hasSseStreamResponse` is true
     for it, so `/chats` posts to `/webhooks/{id}/sse`, and AI Hub's `WebhookBridgeAgent` takes its streaming path on
-    `hasSuspendingTask`. A non-streaming agent's reply then arrives as the final `result` event.
+    `hasSuspendingTask`. A non-streaming agent's reply then arrives as the final `result` event. `hasSuspendingTask`
+    also looks into the workflows and agents that are called (`CalledWorkflowSuspendDetector`), `hasSseStreamResponse`
+    does not. So on `/chats` and in `@bytechef/chat`, a workflow that streams nothing and pauses only in a called
+    workflow still runs synchronously and cannot pause.
   - `WebhookWorkflowExecutorImpl.executeSync` rejects a workflow with such a task anywhere in it, nested ones
     included, before the run starts (`ConfigurationException`, `SUSPENDING_TASK_IN_SYNC_EXECUTION`, unwrapped by
     `WebhookTriggerController` rather than surfacing as a 500).
@@ -444,10 +462,18 @@ Tasks inbox section). Load-bearing pieces:
     A next request gets a card, and a signed token, only when it was delivered to the chat. The steps that ask over
     channels write the component names of the channels that delivered to `deliveredChannels` in the suspend's continue
     parameters (`MetadataConstants.DELIVERED_CHANNELS`). Without `chat` in that list, or without the list (a run that
-    paused before the list existed), the look closes the old card and stores the text that a live turn shows for a run
-    that waits. The chat does not follow the run after that.
+    paused before the list existed), the chat gets a card that only tells where the request was asked: `askedIn` is
+    `APPROVAL_TASKS` or `ELSEWHERE`. It has no token and no link, its `resumeId` is a one-way id, and `askedJobId` names
+    the job that asked. It cannot be answered in the chat, and it is followed like every other card. A live turn that
+    ends with a pause and without a card gets it the same way (`AgUiStreamBridge.onSuspend`,
+    `WorkflowChatRequestFollower.fetchWaitingRequest`). A run that waits for nobody, such as a timer, keeps the text
+    "The workflow is waiting for a response before it can continue." and is not followed. The Chats page and
+    `@bytechef/chat` have no follower and show nothing for a request that was asked elsewhere.
     Requests are compared through `ApprovalTokens.resolveJobResumeIdForComparison`, which also reads a correctly signed
     token that has expired. Never use it to answer a request.
+    A request of a called workflow is stored with the id of the run that the chat started, and its token names the
+    called job. The look asks the called job whether the request was used, and the chat's run for the end and the
+    answer. It finds a next request in the run and in every unfinished job that the run called.
     The run records that a request was used, not what the person decided, so the card never says yes or no.
     `closedRun` tells why no answer follows: `ENDED` or `FINISHED`. While the run still works nothing is stored, and
     the look names the request as working.
