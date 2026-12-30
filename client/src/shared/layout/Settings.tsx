@@ -43,7 +43,6 @@ const getSettingsPageKey = (href: string | undefined) => {
 
 const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
     'ai-providers',
-    'ai/memories',
     'ai/skills',
     'ai/web-search',
     'api-connectors',
@@ -56,6 +55,7 @@ const TENANT_ADMIN_NAV_ITEM_HREFS = new Set([
     'notifications',
     'registered-clients',
     'trigger-events',
+    'trusted-logins',
     'users',
     'workspaces',
 ]);
@@ -75,19 +75,25 @@ export const useVisibleSettingsNavItems = (sidebarNavItems: SettingsNavItemI[]):
     const embeddedSettingsManageGranted = useHasEmbeddedScope('EMBEDDED_SETTINGS_MANAGE');
     const tenantAdmin = useIsTenantAdmin();
 
+    const embeddedPageGrants = new Map<string | undefined, boolean>([
+        ['api-keys', apiKeyViewGranted],
+        ['members', embeddedMembersViewGranted],
+        ['signing-keys', embeddedSettingsManageGranted],
+    ]);
+
     const isNavItemVisible = (navItem: SettingsNavItemI) => {
         const pageKey = getSettingsPageKey(navItem.href);
 
-        if (pageKey === 'members' && navItem.href?.startsWith('/embedded/')) {
-            return embeddedMembersViewGranted;
+        if (navItem.href?.startsWith(EMBEDDED_SETTINGS_PATH_PREFIX) && edition !== EditionType.EE) {
+            return false;
         }
 
-        if (pageKey === 'api-keys' && navItem.href?.startsWith('/embedded/')) {
-            return apiKeyViewGranted;
-        }
+        const embeddedPageGranted = navItem.href?.startsWith('/embedded/')
+            ? embeddedPageGrants.get(pageKey)
+            : undefined;
 
-        if (pageKey === 'signing-keys' && navItem.href?.startsWith('/embedded/')) {
-            return embeddedSettingsManageGranted;
+        if (embeddedPageGranted !== undefined) {
+            return embeddedPageGranted;
         }
 
         if (!tenantAdmin && pageKey !== undefined && TENANT_ADMIN_NAV_ITEM_HREFS.has(pageKey)) {
