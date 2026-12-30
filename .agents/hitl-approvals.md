@@ -144,11 +144,36 @@ Tasks inbox section). Load-bearing pieces:
   `TokenRefreshAspect` refreshes only the connection of the failing component, and surfaces the HTTP error when it
   cannot refresh.
   The step passes server-owned parameters (`EXPIRES_AT` ISO-8601, `PUBLIC_URL`, `RESUME_ID`, `RESUME_URL`,
-  `SHORT_RESUME_ID`, and with a Who Can Answer list `respondentPlaces` and `respondentsRestricted`), which override
-  the channel's own parameters. 17 elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
+  `SHORT_RESUME_ID`, and with a Who Can Answer list `respondentPlaces`, `respondentsRestricted` and
+  `respondentEmails`), which override the channel's own parameters. Only the chat and the approval-task channel get
+  `respondentEmails`, the ByteChef entries of the list (`Respondents.removeEmailsUnlessNeeded`); the error of a failed
+  channel does not hold them. 17 elements: chat, Slack, Discord, Telegram, Mattermost, Rocket.Chat, Gmail,
   Outlook 365, SMTP email, WhatsApp (Meta), Twilio SMS/WhatsApp, Infobip SMS/WhatsApp, approval task, Microsoft Teams
   (link only, posted as the connection owner) and Microsoft Teams Bot.
   - The approval-task channel maps `EXPIRES_AT` to the row's `dueDate`.
+  - **Tasks for listed people.** For an approval with a list (never a form or a question) both channels call
+    `ApprovalTaskFacade.createRespondentApprovalTasks`, which creates one assigned row per active account, in the
+    environment of the run and only for an AUTOMATION run with a deployment. An account with an open row of the same
+    request gets no second one. The approval-task channel asks everyone; without an active account it creates one row
+    without an assignee. The chat channel asks only when the person who chats is not on the list. When creating the
+    rows fails, the chat channel fails too, so the other channels or the fallback run. It still sends the card when that
+    person is listed or unknown. `ApprovalTask.ofRequest` builds the row of both channels and shortens a title that does
+    not fit into the column.
+  - The person who chats is `MetadataConstants.STARTED_BY` in the metadata of the job. AI Hub sets it from the
+    signed-in user (`AiHubStateKeys.AUTHENTICATED_LOGIN`, then `WebhookWorkflowExecutor.stream` with metadata). Without
+    it, or after a restart (`RESTARTED_BY`), the person is unknown: everyone listed is asked and the card stays as it is.
+  - `respondentsAsked` in the event tells the AI Hub card that someone else has to answer: `true` when tasks were
+    created, `false` when nobody was asked. For `false` the card shows the link only when a listed account is active,
+    for example in a run without a deployment. Without an active listed account `formUrl` is left out, because nobody
+    could use the form. Without the key the card shows its buttons or the form. The card of a later request of the run
+    gets the key from `ApprovalTaskFacade.fetchRespondentApprovalTasks`, which looks for the open rows.
+  - Deleting an account clears `assignee_id` of its rows (`ON DELETE SET NULL`), finished rows included. An open row is
+    then visible only to administrators, who still have to be on the list to answer. migration-app runs with the context
+    `mono`, so a distributed deployment has the key too.
+  - `ApprovalTaskCompletionListener` completes every open row of the answered request, as `ApprovalTaskExpiryListener`
+    expires them.
+  - An assignee reads own rows and their `decisionRoute` and answers through the hosted form. `decideApprovalTask`,
+    updating and deleting stay as they were. Nobody gets an email.
   - Mattermost and Rocket.Chat escape characters that form markdown links.
   - **Chat** (`chat/chat`, on the chat component) sends an `__eventType: approval_request` data event
     (`ApprovalRequestEvents`) over the `SSE_STREAM_EVENTS` route. It throws unless the job carries `STREAMED_EXECUTION`,
@@ -319,8 +344,8 @@ Tasks inbox section). Load-bearing pieces:
   execution-app over gRPC (`JobResumeFacadeRemoteService`) and carry the `Responder`, the streamed resume included.
   `TenantContextServerInterceptor` binds the caller's tenant for every message of a call, so a streamed resume runs in
   that tenant. Answering a restricted request on the page, in AI Hub or through `decideApprovalTask` has not been tried
-  on a distributed deployment, so the user docs still list it as not possible. Requests without a list are unaffected;
-  in-place channels work.
+  on a distributed deployment. The code shows no reason why it would fail, and the user docs say that it has not been
+  tried. Requests without a list are unaffected; in-place channels work.
 - **A ByteChef entry of Who Can Answer is an account's email.** `ApprovalFormApiController` (the hosted form),
   `ApprovalTaskFacadeImpl.decideApprovalTask` and `AiHubChatFacadeImpl.decideWorkflowChatApproval` look up the account
   behind the session's login and compare its email with the list, ignoring case. The login is only the recorded name
