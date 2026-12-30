@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -166,6 +167,15 @@ public class UpdateProjectDeploymentWorkflowToolCallback implements ToolCallback
     private @Nullable String updateWorkflow(long projectDeploymentId, UpdateProjectDeploymentWorkflowInput input) {
         ProjectDeploymentWorkflowSettingsDTO settings = getSettings(projectDeploymentId, input.workflowId());
         ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        if (Boolean.TRUE.equals(input.enabled())) {
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                projectDeploymentId, projectDeploymentDTO.environment());
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return approvalLockReasonOptional.get();
+            }
+        }
 
         List<ProjectDeploymentWorkflowDTO> projectDeploymentWorkflowDTOs =
             projectDeploymentDTO.projectDeploymentWorkflows();

@@ -20,6 +20,7 @@ import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Bean;
@@ -32,12 +33,14 @@ public class McpServerToolCallbacksFactoryConfiguration {
 
     @Bean
     @ConditionalOnBean({
-        McpProjectFacade.class, McpProjectWorkflowFacade.class, WorkspaceMcpServerFacade.class
+        McpProjectFacade.class, McpProjectWorkflowFacade.class, ProjectDeploymentFacade.class,
+        WorkspaceMcpServerFacade.class
     })
     McpServerToolCallbacksFactory mcpServerToolCallbacksFactory(
         McpProjectFacade mcpProjectFacade, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
-        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        ProjectDeploymentFacade projectDeploymentFacade, WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
-        return new McpServerToolCallbacksFactory(mcpProjectFacade, mcpProjectWorkflowFacade, workspaceMcpServerFacade);
+        return new McpServerToolCallbacksFactory(
+            mcpProjectFacade, mcpProjectWorkflowFacade, projectDeploymentFacade, workspaceMcpServerFacade);
     }
 }

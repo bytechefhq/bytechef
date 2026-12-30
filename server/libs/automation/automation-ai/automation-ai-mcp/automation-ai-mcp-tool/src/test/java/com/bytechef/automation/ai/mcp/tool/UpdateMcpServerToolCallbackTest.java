@@ -20,14 +20,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.ai.mcp.domain.McpProject;
+import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.configuration.exception.ProjectWorkflowErrorType;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.exception.ConfigurationException;
+import com.bytechef.platform.configuration.domain.Environment;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.mcp.domain.McpServer;
+import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -49,7 +57,8 @@ class UpdateMcpServerToolCallbackTest {
                     "MCP server has an incomplete tool mapping for: orders",
                     ProjectWorkflowErrorType.UPDATE_WORKFLOW));
 
-        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(facade);
+        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(
+            mock(McpProjectFacade.class), mock(ProjectDeploymentFacade.class), facade);
 
         String result = callback.call("{\"mcpServerId\":\"7\",\"enabled\":true}", null);
 
@@ -66,7 +75,8 @@ class UpdateMcpServerToolCallbackTest {
         when(facade.updateWorkspaceMcpServer(eq(7L), isNull(), eq(true)))
             .thenThrow(new NoSuchElementException("row 7 missing in schema bytechef_000001"));
 
-        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(facade);
+        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(
+            mock(McpProjectFacade.class), mock(ProjectDeploymentFacade.class), facade);
 
         String result = callback.call("{\"mcpServerId\":\"7\",\"enabled\":true}", null);
 
@@ -87,7 +97,8 @@ class UpdateMcpServerToolCallbackTest {
         when(updated.isEnabled()).thenReturn(true);
         when(facade.updateWorkspaceMcpServer(eq(7L), isNull(), eq(true))).thenReturn(updated);
 
-        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(facade);
+        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(
+            mock(McpProjectFacade.class), mock(ProjectDeploymentFacade.class), facade);
 
         String result = callback.call("{\"mcpServerId\":\"7\",\"enabled\":true}", null);
 
@@ -103,7 +114,8 @@ class UpdateMcpServerToolCallbackTest {
 
     @Test
     void testRejectsWhenNoFieldSupplied() throws Exception {
-        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(mock(WorkspaceMcpServerFacade.class));
+        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(
+            mock(McpProjectFacade.class), mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class));
 
         String result = callback.call("{\"mcpServerId\":\"7\"}", null);
 
@@ -116,7 +128,8 @@ class UpdateMcpServerToolCallbackTest {
 
     @Test
     void testRejectsNonNumericId() throws Exception {
-        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(mock(WorkspaceMcpServerFacade.class));
+        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(
+            mock(McpProjectFacade.class), mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class));
 
         String result = callback.call("{\"mcpServerId\":\"abc\",\"enabled\":true}", null);
 
@@ -125,5 +138,32 @@ class UpdateMcpServerToolCallbackTest {
         assertThat(node.has("error")).isTrue();
         assertThat(node.get("error")
             .asText()).contains("numeric id");
+    }
+
+    @Test
+    void testRefusesToEnableAServerWhoseProjectLoosensTheApprovalsOfAnAgent() {
+        McpProjectFacade mcpProjectFacade = mock(McpProjectFacade.class);
+        ProjectDeploymentFacade projectDeploymentFacade = mock(ProjectDeploymentFacade.class);
+        WorkspaceMcpServerFacade workspaceMcpServerFacade = mock(WorkspaceMcpServerFacade.class);
+
+        McpServer mcpServer = new McpServer("Support", PlatformType.AUTOMATION, Environment.PRODUCTION);
+
+        mcpServer.setId(7L);
+
+        when(mcpProjectFacade.getMcpServerMcpProjects(7L)).thenReturn(List.of(new McpProject(50L, 7L)));
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(50L, Environment.PRODUCTION))
+            .thenReturn(Optional.of("Locked"));
+        when(workspaceMcpServerFacade.getWorkspaceMcpServer(7L)).thenReturn(mcpServer);
+        when(workspaceMcpServerFacade.updateWorkspaceMcpServer(7L, null, false)).thenReturn(mcpServer);
+
+        UpdateMcpServerToolCallback callback = new UpdateMcpServerToolCallback(
+            mcpProjectFacade, projectDeploymentFacade, workspaceMcpServerFacade);
+
+        assertThat(callback.call("{\"mcpServerId\":\"7\",\"enabled\":true}"))
+            .isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(workspaceMcpServerFacade, never()).updateWorkspaceMcpServer(7L, null, true);
+
+        assertThat(callback.call("{\"mcpServerId\":\"7\",\"enabled\":false}")).doesNotContain("error");
     }
 }

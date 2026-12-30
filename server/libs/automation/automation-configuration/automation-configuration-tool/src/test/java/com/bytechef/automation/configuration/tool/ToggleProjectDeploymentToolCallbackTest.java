@@ -33,11 +33,13 @@ import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorTyp
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.exception.ExecutionException;
+import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.text.ParseException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
@@ -95,6 +97,26 @@ class ToggleProjectDeploymentToolCallbackTest {
             .asText()).contains("Project deployment 7 has no enabled workflow");
 
         verify(facade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+    }
+
+    @Test
+    void testRefusesToEnableAVersionThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentFacade facade = workspaceFacade(7L);
+
+        ProjectDeploymentDTO projectDeployment = projectDeployment(true);
+
+        when(facade.getProjectDeployment(7L)).thenReturn(projectDeployment);
+        when(facade.fetchAgentApprovalLockReason(7L, Environment.PRODUCTION)).thenReturn(Optional.of("Locked"));
+
+        ToggleProjectDeploymentToolCallback callback = new ToggleProjectDeploymentToolCallback(facade);
+
+        assertThat(callback.call("{\"projectDeploymentId\":\"7\",\"enabled\":true}", toolContext()))
+            .isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(facade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+
+        assertThat(callback.call("{\"projectDeploymentId\":\"7\",\"enabled\":false}", toolContext()))
+            .doesNotContain("error");
     }
 
     @Test
@@ -251,6 +273,7 @@ class ToggleProjectDeploymentToolCallbackTest {
 
         return ProjectDeploymentDTO.builder()
             .id(7L)
+            .environment(Environment.PRODUCTION)
             .projectVersion(1)
             .projectDeploymentWorkflows(projectDeploymentWorkflows)
             .build();

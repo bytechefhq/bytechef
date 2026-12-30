@@ -36,6 +36,7 @@ import com.bytechef.component.exception.ProviderException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
@@ -118,6 +119,19 @@ class RollbackProjectDeploymentToolCallbackTest {
             .asText()).isEqualTo("Webhook limit reached");
 
         verify(facade).enableProjectDeploymentWorkflow(7L, "ready", true);
+    }
+
+    @Test
+    void testRefusesAVersionThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentFacade facade = deploymentFacade();
+
+        when(facade.fetchAgentApprovalLockReason(42L, 7L, 2)).thenReturn(Optional.of("Locked"));
+
+        JsonNode node = changeVersion(facade, 2);
+
+        assertThat(node.toString()).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(facade, never()).changeProjectDeploymentVersion(anyLong(), anyInt());
     }
 
     private static ProjectDeploymentFacade deploymentFacade() {

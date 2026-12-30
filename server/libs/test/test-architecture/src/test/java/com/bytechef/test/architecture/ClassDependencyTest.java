@@ -23,6 +23,7 @@ import static com.bytechef.test.architecture.ServerClasses.SERVICE_PACKAGE;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -30,6 +31,17 @@ import org.junit.jupiter.api.Test;
  */
 class ClassDependencyTest {
 
+    private static final String APPROVAL_LOCK_METHOD = "ProjectDeploymentFacade.fetchAgentApprovalLockReason";
+    private static final Set<String> DEPLOYED_VERSION_METHODS = Set.of(
+        "A2aProjectFacade.createA2aProject", "A2aProjectFacade.updateA2aProject",
+        "A2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled", "A2aServerFacade.updateA2aServer",
+        "ApiCollectionFacade.createApiCollection", "ApiCollectionFacade.updateApiCollection",
+        "McpProjectFacade.cloneMcpProject", "McpProjectFacade.createMcpProject", "McpProjectFacade.updateMcpProject",
+        "ProjectDeploymentFacade.changeProjectDeploymentVersion", "ProjectDeploymentFacade.createProjectDeployment",
+        "ProjectDeploymentFacade.deployProject", "ProjectDeploymentFacade.enableProjectDeployment",
+        "ProjectDeploymentFacade.enableProjectDeploymentWorkflow",
+        "ProjectDeploymentFacade.saveProjectDeploymentWorkflow", "ProjectDeploymentFacade.updateProjectDeployment",
+        "ProjectDeploymentFacade.updateProjectDeploymentWorkflow", "WorkspaceMcpServerFacade.updateWorkspaceMcpServer");
     private static final String ENTERPRISE_PACKAGE = "com.bytechef.ee..";
 
     @Test
@@ -127,6 +139,20 @@ class ClassDependencyTest {
                 .as(
                     "Agent tools call facades, not services. When a tool needs an operation no facade exposes, add " +
                         "it to the facade."));
+    }
+
+    @Test
+    void testToolsThatChooseOrEnableADeployedVersionCheckTheApprovalLock() {
+        ServerClasses.check(
+            classes()
+                .that()
+                .resideInAPackage("com.bytechef..tool..")
+                .should(ServerClasses.callWhenCalling(APPROVAL_LOCK_METHOD, DEPLOYED_VERSION_METHODS))
+                .as(
+                    "Agent tools that choose the version of a deployment, or switch one on, call " +
+                        "ProjectDeploymentFacade.fetchAgentApprovalLockReason, so an AI model cannot undo the limits on "
+                        +
+                        "who can answer the approvals of an agent."));
     }
 
     @Test

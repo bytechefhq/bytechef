@@ -12,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.commons.util.JsonUtils;
@@ -42,6 +43,9 @@ class CreateApiCollectionToolCallbackIntTest extends AbstractApiCollectionToolIn
     private ApiCollectionService apiCollectionService;
 
     @Autowired
+    private ProjectDeploymentFacade projectDeploymentFacade;
+
+    @Autowired
     private ProjectDeploymentService projectDeploymentService;
 
     @Autowired
@@ -51,7 +55,8 @@ class CreateApiCollectionToolCallbackIntTest extends AbstractApiCollectionToolIn
 
     @BeforeEach
     void beforeEach() {
-        toolCallback = new CreateApiCollectionToolCallback(apiCollectionFacade, projectFacade);
+        toolCallback = new CreateApiCollectionToolCallback(
+            apiCollectionFacade, projectDeploymentFacade, projectFacade);
     }
 
     @Test

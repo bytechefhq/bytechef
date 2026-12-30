@@ -17,11 +17,14 @@
 package com.bytechef.automation.ai.a2a.tool;
 
 import com.bytechef.automation.ai.a2a.domain.A2aProject;
+import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectFacade;
 import com.bytechef.automation.ai.a2a.tool.A2aServerToolSupport.A2aProjectSummary;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -55,12 +58,17 @@ public class CreateA2aProjectToolCallback extends AbstractA2aServerToolCallback 
         }""";
 
     private final A2aProjectFacade a2aProjectFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public CreateA2aProjectToolCallback(A2aProjectFacade a2aProjectFacade, A2aServerToolSupport a2aServerToolSupport) {
+    public CreateA2aProjectToolCallback(
+        A2aProjectFacade a2aProjectFacade, A2aServerToolSupport a2aServerToolSupport,
+        ProjectDeploymentFacade projectDeploymentFacade) {
+
         super(TOOL_NAME, DESCRIPTION, INPUT_SCHEMA, a2aServerToolSupport);
 
         this.a2aProjectFacade = a2aProjectFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
     }
 
     @Override
@@ -81,8 +89,16 @@ public class CreateA2aProjectToolCallback extends AbstractA2aServerToolCallback 
             throw new IllegalArgumentException("workflowIds must list at least one workflow");
         }
 
-        a2aServerToolSupport.getWorkspaceA2aServer(workspaceId, a2aServerId);
+        A2aServer a2aServer = a2aServerToolSupport.getWorkspaceA2aServer(workspaceId, a2aServerId);
+
         a2aServerToolSupport.getWorkspaceProject(workspaceId, projectId);
+
+        Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+            projectId, a2aServer.getEnvironment(), projectVersion);
+
+        if (approvalLockReasonOptional.isPresent()) {
+            throw new IllegalArgumentException(approvalLockReasonOptional.get());
+        }
 
         A2aProject a2aProject = a2aProjectFacade.createA2aProject(
             a2aServerId, projectId, projectVersion, workflowIds);

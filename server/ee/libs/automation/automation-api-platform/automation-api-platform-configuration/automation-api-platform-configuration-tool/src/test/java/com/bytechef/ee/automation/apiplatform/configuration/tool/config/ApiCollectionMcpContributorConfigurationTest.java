@@ -11,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
 import com.bytechef.ai.mcp.server.spi.McpServerToolCallbackContributor;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
@@ -42,6 +43,7 @@ class ApiCollectionMcpContributorConfigurationTest {
     void testContributesTheToolsTheViewerDoesNotWhenCopilotAndAiHubAreDisabled() {
         applicationContextRunner
             .withBean(ApiCollectionFacade.class, () -> mock(ApiCollectionFacade.class))
+            .withBean(ProjectDeploymentFacade.class, () -> mock(ProjectDeploymentFacade.class))
             .run(context -> {
                 assertThat(context).doesNotHaveBean(ApiCollectionAgentConfiguration.class);
 

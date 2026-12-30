@@ -25,6 +25,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -127,6 +128,13 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
                     "Deployment is already on projectVersion=" + previousProjectVersion + " — nothing to roll back");
             }
 
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                existing.projectId(), projectDeploymentId, input.projectVersion());
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return toolError(approvalLockReasonOptional.get());
+            }
+
             List<AddedWorkflow> addedWorkflows;
 
             try {
@@ -139,7 +147,8 @@ public class RollbackProjectDeploymentToolCallback implements ToolCallback {
             }
 
             List<AddedWorkflowOutput> addedWorkflowOutputs = addedWorkflows.stream()
-                .map(addedWorkflow -> AddedWorkflowOutputs.enable(projectDeploymentFacade, projectDeploymentId,
+                .map(addedWorkflow -> AddedWorkflowOutputs.enable(
+                    projectDeploymentFacade::enableProjectDeploymentWorkflow, projectDeploymentId,
                     addedWorkflow))
                 .toList();
 

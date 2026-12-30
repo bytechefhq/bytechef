@@ -44,6 +44,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.GrantingPermissionService;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
@@ -705,6 +706,90 @@ class ProjectWorkflowToolsTest {
 
             assertThat(outline).startsWith("version 3 | label \"Flow\"\ntrigger  trigger_1")
                 .endsWith("\nnot checked for errors: no environment is set, call checkWorkflow with an environment");
+        }
+    }
+
+    @Nested
+    class GetWorkflowOfAnAgentTest {
+
+        private static final String AGENT_DEFINITION = """
+            {"label": "Support", "tasks": [{"name": "aiAgent_1", "type": "aiAgent/v1/streamChat", "clusterElements": {
+                "tools": [
+                    {"name": "aiAgentUtils_1", "type": "aiAgentUtils/v1/approvalToolGate", "parameters": {
+                        "name": "approval", "approvalExpiresIn": 4@GATE@}, "clusterElements": {
+                            "tools": [{"name": "stripe_1", "type": "stripe/v1/createRefund", "parameters": {
+                                "respondents": "kept"}}],
+                            "approvalChannels": [{"name": "chat_1", "type": "chat/v1/chat", "parameters": {}}]}},
+                    {"name": "approval_1", "type": "approval/v1/requestApproval", "parameters": {@APPROVAL@}}]}}]}""";
+
+        private static final String RESPONDENTS = """
+            "respondents": [{"place": "BYTECHEF", "id": "ana@example.com", "name": "Ana Example"}]""";
+
+        private static final String AGENT_DEFINITION_WITH_RESPONDENTS = createAgentDefinition(
+            ", " + RESPONDENTS, RESPONDENTS);
+        private static final String AGENT_DEFINITION_WITHOUT_RESPONDENTS = createAgentDefinition("", "");
+
+        @Test
+        void testGetWorkflowOfAnAgentHidesTheRespondents() {
+            mockWorkflow(AGENT_DEFINITION_WITH_RESPONDENTS, ProjectWorkflowType.AI_AGENT);
+
+            WorkflowInfo workflowInfo = newTools().getWorkflow("wf-agent", null, null, toolContext);
+
+            assertThat(JsonUtils.readMap(workflowInfo.definition()))
+                .isEqualTo(JsonUtils.readMap(AGENT_DEFINITION_WITHOUT_RESPONDENTS));
+
+            WorkflowInfo nodesWorkflowInfo = newTools().getWorkflow(
+                "wf-agent", null, List.of("aiAgent_1"), toolContext);
+
+            assertThat(nodesWorkflowInfo.nodes()).containsOnlyKeys("aiAgent_1");
+
+            WorkflowInfo outlineWorkflowInfo = newTools().getWorkflow(
+                "wf-agent", WorkflowView.OUTLINE, null, toolContext);
+
+            for (WorkflowInfo curWorkflowInfo : List.of(workflowInfo, nodesWorkflowInfo, outlineWorkflowInfo)) {
+                assertThat(JsonUtils.write(curWorkflowInfo)).doesNotContain("ana@example.com", "Ana Example");
+            }
+        }
+
+        @Test
+        void testGetWorkflowOfAnAgentWithoutRespondentsIsUnchanged() {
+            mockWorkflow(AGENT_DEFINITION_WITHOUT_RESPONDENTS, ProjectWorkflowType.AI_AGENT);
+
+            WorkflowInfo workflowInfo = newTools().getWorkflow("wf-agent", null, null, toolContext);
+
+            assertThat(workflowInfo.definition()).isSameAs(AGENT_DEFINITION_WITHOUT_RESPONDENTS);
+        }
+
+        @Test
+        void testGetWorkflowOfAnAgentKeepsAToolInputNamedRespondents() {
+            mockWorkflow(AGENT_DEFINITION_WITH_RESPONDENTS, ProjectWorkflowType.AI_AGENT);
+
+            WorkflowInfo workflowInfo = newTools().getWorkflow("wf-agent", null, null, toolContext);
+
+            assertThat(workflowInfo.definition()).containsOnlyOnce("respondents")
+                .contains("kept");
+        }
+
+        @Test
+        void testGetWorkflowOfAnotherWorkflowKeepsItsRespondents() {
+            mockWorkflow(AGENT_DEFINITION_WITH_RESPONDENTS, ProjectWorkflowType.WORKFLOW);
+
+            WorkflowInfo workflowInfo = newTools().getWorkflow("wf-agent", null, null, toolContext);
+
+            assertThat(workflowInfo.definition()).isSameAs(AGENT_DEFINITION_WITH_RESPONDENTS);
+        }
+
+        private static String createAgentDefinition(String gateRespondents, String approvalRespondents) {
+            String agentDefinition = AGENT_DEFINITION.replace("@GATE@", gateRespondents);
+
+            return agentDefinition.replace("@APPROVAL@", approvalRespondents);
+        }
+
+        private void mockWorkflow(String definition, ProjectWorkflowType projectWorkflowType) {
+            ProjectWorkflowDTO projectWorkflowDTO = buildDtoWithDefinition("wf-agent", definition, 1);
+
+            when(projectWorkflowDTO.getProjectWorkflowType()).thenReturn(projectWorkflowType);
+            when(projectWorkflowFacade.getProjectWorkflow("wf-agent")).thenReturn(projectWorkflowDTO);
         }
     }
 

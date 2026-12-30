@@ -21,6 +21,7 @@ import static org.mockito.Mockito.mock;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectFacade;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectWorkflowFacade;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 
 /**
  * @author Ivica Cardic
@@ -33,6 +34,6 @@ public final class A2aServerToolCallbacksFactories {
     public static A2aServerToolCallbacksFactory create() {
         return new A2aServerToolCallbacksFactory(
             mock(A2aProjectFacade.class), mock(A2aProjectWorkflowFacade.class), mock(A2aServerFacade.class),
-            mock(A2aServerToolSupport.class));
+            mock(A2aServerToolSupport.class), mock(ProjectDeploymentFacade.class));
     }
 }

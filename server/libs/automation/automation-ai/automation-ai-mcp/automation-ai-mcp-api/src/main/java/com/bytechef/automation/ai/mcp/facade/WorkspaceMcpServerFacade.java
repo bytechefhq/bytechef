@@ -43,6 +43,8 @@ public interface WorkspaceMcpServerFacade {
      */
     List<McpServer> getWorkspaceMcpServers(Long workspaceId);
 
+    McpServer getWorkspaceMcpServer(long mcpServerId);
+
     List<Tag> getWorkspaceMcpServerTags(Long workspaceId);
 
     List<McpProject> getWorkspaceMcpProjects(Long workspaceId);

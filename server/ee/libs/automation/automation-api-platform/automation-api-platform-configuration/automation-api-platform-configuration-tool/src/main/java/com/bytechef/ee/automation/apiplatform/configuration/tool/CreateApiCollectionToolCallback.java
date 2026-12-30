@@ -11,6 +11,7 @@ import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.automation.ai.tool.ToolValidationErrors;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.automation.apiplatform.configuration.dto.ApiCollectionDTO;
@@ -71,11 +72,16 @@ public class CreateApiCollectionToolCallback implements ToolCallback {
         }""";
 
     private final ApiCollectionFacade apiCollectionFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectFacade projectFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public CreateApiCollectionToolCallback(ApiCollectionFacade apiCollectionFacade, ProjectFacade projectFacade) {
+    public CreateApiCollectionToolCallback(
+        ApiCollectionFacade apiCollectionFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectFacade projectFacade) {
+
         this.apiCollectionFacade = apiCollectionFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectFacade = projectFacade;
     }
 
@@ -140,6 +146,13 @@ public class CreateApiCollectionToolCallback implements ToolCallback {
 
             if (accessError != null) {
                 return toolError(accessError);
+            }
+
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                projectId, environment, input.projectVersion());
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return toolError(approvalLockReasonOptional.get());
             }
 
             Integer inputCollectionVersion = input.collectionVersion();

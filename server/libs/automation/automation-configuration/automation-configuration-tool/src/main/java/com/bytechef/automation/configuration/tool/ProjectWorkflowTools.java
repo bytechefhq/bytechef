@@ -191,18 +191,17 @@ public class ProjectWorkflowTools {
                     "getWorkflow({}): Retrieved workflow {}", workflowId, projectWorkflowDTO.getProjectWorkflowId());
             }
 
+            String definition = AgentWorkflowDefinitionUtils.getDefinitionWithoutRespondents(projectWorkflowDTO);
+
             boolean readsNodes = nodeNames != null && !nodeNames.isEmpty();
 
             if (!readsNodes && view != WorkflowView.OUTLINE) {
                 return new WorkflowInfo(
                     projectWorkflowDTO.getId(), projectWorkflowDTO.getProjectWorkflowId(),
                     projectWorkflowDTO.getWorkflowUuid(), projectWorkflowDTO.getLabel(),
-                    projectWorkflowDTO.getDescription(), projectWorkflowDTO.getDefinition(),
-                    projectWorkflowDTO.getVersion(), projectWorkflowDTO.getCreatedDate(),
-                    projectWorkflowDTO.getLastModifiedDate());
+                    projectWorkflowDTO.getDescription(), definition, projectWorkflowDTO.getVersion(),
+                    projectWorkflowDTO.getCreatedDate(), projectWorkflowDTO.getLastModifiedDate());
             }
-
-            String definition = projectWorkflowDTO.getDefinition();
 
             Map<String, Object> nodes = readsNodes
                 ? WorkflowDefinitionEditor.readNodes(definition, nodeNames) : null;

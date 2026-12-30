@@ -41,6 +41,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -85,6 +86,17 @@ class UpdateProjectDeploymentWorkflowToolCallbackTest {
             new ProjectDeploymentWorkflowConnection(12L, "destination_1", "dataStream_1"));
 
         verify(projectDeploymentFacade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+    }
+
+    @Test
+    void testRefusesToEnableAWorkflowOfAVersionThatLoosensTheApprovalsOfAnAgent() {
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(7L, Environment.STAGING))
+            .thenReturn(Optional.of("Locked"));
+
+        assertThat(call("{\"projectDeploymentId\": 7, \"workflowId\": \"workflow-1\", \"enabled\": true}"))
+            .isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).saveProjectDeploymentWorkflow(any());
     }
 
     @Test
