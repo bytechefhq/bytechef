@@ -118,6 +118,12 @@ class ConnectionDefinitionServiceTest {
 
         ApplicationProperties applicationProperties = new ApplicationProperties();
 
+        ApplicationProperties.Component component = applicationProperties.getComponent();
+
+        ApplicationProperties.Component.Http http = component.getHttp();
+
+        http.setAllowedPrivateHosts(List.of("localhost"));
+
         ApplicationProperties.Oauth2 oauth2 = applicationProperties.getOauth2();
 
         ApplicationProperties.Oauth2.Discovery discovery = oauth2.getDiscovery();
@@ -615,27 +621,72 @@ class ConnectionDefinitionServiceTest {
     }
 
     @Test
-    void testDefaultCallbackAndRefreshKeepPrivateTokenUrlsForOtherAuthorizations() {
+    void testDefaultCallbackAndRefreshReachAnAllowedPrivateHostForOtherAuthorizations() {
         registerAuthorization(authorization(AuthorizationType.OAUTH2_AUTHORIZATION_CODE));
         stubTokenEndpoint("{\"access_token\":\"at\"}");
 
         connectionDefinitionService.executeAuthorizationCallback(
             COMPONENT_NAME, 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE,
             Map.of(
-                Authorization.CLIENT_ID, "self-hosted", Authorization.TOKEN_URL, loopbackBaseUrl() + "/token",
+                Authorization.CLIENT_ID, "self-hosted", Authorization.TOKEN_URL, wireMock.baseUrl() + "/token",
                 Authorization.CODE, "c"),
             "https://bytechef.example.com/callback");
 
         Map<String, Object> connectionParameters = new HashMap<>();
 
         connectionParameters.put(Authorization.CLIENT_ID, "self-hosted");
-        connectionParameters.put(Authorization.TOKEN_URL, loopbackBaseUrl() + "/token");
+        connectionParameters.put(Authorization.TOKEN_URL, wireMock.baseUrl() + "/token");
         connectionParameters.put(Authorization.REFRESH_TOKEN, "rt");
 
         connectionDefinitionService.executeRefresh(
             COMPONENT_NAME, 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE, connectionParameters, createContext());
 
         wireMock.verify(2, postRequestedFor(urlEqualTo("/token")));
+    }
+
+    @Test
+    void testDefaultCallbackRejectsAPrivateTokenUrlForOtherAuthorizations() {
+        registerAuthorization(authorization(AuthorizationType.OAUTH2_AUTHORIZATION_CODE));
+        stubTokenEndpoint("{\"access_token\":\"at\"}");
+
+        Throwable throwable = catchThrowable(
+            () -> connectionDefinitionService.executeAuthorizationCallback(
+                COMPONENT_NAME, 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE,
+                Map.of(
+                    Authorization.CLIENT_ID, "client", Authorization.TOKEN_URL, loopbackBaseUrl() + "/token",
+                    Authorization.CODE, "c"),
+                "https://bytechef.example.com/callback"));
+
+        assertUrlNotAllowed(throwable);
+
+        assertThat(throwable).hasMessageContaining("bytechef.component.http.allowed-private-hosts");
+
+        wireMock.verify(0, postRequestedFor(urlEqualTo("/token")));
+    }
+
+    @Test
+    void testDefaultRefreshRejectsPrivateUrlsForOtherAuthorizations() {
+        registerAuthorization(authorization(AuthorizationType.OAUTH2_AUTHORIZATION_CODE));
+        stubTokenEndpoint("{\"access_token\":\"new-at\"}");
+
+        for (String urlName : List.of(Authorization.TOKEN_URL, Authorization.REFRESH_URL)) {
+            Map<String, Object> connectionParameters = new HashMap<>();
+
+            connectionParameters.put(Authorization.CLIENT_ID, "client");
+            connectionParameters.put(Authorization.REFRESH_TOKEN, "rt");
+            connectionParameters.put(urlName, loopbackBaseUrl() + "/token");
+
+            Throwable throwable = catchThrowable(
+                () -> connectionDefinitionService.executeRefresh(
+                    COMPONENT_NAME, 1, AuthorizationType.OAUTH2_AUTHORIZATION_CODE, connectionParameters,
+                    createContext()));
+
+            assertUrlNotAllowed(throwable);
+
+            assertThat(throwable).hasMessageContaining("bytechef.component.http.allowed-private-hosts");
+        }
+
+        wireMock.verify(0, postRequestedFor(urlEqualTo("/token")));
     }
 
     @Test
