@@ -2,6 +2,8 @@ import Badge from '@/components/Badge/Badge';
 import Button from '@/components/Button/Button';
 import {AppWindowIcon, PlayIcon, SquareIcon} from 'lucide-react';
 
+import {ChatButton} from './chat/ChatButton';
+
 interface ViewerBarProps {
     appName?: string;
     environment?: string;
@@ -9,10 +11,22 @@ interface ViewerBarProps {
     isRunning: boolean;
     onStart?: () => void;
     onStop: () => void;
+    onSwitchView?: () => void;
     ownerName?: string;
+    switchViewLabel?: string;
 }
 
-export const ViewerBar = ({appName, environment, isPreview, isRunning, onStart, onStop, ownerName}: ViewerBarProps) => (
+export const ViewerBar = ({
+    appName,
+    environment,
+    isPreview,
+    isRunning,
+    onStart,
+    onStop,
+    onSwitchView,
+    ownerName,
+    switchViewLabel,
+}: ViewerBarProps) => (
     <header className="flex h-10 shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary bg-surface-neutral-primary px-3 text-sm">
         <AppWindowIcon aria-hidden className="size-4 shrink-0 text-content-neutral-secondary" />
 
@@ -27,6 +41,10 @@ export const ViewerBar = ({appName, environment, isPreview, isRunning, onStart, 
         {environment && <Badge label={toEnvironmentLabel(environment)} styleType="secondary-outline" />}
 
         <span className="flex-1" />
+
+        {onSwitchView && switchViewLabel && (
+            <ChatButton label={switchViewLabel} onClick={onSwitchView} size="sm" variant="outline" />
+        )}
 
         {isRunning && <Button icon={<SquareIcon />} label="Stop" onClick={onStop} size="sm" variant="ghost" />}
 

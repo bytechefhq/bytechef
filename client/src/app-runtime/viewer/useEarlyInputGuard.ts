@@ -4,6 +4,7 @@ export interface EarlyInputGuardI {
     hasMouseMoved: () => boolean;
     ignoreKeys: (event: KeyboardEvent) => void;
     refuseEarlyInput: (event: SyntheticEvent<Element, UIEvent>) => boolean;
+    restart: () => void;
 }
 
 interface PointI {
@@ -16,6 +17,7 @@ const MINIMUM_MOVEMENT = 10;
 const POINTER_TYPES_WITHOUT_TOUCH = ['', 'mouse'];
 
 export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
+    const frameIdRef = useRef(0);
     const hasMovedRef = useRef(false);
     const hasRefusedUnseenPressRef = useRef(false);
     const isMouseRef = useRef(true);
@@ -86,15 +88,28 @@ export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
         [refuseEarlyInput]
     );
 
-    useLayoutEffect(() => {
+    const restart = useCallback(() => {
+        hasMovedRef.current = false;
+        hasRefusedUnseenPressRef.current = false;
+        isSpacePressedRef.current = false;
+        shownTimeRef.current = Infinity;
+        startPointRef.current = undefined;
+        startTimeRef.current = Infinity;
+
         const start = () => {
             shownTimeRef.current = performance.now();
             startTimeRef.current = shownTimeRef.current + fadeInTime;
         };
 
-        let frameId = requestAnimationFrame(() => {
-            frameId = requestAnimationFrame(start);
+        cancelAnimationFrame(frameIdRef.current);
+
+        frameIdRef.current = requestAnimationFrame(() => {
+            frameIdRef.current = requestAnimationFrame(start);
         });
+    }, [fadeInTime]);
+
+    useLayoutEffect(() => {
+        restart();
 
         const followPointer = ({clientX, clientY, pointerType, timeStamp, type}: PointerEvent) => {
             const isMouse = pointerType !== 'pen' && pointerType !== 'touch';
@@ -135,17 +150,17 @@ export function useEarlyInputGuard(fadeInTime = 0): EarlyInputGuardI {
         window.addEventListener('pointermove', followPointer, true);
 
         return () => {
-            cancelAnimationFrame(frameId);
+            cancelAnimationFrame(frameIdRef.current);
 
             window.removeEventListener('click', followClick, true);
             window.removeEventListener('click', forgetPress);
             window.removeEventListener('pointerdown', followPointer, true);
             window.removeEventListener('pointermove', followPointer, true);
         };
-    }, [fadeInTime, refuseEarlyTime]);
+    }, [refuseEarlyTime, restart]);
 
     return useMemo(
-        () => ({hasMouseMoved, ignoreKeys, refuseEarlyInput}),
-        [hasMouseMoved, ignoreKeys, refuseEarlyInput]
+        () => ({hasMouseMoved, ignoreKeys, refuseEarlyInput, restart}),
+        [hasMouseMoved, ignoreKeys, refuseEarlyInput, restart]
     );
 }

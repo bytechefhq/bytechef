@@ -1,6 +1,6 @@
 import {Parser, type Token, tokTypes} from 'acorn';
 import {createHash} from 'node:crypto';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import * as path from 'node:path';
 import {describe, expect, it} from 'vitest';
 
@@ -86,6 +86,21 @@ describe.skipIf(!IS_BUILT)(
                 `'sha256-${frameScriptHash}'`,
             ]);
             expect(scriptSources).not.toContain("'unsafe-inline'");
+        });
+
+        it('loads the code of the chat only when an app asks for it', () => {
+            const viewerPage = readViewerPage();
+
+            const loadedPaths = [...viewerPage.querySelectorAll('script[src], link[href]')].map(
+                (element) => element.getAttribute('src') || element.getAttribute('href')
+            );
+
+            const chatPaths = readdirSync(path.join(DIST_DIRECTORY, 'assets')).filter((fileName) =>
+                /^ChatPane-.*\.js$/.test(fileName)
+            );
+
+            expect(chatPaths).toHaveLength(1);
+            expect(loadedPaths.filter((loadedPath) => loadedPath?.includes('ChatPane-'))).toEqual([]);
         });
     }
 );

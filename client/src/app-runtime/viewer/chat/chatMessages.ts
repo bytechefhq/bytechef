@@ -4,6 +4,7 @@ import type {ChatMessageI} from './chatClient';
 
 export const CONNECTING_TEXT = 'Connecting again';
 export const FAILED_ANSWER_TEXT = 'The agent could not finish this answer. Try again.';
+export const LOADING_CHAT_TEXT = 'The chat is loading.';
 export const NO_MEMORY_TEXT = 'This agent does not remember earlier messages.';
 export const WORKING_TEXT = 'Working';
 
