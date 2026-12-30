@@ -29,17 +29,22 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.datastream.ExecutionContext;
 import com.bytechef.component.definition.datastream.FieldDefinition;
 import com.bytechef.component.definition.datastream.ItemWriter;
+import com.fasterxml.jackson.databind.MappingIterator;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SequenceWriter;
+import com.fasterxml.jackson.dataformat.csv.CsvParser;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -58,8 +63,11 @@ public class CsvFileItemWriter implements ItemWriter {
                     .description("The object property which contains a reference to the csv file to append to.")
                     .required(true));
 
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
+
     private BufferedWriter bufferedWriter;
-    boolean headerWritten;
+    private CsvSchema csvSchema;
+    private List<String> headerNames;
     private SequenceWriter sequenceWriter;
 
     @Override
@@ -89,32 +97,34 @@ public class CsvFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
+        csvSchema = null;
+        headerNames = getHeaderNames(fileEntry, context);
+        sequenceWriter = null;
+
         bufferedWriter = new BufferedWriter(
             new OutputStreamWriter(
                 context.file(file -> file.getOutputStream(fileEntry)),
                 StandardCharsets.UTF_8));
-
-        headerWritten = context.file(file -> file.getContentLength(fileEntry)) > 0;
-
-        ObjectWriter writer = CSV_MAPPER.writer();
-
-        try {
-            sequenceWriter = writer.writeValues(bufferedWriter);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
     }
 
     @Override
     public void write(List<? extends Map<String, Object>> items) throws Exception {
         for (Map<String, ?> row : items) {
-            if (!headerWritten) {
-                headerWritten = true;
-
-                sequenceWriter.write(row.keySet());
+            if (row.isEmpty()) {
+                continue;
             }
 
-            sequenceWriter.write(row.values());
+            if (sequenceWriter == null) {
+                csvSchema = getCsvSchema(row.keySet());
+
+                ObjectWriter writer = CSV_MAPPER.writer(csvSchema);
+
+                sequenceWriter = writer.writeValues(bufferedWriter);
+            }
+
+            checkFieldNames(row.keySet());
+
+            sequenceWriter.write(row);
         }
     }
 
@@ -124,27 +134,74 @@ public class CsvFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
+        List<String> headerNames = getHeaderNames(fileEntry, context);
+
+        return headerNames.stream()
+            .map(headerName -> new FieldDefinition(headerName, headerName, String.class))
+            .toList();
+    }
+
+    private void checkFieldNames(Set<String> fieldNames) {
+        List<String> unknownFieldNames = fieldNames.stream()
+            .filter(fieldName -> csvSchema.column(fieldName) == null)
+            .toList();
+
+        if (!unknownFieldNames.isEmpty()) {
+            throw new IllegalArgumentException(
+                ("The CSV file has no column for the fields %s of a row, its columns are %s. Map the fields to these " +
+                    "columns, or write to a file whose header has a column for every field.")
+                        .formatted(unknownFieldNames, csvSchema.getColumnNames()));
+        }
+    }
+
+    private CsvSchema getCsvSchema(Set<String> fieldNames) {
+        CsvSchema.Builder builder = CsvSchema.builder();
+
+        if (headerNames.isEmpty()) {
+            builder.addColumns(fieldNames, CsvSchema.ColumnType.STRING);
+            builder.setUseHeader(true);
+        } else if (fieldNames.size() == headerNames.size() && Collections.disjoint(fieldNames, headerNames)) {
+            builder.addColumns(fieldNames, CsvSchema.ColumnType.STRING);
+        } else {
+            builder.addColumns(headerNames, CsvSchema.ColumnType.STRING);
+        }
+
+        return builder.build();
+    }
+
+    private static List<String> getHeaderNames(FileEntry fileEntry, Context context) {
         if (context.file(file -> file.getContentLength(fileEntry)) == 0) {
             return List.of();
         }
+
+        ObjectReader objectReader = CSV_MAPPER.readerFor(String[].class);
+
+        objectReader = objectReader.withFeatures(CsvParser.Feature.TRIM_SPACES, CsvParser.Feature.WRAP_AS_ARRAY);
 
         try (BufferedReader reader = new BufferedReader(
             new InputStreamReader(
                 context.file(file -> file.getInputStream(fileEntry)),
                 StandardCharsets.UTF_8))) {
 
-            String headerLine = reader.readLine();
+            reader.mark(1);
 
-            if (headerLine == null || headerLine.isEmpty()) {
-                return List.of();
+            if (reader.read() != BYTE_ORDER_MARK) {
+                reader.reset();
             }
 
-            String[] headers = headerLine.split(",", -1);
+            try (MappingIterator<String[]> iterator = objectReader.readValues(reader)) {
+                if (!iterator.hasNext()) {
+                    return List.of();
+                }
 
-            return Arrays.stream(headers)
-                .map(header -> new FieldDefinition(header.strip(), header.strip(), String.class))
-                .toList();
+                String[] names = iterator.next();
 
+                if (names.length == 1 && names[0].isBlank()) {
+                    return List.of();
+                }
+
+                return List.of(names);
+            }
         } catch (IOException e) {
             throw new RuntimeException("Failed to read CSV headers", e);
         }
