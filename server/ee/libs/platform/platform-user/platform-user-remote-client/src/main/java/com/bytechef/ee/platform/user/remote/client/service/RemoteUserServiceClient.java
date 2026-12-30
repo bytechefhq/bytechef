@@ -26,6 +26,7 @@ import io.grpc.StatusRuntimeException;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
@@ -58,6 +59,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public Optional<User> activateRegistration(String key, Consumer<User> activatedUserConsumer) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public User bindIdentityProvider(long id, long identityProviderId, String scimUserName, boolean active) {
         throw new UnsupportedOperationException();
     }
 
@@ -184,7 +190,7 @@ public class RemoteUserServiceClient implements UserService {
     @Override
     public User findOrCreateSocialUser(
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
-        boolean autoProvision, String defaultAuthority) {
+        boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
         throw new UnsupportedOperationException();
     }
@@ -239,6 +245,11 @@ public class RemoteUserServiceClient implements UserService {
 
     @Override
     public void save(User user) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void unbindIdentityProvider(long identityProviderId) {
         throw new UnsupportedOperationException();
     }
 

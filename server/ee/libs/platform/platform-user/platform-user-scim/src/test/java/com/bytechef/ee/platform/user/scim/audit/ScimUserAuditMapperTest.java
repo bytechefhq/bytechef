@@ -50,7 +50,7 @@ class ScimUserAuditMapperTest {
         when(userService.fetchUser(USER_ID)).thenReturn(Optional.empty());
 
         AuditInvocation auditInvocation = createAuditInvocation(
-            ScimUserAuditEvents.SCIM_USER_DELETED, Map.of("id", USER_ID), null, null);
+            ScimUserAuditEvents.SCIM_USER_DEACTIVATED, Map.of("id", USER_ID), null, null);
 
         assertThat(scimUserAuditMapper.capture(auditInvocation)).isNull();
     }
@@ -90,7 +90,7 @@ class ScimUserAuditMapperTest {
 
         Map<String, String> data = scimUserAuditMapper.map(auditInvocation);
 
-        assertThat(data).containsExactly(Map.entry("login", "john.doe"));
+        assertThat(data).containsExactly(Map.entry("userName", "john.doe"));
     }
 
     @Test
@@ -211,22 +211,49 @@ class ScimUserAuditMapperTest {
     }
 
     @Test
-    void testMapDeletedEventUsesCapturedStateWithoutActiveFlag() {
-        when(userService.fetchUser(USER_ID))
-            .thenReturn(Optional.of(createUser("john.doe", "john@example.com", "John", "Doe", true, List.of())));
+    void testMapDeactivatedEventOfADeleteRequest() {
+        User previousUser = createUser("john.doe", "john@example.com", "John", "Doe", true, List.of());
+        User deactivatedUser = createUser("john.doe", "john@example.com", "John", "Doe", false, List.of());
 
-        Map<String, Object> arguments = Map.of("id", USER_ID);
+        when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(previousUser));
+
+        Map<String, Object> arguments = Map.of("identityProviderId", 5L, "id", USER_ID);
 
         Object captured = scimUserAuditMapper.capture(
-            createAuditInvocation(ScimUserAuditEvents.SCIM_USER_DELETED, arguments, null, null));
+            createAuditInvocation(ScimUserAuditEvents.SCIM_USER_DEACTIVATED, arguments, null, null));
 
         Map<String, String> data = scimUserAuditMapper.map(
-            createAuditInvocation(ScimUserAuditEvents.SCIM_USER_DELETED, arguments, Boolean.TRUE, captured));
+            createAuditInvocation(
+                ScimUserAuditEvents.SCIM_USER_DEACTIVATED, arguments, Optional.of(deactivatedUser), captured));
 
         assertThat(data).containsExactly(
-            Map.entry("userId", "42"),
-            Map.entry("login", "john.doe"),
-            Map.entry("email", "john@example.com"));
+            Map.entry("userId", "42"), Map.entry("login", "john.doe"), Map.entry("email", "john@example.com"),
+            Map.entry("active", "false"), Map.entry("previousActive", "true"), Map.entry("changedFields", "active"));
+    }
+
+    @Test
+    void testMapRecordsAChangedUserName() {
+        User previousUser = createUser("john.doe", "john@example.com", "John", "Doe", true, List.of());
+        User patchedUser = createUser("john.doe", "john@example.com", "John", "Doe", true, List.of());
+
+        previousUser.setScimUserName("john@example.com");
+        patchedUser.setScimUserName("john.doe@example.com");
+
+        when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(previousUser));
+
+        Map<String, Object> arguments = Map.of(
+            "id", USER_ID, "scimPatchRequest", new ScimPatchRequest(List.of(), List.of()));
+
+        Object captured = scimUserAuditMapper.capture(
+            createAuditInvocation(ScimUserAuditEvents.SCIM_USER_PATCHED, arguments, null, null));
+
+        Map<String, String> data = scimUserAuditMapper.map(
+            createAuditInvocation(
+                ScimUserAuditEvents.SCIM_USER_PATCHED, arguments, Optional.of(patchedUser), captured));
+
+        assertThat(data).containsEntry("userName", "john.doe@example.com")
+            .containsEntry("previousUserName", "john@example.com")
+            .containsEntry("changedFields", "userName");
     }
 
     @Test

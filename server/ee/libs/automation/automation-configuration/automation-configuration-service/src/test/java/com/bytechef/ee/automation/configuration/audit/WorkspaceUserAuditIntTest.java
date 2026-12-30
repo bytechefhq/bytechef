@@ -188,6 +188,28 @@ class WorkspaceUserAuditIntTest {
     }
 
     @Test
+    void testRemovingADeletedUserRecordsTheRemovalEvenForTheLastAdmin() {
+        when(workspaceUserRepository.findByUserIdAndWorkspaceId(USER_ID, WORKSPACE_ID))
+            .thenReturn(Optional.of(WorkspaceUser.forRole(USER_ID, WORKSPACE_ID, WorkspaceRole.ADMIN)));
+        when(workspaceUserRepository.countByWorkspaceIdAndWorkspaceRole(WORKSPACE_ID, WorkspaceRole.ADMIN.ordinal()))
+            .thenReturn(1L);
+
+        workspaceUserFacade.removeDeletedUserWorkspaceUser(USER_ID, WORKSPACE_ID);
+
+        PersistentAuditEvent persistentAuditEvent = captureSavedEvent();
+
+        assertThat(persistentAuditEvent.getEventType()).isEqualTo(WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED);
+        assertThat(persistentAuditEvent.getPrincipal()).isEqualTo("alice");
+        assertThat(persistentAuditEvent.getData())
+            .containsEntry("result", "SUCCESS")
+            .containsEntry("workspaceId", "1")
+            .containsEntry("userId", "2")
+            .containsEntry("previousRole", "ADMIN");
+
+        verify(workspaceUserRepository).deleteByUserIdAndWorkspaceId(USER_ID, WORKSPACE_ID);
+    }
+
+    @Test
     void testMembershipChangeWithoutAnAuthenticatedUserIsRecordedUnderSystem() {
         SecurityContextHolder.clearContext();
 

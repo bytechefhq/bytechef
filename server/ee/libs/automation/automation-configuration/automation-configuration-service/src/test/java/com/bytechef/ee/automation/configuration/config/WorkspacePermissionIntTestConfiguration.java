@@ -41,6 +41,7 @@ import java.util.Set;
 import org.springframework.boot.SpringBootConfiguration;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
@@ -91,12 +92,13 @@ public class WorkspacePermissionIntTestConfiguration {
 
     @Bean
     UserService userService(
-        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+        ApplicationEventPublisher applicationEventPublisher, AuthorityRepository authorityRepository,
+        CacheManager cacheManager, PasswordEncoder passwordEncoder,
         PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
         UserRepository userRepository) {
 
         return new UserServiceImpl(
-            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
+            applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
             persistentTokenRepository, transactionManager, userRepository);
     }
 

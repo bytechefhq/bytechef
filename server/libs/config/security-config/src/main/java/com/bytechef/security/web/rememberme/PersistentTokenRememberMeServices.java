@@ -25,6 +25,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
+import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.authentication.TwoFactorSuccessHandler;
 import com.bytechef.tenant.TenantContext;
@@ -214,7 +215,7 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
 
             request.setAttribute(AUTO_LOGIN_TENANT_ID_ATTRIBUTE, tenantId);
 
-            return loadUserDetails(login);
+            return loadUserDetails(tenantId, login);
         } finally {
             LOCK.unlock();
         }
@@ -258,9 +259,15 @@ public class PersistentTokenRememberMeServices extends AbstractRememberMeService
         createPersistentLogin(request, response, successfulAuthentication, false);
     }
 
-    private UserDetails loadUserDetails(String login) {
+    private UserDetails loadUserDetails(String tenantId, String login) {
+        UserDetailsService userDetailsService = getUserDetailsService();
+
         try {
-            return getUserDetailsService().loadUserByUsername(login);
+            if (userDetailsService instanceof LoginUserDetailsLoader loginUserDetailsLoader) {
+                return loginUserDetailsLoader.loadUserByLogin(tenantId, login);
+            }
+
+            return userDetailsService.loadUserByUsername(login);
         } catch (UserNotActivatedException userNotActivatedException) {
             throw new RememberMeAuthenticationException(
                 "Remember-me login of a user who is not activated", userNotActivatedException);

@@ -82,6 +82,18 @@ endpoints. To use another one, such as `loggers`, list it with the others in
 `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`. Actuator uses the same port as the app and some of the apps do not require a
 login, so block `/actuator/**` at your ingress and keep the ports of the other apps on the internal network.
 
+### SCIM provisioning
+
+The version that adds SCIM keys to the **Identity Providers** page changes these things:
+
+- SCIM is available in single-tenant deployments too, when `bytechef.security.sso.enabled` is `true`.
+- SCIM keys that were written straight into the database stop working. [Generate a new key](/platform/settings/identity-providers#generate-a-key) for each provider and enter it in the IdP.
+- SCIM manages only users who belong to the provider of the key. For existing users, let the IdP create them again: ByteChef takes over the account with the same email.
+- A SCIM `DELETE` deactivates the user and keeps the account.
+- SCIM groups no longer create or change organization authorities. Authorities that were created from groups stay in the database.
+- SCIM groups are stored with their members and give no access. If your IdP sends groups, it creates them again after the upgrade: the IDs of groups that it saved before answer `404`.
+- The last active administrator can no longer be removed, deactivated or changed to another role.
+
 ### Components that are off by default
 
 The **Bash** and **Filesystem** components give workflows direct access to the server, so they are off unless you turn

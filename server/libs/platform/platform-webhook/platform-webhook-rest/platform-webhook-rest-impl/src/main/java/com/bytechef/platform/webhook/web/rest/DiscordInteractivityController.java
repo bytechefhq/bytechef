@@ -17,15 +17,9 @@
 package com.bytechef.platform.webhook.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.atlas.execution.service.JobService;
-import com.bytechef.config.ApplicationProperties;
-import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
 import com.bytechef.platform.webhook.web.rest.handler.DiscordInteractivityHandler;
-import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
-import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -42,22 +36,9 @@ public final class DiscordInteractivityController {
 
     private final DiscordInteractivityHandler discordInteractivityHandler;
 
-    @SuppressFBWarnings({
-        "EI", "CT_CONSTRUCTOR_THROW"
-    })
-    public DiscordInteractivityController(
-        ApplicationProperties applicationProperties, JobResumeFacade jobResumeFacade, JobService jobService,
-        ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
-
-        ApplicationProperties.Webhook webhook = applicationProperties.getWebhook();
-
-        ApplicationProperties.Webhook.Discord discord = webhook.getDiscord();
-
-        ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
-
-        this.discordInteractivityHandler = new DiscordInteractivityHandler(
-            new ApprovalResolutionLookup(jobService, approvalTokens), jobResumeFacade, approvalTokens,
-            discord.getPublicKey());
+    @SuppressFBWarnings("EI")
+    public DiscordInteractivityController(DiscordInteractivityHandler discordInteractivityHandler) {
+        this.discordInteractivityHandler = discordInteractivityHandler;
     }
 
     @SuppressFBWarnings(

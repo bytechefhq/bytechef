@@ -54,6 +54,11 @@ public class RemoteApiKeyServiceClient implements ApiKeyService {
     }
 
     @Override
+    public List<ApiKey> getUserApiKeys(long userId) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public boolean exists(String secretKey, long environmentId) {
         return getStub().exists(
             ExistsRequest.newBuilder()

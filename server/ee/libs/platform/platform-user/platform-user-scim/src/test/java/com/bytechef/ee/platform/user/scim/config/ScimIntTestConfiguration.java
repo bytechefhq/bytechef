@@ -36,7 +36,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
  */
 @ComponentScan(
     basePackages = {
-        "com.bytechef.encryption", "com.bytechef.ee.platform.user.scim.facade", "com.bytechef.platform.user"
+        "com.bytechef.encryption", "com.bytechef.ee.platform.user.scim.facade", "com.bytechef.ee.platform.user.service",
+        "com.bytechef.platform.user"
     },
     excludeFilters = @Filter(type = FilterType.CUSTOM, classes = TypeExcludeFilter.class))
 @EnableAutoConfiguration

@@ -14,12 +14,10 @@
  * limitations under the License.
  */
 
-package com.bytechef.automation.configuration.facade;
+package com.bytechef.platform.discord.gateway.domain;
 
 import com.bytechef.commons.util.EncodingUtils;
-import com.bytechef.platform.connection.domain.Connection;
 import java.nio.charset.StandardCharsets;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -27,18 +25,15 @@ import org.jspecify.annotations.Nullable;
 /**
  * @author Ivica Cardic
  */
-final class DiscordBotToken {
+public final class DiscordBotToken {
 
     private static final Pattern BOT_ID_PATTERN = Pattern.compile("\\d+");
-    private static final String TOKEN = "token";
 
     private DiscordBotToken() {
     }
 
-    static @Nullable String getBotId(Connection connection) {
-        Map<String, ?> parameters = connection.getParameters();
-
-        if (!(parameters.get(TOKEN) instanceof String token)) {
+    public static @Nullable String getBotId(@Nullable Object tokenObject) {
+        if (!(tokenObject instanceof String token)) {
             return null;
         }
 

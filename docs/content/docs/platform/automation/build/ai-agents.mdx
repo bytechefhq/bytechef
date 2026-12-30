@@ -57,10 +57,12 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
   called. Each agent has its own memory, separate per environment, and test runs never share it with deployed runs,
   even when they use the same conversation ID. **Auto memory** lets it remember facts across conversations.
 - **Ask user question** lets the agent stop and ask you something mid-conversation. In a chat, the question appears
-  in the chat. An agent that a Slack, Telegram or WhatsApp message starts asks in the same conversation: see
-  [Answer a question in Slack](#answer-a-question-in-slack),
-  [Answer a question in Telegram](#answer-a-question-in-telegram) and
-  [Answer a question in WhatsApp](#answer-a-question-in-whatsapp).
+  in the chat. An agent that a Slack, Telegram, WhatsApp, Discord or Microsoft Teams message starts asks in the same
+  conversation: see [Answer a question in Slack](#answer-a-question-in-slack),
+  [Answer a question in Telegram](#answer-a-question-in-telegram),
+  [Answer a question in WhatsApp](#answer-a-question-in-whatsapp),
+  [Answer a question in Discord](#answer-a-question-in-discord) and
+  [Answer a question in Microsoft Teams](#answer-a-question-in-microsoft-teams).
   For a scheduled run, choose a channel such as Slack under **Ask questions in** on the schedule, and the
   question goes there. When this setting is on, publishing checks that the channel has its connection and required
   fields. Fields that depend on another choice are not checked. Anyone who gets the message or the link can answer. If nobody answers in time, the agent
@@ -101,8 +103,9 @@ Good to know:
   to use the button under the question.
 - A message with a file is not an answer. It starts the agent again.
 - A typed reply never approves anything. An approval still needs its button.
-- Agents in other messengers do not ask this way, except in [Telegram](#answer-a-question-in-telegram) and
-  [WhatsApp](#answer-a-question-in-whatsapp).
+- Agents in other messengers do not ask this way, except in [Telegram](#answer-a-question-in-telegram),
+  [WhatsApp](#answer-a-question-in-whatsapp), [Discord](#answer-a-question-in-discord) and
+  [Microsoft Teams](#answer-a-question-in-microsoft-teams).
 
 ### Set it up
 
@@ -193,6 +196,88 @@ Good to know:
    when the connection that you chose on the agent is available in that environment. Otherwise, choose it yourself. Use
    the same phone number as the agent's WhatsApp channel. ByteChef accepts a typed answer only when it is sent to that
    number, and only when the connection has the **App secret**.
+
+## Answer a question in Discord
+
+When **Ask user question** is on and a Discord message starts the agent, the agent asks in the same direct message or
+thread. It waits up to 24 hours for the answer.
+
+You can answer in three ways:
+
+- **Type the answer.** In a direct message with the bot or in a thread that the bot started, just type. Anywhere else,
+  reply to the message with the question. If the text is the same as one of the options, the agent takes that option. If
+  the agent asked several questions at once, answer them all in one message.
+- **Use the message.** Press a button or choose from a menu. To write your own answer, press **Write an answer**.
+- **Use the page.** Every question has a link to a page with the same questions.
+
+Only the person whose message started the agent can type the answer. What another person types is handled as any other
+message to the bot. The buttons and the page work for everyone who can see the question.
+
+Good to know:
+
+- When more than one question is open for you in the same place, reply to the question that you want to answer. Without a
+  reply, the agent cannot tell which one you mean and asks you to reply.
+- A reply to another message of the bot, such as a question that is already answered, is not an answer.
+- A message with a file is not an answer, also when it has text.
+- A typed message never approves anything. An approval still needs its button.
+- When **Message Content Intent** is off in the Discord Developer Portal, Discord hides what you type in a server unless
+  you mention the bot. To answer in a thread, mention the bot or reply with the mention turned on. Direct messages work
+  either way.
+
+### Set it up
+
+1. Turn on **Ask user question** and publish the project. An agent that you published before this was available starts
+   to ask in Discord after its next publish.
+2. Deploy the new version. The agent has one more Discord connection there, for its questions. ByteChef fills it in when
+   the connection that you chose on the agent is available in that environment. Otherwise, choose it yourself. Use the
+   same bot as the agent's Discord channel, also for its approvals. The buttons and typed answers of another bot do not
+   reach the agent.
+3. Leave **Interactions Endpoint URL** of the Discord application empty. If the bot needs it for something else, follow
+   [Answer in Discord](/reference/components/discord_v1#answer-in-discord), because Discord then sends the button presses
+   to that address. Typed answers work either way.
+
+## Answer a question in Microsoft Teams
+
+When **Ask user question** is on and a message to your Microsoft Teams bot starts the agent, the agent asks in the same
+chat or thread. It waits up to 24 hours for the answer.
+
+You can answer in three ways:
+
+- **Type the answer.** In a private chat with the bot, just type. In a channel or a group chat, mention the bot in your
+  message, because Microsoft sends the bot only the messages that mention it. In a channel, write in the same thread. If
+  the text is the same as one of the options, the agent takes that option. If the agent asked several questions at once,
+  answer them all in one message.
+- **Use the card.** Fill in the fields and press **Send**. When a question does not fit on a card, the card has only the
+  link to the page. You can still type the answer.
+- **Use the page.** Every question has a link to a page with the same questions.
+
+Only the person whose message started the agent can type the answer. What another person types is handled as any other
+message to the bot. The card and the page work for everyone who can see the question.
+
+Good to know:
+
+- When more than one question is open for you in the same place, quote the question that you want to answer, or use its
+  card. Without a quote, the agent cannot tell which one you mean and asks you to do that.
+- In a private chat or a group chat, a message that quotes something other than the question is not an answer. It starts
+  the agent again.
+- A message with a picture is not an answer, also when it has text. In a channel or a group chat, Microsoft does not tell
+  the bot about an attached document, so the text of such a message counts as the answer and the agent does not get the
+  document.
+- A typed message never approves anything. An approval still needs its button.
+
+### Set it up
+
+1. [Set up the bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot) and add it as a channel
+   of the agent.
+2. Turn on **Ask user question** and publish the project. An agent that you published before this was available starts
+   to ask in Microsoft Teams after its next publish.
+3. Deploy the new version. The agent has one more Microsoft Teams Bot connection there, for its questions. ByteChef fills
+   it in when the connection that you chose on the agent is available in that environment. Otherwise, choose it yourself.
+   Use the same bot as the agent's Microsoft Teams Bot channel. The agent does not get answers that people type to
+   another bot.
+4. Check that the **Messaging endpoint** of the bot is the webhook URL of the deployed agent. See
+   [Set the messaging endpoint](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot#set-the-messaging-endpoint).
+   With the address that ends in `/microsoft-teams/interactivity`, only the card works.
 
 ## Test it
 

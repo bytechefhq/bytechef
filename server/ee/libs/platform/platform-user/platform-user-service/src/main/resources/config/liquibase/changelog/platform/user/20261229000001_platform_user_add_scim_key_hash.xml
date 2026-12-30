@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+
+    <changeSet id="20261229000001-1" author="Ivica Cardic">
+        <addColumn tableName="identity_provider">
+            <column name="scim_key_hash" type="VARCHAR(64)"/>
+        </addColumn>
+    </changeSet>
+
+    <changeSet id="20261229000001-2" author="Ivica Cardic">
+        <addUniqueConstraint tableName="identity_provider"
+                             columnNames="scim_key_hash"
+                             constraintName="uk_identity_provider_scim_key_hash"/>
+    </changeSet>
+
+    <changeSet id="20261229000001-3" author="Ivica Cardic">
+        <update tableName="identity_provider">
+            <column name="scim_api_key" valueComputed="NULL"/>
+        </update>
+    </changeSet>
+
+    <changeSet id="20261229000001-4" author="Ivica Cardic">
+        <addForeignKeyConstraint baseTableName="user"
+                                 baseColumnNames="identity_provider_id"
+                                 constraintName="fk_user_identity_provider"
+                                 referencedTableName="identity_provider"
+                                 referencedColumnNames="id"
+                                 onDelete="SET NULL"/>
+    </changeSet>
+
+</databaseChangeLog>

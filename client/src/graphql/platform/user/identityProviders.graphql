@@ -17,6 +17,7 @@ query identityProviders {
         mfaRequired
         name
         nameIdFormat
+        scimKeyConfigured
         scopes
         signingCertificate
         type

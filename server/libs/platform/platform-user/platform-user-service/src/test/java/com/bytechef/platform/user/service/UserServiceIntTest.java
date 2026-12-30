@@ -32,7 +32,9 @@ import com.bytechef.platform.user.config.UserIntTestConfiguration;
 import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.event.UserDeletingEvent;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserDeactivatedException;
@@ -71,6 +73,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.auditing.DateTimeProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -80,6 +83,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -88,6 +93,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 /**
  * Integration tests for {@link UserService}.
  */
+@RecordApplicationEvents
 @SpringBootTest(
     classes = {
         CacheConfiguration.class, UserIntTestConfiguration.class
@@ -119,6 +125,12 @@ class UserServiceIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ApplicationEventPublisher applicationEventPublisher;
+
+    @Autowired
+    private ApplicationEvents applicationEvents;
 
     @Autowired
     private CacheManager cacheManager;
@@ -848,8 +860,8 @@ class UserServiceIntTest {
         twoFactorAuthentication.setMaxFailedAttempts(0);
 
         UserService unlimitedUserService = new UserServiceImpl(
-            applicationProperties, authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository);
+            applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository);
 
         for (int attempt = 0; attempt < 5; attempt++) {
             assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
@@ -880,8 +892,8 @@ class UserServiceIntTest {
         twoFactorAuthentication.setMaxFailedAttempts(5);
 
         assertThatThrownBy(() -> new UserServiceImpl(
-            applicationProperties, authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository))
+            applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("lockout-duration");
     }
@@ -1157,6 +1169,36 @@ class UserServiceIntTest {
         assertThat(persistentTokenRepository.findAllByUserId(userId)).isEmpty();
     }
 
+    @ParameterizedTest
+    @CsvSource(nullValues = "null", value = {
+        "null, new@example.com", "5, johndoe"
+    })
+    void testUpdateOfTheAccountKeepsTheLoginOfABoundUser(Long identityProviderId, String expectedLogin) {
+        user.setIdentityProviderId(identityProviderId);
+        user.setLogin("johndoe");
+
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(user.getLogin(), null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            userService.update("Jane", "Smith", "new@example.com", "en", null);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getFirstName()).isEqualTo("Jane");
+            assertThat(storedUser.getLogin()).isEqualTo(expectedLogin);
+        });
+    }
+
     @Test
     void testUpdateOfAPendingInvitationKeepsItsActivationKey() {
         long userId = saveInvitee(Instant.now(), true);
@@ -1264,6 +1306,163 @@ class UserServiceIntTest {
         assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).isEmpty();
         assertThat(userService.fetchUserByEmail(DEFAULT_EMAIL)).isEmpty();
         assertThat(userService.fetchUserByLogin(REGISTRATION_EMAIL)).isPresent();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "false,false", "true,false", "false,true", "true,true"
+    })
+    void testBindIdentityProvider(boolean activated, boolean active) {
+        user.setActivated(activated);
+        user.setInvited(!activated);
+
+        if (!activated) {
+            user.setActivationKey(ACTIVATION_KEY);
+        }
+
+        User savedUser = saveCachedUser();
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        generateUserToken(savedUser, "1111-1111", LocalDate.now());
+
+        User boundUser = userService.bindIdentityProvider(userId, 5L, "John.Doe@Example.com", active);
+
+        assertThat(boundUser.isActivated()).isEqualTo(active);
+
+        User storedUser = userService.fetchUserByLogin(DEFAULT_LOGIN)
+            .orElseThrow();
+
+        assertThat(storedUser.getActivationKey()).isNull();
+        assertThat(storedUser.getAuthorityIds()).isEqualTo(savedUser.getAuthorityIds());
+        assertThat(storedUser.getEmail()).isEqualTo(DEFAULT_EMAIL);
+        assertThat(storedUser.getIdentityProviderId()).isEqualTo(5L);
+        assertThat(storedUser.getPassword()).isEqualTo(savedUser.getPassword());
+        assertThat(storedUser.getScimUserName()).isEqualTo("John.Doe@Example.com");
+        assertThat(storedUser.getScimUserNameKey()).isEqualTo("john.doe@example.com");
+        assertThat(storedUser.isActivated()).isEqualTo(active);
+        assertThat(persistentTokenRepository.findAllByUserId(userId)).hasSize(active ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {
+        5L, 6L
+    })
+    void testBindIdentityProviderOfABoundUserIsRefused(long identityProviderId) {
+        user.setIdentityProviderId(5L);
+        user.setScimUserName("first");
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        assertThatThrownBy(() -> userService.bindIdentityProvider(userId, identityProviderId, "second", false))
+            .isInstanceOf(IdentityProviderConflictException.class);
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getIdentityProviderId()).isEqualTo(5L);
+            assertThat(storedUser.getScimUserName()).isEqualTo("first");
+            assertThat(storedUser.isActivated()).isTrue();
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testBindIdentityProviderOfAnUnconfirmedRegistrationIsRefused(boolean active) {
+        user.setActivated(false);
+        user.setActivationKey(ACTIVATION_KEY);
+
+        User savedUser = userRepository.save(user);
+
+        long userId = Objects.requireNonNull(savedUser.getId());
+
+        assertThatThrownBy(() -> userService.bindIdentityProvider(userId, 5L, "john", active))
+            .isInstanceOf(IdentityProviderConflictException.class);
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(storedUser -> {
+            assertThat(storedUser.getActivationKey()).isEqualTo(ACTIVATION_KEY);
+            assertThat(storedUser.getIdentityProviderId()).isNull();
+            assertThat(storedUser.isActivated()).isFalse();
+        });
+    }
+
+    @Test
+    void testUnbindIdentityProviderEvictsItsCachedUsers() {
+        user.setIdentityProviderId(5L);
+        user.setScimUserName("john");
+
+        saveCachedUser();
+
+        User otherUser = new User();
+
+        otherUser.setActivated(true);
+        otherUser.setEmail("other@localhost");
+        otherUser.setIdentityProviderId(6L);
+        otherUser.setLogin("other");
+        otherUser.setPassword(user.getPassword());
+
+        userRepository.save(otherUser);
+
+        userService.unbindIdentityProvider(5L);
+
+        assertThat(userService.fetchUserByLogin(DEFAULT_LOGIN)).hasValueSatisfying(unboundUser -> {
+            assertThat(unboundUser.getIdentityProviderId()).isNull();
+            assertThat(unboundUser.getScimUserName()).isNull();
+            assertThat(unboundUser.getScimUserNameKey()).isNull();
+        });
+        assertThat(userService.fetchUserByLogin("other"))
+            .map(User::getIdentityProviderId)
+            .contains(6L);
+
+        changeUser(UserChange.UPDATE_PROFILE);
+
+        assertThat(userService.fetchUserByLogin(REGISTRATION_EMAIL)).hasValueSatisfying(
+            updatedUser -> assertThat(updatedUser.getIdentityProviderId()).isNull());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {
+        false, true
+    })
+    void testSocialSignInOfAUserBoundToAnotherIdentityProviderIsRefused(boolean linked) {
+        if (linked) {
+            user.setAuthProvider(AUTH_PROVIDER);
+            user.setProviderId(PROVIDER_ID);
+        }
+
+        user.setIdentityProviderId(5L);
+
+        User savedUser = userRepository.save(user);
+
+        assertThatThrownBy(() -> signInWithSocialUser(DEFAULT_EMAIL, 6L))
+            .isInstanceOf(IdentityProviderConflictException.class);
+
+        assertThat(userRepository.findById(Objects.requireNonNull(savedUser.getId()))).hasValueSatisfying(
+            storedUser -> {
+                assertThat(storedUser.getAuthProvider()).isEqualTo(savedUser.getAuthProvider());
+                assertThat(storedUser.getFirstName()).isEqualTo(DEFAULT_FIRSTNAME);
+                assertThat(storedUser.getIdentityProviderId()).isEqualTo(5L);
+                assertThat(storedUser.getProviderId()).isEqualTo(savedUser.getProviderId());
+            });
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "5,5", "5,", ",5"
+    })
+    void testSocialSignInKeepsTheIdentityProviderOfTheUser(
+        Long userIdentityProviderId, Long signInIdentityProviderId) {
+
+        user.setIdentityProviderId(userIdentityProviderId);
+
+        userRepository.save(user);
+
+        User signedInUser = signInWithSocialUser(DEFAULT_EMAIL, signInIdentityProviderId);
+
+        assertThat(signedInUser.getProviderId()).isEqualTo(PROVIDER_ID);
+        assertThat(signedInUser.getIdentityProviderId()).isEqualTo(userIdentityProviderId);
     }
 
     @Test
@@ -1428,9 +1627,13 @@ class UserServiceIntTest {
     }
 
     private User signInWithSocialUser(String email) {
+        return signInWithSocialUser(email, null);
+    }
+
+    private User signInWithSocialUser(String email, Long identityProviderId) {
         return userService.findOrCreateSocialUser(
             email, "Changed", "Name", "https://example.com/changed.png", AUTH_PROVIDER, PROVIDER_ID, true,
-            AuthorityConstants.USER);
+            AuthorityConstants.USER, identityProviderId);
     }
 
     private static String generateValidTotpCode() throws CodeGenerationException {
@@ -1466,6 +1669,45 @@ class UserServiceIntTest {
         User savedUser = userRepository.save(user);
 
         return Objects.requireNonNull(savedUser.getId());
+    }
+
+    @Test
+    void testDeleteRemovesTheUserWithItsPersistentTokensAndPublishesTheEvent() {
+        User dbUser = userRepository.save(user);
+
+        generateUserToken(dbUser, "1111-1111", LocalDate.now());
+
+        userService.delete(DEFAULT_LOGIN);
+
+        assertThat(userRepository.findById(dbUser.getId())).isEmpty();
+        assertThat(persistentTokenRepository.findAllByUserId(dbUser.getId())).isEmpty();
+        assertThat(applicationEvents.stream(UserDeletingEvent.class))
+            .containsExactly(new UserDeletingEvent(dbUser.getId()));
+    }
+
+    @Test
+    void testDeleteOfAnUnknownLoginPublishesNoEvent() {
+        userService.delete("unknown-login");
+
+        assertThat(applicationEvents.stream(UserDeletingEvent.class)).isEmpty();
+    }
+
+    @Test
+    void testRemoveNotActivatedUsersPublishesTheEvent() {
+        Instant now = Instant.now();
+
+        when(dateTimeProvider.getNow()).thenReturn(Optional.of(now.minus(4, ChronoUnit.DAYS)));
+
+        user.setActivated(false);
+        user.setActivationKey(ACTIVATION_KEY);
+
+        User dbUser = userRepository.save(user);
+
+        userService.removeNotActivatedUsers();
+
+        assertThat(userRepository.findById(dbUser.getId())).isEmpty();
+        assertThat(applicationEvents.stream(UserDeletingEvent.class))
+            .containsExactly(new UserDeletingEvent(dbUser.getId()));
     }
 
     @SuppressWarnings("PMD.AvoidUsingHardCodedIP")

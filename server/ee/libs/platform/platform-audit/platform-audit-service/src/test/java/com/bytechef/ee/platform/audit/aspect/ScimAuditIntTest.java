@@ -8,7 +8,9 @@
 package com.bytechef.ee.platform.audit.aspect;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.ee.platform.audit.config.AuditIntTestConfiguration;
@@ -21,11 +23,15 @@ import com.bytechef.ee.platform.user.scim.facade.ScimUserFacade;
 import com.bytechef.ee.platform.user.scim.web.filter.ScimBearerTokenAuthenticationFilter;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.service.IdentityProviderServiceImpl;
+import com.bytechef.ee.platform.user.service.ScimGroupServiceImpl;
+import com.bytechef.ee.platform.user.service.ScimUserServiceImpl;
+import com.bytechef.ee.platform.user.util.ScimKeyUtils;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.user.callback.UserCallback;
-import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
+import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.AuthorityServiceImpl;
 import com.bytechef.platform.user.service.UserService;
@@ -34,11 +40,16 @@ import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import com.bytechef.tenant.sql.BaseDataSource;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.jayway.jsonpath.JsonPath;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import javax.sql.DataSource;
+import org.apache.commons.lang3.StringUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -51,14 +62,16 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Import;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
@@ -86,12 +99,15 @@ public class ScimAuditIntTest {
     private static final String EXTERNAL_ID = "00u-external";
     private static final long IDENTITY_PROVIDER_ID = 5L;
     private static final MediaType SCIM_JSON = MediaType.parseMediaType("application/scim+json");
-    private static final String SCIM_API_KEY = "scim-api-key-value";
+    private static final String SCIM_API_KEY = "scim_000001_" + "a_-".repeat(14) + "b";
     private static final String SCIM_PRINCIPAL = "scim:Okta (5)";
     private static final String TENANT_ID = "000001";
     private static final String TENANT_SCHEMA = "bytechef_" + TENANT_ID;
 
-    @Autowired
+    @MockitoSpyBean
+    private AuthorityRepository authorityRepository;
+
+    @MockitoSpyBean
     private AuthorityService authorityService;
 
     @Autowired
@@ -117,8 +133,8 @@ public class ScimAuditIntTest {
         jdbcTemplate.execute("CREATE SCHEMA IF NOT EXISTS " + TENANT_SCHEMA);
 
         List<String> tables = List.of(
-            "\"user\"", "authority", "user_authority", "identity_provider", "identity_provider_domain",
-            "persistent_audit_event", "persistent_audit_event_data");
+            "\"user\"", "authority", "user_authority", "identity_provider", "identity_provider_domain", "scim_group",
+            "scim_group_member", "persistent_audit_event", "persistent_audit_event_data");
 
         for (String table : tables) {
             jdbcTemplate.execute(
@@ -127,9 +143,15 @@ public class ScimAuditIntTest {
         }
 
         jdbcTemplate.update(
+            "INSERT INTO " + TENANT_SCHEMA + ".authority (id, name) SELECT id, name FROM public.authority");
+        jdbcTemplate.update(
             "INSERT INTO " + TENANT_SCHEMA + ".identity_provider (id, name, issuer_uri, client_id, client_secret, " +
-                "scim_api_key) VALUES (?, 'Okta', 'https://okta.example.com', 'client', 'secret', ?)",
-            IDENTITY_PROVIDER_ID, SCIM_API_KEY);
+                "scim_key_hash) VALUES (?, 'Okta', 'https://okta.example.com', 'client', 'secret', ?)",
+            IDENTITY_PROVIDER_ID, ScimKeyUtils.hash(SCIM_API_KEY));
+        jdbcTemplate.update(
+            "INSERT INTO " + TENANT_SCHEMA + ".identity_provider_domain (id, identity_provider_id, domain) " +
+                "VALUES (1, ?, 'example.com')",
+            IDENTITY_PROVIDER_ID);
 
         when(tenantService.getTenantIds()).thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID, TENANT_ID));
 
@@ -153,14 +175,14 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Users"))
-                    .content(userJson("jane", "jane@example.com", "Jane", "Doe", true)))
+                    .content(userJson("jane@example.com", "jane@example.com", "Jane", "Doe", true)))
             .andExpect(MockMvcResultMatchers.status()
                 .isCreated());
 
-        assertThat(countUsers(TENANT_SCHEMA, "jane")).isEqualTo(1);
-        assertThat(countUsers(DEFAULT_SCHEMA, "jane")).isZero();
+        assertThat(countUsers(TENANT_SCHEMA, "jane@example.com")).isEqualTo(1);
+        assertThat(countUsers(DEFAULT_SCHEMA, "jane@example.com")).isZero();
 
-        Long userId = findUserId("jane");
+        Long userId = findUserId("jane@example.com");
         String passwordHash = findUserColumn(userId, "password_hash");
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
@@ -170,7 +192,8 @@ public class ScimAuditIntTest {
         assertThat(auditEventRow.data())
             .containsEntry("result", "SUCCESS")
             .containsEntry("userId", String.valueOf(userId))
-            .containsEntry("login", "jane")
+            .containsEntry("login", "jane@example.com")
+            .containsEntry("userName", "jane@example.com")
             .containsEntry("email", "jane@example.com")
             .containsEntry("externalId", "00u-external")
             .containsEntry("active", "true")
@@ -186,7 +209,7 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Users"))
-                    .content(userJson("jane", "jane.other@example.com", "Jane", "Doe", true)))
+                    .content(userJson("jane.new@example.com", "jane@example.com", "Jane", "Doe", true)))
             .andExpect(MockMvcResultMatchers.status()
                 .isConflict())
             .andExpect(MockMvcResultMatchers.jsonPath("$.scimType")
@@ -195,8 +218,8 @@ public class ScimAuditIntTest {
         assertThat(countUsers(TENANT_SCHEMA, "jane")).isEqualTo(1);
         assertThat(
             jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM " + TENANT_SCHEMA + ".\"user\" WHERE email = ?", Integer.class,
-                "jane.other@example.com")).isZero();
+                "SELECT COUNT(*) FROM " + TENANT_SCHEMA + ".\"user\" WHERE scim_user_name = ?", Integer.class,
+                "jane.new@example.com")).isZero();
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
 
@@ -204,8 +227,8 @@ public class ScimAuditIntTest {
         assertThat(auditEventRow.principal()).isEqualTo(SCIM_PRINCIPAL);
         assertThat(auditEventRow.data())
             .containsEntry("result", "ERROR")
-            .containsEntry("errorClass", DuplicateKeyException.class.getName())
-            .containsEntry("login", "jane")
+            .containsEntry("errorClass", IdentityProviderConflictException.class.getName())
+            .containsEntry("userName", "jane.new@example.com")
             .containsEntry("externalId", "00u-external");
     }
 
@@ -214,13 +237,13 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Users"))
-                    .content(userJson("jane", "jane@example.com", "Jane", "Doe", false)))
+                    .content(userJson("jane@example.com", "jane@example.com", "Jane", "Doe", false)))
             .andExpect(MockMvcResultMatchers.status()
                 .isCreated())
             .andExpect(MockMvcResultMatchers.jsonPath("$.active")
                 .value(false));
 
-        Long userId = findUserId("jane");
+        Long userId = findUserId("jane@example.com");
 
         assertThat(findUserColumn(userId, "activated")).isEqualTo("false");
         assertThat(findUserColumn(userId, "activation_key")).isNull();
@@ -246,7 +269,7 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Users/" + userId))
-                    .content(userJson("jane", "jane@example.com", "Janet", "Doe", true)))
+                    .content(userJson("jane@example.com", "jane@example.com", "Janet", "Doe", true)))
             .andExpect(MockMvcResultMatchers.status()
                 .isOk());
 
@@ -273,20 +296,20 @@ public class ScimAuditIntTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.itemsPerPage")
                 .value(2))
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources[0].userName")
-                .value("bert"))
+                .value("bert@example.com"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources[1].userName")
-                .value("carl"));
+                .value("carl@example.com"));
 
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.get("/api/scim/v2/Users"))
-                    .param("filter", "userName eq \"BERT\""))
+                    .param("filter", "userName eq \"BERT@example.com\""))
             .andExpect(MockMvcResultMatchers.status()
                 .isOk())
             .andExpect(MockMvcResultMatchers.jsonPath("$.totalResults")
                 .value(1))
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources[0].userName")
-                .value("bert"));
+                .value("bert@example.com"));
 
         assertNoAuditEvents();
     }
@@ -306,7 +329,7 @@ public class ScimAuditIntTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources.length()")
                 .value(3))
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources[1].userName")
-                .value("bert"))
+                .value("bert@example.com"))
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources[1].active")
                 .value(false));
 
@@ -322,7 +345,7 @@ public class ScimAuditIntTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.startIndex")
                 .value(2))
             .andExpect(MockMvcResultMatchers.jsonPath("$.Resources[0].userName")
-                .value("bert"));
+                .value("bert@example.com"));
 
         mockMvc
             .perform(
@@ -343,13 +366,13 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Users"))
-                    .content(userJson("jane", "jane@example.com", "Jane", "Doe", true)))
+                    .content(userJson("jane@example.com", "jane@example.com", "Jane", "Doe", true)))
             .andExpect(MockMvcResultMatchers.status()
                 .isCreated())
             .andExpect(MockMvcResultMatchers.jsonPath("$.externalId")
                 .value(EXTERNAL_ID));
 
-        Long userId = findUserId("jane");
+        Long userId = findUserId("jane@example.com");
 
         assertThat(findUserColumn(userId, "external_id")).isEqualTo(EXTERNAL_ID);
 
@@ -392,7 +415,7 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Users/" + userId))
-                    .content(userJson("jane", "jane@example.com", "Jane", "Doe", true, "00u-replaced")))
+                    .content(userJson("jane@example.com", "jane@example.com", "Jane", "Doe", true, "00u-replaced")))
             .andExpect(MockMvcResultMatchers.status()
                 .isOk())
             .andExpect(MockMvcResultMatchers.jsonPath("$.externalId")
@@ -415,21 +438,22 @@ public class ScimAuditIntTest {
 
     @Test
     public void testReplaceUserRecordsTheChangedFields() throws Exception {
-        long groupId = createGroup("ROLE_ENGINEERING");
+        long authorityId = findAuthorityId("ROLE_ADMIN");
         long userId = createUser("jane", "jane@example.com", true);
 
-        assignGroup(userId, groupId);
+        assignAuthority(userId, authorityId);
 
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Users/" + userId))
-                    .content(userJson("jane.doe", "jane.doe@example.com", "Janet", "Doe", true)))
+                    .content(userJson("jane.doe@example.com", "jane.doe@example.com", "Janet", "Doe", true)))
             .andExpect(MockMvcResultMatchers.status()
                 .isOk());
 
-        assertThat(findUserColumn(userId, "login")).isEqualTo("jane.doe");
+        assertThat(findUserColumn(userId, "login")).isEqualTo("jane");
+        assertThat(findUserColumn(userId, "scim_user_name")).isEqualTo("jane.doe@example.com");
         assertThat(findUserColumn(userId, "first_name")).isEqualTo("Janet");
-        assertThat(findGroupIds(userId)).containsExactly(groupId);
+        assertThat(findAuthorityIds(userId)).contains(authorityId);
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
 
@@ -438,12 +462,13 @@ public class ScimAuditIntTest {
         assertThat(auditEventRow.data())
             .containsEntry("result", "SUCCESS")
             .containsEntry("userId", String.valueOf(userId))
-            .containsEntry("login", "jane.doe")
+            .containsEntry("login", "jane")
+            .containsEntry("userName", "jane.doe@example.com")
             .containsEntry("email", "jane.doe@example.com")
             .containsEntry("externalId", "00u-external")
             .containsEntry("active", "true")
-            .containsEntry("changedFields", "login,email,firstName")
-            .containsEntry("previousLogin", "jane")
+            .containsEntry("changedFields", "userName,email,firstName")
+            .containsEntry("previousUserName", "jane@example.com")
             .containsEntry("previousEmail", "jane@example.com")
             .doesNotContainKey("previousActive");
     }
@@ -455,7 +480,7 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Users/" + userId))
-                    .content(userJson("jane", "jane@example.com", "Jane", "Doe", false)))
+                    .content(userJson("jane@example.com", "jane@example.com", "Jane", "Doe", false)))
             .andExpect(MockMvcResultMatchers.status()
                 .isOk());
 
@@ -699,7 +724,7 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Users"))
-                    .content(userJson("john", "john@example.com", "John", "Doe", true, tooLongExternalId)))
+                    .content(userJson("john@example.com", "john@example.com", "John", "Doe", true, tooLongExternalId)))
             .andExpect(MockMvcResultMatchers.status()
                 .isBadRequest())
             .andExpect(MockMvcResultMatchers.jsonPath("$.schemas[0]")
@@ -709,14 +734,14 @@ public class ScimAuditIntTest {
             .andExpect(MockMvcResultMatchers.jsonPath("$.status")
                 .value("400"));
 
-        assertThat(countUsers(TENANT_SCHEMA, "john")).isZero();
+        assertThat(countUsers(TENANT_SCHEMA, "john@example.com")).isZero();
 
         long userId = createUser("jane", "jane@example.com", true);
 
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Users/" + userId))
-                    .content(userJson("jane", "jane@example.com", "Jane", "Doe", true, tooLongExternalId)))
+                    .content(userJson("jane@example.com", "jane@example.com", "Jane", "Doe", true, tooLongExternalId)))
             .andExpect(MockMvcResultMatchers.status()
                 .isBadRequest())
             .andExpect(MockMvcResultMatchers.jsonPath("$.scimType")
@@ -745,34 +770,39 @@ public class ScimAuditIntTest {
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Users"))
-                    .content(userJson("john", "john@example.com", "John", "Doe", true, externalId)))
+                    .content(userJson("john@example.com", "john@example.com", "John", "Doe", true, externalId)))
             .andExpect(MockMvcResultMatchers.status()
                 .isCreated());
 
-        assertThat(findUserColumn(findUserId("john"), "external_id")).isEqualTo(externalId);
+        assertThat(findUserColumn(findUserId("john@example.com"), "external_id")).isEqualTo(externalId);
     }
 
     @Test
-    public void testDeleteUserRecordsTheUserCapturedBeforeTheDelete() throws Exception {
+    public void testDeleteUserRecordsOneDeactivationAndKeepsTheUser() throws Exception {
         long userId = createUser("jane", "jane@example.com", true);
 
-        mockMvc
-            .perform(scimRequest(MockMvcRequestBuilders.delete("/api/scim/v2/Users/" + userId)))
-            .andExpect(MockMvcResultMatchers.status()
-                .isNoContent());
+        for (int i = 0; i < 2; i++) {
+            mockMvc
+                .perform(scimRequest(MockMvcRequestBuilders.delete("/api/scim/v2/Users/" + userId)))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isNoContent());
+        }
 
-        assertThat(countUsers(TENANT_SCHEMA, "jane")).isZero();
+        assertThat(findUserColumn(userId, "activated")).isEqualTo("false");
+        assertThat(findUserColumn(userId, "identity_provider_id")).isEqualTo(String.valueOf(IDENTITY_PROVIDER_ID));
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
 
-        assertThat(auditEventRow.eventType()).isEqualTo(ScimUserAuditEvents.SCIM_USER_DELETED);
+        assertThat(auditEventRow.eventType()).isEqualTo(ScimUserAuditEvents.SCIM_USER_DEACTIVATED);
         assertThat(auditEventRow.principal()).isEqualTo(SCIM_PRINCIPAL);
         assertThat(auditEventRow.data())
             .containsEntry("result", "SUCCESS")
             .containsEntry("userId", String.valueOf(userId))
             .containsEntry("login", "jane")
             .containsEntry("email", "jane@example.com")
-            .doesNotContainKey("active");
+            .containsEntry("active", "false")
+            .containsEntry("previousActive", "true")
+            .containsEntry("changedFields", "active");
     }
 
     @Test
@@ -814,18 +844,72 @@ public class ScimAuditIntTest {
     }
 
     @Test
-    public void testCreateGroupRecordsTheCreatedGroup() throws Exception {
-        mockMvc
-            .perform(
-                scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Groups"))
-                    .content(groupJson("ROLE_ENGINEERING")))
-            .andExpect(MockMvcResultMatchers.status()
-                .isCreated());
+    public void testNoGroupRequestReadsOrChangesTheAuthorities() throws Exception {
+        long userId = createUser("jane", "jane@example.com", true);
 
-        assertThat(countAuthorities(DEFAULT_SCHEMA, "ROLE_ENGINEERING")).isZero();
+        assignAuthority(userId, findAuthorityId("ROLE_USER"));
 
-        Long groupId = jdbcTemplate.queryForObject(
-            "SELECT id FROM " + TENANT_SCHEMA + ".authority WHERE name = ?", Long.class, "ROLE_ENGINEERING");
+        List<Map<String, Object>> authorities = getAuthorities();
+        List<Long> authorityIds = findAuthorityIds(userId);
+
+        assertThat(authorityIds).hasSize(1);
+
+        clearInvocations(authorityRepository, authorityService);
+
+        for (String displayName : List.of("ROLE_ADMIN", "ROLE_USER", "Finance")) {
+            mockMvc
+                .perform(
+                    scimRequest(MockMvcRequestBuilders.get("/api/scim/v2/Groups"))
+                        .param("filter", "displayName eq \"" + displayName + "\""))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.totalResults")
+                    .value(0));
+
+            String groupPath = createGroup(displayName, userId);
+
+            mockMvc.perform(scimRequest(MockMvcRequestBuilders.get(groupPath)))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.members[0].value")
+                    .value(String.valueOf(userId)));
+
+            mockMvc
+                .perform(
+                    scimRequest(MockMvcRequestBuilders.put(groupPath))
+                        .content(groupJson(displayName, userId)))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk());
+            mockMvc
+                .perform(
+                    scimRequest(MockMvcRequestBuilders.patch(groupPath))
+                        .content(
+                            patchOperationsJson(
+                                "{\"op\": \"Remove\", \"path\": \"members[value eq \\\"" + userId + "\\\"]\"}," +
+                                    "{\"op\": \"Add\", \"path\": \"members\", \"value\": [{\"value\": \"" + userId +
+                                    "\"}]}")))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isNoContent());
+
+            assertThat(getAuthorities()).isEqualTo(authorities);
+            assertThat(findAuthorityIds(userId)).isEqualTo(authorityIds);
+
+            mockMvc.perform(scimRequest(MockMvcRequestBuilders.delete(groupPath)))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isNoContent());
+
+            assertThat(getAuthorities()).isEqualTo(authorities);
+            assertThat(findAuthorityIds(userId)).isEqualTo(authorityIds);
+        }
+
+        verifyNoInteractions(authorityRepository, authorityService);
+    }
+
+    @Test
+    public void testCreateGroupRecordsTheNumbersOfItsMembers() throws Exception {
+        long userId = createUser("jane", "jane@example.com", true);
+
+        String groupPath = createGroup("Finance", userId, userId + 1000);
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
 
@@ -833,101 +917,135 @@ public class ScimAuditIntTest {
         assertThat(auditEventRow.principal()).isEqualTo(SCIM_PRINCIPAL);
         assertThat(auditEventRow.data())
             .containsEntry("result", "SUCCESS")
-            .containsEntry("groupId", String.valueOf(groupId))
-            .containsEntry("name", "ROLE_ENGINEERING");
+            .containsEntry("groupId", StringUtils.substringAfterLast(groupPath, "/"))
+            .containsEntry("name", "Finance")
+            .containsEntry("addedMembers", "1")
+            .containsEntry("removedMembers", "0")
+            .containsEntry("skippedMembers", "1");
     }
 
     @Test
-    public void testReplaceGroupRecordsThePreviousName() throws Exception {
-        long groupId = createGroup("ROLE_ENGINEERING");
+    public void testReplaceGroupRecordsTheChanges() throws Exception {
+        long janeId = createUser("jane", "jane@example.com", true);
+        long johnId = createUser("john", "john@example.com", true);
+
+        String groupPath = createGroup("Finance", janeId);
+
+        deleteAuditEvents();
 
         mockMvc
             .perform(
-                scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Groups/" + groupId))
-                    .content(groupJson("ROLE_PLATFORM")))
+                scimRequest(MockMvcRequestBuilders.put(groupPath))
+                    .content(groupJson("Accounting", johnId)))
             .andExpect(MockMvcResultMatchers.status()
                 .isOk());
-
-        assertThat(countAuthorities(TENANT_SCHEMA, "ROLE_PLATFORM")).isEqualTo(1);
-        assertThat(countAuthorities(TENANT_SCHEMA, "ROLE_ENGINEERING")).isZero();
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
 
         assertThat(auditEventRow.eventType()).isEqualTo(ScimGroupAuditEvents.SCIM_GROUP_UPDATED);
-        assertThat(auditEventRow.principal()).isEqualTo(SCIM_PRINCIPAL);
         assertThat(auditEventRow.data())
-            .containsEntry("result", "SUCCESS")
-            .containsEntry("groupId", String.valueOf(groupId))
-            .containsEntry("name", "ROLE_PLATFORM")
-            .containsEntry("previousName", "ROLE_ENGINEERING");
+            .containsEntry("name", "Accounting")
+            .containsEntry("previousName", "Finance")
+            .containsEntry("addedMembers", "1")
+            .containsEntry("removedMembers", "1")
+            .containsEntry("skippedMembers", "0");
     }
 
     @Test
-    public void testDeleteGroupRecordsTheGroupCapturedBeforeTheDelete() throws Exception {
-        long groupId = createGroup("ROLE_ENGINEERING");
+    public void testPatchGroupRecordsTheChanges() throws Exception {
+        long janeId = createUser("jane", "jane@example.com", true);
+        long johnId = createUser("john", "john@example.com", true);
+
+        String groupPath = createGroup("Finance", janeId);
+
+        deleteAuditEvents();
 
         mockMvc
-            .perform(scimRequest(MockMvcRequestBuilders.delete("/api/scim/v2/Groups/" + groupId)))
+            .perform(
+                scimRequest(MockMvcRequestBuilders.patch(groupPath))
+                    .content(
+                        patchOperationsJson(
+                            "{\"op\": \"Remove\", \"path\": \"members\"}," +
+                                "{\"op\": \"Add\", \"path\": \"members\", \"value\": [{\"value\": \"" + johnId +
+                                "\"}, {\"value\": \"unknown\"}]}")))
             .andExpect(MockMvcResultMatchers.status()
                 .isNoContent());
 
-        assertThat(countAuthorities(TENANT_SCHEMA, "ROLE_ENGINEERING")).isZero();
+        AuditEventRow auditEventRow = getSingleAuditEvent();
+
+        assertThat(auditEventRow.eventType()).isEqualTo(ScimGroupAuditEvents.SCIM_GROUP_PATCHED);
+        assertThat(auditEventRow.data())
+            .containsEntry("name", "Finance")
+            .doesNotContainKey("previousName")
+            .containsEntry("addedMembers", "1")
+            .containsEntry("removedMembers", "1")
+            .containsEntry("skippedMembers", "1");
+    }
+
+    @Test
+    public void testDeleteGroupRecordsItsNameOnce() throws Exception {
+        String groupPath = createGroup("Finance");
+
+        deleteAuditEvents();
+
+        mockMvc.perform(scimRequest(MockMvcRequestBuilders.delete(groupPath)))
+            .andExpect(MockMvcResultMatchers.status()
+                .isNoContent());
+        mockMvc.perform(scimRequest(MockMvcRequestBuilders.delete(groupPath)))
+            .andExpect(MockMvcResultMatchers.status()
+                .isNotFound());
 
         AuditEventRow auditEventRow = getSingleAuditEvent();
 
         assertThat(auditEventRow.eventType()).isEqualTo(ScimGroupAuditEvents.SCIM_GROUP_DELETED);
-        assertThat(auditEventRow.principal()).isEqualTo(SCIM_PRINCIPAL);
         assertThat(auditEventRow.data())
-            .containsEntry("result", "SUCCESS")
-            .containsEntry("groupId", String.valueOf(groupId))
-            .containsEntry("name", "ROLE_ENGINEERING");
+            .containsEntry("groupId", StringUtils.substringAfterLast(groupPath, "/"))
+            .containsEntry("name", "Finance");
     }
 
     @Test
-    public void testGroupDisplayNameLongerThan50CharactersIsRejectedBeforeAnythingIsWritten() throws Exception {
-        String tooLongDisplayName = "G".repeat(51);
+    public void testCreateGroupWithATakenNameRecordsAnError() throws Exception {
+        createGroup("Finance");
+
+        deleteAuditEvents();
 
         mockMvc
             .perform(
                 scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Groups"))
-                    .content(groupJson(tooLongDisplayName)))
+                    .content(groupJson("FINANCE")))
             .andExpect(MockMvcResultMatchers.status()
-                .isBadRequest())
+                .isConflict())
             .andExpect(MockMvcResultMatchers.jsonPath("$.scimType")
-                .value("invalidValue"));
+                .value("uniqueness"));
 
-        assertThat(countAuthorities(TENANT_SCHEMA, tooLongDisplayName)).isZero();
+        AuditEventRow auditEventRow = getSingleAuditEvent();
 
-        long groupId = createGroup("ROLE_ENGINEERING");
-
-        mockMvc
-            .perform(
-                scimRequest(MockMvcRequestBuilders.put("/api/scim/v2/Groups/" + groupId))
-                    .content(groupJson(tooLongDisplayName)))
-            .andExpect(MockMvcResultMatchers.status()
-                .isBadRequest())
-            .andExpect(MockMvcResultMatchers.jsonPath("$.scimType")
-                .value("invalidValue"));
-
-        assertThat(countAuthorities(TENANT_SCHEMA, "ROLE_ENGINEERING")).isEqualTo(1);
-
-        assertNoAuditEvents();
+        assertThat(auditEventRow.eventType()).isEqualTo(ScimGroupAuditEvents.SCIM_GROUP_CREATED);
+        assertThat(auditEventRow.data())
+            .containsEntry("result", "ERROR")
+            .containsEntry("name", "FINANCE");
     }
 
     @Test
-    public void testDeleteOfMissingGroupRecordsNothing() throws Exception {
-        mockMvc
-            .perform(scimRequest(MockMvcRequestBuilders.delete("/api/scim/v2/Groups/" + Long.MAX_VALUE)))
-            .andExpect(MockMvcResultMatchers.status()
-                .isNotFound());
+    public void testReadingGroupsRecordsNothing() throws Exception {
+        String groupPath = createGroup("Finance");
+
+        deleteAuditEvents();
+
+        for (String path : List.of("/api/scim/v2/Groups", groupPath)) {
+            mockMvc.perform(scimRequest(MockMvcRequestBuilders.get(path)))
+                .andExpect(MockMvcResultMatchers.status()
+                    .isOk());
+        }
 
         assertNoAuditEvents();
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private void assignGroup(long userId, long groupId) {
+    private void assignAuthority(long userId, long authorityId) {
         jdbcTemplate.update(
-            "INSERT INTO " + TENANT_SCHEMA + ".user_authority (user_id, authority_id) VALUES (?, ?)", userId, groupId);
+            "INSERT INTO " + TENANT_SCHEMA + ".user_authority (user_id, authority_id) VALUES (?, ?)", userId,
+            authorityId);
     }
 
     private void assertNoAuditEvents() {
@@ -941,26 +1059,23 @@ public class ScimAuditIntTest {
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private Integer countAuthorities(String schema, String name) {
-        return jdbcTemplate.queryForObject(
-            "SELECT COUNT(*) FROM " + schema + ".authority WHERE name = ?", Integer.class, name);
-    }
-
-    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
     private Integer countUsers(String schema, String login) {
         return jdbcTemplate.queryForObject(
             "SELECT COUNT(*) FROM " + schema + ".\"user\" WHERE login = ?", Integer.class, login);
     }
 
-    private long createGroup(String name) {
-        Authority authority = new Authority();
+    private String createGroup(String displayName, Long... memberIds) throws Exception {
+        MvcResult mvcResult = mockMvc
+            .perform(
+                scimRequest(MockMvcRequestBuilders.post("/api/scim/v2/Groups"))
+                    .content(groupJson(displayName, memberIds)))
+            .andExpect(MockMvcResultMatchers.status()
+                .isCreated())
+            .andReturn();
 
-        authority.setName(name);
+        MockHttpServletResponse response = mvcResult.getResponse();
 
-        Authority createdAuthority =
-            TenantContext.callWithTenantId(TENANT_ID, () -> authorityService.create(authority));
-
-        return createdAuthority.getId();
+        return JsonPath.read(response.getContentAsString(), "$.meta.location");
     }
 
     private long createUser(String login, String email, boolean activated) {
@@ -972,21 +1087,33 @@ public class ScimAuditIntTest {
         adminUserDTO.setLastName("Doe");
         adminUserDTO.setLogin(login);
 
-        User user = TenantContext.callWithTenantId(TENANT_ID, () -> userService.create(adminUserDTO));
+        User user = TenantContext.callWithTenantId(TENANT_ID, () -> {
+            User createdUser = userService.create(adminUserDTO);
 
-        if (!activated) {
-            user.setActivated(false);
-
-            TenantContext.runWithTenantId(TENANT_ID, () -> userService.save(user));
-        }
+            return userService.bindIdentityProvider(createdUser.getId(), IDENTITY_PROVIDER_ID, email, activated);
+        });
 
         return user.getId();
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
-    private List<Long> findGroupIds(long userId) {
+    private void deleteAuditEvents() {
+        jdbcTemplate.update("DELETE FROM " + TENANT_SCHEMA + ".persistent_audit_event_data");
+        jdbcTemplate.update("DELETE FROM " + TENANT_SCHEMA + ".persistent_audit_event");
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private long findAuthorityId(String name) {
+        return Objects.requireNonNull(
+            jdbcTemplate.queryForObject(
+                "SELECT id FROM " + TENANT_SCHEMA + ".authority WHERE name = ?", Long.class, name));
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<Long> findAuthorityIds(long userId) {
         return jdbcTemplate.queryForList(
-            "SELECT authority_id FROM " + TENANT_SCHEMA + ".user_authority WHERE user_id = ?", Long.class, userId);
+            "SELECT authority_id FROM " + TENANT_SCHEMA + ".user_authority WHERE user_id = ? ORDER BY authority_id",
+            Long.class, userId);
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
@@ -999,6 +1126,11 @@ public class ScimAuditIntTest {
     private Long findUserId(String login) {
         return jdbcTemplate.queryForObject(
             "SELECT id FROM " + TENANT_SCHEMA + ".\"user\" WHERE login = ?", Long.class, login);
+    }
+
+    @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
+    private List<Map<String, Object>> getAuthorities() {
+        return jdbcTemplate.queryForList("SELECT * FROM " + TENANT_SCHEMA + ".authority ORDER BY id");
     }
 
     @SuppressFBWarnings("SQL_INJECTION_SPRING_JDBC")
@@ -1020,14 +1152,18 @@ public class ScimAuditIntTest {
         return new AuditEventRow((String) auditEvent.get("event_type"), (String) auditEvent.get("principal"), data);
     }
 
-    private static String groupJson(String displayName) {
+    private static String groupJson(String displayName, Long... memberIds) {
+        String members = Arrays.stream(memberIds)
+            .map(memberId -> "{\"value\": \"" + memberId + "\"}")
+            .collect(Collectors.joining(","));
+
         return """
             { \
               "schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], \
               "displayName": "%s", \
-              "members": [] \
+              "members": [%s] \
             } \
-            """.formatted(displayName);
+            """.formatted(displayName, members);
     }
 
     private static String patchJson(String operationBody) {
@@ -1082,8 +1218,8 @@ public class ScimAuditIntTest {
     @TestConfiguration(proxyBeanMethods = false)
     @Import({
         AuthorityServiceImpl.class, IdentityProviderServiceImpl.class, ScimGroupAuditMapper.class,
-        ScimGroupFacade.class, ScimUserAuditMapper.class, ScimUserFacade.class, UserCallback.class,
-        UserServiceImpl.class
+        ScimGroupFacade.class, ScimGroupServiceImpl.class, ScimUserAuditMapper.class, ScimUserFacade.class,
+        ScimUserServiceImpl.class, UserCallback.class, UserServiceImpl.class
     })
     static class Config {
 

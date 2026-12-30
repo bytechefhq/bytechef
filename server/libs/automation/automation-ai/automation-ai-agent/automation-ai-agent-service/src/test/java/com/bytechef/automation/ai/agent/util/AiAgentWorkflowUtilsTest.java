@@ -43,6 +43,7 @@ import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.SubAgentResolv
 import com.bytechef.automation.ai.agent.util.AiAgentWorkflowUtils.ToolResolver;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.component.ComponentHandler;
+import com.bytechef.component.discord.DiscordComponentHandler;
 import com.bytechef.component.microsoft.teams.bot.MicrosoftTeamsBotComponentHandler;
 import com.bytechef.component.slack.SlackComponentHandler;
 import com.bytechef.component.telegram.TelegramComponentHandler;
@@ -311,7 +312,7 @@ class AiAgentWorkflowUtilsTest {
             .filteredOn(approvalChannel -> "discord/v1/discord".equals(approvalChannel.get("type")))
             .singleElement()
             .extracting(approvalChannel -> approvalChannel.get("parameters"))
-            .isEqualTo(Map.of("channelId", "${discord_1.conversationId}"));
+            .isEqualTo(Map.of("answeredThroughTrigger", true, "channelId", "${discord_1.conversationId}"));
     }
 
     @Test
@@ -2337,6 +2338,29 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
+    void testDiscordAgentAsksInItsConversation() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("discord", 20L, 0, Map.of())), List.of(),
+            createComponentChannelResolver(new DiscordComponentHandler()));
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels).hasSize(1);
+
+        Map<String, Object> questionChannel = questionChannels.getFirst();
+
+        assertThat(questionChannel.get("name")).isEqualTo("discord_1_question");
+        assertThat(questionChannel.get("type")).isEqualTo("discord/v1/discord");
+        assertThat(parameters(questionChannel)).containsOnly(
+            entry("answeredThroughTrigger", true), entry("channelId", "${discord_1.conversationId}"),
+            entry("questionConversationId", "${discord_1.conversationId}"),
+            entry("questionPersonId", "${discord_1.personId}"), entry("questionTriggerName", "discord_1"));
+
+        assertClusterElementConnectionsBlock(questionChannel, "discord");
+    }
+
+    @Test
     void testWhatsAppAgentAsksInItsChat() {
         Map<String, Object> clusterElements = generateClusterElements(
             createAgent(), List.of(createChannel("whatsapp", 20L, 0, Map.of())), List.of(),
@@ -2435,9 +2459,27 @@ class AiAgentWorkflowUtilsTest {
     }
 
     @Test
-    void testChannelsWithoutAPersonAskOverNoChannel() {
-        assertNoQuestionChannel(
-            "microsoftTeamsBot", createComponentChannelResolver(new MicrosoftTeamsBotComponentHandler()));
+    void testMicrosoftTeamsAgentAsksInItsConversation() {
+        Map<String, Object> clusterElements = generateClusterElements(
+            createAgent(), List.of(createChannel("microsoftTeamsBot", 20L, 0, Map.of())), List.of(),
+            createComponentChannelResolver(new MicrosoftTeamsBotComponentHandler()));
+
+        List<Map<String, Object>> questionChannels = approvalChannels(
+            toolByType(clusterElements, "aiAgentUtils/v1/askUserQuestionTool"));
+
+        assertThat(questionChannels).hasSize(1);
+
+        Map<String, Object> questionChannel = questionChannels.getFirst();
+
+        assertThat(questionChannel.get("type")).isEqualTo("microsoftTeamsBot/v1/microsoftTeamsBot");
+        assertThat(parameters(questionChannel)).containsOnly(
+            entry("conversationId", "${microsoftTeamsBot_1.conversationId}"),
+            entry("questionConversationId", "${microsoftTeamsBot_1.conversationId}"),
+            entry("questionPersonId", "${microsoftTeamsBot_1.fromId}"),
+            entry("questionTriggerName", "microsoftTeamsBot_1"),
+            entry("serviceUrl", "${microsoftTeamsBot_1.serviceUrl}"));
+
+        assertClusterElementConnectionsBlock(questionChannel, "microsoftTeamsBot");
     }
 
     @Test

@@ -21,12 +21,14 @@ import com.bytechef.ee.ai.hub.agent.AiHubRunState;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.InFlightRun;
 import com.bytechef.ee.ai.hub.agent.WebhookBridgeAgent;
+import com.bytechef.ee.ai.hub.agent.WorkflowChatRequestFollower;
 import com.bytechef.ee.ai.hub.config.ConditionalOnAiHub;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.domain.AiHubChatKind;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
+import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.exception.AiHubChatErrorType;
 import com.bytechef.ee.ai.hub.service.AiHubChatArtifactService;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
@@ -89,6 +91,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     private final UserService userService;
     private final ProjectDeploymentFacade projectDeploymentFacade;
     private final WebhookBridgeAgent webhookBridgeAgent;
+    private final WorkflowChatRequestFollower workflowChatRequestFollower;
 
     @SuppressFBWarnings("EI")
     public AiHubChatFacadeImpl(
@@ -98,7 +101,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         AiHubAgents aiHubAgents,
         AiHubToolApprovalService aiHubToolApprovalService, UserService userService,
         ProjectDeploymentFacade projectDeploymentFacade, PropertyService propertyService,
-        WebhookBridgeAgent webhookBridgeAgent) {
+        WebhookBridgeAgent webhookBridgeAgent, WorkflowChatRequestFollower workflowChatRequestFollower) {
 
         this.aiHubChatArtifactService = aiHubChatArtifactService;
         this.aiHubChatService = aiHubChatService;
@@ -112,6 +115,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
         this.userService = userService;
         this.projectDeploymentFacade = projectDeploymentFacade;
         this.webhookBridgeAgent = webhookBridgeAgent;
+        this.workflowChatRequestFollower = workflowChatRequestFollower;
     }
 
     @Override
@@ -172,14 +176,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     public String decideWorkflowChatApproval(
         long workspaceId, long id, String resumeId, @Nullable Boolean approved, Map<String, ?> formData) {
 
-        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
-
-        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
-
-        if (!aiHubChatKind.isWebhookBridged()) {
-            throw new NotFoundException(
-                "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND);
-        }
+        AiHubChat aiHubChat = getWorkflowChat(workspaceId, id);
 
         String threadId = aiHubChat.getThreadId();
         String runId = UUID.randomUUID()
@@ -231,6 +228,15 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         return aiHubChatService.findNotDeletedByThreadId(threadId)
             .filter(aiHubChat -> isWorkflowChatOf(aiHubChat, workspaceId, userId));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and hasPermission(#id, 'AiHubChat', 'WORKFLOW_VIEW') "
+        + "and isResourceOwner(#id, 'AiHubChat')")
+    public WorkflowChatRequestUpdate followWorkflowChatRequests(long workspaceId, long id) {
+        AiHubChat aiHubChat = getWorkflowChat(workspaceId, id);
+
+        return workflowChatRequestFollower.follow(aiHubChat.getThreadId());
     }
 
     @Override
@@ -315,7 +321,7 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
 
         LocalAgent agent = aiHubChatKind.isWebhookBridged() ? webhookBridgeAgent : aiHubAgents.get(mode);
 
-        InFlightRun run = inFlightAiHubRunRegistry.tryStart(threadId, agUiParameters.getRunId())
+        InFlightRun run = tryStartTurn(aiHubChat, agUiParameters.getRunId())
             .orElseThrow(() -> new ConflictException(TURN_IN_FLIGHT, AiHubChatErrorType.TURN_IN_FLIGHT));
 
         try {
@@ -343,6 +349,14 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
     @Override
     @PreAuthorize("hasPermission(#id, 'AiHubChat', 'AI_HUB_VIEW') and isResourceOwner(#id, 'AiHubChat')")
     public OptionalInt truncateChatMessages(long workspaceId, long id, String messageId, boolean keepMessage) {
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        if (aiHubChatKind.isWebhookBridged()) {
+            inFlightAiHubRunRegistry.awaitHoldRelease(aiHubChat.getThreadId());
+        }
+
         return aiHubChatService.truncateMessages(id, workspaceId, messageId, keepMessage);
     }
 
@@ -364,6 +378,19 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
             .filter(User::isActivated)
             .map(User::getEmail)
             .orElse("");
+    }
+
+    private AiHubChat getWorkflowChat(long workspaceId, long id) {
+        AiHubChat aiHubChat = aiHubChatService.getChat(id, workspaceId);
+
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+
+        if (!aiHubChatKind.isWebhookBridged()) {
+            throw new NotFoundException(
+                "This chat holds no such approval", AiHubChatErrorType.WORKFLOW_APPROVAL_NOT_FOUND);
+        }
+
+        return aiHubChat;
     }
 
     private static boolean isWorkflowChatOf(AiHubChat aiHubChat, long workspaceId, long userId) {
@@ -435,5 +462,20 @@ public class AiHubChatFacadeImpl implements AiHubChatFacade {
                 EnvironmentContext.set(previousEnvironment);
             }
         }
+    }
+
+    private Optional<InFlightRun> tryStartTurn(AiHubChat aiHubChat, @Nullable String runId) {
+        AiHubChatKind aiHubChatKind = aiHubChat.getKind();
+        String threadId = aiHubChat.getThreadId();
+
+        Optional<InFlightRun> runOptional = inFlightAiHubRunRegistry.tryStart(threadId, runId);
+
+        if (runOptional.isPresent() || !aiHubChatKind.isWebhookBridged()) {
+            return runOptional;
+        }
+
+        inFlightAiHubRunRegistry.awaitHoldRelease(threadId);
+
+        return inFlightAiHubRunRegistry.tryStart(threadId, runId);
     }
 }

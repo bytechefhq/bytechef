@@ -62,7 +62,8 @@ class MicrosoftTeamsBotCardUpdaterTest {
             })
             .build();
 
-        cardUpdater = new MicrosoftTeamsBotCardUpdater(botFrameworkTokens, clock, restClient, Runnable::run);
+        cardUpdater = new MicrosoftTeamsBotCardUpdater(
+            new MicrosoftTeamsBotClient(botFrameworkTokens, restClient), clock, Runnable::run);
 
         when(botFrameworkTokens.getToken(anyString(), anyString(), anyString())).thenReturn("bot-token");
         when(clock.instant()).thenReturn(NOW);
