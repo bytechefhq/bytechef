@@ -69,7 +69,7 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         ComponentDefinition componentDefinition = componentCatalog.getComponentDefinition(componentName);
 
-        if (scriptCaller != ScriptCaller.WORKFLOW) {
+        if (scriptCaller.isAgent()) {
             checkCodeComponent(componentDefinition.getName());
         }
 
@@ -80,7 +80,7 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
         ComponentConnection componentConnection = connectionName == null
             ? getFirstComponentConnection(componentDefinition.getName()) : getComponentConnection(connectionName);
 
-        if (scriptCaller != ScriptCaller.WORKFLOW && componentConnection != null) {
+        if (scriptCaller.isAgent() && componentConnection != null) {
             checkComponentConnection(componentConnection, componentDefinition.getName());
         }
 
@@ -93,7 +93,7 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         Map<String, ComponentConnection> callComponentConnections = composedClusterElements.connections();
 
-        if (scriptCaller != ScriptCaller.WORKFLOW) {
+        if (scriptCaller.isAgent()) {
             callComponentConnections = new HashMap<>();
 
             checkClusterElements(
@@ -124,7 +124,7 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
             return clusterElementContextAware.withoutRunControl();
         }
 
-        if (scriptCaller != ScriptCaller.WORKFLOW && jobContextAware instanceof ActionContextAware actionContextAware) {
+        if (scriptCaller.isAgent() && jobContextAware instanceof ActionContextAware actionContextAware) {
             return actionContextAware.withoutRunControl();
         }
 
@@ -209,7 +209,7 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
     private @Nullable ComponentConnection getClusterElementComponentConnection(String componentName) {
         return getFirstComponentConnection(
-            scriptCaller == ScriptCaller.WORKFLOW ? componentName : getComponentName(componentName));
+            scriptCaller.isAgent() ? getComponentName(componentName) : componentName);
     }
 
     private ComponentConnection getComponentConnection(String connectionName) {

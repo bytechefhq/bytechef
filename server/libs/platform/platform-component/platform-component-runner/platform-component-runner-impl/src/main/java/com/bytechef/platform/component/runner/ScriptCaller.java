@@ -21,5 +21,9 @@ package com.bytechef.platform.component.runner;
  */
 public enum ScriptCaller {
 
-    AGENT_SKILL, AGENT_TOOL, WORKFLOW
+    AGENT_SKILL, AGENT_TOOL, DATA_STREAM, WORKFLOW;
+
+    public boolean isAgent() {
+        return this == AGENT_SKILL || this == AGENT_TOOL;
+    }
 }

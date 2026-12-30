@@ -44,7 +44,7 @@ import com.bytechef.component.definition.datastream.FieldsProvider;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.datastream.ItemProcessor;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.NonNull;
@@ -169,7 +169,7 @@ public class FieldMapperItemProcessor implements ItemProcessor<Object, Object> {
             return item;
         }
 
-        Map<String, Object> result = new HashMap<>();
+        Map<String, Object> result = new LinkedHashMap<>();
 
         for (FieldMapping fieldMapping : fieldMappings) {
             Object value;

@@ -46,13 +46,14 @@ public class ScriptJavaScriptItemProcessor {
                         .defaultValue(
                             """
                                 function perform(input, context) {
-                                    // input.item holds the item being processed.
+                                    // input.item holds the item being processed. The returned object is written
+                                    // instead of it, and an item for which null is returned is left out.
                                     //
                                     // Reach another component's action through the context:
                                     // const response = context.component.httpClient.get(
                                     //     {uri: "https://api.example.com/items"});
 
-                                    return null;
+                                    return input.item;
                                 }""")
                         .required(true)),
             "js", polyglotEngine);
