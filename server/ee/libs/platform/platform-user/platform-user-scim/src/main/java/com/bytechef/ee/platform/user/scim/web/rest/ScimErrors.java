@@ -36,6 +36,10 @@ final class ScimErrors {
             HttpStatus.BAD_REQUEST, scimBadRequestException.getScimType(), scimBadRequestException.getMessage());
     }
 
+    static ResponseEntity<Object> forbidden(String detail) {
+        return error(HttpStatus.FORBIDDEN, null, detail);
+    }
+
     static ResponseEntity<Object> invalidFilter(String filter) {
         return error(HttpStatus.BAD_REQUEST, INVALID_FILTER, "Unsupported filter expression: " + filter);
     }
@@ -46,6 +50,10 @@ final class ScimErrors {
 
     static ResponseEntity<Object> notImplemented(String detail) {
         return error(HttpStatus.NOT_IMPLEMENTED, null, detail);
+    }
+
+    static ResponseEntity<Object> unauthorized() {
+        return error(HttpStatus.UNAUTHORIZED, null, "Only a SCIM client can use this address");
     }
 
     static ResponseEntity<Object> uniqueness(String detail) {

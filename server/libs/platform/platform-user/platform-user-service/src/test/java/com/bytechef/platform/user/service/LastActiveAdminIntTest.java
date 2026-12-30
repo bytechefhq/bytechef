@@ -249,6 +249,7 @@ class LastActiveAdminIntTest {
 
                     userService.update(adminUserDTO);
                 }
+                default -> throw new IllegalArgumentException("Unknown change: " + userChange);
             }
         }
 
