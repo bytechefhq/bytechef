@@ -876,8 +876,9 @@ Reach for **Commands** when the work is a few shell or interpreter lines; reach 
 ## Migrating from the Bash component
 
 The [Bash](/reference/components/bash_v1) component (`bash/v1/execute`) is deprecated in favour of the Script
-component's Bash action, and its action is labelled as deprecated in the editor's node palette. Workflows that use it
-keep running.
+component's Bash action, and its action is labelled as deprecated in the editor's node palette. The component
+is off by default: a workflow that uses it fails at that step until you migrate the step or your operator sets
+`bytechef.component.bash.enabled=true`.
 
 The Bash component runs its script directly on the server, with the server's own environment and working directory and
 without a timeout, outside any runner an operator can switch off. The Bash action runs only on a runner the operator

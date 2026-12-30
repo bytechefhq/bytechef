@@ -1,0 +1,7 @@
+### Turning The Component On
+
+The component is off by default, because its actions read, write and delete files on the ByteChef server as the server's OS user. While it is off, it is not offered in the workflow editor, and a workflow that already uses it fails at that step with an error that names the setting.
+
+To use it, set `bytechef.component.filesystem.enabled` to `true` (environment variable `BYTECHEF_COMPONENT_FILESYSTEM_ENABLED=true`) and restart ByteChef. The actions are not confined to a directory, so do this only where every workflow author is trusted with the server itself.
+
+To keep files between workflow steps without access to the server's disk, use the [File Storage](/reference/components/file-storage_v1) component.

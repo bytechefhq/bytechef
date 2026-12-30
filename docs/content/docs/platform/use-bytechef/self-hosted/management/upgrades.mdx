@@ -32,6 +32,17 @@ Because migrations run at startup, always take a database backup before deployin
 | **Broker swap** | Drain in-flight tasks on the old broker, change `BYTECHEF_MESSAGE_BROKER_PROVIDER` and its connection settings, restart the coordinator and workers. Suspended executions resume against the new substrate. See [Message brokers](/platform/use-bytechef/self-hosted/configuration/message-brokers). | Minutes, after the drain. |
 | **Region or host migration** | Bring up the new cluster, replicate the database, move the encryption key and any filesystem-provider storage directory with it, then cut over DNS. | Depends on database size. |
 
+## Components that are off by default
+
+The **Bash** and **Filesystem** components give workflows direct access to the server, so they are off unless you turn
+them on. If you upgrade from a version in which they were always available, workflows that use them fail at that step.
+Before you upgrade, look for steps whose type starts with `bash/v1` or `filesystem/v1`, then choose one:
+
+- Set `BYTECHEF_COMPONENT_BASH_ENABLED=true` or `BYTECHEF_COMPONENT_FILESYSTEM_ENABLED=true` on every instance, if you
+  trust every workflow author with the server itself.
+- Replace Bash steps with the Script component's Bash action, which needs an enabled runner. See
+  [Migrating from the Bash component](/platform/automation/build/workflows/task-runners#migrating-from-the-bash-component).
+
 ## Before every upgrade
 
 - Take a database backup - and confirm you have a *tested* restore procedure, not just a dump file.

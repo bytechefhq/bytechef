@@ -303,6 +303,7 @@ The Context Store sync engine writes records to Postgres by default (the same da
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_COMPONENT_BASH_ENABLED` | Register the deprecated [Bash](/reference/components/bash_v1) component. Its scripts run on the server with the server's environment and files, so enable it only where every workflow author is trusted with the server | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_ENABLED` | Register the [Claude Code](/reference/components/claude-code_v1) component. Its agent runs with full tool permissions on the server, so enable it only on trusted single-tenant installations | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_BASEDIR` | Directory under which each workflow gets the [working directory](/reference/components/claude-code_v1#how-a-run-works) of its Claude Code runs. The directories are kept between runs. When empty, Chat fails at run time | `${user.home}/bytechef/data/claude-code-workspaces` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_CLEANUP_INTERVAL` | How often each node removes expired Claude Code test workspaces and the workspaces of deleted tenants, deployments, integration instances and workflows | `1h` |
@@ -310,7 +311,8 @@ The Context Store sync engine writes records to Postgres by default (the same da
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_MAX_SIZE` | Largest size of one Claude Code workspace. Write, Edit and MultiEdit are refused past it, and only cleanup commands run while a workspace is over it. `0` means no limit | `1GB` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_TEST_RETENTION` | How long the Claude Code workspaces of editor test runs are kept | `24h` |
 | `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable Java (jar) custom components, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java custom component uploads are rejected and Java custom components that are already stored are not loaded, so workflows that use them fail; other languages (JavaScript, Python) continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `false` |
-| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | List of components to exclude from registry | - |
+| `BYTECHEF_COMPONENT_FILESYSTEM_ENABLED` | Register the [Filesystem](/reference/components/filesystem_v1) component. Its actions read, write and delete files on the server, so enable it only where every workflow author is trusted with the server | `false` |
+| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | Comma-separated names of components to exclude from the registry. Letter case is ignored | - |
 
 ## Coordinator Configuration
 
