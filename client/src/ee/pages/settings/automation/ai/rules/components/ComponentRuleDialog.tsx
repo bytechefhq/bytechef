@@ -15,6 +15,7 @@ import {RadioGroup, RadioGroupItem} from '@/components/ui/radio-group';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/ui/select';
 import {Textarea} from '@/components/ui/textarea';
 import ComponentRuleApprovalChannelsField from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleApprovalChannelsField';
+import ComponentRuleFieldLabel from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleFieldLabel';
 import {type ComponentRuleItemType} from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleList';
 import RiskLevelBadge from '@/ee/pages/settings/automation/ai/rules/components/RiskLevelBadge';
 import useComponentRuleCopilot from '@/ee/pages/settings/automation/ai/rules/hooks/useComponentRuleCopilot';
@@ -207,17 +208,26 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
             <DialogContent className={twMerge(copilotPanelOpen && 'gap-2 sm:w-[1098px]')} size="md">
                 <DialogMain>
                     <DialogHeader
-                        description="Conditionally block, tag, or require human approval for a single agent tool call based on the values it was invoked with."
+                        description={`Block, tag or require approval for an agent's tool call, based on its values. ${
+                            workspaceId === null
+                                ? 'Applies to every workspace in the organization.'
+                                : 'Applies to agents in this workspace only.'
+                        }`}
                         title={componentRule ? 'Edit Rule' : 'Add Rule'}
                     />
 
                     <DialogBody>
                         <fieldset className="flex flex-col gap-4 border-0">
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="component-rule-component">Component</Label>
+                                <ComponentRuleFieldLabel
+                                    explanation="The component whose tools this rule checks when an AI agent calls them."
+                                    htmlFor="component-rule-component"
+                                    label="Component"
+                                    required
+                                />
 
                                 <Select onValueChange={handleComponentNameChange} value={componentName}>
-                                    <SelectTrigger aria-label="Component" id="component-rule-component">
+                                    <SelectTrigger aria-label="Component" aria-required id="component-rule-component">
                                         <SelectValue placeholder="Select a component" />
                                     </SelectTrigger>
 
@@ -235,7 +245,11 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="component-rule-tool">Tool</Label>
+                                <ComponentRuleFieldLabel
+                                    explanation="Choose one tool, or keep All tools to check every tool of the component. The badge shows how much damage one call can do: Low, Medium, High or Critical. It is a hint and does not change what the rule does."
+                                    htmlFor="component-rule-tool"
+                                    label="Tool"
+                                />
 
                                 <Select disabled={!componentName} onValueChange={setToolName} value={toolName}>
                                     <SelectTrigger aria-label="Tool" id="component-rule-tool">
@@ -259,7 +273,10 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label>Phase</Label>
+                                <ComponentRuleFieldLabel
+                                    explanation="Before checks the call before the tool runs, so the rule can still stop it. After checks the call and its result once the tool has run, so it can only tag."
+                                    label="Phase"
+                                />
 
                                 <RadioGroup
                                     className="flex gap-4"
@@ -289,7 +306,10 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                             </div>
 
                             <div className="flex flex-col gap-2">
-                                <Label>Enforcement</Label>
+                                <ComponentRuleFieldLabel
+                                    explanation="Block refuses the call. Tag lets the call run and records it in the audit log. Require approval pauses the agent until someone approves or rejects the call."
+                                    label="Enforcement"
+                                />
 
                                 <RadioGroup
                                     className="flex gap-4"
@@ -345,29 +365,32 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                                 />
                             )}
 
-                            <div className="flex items-center gap-2">
-                                <Checkbox
-                                    checked={strict}
-                                    id="component-rule-strict"
-                                    onCheckedChange={(checked) => setStrict(checked === true)}
+                            <div className="flex flex-col gap-2">
+                                <ComponentRuleFieldLabel
+                                    explanation="A condition cannot be evaluated when, for example, it uses a value the call does not have. Off by default, so a mis-authored rule does not block your agents."
+                                    htmlFor="component-rule-strict"
+                                    label="Fail closed"
                                 />
 
-                                <Label htmlFor="component-rule-strict">Fail closed</Label>
+                                <div className="flex items-center gap-2">
+                                    <Checkbox
+                                        checked={strict}
+                                        id="component-rule-strict"
+                                        onCheckedChange={(checked) => setStrict(checked === true)}
+                                    />
+
+                                    <Label className="font-normal" htmlFor="component-rule-strict">
+                                        Fire this rule when its condition cannot be evaluated
+                                    </Label>
+                                </div>
                             </div>
 
-                            <p className="text-xs text-muted-foreground">
-                                Fire this rule when its condition cannot be evaluated. Off by default, so a mis-authored
-                                rule does not block your agents.
-                            </p>
-
-                            <p className="text-xs text-muted-foreground">
-                                {workspaceId === null
-                                    ? 'This rule applies to every workspace in the organization.'
-                                    : 'This rule applies to agents in this workspace only.'}
-                            </p>
-
                             <div className="flex flex-col gap-2">
-                                <Label htmlFor="component-rule-description">Description</Label>
+                                <ComponentRuleFieldLabel
+                                    explanation="What the rule is for. An approval request shows it as the reason. If it is empty, the request shows the condition."
+                                    htmlFor="component-rule-description"
+                                    label="Description"
+                                />
 
                                 <Input
                                     id="component-rule-description"
@@ -379,7 +402,12 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
 
                             <div className="flex flex-col gap-2">
                                 <div className="flex items-center justify-between">
-                                    <Label htmlFor="component-rule-condition">Condition</Label>
+                                    <ComponentRuleFieldLabel
+                                        explanation="A formula that is true or false. You can also use functions such as equalsIgnoreCase and size."
+                                        htmlFor="component-rule-condition"
+                                        label="Condition"
+                                        required
+                                    />
 
                                     {copilotEnabled && (
                                         <Button
@@ -396,6 +424,7 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                                 </div>
 
                                 <Textarea
+                                    aria-required
                                     className="font-mono text-xs"
                                     id="component-rule-condition"
                                     onChange={(event) => setCondition(event.target.value)}
@@ -411,10 +440,6 @@ const ComponentRuleDialog = ({componentRule, onOpenChange, open, workspaceId}: C
                                 </p>
 
                                 <code className="text-xs text-muted-foreground">{CONDITION_EXAMPLE}</code>
-
-                                <p className="text-xs text-muted-foreground">
-                                    You can also use functions such as equalsIgnoreCase and size.
-                                </p>
                             </div>
                         </fieldset>
                     </DialogBody>

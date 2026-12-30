@@ -41,8 +41,11 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => {
 vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
     useGetComponentDefinitionsQuery: () => ({
         data: [
+            {name: 'infobip', title: 'Infobip', version: 1},
             {name: 'salesforce', title: 'Salesforce', version: 1},
             {name: 'slack', title: 'Slack', version: 1},
+            {name: 'twilio', title: 'Twilio', version: 1},
+            {name: 'whatsApp', title: 'WhatsApp', version: 1},
         ],
     }),
 }));
@@ -58,9 +61,12 @@ vi.mock('@/shared/queries/platform/componentDefinitions.queries', () => ({
     }),
 }));
 
+const {extraChannels} = vi.hoisted(() => ({extraChannels: {current: [] as object[]}}));
+
 vi.mock('@/shared/queries/platform/clusterElementDefinitions.queries', () => ({
     useGetRootComponentClusterElementDefinitions: () => ({
         data: [
+            ...extraChannels.current,
             {componentName: 'approvalTask', componentVersion: 1, name: 'approvalTask', title: 'Approval Task'},
             {componentName: 'chat', componentVersion: 1, name: 'chat', title: 'Chat Approval'},
             {componentName: 'discord', componentVersion: 1, name: 'approvalRequest', title: 'Discord Approval'},
@@ -71,18 +77,24 @@ vi.mock('@/shared/queries/platform/clusterElementDefinitions.queries', () => ({
 
 vi.mock('@/shared/components/component-config/ComponentConfigDialog', () => ({
     default: ({
+        hideFromAi,
         initialValues,
         onSubmit,
         picker,
         target,
+        title,
     }: {
+        hideFromAi?: boolean;
         initialValues?: {parameters?: Record<string, unknown> | null};
         onSubmit: (values: {connectionId: string | null; parameters: Record<string, unknown>}) => void;
         picker?: ReactNode;
         target: {componentName: string} | null;
+        title?: string;
     }) => (
         <div>
             {picker}
+
+            <span>{`${title}, AI buttons ${hideFromAi ? 'hidden' : 'shown'}`}</span>
 
             <span>{`Configuring ${target?.componentName ?? 'nothing'} ${JSON.stringify(initialValues?.parameters ?? {})}`}</span>
 
@@ -141,6 +153,8 @@ const renderDialog = (componentRule?: ComponentRuleItemType, workspaceId: string
 describe('ComponentRuleDialog', () => {
     beforeEach(() => {
         copilot.enabled = false;
+
+        extraChannels.current = [];
 
         saveMutateMock.mockReset();
 
@@ -226,6 +240,7 @@ describe('ComponentRuleDialog', () => {
         await userEvent.click(screen.getByLabelText('Fail closed'));
 
         expect(screen.getByLabelText('Fail closed')).toBeChecked();
+        expect(screen.getByLabelText('Fire this rule when its condition cannot be evaluated')).toBeChecked();
     });
 
     it('prefills every field when editing an existing rule', () => {
@@ -420,6 +435,92 @@ describe('ComponentRuleDialog', () => {
         );
     });
 
+    it('names the provider of channels that share a title', async () => {
+        extraChannels.current = [
+            {componentName: 'whatsApp', componentVersion: 1, name: 'whatsAppApprovalChannel', title: 'WhatsApp'},
+            {componentName: 'twilio', componentVersion: 1, name: 'whatsAppApprovalChannel', title: 'WhatsApp'},
+            {componentName: 'twilio', componentVersion: 1, name: 'smsApprovalChannel', title: 'SMS'},
+            {componentName: 'infobip', componentVersion: 1, name: 'smsApprovalChannel', title: 'SMS'},
+        ];
+
+        renderDialog({
+            ...approvalRule,
+            approvalChannels: [
+                {
+                    clusterElementName: 'smsApprovalChannel',
+                    componentName: 'twilio',
+                    componentVersion: 1,
+                    parameters: {},
+                },
+            ],
+        });
+
+        expect(screen.getByRole('listitem', {name: 'Twilio (SMS)'})).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Edit Twilio (SMS) channel'}));
+
+        expect(screen.getByText(/^Configure Twilio \(SMS\)/)).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Submit channel'}));
+        await userEvent.click(screen.getByRole('button', {name: 'Add channel'}));
+        await userEvent.click(screen.getByRole('combobox', {name: 'Channel'}));
+
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'Discord Approval',
+            'Infobip (SMS)',
+            'Slack Approval',
+            'Twilio (SMS)',
+            'Twilio (WhatsApp)',
+            'WhatsApp',
+        ]);
+    });
+
+    it('offers no AI buttons for the properties of a channel', async () => {
+        renderDialog(approvalRule);
+
+        await userEvent.click(screen.getByRole('button', {name: 'Add channel'}));
+
+        expect(screen.getByText('Add Approval Channel, AI buttons hidden')).toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Edit Discord Approval channel'}));
+
+        expect(screen.getByText('Configure Discord Approval, AI buttons hidden')).toBeInTheDocument();
+    });
+
+    it('keeps the warning about who can approve in view', () => {
+        renderDialog(approvalRule);
+
+        expect(screen.getByText(/can approve, admin or not/)).toBeInTheDocument();
+        expect(screen.queryByText(/listed under Approval Tasks/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ['Component', /whose tools this rule checks/],
+        ['Tool', /how much damage one call can do/],
+        ['Phase', /before the tool runs/],
+        ['Enforcement', /refuses the call/],
+        ['Approval channels', /listed under Approval Tasks/],
+        ['Fail closed', /does not block your agents/],
+        ['Description', /reason/],
+        ['Condition', /equalsIgnoreCase and size/],
+    ])('explains %s in a tooltip', async (label, explanation) => {
+        renderDialog(approvalRule);
+
+        fireEvent.focus(screen.getByRole('button', {name: `About ${label}`}));
+
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(explanation);
+    });
+
+    it('marks only the fields a rule cannot be saved without as required', () => {
+        renderDialog();
+
+        expect(screen.getByRole('combobox', {name: 'Component'})).toBeRequired();
+        expect(screen.getByRole('textbox', {name: 'Condition'})).toBeRequired();
+        expect(screen.getByRole('combobox', {name: 'Tool'})).not.toBeRequired();
+        expect(screen.getByRole('textbox', {name: 'Description'})).not.toBeRequired();
+        expect(screen.getAllByText('*')).toHaveLength(2);
+    });
+
     it('drops the channels when the rule no longer requires approval', async () => {
         renderDialog(approvalRule);
 
@@ -430,12 +531,12 @@ describe('ComponentRuleDialog', () => {
     });
 
     it.each([
-        ['1', 'This rule applies to agents in this workspace only.'],
-        [null, 'This rule applies to every workspace in the organization.'],
+        ['1', /Applies to agents in this workspace only\.$/],
+        [null, /Applies to every workspace in the organization\.$/],
     ])('saves a new rule at the level it is added from, workspace %s', async (workspaceId, scopeText) => {
         renderDialog(undefined, workspaceId);
 
-        expect(screen.getByText(scopeText)).toBeInTheDocument();
+        expect(screen.getByRole('dialog')).toHaveAccessibleDescription(scopeText);
 
         await userEvent.click(screen.getByRole('combobox', {name: 'Component'}));
         await userEvent.click(screen.getByRole('option', {name: 'Slack'}));
