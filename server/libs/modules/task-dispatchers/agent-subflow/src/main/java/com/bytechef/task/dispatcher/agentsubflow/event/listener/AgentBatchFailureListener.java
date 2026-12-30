@@ -23,6 +23,7 @@ import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.component.constant.MetadataConstants;
+import com.bytechef.platform.workflow.execution.JobSuspends;
 import com.bytechef.platform.workflow.execution.SubflowBatch;
 import com.bytechef.platform.workflow.execution.VersionedWriteRetries;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
@@ -153,7 +154,9 @@ public class AgentBatchFailureListener implements ApplicationEventListener {
         List<Long> recordedChildJobIds = SubflowBatch.fetchRecordedChildJobIds(agentJob);
 
         if (recordedChildJobIds.isEmpty()) {
-            return null;
+            return JobSuspends.fetchSubflowJobId(agentJob)
+                .map(List::of)
+                .orElse(null);
         }
 
         log.warn(
