@@ -404,7 +404,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   of a workflow need are optional JSON objects. `endpoints` names the endpoints the app may call, and none when it is
   empty. A connection need takes `proxyEnabled` and `proxyAllowedMethods` too.
 
-  `agents` names the AI agents the app uses, by the project and the workflow of the agent. Everyone who can open the app
+  `agents` names the AI agents the app uses, by the project and the workflow of the agent; `listAppAgents` of the
+  management MCP server gives both. Everyone who can open the app
   can use the agent's tools through it. The app cannot show a chat yet. A file without `agents` keeps the app's agents,
   and the command names them; an empty `agents` object removes them.
 

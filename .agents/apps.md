@@ -1188,8 +1188,8 @@ or accept either.
 
 `AgentNeed(projectUuid, workflowUuid, label)`. An agent is a project workflow of type `ProjectWorkflowType.AI_AGENT`; a
 workflow that has an agent step stays a workflow. The same agent may be a workflow need and an agent need of one app.
-The settings, GraphQL, the management API, the CLI and the project files carry them. The app's assistant cannot plan one
-yet, and nothing starts a conversation.
+The settings, GraphQL, the management API, the CLI and the project files carry them. The app's assistant can
+plan one that exists, and nothing starts a conversation yet.
 
 - **Hash.** `agents` is left out of the JSON and of the hash when it is empty, so needs without agents keep the hash they
   had. `label` is never in the hash: renaming an agent takes no confirmation back and is no change to publish. The server
@@ -1239,8 +1239,12 @@ yet, and nothing starts a conversation.
   the instance and lists the deployments of its environment in which the agent is switched on.
 - **Agents used as workflows.** `getBindableWorkflows` leaves agents out, so the settings no longer offer them as
   workflows. Nothing else changed for an app that has one: it runs, can be confirmed again, exported and published. The
-  settings show what that agent can do too (`usedAsWorkflow`). `getCallableWorkflows` of the agent loop still lists
-  agents, and a workflow need that names an agent is still accepted through the API and the CLI.
+  settings show what that agent can do too (`usedAsWorkflow`). `getCallableWorkflows` leaves agents out too, and a
+  workflow need that names an agent is still accepted through the API and the CLI.
+- **Lists for assistants.** `AppAgentFacade.getWorkspaceAgentDeployments` needs `DEPLOYMENT_VIEW` in Development, as
+  `getCallableWorkflows` does. It gives one entry per deployment in Development in which the agent is switched on, and one
+  entry without a deployment for an agent that has none. `listByteChefAppAgents` (AI Hub) and `listAppAgents` (Management
+  MCP server) return it. It has no tools of the agents, for the reason above.
 - **The environment header** of the management API is checked in
   `AppInstanceFacade.requireAppInstanceInEnvironment(id, environmentName)`, so `AppAgentApiController` has only facades.
 
@@ -1646,8 +1650,17 @@ review and the publish `PROJECT_PUBLISH`.
   `requestByteChefAppChange` reads the state. `deployWorkflows` publishes and deploys only when that needs no approval;
   otherwise its outcome is `PUBLISH_NEEDS_APPROVAL` or `DEPLOYMENT_NEEDS_APPROVAL` and its message names the tools to
   call first. The outcome is `NOTHING_TO_DEPLOY` when the app needs no workflow of its project.
+- **Agents in a plan.** `agents` holds `key`, `workflowUuid` and, for an agent of another project, `projectDeploymentId`.
+  The assistant chooses an agent that exists and never builds one here. A plan sent without `agents` takes the agents away
+  and says so in `changes`. As with workflows, an unchanged agent keeps its need when the agent is gone, and an agent of
+  another project without a chosen deployment stays in the needs without being in the plan (`hiddenAgentNeeds`). The
+  review gives the abilities of every planned agent (`ByteChefAppPlanAgents`), and the state those of the app's agents.
+  The card takes the label and the tools from the review and shows the uuid until it is loaded, never a text from the
+  arguments. An agent of the app's project is deployed with its workflows. Its first deployment asks a person when a
+  connection has to be chosen, which the model of an agent usually needs.
 - **Tools.** Build has the reads, the plan, deploy, preview and publish tools and `buildByteChefAppUi`; Ask only
-  `listByteChefApps` and `getByteChefApp`; both have `openByteChefAppTab`. The Management MCP server has none of them.
+  `listByteChefApps`, `getByteChefApp` and `listByteChefAppAgents`; both have
+  `openByteChefAppTab`. The Management MCP server has none of them.
   The tools return columns and schemas, never table rows or the source.
 - **Saving.** Of the tools only the specialist's write the source, through `ByteChefAppSourceFacade.saveSource`. The save
   names the hash it started from (`SOURCE_CHANGED` when that is no longer the accepted one), needs accepted needs, and
@@ -2678,7 +2691,7 @@ Plan: `docs/superpowers/plans/2026-10-08-apps-agent-loop-server.md`. DEVELOPMENT
   needs `API_PLATFORM_EDIT` on the endpoint and `DEPLOYMENT_EDIT` on the collection's deployment).
   `updateAppApiCollectionVersion` moves the collection to a newer published version in place and reports removed,
   disabled endpoints and the missing connections and inputs that disabled them.
-- **MCP tools** `deployProject`, `listAppConnections`, `listAppCallableWorkflows`: `AppLoopTools` (EE
+- **MCP tools** `deployProject`, `listAppConnections`, `listAppCallableWorkflows`, `listAppAgents`: `AppLoopTools` (EE
   `automation-ai-tool`), registered by `AppLoopMcpContributorConfiguration` (`appLoopMcpContributor`) through
   `WorkspaceScopedFlatToolCallback`, contributed only when the app module is present. Refusals are returned as values
   (`status: refused`, `error`): the wrapper reduces a thrown exception to its class name.
@@ -3257,8 +3270,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
 
 - Nothing was run against a real Vercel account; the deploy hook provider is tested with mocks and the reference agent
   on its own.
-- An app can have agents, but it cannot show a chat yet, and the app's assistant cannot add one. `listAppCallableWorkflows` of
-  the agent loop still lists agents as workflows.
+- An app can have agents, but it cannot show a chat yet.
 - A project file that was exported before apps had agents removes them when it is pulled or imported over the app.
 - Deleting an agent or a workflow does not warn that an app uses it. The settings and the check before publishing show it
   afterwards.
