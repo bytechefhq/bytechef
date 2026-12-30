@@ -49,6 +49,7 @@ final class TestSocialProviderServer implements AutoCloseable {
     private static final String GOOGLE_ISSUER = "https://accounts.google.com";
 
     private volatile String email;
+    private volatile boolean emailVerified = true;
     private final HttpServer httpServer;
     private volatile String nonce;
     private final RSAKey rsaKey;
@@ -85,6 +86,10 @@ final class TestSocialProviderServer implements AutoCloseable {
             .build();
     }
 
+    void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
+    }
+
     void setNonce(String nonce) {
         this.nonce = nonce;
     }
@@ -99,7 +104,7 @@ final class TestSocialProviderServer implements AutoCloseable {
         JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
             .audience(CLIENT_ID)
             .claim("email", email)
-            .claim("email_verified", true)
+            .claim("email_verified", emailVerified)
             .claim("family_name", "Name")
             .claim("given_name", "Changed")
             .claim("nonce", nonce)
@@ -128,9 +133,9 @@ final class TestSocialProviderServer implements AutoCloseable {
 
     private String getUserEmailsResponse() {
         return """
-            [{"email":"%s","primary":true,"verified":true}]
+            [{"email":"%s","primary":true,"verified":%s}]
             """
-            .formatted(email);
+            .formatted(email, emailVerified);
     }
 
     private String getUserResponse() {

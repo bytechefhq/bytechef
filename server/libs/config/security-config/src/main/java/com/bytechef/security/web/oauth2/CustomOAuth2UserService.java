@@ -18,14 +18,18 @@ package com.bytechef.security.web.oauth2;
 
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.TenantUser;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -60,13 +64,17 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     private static final Logger log = LoggerFactory.getLogger(CustomOAuth2UserService.class);
 
     private static final String GITHUB_EMAILS_PATH = "/emails";
+    private static final Set<String> SOCIAL_REGISTRATION_IDS = Set.of("GITHUB", "GOOGLE");
 
     private final AuthorityService authorityService;
     private final RestTemplate restTemplate;
+    private final UserRegistrationFacade userRegistrationFacade;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public CustomOAuth2UserService(AuthorityService authorityService, UserService userService) {
+    public CustomOAuth2UserService(
+        AuthorityService authorityService, UserRegistrationFacade userRegistrationFacade, UserService userService) {
+
         this.authorityService = authorityService;
 
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
@@ -75,6 +83,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
 
         this.restTemplate = new RestTemplate(requestFactory);
+        this.userRegistrationFacade = userRegistrationFacade;
         this.userService = userService;
     }
 
@@ -102,6 +111,14 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
             attributes.remove("email");
         } else {
             attributes.put("email", email);
+        }
+
+        if (SOCIAL_REGISTRATION_IDS.contains(registrationId)) {
+            TenantUser tenantUser = SocialUserResolver.resolveSocialUser(
+                authorityService, userRegistrationFacade,
+                new SocialUserDTO(registrationId, providerId, email, firstName, lastName, imageUrl));
+
+            return new SocialOAuth2User(tenantUser, attributes);
         }
 
         User user;

@@ -19,18 +19,18 @@ package com.bytechef.security.web.oauth2;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.dto.SocialUserDTO;
+import com.bytechef.platform.user.dto.TenantUserDTO;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
+import com.bytechef.platform.user.facade.UserRegistrationFacade;
 import com.bytechef.platform.user.service.AuthorityService;
-import com.bytechef.platform.user.service.UserService;
 import java.time.Instant;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -50,27 +50,23 @@ import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 class SocialOidcUserServiceTest {
 
     private static final String EMAIL = "someone@example.com";
+    private static final String TENANT_ID = "000001";
 
     private final AuthorityService authorityService = mock(AuthorityService.class);
-    private final UserService userService = mock(UserService.class);
+    private final UserRegistrationFacade userRegistrationFacade = mock(UserRegistrationFacade.class);
+    private final SocialOidcUserService socialOidcUserService = new SocialOidcUserService(
+        authorityService, userRegistrationFacade);
 
     @Test
     void testLoadUserRejectsUnknownEmail() {
-        when(
-            userService.findOrCreateSocialUser(
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(true), any(),
-                any()))
-                    .thenReturn(createUser());
-        when(
-            userService.findOrCreateSocialUser(
-                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), eq(false), any(),
-                any()))
-                    .thenThrow(new IllegalStateException("Auto-provisioning is disabled"));
-
-        SocialOidcUserService socialOidcUserService = new SocialOidcUserService(authorityService, userService);
+        when(userRegistrationFacade.signInSocialUser(any(), eq(false)))
+            .thenThrow(new AccountResourceException("No account was found", AccountErrorType.ACCOUNT_NOT_FOUND));
 
         assertThatThrownBy(() -> socialOidcUserService.loadUser(createOidcUserRequest("google", true)))
-            .isInstanceOf(OAuth2AuthenticationException.class);
+            .isInstanceOfSatisfying(
+                OAuth2AuthenticationException.class,
+                exception -> assertThat(exception.getError()
+                    .getErrorCode()).isEqualTo("account_not_found"));
     }
 
     @ParameterizedTest
@@ -78,31 +74,11 @@ class SocialOidcUserServiceTest {
     @ValueSource(strings = {
         "false", "other"
     })
-    void testLoadUserDoesNotIdentifyAUserByAnUnverifiedEmail(String emailVerified) {
-        when(
-            userService.findOrCreateSocialUser(
-                isNull(), any(), any(), any(), eq("GOOGLE"), eq("subject"), eq(false), any(), any()))
-                    .thenThrow(new IllegalStateException("No verified email"));
+    void testLoadUserPassesNoUnverifiedEmailOn(String emailVerified) {
+        when(userRegistrationFacade.signInSocialUser(createSocialUserDTO(null), false))
+            .thenReturn(createTenantUserDTO());
 
-        SocialOidcUserService socialOidcUserService = new SocialOidcUserService(authorityService, userService);
-
-        assertThatThrownBy(() -> socialOidcUserService.loadUser(createOidcUserRequest("google", emailVerified)))
-            .isInstanceOf(OAuth2AuthenticationException.class);
-
-        verify(userService, never()).findOrCreateSocialUser(
-            anyString(), any(), any(), any(), any(), any(), anyBoolean(), any(), any());
-    }
-
-    @Test
-    void testLoadUserSignsALinkedUserInWithoutAVerifiedEmail() {
-        when(
-            userService.findOrCreateSocialUser(
-                isNull(), any(), any(), any(), eq("GOOGLE"), eq("subject"), eq(false), any(), any()))
-                    .thenReturn(createUser());
-
-        SocialOidcUserService socialOidcUserService = new SocialOidcUserService(authorityService, userService);
-
-        OidcUser oidcUser = socialOidcUserService.loadUser(createOidcUserRequest("google", false));
+        OidcUser oidcUser = socialOidcUserService.loadUser(createOidcUserRequest("google", emailVerified));
 
         assertThat(oidcUser.getName()).isEqualTo("someone");
         assertThat(oidcUser.getEmail()).isNull();
@@ -110,18 +86,16 @@ class SocialOidcUserServiceTest {
     }
 
     @Test
-    void testLoadUserSignsInvitedUserIn() {
-        when(
-            userService.findOrCreateSocialUser(
-                eq(EMAIL), anyString(), anyString(), anyString(), eq("GOOGLE"), eq("subject"), eq(false), any(),
-                isNull()))
-                    .thenReturn(createUser());
-
-        SocialOidcUserService socialOidcUserService = new SocialOidcUserService(authorityService, userService);
+    void testLoadUserSignsInWithAVerifiedEmail() {
+        when(userRegistrationFacade.signInSocialUser(createSocialUserDTO(EMAIL), false))
+            .thenReturn(createTenantUserDTO());
 
         OidcUser oidcUser = socialOidcUserService.loadUser(createOidcUserRequest("google", true));
 
         assertThat(oidcUser.getName()).isEqualTo("someone");
+        assertThat(oidcUser).isInstanceOfSatisfying(
+            TenantPrincipal.class,
+            tenantPrincipal -> assertThat(tenantPrincipal.getTenantId()).isEqualTo(TENANT_ID));
     }
 
     private static OidcUserRequest createOidcUserRequest(String registrationId, Object emailVerified) {
@@ -159,11 +133,15 @@ class SocialOidcUserServiceTest {
         return new OidcUserRequest(clientRegistration, accessToken, idToken);
     }
 
-    private static User createUser() {
+    private static SocialUserDTO createSocialUserDTO(String email) {
+        return new SocialUserDTO("GOOGLE", "subject", email, "Some", "One", "https://example.com/avatar.png");
+    }
+
+    private static TenantUserDTO createTenantUserDTO() {
         User user = new User();
 
         user.setLogin("someone");
 
-        return user;
+        return new TenantUserDTO(user, TENANT_ID);
     }
 }

@@ -21,6 +21,7 @@ import com.bytechef.tenant.annotation.ConditionalOnSingleTenant;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.web.authentication.RememberMeServices;
 import org.springframework.stereotype.Component;
 
@@ -33,15 +34,17 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "bytechef.security.login.enabled", havingValue = "true", matchIfMissing = true)
 public class SingleTenantOAuth2LoginCustomizer implements OAuth2LoginCustomizer {
 
+    private final ClientRegistrationRepository clientRegistrationRepository;
     private final CustomOAuth2UserService customOAuth2UserService;
     private final SocialOidcUserService socialOidcUserService;
     private final RememberMeServices rememberMeServices;
 
     @SuppressFBWarnings("EI")
     public SingleTenantOAuth2LoginCustomizer(
-        CustomOAuth2UserService customOAuth2UserService, SocialOidcUserService socialOidcUserService,
-        RememberMeServices rememberMeServices) {
+        ClientRegistrationRepository clientRegistrationRepository, CustomOAuth2UserService customOAuth2UserService,
+        SocialOidcUserService socialOidcUserService, RememberMeServices rememberMeServices) {
 
+        this.clientRegistrationRepository = clientRegistrationRepository;
         this.customOAuth2UserService = customOAuth2UserService;
         this.socialOidcUserService = socialOidcUserService;
         this.rememberMeServices = rememberMeServices;
@@ -50,6 +53,10 @@ public class SingleTenantOAuth2LoginCustomizer implements OAuth2LoginCustomizer 
     @Override
     public void customize(HttpSecurity http) throws Exception {
         http.oauth2Login(oauth2 -> oauth2
+            .authorizationEndpoint(endpoint -> endpoint
+                .authorizationRequestRepository(new SocialRegistrationAuthorizationRequestRepository())
+                .authorizationRequestResolver(
+                    new SocialRegistrationAuthorizationRequestResolver(clientRegistrationRepository)))
             .userInfoEndpoint(endpoint -> endpoint
                 .userService(customOAuth2UserService)
                 .oidcUserService(socialOidcUserService))

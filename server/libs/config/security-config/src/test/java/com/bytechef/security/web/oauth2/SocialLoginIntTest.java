@@ -68,6 +68,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -125,7 +126,9 @@ class SocialLoginIntTest {
 
     @AfterEach
     void afterEach() {
-        userRepository.deleteAll(userRepository.findAllByEmailIgnoreCaseOrderById(EMAIL));
+        testSocialProviderServer.setEmailVerified(true);
+
+        userRepository.deleteAll();
     }
 
     @ParameterizedTest
@@ -217,6 +220,100 @@ class SocialLoginIntTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testFirstPersonRegistersFromTheRegisterPage(String registrationId) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        finishSignIn(session, registrationId, startSignIn(session, registrationId, true))
+            .andExpect(redirectedUrl("/oauth2/redirect"));
+
+        mockMvc.perform(get(WHO_AM_I_PATH).session(session))
+            .andExpect(status().isOk())
+            .andExpect(content().string(EMAIL));
+
+        assertThat(userRepository.findActiveUserIdsByAuthorityName("ROLE_ADMIN")).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testSecondPersonIsToldThatTheOrganizationExists(String registrationId) throws Exception {
+        saveUser(true, null, false, null);
+
+        jdbcTemplate.update("UPDATE \"user\" SET email = 'first@example.com'");
+
+        MockHttpSession session = new MockHttpSession();
+
+        finishSignIn(session, registrationId, startSignIn(session, registrationId, true))
+            .andExpect(redirectedUrl("/login?error=oauth2&reason=organization_exists"));
+
+        assertThat(userRepository.count()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testLoginPageDoesNotRegister(String registrationId) throws Exception {
+        signIn(new MockHttpSession(), registrationId)
+            .andExpect(redirectedUrl("/login?error=oauth2&reason=account_not_found"));
+
+        assertThat(userRepository.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testAbandonedRegistrationDoesNotMarkALaterSignIn(String registrationId) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        startSignIn(session, registrationId, true);
+
+        signIn(session, registrationId)
+            .andExpect(redirectedUrl("/login?error=oauth2&reason=account_not_found"));
+
+        assertThat(userRepository.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testCallbackParameterDoesNotRegister(String registrationId) throws Exception {
+        MockHttpSession session = new MockHttpSession();
+
+        String state = startSignIn(session, registrationId, false);
+
+        mockMvc.perform(
+            get("/login/oauth2/code/" + registrationId).session(session)
+                .param("code", "code")
+                .param("registration", "true")
+                .param("state", state))
+            .andExpect(redirectedUrl("/login?error=oauth2&reason=account_not_found"));
+
+        assertThat(userRepository.count()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "github", "google"
+    })
+    void testUnverifiedEmailDoesNotRegister(String registrationId) throws Exception {
+        testSocialProviderServer.setEmailVerified(false);
+
+        MockHttpSession session = new MockHttpSession();
+
+        finishSignIn(session, registrationId, startSignIn(session, registrationId, true))
+            .andExpect(redirectedUrl("/login?error=oauth2&reason=email_not_verified"));
+
+        assertThat(userRepository.count()).isZero();
+    }
+
     private void assertSignedIn(MockHttpSession session) throws Exception {
         mockMvc.perform(get(WHO_AM_I_PATH).session(session))
             .andExpect(status().isOk())
@@ -256,14 +353,37 @@ class SocialLoginIntTest {
         return Objects.requireNonNull(savedUser.getId());
     }
 
+    private ResultActions finishSignIn(MockHttpSession session, String registrationId, String state)
+        throws Exception {
+
+        return mockMvc.perform(
+            get("/login/oauth2/code/" + registrationId).session(session)
+                .param("code", "code")
+                .param("state", state));
+    }
+
     private ResultActions signIn(MockHttpSession session, String registrationId) throws Exception {
-        MvcResult mvcResult = mockMvc.perform(get("/oauth2/authorization/" + registrationId).session(session))
+        return finishSignIn(session, registrationId, startSignIn(session, registrationId, false));
+    }
+
+    private String startSignIn(MockHttpSession session, String registrationId, boolean registration)
+        throws Exception {
+
+        MockHttpServletRequestBuilder requestBuilder = get("/oauth2/authorization/" + registrationId).session(session);
+
+        if (registration) {
+            requestBuilder.param("registration", "true");
+        }
+
+        MvcResult mvcResult = mockMvc.perform(requestBuilder)
             .andExpect(status().is3xxRedirection())
             .andReturn();
 
         String redirectedUrl = Objects.requireNonNull(
             mvcResult.getResponse()
                 .getRedirectedUrl());
+
+        assertThat(redirectedUrl).doesNotContain("registration");
 
         UriComponents uriComponents = UriComponentsBuilder.fromUri(URI.create(redirectedUrl))
             .build();
@@ -273,10 +393,7 @@ class SocialLoginIntTest {
         testSocialProviderServer.setNonce(getQueryParam(queryParams, "nonce"));
         testSocialProviderServer.setUser(EMAIL);
 
-        return mockMvc.perform(
-            get("/login/oauth2/code/" + registrationId).session(session)
-                .param("code", "code")
-                .param("state", getQueryParam(queryParams, "state")));
+        return getQueryParam(queryParams, "state");
     }
 
     @ComponentScan(
