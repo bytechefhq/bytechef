@@ -578,4 +578,125 @@ describe('useArrayProperty — hydration from currentNode.parameters', () => {
             expect(result.current.arrayItems).toHaveLength(2);
         });
     });
+
+    describe('item shapes built from the saved parameters', () => {
+        const renderArray = async ({
+            dynamicPropertyTypes,
+            parameters,
+            property,
+        }: {
+            dynamicPropertyTypes?: Record<string, string>;
+            parameters?: Record<string, unknown>;
+            property: Record<string, unknown>;
+        }) => {
+            hoisted.storeState.currentNode = {
+                componentName: 'example',
+                metadata: dynamicPropertyTypes ? {ui: {dynamicPropertyTypes}} : undefined,
+                parameters,
+                workflowNodeName: 'example_1',
+            };
+
+            const {useArrayProperty} = await import('../useArrayProperty');
+
+            const hook = renderHook(() =>
+                useArrayProperty({
+                    onDeleteClick: vi.fn(),
+                    path: property.name as string,
+                    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                    property: {controlType: 'ARRAY_BUILDER', type: 'ARRAY', ...property} as any,
+                })
+            );
+
+            await act(async () => {
+                await Promise.resolve();
+            });
+
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            return hook.result.current.arrayItems as Array<any>;
+        };
+
+        const objectItemDefinitions = [
+            {
+                name: 'email',
+                properties: [
+                    {name: 'address', type: 'STRING'},
+                    {name: 'retries', type: 'INTEGER'},
+                ],
+                type: 'OBJECT',
+            },
+            {name: 'sms', properties: [{name: 'number', type: 'STRING'}], type: 'OBJECT'},
+        ];
+
+        it('fills the properties of the item definition an object item names in its type', async () => {
+            const arrayItems = await renderArray({
+                parameters: {channels: [{address: 'a@example.com', retries: 3, type: 'email'}]},
+                property: {items: objectItemDefinitions, name: 'channels'},
+            });
+
+            expect(arrayItems).toHaveLength(1);
+            expect(arrayItems[0].name).toBe('0');
+            expect(arrayItems[0].properties).toEqual([
+                {defaultValue: 'a@example.com', expressionEnabled: false, name: 'address', type: 'STRING'},
+                {defaultValue: 3, expressionEnabled: true, name: 'retries', type: 'INTEGER'},
+            ]);
+        });
+
+        it('keeps an object item whose type matches no item definition and skips an empty slot', async () => {
+            const arrayItems = await renderArray({
+                parameters: {channels: [null, {address: 'b@example.com', type: 'fax'}, 'plain text']},
+                property: {items: objectItemDefinitions, name: 'channels'},
+            });
+
+            expect(arrayItems).toHaveLength(2);
+            expect(arrayItems[0]).toMatchObject({address: 'b@example.com', type: 'fax'});
+            expect(arrayItems[0].key).toEqual(expect.any(String));
+            expect(arrayItems[1]).toBe('plain text');
+        });
+
+        it('builds a sub-property for every key of an object item that has no definition', async () => {
+            const arrayItems = await renderArray({
+                dynamicPropertyTypes: {'value[0].count': 'INTEGER'},
+                parameters: {value: [{count: 2, title: 'first'}]},
+                property: {name: 'value'},
+            });
+
+            expect(arrayItems).toHaveLength(1);
+            expect(arrayItems[0].type).toBe('OBJECT');
+            expect(arrayItems[0].properties).toEqual([
+                expect.objectContaining({defaultValue: 2, label: 'count', path: 'value[0].count', type: 'INTEGER'}),
+                expect.objectContaining({
+                    defaultValue: 'first',
+                    label: 'title',
+                    path: 'value[0].title',
+                    type: 'STRING',
+                }),
+            ]);
+        });
+
+        it('shows a boolean item as text and an empty boolean slot as an empty value', async () => {
+            const arrayItems = await renderArray({
+                dynamicPropertyTypes: {'value[1]': 'BOOLEAN'},
+                parameters: {value: [true, null]},
+                property: {name: 'value'},
+            });
+
+            expect(arrayItems.map((arrayItem) => arrayItem.defaultValue)).toEqual(['true', '']);
+            expect(arrayItems.map((arrayItem) => arrayItem.type)).toEqual(['BOOLEAN', 'BOOLEAN']);
+        });
+
+        it('labels the items of a conditions array as AND conditions', async () => {
+            const arrayItems = await renderArray({
+                parameters: {conditions: ['first', 'second']},
+                property: {name: 'conditions'},
+            });
+
+            expect(arrayItems.map((arrayItem) => arrayItem.label)).toEqual(['AND Condition 0', 'AND Condition 1']);
+        });
+
+        it('shows no items while the step has no parameters', async () => {
+            const arrayItems = await renderArray({parameters: undefined, property: {name: 'value'}});
+
+            expect(arrayItems).toEqual([]);
+        });
+    });
 });
