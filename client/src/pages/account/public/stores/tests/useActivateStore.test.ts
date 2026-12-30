@@ -65,6 +65,21 @@ describe('useActivateStore', () => {
         expect(state.loading).toBe(false);
     });
 
+    it('asks for an invitation when the installation already has an organization', async () => {
+        stubFetch().mockResolvedValue(
+            new Response(JSON.stringify({entityClass: 'AdminUserDTO', errorKey: 101}), {status: 400})
+        );
+
+        await useActivateStore.getState().activate('activation-key');
+
+        const state = useActivateStore.getState();
+
+        expect(state.activationErrorMessage).toBe(
+            'This ByteChef installation already has an organization. Ask its administrator for an invitation.'
+        );
+        expect(state.activationFailure).toBe(true);
+    });
+
     it('gives no explanation when the activation fails for another reason', async () => {
         stubFetch().mockResolvedValue(new Response(JSON.stringify({title: 'Internal Server Error'}), {status: 500}));
 
