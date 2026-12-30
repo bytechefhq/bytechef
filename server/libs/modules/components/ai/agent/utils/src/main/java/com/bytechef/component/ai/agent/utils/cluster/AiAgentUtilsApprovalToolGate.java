@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.APPROVAL_CHANNELS;
 
 import com.bytechef.component.ai.llm.tool.AttributedToolCallback;
+import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.ComponentDsl;
@@ -126,10 +127,16 @@ public class AiAgentUtilsApprovalToolGate {
         Parameters inputParameters, Parameters connectionParameters, Parameters extensions,
         Map<String, ComponentConnection> componentConnections, Context context) {
 
+        if (!(context instanceof ActionContextAware actionContextAware)) {
+            throw new IllegalStateException(
+                "An approval gate cannot be used by an agent that another agent calls, because that agent cannot " +
+                    "pause for an approval. Attach the gate to the main agent instead.");
+        }
+
         return ToolCallbackProvider.from(
             buildGatedToolCallbacks(
                 inputParameters.getString(NAME), ClusterElementMap.of(extensions), componentConnections,
-                (ActionContextAware) context, getApprovalExpiry(inputParameters),
+                actionContextAware, getApprovalExpiry(inputParameters),
                 Respondents.read(inputParameters)
                     .orElse(null)));
     }
@@ -156,7 +163,8 @@ public class AiAgentUtilsApprovalToolGate {
             checkGatableChild(toolClusterElement.getComponentName(), toolClusterElement.getClusterElementName());
 
             List<ToolCallback> elementToolCallbacks = clusterElementToolCallbacks.buildForApprovalGate(
-                toolClusterElement, componentConnections, context);
+                toolClusterElement,
+                ClusterElementConnections.of(clusterElementMap, toolClusterElement, componentConnections), context);
 
             for (ToolCallback toolCallback : elementToolCallbacks) {
                 if (McpToolMetadata.getPermission(toolCallback.getToolMetadata()) == McpToolPermission.ALLOW) {

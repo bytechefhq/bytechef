@@ -40,6 +40,8 @@ public class CustomComponentErrorType extends AbstractErrorType {
 
     public static final CustomComponentErrorType LANGUAGE_MISMATCH = new CustomComponentErrorType(110);
 
+    public static final CustomComponentErrorType JAVA_CUSTOM_COMPONENT_DISABLED = new CustomComponentErrorType(111);
+
     private CustomComponentErrorType(int errorKey) {
         super(CustomComponent.class, errorKey);
     }

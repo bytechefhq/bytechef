@@ -11,9 +11,11 @@ import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Parameters;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.component.codeworkflow.constant.CodeWorkflowConstants;
 import com.bytechef.ee.embedded.codeworkflow.loader.IntegrationHandlerLoader;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
+import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
 import com.bytechef.ee.platform.codeworkflow.configuration.service.CodeWorkflowContainerService;
 import com.bytechef.ee.platform.codeworkflow.file.storage.CodeWorkflowFileStorage;
 import com.bytechef.ee.platform.codeworkflow.loader.automation.ProjectHandlerLoader;
@@ -50,13 +52,14 @@ public class CodeWorkflowTaskExecutor {
     private final CodeWorkflowContainerService codeWorkflowContainerService;
     private final CodeWorkflowFileStorage codeWorkflowFileStorage;
     private final ComponentDefinitionService componentDefinitionService;
+    private final boolean javaEnabled;
 
     @SuppressFBWarnings({
         "EI", "CT_CONSTRUCTOR_THROW"
     })
     public CodeWorkflowTaskExecutor(
-        ActionDefinitionService actionDefinitionService, CacheManager cacheManager,
-        CodeWorkflowContainerService codeWorkflowContainerService,
+        ActionDefinitionService actionDefinitionService, ApplicationProperties applicationProperties,
+        CacheManager cacheManager, CodeWorkflowContainerService codeWorkflowContainerService,
         CodeWorkflowFileStorage codeWorkflowFileStorage, ComponentDefinitionService componentDefinitionService) {
 
         this.actionDefinitionService = actionDefinitionService;
@@ -64,6 +67,14 @@ public class CodeWorkflowTaskExecutor {
         this.codeWorkflowContainerService = codeWorkflowContainerService;
         this.codeWorkflowFileStorage = codeWorkflowFileStorage;
         this.componentDefinitionService = componentDefinitionService;
+
+        ApplicationProperties.Workflow workflow = applicationProperties.getWorkflow();
+
+        ApplicationProperties.Workflow.CodeWorkflow codeWorkflow = workflow.getCodeWorkflow();
+
+        ApplicationProperties.Workflow.CodeWorkflow.Java java = codeWorkflow.getJava();
+
+        this.javaEnabled = java.isEnabled();
     }
 
     @SuppressWarnings("PMD.UnusedFormalParameter")
@@ -147,6 +158,11 @@ public class CodeWorkflowTaskExecutor {
 
     private List<WorkflowDefinition> getWorkflowDefinitions(
         CodeWorkflowContainer codeWorkflowContainer, PlatformType type) {
+
+        if (!javaEnabled && codeWorkflowContainer.getLanguage() == Language.JAVA) {
+            throw new IllegalStateException(
+                "Java code workflows are disabled; set bytechef.workflow.code-workflow.java.enabled=true to run them");
+        }
 
         List<WorkflowDefinition> workflows = List.of();
 

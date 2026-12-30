@@ -29,12 +29,14 @@ import com.bytechef.component.filesystem.action.FilesystemMkdirAction;
 import com.bytechef.component.filesystem.action.FilesystemReadFileAction;
 import com.bytechef.component.filesystem.action.FilesystemRmAction;
 import com.bytechef.component.filesystem.action.FilesystemWriteFileAction;
-import com.google.auto.service.AutoService;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Component;
 
 /**
  * @author Ivica Cardic
  */
-@AutoService(ComponentHandler.class)
+@Component("filesystem_v1_ComponentHandler")
+@ConditionalOnProperty(prefix = "bytechef.component.filesystem", name = "enabled", havingValue = "true")
 public class FilesystemComponentHandler implements ComponentHandler {
 
     private static final ComponentDefinition COMPONENT_DEFINITION = component("filesystem")

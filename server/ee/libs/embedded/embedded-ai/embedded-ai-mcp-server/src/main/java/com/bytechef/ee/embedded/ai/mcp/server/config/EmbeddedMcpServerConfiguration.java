@@ -242,7 +242,7 @@ public class EmbeddedMcpServerConfiguration {
 
         List<String> allowedHosts = applicationProperties.getOauth2()
             .getDiscovery()
-            .getAllowedHosts();
+            .getAllowedPrivateHosts();
 
         TrustedLoginAuthenticator trustedLoginAuthenticator = new TrustedLoginAuthenticator(
             mcpServerService, applicationProperties.getPublicUrl(),

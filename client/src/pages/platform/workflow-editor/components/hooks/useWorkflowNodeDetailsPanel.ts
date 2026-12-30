@@ -56,6 +56,7 @@ import {
     ComponentPropertiesType,
     DataPillType,
     GraphTransitionType,
+    NodeDataType,
     TabNameType,
     UpdateWorkflowMutationType,
     WorkflowNodeType,
@@ -100,6 +101,7 @@ import resolveNodeConnectionFields from './resolveNodeConnectionFields';
 import {resolveNodeOperationType} from './resolveNodeOperationType';
 import resolveShowOutputTab from './resolveShowOutputTab';
 import resolveSyncedOperationName from './resolveSyncedOperationName';
+import updateCurrentNodeFields from './updateCurrentNodeFields';
 import useDisplayConditionsRefreshAfterOperationChange from './useDisplayConditionsRefreshAfterOperationChange';
 import useNodeOpenTab from './useNodeOpenTab';
 import useNodeOperationProperties from './useNodeOperationProperties';
@@ -163,7 +165,6 @@ export default function useWorkflowNodeDetailsPanel({
         operationChangeInProgress,
         pendingSaveNodeNames,
         setActiveTab,
-        setCurrentNode,
         workflowNodeDetailsPanelOpen,
     } = useWorkflowNodeDetailsPanelStore(
         useShallow((state) => ({
@@ -172,7 +173,6 @@ export default function useWorkflowNodeDetailsPanel({
             operationChangeInProgress: state.operationChangeInProgress,
             pendingSaveNodeNames: state.pendingSaveNodeNames,
             setActiveTab: state.setActiveTab,
-            setCurrentNode: state.setCurrentNode,
             workflowNodeDetailsPanelOpen: state.workflowNodeDetailsPanelOpen,
         }))
     );
@@ -1333,11 +1333,10 @@ export default function useWorkflowNodeDetailsPanel({
             return;
         }
 
-        let updatedNode = {...currentNode};
+        let changedFields: Partial<NodeDataType> = {};
 
         if (currentNode.operationName && currentOperationName) {
-            updatedNode = {
-                ...updatedNode,
+            changedFields = {
                 operationName: currentOperationName,
                 triggerType: currentTriggerDefinition?.type,
                 type: resolveNodeOperationType({
@@ -1355,14 +1354,14 @@ export default function useWorkflowNodeDetailsPanel({
         });
 
         if (resolvedConnectionFields) {
-            updatedNode = {
-                ...updatedNode,
+            changedFields = {
+                ...changedFields,
                 ...resolvedConnectionFields,
             };
         }
 
-        if (!isEqual(updatedNode, currentNode)) {
-            setCurrentNode(updatedNode);
+        if (!isEqual({...currentNode, ...changedFields}, currentNode)) {
+            updateCurrentNodeFields(currentNode.workflowNodeName, changedFields);
         }
 
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1460,8 +1459,7 @@ export default function useWorkflowNodeDetailsPanel({
             (workflowNodeParameterDisplayConditions?.displayConditions ||
                 clusterElementParameterDisplayConditions?.displayConditions)
         ) {
-            setCurrentNode({
-                ...currentNode,
+            updateCurrentNodeFields(currentNode.workflowNodeName, {
                 displayConditions:
                     workflowNodeParameterDisplayConditions?.displayConditions ||
                     clusterElementParameterDisplayConditions?.displayConditions,

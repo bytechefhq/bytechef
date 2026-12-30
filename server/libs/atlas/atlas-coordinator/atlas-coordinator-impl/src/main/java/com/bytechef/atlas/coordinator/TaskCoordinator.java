@@ -214,7 +214,8 @@ public class TaskCoordinator {
     }
 
     /**
-     * Start a running job.
+     * Starts a created job. An event for a job that has already left CREATED is ignored, because the same start event
+     * can arrive more than once.
      *
      * @param startJobEvent The job start event
      */
@@ -224,7 +225,20 @@ public class TaskCoordinator {
             log.trace("onStartJobEvent: startJobEvent={}", startJobEvent);
         }
 
-        Job job = jobService.setStatusToStarted(startJobEvent.getJobId());
+        Optional<Job> jobOptional = jobService.setStatusToStarted(startJobEvent.getJobId());
+
+        if (jobOptional.isEmpty()) {
+            Optional<Job.Status> statusOptional = jobService.fetchJob(startJobEvent.getJobId())
+                .map(Job::getStatus);
+
+            log.info(
+                "Job id={} is not started, because its status is {}", startJobEvent.getJobId(),
+                statusOptional.orElse(null));
+
+            return;
+        }
+
+        Job job = jobOptional.get();
 
         if (job.getStatus() == Job.Status.PAYMENT_REQUIRED) {
             publishPaymentRequired(job);
@@ -337,7 +351,8 @@ public class TaskCoordinator {
 
         String errorMessage = resolveErrorMessage(exception);
 
-        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchLastJobTaskExecution(jobId);
+        Optional<TaskExecution> taskExecutionOptional = taskExecutionService.fetchLastJobTaskExecution(jobId)
+            .filter(taskExecution -> taskExecution.getStatus() != TaskExecution.Status.CANCELLED);
 
         if (taskExecutionOptional.isPresent()) {
             TaskExecution taskExecution = taskExecutionOptional.get();

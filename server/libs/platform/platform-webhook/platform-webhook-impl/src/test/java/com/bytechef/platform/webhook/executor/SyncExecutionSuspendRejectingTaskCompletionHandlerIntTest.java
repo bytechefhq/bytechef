@@ -30,10 +30,13 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.atlas.execution.factory.JobFacadeFactoryImpl;
 import com.bytechef.atlas.execution.repository.memory.InMemoryContextRepository;
+import com.bytechef.atlas.execution.repository.memory.InMemoryCounterRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryJobRepository;
 import com.bytechef.atlas.execution.repository.memory.InMemoryTaskExecutionRepository;
 import com.bytechef.atlas.execution.service.ContextService;
 import com.bytechef.atlas.execution.service.ContextServiceImpl;
+import com.bytechef.atlas.execution.service.CounterService;
+import com.bytechef.atlas.execution.service.CounterServiceImpl;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.JobServiceImpl;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
@@ -56,10 +59,14 @@ import com.bytechef.platform.job.sync.executor.JobSyncExecutor;
 import com.bytechef.platform.job.sync.executor.SyncExecutionSuspendRejectingTaskCompletionHandler;
 import com.bytechef.task.dispatcher.condition.ConditionTaskDispatcher;
 import com.bytechef.task.dispatcher.condition.completion.ConditionTaskCompletionHandler;
+import com.bytechef.task.dispatcher.parallel.ParallelTaskDispatcher;
+import com.bytechef.task.dispatcher.parallel.completion.ParallelTaskCompletionHandler;
 import com.bytechef.tenant.TenantContext;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -67,7 +74,7 @@ import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
-import org.springframework.core.task.SyncTaskExecutor;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -78,7 +85,12 @@ class SyncExecutionSuspendRejectingTaskCompletionHandlerIntTest {
 
     private static final String TENANT = "public";
 
+    private static final int TIMEOUT_SECONDS = 10;
+
     private final AtomicBoolean nextStepRan = new AtomicBoolean();
+    private final CountDownLatch slowStepInterruptedLatch = new CountDownLatch(1);
+    private final CountDownLatch slowStepReleasedLatch = new CountDownLatch(1);
+    private final CountDownLatch slowStepStartedLatch = new CountDownLatch(1);
 
     private JobService jobService;
     private TaskExecutionService taskExecutionService;
@@ -99,6 +111,7 @@ class SyncExecutionSuspendRejectingTaskCompletionHandlerIntTest {
         InMemoryTaskExecutionRepository taskExecutionRepository = new InMemoryTaskExecutionRepository();
 
         ContextService contextService = new ContextServiceImpl(new InMemoryContextRepository());
+        CounterService counterService = new CounterServiceImpl(new InMemoryCounterRepository());
         taskExecutionService = new TaskExecutionServiceImpl(taskExecutionRepository);
         TaskFileStorage taskFileStorage = new TaskFileStorageImpl(new Base64FileStorageService());
 
@@ -111,6 +124,8 @@ class SyncExecutionSuspendRejectingTaskCompletionHandlerIntTest {
 
         Map<String, TaskHandler<?>> taskHandlerMap = Map.of(
             "test/v1/suspend", taskExecution -> new Suspend(Map.of(), null),
+            "test/v1/suspendBesideSlow", taskExecution -> suspendBesideSlowStep(),
+            "test/v1/slow", taskExecution -> runSlowStep(),
             "test/v1/next", taskExecution -> {
                 nextStepRan.set(true);
 
@@ -134,17 +149,22 @@ class SyncExecutionSuspendRejectingTaskCompletionHandlerIntTest {
                 eventPublisher, jobService, taskExecutionService, WebhookWorkflowExecutorImpl::suspendingTaskMessage),
             (taskCompletionHandler, taskDispatcher) -> new ConditionTaskCompletionHandler(
                 contextService, evaluator, taskCompletionHandler, taskDispatcher, taskExecutionService,
-                taskFileStorage));
+                taskFileStorage),
+            (taskCompletionHandler, taskDispatcher) -> new ParallelTaskCompletionHandler(
+                counterService, taskCompletionHandler, taskExecutionService));
 
         List<TaskDispatcherResolverFactory> taskDispatcherResolverFactories = List.of(
             taskDispatcher -> new ConditionTaskDispatcher(
-                contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage));
+                contextService, evaluator, eventPublisher, taskDispatcher, taskExecutionService, taskFileStorage),
+            taskDispatcher -> new ParallelTaskDispatcher(
+                contextService, counterService, eventPublisher, taskDispatcher, taskExecutionService,
+                taskFileStorage));
 
         jobSyncExecutor = new JobSyncExecutor(
             contextService, evaluator, event -> {}, new JobFacadeFactoryImpl(), jobService, -1, asyncMessageBroker,
             List.of(),
             taskCompletionHandlerFactories, List.of(), List.of(), taskDispatcherResolverFactories, taskExecutionService,
-            new SyncTaskExecutor(), taskHandlerMap::get, taskFileStorage, 10, workflowService);
+            new SimpleAsyncTaskExecutor(), taskHandlerMap::get, taskFileStorage, 10, workflowService);
     }
 
     @Test
@@ -198,5 +218,60 @@ class SyncExecutionSuspendRejectingTaskCompletionHandlerIntTest {
             .getMessage()).isEqualTo(
                 WebhookWorkflowExecutorImpl.suspendingTaskMessage("approve", "test/v1/suspend"));
         assertThat(nextStepRan).isFalse();
+    }
+
+    @Test
+    void testSuspendingStepBesideASlowStepCancelsTheSlowStep() throws InterruptedException {
+        String workflowId = EncodingUtils.base64EncodeToString("syncSuspendBesideSlowStep");
+
+        try {
+            Job job = jobSyncExecutor.execute(
+                new JobParametersDTO(workflowId, Map.of()),
+                jobParametersDTO -> jobService.create(jobParametersDTO, workflowService.getWorkflow(workflowId)), false,
+                taskExecutionCompleteEvent -> {});
+
+            assertThat(slowStepInterruptedLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+
+            Job failedJob = jobService.getJob(Objects.requireNonNull(job.getId()));
+
+            assertThat(failedJob.getStatus()).isEqualTo(Job.Status.FAILED);
+            assertThat(failedJob.getError()
+                .getMessage()).isEqualTo(
+                    WebhookWorkflowExecutorImpl.suspendingTaskMessage("approve", "test/v1/suspendBesideSlow"));
+            assertThat(taskExecutionService.getJobTaskExecutions(failedJob.getId()))
+                .filteredOn(taskExecution -> "slow".equals(taskExecution.getName()))
+                .singleElement()
+                .extracting(TaskExecution::getStatus)
+                .isEqualTo(TaskExecution.Status.CANCELLED);
+            assertThat(nextStepRan).isFalse();
+        } finally {
+            slowStepReleasedLatch.countDown();
+        }
+    }
+
+    private Object runSlowStep() {
+        slowStepStartedLatch.countDown();
+
+        try {
+            slowStepReleasedLatch.await();
+        } catch (InterruptedException interruptedException) {
+            slowStepInterruptedLatch.countDown();
+
+            Thread currentThread = Thread.currentThread();
+
+            currentThread.interrupt();
+        }
+
+        return null;
+    }
+
+    private Suspend suspendBesideSlowStep() {
+        try {
+            assertThat(slowStepStartedLatch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException interruptedException) {
+            throw new IllegalStateException(interruptedException);
+        }
+
+        return new Suspend(Map.of(), null);
     }
 }

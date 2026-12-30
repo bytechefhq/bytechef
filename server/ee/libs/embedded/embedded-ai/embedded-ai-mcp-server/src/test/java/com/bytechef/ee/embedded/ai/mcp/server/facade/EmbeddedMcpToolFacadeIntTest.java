@@ -57,6 +57,7 @@ import com.bytechef.ee.embedded.connected.user.service.ConnectedUserService;
 import com.bytechef.ee.embedded.security.service.JwtTokenService;
 import com.bytechef.encryption.Encryption;
 import com.bytechef.evaluator.Evaluator;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.ai.tool.FromAiResult;
 import com.bytechef.platform.ai.usage.AiUsageContext;
@@ -70,6 +71,7 @@ import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.JobInputConstants;
@@ -107,6 +109,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Bean;
@@ -365,6 +368,26 @@ class EmbeddedMcpToolFacadeIntTest {
             any(), anyInt(), any(), any(), any(), anyLong(), any());
 
         assertThat(getExternalInvocationEvents()).isEmpty();
+    }
+
+    @Test
+    void testTheCallerIsToldThatAClusterElementToolIsDisabled() {
+        String message = "Component 'httpClient' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        ToolCallback functionToolCallback = getClusterElementToolCallback(
+            Map.of(), null);
+
+        when(componentDefinitionService.getComponentDefinition("httpClient", 1))
+            .thenReturn(mock(ComponentDefinition.class));
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("httpClient"), eq(1), eq("post"), any(), isNull(), anyLong(), eq(PlatformType.EMBEDDED)))
+                .thenThrow(componentDisabledException);
+
+        assertThatThrownBy(() -> functionToolCallback.call("{}"))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage(message);
     }
 
     @Test

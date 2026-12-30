@@ -114,7 +114,7 @@ The **Auto Memory Tool** stores durable facts that the agent decides to keep, su
 
 Memory is kept per owner and per environment:
 
-- In deployed automation workflows, the owner is the project deployment, so all workflows of the deployment share one memory.
+- In deployed automation workflows, the owner is the project deployment, so all workflows of the deployment share one memory. The notes belong to the deployment, not to a person: everybody who uses the deployment shares them, and so do the agents that an agent calls as tools.
 - Connected-user embedded workflows run as automation workflows, so their memory belongs to the connected user's project deployment. It is not shown on the [Memories](/platform/settings/ai/memories) page.
 - Embedded integration workflows keep memory per integration instance.
 

@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.tenant.TenantContext;
@@ -177,6 +178,52 @@ class AsyncConfigurationTest {
     }
 
     @Test
+    void testDiscordGatewayExecutorIsADistinctUnboundedBean() {
+        new ApplicationContextRunner()
+            .withUserConfiguration(AsyncConfiguration.class)
+            .withBean(ContextPropagatingTaskDecorator.class, ContextPropagatingTaskDecorator::new)
+            .withBean(TaskExecutionProperties.class, TaskExecutionProperties::new)
+            .withPropertyValues("spring.threads.virtual.enabled=true")
+            .run(context -> {
+                assertNull(context.getStartupFailure(), "context failed to start");
+
+                SimpleAsyncTaskExecutor discordGatewayExecutor = context.getBean(
+                    "discordGatewayExecutor", SimpleAsyncTaskExecutor.class);
+
+                assertNotSame(context.getBean("workerExecutor"), discordGatewayExecutor);
+                assertFalse(discordGatewayExecutor.isThrottleActive());
+            });
+    }
+
+    @Test
+    @Timeout(15)
+    void testClosingDiscordGatewayExecutorInterruptsWaitingTasks() throws Exception {
+        SimpleAsyncTaskExecutor discordGatewayExecutor =
+            (SimpleAsyncTaskExecutor) asyncConfiguration.discordGatewayExecutor();
+
+        CountDownLatch startedLatch = new CountDownLatch(1);
+        CompletableFuture<Boolean> interrupted = new CompletableFuture<>();
+
+        discordGatewayExecutor.execute(() -> {
+            startedLatch.countDown();
+
+            try {
+                Thread.sleep(60_000);
+
+                interrupted.complete(false);
+            } catch (InterruptedException interruptedException) {
+                interrupted.complete(true);
+            }
+        });
+
+        assertTrue(startedLatch.await(5, TimeUnit.SECONDS));
+
+        discordGatewayExecutor.close();
+
+        assertTrue(interrupted.get(5, TimeUnit.SECONDS));
+    }
+
+    @Test
     void testMessageEventExecutorIsUnbounded() {
         SimpleAsyncTaskExecutor messageEventExecutor =
             (SimpleAsyncTaskExecutor) asyncConfiguration.messageEventExecutor();
@@ -297,9 +344,10 @@ class AsyncConfigurationTest {
     @Timeout(15)
     void testEveryExecutorPropagatesTenantId() throws Exception {
         List<TaskExecutor> executors = List.of(
-            asyncConfiguration.getAsyncExecutor(), asyncConfiguration.messageEventExecutor(),
-            asyncConfiguration.syncWorkerExecutor(), asyncConfiguration.testRunExecutor(),
-            asyncConfiguration.webhookDeliveryExecutor(), asyncConfiguration.workerExecutor());
+            asyncConfiguration.discordGatewayExecutor(), asyncConfiguration.getAsyncExecutor(),
+            asyncConfiguration.messageEventExecutor(), asyncConfiguration.syncWorkerExecutor(),
+            asyncConfiguration.testRunExecutor(), asyncConfiguration.webhookDeliveryExecutor(),
+            asyncConfiguration.workerExecutor());
 
         for (TaskExecutor executor : executors) {
             CompletableFuture<String> tenantIdSeenByTask = new CompletableFuture<>();
@@ -327,9 +375,10 @@ class AsyncConfigurationTest {
             recordingContextPropagatingTaskDecorator, recordingEnvironment, new TaskExecutionProperties());
 
         List<TaskExecutor> executors = List.of(
-            recordingAsyncConfiguration.getAsyncExecutor(), recordingAsyncConfiguration.messageEventExecutor(),
-            recordingAsyncConfiguration.syncWorkerExecutor(), recordingAsyncConfiguration.testRunExecutor(),
-            recordingAsyncConfiguration.webhookDeliveryExecutor(), recordingAsyncConfiguration.workerExecutor());
+            recordingAsyncConfiguration.discordGatewayExecutor(), recordingAsyncConfiguration.getAsyncExecutor(),
+            recordingAsyncConfiguration.messageEventExecutor(), recordingAsyncConfiguration.syncWorkerExecutor(),
+            recordingAsyncConfiguration.testRunExecutor(), recordingAsyncConfiguration.webhookDeliveryExecutor(),
+            recordingAsyncConfiguration.workerExecutor());
 
         for (TaskExecutor executor : executors) {
             CompletableFuture<Boolean> taskRan = new CompletableFuture<>();
@@ -339,7 +388,38 @@ class AsyncConfigurationTest {
             assertTrue(taskRan.get(5, TimeUnit.SECONDS));
         }
 
-        assertEquals(6, recordingContextPropagatingTaskDecorator.decorateCount.get());
+        assertEquals(7, recordingContextPropagatingTaskDecorator.decorateCount.get());
+    }
+
+    @Test
+    @Timeout(15)
+    void testEveryExecutorRunsWithTheApplicationClassLoaderWhenSubmittedFromAForeignThread() throws Exception {
+        List<TaskExecutor> executors = List.of(
+            asyncConfiguration.getAsyncExecutor(), asyncConfiguration.messageEventExecutor(),
+            asyncConfiguration.syncWorkerExecutor(), asyncConfiguration.testRunExecutor(),
+            asyncConfiguration.webhookDeliveryExecutor(), asyncConfiguration.workerExecutor());
+
+        Thread currentThread = Thread.currentThread();
+
+        ClassLoader applicationClassLoader = currentThread.getContextClassLoader();
+
+        for (TaskExecutor executor : executors) {
+            CompletableFuture<ClassLoader> classLoaderSeenByTask = new CompletableFuture<>();
+
+            currentThread.setContextClassLoader(ClassLoader.getPlatformClassLoader());
+
+            try {
+                executor.execute(() -> {
+                    Thread taskThread = Thread.currentThread();
+
+                    classLoaderSeenByTask.complete(taskThread.getContextClassLoader());
+                });
+            } finally {
+                currentThread.setContextClassLoader(applicationClassLoader);
+            }
+
+            assertSame(applicationClassLoader, classLoaderSeenByTask.get(5, TimeUnit.SECONDS));
+        }
     }
 
     @Test

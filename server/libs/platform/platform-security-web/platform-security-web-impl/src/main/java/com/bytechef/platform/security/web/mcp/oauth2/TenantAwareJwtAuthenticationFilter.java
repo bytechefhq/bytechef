@@ -449,9 +449,9 @@ public class TenantAwareJwtAuthenticationFilter extends OncePerRequestFilter {
             return new UsernameNotFoundException("User not found");
         }
 
-        User user = userOptional.get();
+        boolean activated = TenantContext.callWithTenantId(tenantId, () -> userService.isUserActivated(login));
 
-        if (!user.isActivated()) {
+        if (!activated) {
             return new DisabledException("User is not active");
         }
 

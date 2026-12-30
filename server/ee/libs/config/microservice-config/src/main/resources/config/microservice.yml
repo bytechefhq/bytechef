@@ -85,7 +85,7 @@ info:
     enabled: ${bytechef.user-guiding.enabled:false}
   workflow:
     codeWorkflow:
-      javaEnabled: ${bytechef.workflow.code-workflow.java.enabled:true}
+      javaEnabled: ${bytechef.workflow.code-workflow.java.enabled:false}
   workflowTemplates:
     enabled: ${bytechef.workflow-templates.enabled:true}
 
@@ -93,7 +93,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: '*'
+        # Not every app authenticates its HTTP endpoints, so only endpoints without sensitive data are exposed
+        include: health,info,metrics
   endpoint:
     health:
       show-details: when_authorized
@@ -244,7 +245,8 @@ templates:
 bytechef:
   ai:
     agent-utils:
-      # Hosts the web fetch and A2A agent tools may reach although they resolve to a private or loopback address
+      # Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach although they
+      # resolve to a private or loopback address (names, wildcards or ranges)
       allowed-private-hosts: []
       file-system:
         # Offer the File System, Glob, Grep and List Directory tools, which read and write files on the server's disk
@@ -411,6 +413,9 @@ bytechef:
     # Cloud provider (AWS(EE) | NONE)
     provider: NONE
   component:
+    bash:
+      # Register the Bash component, which runs scripts on the server as the server's OS user
+      enabled: false
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
       enabled: false
@@ -427,7 +432,18 @@ bytechef:
         max-size: 1GB
     custom-component:
       java:
-        enabled: true
+        # Lets admins upload Java (jar) custom components, which run on the server JVM with full host access and no
+        # sandbox. While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust
+        # every workflow author with the server.
+        enabled: false
+    filesystem:
+      # Register the Filesystem component, which reads and writes files on the server
+      enabled: false
+    http:
+      # Hosts that component HTTP requests may reach although they resolve to a private or loopback address
+      # (comma-separated host names, "*.corp.local" wildcards or "10.0.0.0/8" ranges). When empty, every private address
+      # is refused, also for redirects and proxies.
+      allowed-private-hosts:
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true
@@ -461,6 +477,9 @@ bytechef:
   # Edition (CE - Community Edition | EE - Enterprise Edition) default: EE
   edition: EE
   embedded:
+    app-event:
+      # How long a fired App Event's Idempotency-Key is remembered after its last use
+      idempotency-key-retention: 24h
     connected-user-workflow:
       # How long a confirmation token from a workflow summary or the enable and delete tools stays valid
       confirmation-ttl: PT30M
@@ -506,6 +525,7 @@ bytechef:
     auth: false
     base-url: ${bytechef.public-url}
     debug: false
+    failure-notification-throttle-window: 1h
     from: noreply@app.bytechef.io
     # SMTP host; empty disables the mail health check and logs that mail is not configured
     host:
@@ -541,7 +561,7 @@ bytechef:
     client-metadata-document:
       mode: auto
     discovery:
-      allowed-hosts: []
+      allowed-private-hosts: []
   observability:
     logging:
       aws:
@@ -594,8 +614,8 @@ bytechef:
       max-heap-memory: 512MB
     trusted:
       # Lets a script task ask for mode: trusted, which runs it with full host access and no resource limits.
-      # Self-hosted default; set it to false on a multi-tenant deployment.
-      enabled: true
+      # Disabled by default; enable it only if you trust every workflow author with the server.
+      enabled: false
   security:
     content-security-policy: "default-src 'self'; frame-src 'self' https://*.command.ai data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.command.ai https://*.commandbar.com https://t.bytechef.io https://*.i.posthog.com https://cdn.jsdelivr.net https://storage.googleapis.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://*.commandbar.com https://cdn.jsdelivr.net https://*.command.ai https://unpkg.com; img-src 'self' https://*.command.ai data:; font-src 'self' data:; media-src 'self' https://*.command.ai; connect-src 'self' https://*.command.ai https://t.bytechef.io https://*.i.posthog.com https://*.commandbar.com; worker-src blob: 'self';"
     login:
@@ -617,9 +637,9 @@ bytechef:
     mode: SINGLE
   webhook-delivery:
     # Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even
-    # when they resolve to a private or loopback address (comma-separated, matched exactly). Empty blocks every
+    # when they resolve to a private or loopback address (comma-separated names, wildcards or ranges). Empty blocks every
     # private address.
-    allowed-hosts:
+    allowed-private-hosts:
     # Outbound webhook POSTs (job status and task started webhooks, notification webhooks, Slack)
     # in flight at once across all endpoints; each endpoint receives one delivery at a time.
     concurrency-limit: 10
@@ -643,7 +663,10 @@ bytechef:
   workflow:
     code-workflow:
       java:
-        enabled: true
+        # Lets Java (jar) code workflows be uploaded; they run on the server JVM with full host access and no sandbox.
+        # While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust every
+        # workflow author with the server.
+        enabled: false
     config:
       # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
       # lookup

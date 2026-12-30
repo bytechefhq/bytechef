@@ -23,6 +23,7 @@ import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.ee.automation.configuration.domain.ProjectCodeWorkflow;
 import com.bytechef.ee.automation.configuration.service.ProjectCodeWorkflowService;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer;
 import com.bytechef.ee.platform.codeworkflow.configuration.domain.CodeWorkflowContainer.Language;
@@ -33,6 +34,7 @@ import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.tag.service.TagService;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.CacheManager;
 
@@ -130,6 +132,47 @@ class ProjectCodeWorkflowFacadeUploadDisabledTest {
 
         verifyNoInteractions(
             projectService, projectWorkflowService, codeWorkflowContainerFacade, projectCodeWorkflowService);
+    }
+
+    @Test
+    void testRestoreCodeWorkflowSourceRejectsStoredJavaCodeWorkflowWhenJavaDisabled() {
+        ProjectCodeWorkflow projectCodeWorkflow = mock(ProjectCodeWorkflow.class);
+
+        when(projectCodeWorkflow.getCodeWorkflowContainerId()).thenReturn(5L);
+
+        ProjectCodeWorkflowService projectCodeWorkflowService = mock(ProjectCodeWorkflowService.class);
+
+        when(projectCodeWorkflowService.fetchPublishedProjectCodeWorkflow(1L, 2))
+            .thenReturn(Optional.of(projectCodeWorkflow));
+
+        CodeWorkflowContainer codeWorkflowContainer = mock(CodeWorkflowContainer.class);
+
+        when(codeWorkflowContainer.getLanguage()).thenReturn(Language.JAVA);
+
+        CodeWorkflowContainerService codeWorkflowContainerService = mock(CodeWorkflowContainerService.class);
+
+        when(codeWorkflowContainerService.getCodeWorkflowContainer(5L)).thenReturn(codeWorkflowContainer);
+
+        CodeWorkflowFileStorage codeWorkflowFileStorage = mock(CodeWorkflowFileStorage.class);
+        ProjectCodeWorkflowDraftFacade projectCodeWorkflowDraftFacade = mock(ProjectCodeWorkflowDraftFacade.class);
+
+        ProjectCodeWorkflowFacadeImpl projectCodeWorkflowFacade = new ProjectCodeWorkflowFacadeImpl(
+            applicationProperties(false), mock(CacheManager.class), mock(ProjectService.class),
+            mock(ProjectWorkflowService.class), mock(ProjectFacade.class), projectCodeWorkflowService,
+            codeWorkflowContainerService, codeWorkflowFileStorage, projectCodeWorkflowDraftFacade,
+            mock(TagService.class), mock(ProjectDeploymentFacade.class), mock(ProjectDeploymentService.class),
+            mock(ProjectDeploymentWorkflowService.class), mock(ComponentConnectionFacade.class),
+            mock(WorkflowService.class), mock(ProjectOwnershipService.class), mock(PermissionService.class));
+
+        assertThatThrownBy(() -> projectCodeWorkflowFacade.restoreCodeWorkflowSource(1L, 1))
+            .isInstanceOf(ConfigurationException.class)
+            .satisfies(thrown -> {
+                ConfigurationException configurationException = (ConfigurationException) thrown;
+
+                assertThat(configurationException.getErrorKey()).isEqualTo(107);
+            });
+
+        verifyNoInteractions(codeWorkflowFileStorage, projectCodeWorkflowDraftFacade);
     }
 
     private static ApplicationProperties applicationProperties(boolean javaEnabled) {

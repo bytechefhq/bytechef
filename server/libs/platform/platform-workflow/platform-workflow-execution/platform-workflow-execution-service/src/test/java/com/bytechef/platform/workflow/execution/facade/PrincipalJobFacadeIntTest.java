@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -37,6 +38,8 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.config.PrincipalJobFacadeIntTestConfiguration;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -115,6 +118,41 @@ class PrincipalJobFacadeIntTest {
         assertThat(principalJobService.fetchJobPrincipalId(jobId, PlatformType.AUTOMATION)).contains(PRINCIPAL_ID);
         assertThat(startedJobPrincipalRecorder.principalIdsAtStart()).containsExactly(
             Map.entry(jobId, Optional.of(PRINCIPAL_ID)));
+    }
+
+    @Test
+    void testCreateJobWithoutStarting() {
+        List<Long> callbackJobIds = new ArrayList<>();
+
+        long jobId = principalJobFacade.createJobWithoutStarting(
+            newJobParameters(), PRINCIPAL_ID, PlatformType.AUTOMATION, callbackJobId -> {
+                assertThat(jobService.fetchJob(callbackJobId)).isPresent();
+                assertThat(principalJobService.fetchJobPrincipalId(callbackJobId, PlatformType.AUTOMATION)).isEmpty();
+
+                verifyNoInteractions(contextService);
+
+                callbackJobIds.add(callbackJobId);
+            });
+
+        assertThat(callbackJobIds).containsExactly(jobId);
+        assertThat(principalJobService.fetchJobPrincipalId(jobId, PlatformType.AUTOMATION)).contains(PRINCIPAL_ID);
+        assertThat(startedJobPrincipalRecorder.principalIdsAtStart()).isEmpty();
+    }
+
+    @Test
+    void testCreateJobWithoutStartingRollsBackTheJobWhenThePrincipalLinkFails() {
+        DataIntegrityViolationException linkException = new DataIntegrityViolationException("link failed");
+
+        doThrow(linkException)
+            .when(principalJobService)
+            .create(anyLong(), eq(PRINCIPAL_ID), eq(PlatformType.AUTOMATION));
+
+        assertThatThrownBy(
+            () -> principalJobFacade.createJobWithoutStarting(
+                newJobParameters(), PRINCIPAL_ID, PlatformType.AUTOMATION, callbackJobId -> {}))
+                    .isSameAs(linkException);
+
+        assertThat(countJobs()).isZero();
     }
 
     @Test

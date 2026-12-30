@@ -68,6 +68,24 @@ class StoppedJobApplicationEventListenerTest {
     }
 
     @Test
+    void testFailedJobCancelsItsUnfinishedTaskExecutions() {
+        givenJob(Job.Status.FAILED);
+
+        listener.onApplicationEvent(new JobStatusApplicationEvent(JOB_ID, Job.Status.FAILED));
+
+        verify(taskExecutionService).cancelIfUnfinished(TASK_EXECUTION_ID);
+    }
+
+    @Test
+    void testJobRestartedAfterItFailedKeepsItsTaskExecutions() {
+        givenJob(Job.Status.STARTED);
+
+        listener.onApplicationEvent(new JobStatusApplicationEvent(JOB_ID, Job.Status.FAILED));
+
+        verify(taskExecutionService, never()).cancelIfUnfinished(anyLong());
+    }
+
+    @Test
     void testJobRestartedAfterTheStopKeepsItsTaskExecutions() {
         givenJob(Job.Status.STARTED);
 

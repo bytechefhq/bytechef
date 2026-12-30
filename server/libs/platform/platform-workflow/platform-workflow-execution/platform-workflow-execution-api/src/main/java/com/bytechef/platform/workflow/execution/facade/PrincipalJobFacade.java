@@ -19,6 +19,7 @@ package com.bytechef.platform.workflow.execution.facade;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
 import com.bytechef.platform.constant.PlatformType;
+import java.util.function.LongConsumer;
 
 /**
  * @author Ivica Cardic
@@ -28,6 +29,14 @@ public interface PrincipalJobFacade {
     long createChildJob(long parentJobId, JobParametersDTO jobParametersDTO, PlatformType platformType);
 
     long createJob(JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type);
+
+    /**
+     * Creates a job owned by the given principal without starting it. The callback receives the job id after the job is
+     * inserted and before the principal link and the job context are written. It joins the caller's transaction. Start
+     * the job with {@link com.bytechef.atlas.execution.facade.JobFacade#startCreatedJob(long)} after the commit.
+     */
+    long createJobWithoutStarting(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, LongConsumer jobCreatedCallback);
 
     long createPrincipalLinkedJob(long referenceJobId, JobParametersDTO jobParametersDTO, PlatformType platformType);
 

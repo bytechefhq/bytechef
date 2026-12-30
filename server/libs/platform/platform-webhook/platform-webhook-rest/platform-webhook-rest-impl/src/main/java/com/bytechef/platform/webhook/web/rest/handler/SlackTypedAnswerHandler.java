@@ -21,15 +21,15 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
-import com.bytechef.platform.openquestion.service.OpenQuestionService.ClaimResult;
 import com.bytechef.platform.webhook.web.rest.handler.SlackRequestVerifier.Verification;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver.Messenger;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver.Note;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver.Result;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver.TypedAnswer;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
-import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.Responder;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.math.BigDecimal;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +50,6 @@ public class SlackTypedAnswerHandler {
     private static final String COMPONENT_NAME = "slack";
     private static final String DIRECT_MESSAGE = "im";
     private static final int LAST_RETRY_NUMBER = 3;
-    private static final Duration MAX_SENDING_TIME = Duration.ofMinutes(1);
-    private static final Duration MAX_SUSPEND_WAIT = Duration.ofMinutes(10);
     private static final String MORE_THAN_ONE_QUESTION_TEXT =
         "There is more than one open question here. Please use the button under the question.";
     private static final String POST_MESSAGE = "chat.postMessage";
@@ -63,22 +61,21 @@ public class SlackTypedAnswerHandler {
 
     private static final Logger log = LoggerFactory.getLogger(SlackTypedAnswerHandler.class);
 
-    private final ApprovalResolutionLookup approvalResolutionLookup;
-    private final JobResumeFacade jobResumeFacade;
     private final OpenQuestionService openQuestionService;
     private final RestClient restClient;
     private final SlackRequestVerifier slackRequestVerifier;
+    private final TypedAnswerResolver typedAnswerResolver;
 
     @SuppressFBWarnings("EI")
     public SlackTypedAnswerHandler(
         ApprovalResolutionLookup approvalResolutionLookup, ConnectionService connectionService,
         JobResumeFacade jobResumeFacade, OpenQuestionService openQuestionService, RestClient restClient) {
 
-        this.approvalResolutionLookup = approvalResolutionLookup;
-        this.jobResumeFacade = jobResumeFacade;
         this.openQuestionService = openQuestionService;
         this.restClient = restClient;
         this.slackRequestVerifier = new SlackRequestVerifier(connectionService);
+        this.typedAnswerResolver = new TypedAnswerResolver(
+            approvalResolutionLookup, jobResumeFacade, openQuestionService);
     }
 
     public Result handle(
@@ -130,115 +127,11 @@ public class SlackTypedAnswerHandler {
             return verification.enumerationFailed() ? toFailedLookupResult(retryNumber) : Result.PASSED_ON;
         }
 
-        if (isAnsweredBy(verifiedOpenQuestions, typedMessage)) {
-            return Result.ANSWERED;
-        }
-
-        if (retryNumber < LAST_RETRY_NUMBER && isAnyBeingSent(verifiedOpenQuestions, typedMessage)) {
-            return Result.RETRY;
-        }
-
-        List<OpenQuestion> askedOpenQuestions = verifiedOpenQuestions.stream()
-            .filter(openQuestion -> !openQuestion.isClosed())
-            .filter(openQuestion -> !isExpired(openQuestion) || isClaimedBy(openQuestion, typedMessage))
-            .filter(openQuestion -> isAskedBefore(openQuestion, typedMessage))
-            .filter(openQuestion -> isAskedInPlace(openQuestion, typedMessage))
-            .filter(openQuestion -> isAskedPerson(openQuestion, typedMessage))
-            .toList();
-
-        if (askedOpenQuestions.isEmpty()) {
-            return Result.PASSED_ON;
-        }
-
-        OpenQuestion openQuestion = askedOpenQuestions.getFirst();
-
-        Connection connection = verifiedConnections.get(openQuestion.getConnectionId());
-
-        if (askedOpenQuestions.size() > 1) {
-            postNote(openQuestion, connection, typedMessage, MORE_THAN_ONE_QUESTION_TEXT);
-
-            return Result.ANSWERED;
-        }
-
-        return answer(openQuestion, connection, typedMessage, retryNumber);
-    }
-
-    private Result answer(
-        OpenQuestion openQuestion, Connection connection, TypedMessage typedMessage, int retryNumber) {
-
-        ClaimResult claimResult;
-        JobResumeOutcome jobResumeOutcome;
-        boolean queued;
-
-        try {
-            claimResult = openQuestionService.claim(openQuestion.getId(), typedMessage.messageId());
-
-            if (claimResult == ClaimResult.REFUSED) {
-                return Result.PASSED_ON;
-            }
-
-            jobResumeOutcome = jobResumeFacade.resumeJobWithReply(
-                openQuestion.getResumeId(), unescape(typedMessage.text()),
-                Responder.slack(
-                    typedMessage.userId(), typedMessage.mention(), Set.of(openQuestion.getConnectionId())));
-            queued = jobResumeOutcome == JobResumeOutcome.INVALID_ID &&
-                approvalResolutionLookup.checkQueued(openQuestion.getResumeId());
-        } catch (Exception exception) {
-            log.warn(
-                "Could not answer the open question {} of job {} with a Slack message: {}", openQuestion.getId(),
-                openQuestion.getJobId(), getClassName(exception));
-
-            if (retryNumber >= LAST_RETRY_NUMBER) {
-                log.warn(
-                    "Slack does not send the message again, so the open question {} of job {} did not get this answer",
-                    openQuestion.getId(), openQuestion.getJobId());
-
-                release(openQuestion, typedMessage);
-            }
-
-            return Result.RETRY;
-        }
-
-        if (jobResumeOutcome == JobResumeOutcome.OK) {
-            close(openQuestion, typedMessage.messageId());
-            markAnswered(openQuestion, connection, typedMessage);
-
-            return Result.ANSWERED;
-        }
-
-        if (jobResumeOutcome == JobResumeOutcome.NOT_YET_SUSPENDED) {
-            release(openQuestion, typedMessage);
-
-            return retryNumber >= LAST_RETRY_NUMBER || isOlderThan(openQuestion, MAX_SUSPEND_WAIT)
-                ? Result.PASSED_ON : Result.RETRY;
-        }
-
-        if (jobResumeOutcome == JobResumeOutcome.NOT_ALLOWED) {
-            release(openQuestion, typedMessage);
-
-            return Result.PASSED_ON;
-        }
-
-        if (queued) {
-            release(openQuestion, typedMessage);
-            postNote(openQuestion, connection, typedMessage, WAITING_FOR_ANOTHER_STEP_TEXT);
-
-            return Result.ANSWERED;
-        }
-
-        log.info(
-            "A Slack message did not answer the open question {} of job {}: {}", openQuestion.getId(),
-            openQuestion.getJobId(), jobResumeOutcome);
-
-        if (claimResult == ClaimResult.ALREADY_CLAIMED_BY_THIS_MESSAGE ||
-            isAnsweredByParallelDelivery(openQuestion, typedMessage)) {
-
-            return Result.ANSWERED;
-        }
-
-        close(openQuestion, null);
-
-        return Result.PASSED_ON;
+        return typedAnswerResolver.resolve(
+            new TypedAnswer(
+                COMPONENT_NAME, typedMessage.conversationId(), typedMessage.messageId(),
+                unescape(typedMessage.text()), typedMessage.userId(), retryNumber >= LAST_RETRY_NUMBER),
+            verifiedOpenQuestions, new SlackMessenger(typedMessage, verifiedConnections));
     }
 
     @SuppressWarnings("unchecked")
@@ -280,16 +173,6 @@ public class SlackTypedAnswerHandler {
         }
     }
 
-    private void close(OpenQuestion openQuestion, @Nullable String answerMessageId) {
-        try {
-            openQuestionService.close(openQuestion.getId(), answerMessageId);
-        } catch (Exception exception) {
-            log.warn(
-                "Could not close the open question {} of job {}: {}", openQuestion.getId(), openQuestion.getJobId(),
-                getClassName(exception));
-        }
-    }
-
     private static @Nullable String fetchText(Map<String, ?> map, String name) {
         return map.get(name) instanceof String text && !text.isBlank() ? text : null;
     }
@@ -298,39 +181,6 @@ public class SlackTypedAnswerHandler {
         Class<? extends Exception> exceptionClass = exception.getClass();
 
         return exceptionClass.getName();
-    }
-
-    private static boolean isAnsweredBy(List<OpenQuestion> openQuestions, TypedMessage typedMessage) {
-        return openQuestions.stream()
-            .filter(OpenQuestion::isClosed)
-            .anyMatch(openQuestion -> isClaimedBy(openQuestion, typedMessage));
-    }
-
-    private boolean isAnsweredByParallelDelivery(OpenQuestion openQuestion, TypedMessage typedMessage) {
-        try {
-            List<OpenQuestion> openQuestions = openQuestionService.getConversationOpenQuestions(
-                COMPONENT_NAME, typedMessage.conversationId());
-
-            return isAnsweredBy(
-                openQuestions.stream()
-                    .filter(curOpenQuestion -> Objects.equals(curOpenQuestion.getId(), openQuestion.getId()))
-                    .toList(),
-                typedMessage);
-        } catch (Exception exception) {
-            log.warn(
-                "Could not read the open question {} of job {} again: {}", openQuestion.getId(),
-                openQuestion.getJobId(), getClassName(exception));
-
-            return false;
-        }
-    }
-
-    private static boolean isAnyBeingSent(List<OpenQuestion> openQuestions, TypedMessage typedMessage) {
-        return openQuestions.stream()
-            .filter(openQuestion -> !openQuestion.isClosed() && openQuestion.getMessageId() == null)
-            .filter(openQuestion -> !isOlderThan(openQuestion, MAX_SENDING_TIME))
-            .filter(openQuestion -> isBeingSentInPlace(openQuestion, typedMessage))
-            .anyMatch(openQuestion -> isAskedPerson(openQuestion, typedMessage));
     }
 
     private static boolean isAskedBefore(OpenQuestion openQuestion, TypedMessage typedMessage) {
@@ -364,12 +214,6 @@ public class SlackTypedAnswerHandler {
         return Objects.equals(threadId, typedMessage.threadId());
     }
 
-    private static boolean isAskedPerson(OpenQuestion openQuestion, TypedMessage typedMessage) {
-        String personId = openQuestion.getPersonId();
-
-        return personId == null || personId.equals(typedMessage.userId());
-    }
-
     private static boolean isBeingSentInPlace(OpenQuestion openQuestion, TypedMessage typedMessage) {
         if (typedMessage.directMessage()) {
             return true;
@@ -378,23 +222,6 @@ public class SlackTypedAnswerHandler {
         String threadId = openQuestion.getThreadId();
 
         return threadId == null ? typedMessage.threadId() != null : threadId.equals(typedMessage.threadId());
-    }
-
-    private static boolean isClaimedBy(OpenQuestion openQuestion, TypedMessage typedMessage) {
-        return Objects.equals(openQuestion.getAnswerMessageId(), typedMessage.messageId());
-    }
-
-    private static boolean isExpired(OpenQuestion openQuestion) {
-        Instant expiresAt = openQuestion.getExpiresAt();
-
-        return !expiresAt.isAfter(Instant.now());
-    }
-
-    private static boolean isOlderThan(OpenQuestion openQuestion, Duration age) {
-        Instant now = Instant.now();
-        Instant createdDate = openQuestion.getCreatedDate();
-
-        return createdDate.isBefore(now.minus(age));
     }
 
     private void markAnswered(OpenQuestion openQuestion, Connection connection, TypedMessage typedMessage) {
@@ -458,16 +285,6 @@ public class SlackTypedAnswerHandler {
             openQuestion, connection, POST_MESSAGE, body);
     }
 
-    private void release(OpenQuestion openQuestion, TypedMessage typedMessage) {
-        try {
-            openQuestionService.release(openQuestion.getId(), typedMessage.messageId());
-        } catch (Exception exception) {
-            log.warn(
-                "Could not release the open question {} of job {}: {}", openQuestion.getId(), openQuestion.getJobId(),
-                getClassName(exception));
-        }
-    }
-
     private static Result toFailedLookupResult(int retryNumber) {
         return retryNumber >= LAST_RETRY_NUMBER ? Result.PASSED_ON : Result.RETRY;
     }
@@ -480,32 +297,63 @@ public class SlackTypedAnswerHandler {
         return unescapedText.replace("&amp;", "&");
     }
 
-    public enum Result {
-        ANSWERED(200, true), PASSED_ON(200, false), RETRY(503, true);
-
-        private final boolean last;
-        private final int status;
-
-        Result(int status, boolean last) {
-            this.last = last;
-            this.status = status;
-        }
-
-        public int getStatus() {
-            return status;
-        }
-
-        public boolean isFinal() {
-            return last;
-        }
-    }
-
     private record TypedMessage(
         String conversationId, boolean directMessage, String messageId, String text, @Nullable String threadId,
         String userId) {
 
         private String mention() {
             return "<@" + userId + ">";
+        }
+    }
+
+    private final class SlackMessenger implements Messenger {
+
+        private final TypedMessage typedMessage;
+        private final Map<Long, Connection> verifiedConnections;
+
+        private SlackMessenger(TypedMessage typedMessage, Map<Long, Connection> verifiedConnections) {
+            this.typedMessage = typedMessage;
+            this.verifiedConnections = verifiedConnections;
+        }
+
+        @Override
+        public boolean isAskedBefore(OpenQuestion openQuestion) {
+            return SlackTypedAnswerHandler.isAskedBefore(openQuestion, typedMessage);
+        }
+
+        @Override
+        public boolean isAskedInPlace(OpenQuestion openQuestion) {
+            return SlackTypedAnswerHandler.isAskedInPlace(openQuestion, typedMessage);
+        }
+
+        @Override
+        public boolean isBeingSentInPlace(OpenQuestion openQuestion) {
+            return SlackTypedAnswerHandler.isBeingSentInPlace(openQuestion, typedMessage);
+        }
+
+        @Override
+        public void markAnswered(OpenQuestion openQuestion) {
+            SlackTypedAnswerHandler.this.markAnswered(openQuestion, getConnection(openQuestion), typedMessage);
+        }
+
+        @Override
+        public void postNote(OpenQuestion openQuestion, Note note) {
+            String text = switch (note) {
+                case MORE_THAN_ONE_QUESTION -> MORE_THAN_ONE_QUESTION_TEXT;
+                case WAITING_FOR_ANOTHER_STEP -> WAITING_FOR_ANOTHER_STEP_TEXT;
+            };
+
+            SlackTypedAnswerHandler.this.postNote(openQuestion, getConnection(openQuestion), typedMessage, text);
+        }
+
+        @Override
+        public Responder toResponder(OpenQuestion openQuestion) {
+            return Responder.slack(
+                typedMessage.userId(), typedMessage.mention(), Set.of(openQuestion.getConnectionId()));
+        }
+
+        private Connection getConnection(OpenQuestion openQuestion) {
+            return verifiedConnections.get(openQuestion.getConnectionId());
         }
     }
 }

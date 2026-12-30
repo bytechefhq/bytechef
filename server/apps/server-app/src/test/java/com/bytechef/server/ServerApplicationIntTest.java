@@ -38,10 +38,19 @@ import com.bytechef.automation.configuration.security.AutomationMethodSecurityEx
 import com.bytechef.automation.configuration.web.rest.WorkflowApiController;
 import com.bytechef.automation.knowledgebase.facade.WorkspaceKnowledgeBaseFacade;
 import com.bytechef.automation.knowledgebase.service.WorkspaceKnowledgeBaseService;
+import com.bytechef.component.definition.ActionDefinition;
+import com.bytechef.component.definition.ClusterElementDefinition;
+import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
+import com.bytechef.component.definition.ComponentDefinition;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
 import com.bytechef.ee.automation.configuration.service.WorkspaceScopeCache;
 import com.bytechef.ee.automation.knowledgebase.promotion.contributor.KnowledgeBasePromotionContributor;
+import com.bytechef.ee.embedded.webhook.facade.AppEventTriggerFacade;
+import com.bytechef.ee.embedded.workflow.execution.facade.AppEventDispatchFacadeImpl;
+import com.bytechef.ee.embedded.workflow.execution.job.AppEventDispatchJob;
 import com.bytechef.ee.tenant.multi.pgvector.MultiTenantPgVectorStore;
+import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.definition.ClusterRootComponentDefinition;
 import com.bytechef.platform.component.log.JdbcLogFileStorage;
 import com.bytechef.platform.component.log.LogFileStorage;
 import com.bytechef.platform.knowledgebase.facade.KnowledgeBaseDocumentChunkFacade;
@@ -69,6 +78,7 @@ import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -128,6 +138,9 @@ class ServerApplicationIntTest {
 
     @Autowired
     private ApplicationContext applicationContext;
+
+    @Autowired
+    private ComponentDefinitionRegistry componentDefinitionRegistry;
 
     @Autowired
     private DataSource dataSource;
@@ -219,6 +232,64 @@ class ServerApplicationIntTest {
     }
 
     @Test
+    void testClusterElementTypeNamesOfEveryComponentAreDeclared() {
+        SoftAssertions softAssertions = new SoftAssertions();
+        Set<String> clusterRootNames = new TreeSet<>();
+
+        for (ComponentDefinition componentDefinition : componentDefinitionRegistry.getStaticComponentDefinitions()) {
+            if (!(componentDefinition instanceof ClusterRootComponentDefinition clusterRootComponentDefinition)) {
+                continue;
+            }
+
+            String componentName = componentDefinition.getName();
+
+            clusterRootNames.add(componentName);
+
+            Set<String> declaredNames = new HashSet<>();
+
+            for (ClusterElementType clusterElementType : clusterRootComponentDefinition.getClusterElementTypes()) {
+                declaredNames.add(clusterElementType.name());
+                declaredNames.add(clusterElementType.key());
+            }
+
+            assertTypeNamesDeclared(
+                softAssertions, componentName, "action", getActionNames(componentDefinition),
+                clusterRootComponentDefinition.getActionClusterElementTypes(), declaredNames);
+            assertTypeNamesDeclared(
+                softAssertions, componentName, "cluster element", getClusterElementNames(componentDefinition),
+                clusterRootComponentDefinition.getClusterElementClusterElementTypes(), declaredNames);
+        }
+
+        softAssertions.assertAll();
+
+        assertThat(clusterRootNames).contains("aiAgent", "aiAgentUtils", "dataStream", "pinecone");
+    }
+
+    @Test
+    void testNoClusterElementSharesItsNameWithAnUnrelatedAction() {
+        Set<String> sharedNames = new TreeSet<>();
+
+        for (ComponentDefinition componentDefinition : componentDefinitionRegistry.getStaticComponentDefinitions()) {
+            Set<String> actionNames = getActionNames(componentDefinition);
+
+            for (ClusterElementDefinition<?> clusterElementDefinition : componentDefinition.getClusterElements()) {
+                ClusterElementType clusterElementType = clusterElementDefinition.getType();
+
+                if (!"tools".equals(clusterElementType.key()) &&
+                    actionNames.contains(clusterElementDefinition.getName())) {
+
+                    sharedNames.add(
+                        "%s/%s/%s".formatted(
+                            componentDefinition.getName(), clusterElementType.key(),
+                            clusterElementDefinition.getName()));
+                }
+            }
+        }
+
+        assertThat(sharedNames).containsExactly("script/processor/python");
+    }
+
+    @Test
     void testSpringBatchTablesAreCreated() throws Exception {
         try (Connection connection = dataSource.getConnection()) {
             DatabaseMetaData databaseMetaData = connection.getMetaData();
@@ -245,10 +316,56 @@ class ServerApplicationIntTest {
         private ApplicationContext applicationContext;
 
         @Test
+        void testAppEventTriggerFacadeIsPresentInTheEnterpriseEdition() {
+            assertThat(applicationContext.getBeanNamesForType(AppEventTriggerFacade.class)).hasSize(1);
+        }
+
+        @Test
+        void testAppEventDispatchBeansArePresentOnceInTheEnterpriseEdition() {
+            assertThat(applicationContext.getBeanNamesForType(AppEventDispatchFacadeImpl.class)).hasSize(1);
+            assertThat(applicationContext.getBeanNamesForType(AppEventDispatchJob.class)).hasSize(1);
+        }
+
+        @Test
         void testContextLoadsWithAuthorizationServerEnabled() {
             assertThat(applicationContext.getBeanNamesForType(Oauth2AuthorizationServerConfiguration.class))
                 .isNotEmpty();
         }
+    }
+
+    private static void assertTypeNamesDeclared(
+        SoftAssertions softAssertions, String componentName, String ownerKind, Set<String> ownerNames,
+        Map<String, List<String>> ownerTypeNames, Set<String> declaredNames) {
+
+        for (Map.Entry<String, List<String>> entry : ownerTypeNames.entrySet()) {
+            if (!ownerNames.contains(entry.getKey())) {
+                continue;
+            }
+
+            softAssertions.assertThat(declaredNames)
+                .as("element types of %s, used by its %s %s", componentName, ownerKind, entry.getKey())
+                .containsAll(entry.getValue());
+        }
+    }
+
+    private static Set<String> getActionNames(ComponentDefinition componentDefinition) {
+        Set<String> actionNames = new HashSet<>();
+
+        for (ActionDefinition actionDefinition : componentDefinition.getActions()) {
+            actionNames.add(actionDefinition.getName());
+        }
+
+        return actionNames;
+    }
+
+    private static Set<String> getClusterElementNames(ComponentDefinition componentDefinition) {
+        Set<String> clusterElementNames = new HashSet<>();
+
+        for (ClusterElementDefinition<?> clusterElementDefinition : componentDefinition.getClusterElements()) {
+            clusterElementNames.add(clusterElementDefinition.getName());
+        }
+
+        return clusterElementNames;
     }
 
     private static boolean tableExists(DatabaseMetaData databaseMetaData, String tableName) throws Exception {

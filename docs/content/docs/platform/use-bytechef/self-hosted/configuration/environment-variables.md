@@ -32,7 +32,7 @@ Settings of the [Agent Utils](/platform/automation/build/workflows/ai/agent/agen
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts the Smart Web Fetch tool, the A2A Agent Tool and the API connector documentation fetch may reach even though they resolve to a private, loopback or link-local address. Every other such host is refused | - |
+| `BYTECHEF_AI_AGENT_UTILS_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts (host names, `*.corp.local` wildcards or `10.0.0.0/8` ranges) the Smart Web Fetch tool, the A2A Agent Tool and the API connector documentation fetch may reach even though they resolve to a private, loopback or link-local address. Every other such host is refused | - |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_BASEDIR` | Directory under which each tenant's agents get their own [workspace](/platform/automation/build/workflows/ai/agent/agent-utils#agent-workspace) for the File System, Glob, Grep, List Directory and Shell tools. When empty, those tools fail at run time | `${user.home}/bytechef/data/ai-agent-workspaces` |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_CLEANUP_INTERVAL` | How often each server removes expired test workspaces and the workspaces of deleted deployments, integration instances, workflows and tenants from its disk | `1h` |
 | `BYTECHEF_AI_AGENT_UTILS_WORKSPACE_IDLE_RETENTION` | Remove the workspace of a deployed workflow when nothing in it has changed for this long. When unset, workspaces are kept while their deployment exists | - |
@@ -303,14 +303,17 @@ The Context Store sync engine writes records to Postgres by default (the same da
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
+| `BYTECHEF_COMPONENT_BASH_ENABLED` | Register the deprecated [Bash](/reference/components/bash_v1) component. Its scripts run on the server with the server's environment and files, so enable it only where every workflow author is trusted with the server | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_ENABLED` | Register the [Claude Code](/reference/components/claude-code_v1) component. Its agent runs with full tool permissions on the server, so enable it only on trusted single-tenant installations | `false` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_BASEDIR` | Directory under which each workflow gets the [working directory](/reference/components/claude-code_v1#how-a-run-works) of its Claude Code runs. The directories are kept between runs. When empty, Chat fails at run time | `${user.home}/bytechef/data/claude-code-workspaces` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_CLEANUP_INTERVAL` | How often each node removes expired Claude Code test workspaces and the workspaces of deleted tenants, deployments, integration instances and workflows | `1h` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_IDLE_RETENTION` | Remove deployed Claude Code workspaces in which nothing changed for this long. When empty, they are kept while their deployment exists | |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_MAX_SIZE` | Largest size of one Claude Code workspace. Write, Edit and MultiEdit are refused past it, and only cleanup commands run while a workspace is over it. `0` means no limit | `1GB` |
 | `BYTECHEF_COMPONENT_CLAUDE_CODE_WORKSPACE_TEST_RETENTION` | How long the Claude Code workspaces of editor test runs are kept | `24h` |
-| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable uploading of Java (jar) custom components. When disabled, Java custom component uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java custom components continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `true` |
-| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | List of components to exclude from registry | - |
+| `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | Enable Java (jar) custom components, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java custom component uploads are rejected and Java custom components that are already stored are not loaded, so workflows that use them fail; other languages (JavaScript, Python) continue to work. The import dialog then accepts only `.js` and `.py` files. See [Custom Components](/platform/settings/components/custom-components#restricting-java-uploads). | `false` |
+| `BYTECHEF_COMPONENT_FILESYSTEM_ENABLED` | Register the [Filesystem](/reference/components/filesystem_v1) component. Its actions read, write and delete files on the server, so enable it only where every workflow author is trusted with the server | `false` |
+| `BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts that component HTTP requests may reach even though they resolve to an internal address: private, loopback, link-local, CGNAT, multicast or IPv6 unique-local (host names, ignoring case, `*.corp.local` wildcards or `10.0.0.0/8` ranges). When empty, every internal address is blocked. ByteChef does not start when a range is invalid. It applies to all components that use the shared HTTP client, including HTTP Client, File Storage and custom components, to their redirects and proxies, and to the OAuth2 token and refresh requests of connections. MCP Client connections use `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS` for those requests instead. List every internal service your workflows call, such as `jira.corp.local` or a Docker service name. It does not cover components that open their own connections, such as databases and AI models, so also restrict outgoing traffic at the network level | - |
+| `BYTECHEF_COMPONENT_REGISTRY_EXCLUDE` | Comma-separated names of components to exclude from the registry. Letter case is ignored | - |
 
 ## Coordinator Configuration
 
@@ -391,6 +394,7 @@ does not support.
 | Environment Variable | Description | Default Value |
 |---|---|---|
 | `BYTECHEF_EMBEDDED_ALLOWED_PARENT_ORIGINS` | Comma-separated origins (scheme, host and optional port, no path or wildcard, e.g. `https://app.example.com,https://admin.example.com`) of the applications allowed to embed the Automation Hub, Workflow Builder and Integration Marketplace pages. It is sent as `Content-Security-Policy: frame-ancestors` on those pages, and the pages accept their initialization message only from these origins. When empty, any origin can embed the pages and the pages log a warning in the browser console. EE only | - |
+| `BYTECHEF_EMBEDDED_APP_EVENT_IDEMPOTENCY_KEY_RETENTION` | How long the `Idempotency-Key` of a fired [App Event](/platform/embedded/build/app-events#the-idempotency-key) is kept after its last use, for example `24h` or `7d`. A number without a unit is in hours. After that, the same key starts the workflows again. It must be greater than zero, or the server does not start. EE only | `24h` |
 | `BYTECHEF_EMBEDDED_ENABLED` | Whether Embedded is available. When `false`, its pages are hidden, its API and MCP servers answer 404, and its triggers, schedules and webhooks no longer start workflows, including the workflows and trigger subscriptions of connected users. Nothing is deleted: set it back to `true` to resume. Webhook calls and scheduled runs that fall in the meantime are lost, while polling triggers may pick up what they missed on their next poll. Runs already in progress finish. Management MCP tools that belong only to it are left out. On a distributed deployment, set the same value on every service. Cannot be `false` together with `BYTECHEF_AUTOMATION_ENABLED`. EE only | `true` |
 
 ## Environment Configuration
@@ -440,6 +444,7 @@ does not support.
 | `BYTECHEF_MAIL_AUTH` | Enable mail authentication | `false` |
 | `BYTECHEF_MAIL_BASE_URL` | Base URL for mail links | `BYTECHEF_PUBLIC_URL` |
 | `BYTECHEF_MAIL_DEBUG` | Enable mail debug | `false` |
+| `BYTECHEF_MAIL_FAILURE_NOTIFICATION_THROTTLE_WINDOW` | Minimum time between two job failed emails of the same notification and workflow; `0` sends an email for every failure | `1h` |
 | `BYTECHEF_MAIL_FROM` | From email address | `noreply@app.bytechef.io` |
 | `BYTECHEF_MAIL_HOST` | Mail server host | `localhost` |
 | `BYTECHEF_MAIL_PASSWORD` | Mail password (sensitive) | - |
@@ -470,7 +475,7 @@ does not support.
 | `BYTECHEF_OAUTH2_REDIRECT_URI` | OAuth2 redirect URI | `BYTECHEF_PUBLIC_URL/callback` |
 | `BYTECHEF_OAUTH2_PREDEFINED_APPS_<APP_NAME>_CLIENT_ID` | Client ID for predefined OAuth2 app (sensitive) | - |
 | `BYTECHEF_OAUTH2_PREDEFINED_APPS_<APP_NAME>_CLIENT_SECRET` | Client secret for predefined OAuth2 app (sensitive) | - |
-| `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS` | Comma-separated hosts that MCP Client OAuth2 sign-in and [trusted logins](/platform/embedded/configure/mcp-servers#trusted-logins) of embedded MCP servers may reach although they would otherwise be refused. Automatic OAuth2 discovery, dynamic client registration, and the MCP Client token and refresh requests only call `https` URLs on public addresses; a listed host may also use `http` and resolve to a private, loopback or link-local address. Listed hosts skip both the `https` and the private-address checks, so list only hosts you trust, such as an MCP server or authorization server on your internal network | - |
+| `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts (host names, `*.corp.local` wildcards or `10.0.0.0/8` ranges) that MCP Client OAuth2 sign-in and [trusted logins](/platform/embedded/configure/mcp-servers#trusted-logins) of embedded MCP servers may reach although they would otherwise be refused. Automatic OAuth2 discovery, dynamic client registration, and the MCP Client token and refresh requests only call `https` URLs on public addresses; a listed host may also use `http` and resolve to a private, loopback or link-local address. Listed hosts skip both the `https` and the private-address checks, so list only hosts you trust, such as an MCP server or authorization server on your internal network. The former name `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS` still works | - |
 | `BYTECHEF_OAUTH2_CLIENT_METADATA_DOCUMENT_MODE` | When MCP Client OAuth2 sign-in may use ByteChef's client ID metadata document (served at `BYTECHEF_PUBLIC_URL/client-metadata.json`) as its client ID, for authorization servers that accept one and don't support dynamic client registration. `auto` uses it when `BYTECHEF_PUBLIC_URL` and the redirect URI are `https` and resolve to public addresses; `enabled` uses it whenever both are `https`, for instances the authorization server can reach although they resolve to private addresses inside your network; `disabled` never uses it and stops serving the document | `auto` |
 | `BYTECHEF_OAUTH2_AUTHORIZATION_SERVER_ENABLED` | Enable the built-in OAuth2 authorization server (clients are managed under **Settings > OAuth2 Clients**, Enterprise Edition). When disabled, the authorization server endpoints and the OAuth2 resource-server support on the MCP endpoints are not exposed | `true` |
 | `BYTECHEF_OAUTH2_RESOURCE_SERVER_ISSUERS_0_URI` | Issuer identifier (`iss` claim / issuer URI) whose JWTs are trusted on the MCP endpoints. Repeat with `_1_`, `_2_`, … for additional issuers. Setting any issuer variable replaces the default list, which holds only the self issuer | `BYTECHEF_PUBLIC_URL` |
@@ -605,7 +610,7 @@ Settings of the [task runners](/platform/automation/build/workflows/task-runners
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_HOST` | Docker API the Docker runner uses, such as `tcp://docker:2375`. Empty means `DOCKER_HOST`, else the local socket | - |
 | `BYTECHEF_SCRIPT_RUNNERS_KUBERNETES_ENABLED` | Enable the Kubernetes runner (Enterprise): tasks run as pods on the cluster their `kubernetes` connection names | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_AWSBATCH_ENABLED` | Enable the AWS Batch runner (Enterprise): tasks run as Batch jobs in the account their `aws` connection names. Write the type without its dash; `AWS_BATCH` is ignored | `false` |
-| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Set it to `false` on a multi-tenant installation | `true` |
+| `BYTECHEF_SCRIPT_TRUSTED_ENABLED` | Offer the GraalVM runner's Trusted mode, which runs scripts with full host access and no resource limits. Disabled by default; enable it only on a trusted single-tenant installation | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_TASK_HOST` | Let a Docker task name its own Docker API | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_DOCKER_PROPERTIES_ALLOW_VOLUME_MOUNTS` | Let a Docker task bind-mount host paths | `false` |
 | `BYTECHEF_SCRIPT_RUNNERS_<TYPE>_PROPERTIES_MAX_WAIT` | Per-runner override of `runner-limits.max-wait`, as an ISO-8601 duration | - |
@@ -664,7 +669,7 @@ and trigger subscription events.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` | Comma-separated hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even when they resolve to a private or loopback address (matched exactly, ignoring case). When empty, every private address is blocked | - |
+| `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_PRIVATE_HOSTS` | Comma-separated hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use even when they resolve to a private or loopback address (host names, ignoring case, `*.corp.local` wildcards or `10.0.0.0/8` ranges). When empty, every private address is blocked. The former name `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` still works | - |
 | `BYTECHEF_WEBHOOK_DELIVERY_CONCURRENCY_LIMIT` | Outbound webhook POSTs in flight at once across all endpoints. Each endpoint receives one delivery at a time | `10` |
 | `BYTECHEF_WEBHOOK_DELIVERY_MAX_PENDING_DELIVERIES` | Deliveries to one endpoint that may wait or run at the same time. Further deliveries are dropped and logged | `1000` |
 
@@ -707,7 +712,7 @@ and trigger subscription events.
 
 | Environment Variable | Description | Default Value |
 |---|---|---|
-| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable uploading of Java (jar) code workflows. When disabled, Java code workflow uploads are rejected while other languages (JavaScript, Python) and previously uploaded Java code workflows continue to work. | `true` |
+| `BYTECHEF_WORKFLOW_CODE_WORKFLOW_JAVA_ENABLED` | Enable Java (jar) code workflows, which run on the server JVM with full host access and no sandbox. Disabled by default; enable it only on a trusted single-tenant installation. When disabled, Java code workflow uploads are rejected and Java code workflows that are already stored are not loaded, so their runs fail; other languages (JavaScript, Python) continue to work. | `false` |
 
 ### Expression Functions
 

@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -41,6 +42,7 @@ import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -49,6 +51,7 @@ import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunc
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -361,6 +364,45 @@ class RequestApprovalApprovalActionTest {
             eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any());
         verify(clusterElementDefinitionService).executeApprovalChannel(
             eq("discord"), anyInt(), anyString(), any(), anyString(), any(), any());
+        verify(context, never()).suspend(any(ActionContext.Suspend.class));
+    }
+
+    @Test
+    void testPerformNamesADisabledOnlyChannelAndDoesNotSuspend() throws Exception {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ModifiableActionDefinition actionDefinition = RequestApprovalApprovalAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        ActionContextAware context = mock(ActionContextAware.class);
+
+        when(context.isEditorEnvironment()).thenReturn(false);
+        when(context.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(componentDisabledException);
+
+        Parameters inputParameters = ParametersFactory.create(Map.of());
+        Parameters extensions = ParametersFactory.create(
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "approvalChannels",
+                    List.of(Map.of("name", "slack_1", "parameters", Map.of(), "type", "slack/v1/approvalChannel")))));
+
+        IllegalStateException illegalStateException = assertThrows(
+            IllegalStateException.class,
+            () -> performFunction.apply(inputParameters, Map.of(), extensions, context));
+
+        assertThat(illegalStateException.getMessage())
+            .contains("slack/approvalChannel: " + message)
+            .doesNotContain("https://");
+
         verify(context, never()).suspend(any(ActionContext.Suspend.class));
     }
 
@@ -760,6 +802,28 @@ class RequestApprovalApprovalActionTest {
             any());
 
         return channelInputParametersArgumentCaptor.getValue();
+    }
+
+    @Test
+    void testPerformWithoutLinksNamesThePublicUrl() {
+        assertThatThrownBy(() -> deliverToTelegram(null))
+            .hasMessage(
+                "Cannot generate approval form URL. Ensure the server's public URL is configured and the workflow is " +
+                    "running in a proper execution context.");
+    }
+
+    @Test
+    void testPerformWithoutRunControlNamesOnlyThatReason() {
+        ActionContextAware context = mock(ActionContextAware.class);
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        doThrow(new IllegalStateException("No control over the run")).when(context)
+            .checkRunControl();
+
+        assertThatThrownBy(() -> performWithSlack(Map.of(), Map.of(), clusterElementDefinitionService, context))
+            .hasMessage("No control over the run");
+
+        verifyNoInteractions(clusterElementDefinitionService);
     }
 
     @Test

@@ -16,7 +16,7 @@
 
 package com.bytechef.platform.component.polyglot;
 
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import org.graalvm.polyglot.Value;
 import org.graalvm.polyglot.proxy.ProxyHashMap;
@@ -32,7 +32,7 @@ final class MemberAndHashMapProxy implements ProxyObject, ProxyHashMap {
 
     MemberAndHashMapProxy(Map<String, Object> map) {
         this.memberProxy = ProxyObject.fromMap(map);
-        this.hashProxy = ProxyHashMap.from(new HashMap<>(map));
+        this.hashProxy = ProxyHashMap.from(new LinkedHashMap<>(map));
     }
 
     @Override

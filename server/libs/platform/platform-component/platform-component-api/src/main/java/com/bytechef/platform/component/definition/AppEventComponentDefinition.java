@@ -16,6 +16,9 @@
 
 package com.bytechef.platform.component.definition;
 
+import com.bytechef.platform.definition.WorkflowNodeType;
+import java.util.Objects;
+
 /**
  * @author Ivica Cardic
  */
@@ -30,4 +33,9 @@ public interface AppEventComponentDefinition extends PlatformComponentDefinition
      *
      */
     String NEW_EVENT = "newEvent";
+
+    static boolean isAppEventTrigger(WorkflowNodeType workflowNodeType) {
+        return Objects.equals(workflowNodeType.name(), APP_EVENT) &&
+            Objects.equals(workflowNodeType.operation(), NEW_EVENT);
+    }
 }

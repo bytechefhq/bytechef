@@ -73,6 +73,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     private final @Nullable Long jobId;
     private final @Nullable LogFileStorageWriter logFileStorageWriter;
     private final boolean pausableTestRun;
+    private final boolean runControlDisabled;
     private volatile @Nullable String jobResumeId;
     private volatile @Nullable Suspend suspend;
     private final @Nullable ActionContextAware suspendTarget;
@@ -105,13 +106,14 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         this.httpClientExecutor = builder.httpClientExecutor;
         this.logFileStorageWriter = builder.logFileStorageWriter;
         this.pausableTestRun = builder.pausableTestRun;
+        this.runControlDisabled = builder.runControlDisabled;
         this.taskExecutionId = builder.taskExecutionId;
         this.tempFileStorage = builder.tempFileStorage;
         this.tenantId = TenantContext.getCurrentTenantId();
         this.testRunPauseDisabled = builder.testRunPauseDisabled;
         this.tracer = builder.tracer;
 
-        if (builder.jobId != null && builder.publicUrl != null) {
+        if (builder.jobId != null && builder.publicUrl != null && !builder.runControlDisabled) {
             this.approval = new ApprovalImpl(
                 tenantId, builder.jobId, builder.taskExecutionId, builder.publicUrl, builder.approvalTokens);
         }
@@ -121,14 +123,14 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             builder.jobPrincipalId, builder.jobPrincipalWorkflowId, builder.jobId, builder.workflowId,
             builder.cacheManager, builder.environmentId, builder.type, builder.editorEnvironment);
         this.environmentId = builder.environmentId;
-        this.event = builder.jobId == null
+        this.event = builder.jobId == null || builder.runControlDisabled
             ? progress -> {}
             : new EventImpl(builder.eventPublisher, builder.jobId);
         this.jobPrincipalId = builder.jobPrincipalId;
         this.jobPrincipalWorkflowId = builder.jobPrincipalWorkflowId;
         this.jobId = builder.jobId;
         this.publicUrl = builder.publicUrl;
-        this.suspendTarget = builder.suspendTarget;
+        this.suspendTarget = builder.runControlDisabled ? null : builder.suspendTarget;
         this.type = builder.type;
         this.workflowId = builder.workflowId;
     }
@@ -159,6 +161,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
                 .logFileStorageWriter(logFileStorageWriter)
                 .publicUrl(publicUrl)
+                .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
                 .type(type)
                 .workflowId(workflowId)
@@ -209,6 +212,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
         private @Nullable LogFileStorageWriter logFileStorageWriter;
         private boolean pausableTestRun;
         private @Nullable String publicUrl;
+        private boolean runControlDisabled;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
         private boolean testRunPauseDisabled;
@@ -289,6 +293,12 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             return this;
         }
 
+        Builder runControlDisabled(boolean runControlDisabled) {
+            this.runControlDisabled = runControlDisabled;
+
+            return this;
+        }
+
         Builder suspendTarget(@Nullable ActionContextAware suspendTarget) {
             this.suspendTarget = suspendTarget;
 
@@ -344,6 +354,8 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
     @Override
     public Links approval(ContextFunction<Approval, Links> approvalFunction) {
+        checkRunControl();
+
         try {
             return approvalFunction.apply(approval);
         } catch (Exception e) {
@@ -373,6 +385,10 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     @Override
     @Nullable
     public String getResumeUrl() {
+        if (runControlDisabled) {
+            return null;
+        }
+
         if (suspendTarget != null) {
             return suspendTarget.getResumeUrl();
         }
@@ -387,6 +403,10 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
     @Override
     @Nullable
     public ApprovalLinks getApprovalLinks(Instant expiresAt) {
+        if (runControlDisabled) {
+            return null;
+        }
+
         if (suspendTarget != null) {
             return suspendTarget.getApprovalLinks(expiresAt);
         }
@@ -458,6 +478,8 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
 
     @Override
     public void suspend(Suspend suspend) {
+        checkRunControl();
+
         if (suspendTarget != null) {
             suspendTarget.suspend(suspend);
 
@@ -539,6 +561,24 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             return this;
         }
 
+        return copy()
+            .suspendTarget(suspendTarget == null ? this : suspendTarget)
+            .testRunPauseDisabled(true)
+            .build();
+    }
+
+    @Override
+    public ActionContextAware withoutRunControl() {
+        if (runControlDisabled) {
+            return this;
+        }
+
+        return copy()
+            .runControlDisabled(true)
+            .build();
+    }
+
+    private Builder copy() {
         return builder(
             componentName, componentVersion, actionName, editorEnvironment, cacheManager, dataStorage, eventPublisher,
             httpClientExecutor, tempFileStorage, approvalTokens)
@@ -549,13 +589,20 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
                 .logFileStorageWriter(logFileStorageWriter)
                 .publicUrl(publicUrl)
-                .suspendTarget(suspendTarget == null ? this : suspendTarget)
+                .runControlDisabled(runControlDisabled)
                 .taskExecutionId(taskExecutionId)
-                .testRunPauseDisabled(true)
                 .tracer(tracer)
                 .type(type)
-                .workflowId(workflowId)
-                .build();
+                .workflowId(workflowId);
+    }
+
+    @Override
+    public void checkRunControl() {
+        if (runControlDisabled) {
+            throw new IllegalStateException(
+                "An action that a script or a nested agent calls cannot pause the run, so it cannot wait for an " +
+                    "approval, an answer or a point in time. Use a workflow step for it instead.");
+        }
     }
 
     @Override
@@ -575,6 +622,7 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
             .jobPrincipalWorkflowId(jobPrincipalWorkflowId)
             .logFileStorageWriter(logFileStorageWriter)
             .publicUrl(publicUrl)
+            .runControlDisabled(runControlDisabled)
             .suspendTarget(suspendTarget == null || testRunPauseDisabled ? this : suspendTarget)
             .taskExecutionId(taskExecutionId)
             .type(type)

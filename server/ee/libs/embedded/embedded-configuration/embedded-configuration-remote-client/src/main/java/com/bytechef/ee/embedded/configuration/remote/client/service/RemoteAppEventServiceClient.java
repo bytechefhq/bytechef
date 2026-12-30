@@ -17,6 +17,7 @@ import com.bytechef.ee.remote.grpc.GrpcChannels;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.google.protobuf.Empty;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -47,6 +48,14 @@ public class RemoteAppEventServiceClient implements AppEventService {
     @Override
     public boolean delete(long id) {
         throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Optional<AppEvent> fetchAppEvent(String name) {
+        return getAppEvents()
+            .stream()
+            .filter(appEvent -> name.equals(appEvent.getName()))
+            .findFirst();
     }
 
     @Override

@@ -29,6 +29,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 
 /**
@@ -120,5 +121,25 @@ class SocialUserResolverTest {
                 userService, EMAIL, "Some", "One", "https://example.com/avatar.png", "GOOGLE", "provider-id"))
                     .isInstanceOf(OAuth2AuthenticationException.class)
                     .hasCause(illegalStateException);
+    }
+
+    @Test
+    void testResolveUserTurnsAnyFailureIntoARejectedSignIn() {
+        UserService userService = mock(UserService.class);
+
+        DataIntegrityViolationException dataIntegrityViolationException = new DataIntegrityViolationException(
+            "value too long");
+
+        when(
+            userService.findOrCreateSocialUser(
+                anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), anyBoolean(),
+                anyString()))
+                    .thenThrow(dataIntegrityViolationException);
+
+        assertThatThrownBy(
+            () -> SocialUserResolver.resolveInvitedUser(
+                userService, EMAIL, "Some", "One", "https://example.com/avatar.png", "GOOGLE", "provider-id"))
+                    .isInstanceOf(OAuth2AuthenticationException.class)
+                    .hasCause(dataIntegrityViolationException);
     }
 }

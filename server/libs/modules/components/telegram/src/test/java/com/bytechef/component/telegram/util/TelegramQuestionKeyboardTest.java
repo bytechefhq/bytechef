@@ -126,7 +126,7 @@ class TelegramQuestionKeyboardTest {
     void testOwnAnswerOnlyIsALink() {
         Optional<Keyboard> keyboard = TelegramQuestionKeyboard.of(
             List.of(Map.of("fieldName", "reason", "fieldLabel", "Reason", "fieldType", 6)), "summary", "id1", FORM_URL,
-            FORM);
+            FORM, null);
 
         assertThat(keyboard).isEmpty();
     }
@@ -137,7 +137,7 @@ class TelegramQuestionKeyboardTest {
             List.of(
                 choice("choice", "Which?", false, "Red"),
                 Map.of("fieldName", "note", "fieldLabel", "Note", "fieldType", 12)),
-            "summary", "id1", FORM_URL, FORM);
+            "summary", "id1", FORM_URL, FORM, null);
 
         assertThat(keyboard).isEmpty();
     }
@@ -161,7 +161,7 @@ class TelegramQuestionKeyboardTest {
             inputs.add(choice("question_" + index, "Question?", false, "Red"));
         }
 
-        assertThat(TelegramQuestionKeyboard.of(new ArrayList<>(inputs), "summary", "id1", FORM_URL, QUESTION))
+        assertThat(TelegramQuestionKeyboard.of(new ArrayList<>(inputs), "summary", "id1", FORM_URL, QUESTION, null))
             .isEmpty();
     }
 
@@ -171,7 +171,7 @@ class TelegramQuestionKeyboardTest {
 
         input.put("defaultValue", "Red");
 
-        assertThat(TelegramQuestionKeyboard.of(List.of(input), "summary", "id1", FORM_URL, QUESTION)).isEmpty();
+        assertThat(TelegramQuestionKeyboard.of(List.of(input), "summary", "id1", FORM_URL, QUESTION, null)).isEmpty();
     }
 
     @Test
@@ -183,8 +183,9 @@ class TelegramQuestionKeyboardTest {
             "fieldName", "question_0", "fieldLabel", "Which?", "fieldType", 11, "fieldOptions",
             List.of(Map.of("label", "Red", "value", "x"), Map.of("label", "Blue", "value", "x")));
 
-        assertThat(TelegramQuestionKeyboard.of(List.of(blank), "summary", "id1", FORM_URL, QUESTION)).isEmpty();
-        assertThat(TelegramQuestionKeyboard.of(List.of(duplicate), "summary", "id1", FORM_URL, QUESTION)).isEmpty();
+        assertThat(TelegramQuestionKeyboard.of(List.of(blank), "summary", "id1", FORM_URL, QUESTION, null)).isEmpty();
+        assertThat(TelegramQuestionKeyboard.of(List.of(duplicate), "summary", "id1", FORM_URL, QUESTION, null))
+            .isEmpty();
     }
 
     @Test
@@ -196,7 +197,7 @@ class TelegramQuestionKeyboardTest {
                 .add(choice("question_" + index, "Question?", true, "o".repeat(500), "p".repeat(500), "q".repeat(500)));
         }
 
-        assertThat(TelegramQuestionKeyboard.of(new ArrayList<>(inputs), "summary", "id1", FORM_URL, QUESTION))
+        assertThat(TelegramQuestionKeyboard.of(new ArrayList<>(inputs), "summary", "id1", FORM_URL, QUESTION, null))
             .isEmpty();
     }
 
@@ -225,7 +226,8 @@ class TelegramQuestionKeyboardTest {
     void testNoShortIdIsALink() {
         assertThat(
             TelegramQuestionKeyboard.of(
-                List.of(choice("question_0", "Which?", false, "Red")), "summary", null, FORM_URL, QUESTION)).isEmpty();
+                List.of(choice("question_0", "Which?", false, "Red")), "summary", null, FORM_URL, QUESTION, null))
+                    .isEmpty();
     }
 
     @Test
@@ -268,6 +270,21 @@ class TelegramQuestionKeyboardTest {
     }
 
     @Test
+    void testTheTypedAnswerHintReplacesTheOwnAnswerHint() {
+        Map<String, Object> other = Map.of("fieldName", "question_0_other", "fieldLabel", "Other", "fieldType", 6);
+
+        for (boolean multiple : List.of(false, true)) {
+            Keyboard keyboard = TelegramQuestionKeyboard.of(
+                List.of(choice("question_0", "Which?", multiple, "Red", "Blue"), other), "summary", "id1", FORM_URL,
+                QUESTION, "Type here.")
+                .orElseThrow();
+
+            assertThat(keyboard.text()).endsWith("\nType here.")
+                .doesNotContain(OWN_ANSWER_HINT);
+        }
+    }
+
+    @Test
     void testOwnAnswerHintCountsTowardTheTextLimit() {
         Map<String, Object> other = Map.of("fieldName", "question_0_other", "fieldLabel", "Other", "fieldType", 6);
 
@@ -277,9 +294,9 @@ class TelegramQuestionKeyboardTest {
             Map<String, Object> choice = choice("question_0", "Q?", true, "o".repeat(length), "p".repeat(length));
 
             Optional<Keyboard> without = TelegramQuestionKeyboard.of(
-                new ArrayList<>(List.of(choice)), "summary", "id1", FORM_URL, QUESTION);
+                new ArrayList<>(List.of(choice)), "summary", "id1", FORM_URL, QUESTION, null);
             Optional<Keyboard> with = TelegramQuestionKeyboard.of(
-                new ArrayList<>(List.of(choice, other)), "summary", "id1", FORM_URL, QUESTION);
+                new ArrayList<>(List.of(choice, other)), "summary", "id1", FORM_URL, QUESTION, null);
 
             found = without.isPresent() && with.isEmpty();
         }
@@ -293,7 +310,7 @@ class TelegramQuestionKeyboardTest {
             List.of(
                 choice("question_0", "Which?", false, "Red", "Blue"),
                 Map.of("fieldName", "question_1_other", "fieldLabel", "Why?", "fieldType", 6)),
-            "summary", "id1", FORM_URL, QUESTION);
+            "summary", "id1", FORM_URL, QUESTION, null);
 
         assertThat(keyboard).isEmpty();
     }
@@ -348,7 +365,7 @@ class TelegramQuestionKeyboardTest {
         assertThat(
             TelegramQuestionKeyboard.of(
                 new ArrayList<>(List.of(choice("question_0", "Which?", true, ninetyNine))), "summary", "id1", FORM_URL,
-                QUESTION)).isEmpty();
+                QUESTION, null)).isEmpty();
     }
 
     @Test
@@ -394,7 +411,7 @@ class TelegramQuestionKeyboardTest {
     private static Keyboard keyboard(List<Map<String, Object>> inputs, String shortId, String requestKind) {
         List<Map<String, ?>> typedInputs = new ArrayList<>(inputs);
 
-        return TelegramQuestionKeyboard.of(typedInputs, "summary", shortId, FORM_URL, requestKind)
+        return TelegramQuestionKeyboard.of(typedInputs, "summary", shortId, FORM_URL, requestKind, null)
             .orElseThrow();
     }
 

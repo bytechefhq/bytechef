@@ -232,6 +232,24 @@ it('should redirect to account-error page when ?error=oauth2 is present', async 
     });
 });
 
+it('should redirect to account-error page when ?error=saml is present', async () => {
+    render(
+        <MemoryRouter initialEntries={['/login?error=saml']}>
+            <Routes>
+                <Route element={<Login />} path="/login" />
+
+                <Route element={<AccountErrorPage />} path="/account-error" />
+            </Routes>
+        </MemoryRouter>
+    );
+
+    await waitFor(() => {
+        expect(
+            screen.getByText('Failed to sign in with single sign-on. Please try again or contact your administrator.')
+        ).toBeInTheDocument();
+    });
+});
+
 it('should show socials login buttons with correct feature flag', async () => {
     (useFeatureFlagsStore as unknown as Mock).mockReturnValue((featureFlag: string) => {
         return featureFlag === 'ff-1874';

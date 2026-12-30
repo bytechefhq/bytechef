@@ -73,7 +73,7 @@ class OAuth2HttpClientTest {
 
         ApplicationProperties.Oauth2.Discovery discovery = oauth2.getDiscovery();
 
-        discovery.setAllowedHosts(allowedHosts);
+        discovery.setAllowedPrivateHosts(allowedHosts);
 
         return applicationProperties;
     }
@@ -175,7 +175,7 @@ class OAuth2HttpClientTest {
         assertOAuth2Error(() -> strictClient.validateUrl("not a url"), OAuth2ErrorType.URL_NOT_ALLOWED);
         assertThatThrownBy(() -> strictClient.validateUrl("http://1.1.1.1/token"))
             .hasMessageContaining("https")
-            .hasMessageContaining("bytechef.oauth2.discovery.allowed-hosts");
+            .hasMessageContaining("bytechef.oauth2.discovery.allowed-private-hosts");
     }
 
     @Test

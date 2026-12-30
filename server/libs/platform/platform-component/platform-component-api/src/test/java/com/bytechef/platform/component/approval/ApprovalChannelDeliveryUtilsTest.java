@@ -31,12 +31,14 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveredChannel;
 import com.bytechef.platform.component.approval.ApprovalChannelDeliveryUtils.DeliveryResult;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Instant;
 import java.util.List;
@@ -137,6 +139,39 @@ class ApprovalChannelDeliveryUtilsTest {
 
         verify(service).executeApprovalChannel(
             eq("telegram"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+    }
+
+    @Test
+    void testADisabledChannelIsAFailedChannelWhoseTextIsKept() {
+        ComponentDisabledException disabledException = new ComponentDisabledException(
+            "Component 'slack' is disabled.", mock(ErrorType.class));
+
+        doThrow(disabledException).when(service)
+            .executeApprovalChannel(eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        doThrow(new IllegalStateException("https://example.com/secret")).when(service)
+            .executeApprovalChannel(eq("telegram"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+
+        DeliveryResult result = ApprovalChannelDeliveryUtils.deliverAll(
+            List.of(channel("slack", false), channel("slack", false), channel("telegram", false)), Map.of(), FORM_URL,
+            0, service, actionContext);
+
+        assertThat(result.deliveredCount()).isZero();
+        assertThat(result.describeFailure("Nobody was asked."))
+            .isEqualTo("Nobody was asked. Component 'slack' is disabled.");
+    }
+
+    @Test
+    void testAFallbackIsUsedWhenTheOtherChannelIsDisabled() {
+        ComponentDisabledException disabledException = new ComponentDisabledException(
+            "Component 'slack' is disabled.", mock(ErrorType.class));
+
+        doThrow(disabledException).when(service)
+            .executeApprovalChannel(eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+
+        DeliveryResult result = ApprovalChannelDeliveryUtils.deliverAll(
+            List.of(channel("slack", false), channel("chat", true)), Map.of(), FORM_URL, 0, service, actionContext);
+
+        assertThat(result.deliveredComponentNames()).containsExactly("chat");
     }
 
     @Test

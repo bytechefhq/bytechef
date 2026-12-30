@@ -40,6 +40,7 @@ import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.polyglot.ScriptSandboxMode;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.MethodOrderer;
@@ -48,6 +49,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestMethodOrder;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.context.ApplicationContext;
 
 /**
@@ -105,16 +108,28 @@ class PolyglotEngineTest {
     }
 
     @Test
-    void testExecuteJavaScriptWithoutExposedConnectionParameters() {
+    void testExecuteJavaScriptByAnAgentPassesNoConnectionParameters() {
         Parameters inputParameters = ParametersFactory.create(
             Map.of(
                 INPUT, Map.of(),
                 SCRIPT, "function perform(input, connection, context) {\n\treturn Object.keys(connection).length;\n}"));
 
         Object result = polyglotEngine.execute(
-            ScriptSandboxMode.STRICT, null, "js", inputParameters, COMPONENT_CONNECTIONS, false, jobContextAware);
+            ScriptSandboxMode.STRICT, null, "js", inputParameters, COMPONENT_CONNECTIONS, ScriptCaller.AGENT_TOOL,
+            jobContextAware);
 
         assertThat(result).isEqualTo(0);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ScriptCaller.class, names = "WORKFLOW", mode = EnumSource.Mode.EXCLUDE)
+    void testExecuteKeepsAValueThatLooksLikeAnExpression(ScriptCaller scriptCaller) {
+        assertThat(executeWithFields(scriptCaller)).isEqualTo("zip,name,address,email,city");
+    }
+
+    @Test
+    void testExecuteByAWorkflowRemovesAnExpressionThatWasNotEvaluated() {
+        assertThat(executeWithFields(ScriptCaller.WORKFLOW)).isEqualTo("zip,address,email,city");
     }
 
     @Test
@@ -295,5 +310,23 @@ class PolyglotEngineTest {
 
         return polyglotEngine.execute(
             ScriptSandboxMode.STRICT, null, languageId, inputParameters, COMPONENT_CONNECTIONS, jobContextAware);
+    }
+
+    private Object executeWithFields(ScriptCaller scriptCaller) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+
+        fields.put("zip", "10000");
+        fields.put("name", "${name}");
+        fields.put("address", "Main Street");
+        fields.put("email", "john@example.com");
+        fields.put("city", "Zagreb");
+
+        Parameters inputParameters = ParametersFactory.create(
+            Map.of(
+                INPUT, Map.of("item", fields),
+                SCRIPT, "function perform(input, context) {\n\treturn Object.keys(input.item).join();\n}"));
+
+        return polyglotEngine.execute(
+            ScriptSandboxMode.STRICT, null, "js", inputParameters, null, scriptCaller, jobContextAware);
     }
 }

@@ -54,7 +54,7 @@ public final class TelegramQuestionKeyboard {
 
     public static Optional<Keyboard> of(
         List<Map<String, ?>> inputs, String summaryText, @Nullable String shortId, String formUrl,
-        @Nullable String requestKind) {
+        @Nullable String requestKind, @Nullable String typedAnswerHint) {
 
         if (shortId == null || shortId.isBlank() || formUrl == null || formUrl.isBlank()) {
             return Optional.empty();
@@ -86,16 +86,22 @@ public final class TelegramQuestionKeyboard {
             return Optional.empty();
         }
 
+        String ownAnswerHint = typedAnswerHint;
+
+        if (ownAnswerHint == null && parsed.hasOwnAnswer()) {
+            ownAnswerHint = OWN_ANSWER_HINT;
+        }
+
         Keyboard keyboard = null;
 
         Question firstQuestion = questions.getFirst();
 
         if (questions.size() == 1 && isOneTap(firstQuestion, form)) {
-            keyboard = toOneTapKeyboard(firstQuestion, summaryText, shortId, formUrl, form, parsed.hasOwnAnswer());
+            keyboard = toOneTapKeyboard(firstQuestion, summaryText, shortId, formUrl, form, ownAnswerHint);
         }
 
         if (keyboard == null) {
-            keyboard = toTickKeyboard(questions, summaryText, shortId, formUrl, form, parsed.hasOwnAnswer());
+            keyboard = toTickKeyboard(questions, summaryText, shortId, formUrl, form, ownAnswerHint);
         }
 
         String text = keyboard.text();
@@ -249,7 +255,7 @@ public final class TelegramQuestionKeyboard {
 
     private static @Nullable Keyboard toOneTapKeyboard(
         Question question, String summaryText, String shortId, String formUrl, boolean form,
-        boolean hasOwnAnswer) {
+        @Nullable String ownAnswerHint) {
 
         List<List<Map<String, String>>> rows = new ArrayList<>();
         boolean labelCut = false;
@@ -281,7 +287,7 @@ public final class TelegramQuestionKeyboard {
             appendOptions(builder, question);
         }
 
-        appendOwnAnswerHint(builder, hasOwnAnswer);
+        appendOwnAnswerHint(builder, ownAnswerHint);
 
         String text = builder.toString();
 
@@ -290,7 +296,7 @@ public final class TelegramQuestionKeyboard {
 
     private static Keyboard toTickKeyboard(
         List<Question> questions, String summaryText, String shortId, String formUrl, boolean form,
-        boolean hasOwnAnswer) {
+        @Nullable String ownAnswerHint) {
 
         List<List<Map<String, String>>> rows = new ArrayList<>();
 
@@ -319,7 +325,7 @@ public final class TelegramQuestionKeyboard {
 
         builder.append("Tap your choices, then press Send.");
 
-        appendOwnAnswerHint(builder, hasOwnAnswer);
+        appendOwnAnswerHint(builder, ownAnswerHint);
 
         rows.add(
             List.of(
@@ -347,10 +353,10 @@ public final class TelegramQuestionKeyboard {
         builder.append("\n");
     }
 
-    private static void appendOwnAnswerHint(StringBuilder builder, boolean hasOwnAnswer) {
-        if (hasOwnAnswer) {
+    private static void appendOwnAnswerHint(StringBuilder builder, @Nullable String ownAnswerHint) {
+        if (ownAnswerHint != null) {
             builder.append("\n")
-                .append(OWN_ANSWER_HINT);
+                .append(ownAnswerHint);
         }
     }
 

@@ -23,10 +23,15 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_QUESTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.SHORT_RESUME_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.APP_SECRET;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.BODY;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.ID;
+import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGES;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.MESSAGING_PRODUCT;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.PHONE_NUMBER_ID;
 import static com.bytechef.component.whatsapp.constant.WhatsAppConstants.RECEIVE_USER;
@@ -43,9 +48,17 @@ import com.bytechef.component.definition.Context.Http.ResponseType;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
+import com.bytechef.component.whatsapp.util.WhatsAppConversationUtils;
+import com.bytechef.component.whatsapp.util.WhatsAppQuestionChoices;
 import com.bytechef.messaging.commons.ApprovalMessageUtils;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -61,13 +74,23 @@ public class WhatsAppApprovalChannel {
                 string(RECEIVE_USER)
                     .label("Send Message To")
                     .description("Phone number to send the approval request to. It must start with \"+\" sign.")
-                    .required(true))
+                    .required(true),
+                string(QUESTION_PERSON_ID)
+                    .label("Question Person")
+                    .description(
+                        "WhatsApp number that can type the answer to a question. Set for agents that WhatsApp " +
+                            "messages start.")
+                    .hidden(true)
+                    .required(false))
             .object(() -> WhatsAppApprovalChannel::perform);
 
     private static final int MAX_BUTTONS_DESCRIPTION_LENGTH = 800;
     private static final int MIN_BUTTONS_DESCRIPTION_LENGTH = 100;
     private static final int MAX_DESCRIPTION_LENGTH = 3_000;
     private static final String PLACE = "WHATSAPP";
+    private static final String TYPED_ANSWER_HINT = "You can also type your answer here.";
+
+    private static final Logger log = LoggerFactory.getLogger(WhatsAppApprovalChannel.class);
 
     private static Object perform(
         Parameters inputParameters, Parameters connectionParameters, String formUrl, ClusterElementContext context) {
@@ -84,13 +107,32 @@ public class WhatsAppApprovalChannel {
 
         String resumeId = inputParameters.getString(RESUME_ID);
 
-        boolean inPlace = appSecret != null && !appSecret.isBlank() && resumeId != null && !resumeId.isBlank() &&
-            (!respondentsRestricted || placeListed);
+        boolean answerable = StringUtils.isNotBlank(appSecret) && (!respondentsRestricted || placeListed);
+        String requestKind = inputParameters.getString(REQUEST_KIND);
+
+        boolean question = REQUEST_KIND_QUESTION.equals(requestKind);
+
+        boolean typedAnswer = question && answerable &&
+            StringUtils.isNotBlank(inputParameters.getString(QUESTION_PERSON_ID));
+
+        Optional<Map<String, Object>> choices = question && answerable && StringUtils.isNotBlank(formUrl)
+            ? WhatsAppQuestionChoices.of(
+                inputs, addTypedAnswerHint(buildMessageText(inputParameters, formUrl), typedAnswer),
+                inputParameters.getString(SHORT_RESUME_ID))
+            : Optional.empty();
 
         Body body;
 
-        if (inputs.isEmpty() && !ApprovalChannelFunction.isAnswerRequest(inputParameters.getString(REQUEST_KIND))
-            && inPlace && formUrl != null && !formUrl.isBlank()) {
+        if (choices.isPresent()) {
+            body = Body.of(
+                MESSAGING_PRODUCT, "whatsapp",
+                RECIPIENT_TYPE, "individual",
+                RECEIVE_USER, inputParameters.getRequiredString(RECEIVE_USER),
+                TYPE, "interactive",
+                "interactive", choices.get());
+        } else if (inputs.isEmpty() && !ApprovalChannelFunction.isAnswerRequest(requestKind) && answerable &&
+            StringUtils.isNotBlank(resumeId) && StringUtils.isNotBlank(formUrl)) {
+
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
@@ -104,22 +146,45 @@ public class WhatsAppApprovalChannel {
                             replyButton("a:" + resumeId, "Approve"),
                             replyButton("d:" + resumeId, "Discard")))));
         } else {
-            ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "WhatsApp");
+            if (!typedAnswer) {
+                ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "WhatsApp");
+            }
 
             body = Body.of(
                 MESSAGING_PRODUCT, "whatsapp",
                 RECIPIENT_TYPE, "individual",
                 RECEIVE_USER, inputParameters.getRequiredString(RECEIVE_USER),
                 TYPE, "text",
-                TEXT, Map.of(BODY, buildMessageText(inputParameters, formUrl)));
+                TEXT, Map.of(BODY, addTypedAnswerHint(buildMessageText(inputParameters, formUrl), typedAnswer)));
         }
 
-        return context
+        Map<String, ?> response = context
             .http(http -> http.post("/" + connectionParameters.getString(PHONE_NUMBER_ID) + "/messages"))
             .body(body)
             .configuration(responseType(ResponseType.JSON))
             .execute()
             .getBody(new TypeReference<>() {});
+
+        return typedAnswer
+            ? toReceiptOrResponse(response, inputParameters.getRequiredString(RECEIVE_USER)) : response;
+    }
+
+    private static String addTypedAnswerHint(String text, boolean typedAnswer) {
+        return typedAnswer ? text + "\n\n" + TYPED_ANSWER_HINT : text;
+    }
+
+    private static @Nullable Object toReceiptOrResponse(@Nullable Map<String, ?> response, String phoneNumber) {
+        if (response != null && response.get(MESSAGES) instanceof List<?> messages && !messages.isEmpty() &&
+            messages.getFirst() instanceof Map<?, ?> message && message.get(ID) instanceof String messageId) {
+
+            return new DeliveryReceipt(WhatsAppConversationUtils.getDigits(phoneNumber), null, messageId);
+        }
+
+        log.warn(
+            "WhatsApp did not return the id of a question it accepted, so the question cannot be answered with a " +
+                "typed reply");
+
+        return response;
     }
 
     private static Map<String, Object> replyButton(String id, String title) {

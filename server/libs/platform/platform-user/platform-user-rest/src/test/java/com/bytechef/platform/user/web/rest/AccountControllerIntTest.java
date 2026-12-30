@@ -17,6 +17,7 @@
 package com.bytechef.platform.user.web.rest;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
@@ -57,6 +58,7 @@ import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.time.SystemTimeProvider;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collections;
@@ -66,6 +68,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.junit.jupiter.api.Test;
@@ -76,15 +82,22 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -133,6 +146,9 @@ class AccountControllerIntTest {
     private MockMvc restAccountMockMvc;
 
     @Autowired
+    private PlatformTransactionManager platformTransactionManager;
+
+    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -148,15 +164,18 @@ class AccountControllerIntTest {
     }
 
     @Test
-    @WithMockUser(TEST_USER_LOGIN)
+    @Transactional
+    @WithMockUser("authenticated-user")
     void testAuthenticatedUser() throws Exception {
+        saveSessionUser("authenticated-user");
+
         restAccountMockMvc
             .perform(
                 get("/api/authenticate")
                     .with(request -> request)
                     .accept(MediaType.APPLICATION_JSON))
             .andExpect(status().isOk())
-            .andExpect(content().string(TEST_USER_LOGIN));
+            .andExpect(content().string("authenticated-user"));
     }
 
     @Test
@@ -722,6 +741,140 @@ class AccountControllerIntTest {
 
     @Test
     @Transactional
+    void testSessionStaysSignedInAfterAChangeOfTheOwnEmail() throws Exception {
+        saveSessionUser("own-email");
+
+        MockHttpSession session = createSession("own-email");
+        MockHttpSession otherSession = createSession("own-email");
+
+        performSaveAccount(session, "own-email-changed@example.com")
+            .andExpect(status().isOk());
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.login").value("own-email-changed@example.com"))
+            .andExpect(jsonPath("$.authorities").value(AuthorityConstants.USER));
+        restAccountMockMvc.perform(get("/api/account").session(otherSession))
+            .andExpect(status().isUnauthorized());
+
+        performSaveAccount(session, "own-email-changed-again@example.com")
+            .andExpect(status().isOk());
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.email").value("own-email-changed-again@example.com"));
+    }
+
+    @Test
+    @Transactional
+    void testSessionEndsAfterADeactivationWrittenToTheDatabase() throws Exception {
+        long userId = saveSessionUser("deactivated-session");
+
+        MockHttpSession session = createSession("deactivated-session");
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isOk());
+
+        jdbcTemplate.update("UPDATE \"user\" SET activated = false WHERE id = ?", userId);
+
+        restAccountMockMvc.perform(get("/api/account").session(session))
+            .andExpect(status().isUnauthorized());
+
+        assertThat(session.isInvalid()).isTrue();
+    }
+
+    @Test
+    void testSaveAccountDuringADeactivationIsAConflictAndDoesNotUndoIt() throws Exception {
+        long userId = saveSessionUser("lost-race");
+
+        MockHttpSession session = createSession("lost-race");
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<Integer> statusFuture = transactionTemplate.execute(transactionStatus -> {
+                jdbcTemplate.update(
+                    "UPDATE \"user\" SET activated = false, version = version + 1 WHERE id = ?", userId);
+
+                Future<Integer> future = executorService.submit(
+                    () -> performSaveAccount(session, "lost-race-changed@example.com").andReturn()
+                        .getResponse()
+                        .getStatus());
+
+                await().atMost(Duration.ofSeconds(20))
+                    .untilAsserted(() -> assertThat(countBlockedBackends()).isPositive());
+
+                return future;
+            });
+
+            assertThat(statusFuture.get(60, TimeUnit.SECONDS)).isEqualTo(409);
+
+            User user = userRepository.findById(userId)
+                .orElseThrow();
+
+            assertThat(user.isActivated()).isFalse();
+            assertThat(user.getEmail()).isEqualTo("lost-race@example.com");
+        } finally {
+            userRepository.deleteById(userId);
+        }
+    }
+
+    private int countBlockedBackends() {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0", Integer.class);
+
+        return Objects.requireNonNull(count);
+    }
+
+    private static MockHttpSession createSession(String login) {
+        MockHttpSession session = new MockHttpSession();
+        List<SimpleGrantedAuthority> authorities = List.of(new SimpleGrantedAuthority(AuthorityConstants.USER));
+
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            new SecurityContextImpl(
+                UsernamePasswordAuthenticationToken.authenticated(
+                    new org.springframework.security.core.userdetails.User(login, "", authorities), null,
+                    authorities)));
+
+        return session;
+    }
+
+    private ResultActions performSaveAccount(MockHttpSession session, String email) throws Exception {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(email);
+        userDTO.setFirstName("firstname");
+        userDTO.setLangKey(UserConstants.DEFAULT_LANGUAGE);
+        userDTO.setLastName("lastname");
+        userDTO.setLogin("not-used");
+
+        return restAccountMockMvc.perform(
+            post("/api/account").contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsBytes(userDTO))
+                .session(session)
+                .with(csrf()));
+    }
+
+    private long saveSessionUser(String login) {
+        User user = new User();
+
+        user.setActivated(true);
+        user.setAuthorities(
+            Set.of(
+                authorityRepository.findByName(AuthorityConstants.USER)
+                    .orElseThrow()));
+        user.setEmail(login + "@example.com");
+        user.setLogin(login);
+        user.setPassword(RandomStringUtils.randomAlphanumeric(60));
+
+        User savedUser = userRepository.save(user);
+
+        return Objects.requireNonNull(savedUser.getId());
+    }
+
+    @Test
+    @Transactional
     @WithMockUser("save-account")
     void testSaveAccount() throws Exception {
         User user = new User();
@@ -751,7 +904,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isOk());
 
-        User updatedUser = userRepository.findByLogin(user.getLogin())
+        User updatedUser = userRepository.findByLogin(userDTO.getEmail())
             .orElse(null);
 
         assertThat(updatedUser.getFirstName()).isEqualTo(userDTO.getFirstName());
@@ -875,7 +1028,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isOk());
 
-        User updatedUser = userRepository.findByLogin("save-existing-email-and-login")
+        User updatedUser = userRepository.findByLogin("save-existing-email-and-login@example.com")
             .orElse(null);
 
         assertThat(updatedUser.getEmail()).isEqualTo("save-existing-email-and-login@example.com");
@@ -891,6 +1044,7 @@ class AccountControllerIntTest {
 
         user.setPassword(passwordEncoder.encode(currentPassword));
         user.setLogin("change-password-wrong-existing-password");
+        user.setActivated(true);
         user.setEmail("change-password-wrong-existing-password@example.com");
 
         userRepository.save(user);
@@ -921,6 +1075,7 @@ class AccountControllerIntTest {
 
         user.setPassword(passwordEncoder.encode(currentPassword));
         user.setLogin("change-password");
+        user.setActivated(true);
         user.setEmail("change-password@example.com");
 
         userRepository.save(user);
@@ -949,6 +1104,7 @@ class AccountControllerIntTest {
 
         user.setPassword(passwordEncoder.encode(currentPassword));
         user.setLogin("change-password-too-small");
+        user.setActivated(true);
         user.setEmail("change-password-too-small@example.com");
 
         userRepository.save(user);
@@ -979,6 +1135,7 @@ class AccountControllerIntTest {
 
         user.setPassword(passwordEncoder.encode(currentPassword));
         user.setLogin("change-password-too-long");
+        user.setActivated(true);
         user.setEmail("change-password-too-long@example.com");
 
         userRepository.save(user);
@@ -1009,6 +1166,7 @@ class AccountControllerIntTest {
 
         user.setPassword(passwordEncoder.encode(currentPassword));
         user.setLogin("change-password-empty");
+        user.setActivated(true);
         user.setEmail("change-password-empty@example.com");
 
         userRepository.save(user);
@@ -1036,6 +1194,7 @@ class AccountControllerIntTest {
 
         user.setPassword(RandomStringUtils.randomAlphanumeric(60));
         user.setLogin("current-sessions");
+        user.setActivated(true);
         user.setEmail("current-sessions@example.com");
 
         userRepository.save(user);
@@ -1086,6 +1245,7 @@ class AccountControllerIntTest {
 
         user.setPassword(RandomStringUtils.randomAlphanumeric(60));
         user.setLogin("invalidate-session");
+        user.setActivated(true);
         user.setEmail("invalidate-session@example.com");
 
         userRepository.save(user);
@@ -1327,10 +1487,7 @@ class AccountControllerIntTest {
 
         for (MockHttpServletRequestBuilder requestBuilder : requestBuilders) {
             restAccountMockMvc.perform(requestBuilder.with(csrf()))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.detail").value("User could not be found"))
-                .andExpect(jsonPath("$.entityClass").value("AdminUserDTO"))
-                .andExpect(jsonPath("$.errorKey").value(AccountErrorType.USER_NOT_FOUND.getErrorKey()));
+                .andExpect(status().isUnauthorized());
         }
     }
 

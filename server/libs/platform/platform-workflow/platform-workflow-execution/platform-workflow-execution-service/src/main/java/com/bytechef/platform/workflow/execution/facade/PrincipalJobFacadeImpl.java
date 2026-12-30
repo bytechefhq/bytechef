@@ -25,6 +25,7 @@ import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Optional;
+import java.util.function.LongConsumer;
 import org.apache.commons.lang3.Validate;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -80,6 +81,18 @@ public class PrincipalJobFacadeImpl implements PrincipalJobFacade {
         // The principal_job row must exist before the start, where it marks the job as deployed for billing.
         return jobFacade.createJob(
             jobParametersDTO, jobId -> principalJobService.create(jobId, jobPrincipalId, type));
+    }
+
+    @Override
+    @Transactional
+    public long createJobWithoutStarting(
+        JobParametersDTO jobParametersDTO, long jobPrincipalId, PlatformType type, LongConsumer jobCreatedCallback) {
+
+        return jobFacade.createJobWithoutStarting(jobParametersDTO, jobId -> {
+            jobCreatedCallback.accept(jobId);
+
+            principalJobService.create(jobId, jobPrincipalId, type);
+        });
     }
 
     @Override

@@ -27,16 +27,26 @@ import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.error.ExecutionError;
+import com.bytechef.test.util.PostgreSQLLockUtils;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.lang3.Validate;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -47,10 +57,16 @@ public class JobServiceIntTest {
     private static final Instant ORIGINAL_START_DATE = Instant.parse("2026-09-07T18:47:00Z");
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private JobRepository jobRepository;
 
     @Autowired
     private JobService jobService;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     @Autowired
     private TaskExecutionRepository taskExecutionRepository;
@@ -266,9 +282,12 @@ public class JobServiceIntTest {
     public void testSetStatusToStartedRefusedByGuardRequiresPayment() {
         long jobId = saveRestartableJob(Job.Status.CREATED);
 
-        Job startedJob = newRefusingJobService(new AtomicInteger()).setStatusToStarted(jobId);
+        JobService refusingJobService = newRefusingJobService(new AtomicInteger());
 
-        assertThat(startedJob.getStatus()).isEqualTo(Job.Status.PAYMENT_REQUIRED);
+        assertThat(refusingJobService.setStatusToStarted(jobId))
+            .get()
+            .extracting(Job::getStatus)
+            .isEqualTo(Job.Status.PAYMENT_REQUIRED);
 
         Job persistedJob = jobRepository.findById(jobId)
             .orElseThrow();
@@ -282,14 +301,116 @@ public class JobServiceIntTest {
     public void testSetStatusToStartedWithoutGuards() {
         long jobId = saveRestartableJob(Job.Status.CREATED);
 
-        Job startedJob = jobService.setStatusToStarted(jobId);
+        assertThat(jobService.setStatusToStarted(jobId))
+            .get()
+            .extracting(Job::getStatus)
+            .isEqualTo(Job.Status.STARTED);
+    }
 
-        assertThat(startedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+    @Test
+    public void testSetStatusToStartedOnlyOnce() {
+        AtomicInteger guardCallCount = new AtomicInteger();
+        long jobId = saveRestartableJob(Job.Status.CREATED);
+        JobService acceptingJobService = newAcceptingJobService(guardCallCount);
+
+        assertThat(acceptingJobService.setStatusToStarted(jobId)).isPresent();
+        assertThat(acceptingJobService.setStatusToStarted(jobId)).isEmpty();
+        assertThat(guardCallCount).hasValue(1);
+    }
+
+    @Test
+    public void testSetStatusToStartedConcurrently() throws Exception {
+        AtomicInteger guardCallCount = new AtomicInteger();
+        long jobId = saveRestartableJob(Job.Status.CREATED);
+        JobService acceptingJobService = newAcceptingJobService(guardCallCount);
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            AtomicReference<Future<Optional<Job>>> secondFutureReference = new AtomicReference<>();
+
+            Optional<Job> firstJobOptional = transactionTemplate.execute(status -> {
+                Optional<Job> jobOptional = acceptingJobService.setStatusToStarted(jobId);
+
+                secondFutureReference.set(
+                    executorService.submit(
+                        () -> transactionTemplate.execute(
+                            secondStatus -> acceptingJobService.setStatusToStarted(jobId))));
+
+                PostgreSQLLockUtils.awaitBlockedTransaction(jdbcTemplate, "job");
+
+                return jobOptional;
+            });
+
+            Future<Optional<Job>> secondFuture = secondFutureReference.get();
+
+            assertThat(firstJobOptional).isPresent();
+            assertThat(secondFuture.get(30, TimeUnit.SECONDS)).isEmpty();
+        }
+
+        assertThat(guardCallCount).hasValue(1);
+    }
+
+    @Test
+    public void testSetStatusToStartedSetsFirstTaskAndStartDate() {
+        long jobId = saveRestartableJob(Job.Status.CREATED);
+
+        Job createdJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        Instant beforeStart = Instant.now()
+            .minusSeconds(1);
+
+        Job startedJob = jobService.setStatusToStarted(jobId)
+            .orElseThrow();
+
+        Instant afterStart = Instant.now()
+            .plusSeconds(1);
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(persistedJob.getCurrentTask()).isZero();
+        assertThat(persistedJob.getStartDate()).isBetween(beforeStart, afterStart);
+        assertThat(persistedJob.getLastModifiedDate()).isEqualTo(persistedJob.getStartDate());
+        assertThat(persistedJob.getVersion()).isEqualTo(createdJob.getVersion() + 1);
+        assertThat(startedJob.getCurrentTask()).isZero();
+        assertThat(startedJob.getStartDate()).isEqualTo(persistedJob.getStartDate());
+        assertThat(startedJob.getVersion()).isEqualTo(persistedJob.getVersion());
+    }
+
+    @Test
+    public void testSetStatusToStartedLeavesTheJobCreatedWhenAGuardThrows() {
+        long jobId = saveRestartableJob(Job.Status.CREATED);
+
+        JobService throwingJobService = new JobServiceImpl(jobRepository, List.of(job -> {
+            throw new IllegalStateException("No subscription found");
+        }));
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        assertThatThrownBy(
+            () -> transactionTemplate.execute(status -> throwingJobService.setStatusToStarted(jobId)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("No subscription found");
+
+        Job persistedJob = jobRepository.findById(jobId)
+            .orElseThrow();
+
+        assertThat(persistedJob.getStatus()).isEqualTo(Job.Status.CREATED);
+        assertThat(persistedJob.getCurrentTask()).isEqualTo(2);
+        assertThat(persistedJob.getStartDate()).isEqualTo(ORIGINAL_START_DATE);
+    }
+
+    @Test
+    public void testSetStatusToStartedRejectsAnUnknownJob() {
+        assertThatThrownBy(() -> jobService.setStatusToStarted(Long.MAX_VALUE))
+            .hasMessageContaining("Unknown job " + Long.MAX_VALUE);
     }
 
     @ParameterizedTest
     @EnumSource(value = Job.Status.class, names = {
-        "CREATED", "STARTED"
+        "CREATED"
     }, mode = EnumSource.Mode.EXCLUDE)
     public void testSetStatusToStartedLeavesAnotherJobAlone(Job.Status status) {
         AtomicInteger guardCallCount = new AtomicInteger();
@@ -299,9 +420,9 @@ public class JobServiceIntTest {
         Job originalJob = jobRepository.findById(jobId)
             .orElseThrow();
 
-        Job job = newRefusingJobService(guardCallCount).setStatusToStarted(jobId);
+        JobService refusingJobService = newRefusingJobService(guardCallCount);
 
-        assertThat(job.getStatus()).isEqualTo(status);
+        assertThat(refusingJobService.setStatusToStarted(jobId)).isEmpty();
         assertThat(guardCallCount).hasValue(0);
 
         Job persistedJob = jobRepository.findById(jobId)
@@ -362,6 +483,14 @@ public class JobServiceIntTest {
 
         assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
         assertThat(guardCallCount).hasValue(0);
+    }
+
+    private JobService newAcceptingJobService(AtomicInteger guardCallCount) {
+        return new JobServiceImpl(jobRepository, List.of(job -> {
+            guardCallCount.incrementAndGet();
+
+            return true;
+        }));
     }
 
     private JobService newRefusingJobService(AtomicInteger guardCallCount) {

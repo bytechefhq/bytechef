@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.user.scim.web.rest;
 
+import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.ee.platform.user.scim.facade.ScimGroupFacade;
 import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser;
@@ -15,7 +16,6 @@ import com.bytechef.ee.platform.user.scim.model.ScimGroup;
 import com.bytechef.ee.platform.user.scim.model.ScimListResponse;
 import com.bytechef.ee.platform.user.scim.model.ScimMeta;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
-import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.service.AuthorityService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -47,7 +47,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping(path = "/api/scim/v2/Groups", produces = "application/scim+json")
-@ConditionalOnEEVersion
+@ConditionalOnScim
 class ScimGroupController {
 
     private final AuthorityService authorityService;

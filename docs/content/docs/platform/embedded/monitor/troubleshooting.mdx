@@ -11,7 +11,6 @@ An embedded API error that reaches a controller returns a problem detail body (`
 
 ```json
 {
-  "type": "about:blank",
   "title": "Bad Request",
   "status": 400,
   "detail": "Property values were not valid",
@@ -23,7 +22,7 @@ An embedded API error that reaches a controller returns a problem detail body (`
 |---|---|
 | `status` | The HTTP status code. |
 | `detail` | A human-readable description. Its wording can change, so do not branch on it. |
-| `type`, `title` | The problem type (`about:blank`, or a `https://www.bytechef.io/problem/...` URI for ByteChef domain errors) and a short title. |
+| `type`, `title` | The problem type, a `https://www.bytechef.io/problem/...` URI, present only on some ByteChef domain errors, and a short title. |
 | `instance` | The request path. |
 | `errorKey`, `entityClass`, `inputParameters` | Present on ByteChef domain errors. |
 | `errorCode` | `ACCESS_DENIED` on a `403`. |
@@ -40,10 +39,11 @@ Authentication failures are rejected before a controller runs. They return `401`
 |---|---|
 | **400** | The request was not valid: a required input is missing, a value is not accepted, or a ByteChef domain rule rejected it. |
 | **401** | The credential was rejected: an unknown API Key, an API Key from another environment, a JWT that is expired, signed with the wrong key or carries an unknown `kid`, a JWT whose `sub` does not match the path, or a disabled connected user. |
-| **403** | The credential authenticated but is not allowed to do this, for example an admin operation by a user who is not a tenant admin. |
-| **404** | The integration, instance or workflow does not exist in the environment the request resolved to, or the connected user is not allowed to see the integration. A missing or wrong `X-Environment` header is the most common cause. |
-| **409** | The request conflicts with a concurrent change. Reload and retry. |
-| **500** | A ByteChef-side failure. Log the request and the response and send them to support. |
+| **402** | Billing refused to [restart a failed run](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run). The run stays `FAILED`. |
+| **403** | The credential authenticated but is not allowed to do this, for example an admin operation by a user who is not a tenant admin, or a workflow execution of another connected user. |
+| **404** | The integration, instance or workflow does not exist in the environment the request resolved to, or the connected user is not allowed to see the integration. A missing or wrong `X-Environment` header is the most common cause. When you fire an [App Event](/platform/embedded/build/app-events#the-response), it means that no event has this name. |
+| **409** | The request conflicts with a concurrent change. Reload and retry. When you [restart a failed run](/platform/embedded/monitor/failures-and-retries#restart-a-failed-run), a `reason` field says why the run cannot be restarted. When you fire an App Event, the `Idempotency-Key` was already used with a different body. Do not retry. |
+| **500** | A ByteChef-side failure. Log the request and the response and send them to support. When you fire an App Event, first repeat the request with the same `Idempotency-Key` and the same body. |
 
 ## Authentication problems
 
@@ -90,7 +90,7 @@ If the request authenticated and the credential is valid, the failure is in the 
 1. **Which environment?** Development, Staging and Production hold separate connected users, connections and instances. Many "it does not exist" reports come from the wrong environment.
 2. **Is the connected user enabled?**
 3. **Is their connection `VALID`?**
-4. **Did a run start?** No execution record means the trigger never fired. Check that the workflow is enabled for that user's instance.
+4. **Did a run start?** No execution record means the trigger never fired. Check that the workflow is enabled for that user's instance. For an App Event, a `204` with no run means that no enabled workflow of this user selected the event. Check the event selected in the trigger, the external user id and the environment.
 5. **What did the API return?** Keep the request path, the time and the response body for support.
 
 ## Related

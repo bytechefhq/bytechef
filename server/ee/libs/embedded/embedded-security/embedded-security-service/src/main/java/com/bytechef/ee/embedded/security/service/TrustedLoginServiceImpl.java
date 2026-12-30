@@ -48,7 +48,7 @@ public class TrustedLoginServiceImpl implements TrustedLoginService {
         this.allowedHosts = Set.copyOf(
             applicationProperties.getOauth2()
                 .getDiscovery()
-                .getAllowedHosts());
+                .getAllowedPrivateHosts());
         this.trustedLoginRepository = trustedLoginRepository;
     }
 

@@ -44,21 +44,25 @@ public class StoppedJobApplicationEventListener implements ApplicationEventListe
 
     @Override
     public void onApplicationEvent(ApplicationEvent applicationEvent) {
-        if (!(applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent) ||
-            jobStatusApplicationEvent.getStatus() != Job.Status.STOPPED) {
+        if (!(applicationEvent instanceof JobStatusApplicationEvent jobStatusApplicationEvent)) {
+            return;
+        }
 
+        Job.Status status = jobStatusApplicationEvent.getStatus();
+
+        if (status != Job.Status.STOPPED && status != Job.Status.FAILED) {
             return;
         }
 
         long jobId = jobStatusApplicationEvent.getJobId();
 
         // The job may have been restarted since; its new steps must not be cancelled.
-        unfinishedTaskExecutionCanceller.cancelIf(jobId, () -> isStopped(jobId));
+        unfinishedTaskExecutionCanceller.cancelIf(jobId, () -> hasStatus(jobId, status));
     }
 
-    private boolean isStopped(long jobId) {
+    private boolean hasStatus(long jobId, Job.Status status) {
         return jobService.fetchJob(jobId)
-            .filter(job -> job.getStatus() == Job.Status.STOPPED)
+            .filter(job -> job.getStatus() == status)
             .isPresent();
     }
 }

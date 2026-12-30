@@ -117,7 +117,7 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
     }
 
     @Override
-    public void updateAccount(AdminUserDTO userDTO) {
+    public User updateAccount(AdminUserDTO userDTO) {
         String userLogin = getCurrentUserLogin();
 
         Optional<User> existingUser = userService.fetchUserByEmail(userDTO.getEmail());
@@ -132,15 +132,14 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
             throw new EmailAlreadyUsedException();
         }
 
-        Optional<User> user = userService.fetchUserByLogin(userLogin);
-
-        if (user.isEmpty()) {
-            throw createUserNotFoundException();
-        }
+        User user = userService.fetchUserByLogin(userLogin)
+            .orElseThrow(UserAccountFacadeImpl::createUserNotFoundException);
 
         userService.update(
             userDTO.getFirstName(), userDTO.getLastName(), userDTO.getEmail(), userDTO.getLangKey(),
             userDTO.getImageUrl());
+
+        return userService.getUser(Objects.requireNonNull(user.getId()));
     }
 
     private static AccountResourceException createUserNotFoundException() {

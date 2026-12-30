@@ -10,8 +10,10 @@ package com.bytechef.ee.ai.hub.facade;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -22,6 +24,7 @@ import com.agui.core.agent.AgentSubscriber;
 import com.agui.core.agent.RunAgentParameters;
 import com.agui.core.message.BaseMessage;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.connection.AgentConnectionLister;
 import com.bytechef.ai.tool.context.AgentToolInvocationContext;
 import com.bytechef.automation.ai.tool.AutomationToolInvocationContext;
 import com.bytechef.ee.ai.hub.agent.AiHubAgents;
@@ -48,14 +51,21 @@ import com.bytechef.ee.ai.hub.tool.ClusterElementToolCallback;
 import com.bytechef.ee.ai.hub.toolsearch.AiHubGlobalToolCatalog;
 import com.bytechef.ee.ai.hub.toolsearch.ToolSearchCatalogFeeder;
 import com.bytechef.exception.ConflictException;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.exception.NotFoundException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
+import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.service.ConnectionDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -63,10 +73,12 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.AssistantMessage.ToolCall;
@@ -101,6 +113,7 @@ import tools.jackson.databind.json.JsonMapper;
         "spring.liquibase.contexts=configuration"
     })
 @Import(PostgreSQLContainerConfiguration.class)
+@ExtendWith(ObjectMapperSetupExtension.class)
 public class AiHubToolApprovalFacadeIntTest {
 
     private static final String ARGUMENTS = "{\"projectDeploymentId\":5}";
@@ -581,6 +594,58 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApproveOfAToolDisabledMeanwhileMarksFailed() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade = mock(ClusterElementDefinitionFacade.class);
+
+        doThrow(new ComponentDisabledException(message, mock(ErrorType.class))).when(clusterElementDefinitionFacade)
+            .checkToolEnabled("slack", 1, "sendMessage");
+
+        assertRefusedToolMarksFailed(clusterElementDefinitionFacade, message + " The tool was not run.");
+    }
+
+    @Test
+    public void testApproveOfAToolDisabledJustBeforeItRunsMarksFailed() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade = mock(ClusterElementDefinitionFacade.class);
+
+        when(clusterElementDefinitionFacade.executeTool(
+            eq("slack"), eq(1), eq("sendMessage"), any(), any(), anyLong(), any()))
+                .thenAnswer(invocation -> {
+                    throw new ComponentDisabledException(message, mock(ErrorType.class));
+                });
+
+        assertRefusedToolMarksFailed(clusterElementDefinitionFacade, message + " The tool was not run.");
+    }
+
+    @Test
+    public void testApproveOfAToolThatCannotBeCheckedMarksFailed() {
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade = mock(ClusterElementDefinitionFacade.class);
+
+        doThrow(new IllegalStateException("connection refused")).when(clusterElementDefinitionFacade)
+            .checkToolEnabled("slack", 1, "sendMessage");
+
+        assertRefusedToolMarksFailed(
+            clusterElementDefinitionFacade,
+            "The tool was not run because ByteChef could not check whether an administrator disabled it. " +
+                "Try again later.");
+    }
+
+    @Test
+    public void testApproveOfAToolThatAnswersWithAnErrorTextStaysApproved() {
+        AiHubToolApproval aiHubToolApproval = pendingApproval(TOOL_NAME, "BUILD");
+
+        when(gatedDelegate.call(eq(ARGUMENTS), any())).thenReturn(
+            "{\"error\":\"Component 'slack' is disabled by an administrator and cannot be executed.\"}");
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+    }
+
+    @Test
     public void testApproveOfAToolNoLongerPinnedMarksFailed() {
         AiHubToolApproval aiHubToolApproval = pendingApproval("deleteWorkflow", "BUILD");
 
@@ -676,6 +741,42 @@ public class AiHubToolApprovalFacadeIntTest {
             clusterElementToolCallbacksProvider(), new AiHubDisabledToolPolicy(aiHubDisabledToolService),
             aiHubContinuationStarter,
             securityContextRehydrator, transactionManager, clock);
+    }
+
+    private void assertRefusedToolMarksFailed(
+        ClusterElementDefinitionFacade clusterElementDefinitionFacade, String executionError) {
+
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+        ClusterElementDefinition clusterElementDefinition = mock(ClusterElementDefinition.class);
+
+        when(clusterElementDefinitionService.getClusterElementDefinition("slack", 1, "sendMessage"))
+            .thenReturn(clusterElementDefinition);
+
+        ConnectionDefinitionService connectionDefinitionService = mock(ConnectionDefinitionService.class);
+
+        when(connectionDefinitionService.getConnectionDefinition("slack", 1)).thenThrow(new NoSuchElementException());
+
+        useClusterElementTool(
+            new ClusterElementToolCallback(
+                "slack_sendMessage", "Sends a message", "slack", 1, "sendMessage", clusterElementDefinitionService,
+                clusterElementDefinitionFacade, connectionDefinitionService,
+                mock(AgentConnectionLister.class), List.of()));
+
+        AiHubToolApproval aiHubToolApproval = pendingApproval("slack_sendMessage", "BUILD");
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(resolution.runId()).isNotNull();
+
+        AiHubToolApproval persistedApproval = getApproval(aiHubToolApproval.getId());
+
+        assertThat(persistedApproval.getStatus()).isEqualTo(AiHubToolApproval.Status.FAILED);
+        assertThat(persistedApproval.getExecutionError()).isEqualTo(executionError);
+        assertThat(continuationMessage(capturedParameters(buildAgent)))
+            .contains("approved but the tool failed")
+            .contains("Error: " + executionError)
+            .doesNotContain("approved and executed");
     }
 
     private String lastActiveMessageText() {

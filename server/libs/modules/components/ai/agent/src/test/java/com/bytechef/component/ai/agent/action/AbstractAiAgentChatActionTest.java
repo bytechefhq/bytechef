@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -62,6 +63,7 @@ import com.bytechef.component.definition.ClusterElementDefinition;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.GateDecision;
@@ -92,6 +94,7 @@ import com.bytechef.platform.component.definition.ai.agent.SessionConversationHi
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.PendingSubflowRequest;
@@ -1191,6 +1194,14 @@ class AbstractAiAgentChatActionTest {
     }
 
     @Test
+    void testAToolDoesNotGetTheConnectionOfTheModel() throws Exception {
+        buildChatClientRequestSpec(
+            Map.of(), "parent-conversation", buildToolClusterElement("otherTool_1", "otherComponent/v1/otherTool"));
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(any(ClusterElement.class), eq(Map.of()), any(), any());
+    }
+
+    @Test
     void testAiAgentToolKeepsItsOwnConversationWhenTheParentHasNoChatMemory() throws Exception {
         buildChatClientRequestSpec(Map.of(), null, buildToolClusterElement("aiAgent_2", "aiAgent/v1/aiAgent"));
 
@@ -1576,40 +1587,6 @@ class AbstractAiAgentChatActionTest {
                 : AssistantMessage.builder()
                     .content("")
                     .toolCalls(List.of(new AssistantMessage.ToolCall("call-2", "function", "echo", "{}")))
-                    .build();
-
-            return new ChatResponse(List.of(new Generation(assistantMessage)));
-        }
-
-        @Override
-        public ChatOptions getOptions() {
-            return ToolCallingChatOptions.builder()
-                .build();
-        }
-
-        List<Prompt> getPrompts() {
-            return prompts;
-        }
-    }
-
-    private static final class ScriptedToolCallChatModel implements ChatModel {
-
-        private final List<Prompt> prompts = new ArrayList<>();
-        private final List<List<AssistantMessage.ToolCall>> toolCallRounds;
-
-        private ScriptedToolCallChatModel(List<List<AssistantMessage.ToolCall>> toolCallRounds) {
-            this.toolCallRounds = toolCallRounds;
-        }
-
-        @Override
-        public ChatResponse call(Prompt prompt) {
-            prompts.add(prompt);
-
-            AssistantMessage assistantMessage = prompts.size() > toolCallRounds.size()
-                ? new AssistantMessage("done")
-                : AssistantMessage.builder()
-                    .content("")
-                    .toolCalls(toolCallRounds.get(prompts.size() - 1))
                     .build();
 
             return new ChatResponse(List.of(new Generation(assistantMessage)));
@@ -3621,6 +3598,45 @@ class AbstractAiAgentChatActionTest {
                     data(true, null), Map.of(), EXTENSIONS, context, null))
                         .isInstanceOf(IllegalStateException.class)
                         .hasMessageContaining("REMOVED_TOOL");
+        }
+
+        @Test
+        void testAnApprovedToolOfADisabledGateIsRefusedAndTheApprovalOfTheRuleIsRecorded() throws Exception {
+            ToolCallbackProviderFunction gateFunction =
+                (inputParameters, connectionParameters, context) -> ToolCallbackProvider.from(toolCallback);
+
+            when(clusterElementDefinitionService.<ToolCallbackProviderFunction>getClusterElement(
+                "aiAgentUtils", 1, "approvalToolGate")).thenReturn(gateFunction);
+
+            String disabledMessage =
+                "Component 'aiAgentUtils' is disabled by an administrator and cannot be executed.";
+
+            doThrow(new ComponentDisabledException(disabledMessage, mock(ErrorType.class)))
+                .when(clusterElementDefinitionService)
+                .checkToolEnabled("aiAgentUtils", 1, "approvalToolGate");
+
+            when(context.getJobId()).thenReturn(11L);
+            when(context.getTaskExecutionId()).thenReturn(7L);
+
+            ComponentRuleEnforcer componentRuleEnforcer = mock(ComponentRuleEnforcer.class);
+
+            AbstractAiAgentChatAction governedAction = new AbstractAiAgentChatAction(
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> mock(ToolCallingManager.class),
+                List.of(componentRuleEnforcer)) {};
+
+            String resumeData = governedAction.resolveGatedToolResumeData(
+                NO_SIMULATION_INPUT, ruleContinueParameters(), continueParameters(GATED_TOOL_NAME),
+                dataWithApprovedBy(true, "@jane"), Map.of(), GATED_EXTENSIONS, context,
+                new ClusterElementCallRef("call-1", "slack_1"));
+
+            assertThat(resumeData)
+                .contains("approvedByReviewer")
+                .contains(disabledMessage);
+
+            verify(componentRuleEnforcer).recordApprovalResolution(
+                eq(List.of(7L)), any(), eq(true), eq("@jane"), isNull());
+            verify(componentRuleEnforcer, never()).enforceBeforeCall(any());
+            verify(toolCallback, never()).call(anyString(), any());
         }
 
         @Test

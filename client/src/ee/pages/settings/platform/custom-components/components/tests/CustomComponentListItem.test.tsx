@@ -7,11 +7,14 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import CustomComponentListItem from '../CustomComponentListItem';
 
 const hoisted = vi.hoisted(() => ({
+    mockIsAdmin: vi.fn(),
     mockNavigate: vi.fn(),
     mockUseCustomComponentDefinitionQuery: vi.fn(),
     mockUseDeleteCustomComponentMutation: vi.fn(),
     mockUseEnableCustomComponentMutation: vi.fn(),
 }));
+
+vi.mock('@/shared/hooks/useIsTenantAdmin', () => ({useIsTenantAdmin: () => hoisted.mockIsAdmin()}));
 
 vi.mock('react-router-dom', async () => {
     const actual = await vi.importActual<Record<string, unknown>>('react-router-dom');
@@ -65,6 +68,7 @@ const renderListItem = (customComponent: CustomComponent) =>
     );
 
 beforeEach(() => {
+    hoisted.mockIsAdmin.mockReturnValue(true);
     hoisted.mockUseCustomComponentDefinitionQuery.mockReturnValue({data: undefined, isLoading: false});
     hoisted.mockUseDeleteCustomComponentMutation.mockReturnValue({mutate: vi.fn()});
     hoisted.mockUseEnableCustomComponentMutation.mockReturnValue({mutate: vi.fn()});
@@ -76,6 +80,17 @@ afterEach(() => {
 });
 
 describe('CustomComponentListItem', () => {
+    it('does not offer or load the actions and triggers for a user who is not an admin', async () => {
+        hoisted.mockIsAdmin.mockReturnValue(false);
+
+        renderListItem(createCustomComponent(CustomComponentLanguage.Java));
+
+        await userEvent.click(screen.getByText('My Component'));
+
+        expect(screen.queryByRole('button', {name: 'Show actions and triggers'})).not.toBeInTheDocument();
+        expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    });
+
     it('navigates to the detail route when a non-Java component row is clicked', async () => {
         const customComponent = createCustomComponent(CustomComponentLanguage.Javascript);
 

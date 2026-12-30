@@ -21,6 +21,7 @@ import {
 import isCollapsibleRowClick, {
     ROW_INTERACTIVE_SELECTORS,
 } from '@/shared/components/mcp-server/utils/isCollapsibleRowClick';
+import {useIsTenantAdmin} from '@/shared/hooks/useIsTenantAdmin';
 import {
     CustomComponent,
     CustomComponentLanguage,
@@ -60,6 +61,7 @@ const CustomComponentRow2 = ({customComponent}: CustomComponentRow2Props) => {
     const [expanded, setExpanded] = useState(false);
     const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
+    const isAdmin = useIsTenantAdmin();
     const navigate = useNavigate();
     const queryClient = useQueryClient();
 
@@ -105,17 +107,19 @@ const CustomComponentRow2 = ({customComponent}: CustomComponentRow2Props) => {
 
                         if (opensDetail) {
                             void navigate(detailPath);
-                        } else {
+                        } else if (isAdmin) {
                             setExpanded(!expanded);
                         }
                     }}
                     role="presentation"
                 >
                     <div className={CUSTOM_COMPONENT_ROW_AREA_CLASS_NAMES.expand}>
-                        <ListItemExpandButton
-                            className="mr-0"
-                            label={expanded ? 'Hide actions and triggers' : 'Show actions and triggers'}
-                        />
+                        {isAdmin && (
+                            <ListItemExpandButton
+                                className="mr-0"
+                                label={expanded ? 'Hide actions and triggers' : 'Show actions and triggers'}
+                            />
+                        )}
                     </div>
 
                     <div className={twMerge(CUSTOM_COMPONENT_ROW_AREA_CLASS_NAMES.name, 'flex flex-col items-start')}>
