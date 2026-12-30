@@ -102,6 +102,7 @@ public class ConnectedUserCopilotApiController {
         stateMap.put("workflowId", context.workflowId());
         stateMap.put("mode", mode.name());
         stateMap.put("autonomous", false);
+        stateMap.put(CopilotConstants.STATE_EMBEDDED, true);
         stateMap.put(CopilotConstants.STATE_TENANT_ID, TenantContext.getCurrentTenantId());
         stateMap.put(
             CopilotConstants.STATE_CONVERSATION_SCOPE,

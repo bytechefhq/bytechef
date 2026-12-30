@@ -111,7 +111,7 @@ class CopilotAgentGuardrailsTest {
             Optional.of(new WorkspaceGuardrailsSettings(true, true, false, List.of(), BlockingMode.BLOCK)));
 
         workspaceGuardrailsProvider = new WorkspaceGuardrailsProviderImpl(
-            new ApplicationProperties(), new GuardrailsMetrics(mock(ObjectProvider.class)),
+            new ApplicationProperties(), mock(ObjectProvider.class), new GuardrailsMetrics(mock(ObjectProvider.class)),
             jobPrincipalWorkspaceAccessor, new JobPrincipalWorkspaceResolver(jobPrincipalWorkspaceAccessor),
             JsonMapper.builder()
                 .build(),

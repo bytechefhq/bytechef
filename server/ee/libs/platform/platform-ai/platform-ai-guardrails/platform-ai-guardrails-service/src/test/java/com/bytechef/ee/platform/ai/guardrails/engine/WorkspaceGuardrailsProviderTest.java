@@ -24,14 +24,17 @@ import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
 import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.ai.usage.GuardrailsRun;
+import com.bytechef.platform.configuration.workflow.EmbeddedWorkflowAccessor;
 import com.bytechef.platform.constant.PlatformType;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.Message;
@@ -50,11 +53,15 @@ class WorkspaceGuardrailsProviderTest {
 
     private static final long JOB_PRINCIPAL_ID = 5L;
     private static final long OTHER_WORKSPACE_ID = 8L;
+    private static final long UNKNOWN_JOB_PRINCIPAL_ID = 99L;
     private static final String WORKFLOW_ID = "workflow1";
     private static final long WORKSPACE_ID = 7L;
 
     private final ApplicationProperties applicationProperties = new ApplicationProperties();
     private final ChatModel chatModel = mock(ChatModel.class);
+    private final EmbeddedWorkflowAccessor embeddedWorkflowAccessor = mock(EmbeddedWorkflowAccessor.class);
+    private final ObjectProvider<EmbeddedWorkflowAccessor> embeddedWorkflowAccessorProvider = mock(
+        ObjectProvider.class);
     private final JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor = mock(
         JobPrincipalWorkspaceAccessor.class);
     private final MeterRegistry meterRegistry = new SimpleMeterRegistry();
@@ -67,15 +74,20 @@ class WorkspaceGuardrailsProviderTest {
     @BeforeEach
     void beforeEach() {
         when(meterRegistryProvider.getIfAvailable()).thenReturn(meterRegistry);
+        when(embeddedWorkflowAccessorProvider.orderedStream()).thenAnswer(_ -> Stream.of(embeddedWorkflowAccessor));
 
         workspaceGuardrailsProvider = new WorkspaceGuardrailsProviderImpl(
-            applicationProperties, new GuardrailsMetrics(meterRegistryProvider), jobPrincipalWorkspaceAccessor,
+            applicationProperties, embeddedWorkflowAccessorProvider, new GuardrailsMetrics(meterRegistryProvider),
+            jobPrincipalWorkspaceAccessor,
             new JobPrincipalWorkspaceResolver(jobPrincipalWorkspaceAccessor), JsonMapper.builder()
                 .build(),
             workspaceGuardrailsSettingsService);
 
         when(jobPrincipalWorkspaceAccessor.fetchJobPrincipalWorkspaceId(JOB_PRINCIPAL_ID)).thenReturn(WORKSPACE_ID);
+        when(jobPrincipalWorkspaceAccessor.fetchJobPrincipalWorkspaceId(UNKNOWN_JOB_PRINCIPAL_ID)).thenReturn(null);
         when(jobPrincipalWorkspaceAccessor.fetchWorkflowWorkspaceId(WORKFLOW_ID)).thenReturn(WORKSPACE_ID);
+        when(jobPrincipalWorkspaceAccessor.fetchWorkflowWorkspaceId("integration-workflow")).thenReturn(null);
+        when(jobPrincipalWorkspaceAccessor.fetchWorkflowWorkspaceId("unknown")).thenReturn(null);
 
         saveSettings(new WorkspaceGuardrailsSettings(true, false, false, List.of(), BlockingMode.BLOCK));
     }
@@ -112,7 +124,6 @@ class WorkspaceGuardrailsProviderTest {
 
         assertThat(isModelGuarded(PlatformType.AUTOMATION, JOB_PRINCIPAL_ID, WORKFLOW_ID)).isTrue();
         assertThat(isModelGuarded(PlatformType.EMBEDDED, JOB_PRINCIPAL_ID, WORKFLOW_ID)).isTrue();
-        assertThat(isModelGuarded(null, null, null)).isTrue();
     }
 
     @Test
@@ -230,12 +241,46 @@ class WorkspaceGuardrailsProviderTest {
     }
 
     @Test
-    void testWorkflowWithoutAWorkspaceUsesTheInstallationPolicyAndIsCounted() {
-        when(jobPrincipalWorkspaceAccessor.fetchWorkflowWorkspaceId("unknown")).thenReturn(null);
-
+    void testWorkflowWithoutAWorkspacePassesAndIsCountedWhenNoPolicyIsSwitchedOn() {
         assertThat(isModelGuarded(builder().workflowId("unknown"))).isFalse();
+        assertThat(isModelGuarded(PlatformType.AUTOMATION, UNKNOWN_JOB_PRINCIPAL_ID, "unknown")).isFalse();
 
-        assertThat(getMetric("workspace_unresolved")).isEqualTo(1);
+        assertThat(getMetric("workspace_unresolved")).isEqualTo(2);
+    }
+
+    @Test
+    void testWorkflowWithoutAWorkspaceIsRefusedWhenAnyWorkspaceHasAPolicy() {
+        when(workspaceGuardrailsSettingsService.getWorkspaceGuardrailsSettings()).thenReturn(
+            List.of(new WorkspaceGuardrailsSettings(true, false, false, List.of(), BlockingMode.BLOCK)));
+
+        assertThatThrownBy(() -> isModelGuarded(builder().workflowId("unknown")))
+            .isInstanceOf(GuardrailsException.class);
+        assertThatThrownBy(() -> isModelGuarded(PlatformType.AUTOMATION, UNKNOWN_JOB_PRINCIPAL_ID, "unknown"))
+            .isInstanceOf(GuardrailsException.class);
+        assertThatThrownBy(() -> isModelGuarded(null, null, null)).isInstanceOf(GuardrailsException.class);
+    }
+
+    @Test
+    void testWorkflowOfAnIntegrationUsesTheInstallationPolicyOnly() {
+        when(workspaceGuardrailsSettingsService.getWorkspaceGuardrailsSettings()).thenReturn(
+            List.of(new WorkspaceGuardrailsSettings(true, false, false, List.of(), BlockingMode.BLOCK)));
+        when(embeddedWorkflowAccessor.isEmbeddedWorkflow("integration-workflow")).thenReturn(true);
+
+        assertThat(isModelGuarded(builder().workflowId("integration-workflow"))).isFalse();
+        assertThat(isModelGuarded(null, null, "integration-workflow")).isFalse();
+        assertThat(isModelGuarded(PlatformType.EMBEDDED, UNKNOWN_JOB_PRINCIPAL_ID, "unknown")).isFalse();
+        assertThat(meterRegistry.find("bytechef_ai_guardrails")
+            .counter()).isNull();
+    }
+
+    @Test
+    void testWorkflowOfAnotherWorkspaceUsesTheSettingsOfItsOwnWorkspace() {
+        when(workspaceGuardrailsSettingsService.fetchWorkspaceGuardrailsSettings(OTHER_WORKSPACE_ID))
+            .thenReturn(Optional.empty());
+
+        assertThat(isModelGuarded(builder().workspaceId(OTHER_WORKSPACE_ID))).isFalse();
+        assertThat(isModelGuarded(builder().workspaceId(OTHER_WORKSPACE_ID)
+            .workflowId(WORKFLOW_ID))).isTrue();
     }
 
     @Test

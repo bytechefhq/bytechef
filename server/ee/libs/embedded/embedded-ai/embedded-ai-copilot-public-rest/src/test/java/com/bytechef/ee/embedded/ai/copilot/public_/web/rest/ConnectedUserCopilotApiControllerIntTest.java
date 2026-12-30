@@ -278,7 +278,7 @@ public class ConnectedUserCopilotApiControllerIntTest {
             Set.of("slack"));
 
         assertThat(stateMap.keySet()).containsExactlyInAnyOrder(
-            "workflowId", "mode", "autonomous", CopilotConstants.STATE_TENANT_ID,
+            "workflowId", "mode", "autonomous", CopilotConstants.STATE_EMBEDDED, CopilotConstants.STATE_TENANT_ID,
             CopilotConstants.STATE_CONVERSATION_SCOPE, AgentStateConstants.STATE_ENVIRONMENT_ID,
             CopilotConstants.STATE_SCOPED_PROJECT_ID,
             CopilotConstants.STATE_AUTHENTICATION, CopilotConstants.STATE_ADDITIONAL_SYSTEM_PROMPT,

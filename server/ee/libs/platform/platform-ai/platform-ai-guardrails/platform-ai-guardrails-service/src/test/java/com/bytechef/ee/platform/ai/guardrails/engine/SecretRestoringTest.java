@@ -81,7 +81,7 @@ class SecretRestoringTest {
         JobPrincipalWorkspaceAccessor jobPrincipalWorkspaceAccessor = mock(JobPrincipalWorkspaceAccessor.class);
 
         workspaceGuardrailsProvider = new WorkspaceGuardrailsProviderImpl(
-            new ApplicationProperties(), new GuardrailsMetrics(mock(ObjectProvider.class)),
+            new ApplicationProperties(), mock(ObjectProvider.class), new GuardrailsMetrics(mock(ObjectProvider.class)),
             jobPrincipalWorkspaceAccessor, new JobPrincipalWorkspaceResolver(jobPrincipalWorkspaceAccessor),
             OBJECT_MAPPER, workspaceGuardrailsSettingsService);
 

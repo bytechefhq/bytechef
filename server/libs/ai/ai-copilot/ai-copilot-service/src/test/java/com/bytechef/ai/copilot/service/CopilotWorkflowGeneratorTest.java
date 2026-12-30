@@ -100,6 +100,7 @@ class CopilotWorkflowGeneratorTest {
         Map<String, Object> stateMap = captureState(localAgent);
 
         assertThat(stateMap).containsEntry(CopilotConstants.STATE_SCOPED_PROJECT_ID, 7L)
+            .containsEntry(CopilotConstants.STATE_EMBEDDED, true)
             .containsEntry(AgentStateConstants.STATE_ENVIRONMENT_ID, 1L);
     }
 
