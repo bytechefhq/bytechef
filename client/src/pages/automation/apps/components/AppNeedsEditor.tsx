@@ -1066,8 +1066,10 @@ const AppNeedsEditor = ({app}: AppNeedsEditorProps) => {
                             ))}
                         </ul>
 
-                        {group === 'agents' && needs.agents.length > 0 && (
-                            <p className="text-sm text-content-neutral-secondary">The app cannot show a chat yet.</p>
+                        {group === 'agents' && isStandalone && needs.agents.length > 0 && (
+                            <p className="text-sm text-content-neutral-secondary">
+                                A standalone app cannot show a chat yet.
+                            </p>
                         )}
 
                         <Button label={ADD_NEED_LABELS[group]} onClick={() => addNeed(group)} variant="outline" />
