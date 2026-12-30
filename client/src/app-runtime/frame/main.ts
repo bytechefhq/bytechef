@@ -1,3 +1,4 @@
+import {readChatRequest} from '../shared/chatRequest';
 import {DOWNLOAD_TOO_LARGE_MESSAGE, readDownload} from '../shared/download';
 import {
     type CallMessageI,
@@ -6,6 +7,7 @@ import {
     PROTOCOL_VERSION,
     type ResultMessageI,
     type UiMessageI,
+    isChatAnsweredMessage,
     isResultMessage,
 } from '../worker/protocol';
 import {isRecord} from './attributes';
@@ -24,8 +26,10 @@ import {
 import {createRenderer} from './renderer';
 import {createReportFilter, cutText} from './reports';
 
+const CHAT_WINDOW_LENGTH = 10_000;
 const DOWNLOAD_WINDOW_LENGTH = 10_000;
 const ERROR_PLACES: ErrorPlaceType[] = ['event', 'promise', 'render', 'script'];
+const MAXIMUM_CHAT_MESSAGES = 10;
 const MAXIMUM_DOWNLOADS = 5;
 const MAXIMUM_ERROR_LENGTH = 2000;
 const MAXIMUM_ERRORS = 20;
@@ -49,6 +53,7 @@ const renderer = createRenderer(root, postFromRenderer, {
 const checkCall = createCallCheck();
 const shouldReport = createReportFilter(MAXIMUM_ERRORS);
 const takeCall = createRateLimit(MAXIMUMS.calls);
+const takeChatMessage = createRateLimit(MAXIMUM_CHAT_MESSAGES, CHAT_WINDOW_LENGTH);
 const takeDownload = createRateLimit(MAXIMUM_DOWNLOADS, DOWNLOAD_WINDOW_LENGTH);
 const takeMessage = createRateLimit(MAXIMUM_MESSAGES);
 
@@ -72,6 +77,8 @@ window.addEventListener('message', ({data, source}) => {
         startWorker(data.code);
     } else if (isResultMessage(data)) {
         worker?.postMessage(data);
+    } else if (isChatAnsweredMessage(data)) {
+        worker?.postMessage({kind: 'chatAnswered', version: PROTOCOL_VERSION});
     } else if (isFileAnswerMessage(data)) {
         fileRequests.receive(data);
     }
@@ -150,6 +157,24 @@ function receiveCall(message: CallMessageI) {
     }
 }
 
+function receiveChat(message: Record<string, unknown>) {
+    if (!takeChatMessage()) {
+        return;
+    }
+
+    if (message.kind === 'chatClosed') {
+        post({kind: 'chatClosed', version: PROTOCOL_VERSION});
+
+        return;
+    }
+
+    const request = readChatRequest(message);
+
+    if (request) {
+        post({...request, kind: 'chat', version: PROTOCOL_VERSION});
+    }
+}
+
 function receiveDownload(message: Record<string, unknown>, id: number) {
     if (!takeDownload()) {
         refuse(id, TOO_MANY_DOWNLOADS_MESSAGE);
@@ -193,6 +218,8 @@ function receiveFromWorker(event: MessageEvent) {
         receiveCall(message as unknown as CallMessageI);
     } else if (message.kind === 'download' && Number.isSafeInteger(message.id)) {
         receiveDownload(message, message.id as number);
+    } else if (message.kind === 'chat' || message.kind === 'chatClosed') {
+        receiveChat(message);
     } else if (message.kind === 'error' && typeof message.message === 'string') {
         postError(message.message, message.where, message.line);
     }

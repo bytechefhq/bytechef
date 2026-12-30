@@ -50,6 +50,7 @@ describe('ViewerPage', () => {
             sessions.push(session);
 
             return {
+                sendChatAnswered: vi.fn(),
                 stop: () => {
                     session.isStopped = true;
                 },

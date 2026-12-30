@@ -269,7 +269,7 @@ function toNames(names: string[]) {
         : quotedNames.join('');
 }
 
-function toShortText(value: unknown) {
+export function toShortText(value: unknown) {
     let text: string | undefined;
 
     try {

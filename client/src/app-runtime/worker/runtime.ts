@@ -3,9 +3,10 @@ import * as React from 'react';
 import {setHasAppIcon} from './AppIcon';
 import * as appModule from './appModule';
 import {settleRequest} from './calls';
+import {receiveChatAnswered} from './chats';
 import {reportError, setFirstAppLine} from './errors';
 import {setUser} from './hooks';
-import {isEventMessage, isResultMessage} from './protocol';
+import {isChatAnsweredMessage, isEventMessage, isResultMessage} from './protocol';
 import {dispatchEvent, renderApp} from './reconciler';
 
 import type {AppUserI} from './workerSource';
@@ -28,6 +29,8 @@ export function receiveMessage(data: unknown) {
         dispatchEvent(data);
     } else if (isResultMessage(data)) {
         settleRequest(data);
+    } else if (isChatAnsweredMessage(data)) {
+        receiveChatAnswered();
     }
 }
 

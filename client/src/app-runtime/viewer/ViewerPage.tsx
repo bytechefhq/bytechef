@@ -320,6 +320,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                 }),
             frameDocument,
             onCallError: reportCallError,
+            onChat: () => undefined,
             onDownload: (content) => offerFile(toDownloadFile(content), {isPartial: 'isPartial' in content}),
             onEnd: (end) => {
                 previewRun?.reportEnd(end);
