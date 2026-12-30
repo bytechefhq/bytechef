@@ -4,11 +4,14 @@ import Switch from '@/components/Switch/Switch';
 import AgentApprovalSettings from '@/pages/automation/agents/components/detail/AgentApprovalSettings';
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
 import AgentSettingRow from '@/pages/automation/agents/components/detail/AgentSettingRow';
+import getAgentMutationScope from '@/pages/automation/agents/utils/getAgentMutationScope';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {
     AiAgentChannel,
     AiAgentElement,
+    AiAgentRespondent,
+    AiAgentRespondentsProblem,
     useAddAiAgentElementMutation,
     useDeleteAiAgentElementMutation,
     useUpdateAiAgentSettingsMutation,
@@ -122,14 +125,33 @@ interface AgentSettingsCardProps {
     agentId: string;
     channels: AiAgentChannel[];
     elements: AiAgentElement[];
+    externalChangeRevision?: number;
+    respondents: AiAgentRespondent[];
+    respondentsProblem?: AiAgentRespondentsProblem | null;
     settings: unknown;
 }
 
-const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSettingsCardProps) => {
+const AgentSettingsCard = ({
+    agentId,
+    channels,
+    elements,
+    externalChangeRevision = 0,
+    respondents,
+    respondentsProblem,
+    settings,
+}: AgentSettingsCardProps) => {
     const [builtInTools, setBuiltInTools] = useState<BuiltInToolsSettingsI>(() => resolveBuiltInTools(settings));
+    const [syncedRevision, setSyncedRevision] = useState(externalChangeRevision);
     const [topLevelSettings, setTopLevelSettings] = useState<TopLevelSettingsI>(() =>
         resolveTopLevelSettings(settings)
     );
+
+    if (syncedRevision !== externalChangeRevision) {
+        setSyncedRevision(externalChangeRevision);
+
+        setBuiltInTools(resolveBuiltInTools(settings));
+        setTopLevelSettings(resolveTopLevelSettings(settings));
+    }
 
     const chatMemoryElement = elements.find((element) => element.kind === 'CHAT_MEMORY');
 
@@ -155,16 +177,19 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
     const updateAiAgentSettingsMutation = useUpdateAiAgentSettingsMutation({
         onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update settings.'),
         onSuccess: () => invalidateAgentQueries(queryClient),
+        scope: getAgentMutationScope(agentId),
     });
 
     const addAiAgentElementMutation = useAddAiAgentElementMutation({
         onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update memory.'),
         onSuccess: () => invalidateAgentQueries(queryClient),
+        scope: getAgentMutationScope(agentId),
     });
 
     const deleteAiAgentElementMutation = useDeleteAiAgentElementMutation({
         onError: (error) => toast.error(error instanceof Error ? error.message : 'Failed to update memory.'),
         onSuccess: () => invalidateAgentQueries(queryClient),
+        scope: getAgentMutationScope(agentId),
     });
 
     const isChatMemoryBusy = addAiAgentElementMutation.isPending || deleteAiAgentElementMutation.isPending;
@@ -327,7 +352,14 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
                     label="Skill management"
                 />
 
-                <AgentApprovalSettings agentId={agentId} channels={channels} elements={elements} />
+                <AgentApprovalSettings
+                    agentId={agentId}
+                    channels={channels}
+                    elements={elements}
+                    externalChangeRevision={externalChangeRevision}
+                    respondents={respondents}
+                    respondentsProblem={respondentsProblem}
+                />
 
                 <AgentSettingRow
                     control={
@@ -458,6 +490,7 @@ const AgentSettingsCard = ({agentId, channels, elements, settings}: AgentSetting
                             className="w-56"
                             defaultValue={topLevelSettings.maxToolCalls ?? ''}
                             id="agent-settings-max-tool-calls"
+                            key={externalChangeRevision}
                             max={TOOL_CALLS_UPPER_LIMIT}
                             min={1}
                             onBlur={handleMaxToolCallsBlur}

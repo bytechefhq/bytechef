@@ -5,6 +5,7 @@ import {usePermissionStore} from '@/shared/stores/usePermissionStore';
 
 export type WorkspaceScopeType =
     | 'A2A_VIEW'
+    | 'AGENT_EDIT'
     | 'API_KEY_CREATE'
     | 'API_KEY_DELETE'
     | 'API_KEY_VIEW'

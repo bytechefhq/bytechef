@@ -40,10 +40,14 @@ export function isSlackUserId(value: string): boolean {
     return SLACK_USER_ID_REGEX.test(value.trim());
 }
 
+export function isEmail(value: string): boolean {
+    return EMAIL_REGEX.test(value.trim());
+}
+
 function isPossibleId(place: string, id: string): boolean {
     switch (place) {
         case 'BYTECHEF':
-            return EMAIL_REGEX.test(id);
+            return isEmail(id);
         case 'DISCORD':
         case 'TELEGRAM':
             return NUMBER_REGEX.test(id);
