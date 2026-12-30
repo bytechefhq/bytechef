@@ -108,6 +108,11 @@ public class RemoteUserServiceClient implements UserService {
     }
 
     @Override
+    public void deleteSignUpUser(String login) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
     public void disableTotp(String login) {
         throw new UnsupportedOperationException();
     }

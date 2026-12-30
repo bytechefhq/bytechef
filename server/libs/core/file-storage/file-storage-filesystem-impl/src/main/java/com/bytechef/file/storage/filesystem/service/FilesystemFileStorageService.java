@@ -21,6 +21,7 @@ import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.file.storage.service.FileStorageService;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.util.TenantIdUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -46,6 +47,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.util.Assert;
+import org.springframework.util.FileSystemUtils;
 
 /**
  * @author Ivica Cardic
@@ -67,6 +69,18 @@ public class FilesystemFileStorageService implements FileStorageService {
     @SuppressFBWarnings("PATH_TRAVERSAL_IN")
     public FilesystemFileStorageService(String baseDir) {
         this.baseDirPath = Paths.get(baseDir);
+    }
+
+    @Override
+    @SuppressFBWarnings("PATH_TRAVERSAL_IN")
+    public void deleteTenantFiles(String tenantId) {
+        Path tenantDirectoryPath = baseDirPath.resolve(TenantIdUtils.requireDeletable(tenantId));
+
+        try {
+            FileSystemUtils.deleteRecursively(tenantDirectoryPath);
+        } catch (IOException ioException) {
+            throw new FileStorageException("Cannot delete the files of tenant " + tenantId, ioException);
+        }
     }
 
     @Override

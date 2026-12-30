@@ -171,6 +171,16 @@ class LastActiveAdminIntTest {
             assertThat(getActiveAdminLogins()).containsExactly("first");
         }
 
+        @Test
+        void testTheSignUpUserOfAPurgedOrganizationIsDeletedWithoutAnotherActiveAdmin() {
+            PersistentToken persistentToken = saveToken(firstAdmin);
+
+            userService.deleteSignUpUser("first");
+
+            assertThat(userRepository.findStoredByLogin("first")).isEmpty();
+            assertThat(persistentTokenRepository.findById(persistentToken.getSeries())).isEmpty();
+        }
+
         @RepeatedTest(5)
         void testTwoDeactivationsAtOnceLeaveOneAdmin() throws Exception {
             assertOneOfTwoChangesSucceeds(UserChange.DEACTIVATE, UserChange.DEACTIVATE);

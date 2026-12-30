@@ -17,15 +17,8 @@
 package com.bytechef.component.ai.agent.chat.memory.builtin.util;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,13 +46,8 @@ final class TenantBucketS3SessionRepository implements SessionRepository {
 
     private static final Logger log = LoggerFactory.getLogger(TenantBucketS3SessionRepository.class);
 
-    private static final int BUCKET_NAME_HASH_LENGTH = 16;
-    private static final Pattern EDGE_HYPHENS = Pattern.compile("^-+|-+$");
-    private static final Pattern INVALID_BUCKET_NAME_CHARACTERS = Pattern.compile("[^a-z0-9-]+");
     private static final int HTTP_FORBIDDEN = 403;
     private static final int HTTP_NOT_FOUND = 404;
-    private static final int MAX_BUCKET_NAME_LENGTH = 63;
-    private static final Pattern VALID_BUCKET_NAME = Pattern.compile("^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$");
 
     private final String bucketName;
     private final S3Client s3Client;
@@ -76,34 +64,6 @@ final class TenantBucketS3SessionRepository implements SessionRepository {
             .keyPrefix(keyPrefix)
             .maxArchivedEvents(maxArchivedEvents)
             .build();
-    }
-
-    static String toBucketName(String bucketPrefix, String tenantId) {
-        String bucketName = bucketPrefix + "-" + tenantId;
-
-        Matcher validBucketNameMatcher = VALID_BUCKET_NAME.matcher(bucketName);
-
-        if (validBucketNameMatcher.matches()) {
-            return bucketName;
-        }
-
-        String hash = HexFormat.of()
-            .formatHex(sha256(bucketName))
-            .substring(0, BUCKET_NAME_HASH_LENGTH);
-
-        String sanitizedBucketName = INVALID_BUCKET_NAME_CHARACTERS.matcher(bucketName.toLowerCase(Locale.ROOT))
-            .replaceAll("-");
-
-        int maxBaseLength = MAX_BUCKET_NAME_LENGTH - BUCKET_NAME_HASH_LENGTH - 1;
-
-        if (sanitizedBucketName.length() > maxBaseLength) {
-            sanitizedBucketName = sanitizedBucketName.substring(0, maxBaseLength);
-        }
-
-        sanitizedBucketName = EDGE_HYPHENS.matcher(sanitizedBucketName)
-            .replaceAll("");
-
-        return sanitizedBucketName.isEmpty() ? hash : sanitizedBucketName + "-" + hash;
     }
 
     @Override
@@ -277,15 +237,5 @@ final class TenantBucketS3SessionRepository implements SessionRepository {
         S3ServiceClientConfiguration s3ServiceClientConfiguration = s3Client.serviceClientConfiguration();
 
         return s3ServiceClientConfiguration == null ? null : s3ServiceClientConfiguration.region();
-    }
-
-    private static byte[] sha256(String value) {
-        try {
-            MessageDigest messageDigest = MessageDigest.getInstance("SHA-256");
-
-            return messageDigest.digest(value.getBytes(StandardCharsets.UTF_8));
-        } catch (NoSuchAlgorithmException noSuchAlgorithmException) {
-            throw new IllegalStateException("SHA-256 is not available", noSuchAlgorithmException);
-        }
     }
 }

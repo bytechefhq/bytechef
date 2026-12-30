@@ -8,12 +8,15 @@
 package com.bytechef.ee.tenant.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.bytechef.ee.tenant.config.TenantMultiServiceIntTestConfiguration;
 import com.bytechef.tenant.domain.TenantDeletion;
 import com.bytechef.tenant.domain.TenantDeletion.Status;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -156,6 +159,36 @@ class TenantDeletionRepositoryIntTest {
             .orElseThrow();
 
         assertThat(tenantDeletion.teardownDate()).isNull();
+    }
+
+    @Test
+    void testFindDuePurges() {
+        savePendingDeletion("admin");
+
+        assertThat(tenantDeletionRepository.findDuePurges(PURGE_AFTER.minusSeconds(1))).isEmpty();
+        assertThat(tenantDeletionRepository.findDuePurges(PURGE_AFTER))
+            .extracting(TenantDeletion::tenantId)
+            .containsExactly("000001");
+
+        jdbcTemplate.update("UPDATE public.tenant_deletion SET status = ?", Status.CANCELLED.ordinal());
+
+        assertThat(tenantDeletionRepository.findDuePurges(PURGE_AFTER)).isEmpty();
+    }
+
+    @Test
+    void testRunWithPurgeLockExcludesTheSameTenantOnly() {
+        List<Boolean> results = new ArrayList<>();
+        Runnable nothing = () -> {};
+
+        assertThatThrownBy(() -> tenantDeletionRepository.runWithPurgeLock("000001", () -> {
+            results.add(tenantDeletionRepository.runWithPurgeLock("000001", nothing));
+            results.add(tenantDeletionRepository.runWithPurgeLock("000002", nothing));
+
+            throw new IllegalStateException("purge failed");
+        })).hasMessage("purge failed");
+
+        assertThat(results).containsExactly(false, true);
+        assertThat(tenantDeletionRepository.runWithPurgeLock("000001", nothing)).isTrue();
     }
 
     private boolean savePendingDeletion(String requestedBy) {

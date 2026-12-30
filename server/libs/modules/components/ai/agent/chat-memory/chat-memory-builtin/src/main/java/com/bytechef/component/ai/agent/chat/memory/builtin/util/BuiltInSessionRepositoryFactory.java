@@ -18,6 +18,7 @@ package com.bytechef.component.ai.agent.chat.memory.builtin.util;
 
 import com.bytechef.component.ai.agent.chat.memory.jdbc.util.SessionChatMemoryUtils;
 import com.bytechef.platform.component.definition.ai.agent.TenantRoutingSessionRepository;
+import com.bytechef.tenant.util.TenantBucketNameUtils;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -196,7 +197,7 @@ public final class BuiltInSessionRepositoryFactory {
 
         return new TenantRoutingSessionRepository(
             repositories.asMap(), tenantId -> new TenantBucketS3SessionRepository(
-                s3Client, TenantBucketS3SessionRepository.toBucketName(bucketPrefix, tenantId), keyPrefix,
+                s3Client, TenantBucketNameUtils.toBucketName(bucketPrefix, tenantId), keyPrefix,
                 maxArchivedEvents));
     }
 

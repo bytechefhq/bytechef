@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.file.storage.exception.FileStorageException;
 import com.bytechef.file.storage.filesystem.service.FilesystemFileStorageService;
+import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.ByteArrayInputStream;
 import java.io.File;
@@ -39,6 +40,10 @@ import org.assertj.core.api.Assertions;
 import org.assertj.core.util.Files;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * @author Ivica Cardic
@@ -50,6 +55,42 @@ public class FilesystemFileStorageServiceTest {
 
     private static final FilesystemFileStorageService fileStorageService = new FilesystemFileStorageService(
         "/tmp/test/bytechef/files");
+
+    @Test
+    void testDeleteTenantFiles(@TempDir Path baseDirPath) {
+        FilesystemFileStorageService fileStorageService = new FilesystemFileStorageService(baseDirPath.toString());
+
+        FileEntry fileEntry = TenantContext.callWithTenantId(
+            "000001", () -> fileStorageService.storeFileContent("data/nested", "file.txt", "content"));
+        FileEntry otherFileEntry = TenantContext.callWithTenantId(
+            "000002", () -> fileStorageService.storeFileContent("data/nested", "file.txt", "content"));
+
+        fileStorageService.deleteTenantFiles("000001");
+        fileStorageService.deleteTenantFiles("000001");
+
+        TenantContext.runWithTenantId(
+            "000001", () -> Assertions.assertThat(fileStorageService.fileExists("data/nested", fileEntry))
+                .isFalse());
+        TenantContext.runWithTenantId(
+            "000002", () -> Assertions.assertThat(fileStorageService.fileExists("data/nested", otherFileEntry))
+                .isTrue());
+        Assertions.assertThat(baseDirPath.resolve("000001"))
+            .doesNotExist();
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {
+        ".", "..", "../000002", "000001/data", "public"
+    })
+    void testDeleteTenantFilesRefusesOtherDirectories(String tenantId, @TempDir Path baseDirPath) {
+        FilesystemFileStorageService fileStorageService = new FilesystemFileStorageService(baseDirPath.toString());
+
+        assertThrows(IllegalArgumentException.class, () -> fileStorageService.deleteTenantFiles(tenantId));
+
+        Assertions.assertThat(baseDirPath)
+            .exists();
+    }
 
     @Test
     public void testDeleteFile() {

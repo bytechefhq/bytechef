@@ -16,6 +16,8 @@
 
 package com.bytechef.ai.chat.memory.redis.config;
 
+import com.bytechef.tenant.annotation.ConditionalOnMultiTenant;
+import com.bytechef.tenant.teardown.TenantPurgeContributor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.ChatMemoryRepository;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
@@ -64,6 +66,15 @@ class RedisChatMemoryConfiguration {
                 .indexName(TenantRoutingRedisChatMemoryRepository.getIndexName(tenantId))
                 .keyPrefix(TenantRoutingRedisChatMemoryRepository.getKeyPrefix(tenantId))
                 .build());
+    }
+
+    @Bean
+    @ConditionalOnMultiTenant
+    TenantPurgeContributor redisChatMemoryTenantPurgeContributor(
+        Environment environment, RedisClient redisChatMemoryRedisClient) {
+
+        return new RedisChatMemoryTenantPurgeContributor(
+            redisChatMemoryRedisClient, environment.getProperty("bytechef.ai.memory.redis.session-key-prefix"));
     }
 
     @Bean

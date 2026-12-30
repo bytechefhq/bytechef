@@ -14,6 +14,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.ee.tenant.teardown.TenantTeardownExecutor;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.access.TenantAccessGuard;
 import com.bytechef.tenant.domain.TenantDeletion;
@@ -37,7 +38,8 @@ class TenantTeardownMonitorTest {
     private final TenantTeardownContributor secondContributor = mock(TenantTeardownContributor.class);
     private final TenantDeletionService tenantDeletionService = mock(TenantDeletionService.class);
     private final TenantTeardownMonitor tenantTeardownMonitor = new TenantTeardownMonitor(
-        tenantDeletionService, List.of(firstContributor, secondContributor));
+        tenantDeletionService,
+        new TenantTeardownExecutor(List.of(), List.of(firstContributor, secondContributor)));
 
     @Test
     void testTearDownPendingTenantsRunsContributorsForTheTenantInTeardownScope() {

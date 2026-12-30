@@ -32,6 +32,11 @@ public interface TenantDeletionService {
     Optional<TenantDeletion> fetchTenantDeletion(String tenantId);
 
     /**
+     * Returns the deletions that are pending and whose grace period is over.
+     */
+    List<TenantDeletion> getDuePurges();
+
+    /**
      * Returns the deletions that are pending and whose teardown is not complete.
      */
     List<TenantDeletion> getPendingTeardowns();
@@ -63,4 +68,12 @@ public interface TenantDeletionService {
      * deletion.
      */
     void markTornDown(String tenantId);
+
+    /**
+     * Runs the purge of the tenant unless another node runs it. The lock is held for as long as the purge takes and is
+     * released when the node dies.
+     *
+     * @return {@code false} if another node holds the lock and nothing was run
+     */
+    boolean runPurgeExclusively(String tenantId, Runnable runnable);
 }
