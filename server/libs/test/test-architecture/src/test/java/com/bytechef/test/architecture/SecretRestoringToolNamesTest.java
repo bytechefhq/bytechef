@@ -23,6 +23,7 @@ import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -70,7 +71,7 @@ class SecretRestoringToolNamesTest {
             .toAbsolutePath();
 
         while (!Files.exists(serverPath.resolve("settings.gradle.kts"))) {
-            serverPath = serverPath.getParent();
+            serverPath = Objects.requireNonNull(serverPath.getParent());
         }
 
         try (Stream<Path> stream = Files.walk(serverPath.resolve("server"))) {

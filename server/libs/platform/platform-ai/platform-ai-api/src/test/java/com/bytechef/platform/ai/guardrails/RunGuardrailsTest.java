@@ -32,6 +32,7 @@ import com.bytechef.platform.ai.usage.GuardrailsRun;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -180,9 +181,10 @@ class RunGuardrailsTest {
         Prompt prompt = AiUsageContextHolder.callWith(
             aiUsageContext, () -> RunGuardrails.guardToolCallbacks(createPrompt(toolCallback)));
 
-        ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) prompt.getOptions();
+        ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) Objects.requireNonNull(
+            prompt.getOptions());
 
-        List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+        List<ToolCallback> toolCallbacks = Objects.requireNonNull(toolCallingChatOptions.getToolCallbacks());
 
         assertThat(toolCallbacks).hasSize(1);
 

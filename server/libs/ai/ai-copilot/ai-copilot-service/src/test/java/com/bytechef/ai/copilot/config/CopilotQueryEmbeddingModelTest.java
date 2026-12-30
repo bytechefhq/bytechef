@@ -172,7 +172,7 @@ class CopilotQueryEmbeddingModelTest {
 
             Message message = messages.getFirst();
 
-            String text = message.getText();
+            String text = String.valueOf(message.getText());
 
             return List.of(new UserMessage(text.replace("Jane", "[NAME]")));
         });

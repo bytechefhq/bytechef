@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.ai.guardrails.CatalogGuardedChatModel;
@@ -34,9 +35,11 @@ import java.util.List;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.ai.tool.execution.ToolExecutionException;
+import reactor.core.publisher.Flux;
 
 /**
  * @author Ivica Cardic
@@ -83,6 +86,42 @@ class SubAgentAiUsageContextTest {
         GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
 
         assertThatThrownBy(guardrailsRun::throwIfFailed).isSameAs(GUARDRAILS_EXCEPTION);
+    }
+
+    @Test
+    void testFailureOfAHelperThatStreamsAndBlocksStopsTheRunOfTheChat() {
+        WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
+
+        when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
+            .thenThrow(GUARDRAILS_EXCEPTION);
+
+        ChatModel delegateChatModel = mock(ChatModel.class);
+
+        ChatModel chatModel = CatalogGuardedChatModel.of(delegateChatModel, List.of(workspaceGuardrailsProvider));
+
+        Supplier<String> supplier = () -> {
+            Flux<ChatResponse> stream = chatModel.stream(new Prompt("Hello"));
+
+            stream.blockLast();
+
+            return "done";
+        };
+
+        AiUsageContext.Builder builder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        AiUsageContext aiUsageContext = builder.workspaceId(1L)
+            .build();
+
+        assertThatThrownBy(
+            () -> AiUsageContextHolder.callWith(
+                aiUsageContext, () -> SubAgentAiUsageContext.callInWorkspace("buildWorkflow", 2L, supplier)))
+                    .isSameAs(GUARDRAILS_EXCEPTION);
+
+        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+        assertThatThrownBy(guardrailsRun::throwIfFailed).isSameAs(GUARDRAILS_EXCEPTION);
+
+        verifyNoInteractions(delegateChatModel);
     }
 
     @Test

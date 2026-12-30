@@ -26,6 +26,7 @@ import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.tenant.TenantContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -220,7 +221,7 @@ class CatalogGuardedChatModelTest {
     }
 
     private static String getText(ChatResponse chatResponse) {
-        Generation generation = chatResponse.getResult();
+        Generation generation = Objects.requireNonNull(chatResponse.getResult());
 
         AssistantMessage assistantMessage = generation.getOutput();
 

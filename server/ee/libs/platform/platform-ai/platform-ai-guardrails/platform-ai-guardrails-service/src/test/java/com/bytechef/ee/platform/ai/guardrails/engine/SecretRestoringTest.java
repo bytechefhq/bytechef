@@ -24,6 +24,7 @@ import com.bytechef.platform.ai.usage.AiUsageSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -157,9 +158,10 @@ class SecretRestoringTest {
         assertThat(assistantMessage.getText()).doesNotContain(SECRET)
             .containsPattern(TOKEN_PATTERN);
 
-        AssistantMessage streamedAssistantMessage = getOutput(
-            chatModel.stream(new Prompt("Use the key " + SECRET))
-                .blockLast());
+        ChatResponse streamedChatResponse = chatModel.stream(new Prompt("Use the key " + SECRET))
+            .blockLast();
+
+        AssistantMessage streamedAssistantMessage = getOutput(Objects.requireNonNull(streamedChatResponse));
 
         assertThat(String.valueOf(streamedAssistantMessage.getText())).doesNotContain(SECRET);
     }
@@ -242,7 +244,7 @@ class SecretRestoringTest {
     }
 
     private static AssistantMessage getOutput(ChatResponse chatResponse) {
-        Generation generation = chatResponse.getResult();
+        Generation generation = Objects.requireNonNull(chatResponse.getResult());
 
         return generation.getOutput();
     }

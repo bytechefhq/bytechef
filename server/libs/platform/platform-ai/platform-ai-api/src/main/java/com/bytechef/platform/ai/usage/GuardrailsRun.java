@@ -16,6 +16,7 @@
 
 package com.bytechef.platform.ai.usage;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
@@ -48,6 +49,7 @@ public final class GuardrailsRun {
         return new GuardrailsRun(true, null, null);
     }
 
+    @SuppressFBWarnings("EI")
     public @Nullable List<?> fetchGuardrails() {
         return guardrails;
     }
@@ -83,7 +85,7 @@ public final class GuardrailsRun {
             List<?> currentGuardrails = guardrails;
 
             if (currentGuardrails == null) {
-                currentGuardrails = supplier.get();
+                currentGuardrails = List.copyOf(supplier.get());
 
                 guardrails = currentGuardrails;
             }

@@ -17,6 +17,7 @@
 package com.bytechef.platform.ai.guardrails;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -89,7 +90,7 @@ record HidingWorkspaceGuardrails(String hiddenText) implements WorkspaceGuardrai
         }
 
         private ChatResponse restore(ChatResponse chatResponse) {
-            Generation generation = chatResponse.getResult();
+            Generation generation = Objects.requireNonNull(chatResponse.getResult());
 
             AssistantMessage assistantMessage = generation.getOutput();
 
