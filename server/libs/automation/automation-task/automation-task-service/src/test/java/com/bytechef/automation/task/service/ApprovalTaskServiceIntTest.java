@@ -23,6 +23,7 @@ import com.bytechef.automation.task.config.AutomationTaskIntTestConfiguration;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.ApprovalTask.Status;
 import com.bytechef.automation.task.domain.ApprovalTaskStatusException;
+import com.bytechef.platform.configuration.domain.Environment;
 import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
@@ -147,13 +148,22 @@ class ApprovalTaskServiceIntTest {
     }
 
     @Test
-    void testFetchApprovalTaskByJobResumeId() {
-        ApprovalTask approvalTask = createApprovalTask(Status.OPEN);
+    void testOnlyTheTasksOfTheAssigneeAreRead() {
+        insertUser(21L);
+        insertUser(22L);
 
-        assertThat(approvalTaskService.fetchApprovalTaskByJobResumeId(approvalTask.getJobResumeId()))
-            .map(ApprovalTask::getId)
-            .contains(approvalTask.getId());
-        assertThat(approvalTaskService.fetchApprovalTaskByJobResumeId("unknown")).isEmpty();
+        ApprovalTask developmentApprovalTask = createAssignedApprovalTask(21L, Environment.DEVELOPMENT);
+        ApprovalTask productionApprovalTask = createAssignedApprovalTask(21L, Environment.PRODUCTION);
+
+        createAssignedApprovalTask(22L, Environment.PRODUCTION);
+        createApprovalTask(Status.OPEN);
+
+        assertThat(approvalTaskService.getAssignedApprovalTasks(21L, null))
+            .extracting(ApprovalTask::getId)
+            .containsExactlyInAnyOrder(developmentApprovalTask.getId(), productionApprovalTask.getId());
+        assertThat(approvalTaskService.getAssignedApprovalTasks(21L, Environment.PRODUCTION.ordinal()))
+            .extracting(ApprovalTask::getId)
+            .containsExactly(productionApprovalTask.getId());
     }
 
     @Test
@@ -198,6 +208,29 @@ class ApprovalTaskServiceIntTest {
         approvalTask.setStatus(status);
 
         return approvalTaskService.create(approvalTask);
+    }
+
+    private ApprovalTask createAssignedApprovalTask(long assigneeId, Environment environment) {
+        ApprovalTask approvalTask = new ApprovalTask();
+
+        approvalTask.setAssigneeId(assigneeId);
+        approvalTask.setEnvironment(environment);
+        approvalTask.setJobResumeId("jobResumeId-" + System.nanoTime());
+        approvalTask.setName("name");
+
+        return approvalTaskService.create(approvalTask);
+    }
+
+    private void insertUser(long id) {
+        jdbcTemplate.update(
+            """
+                INSERT INTO "user"
+                    (id, login, password_hash, email, activated, uuid, created_by, created_date, last_modified_by,
+                     last_modified_date)
+                VALUES (?, ?, 'n/a', ?, true, gen_random_uuid(), 'test', now(), 'test', now())
+                ON CONFLICT (id) DO NOTHING
+                """,
+            id, "user-" + id, "user-" + id + "@example.com");
     }
 
     private ApprovalTask getApprovalTask(ApprovalTask approvalTask) {

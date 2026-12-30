@@ -18,7 +18,9 @@ package com.bytechef.automation.task.domain;
 
 import com.bytechef.platform.configuration.domain.Environment;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.annotation.CreatedBy;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.Id;
@@ -48,6 +50,10 @@ public final class ApprovalTask {
     public enum Priority {
         HIGH, MEDIUM, LOW
     }
+
+    private static final String DEFAULT_REQUEST_NAME = "ApprovalTask";
+    private static final String ELLIPSIS = "\u2026";
+    private static final int MAX_NAME_LENGTH = 255;
 
     @Id
     private Long id;
@@ -117,6 +123,19 @@ public final class ApprovalTask {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    public static ApprovalTask ofRequest(
+        @Nullable String title, @Nullable String description, String jobResumeId, @Nullable String expiresAt) {
+
+        return builder()
+            .name(title == null ? DEFAULT_REQUEST_NAME : shortenName(title))
+            .description(description)
+            .jobResumeId(jobResumeId)
+            .status(Status.OPEN)
+            .priority(Priority.MEDIUM)
+            .dueDate(toDueDate(expiresAt))
+            .build();
     }
 
     public void changeProgressStatus(Status targetStatus) {
@@ -283,6 +302,32 @@ public final class ApprovalTask {
         if (isResolved()) {
             throw new ApprovalTaskStatusException(
                 "Cannot mark approval task %s as %s; it is already %s".formatted(id, targetStatus, getStatus()));
+        }
+    }
+
+    private static String shortenName(String name) {
+        if (name.length() <= MAX_NAME_LENGTH) {
+            return name;
+        }
+
+        int end = MAX_NAME_LENGTH - ELLIPSIS.length();
+
+        if (Character.isHighSurrogate(name.charAt(end - 1))) {
+            end--;
+        }
+
+        return name.substring(0, end) + ELLIPSIS;
+    }
+
+    private static @Nullable Instant toDueDate(@Nullable String expiresAt) {
+        if (expiresAt == null || expiresAt.isBlank()) {
+            return null;
+        }
+
+        try {
+            return Instant.parse(expiresAt);
+        } catch (DateTimeParseException dateTimeParseException) {
+            return null;
         }
     }
 
