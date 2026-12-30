@@ -1,5 +1,5 @@
 version="1.0"
 
 dependencies {
-    implementation("org.duckdb:duckdb_jdbc:0.10.3")
+    implementation("org.duckdb:duckdb_jdbc:1.5.6.0")
 }
