@@ -24,6 +24,12 @@ query appDraft($appId: ID!) {
 }
 
 fragment AppNeedsFields on AppNeeds {
+    agents {
+        key
+        projectUuid
+        workflowUuid
+        label
+    }
     workflows {
         key
         projectUuid
