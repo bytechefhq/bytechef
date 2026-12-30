@@ -50,8 +50,10 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.deepseek.DeepSeekChatOptions;
+import org.springframework.ai.deepseek.api.DeepSeekApi;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.ai.mistralai.MistralAiChatOptions;
+import org.springframework.ai.mistralai.api.MistralAiApi;
 import org.springframework.ai.model.tool.DefaultToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
@@ -65,6 +67,9 @@ import org.springframework.ai.tool.definition.ToolDefinition;
 @ExtendWith(ObjectMapperSetupExtension.class)
 class ContextLoggerAdvisorTest {
 
+    private static final List<String> LOGGED_SETTINGS = List.of(
+        "frequencyPenalty", "maxCompletionTokens", "maxTokens", "model", "presencePenalty", "reasoningEffort",
+        "stopSequences", "temperature", "toolNames", "topK", "topP");
     private static final String MADE_UP_SECRET = "made-up-secret-for-this-test";
 
     private final List<String> logMessages = new ArrayList<>();
@@ -72,31 +77,43 @@ class ContextLoggerAdvisorTest {
     @ParameterizedTest
     @MethodSource("createChatOptions")
     void testOnlyTheModelSettingsOfTheRequestAreLogged(ChatOptions chatOptions) {
-        adviseCall(new Prompt("Hello", chatOptions));
+        Map<String, Object> modelSettings = getLoggedModelSettings(chatOptions);
 
-        String requestLogMessage = logMessages.getFirst();
-
-        assertThat(requestLogMessage)
-            .contains("Hello")
-            .doesNotContain(MADE_UP_SECRET);
-
-        Map<String, ?> requestLogEntry = JsonUtils.readMap(requestLogMessage);
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> modelSettings = (Map<String, Object>) requestLogEntry.get("chatOptions");
-
+        assertThat(logMessages.getFirst()).contains("Hello");
         assertThat(modelSettings)
             .containsAllEntriesOf(
                 Map.of(
                     "maxTokens", 100, "model", "test-model", "stopSequences", List.of("END"), "temperature", 0.5,
-                    "toolNames", List.of("sendMessage"), "topP", 0.9))
-            .containsOnlyKeys(
-                Stream.concat(
-                    modelSettings.keySet()
-                        .stream()
-                        .filter(List.of("frequencyPenalty", "presencePenalty")::contains),
-                    Stream.of("maxTokens", "model", "stopSequences", "temperature", "toolNames", "topP"))
-                    .toList());
+                    "toolNames", List.of("sendMessage"), "topP", 0.9));
+
+        assertThat(LOGGED_SETTINGS).containsAll(modelSettings.keySet());
+    }
+
+    @Test
+    void testTheMaxCompletionTokensAndTheReasoningEffortAreLogged() {
+        assertThat(
+            getLoggedModelSettings(
+                OpenAiChatOptions.builder()
+                    .apiKey(MADE_UP_SECRET)
+                    .maxCompletionTokens(200)
+                    .reasoningEffort("high")
+                    .build()))
+                        .containsEntry("maxCompletionTokens", 200)
+                        .containsEntry("reasoningEffort", "high");
+        assertThat(
+            getLoggedModelSettings(
+                DeepSeekChatOptions.builder()
+                    .reasoningEffort(DeepSeekApi.ChatCompletionRequest.ReasoningEffort.HIGH)
+                    .build()))
+                        .containsEntry("reasoningEffort", "high")
+                        .doesNotContainKey("maxCompletionTokens");
+        assertThat(
+            getLoggedModelSettings(
+                MistralAiChatOptions.builder()
+                    .reasoningEffort(MistralAiApi.ChatCompletionRequest.ReasoningEffort.HIGH)
+                    .build()))
+                        .containsEntry("reasoningEffort", "high")
+                        .doesNotContainKey("maxCompletionTokens");
     }
 
     @Test
@@ -140,6 +157,20 @@ class ContextLoggerAdvisorTest {
     }
 
     @Test
+    void testASettingThatCannotBeReadDoesNotStopTheCall() {
+        OpenAiChatOptions chatOptions = mock(OpenAiChatOptions.class);
+
+        when(chatOptions.getReasoningEffort()).thenThrow(new IllegalStateException("The setting cannot be read"));
+
+        ChatClientResponse chatClientResponse = createChatClientResponse(new AssistantMessage("Hi there"));
+
+        assertThat(adviseCall(new Prompt("Hello", chatOptions), chatClientResponse, createActionContext()))
+            .isSameAs(chatClientResponse);
+        assertThat(logMessages).hasSize(1);
+        assertThat(logMessages.getFirst()).contains("Hi there");
+    }
+
+    @Test
     void testAResponseThatCannotBeWrittenDoesNotStopTheCall() {
         ChatClientResponse chatClientResponse = createChatClientResponse(
             AssistantMessage.builder()
@@ -163,6 +194,21 @@ class ContextLoggerAdvisorTest {
         ChatClientResponse chatClientResponse = createChatClientResponse(new AssistantMessage("Hi there"));
 
         assertThat(adviseCall(new Prompt("Hello"), chatClientResponse, actionContext)).isSameAs(chatClientResponse);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> getLoggedModelSettings(ChatOptions chatOptions) {
+        logMessages.clear();
+
+        adviseCall(new Prompt("Hello", chatOptions));
+
+        String requestLogMessage = logMessages.getFirst();
+
+        assertThat(requestLogMessage).doesNotContain(MADE_UP_SECRET);
+
+        Map<String, ?> requestLogEntry = JsonUtils.readMap(requestLogMessage);
+
+        return (Map<String, Object>) requestLogEntry.get("chatOptions");
     }
 
     private void adviseCall(Prompt prompt) {

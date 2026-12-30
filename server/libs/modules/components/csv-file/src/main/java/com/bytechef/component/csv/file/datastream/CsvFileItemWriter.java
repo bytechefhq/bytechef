@@ -29,17 +29,24 @@ import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.datastream.ExecutionContext;
 import com.bytechef.component.definition.datastream.FieldDefinition;
 import com.bytechef.component.definition.datastream.ItemWriter;
+import com.fasterxml.jackson.databind.MappingIterator;
+import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SequenceWriter;
+import com.fasterxml.jackson.dataformat.csv.CsvParser;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * @author Ivica Cardic
@@ -58,27 +65,30 @@ public class CsvFileItemWriter implements ItemWriter {
                     .description("The object property which contains a reference to the csv file to append to.")
                     .required(true));
 
+    private static final int BUFFER_SIZE = 8192;
+    private static final char BYTE_ORDER_MARK = '\uFEFF';
+
     private BufferedWriter bufferedWriter;
-    boolean headerWritten;
+    private CsvSchema csvSchema;
+    private List<String> headerNames;
+    private boolean lineBreakMissing;
     private SequenceWriter sequenceWriter;
 
     @Override
-    @SuppressWarnings("PMD.EmptyCatchBlock")
     public void close() {
-        if (bufferedWriter != null) {
-            try {
-                bufferedWriter.close();
-            } catch (Exception e) {
-                // Ignore
-            }
+        if (bufferedWriter == null) {
+            return;
         }
 
-        if (sequenceWriter != null) {
-            try {
-                sequenceWriter.close();
-            } catch (Exception e) {
-                // Ignore
-            }
+        BufferedWriter openBufferedWriter = bufferedWriter;
+
+        bufferedWriter = null;
+        sequenceWriter = null;
+
+        try {
+            openBufferedWriter.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to save the CSV file", e);
         }
     }
 
@@ -89,32 +99,41 @@ public class CsvFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
+        csvSchema = null;
+        headerNames = getHeaderNames(fileEntry, context);
+        lineBreakMissing = isLineBreakMissing(fileEntry, context);
+        sequenceWriter = null;
+
         bufferedWriter = new BufferedWriter(
             new OutputStreamWriter(
-                context.file(file -> file.getOutputStream(fileEntry)),
+                context.file(file -> file.getOutputStream(fileEntry, true)),
                 StandardCharsets.UTF_8));
-
-        headerWritten = context.file(file -> file.getContentLength(fileEntry)) > 0;
-
-        ObjectWriter writer = CSV_MAPPER.writer();
-
-        try {
-            sequenceWriter = writer.writeValues(bufferedWriter);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
     }
 
     @Override
     public void write(List<? extends Map<String, Object>> items) throws Exception {
         for (Map<String, ?> row : items) {
-            if (!headerWritten) {
-                headerWritten = true;
-
-                sequenceWriter.write(row.keySet());
+            if (row.isEmpty()) {
+                continue;
             }
 
-            sequenceWriter.write(row.values());
+            if (csvSchema == null) {
+                csvSchema = getCsvSchema(row.keySet());
+            }
+
+            checkFieldNames(row.keySet());
+
+            if (sequenceWriter == null) {
+                if (lineBreakMissing) {
+                    bufferedWriter.write("\n");
+                }
+
+                ObjectWriter writer = CSV_MAPPER.writer(csvSchema);
+
+                sequenceWriter = writer.writeValues(bufferedWriter);
+            }
+
+            sequenceWriter.write(row);
         }
     }
 
@@ -124,29 +143,120 @@ public class CsvFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
-        if (context.file(file -> file.getContentLength(fileEntry)) == 0) {
-            return List.of();
+        List<String> headerNames = getHeaderNames(fileEntry, context);
+
+        return headerNames.stream()
+            .map(headerName -> new FieldDefinition(headerName, headerName, String.class))
+            .toList();
+    }
+
+    private void checkFieldNames(Set<String> fieldNames) {
+        List<String> unknownFieldNames = fieldNames.stream()
+            .filter(fieldName -> csvSchema.column(fieldName) == null)
+            .toList();
+
+        if (!unknownFieldNames.isEmpty()) {
+            throw new IllegalArgumentException(
+                ("The CSV file has no column for the fields %s of a row, its columns are %s. Map the fields to these " +
+                    "columns, or write to a file whose header has a column for every field.")
+                        .formatted(unknownFieldNames, csvSchema.getColumnNames()));
         }
+    }
+
+    private CsvSchema getCsvSchema(Set<String> fieldNames) {
+        CsvSchema.Builder builder = CsvSchema.builder();
+
+        if (headerNames.isEmpty()) {
+            builder.addColumns(fieldNames, CsvSchema.ColumnType.STRING);
+            builder.setUseHeader(true);
+        } else if (fieldNames.size() == headerNames.size() && !hasSimilarName(fieldNames)) {
+            builder.addColumns(fieldNames, CsvSchema.ColumnType.STRING);
+        } else {
+            builder.addColumns(headerNames, CsvSchema.ColumnType.STRING);
+        }
+
+        return builder.build();
+    }
+
+    private static List<String> getHeaderNames(FileEntry fileEntry, Context context) {
+        ObjectReader objectReader = CSV_MAPPER.readerFor(String[].class);
+
+        objectReader = objectReader.withFeatures(
+            CsvParser.Feature.SKIP_EMPTY_LINES, CsvParser.Feature.TRIM_SPACES, CsvParser.Feature.WRAP_AS_ARRAY);
 
         try (BufferedReader reader = new BufferedReader(
             new InputStreamReader(
                 context.file(file -> file.getInputStream(fileEntry)),
                 StandardCharsets.UTF_8))) {
 
-            String headerLine = reader.readLine();
+            skipByteOrderMark(reader);
 
-            if (headerLine == null || headerLine.isEmpty()) {
-                return List.of();
+            try (MappingIterator<String[]> iterator = objectReader.readValues(reader)) {
+                if (!iterator.hasNext()) {
+                    return List.of();
+                }
+
+                String[] names = iterator.next();
+
+                if (names.length == 1 && names[0].isBlank()) {
+                    return List.of();
+                }
+
+                return List.of(names);
             }
-
-            String[] headers = headerLine.split(",", -1);
-
-            return Arrays.stream(headers)
-                .map(header -> new FieldDefinition(header.strip(), header.strip(), String.class))
-                .toList();
-
         } catch (IOException e) {
             throw new RuntimeException("Failed to read CSV headers", e);
+        }
+    }
+
+    private boolean hasSimilarName(Set<String> fieldNames) {
+        Set<String> simplifiedHeaderNames = headerNames.stream()
+            .map(CsvFileItemWriter::simplifyName)
+            .collect(Collectors.toSet());
+
+        return fieldNames.stream()
+            .map(CsvFileItemWriter::simplifyName)
+            .anyMatch(simplifiedHeaderNames::contains);
+    }
+
+    private static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
+        try (BufferedReader reader = new BufferedReader(
+            new InputStreamReader(
+                context.file(file -> file.getInputStream(fileEntry)),
+                StandardCharsets.UTF_8))) {
+
+            skipByteOrderMark(reader);
+
+            char[] buffer = new char[BUFFER_SIZE];
+            char lastCharacter = '\n';
+            int length = reader.read(buffer);
+
+            while (length != -1) {
+                lastCharacter = buffer[length - 1];
+                length = reader.read(buffer);
+            }
+
+            return lastCharacter != '\n' && lastCharacter != '\r';
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read the end of the CSV file", e);
+        }
+    }
+
+    private static String simplifyName(String name) {
+        String simplifiedName = name.strip();
+
+        if (simplifiedName.length() > 1 && simplifiedName.startsWith("\"") && simplifiedName.endsWith("\"")) {
+            simplifiedName = simplifiedName.substring(1, simplifiedName.length() - 1);
+        }
+
+        return simplifiedName.toLowerCase(Locale.ROOT);
+    }
+
+    private static void skipByteOrderMark(BufferedReader reader) throws IOException {
+        reader.mark(1);
+
+        if (reader.read() != BYTE_ORDER_MARK) {
+            reader.reset();
         }
     }
 }

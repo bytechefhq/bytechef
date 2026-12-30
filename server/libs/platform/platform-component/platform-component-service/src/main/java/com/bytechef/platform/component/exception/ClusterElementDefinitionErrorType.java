@@ -35,6 +35,7 @@ public class ClusterElementDefinitionErrorType extends AbstractErrorType {
         new ClusterElementDefinitionErrorType(105);
     public static final ClusterElementDefinitionErrorType COMPONENT_DISABLED =
         new ClusterElementDefinitionErrorType(107);
+    public static final ClusterElementDefinitionErrorType ACTION_DISABLED = new ClusterElementDefinitionErrorType(108);
 
     private ClusterElementDefinitionErrorType(int errorKey) {
         super(ClusterElementDefinition.class, errorKey);

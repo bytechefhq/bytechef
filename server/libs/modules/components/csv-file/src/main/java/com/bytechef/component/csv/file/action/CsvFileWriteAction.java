@@ -16,7 +16,6 @@
 
 package com.bytechef.component.csv.file.action;
 
-import static com.bytechef.component.csv.file.constant.CsvFileConstants.CSV_MAPPER;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.FILENAME;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.ROWS;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.ROWS_PROPERTY;
@@ -25,21 +24,18 @@ import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 import static com.bytechef.component.definition.ComponentDsl.string;
 
+import com.bytechef.component.csv.file.util.CsvFileWriteUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.fasterxml.jackson.databind.SequenceWriter;
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -74,25 +70,12 @@ public class CsvFileWriteAction {
     }
 
     private static byte[] write(List<Map<String, ?>> rows) throws IOException {
-        ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
-        boolean headerRow = false;
+        Set<String> fieldNames = CsvFileWriteUtils.getFieldNames(rows);
 
-        ObjectWriter writer = CSV_MAPPER.writer();
-
-        try (PrintWriter printWriter = new PrintWriter(byteArrayOutputStream, false, StandardCharsets.UTF_8);
-            SequenceWriter sequenceWriter = writer.writeValues(printWriter)) {
-
-            for (Map<String, ?> row : rows) {
-                if (!headerRow) {
-                    headerRow = true;
-
-                    sequenceWriter.write(row.keySet());
-                }
-
-                sequenceWriter.write(row.values());
-            }
+        if (fieldNames.isEmpty()) {
+            return new byte[0];
         }
 
-        return byteArrayOutputStream.toByteArray();
+        return CsvFileWriteUtils.write(rows, CsvFileWriteUtils.getCsvSchema(fieldNames, List.of()));
     }
 }

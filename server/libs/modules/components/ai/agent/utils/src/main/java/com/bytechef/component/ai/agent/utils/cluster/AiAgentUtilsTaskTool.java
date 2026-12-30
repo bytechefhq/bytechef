@@ -27,6 +27,7 @@ import com.bytechef.component.ai.agent.utils.cluster.subagent.TenantAwareTaskRep
 import com.bytechef.component.ai.agent.utils.cluster.subagent.ToolCallLoggingSubagentExecutor;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementCallObservingToolCallback;
+import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.ToolCallLoggingToolCallback;
 import com.bytechef.component.definition.ActionContext;
@@ -124,7 +125,9 @@ public class AiAgentUtilsTaskTool {
                 ClusterElementMap.of(subagentClusterElement.getExtensions()), componentConnections, agentGuardrails,
                 context),
             subagentClusterElement -> buildSubagentToolCallbacks(
-                subagentClusterElement, componentConnections, agentGuardrails, context)
+                subagentClusterElement,
+                ClusterElementConnections.of(clusterElementMap, subagentClusterElement, componentConnections),
+                agentGuardrails, context)
                     .stream()
                     .map(agentGuardrails::propagateFailures)
                     .toList());
@@ -195,7 +198,9 @@ public class AiAgentUtilsTaskTool {
 
         for (ClusterElement toolClusterElement : subagentClusterElementMap.getClusterElements(TOOLS)) {
             List<ToolCallback> checkedToolCallbacks = clusterElementToolCallbacks.buildNonSuspending(
-                toolClusterElement, componentConnections, (ActionContext) context)
+                toolClusterElement,
+                ClusterElementConnections.of(subagentClusterElementMap, toolClusterElement, componentConnections),
+                (ActionContext) context)
                 .stream()
                 .map(agentGuardrails::checkToolInput)
                 .toList();

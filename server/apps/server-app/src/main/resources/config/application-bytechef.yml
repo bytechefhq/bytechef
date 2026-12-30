@@ -208,6 +208,9 @@ bytechef:
     # Cloud provider (AWS(EE) | NONE)
     provider: NONE
   component:
+    bash:
+      # Register the Bash component, which runs scripts on the server as the server's OS user
+      enabled: false
     claude-code:
       # Register the Claude Code component, which runs a Claude agent with full tool permissions on the server
       enabled: false
@@ -224,7 +227,13 @@ bytechef:
         max-size: 1GB
     custom-component:
       java:
-        enabled: true
+        # Lets admins upload Java (jar) custom components, which run on the server JVM with full host access and no
+        # sandbox. While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust
+        # every workflow author with the server.
+        enabled: false
+    filesystem:
+      # Register the Filesystem component, which reads and writes files on the server
+      enabled: false
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true
@@ -437,8 +446,8 @@ bytechef:
       max-heap-memory: 512MB
     trusted:
       # Lets a script task ask for mode: trusted, which runs it with full host access and no resource limits.
-      # Self-hosted default; set it to false on a multi-tenant deployment.
-      enabled: true
+      # Disabled by default; enable it only if you trust every workflow author with the server.
+      enabled: false
     # Ceilings on what a remote task runner may cost this server: a held worker permit, captured log bytes, and
     # bytes moved in or out of the execution. A runner may override them under its own properties.
     runner-limits:
@@ -522,7 +531,10 @@ bytechef:
   workflow:
     code-workflow:
       java:
-        enabled: true
+        # Lets Java (jar) code workflows be uploaded; they run on the server JVM with full host access and no sandbox.
+        # While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust every
+        # workflow author with the server.
+        enabled: false
     config:
       # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
       # lookup

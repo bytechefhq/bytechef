@@ -16,7 +16,6 @@
 
 package com.bytechef.component.csv.file.action;
 
-import static com.bytechef.component.csv.file.constant.CsvFileConstants.CSV_MAPPER;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.FILE_ENTRY;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.ROWS;
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.ROWS_PROPERTY;
@@ -24,19 +23,18 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 import static com.bytechef.component.definition.ComponentDsl.outputSchema;
 
+import com.bytechef.component.csv.file.util.CsvFileWriteUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.FileEntry;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
-import com.fasterxml.jackson.databind.ObjectWriter;
-import com.fasterxml.jackson.databind.SequenceWriter;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.PrintWriter;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Appends rows to an existing CSV file referenced by a FileEntry.
@@ -66,24 +64,26 @@ public class CsvFileAppendAction {
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
         List<Map<String, ?>> rows = inputParameters.getList(ROWS, new TypeReference<>() {}, List.of());
 
-        OutputStream outputStream = context.file(f -> f.getOutputStream(fileEntry));
+        Set<String> fieldNames = CsvFileWriteUtils.getFieldNames(rows);
 
-        ObjectWriter writer = CSV_MAPPER.writer();
+        if (fieldNames.isEmpty()) {
+            return fileEntry;
+        }
 
-        try (PrintWriter printWriter = new PrintWriter(outputStream, false, StandardCharsets.UTF_8);
-            SequenceWriter sequenceWriter = writer.writeValues(printWriter)) {
+        CsvSchema csvSchema = CsvFileWriteUtils.getCsvSchema(
+            fieldNames, CsvFileWriteUtils.getHeaderNames(fileEntry, context));
 
-            boolean headerWritten = context.file(file -> file.getContentLength(fileEntry)) > 0;
+        CsvFileWriteUtils.checkFieldNames(fieldNames, csvSchema);
 
-            for (Map<String, ?> row : rows) {
-                if (!headerWritten) {
-                    headerWritten = true;
+        byte[] content = CsvFileWriteUtils.write(rows, csvSchema);
+        boolean lineBreakMissing = CsvFileWriteUtils.isLineBreakMissing(fileEntry, context);
 
-                    sequenceWriter.write(row.keySet());
-                }
-
-                sequenceWriter.write(row.values());
+        try (OutputStream outputStream = context.file(file -> file.getOutputStream(fileEntry, true))) {
+            if (lineBreakMissing) {
+                outputStream.write('\n');
             }
+
+            outputStream.write(content);
         }
 
         return fileEntry;

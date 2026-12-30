@@ -61,6 +61,7 @@ import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunc
 import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.configuration.domain.ClusterElementMap;
 import java.time.Instant;
@@ -173,6 +174,8 @@ public class RequestApprovalApprovalAction {
 
             return null;
         }
+
+        actionContextAware.checkRunControl();
 
         ApprovalLinks approvalLinks = actionContextAware.getApprovalLinks(expiresAt);
 
@@ -289,9 +292,15 @@ public class RequestApprovalApprovalAction {
                         getRootCauseMessage(exception));
                 failureExceptions.add(exception);
 
-                log.warn(
-                    "Approval channel {}/{} failed to deliver the approval request",
-                    approvalChannel.getComponentName(), approvalChannel.getClusterElementName(), exception);
+                if (exception instanceof ComponentDisabledException) {
+                    log.warn(
+                        "Approval channel {}/{} was skipped: {}", approvalChannel.getComponentName(),
+                        approvalChannel.getClusterElementName(), exception.getMessage());
+                } else {
+                    log.warn(
+                        "Approval channel {}/{} failed to deliver the approval request",
+                        approvalChannel.getComponentName(), approvalChannel.getClusterElementName(), exception);
+                }
             }
         }
 

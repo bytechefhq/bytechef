@@ -43,6 +43,7 @@ import com.github.miachm.sods.SpreadSheet;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -84,6 +85,16 @@ public class OdsFileWriteAction {
         .help("", "https://docs.bytechef.io/reference/components/ods-file_v1#write-to-file")
         .perform(OdsFileWriteAction::perform);
 
+    private static Set<String> getFieldNames(List<Map<String, ?>> rows) {
+        Set<String> fieldNames = new LinkedHashSet<>();
+
+        for (Map<String, ?> row : rows) {
+            fieldNames.addAll(row.keySet());
+        }
+
+        return fieldNames;
+    }
+
     private static Object[] getHeaderValues(Set<String> names) {
         Validate.notNull(names, "'names' must not be null");
 
@@ -117,9 +128,7 @@ public class OdsFileWriteAction {
     }
 
     private static byte[] write(List<Map<String, ?>> rows, WriteConfiguration configuration) throws IOException {
-        Map<String, ?> rowMap = rows.get(0);
-
-        Object[] headerValues = getHeaderValues(rowMap.keySet());
+        Object[] headerValues = getHeaderValues(getFieldNames(rows));
         Object[][] values = new Object[rows.size() + 1][headerValues.length];
 
         values[0] = headerValues;

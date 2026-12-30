@@ -42,8 +42,10 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.poi.ss.usermodel.Cell;
 import org.apache.poi.ss.usermodel.Row;
 import org.apache.poi.ss.usermodel.Sheet;
@@ -104,37 +106,46 @@ public class XlsxFileWriteAction {
         return "file." + xlsxName.toLowerCase();
     }
 
+    private static Set<String> getFieldNames(List<Map<String, ?>> rows) {
+        Set<String> fieldNames = new LinkedHashSet<>();
+
+        for (Map<String, ?> row : rows) {
+            fieldNames.addAll(row.keySet());
+        }
+
+        return fieldNames;
+    }
+
     private static Workbook getWorkbook() {
         return new XSSFWorkbook();
     }
 
     private static byte[] write(List<Map<String, ?>> rows, WriteConfiguration configuration) throws IOException {
-        boolean headerRow = false;
+        Set<String> fieldNames = getFieldNames(rows);
         Workbook workbook = getWorkbook();
 
         Sheet sheet = workbook.createSheet(configuration.sheetName());
 
+        if (!rows.isEmpty()) {
+            int columnCount = 0;
+            Row row = sheet.createRow(0);
+
+            for (String fieldName : fieldNames) {
+                Cell cell = row.createCell(columnCount++);
+
+                cell.setCellValue(fieldName);
+            }
+        }
+
         for (int i = 0; i < rows.size(); i++) {
             Map<String, ?> item = rows.get(i);
-
-            if (!headerRow) {
-                headerRow = true;
-
-                int columnCount = 0;
-                Row row = sheet.createRow(0);
-
-                for (String fieldName : item.keySet()) {
-                    Cell cell = row.createCell(columnCount++);
-
-                    cell.setCellValue(fieldName);
-                }
-            }
 
             int columnCount = 0;
             Row row = sheet.createRow(i + 1);
 
-            for (Object value : item.values()) {
+            for (String fieldName : fieldNames) {
                 Cell cell = row.createCell(columnCount++);
+                Object value = item.get(fieldName);
 
                 if (value instanceof Boolean) {
                     cell.setCellValue((Boolean) value);

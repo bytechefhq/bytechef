@@ -232,6 +232,40 @@ my-skill.skill
 
 All files in the archive are accessible to the agent when the skill is attached. The agent decides which files to read based on the SKILL.md instructions and the file names.
 
+### Scripts in a Skill
+
+A JavaScript (`.js`) or Python (`.py`) file in the `scripts` folder of a skill becomes a tool of the agent. The model
+decides when to run it and passes the input. The file defines a `perform` function, like a
+[Script step](/reference/components/script_v1):
+
+```javascript
+function perform(input, context) {
+    return context.component.googleMaps.getAddress({latitude: input.latitude, longitude: input.longitude});
+}
+```
+
+**Connections.** ByteChef reads the scripts of the selected skills and finds the components they call. For each
+component that needs a connection, the Skills tool of the agent asks for one, named after the component as the script
+writes it.
+
+- A script can use only these connections, each with its own component. It cannot use the connection of the agent's
+  model or of its other tools.
+- If another tool of the agent has a connection with the same name, for example `googleMaps`, the skill does not get it.
+  Give the connection of the other tool a different name.
+- If a skill changes and a script calls a new component, set the connection for it on the agent. Until then the call has
+  no connection.
+- The `connection` argument is always empty, so a script cannot read a password or a token.
+
+**Limits.** A script runs in the strict [script sandbox](/platform/use-bytechef/self-hosted/configuration/script-sandbox#scripts-that-an-ai-agent-runs).
+It cannot call components that run code or commands, such as Script, Commands, Bash and Claude Code, and it cannot pause
+the run to wait for an approval or an answer.
+
+<Callout type="warn">
+A script can call a component that needs no connection. One of them is Filesystem, which reads and writes files on the
+server, if an administrator turned it on. Read the scripts of a skill before you give it to an agent, also when you
+import it from somewhere else.
+</Callout>
+
 ---
 
 ## Writing Effective Skills

@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.LongConsumer;
+import org.jspecify.annotations.Nullable;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.Page;
 import org.springframework.stereotype.Component;
@@ -172,7 +173,11 @@ public class RemoteJobServiceClient implements JobService {
 
     @Override
     public Job setStatusToStopped(long id) {
-        return atlasExecutionProtoMapper.toJob(getStub().setStatusToStopped(toIdRequest(id)));
+        try {
+            return atlasExecutionProtoMapper.toJob(getStub().setStatusToStopped(toIdRequest(id)));
+        } catch (StatusRuntimeException statusRuntimeException) {
+            throw toRuntimeException(id, statusRuntimeException);
+        }
     }
 
     @Override
@@ -180,14 +185,7 @@ public class RemoteJobServiceClient implements JobService {
         try {
             return atlasExecutionProtoMapper.toJob(getStub().update(atlasExecutionProtoMapper.toProto(job)));
         } catch (StatusRuntimeException statusRuntimeException) {
-            Status status = statusRuntimeException.getStatus();
-
-            if (status.getCode() == Status.Code.ABORTED) {
-                throw new OptimisticLockingFailureException(
-                    "Job " + job.getId() + " was updated concurrently", statusRuntimeException);
-            }
-
-            throw statusRuntimeException;
+            throw toRuntimeException(job.getId(), statusRuntimeException);
         }
     }
 
@@ -201,6 +199,19 @@ public class RemoteJobServiceClient implements JobService {
         }
 
         return Optional.of(atlasExecutionProtoMapper.toJob(jobResult.getJob()));
+    }
+
+    private static RuntimeException toRuntimeException(
+        @Nullable Long jobId, StatusRuntimeException statusRuntimeException) {
+
+        Status status = statusRuntimeException.getStatus();
+
+        if (status.getCode() == Status.Code.ABORTED) {
+            return new OptimisticLockingFailureException(
+                "Job " + jobId + " was updated concurrently", statusRuntimeException);
+        }
+
+        return statusRuntimeException;
     }
 
     private static IdRequest toIdRequest(long id) {

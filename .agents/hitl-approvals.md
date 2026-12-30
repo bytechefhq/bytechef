@@ -132,6 +132,13 @@ Tasks inbox section). Load-bearing pieces:
   channel fails, and the step error lists each channel's root cause. `ClusterElementDefinitionServiceImpl.executeApprovalChannel`
   counts deliveries in `bytechef_approval_request` and failures in `bytechef_approval_delivery_failure`; a delivery whose input
   carries an answer request kind (QUESTION or FORM) counts in `bytechef_question_request` and `bytechef_question_delivery_failure` instead.
+  `executeApprovalChannel` is also the one place that refuses a channel of a disabled component (component policy), so
+  every loop sees a disabled channel, or a check that failed, as a failed delivery, and the metrics count it as one.
+  The required approval task of a component rule and the default chat card of a gate have no other channel, so there
+  the request fails and the tool never runs.
+  Answers are not checked: the interactivity handlers update messages through their own HTTP client, after the
+  decision, and never through the component service. When nobody could be asked, `DeliveryResult.describeFailure` adds
+  the texts of the disabled channels only; other failures can hold an address and stay in the log.
   The shared loop is `ApprovalChannelDeliveryUtils`, which never lets a channel's own parameters set `requestKind`.
   `TokenRefreshAspect` refreshes only the connection of the failing component, and surfaces the HTTP error when it
   cannot refresh.
@@ -213,6 +220,16 @@ Tasks inbox section). Load-bearing pieces:
     approval or a question, and
     `StoppedAgentApplicationEventListener` stops the workflows an agent called. A stopped run can be restarted and
     then asks again; its old links stay 410.
+  - **Stop reaches the runs that a run called.** `StoppedCallerApplicationEventListener` (`subflow` module) stops the
+    children of Call Workflow and Call AI Agent steps, found through `job.parentTaskExecutionId`, wherever the step
+    sits. Each child publishes its own STOPPED event, so a stop goes down to any depth and closes approvals and
+    questions on the way. The same listener checks the caller on the CREATED event of a child, so a child launched
+    while the stop arrives is stopped, too. `SubflowJobStopper` does the stopping for both listeners.
+  - The end of a child whose call was cancelled is not passed to its caller, so an old child cannot stop or fail a
+    restarted caller. A child that is stopped alone still stops its caller.
+  - `JobSyncExecutor` stops the workflows a run called itself, for every run it holds. An interrupted wait stops the
+    run, which is how a stop reaches a workflow that an agent tool runs in place.
+  - A run that FAILS leaves the workflows it called running or waiting.
   - Every resolution metric is `bytechef_approval_resolution{approved}`.
 - **Who Can Answer** (`respondents` on Request Approval, Ask and Wait, the gate and the question tool; suspend keys
   `respondents` and `respondentConnectionIds`). Every in-place path builds a `Responder(place, id, displayName,
@@ -333,6 +350,13 @@ Tasks inbox section). Load-bearing pieces:
   `WorkflowValidator.validateApprovalGatePlacement` (a save-time error attributed to the node, recursively through
   nested task tools) and by `AiAgentUtilsTaskTool.checkSubagentTools` before the agent runs, because the suspend would be
   lost in the subagent's own ChatClient.
+- **No approval in a nested agent.** An `aiAgent` element used as a tool cannot pause, and only the run checks it.
+  `requestApproval` fails there with a `ToolSuspensionException`, which `AbstractAiAgentChatAction` turns into a denial
+  for the model when its context is not `ActionContextAware`, so the outer agent goes on. The step log gets the refusal and
+  the tool name only; the exception with the real cause goes to the server log. An editor test run refuses in the same
+  way (`AiAgentToolFacade`). The main agent still rethrows that exception and fails the run. An `approvalToolGate` throws while the tools of the nested agent are built, so that
+  agent does not start and the outer agent gets the reason. `AiAgentChatToolTest` pins both through the real agents,
+  streamed and not streamed.
 - **Chat-only channel validation.** `WorkflowValidator.validateChatOnlyApprovalChannels` adds a warning, attributed
   to the node, when a workflow with no `chat/` trigger has a task whose `approvalChannels` are all chat. Such runs
   pause with no live card and can be reached only through the inbox or the form.

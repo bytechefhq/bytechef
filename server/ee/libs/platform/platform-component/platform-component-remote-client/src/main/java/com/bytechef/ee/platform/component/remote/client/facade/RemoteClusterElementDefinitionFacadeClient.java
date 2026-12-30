@@ -9,8 +9,10 @@ package com.bytechef.ee.platform.component.remote.client.facade;
 
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.component.remote.client.WorkerInstances;
+import com.bytechef.ee.platform.component.remote.grpc.ComponentDisabledErrors;
 import com.bytechef.ee.platform.component.remote.grpc.ComponentProtoMapper;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementCallMcpToolRequest;
+import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementCheckToolEnabledRequest;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementDefinitionFacadeRemoteServiceGrpc.ClusterElementDefinitionFacadeRemoteServiceBlockingStub;
 import com.bytechef.ee.platform.component.remote.grpc.proto.ClusterElementExecuteDynamicPropertiesRequest;
@@ -24,12 +26,16 @@ import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
+import io.grpc.StatusRuntimeException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.stereotype.Component;
@@ -59,6 +65,17 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
         this.executionDeadline = grpc.getExecutionDeadline();
         this.grpcChannels = grpcChannels;
         this.workerInstances = new WorkerInstances(discoveryClient);
+    }
+
+    @Override
+    public void checkToolEnabled(String componentName, int componentVersion, String clusterElementName) {
+        ClusterElementCheckToolEnabledRequest request = ClusterElementCheckToolEnabledRequest.newBuilder()
+            .setComponentName(componentName)
+            .setComponentVersion(componentVersion)
+            .setClusterElementName(clusterElementName)
+            .build();
+
+        callTool(() -> getStub(componentName).checkToolEnabled(request));
     }
 
     @Override
@@ -204,7 +221,7 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
             builder.setConnectionId(connectionId);
         }
 
-        ValueResponse valueResponse = getStub(componentName).listMcpTools(builder.build());
+        ValueResponse valueResponse = callTool(() -> getStub(componentName).listMcpTools(builder.build()));
 
         return componentProtoMapper.toMcpRemoteTools(valueResponse.getValue());
     }
@@ -226,15 +243,31 @@ public class RemoteClusterElementDefinitionFacadeClient implements ClusterElemen
             builder.setConnectionId(connectionId);
         }
 
-        ValueResponse valueResponse = getStub(componentName).callMcpTool(builder.build());
+        ValueResponse valueResponse = callTool(() -> getStub(componentName).callMcpTool(builder.build()));
 
         Map<String, Object> result = componentProtoMapper.toMap(valueResponse.getValue());
 
         return result == null ? Map.of() : result;
     }
 
+    private static <T> T callTool(Supplier<T> toolCall) {
+        try {
+            return toolCall.get();
+        } catch (StatusRuntimeException statusRuntimeException) {
+            Optional<ComponentDisabledException> componentDisabledExceptionOptional =
+                ComponentDisabledErrors.fetchException(statusRuntimeException.getTrailers());
+
+            if (componentDisabledExceptionOptional.isPresent()) {
+                throw componentDisabledExceptionOptional.get();
+            }
+
+            throw statusRuntimeException;
+        }
+    }
+
     private Object executeTool(ClusterElementExecuteToolRequest.Builder builder) {
-        ValueResponse valueResponse = getStub(builder.getComponentName()).executeTool(builder.build());
+        ValueResponse valueResponse = callTool(
+            () -> getStub(builder.getComponentName()).executeTool(builder.build()));
 
         return componentProtoMapper.toObject(valueResponse.getValue());
     }

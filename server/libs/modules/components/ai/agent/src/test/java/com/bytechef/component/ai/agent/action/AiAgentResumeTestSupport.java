@@ -16,11 +16,13 @@
 
 package com.bytechef.component.ai.agent.action;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -34,6 +36,7 @@ import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -42,9 +45,11 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ChatMemoryFunction;
+import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Instant;
 import java.util.Arrays;
@@ -82,6 +87,8 @@ import reactor.core.publisher.Flux;
  */
 final class AiAgentResumeTestSupport {
 
+    static final String COMPONENT_DISABLED_MESSAGE =
+        "Component 'testComponent' is disabled by an administrator and cannot be executed.";
     static final String CONVERSATION_ID = "conversation_1";
     static final String FAILING_TOOL_NAME = "failingApproval";
     static final String LOOK_UP_TOOL_NAME = "lookUp";
@@ -174,6 +181,12 @@ final class AiAgentResumeTestSupport {
         }
 
         return clusterElementDefinitionService;
+    }
+
+    static void disableTestTools(ClusterElementDefinitionService clusterElementDefinitionService) {
+        doThrow(new ComponentDisabledException(COMPONENT_DISABLED_MESSAGE, mock(ErrorType.class)))
+            .when(clusterElementDefinitionService)
+            .checkToolEnabled("testComponent", 1, "testTools");
     }
 
     static Parameters createInputParameters(String responseFormat) {
@@ -472,5 +485,45 @@ final class AiAgentResumeTestSupport {
             .description(name + " tool")
             .inputSchema("{\"type\":\"object\",\"properties\":{}}")
             .build();
+    }
+
+    static String getLastToolResult(ScriptedToolCallChatModel chatModel) {
+        List<Prompt> prompts = chatModel.getPrompts();
+
+        assertThat(prompts).hasSize(2);
+
+        List<ToolResponseMessage.ToolResponse> toolResponses = getLastToolResponses(prompts.getLast());
+
+        assertThat(toolResponses).hasSize(1);
+
+        ToolResponseMessage.ToolResponse toolResponse = toolResponses.getFirst();
+
+        return toolResponse.responseData();
+    }
+
+    static List<ToolResponseMessage.ToolResponse> getLastToolResponses(Prompt prompt) {
+        List<Message> messages = prompt.getInstructions();
+
+        ToolResponseMessage toolResponseMessage = (ToolResponseMessage) messages.getLast();
+
+        return toolResponseMessage.getResponses();
+    }
+
+    static @Nullable String getText(ChatResponse chatResponse) {
+        Generation generation = Objects.requireNonNull(chatResponse.getResult());
+
+        AssistantMessage assistantMessage = generation.getOutput();
+
+        return assistantMessage.getText();
+    }
+
+    static ClusterElementCallRecord findRecord(List<ClusterElementCallRecord> records, String id) {
+        for (ClusterElementCallRecord record : records) {
+            if (id.equals(record.id())) {
+                return record;
+            }
+        }
+
+        throw new AssertionError("No call record with id " + id);
     }
 }
