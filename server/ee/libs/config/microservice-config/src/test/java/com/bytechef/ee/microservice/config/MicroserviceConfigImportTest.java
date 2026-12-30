@@ -45,7 +45,7 @@ class MicroserviceConfigImportTest {
         ConfigurableEnvironment environment = environment();
 
         assertThat(environment.getProperty("management.endpoints.web.exposure.include"))
-            .isEqualTo("health,info,metrics,prometheus");
+            .isEqualTo("health,info,metrics");
     }
 
     private ConfigurableEnvironment environment(String... profiles) {
