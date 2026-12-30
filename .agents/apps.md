@@ -1227,7 +1227,8 @@ yet, and nothing starts a conversation.
   On a deployed instance an own agent is never read from the draft. The dialog that confirms the needs of a version passes
   `projectVersion` and `choices` to `appInstanceAgents`: an own agent is read from that version, and another project's
   agent from the chosen deployment, or from the last published version while none is chosen. So the list is what the
-  person confirms.
+  person confirms. The dialog does not confirm while the list is missing, could not be loaded or is `UNREADABLE`; `HIDDEN`
+  is no obstacle.
 - **Who sees the abilities.** `APP_VIEW` on the app and `isAgentVisible` for the agent's project. Everybody else gets the
   state `HIDDEN` with the label of the need. A nested agent of a project the caller cannot see is one hidden line. No
   route of `/api/app/v1` gives any of this. `AppAgentFacade` answers for the draft (`getAppAgents`) and for an instance
