@@ -60,14 +60,11 @@ public class ScriptJavaScriptTool {
                         .languageId("javascript")
                         .defaultValue(
                             """
-                                function perform(input, connection, context) {
+                                function perform(input, context) {
                                     // input holds the values defined in the Input panel (top right of this editor).
                                     //
-                                    // connection holds the parameters of each connection defined in the
-                                    // Connections panel (bottom right of this editor), keyed by its name:
-                                    // const token = connection["my_connection"].token;
-                                    //
-                                    // Reach another component's action through the context:
+                                    // Call an action of a component that has a connection in the Connections panel
+                                    // (bottom right of this editor). The last argument is the name of that connection:
                                     // const response = context.component.httpClient.get(
                                     //     {uri: "https://api.example.com/items"}, "my_connection");
 

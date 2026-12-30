@@ -54,12 +54,13 @@ public class PolyglotEngine {
         ScriptSandboxMode mode, @Nullable Duration timeout, String languageId, Parameters inputParameters,
         @Nullable Map<String, ComponentConnection> componentConnections, JobContextAware jobContextAware) {
 
-        return execute(mode, timeout, languageId, inputParameters, componentConnections, true, jobContextAware);
+        return execute(mode, timeout, languageId, inputParameters, componentConnections, ScriptCaller.WORKFLOW,
+            jobContextAware);
     }
 
     public Object execute(
         ScriptSandboxMode mode, @Nullable Duration timeout, String languageId, Parameters inputParameters,
-        @Nullable Map<String, ComponentConnection> componentConnections, boolean exposeConnectionParameters,
+        @Nullable Map<String, ComponentConnection> componentConnections, ScriptCaller scriptCaller,
         JobContextAware jobContextAware) {
 
         return PolyglotSandbox.call(mode, languageId, timeout, polyglotContext -> {
@@ -78,7 +79,8 @@ public class PolyglotEngine {
 
             PolyglotComponentCatalog componentCatalog = new PolyglotComponentCatalog(applicationContext);
             ComponentActionInvoker componentActionInvoker = new PolyglotComponentActionInvoker(
-                applicationContext, scriptComponentConnections, jobContextAware, componentCatalog);
+                applicationContext, scriptComponentConnections, scriptCaller, jobContextAware,
+                componentCatalog);
 
             ContextProxyObject contextProxyObject = new ContextProxyObject(
                 languageId, componentActionInvoker, componentCatalog,
@@ -95,7 +97,7 @@ public class PolyglotEngine {
 
             if (GuestFunctions.getRequiredParameterCount(polyglotContext, languageId, performFunction, 2) >= 3) {
                 Map<String, ComponentConnection> exposedComponentConnections =
-                    exposeConnectionParameters ? scriptComponentConnections : Map.of();
+                    scriptCaller == ScriptCaller.WORKFLOW ? scriptComponentConnections : Map.of();
 
                 value = performFunction.execute(
                     PolyglotValues.copyToGuestValue(inputMap, languageId),

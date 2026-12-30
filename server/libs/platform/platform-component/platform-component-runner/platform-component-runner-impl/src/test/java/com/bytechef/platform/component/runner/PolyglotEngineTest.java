@@ -105,14 +105,15 @@ class PolyglotEngineTest {
     }
 
     @Test
-    void testExecuteJavaScriptWithoutExposedConnectionParameters() {
+    void testExecuteJavaScriptByAnAgentPassesNoConnectionParameters() {
         Parameters inputParameters = ParametersFactory.create(
             Map.of(
                 INPUT, Map.of(),
                 SCRIPT, "function perform(input, connection, context) {\n\treturn Object.keys(connection).length;\n}"));
 
         Object result = polyglotEngine.execute(
-            ScriptSandboxMode.STRICT, null, "js", inputParameters, COMPONENT_CONNECTIONS, false, jobContextAware);
+            ScriptSandboxMode.STRICT, null, "js", inputParameters, COMPONENT_CONNECTIONS, ScriptCaller.AGENT_TOOL,
+            jobContextAware);
 
         assertThat(result).isEqualTo(0);
     }

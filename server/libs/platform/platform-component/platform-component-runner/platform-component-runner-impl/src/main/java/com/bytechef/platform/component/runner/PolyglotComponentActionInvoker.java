@@ -16,14 +16,21 @@
 
 package com.bytechef.platform.component.runner;
 
+import com.bytechef.atlas.configuration.constant.WorkflowConstants;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.code.ClusterElementComposer;
 import com.bytechef.platform.ai.code.CodeCallSuspension;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.definition.ActionContextAware;
+import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.polyglot.ComponentActionInvoker;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
+import com.bytechef.platform.definition.WorkflowNodeType;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import javax.annotation.Nullable;
@@ -38,15 +45,18 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
     private final Map<String, ComponentConnection> componentConnections;
     private final JobContextAware jobContextAware;
     private final PolyglotComponentCatalog componentCatalog;
+    private final ScriptCaller scriptCaller;
 
     PolyglotComponentActionInvoker(
         ApplicationContext applicationContext, Map<String, ComponentConnection> componentConnections,
-        JobContextAware jobContextAware, PolyglotComponentCatalog componentCatalog) {
+        ScriptCaller scriptCaller, JobContextAware jobContextAware,
+        PolyglotComponentCatalog componentCatalog) {
 
         this.applicationContext = applicationContext;
         this.componentConnections = componentConnections;
         this.jobContextAware = jobContextAware;
         this.componentCatalog = componentCatalog;
+        this.scriptCaller = scriptCaller;
     }
 
     @Override
@@ -59,27 +69,147 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         ComponentDefinition componentDefinition = componentCatalog.getComponentDefinition(componentName);
 
+        if (scriptCaller != ScriptCaller.WORKFLOW) {
+            checkCodeComponent(componentDefinition.getName());
+        }
+
+        if (scriptCaller == ScriptCaller.AGENT_TOOL) {
+            checkConnectedComponent(componentDefinition.getName());
+        }
+
         ComponentConnection componentConnection = connectionName == null
             ? getFirstComponentConnection(componentDefinition.getName()) : getComponentConnection(connectionName);
+
+        if (scriptCaller != ScriptCaller.WORKFLOW && componentConnection != null) {
+            checkComponentConnection(componentConnection, componentDefinition.getName());
+        }
 
         ActionDefinitionService actionDefinitionService = applicationContext.getBean(ActionDefinitionService.class);
 
         CodeCallSuspension.checkClusterElements(clusterElements);
 
         ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
-            clusterElements, componentConnections, this::getFirstComponentConnection);
+            clusterElements, componentConnections, this::getClusterElementComponentConnection);
 
-        ActionContext newActionContext = jobContextAware.toActionContext(
+        Map<String, ComponentConnection> callComponentConnections = composedClusterElements.connections();
+
+        if (scriptCaller != ScriptCaller.WORKFLOW) {
+            callComponentConnections = new HashMap<>();
+
+            checkClusterElements(
+                composedClusterElements.extensions(), composedClusterElements.connections(), callComponentConnections);
+
+            if (!componentDefinition.isClusterRoot()) {
+                callComponentConnections = Map.of();
+            }
+        }
+
+        JobContextAware callContextAware = getCallContextAware();
+
+        ActionContext newActionContext = callContextAware.toActionContext(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection);
 
         Object result = actionDefinitionService.executePerformForPolyglot(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, (Map) input,
-            componentConnection, composedClusterElements.connections(), composedClusterElements.extensions(),
+            componentConnection, callComponentConnections, composedClusterElements.extensions(),
             jobContextAware.getEnvironmentId(), newActionContext);
 
         CodeCallSuspension.checkNotSuspended(newActionContext);
 
         return result;
+    }
+
+    private JobContextAware getCallContextAware() {
+        if (jobContextAware instanceof ClusterElementContextAware clusterElementContextAware) {
+            return clusterElementContextAware.withoutRunControl();
+        }
+
+        if (scriptCaller != ScriptCaller.WORKFLOW && jobContextAware instanceof ActionContextAware actionContextAware) {
+            return actionContextAware.withoutRunControl();
+        }
+
+        return jobContextAware;
+    }
+
+    private void checkClusterElements(
+        Map<?, ?> extensions, Map<String, ComponentConnection> composedConnections,
+        Map<String, ComponentConnection> clusterElementConnections) {
+
+        if (!(extensions.get(WorkflowExtConstants.CLUSTER_ELEMENTS) instanceof Map<?, ?> clusterElements)) {
+            return;
+        }
+
+        for (Object value : clusterElements.values()) {
+            List<?> elements = value instanceof List<?> list ? list : List.of(value);
+
+            for (Object element : elements) {
+                Map<?, ?> elementMap = (Map<?, ?>) element;
+
+                String name = (String) elementMap.get(WorkflowConstants.NAME);
+                WorkflowNodeType workflowNodeType = WorkflowNodeType.ofType(
+                    (String) elementMap.get(WorkflowConstants.TYPE));
+
+                String componentName = getComponentName(workflowNodeType.name());
+
+                checkCodeComponent(componentName);
+                checkCodeClusterElement(componentName, workflowNodeType.operation());
+
+                if (scriptCaller == ScriptCaller.AGENT_TOOL) {
+                    checkConnectedComponent(componentName);
+                }
+
+                ComponentConnection componentConnection = composedConnections.get(name);
+
+                if (componentConnection != null) {
+                    checkComponentConnection(componentConnection, componentName);
+
+                    clusterElementConnections.put(name, componentConnection);
+                }
+
+                checkClusterElements(elementMap, composedConnections, clusterElementConnections);
+            }
+        }
+    }
+
+    private static void checkCodeClusterElement(String componentName, String clusterElementName) {
+        if (CodeComponents.isCodeClusterElement(componentName, clusterElementName)) {
+            throw new IllegalStateException(
+                "A script that an AI agent runs cannot use %s of the component %s, because it runs commands".formatted(
+                    clusterElementName, componentName));
+        }
+    }
+
+    private static void checkCodeComponent(String componentName) {
+        if (CodeComponents.isCodeComponent(componentName)) {
+            throw new IllegalStateException(
+                "A script that an AI agent runs cannot call the component %s, because it runs code"
+                    .formatted(componentName));
+        }
+    }
+
+    private static void checkComponentConnection(ComponentConnection componentConnection, String componentName) {
+        if (!Objects.equals(componentConnection.getComponentName(), componentName)) {
+            throw new IllegalArgumentException(
+                "The connection belongs to the component %s, so it cannot be used with the component %s".formatted(
+                    componentConnection.getComponentName(), componentName));
+        }
+    }
+
+    private void checkConnectedComponent(String componentName) {
+        boolean connected = componentConnections.values()
+            .stream()
+            .anyMatch(componentConnection -> Objects.equals(componentConnection.getComponentName(), componentName));
+
+        if (!connected) {
+            throw new IllegalStateException(
+                ("A script tool of an AI agent cannot call the component %s, because no connection for it is set on " +
+                    "the tool").formatted(componentName));
+        }
+    }
+
+    private @Nullable ComponentConnection getClusterElementComponentConnection(String componentName) {
+        return getFirstComponentConnection(
+            scriptCaller == ScriptCaller.WORKFLOW ? componentName : getComponentName(componentName));
     }
 
     private ComponentConnection getComponentConnection(String connectionName) {
@@ -90,6 +220,12 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
         }
 
         return toComponentConnection(componentConnection);
+    }
+
+    private String getComponentName(String name) {
+        ComponentDefinition componentDefinition = componentCatalog.getComponentDefinition(name);
+
+        return componentDefinition.getName();
     }
 
     private @Nullable ComponentConnection getFirstComponentConnection(String componentName) {

@@ -27,6 +27,7 @@ import com.bytechef.component.ai.agent.utils.cluster.subagent.TenantAwareTaskRep
 import com.bytechef.component.ai.agent.utils.cluster.subagent.ToolCallLoggingSubagentExecutor;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.ai.llm.tool.ClusterElementCallObservingToolCallback;
+import com.bytechef.component.ai.llm.tool.ClusterElementConnections;
 import com.bytechef.component.ai.llm.tool.ClusterElementToolCallbacks;
 import com.bytechef.component.ai.llm.tool.ToolCallLoggingToolCallback;
 import com.bytechef.component.definition.ActionContext;
@@ -115,7 +116,9 @@ public class AiAgentUtilsTaskTool {
             subagentClusterElement -> resolveChatModel(
                 ClusterElementMap.of(subagentClusterElement.getExtensions()), componentConnections, context),
             subagentClusterElement -> buildSubagentToolCallbacks(
-                subagentClusterElement, componentConnections, context));
+                subagentClusterElement,
+                ClusterElementConnections.of(clusterElementMap, subagentClusterElement, componentConnections),
+                context));
 
         TenantAwareTaskRepository taskRepository = new TenantAwareTaskRepository(executorService);
 
@@ -184,7 +187,10 @@ public class AiAgentUtilsTaskTool {
                 ClusterElementCallObservingToolCallback.wrap(
                     ToolCallLoggingToolCallback.wrap(
                         clusterElementToolCallbacks.buildNonSuspending(
-                            toolClusterElement, componentConnections, (ActionContext) context),
+                            toolClusterElement,
+                            ClusterElementConnections.of(
+                                subagentClusterElementMap, toolClusterElement, componentConnections),
+                            (ActionContext) context),
                         context),
                     toolClusterElement.getWorkflowNodeName(), toolClusterElement.getComponentName(), context));
         }

@@ -19,6 +19,15 @@ tasks.named<Test>("test") {
     inputs.files(rootProject.subprojects.map { it.buildFile })
         .withPropertyName("buildFiles")
         .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(
+        listOf("server/libs/modules/components", "server/ee/libs/modules/components").map { componentsDir ->
+            rootProject.fileTree(componentsDir) {
+                include("**/src/main/java/**/*.java", "**/src/test/resources/definition/*.json")
+                exclude("**/build/**")
+            }
+        })
+        .withPropertyName("componentSources")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 
     if (providers.gradleProperty("freezeArchitectureViolations").isPresent) {
         systemProperty("archunit.freeze.refreeze", "true")

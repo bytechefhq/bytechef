@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -34,6 +35,7 @@ import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.test.definition.MockParametersFactory;
+import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallEvent;
 import com.bytechef.platform.component.definition.ai.agent.ClusterElementCallRecord;
@@ -136,6 +138,43 @@ class AiAgentUtilsTaskToolTest {
         assertThat(events).extracting(event -> event.record()
             .componentName())
             .containsOnly("httpClient");
+    }
+
+    @Test
+    void testASubagentToolDoesNotGetTheConnectionsOfTheOtherTools() {
+        AiAgentToolFacade aiAgentToolFacade = mock(AiAgentToolFacade.class);
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        when(clusterElementDefinitionService.<MultipleConnectionsToolFunction>getClusterElement(
+            eq("script"), eq(1), any())).thenReturn(mock(MultipleConnectionsToolFunction.class));
+        when(aiAgentToolFacade.getFunctionToolCallback(any(ClusterElement.class), anyMap(), any(), any()))
+            .thenReturn(namedToolCallback("script"));
+
+        ClusterElement subagentClusterElement = new ClusterElement(
+            null, null,
+            Map.of(
+                "clusterElements",
+                Map.of(
+                    "tools",
+                    List.of(
+                        Map.of("name", "script_1", "type", "script/v1/python"),
+                        Map.of(
+                            "name", "script_2", "type", "script/v1/javaScript", "connections",
+                            Map.of("gmail", Map.of("componentName", "gmail", "componentVersion", 1)))))),
+            null, "aiAgentUtils/v1/subagentTool", Map.of("subagentName", "Analyst"), "subagent_1");
+
+        ComponentConnection componentConnection = new ComponentConnection("gmail", 1, 1L, Map.of(), null);
+
+        new AiAgentUtilsTaskTool(aiAgentToolFacade, clusterElementDefinitionService, List.of())
+            .buildSubagentToolCallbacks(
+                subagentClusterElement, Map.of("gmail", componentConnection), mock(ActionContextAware.class));
+
+        verify(aiAgentToolFacade).getFunctionToolCallback(
+            argThat(clusterElement -> "script_1".equals(clusterElement.getWorkflowNodeName())), eq(Map.of()), any(),
+            any());
+        verify(aiAgentToolFacade).getFunctionToolCallback(
+            argThat(clusterElement -> "script_2".equals(clusterElement.getWorkflowNodeName())),
+            eq(Map.of("gmail", componentConnection)), any(), any());
     }
 
     @Test
