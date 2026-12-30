@@ -117,7 +117,10 @@ An unset limit is not enforced, and a value of `0` or less stops the server from
 | Test run in the workflow editor | Not counted | Not counted |
 
 When a trigger that waits for the result returns several items, only the first run can be refused. The runs of
-the other items start even when the limit is reached, so a call is never answered halfway.
+the other items start even when the limit is reached, so a call is never answered halfway. They take a place
+while they run, and they do not count per minute.
+
+A start that is refused because too many runs are in progress does not use up the runs per minute.
 
 ### What a caller of a refused run receives
 
@@ -136,6 +139,9 @@ A run that made no progress for longer than `BYTECHEF_PLAN_LIMITS_STALE_EXECUTIO
 longer takes a place, so that a run that was lost in a crash does not block the tenant. A run makes progress when one
 of its top-level steps finishes. Keep the value longer than your longest step: the default is one hour longer than the
 default task timeout of 24 hours. If you raise `BYTECHEF_WORKER_TASK_DEFAULT_TIMEOUT`, raise this value too.
+
+A run that was created but did not start its first step, for example because the message broker was not reachable, takes
+a place for 15 minutes.
 
 ## Several nodes
 
