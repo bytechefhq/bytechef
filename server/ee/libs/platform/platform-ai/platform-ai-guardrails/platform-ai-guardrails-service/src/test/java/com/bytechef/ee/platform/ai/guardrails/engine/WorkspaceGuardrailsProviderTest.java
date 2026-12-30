@@ -127,6 +127,12 @@ class WorkspaceGuardrailsProviderTest {
     }
 
     @Test
+    void testNoComponentToolCanCarryTheNameOfAToolThatGetsSecrets() {
+        assertThat(WorkspaceGuardrailsProviderImpl.DEFINITION_WRITING_TOOL_NAMES).noneMatch(
+            toolName -> toolName.contains("_"));
+    }
+
+    @Test
     void testEachSwitchHidesItsOwnKind() {
         String text = "jane.doe@example.com AKIAIOSFODNN7EXAMPLE";
 

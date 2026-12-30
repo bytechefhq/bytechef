@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -68,6 +70,7 @@ class SecretRestoringTest {
     private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
         .build();
     private static final String SECRET = "AKIAIOSFODNN7EXAMPLE";
+    private static final String SECRET_BODY = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC";
     private static final Pattern TOKEN_PATTERN = Pattern.compile("\\[REDACTED_SECRET_\\d+_[a-z0-9]{8}]");
     private static final long WORKSPACE_ID = 7L;
 
@@ -203,6 +206,83 @@ class SecretRestoringTest {
 
             assertThat(callGuarded(serverToolCallback, toolCall.arguments())).isEqualTo("saved");
             verify(toolCallback).call("{\"definition\":\"" + SECRET + "\"}");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0BAQEFAASC\n-----END PRIVATE KEY-----",
+        "aws_secret=\"MIIEvQIBADANBgkqhkiG9w0BAQEFAASCabcd1234\""
+    })
+    void testSecretWithEscapedCharactersIsHiddenInResultsAndErrors(String secret) {
+        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.COPILOT);
+
+        ToolCallingChatModel toolCallingChatModel = new ToolCallingChatModel("updateWorkflow");
+
+        toolCallingChatModel.nested = true;
+
+        String restoredArguments = workspaceGuardrails.restoreSecrets(
+            "updateWorkflow", call(workspaceGuardrails, toolCallingChatModel, "Use " + secret));
+
+        JsonNode argumentsJsonNode = OBJECT_MAPPER.readTree(restoredArguments);
+
+        JsonNode definitionJsonNode = argumentsJsonNode.get("definition");
+
+        String definition = definitionJsonNode.asString();
+
+        String unicodeEscapedDefinition = definition.replace("-", "\\u002d")
+            .replace("=", "\\u003d");
+        String nestedResult = OBJECT_MAPPER.writeValueAsString(Map.of("definition", definition));
+
+        assertThat(restoredArguments).contains(SECRET_BODY);
+        assertThat(
+            List.of(
+                "Cannot save " + secret, "Cannot save " + definition, "Cannot save " + restoredArguments,
+                "Cannot save " + OBJECT_MAPPER.writeValueAsString(Map.of("result", nestedResult)), definition,
+                restoredArguments, OBJECT_MAPPER.writeValueAsString(Map.of("result", nestedResult)),
+                OBJECT_MAPPER.writeValueAsString(Map.of("definition", unicodeEscapedDefinition))))
+                    .allSatisfy(
+                        text -> assertThat(workspaceGuardrails.hideSecrets("updateWorkflow", text))
+                            .doesNotContain(SECRET_BODY)
+                            .containsPattern(TOKEN_PATTERN));
+    }
+
+    @Test
+    void testSecretInACauseOfASuppressedExceptionIsHidden() {
+        IllegalStateException causeException = new IllegalStateException("Cannot write " + SECRET);
+        IllegalStateException suppressedException = new IllegalStateException("Cannot close", causeException);
+        IllegalStateException exception = new IllegalStateException("Cannot save");
+
+        exception.addSuppressed(suppressedException);
+        causeException.initCause(exception);
+
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("updateWorkflow")
+                .description("Saves")
+                .inputSchema("{}")
+                .build());
+        when(toolCallback.call(any())).thenThrow(exception);
+
+        ChatModel chatModel = CatalogGuardedChatModel.of(
+            new ToolCallingChatModel("updateWorkflow"), List.of(workspaceGuardrailsProvider));
+
+        AiUsageContextHolder.runWith(createContext(AiUsageSource.COPILOT), () -> {
+            AssistantMessage assistantMessage = getOutput(chatModel.call(new Prompt("Use the key " + SECRET)));
+
+            List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+
+            AssistantMessage.ToolCall toolCall = toolCalls.getFirst();
+
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+
+            assertThatThrownBy(() -> callGuarded(serverToolCallback, toolCall.arguments()))
+                .hasMessage("Cannot save")
+                .hasNoCause()
+                .hasNoSuppressedExceptions();
         });
     }
 

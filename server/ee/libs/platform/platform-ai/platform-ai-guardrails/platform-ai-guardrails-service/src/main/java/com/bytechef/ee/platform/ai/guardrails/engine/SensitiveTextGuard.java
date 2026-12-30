@@ -8,6 +8,7 @@
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
 import com.bytechef.ee.platform.ai.guardrails.exception.GuardrailsViolationException;
+import com.bytechef.platform.ai.guardrails.EscapedForms;
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import com.bytechef.platform.ai.sensitivedata.SensitiveSpan;
@@ -132,7 +133,7 @@ final class SensitiveTextGuard {
     }
 
     String hideSecrets(String toolName, String text) {
-        return isSecretRestored(toolName) ? hide(text, secretValues) : text;
+        return isSecretRestored(toolName) ? hideSecrets(text) : text;
     }
 
     void reportChangedTokens(String text) {
@@ -358,14 +359,20 @@ final class SensitiveTextGuard {
                 knownValues.add(sensitiveValue, secretToken, partOfWord);
                 knownValues.add(secret, secretToken, partOfWord);
 
-                secretValues.add(sensitiveValue, secretToken, true);
-                secretValues.add(secret, secretToken, true);
+                addSecretValues(sensitiveValue, secretToken);
+                addSecretValues(secret, secretToken);
             } else {
                 knownValues.add(sensitiveValue, replacer.apply(sensitiveSpan), partOfWord);
             }
 
             guardrailsMetrics.record(
                 sensitiveSpan.kind() == SensitiveKind.SECRET ? "secret_redacted" : "pii_tokenized");
+        }
+    }
+
+    private void addSecretValues(String secret, String secretToken) {
+        for (String escapedForm : EscapedForms.of(secret)) {
+            secretValues.add(escapedForm, secretToken, true);
         }
     }
 
@@ -510,6 +517,25 @@ final class SensitiveTextGuard {
             value, jsonNode.isNumber() ? numberTokens::add : stringTokens::add);
 
         return hiddenValue.equals(value) ? jsonNode : jsonNodeFactory.stringNode(hiddenValue);
+    }
+
+    private String hideSecrets(String text) {
+        JsonNode jsonNode = parse(text);
+
+        if (jsonNode == null) {
+            return hide(text, secretValues);
+        }
+
+        JsonNode hiddenJsonNode = mapStrings(jsonNode, this::hideNestedSecrets, UnaryOperator.identity());
+
+        return hide(
+            hiddenJsonNode.equals(jsonNode) ? text : objectMapper.writeValueAsString(hiddenJsonNode), secretValues);
+    }
+
+    private JsonNode hideNestedSecrets(String value) {
+        JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
+
+        return jsonNodeFactory.stringNode(parse(value) == null ? value : hideSecrets(value));
     }
 
     private boolean isSecretRestored(String toolName) {

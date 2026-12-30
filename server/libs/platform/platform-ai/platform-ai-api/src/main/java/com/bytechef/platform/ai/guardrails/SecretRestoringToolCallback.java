@@ -17,10 +17,12 @@
 package com.bytechef.platform.ai.guardrails;
 
 import com.bytechef.platform.ai.usage.RunEndingFailure;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
@@ -105,7 +107,7 @@ final class SecretRestoringToolCallback implements ToolCallback {
     private RuntimeException hideSecrets(
         List<WorkspaceGuardrails> workspaceGuardrails, RuntimeException exception) {
 
-        List<Throwable> throwables = getThrowables(exception);
+        Set<Throwable> throwables = getThrowables(exception);
 
         boolean runEnded = throwables.stream()
             .anyMatch(RunEndingFailure.class::isInstance);
@@ -140,21 +142,22 @@ final class SecretRestoringToolCallback implements ToolCallback {
         return new ToolContext(context);
     }
 
-    private static List<Throwable> getThrowables(Throwable throwable) {
-        List<Throwable> throwables = new ArrayList<>();
-        Throwable curThrowable = throwable;
-
-        while (curThrowable != null && !throwables.contains(curThrowable)) {
-            throwables.add(curThrowable);
-
-            for (Throwable suppressedThrowable : curThrowable.getSuppressed()) {
-                if (!throwables.contains(suppressedThrowable)) {
-                    throwables.add(suppressedThrowable);
-                }
-            }
-
-            curThrowable = curThrowable.getCause();
+    private static void addThrowables(Set<Throwable> throwables, @Nullable Throwable throwable) {
+        if (throwable == null || !throwables.add(throwable)) {
+            return;
         }
+
+        addThrowables(throwables, throwable.getCause());
+
+        for (Throwable suppressedThrowable : throwable.getSuppressed()) {
+            addThrowables(throwables, suppressedThrowable);
+        }
+    }
+
+    private static Set<Throwable> getThrowables(Throwable throwable) {
+        Set<Throwable> throwables = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        addThrowables(throwables, throwable);
 
         return throwables;
     }
