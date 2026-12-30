@@ -37,6 +37,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.core.io.JsonStringEncoder;
 
 /**
  * @author Ivica Cardic
@@ -256,9 +257,12 @@ class ConnectionValueMasker {
     }
 
     private static Stream<String> getForms(String secret) {
+        JsonStringEncoder jsonStringEncoder = JsonStringEncoder.getInstance();
+
+        String jsonEscapedSecret = String.valueOf(jsonStringEncoder.quoteAsCharArray(secret));
         String urlEncodedSecret = EncodingUtils.urlEncode(secret);
 
-        return Stream.of(secret, urlEncodedSecret, urlEncodedSecret.replace("+", "%20"));
+        return Stream.of(secret, jsonEscapedSecret, urlEncodedSecret, urlEncodedSecret.replace("+", "%20"));
     }
 
     private static boolean isSecretName(String name) {
