@@ -25,11 +25,13 @@ import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.platform.configuration.workflow.WorkflowUpdateGuard;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.PrincipalEnvironment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ChatModel;
@@ -51,19 +53,26 @@ public class WorkflowDescriptionCopilotGeneratorImpl implements WorkflowDescript
     private final WorkflowService workflowService;
     private final WorkflowDescriptionPromptBuilder promptBuilder;
     private final ObjectProvider<MeterRegistry> meterRegistryProvider;
+    private final List<WorkflowUpdateGuard> workflowUpdateGuards;
 
     public WorkflowDescriptionCopilotGeneratorImpl(
         OverrideChatClientResolver overrideChatClientResolver, WorkflowService workflowService,
-        WorkflowDescriptionPromptBuilder promptBuilder, ObjectProvider<MeterRegistry> meterRegistryProvider) {
+        WorkflowDescriptionPromptBuilder promptBuilder, ObjectProvider<MeterRegistry> meterRegistryProvider,
+        List<WorkflowUpdateGuard> workflowUpdateGuards) {
 
         this.overrideChatClientResolver = overrideChatClientResolver;
         this.workflowService = workflowService;
         this.promptBuilder = promptBuilder;
         this.meterRegistryProvider = meterRegistryProvider;
+        this.workflowUpdateGuards = workflowUpdateGuards;
     }
 
     @Override
     public WorkflowDescriptionCopilotResult generate(WorkflowDescriptionCopilotRequest request) {
+        for (WorkflowUpdateGuard workflowUpdateGuard : workflowUpdateGuards) {
+            workflowUpdateGuard.checkAccessible(request.workflowId());
+        }
+
         long effectiveEnvironmentId = PrincipalEnvironment.resolveEffectiveEnvironmentId(request.environmentId());
 
         if (effectiveEnvironmentId != request.environmentId()) {
