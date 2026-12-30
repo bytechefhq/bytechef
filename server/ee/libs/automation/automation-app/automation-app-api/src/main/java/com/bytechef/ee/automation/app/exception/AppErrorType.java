@@ -123,6 +123,11 @@ public class AppErrorType extends AbstractErrorType {
     public static final AppErrorType APP_FILE_NOT_RECEIVED = new AppErrorType(206);
     public static final AppErrorType APP_AGENT_UNAVAILABLE = new AppErrorType(207);
     public static final AppErrorType APP_AGENT_NOT_BINDABLE = new AppErrorType(208);
+    public static final AppErrorType APP_AGENT_NOT_FOUND = new AppErrorType(209);
+    public static final AppErrorType APP_CONVERSATION_NOT_FOUND = new AppErrorType(210);
+    public static final AppErrorType APP_CHAT_ANSWER_RUNNING = new AppErrorType(211);
+    public static final AppErrorType APP_CHAT_MESSAGE_INVALID = new AppErrorType(212);
+    public static final AppErrorType APP_CHAT_DAILY_LIMIT_REACHED = new AppErrorType(213);
 
     private static final Map<Integer, String> NAMES = Map.ofEntries(
         Map.entry(APP_NAME_ALREADY_EXISTS.getErrorKey(), "APP_NAME_ALREADY_EXISTS"),
@@ -222,7 +227,12 @@ public class AppErrorType extends AbstractErrorType {
         Map.entry(APP_FILE_NOT_READ.getErrorKey(), "APP_FILE_NOT_READ"),
         Map.entry(APP_FILE_NOT_RECEIVED.getErrorKey(), "APP_FILE_NOT_RECEIVED"),
         Map.entry(APP_AGENT_UNAVAILABLE.getErrorKey(), "APP_AGENT_UNAVAILABLE"),
-        Map.entry(APP_AGENT_NOT_BINDABLE.getErrorKey(), "APP_AGENT_NOT_BINDABLE"));
+        Map.entry(APP_AGENT_NOT_BINDABLE.getErrorKey(), "APP_AGENT_NOT_BINDABLE"),
+        Map.entry(APP_AGENT_NOT_FOUND.getErrorKey(), "APP_AGENT_NOT_FOUND"),
+        Map.entry(APP_CONVERSATION_NOT_FOUND.getErrorKey(), "APP_CONVERSATION_NOT_FOUND"),
+        Map.entry(APP_CHAT_ANSWER_RUNNING.getErrorKey(), "APP_CHAT_ANSWER_RUNNING"),
+        Map.entry(APP_CHAT_MESSAGE_INVALID.getErrorKey(), "APP_CHAT_MESSAGE_INVALID"),
+        Map.entry(APP_CHAT_DAILY_LIMIT_REACHED.getErrorKey(), "APP_CHAT_DAILY_LIMIT_REACHED"));
 
     private AppErrorType(int errorKey) {
         super(App.class, errorKey);

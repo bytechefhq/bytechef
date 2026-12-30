@@ -21,7 +21,9 @@ public final class AppErrorStatuses {
 
     public static HttpStatus toHttpStatus(int errorKey) {
         if (errorKey == AppErrorType.APP_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.APP_AGENT_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_CONNECTION_NOT_FOUND.getErrorKey() ||
+            errorKey == AppErrorType.APP_CONVERSATION_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_WORKFLOW_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_WORKFLOW_RUN_NOT_FOUND.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_NOT_FOUND.getErrorKey() ||
@@ -58,6 +60,7 @@ public final class AppErrorStatuses {
             errorKey == AppErrorType.APP_BINDING_KEY_ALREADY_EXISTS.getErrorKey() ||
             errorKey == AppErrorType.APP_WORKFLOW_UNAVAILABLE.getErrorKey() ||
             errorKey == AppErrorType.APP_AGENT_UNAVAILABLE.getErrorKey() ||
+            errorKey == AppErrorType.APP_CHAT_ANSWER_RUNNING.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_NOT_CLOSED.getErrorKey() ||
             errorKey == AppErrorType.WORKFLOW_SCHEMA_DECLARES_CALLER.getErrorKey() ||
             errorKey == AppErrorType.APP_API_COLLECTION_UNAVAILABLE.getErrorKey() ||
@@ -120,7 +123,9 @@ public final class AppErrorStatuses {
             return HttpStatus.INSUFFICIENT_STORAGE;
         }
 
-        if (errorKey == AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey()) {
+        if (errorKey == AppErrorType.APP_CALL_LIMIT_EXCEEDED.getErrorKey() ||
+            errorKey == AppErrorType.APP_CHAT_DAILY_LIMIT_REACHED.getErrorKey()) {
+
             return HttpStatus.TOO_MANY_REQUESTS;
         }
 
