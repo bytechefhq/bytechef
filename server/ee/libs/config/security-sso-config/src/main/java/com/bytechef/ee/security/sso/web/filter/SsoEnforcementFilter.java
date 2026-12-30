@@ -10,6 +10,8 @@ package com.bytechef.ee.security.sso.web.filter;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.util.SsoTenants;
+import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
@@ -17,6 +19,9 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Locale;
+import java.util.Optional;
+import org.apache.commons.validator.routines.EmailValidator;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
@@ -29,13 +34,19 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 public class SsoEnforcementFilter extends OncePerRequestFilter {
 
+    private static final EmailValidator EMAIL_VALIDATOR = EmailValidator.getInstance();
+
     private final IdentityProviderService identityProviderService;
     private final SsoTenants ssoTenants;
+    private final UserService userService;
 
     @SuppressFBWarnings("EI")
-    public SsoEnforcementFilter(IdentityProviderService identityProviderService, TenantService tenantService) {
+    public SsoEnforcementFilter(
+        IdentityProviderService identityProviderService, TenantService tenantService, UserService userService) {
+
         this.identityProviderService = identityProviderService;
         this.ssoTenants = new SsoTenants(tenantService);
+        this.userService = userService;
     }
 
     @Override
@@ -45,7 +56,7 @@ public class SsoEnforcementFilter extends OncePerRequestFilter {
         if ("POST".equalsIgnoreCase(request.getMethod()) && "/api/authentication".equals(request.getRequestURI())) {
             String username = request.getParameter("username");
 
-            if (username != null && username.contains("@") && isSsoEnforced(username.trim())) {
+            if (username != null && isSsoEnforced(username.trim())) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json");
                 response.getWriter()
@@ -60,11 +71,24 @@ public class SsoEnforcementFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    private boolean isSsoEnforced(String username) {
-        String domain = username.substring(username.lastIndexOf('@') + 1);
+    private Optional<String> fetchEmail(String username) {
+        if (EMAIL_VALIDATOR.isValid(username)) {
+            return Optional.of(username);
+        }
 
+        return userService.fetchUserByLogin(username.toLowerCase(Locale.ENGLISH))
+            .map(User::getEmail);
+    }
+
+    private Optional<IdentityProvider> fetchIdentityProvider(String username) {
+        return fetchEmail(username)
+            .map(email -> email.substring(email.lastIndexOf('@') + 1))
+            .flatMap(identityProviderService::fetchByDomain);
+    }
+
+    private boolean isSsoEnforced(String username) {
         return ssoTenants.fetchTenantIdByUsername(username)
-            .flatMap(tenantId -> SsoTenants.callInTenant(tenantId, () -> identityProviderService.fetchByDomain(domain)))
+            .flatMap(tenantId -> SsoTenants.callInTenant(tenantId, () -> fetchIdentityProvider(username)))
             .filter(IdentityProvider::isEnforced)
             .isPresent();
     }

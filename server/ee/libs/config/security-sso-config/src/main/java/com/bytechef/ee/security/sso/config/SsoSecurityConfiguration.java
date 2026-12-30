@@ -129,7 +129,7 @@ class SsoSecurityConfiguration {
 
     @Bean
     SecurityConfigurerContributor ssoEnforcementSecurityConfigurerContributor(
-        IdentityProviderService identityProviderService, TenantService tenantService) {
+        IdentityProviderService identityProviderService, TenantService tenantService, UserService userService) {
 
         return new SecurityConfigurerContributor() {
 
@@ -139,7 +139,7 @@ class SsoSecurityConfiguration {
                 T getSecurityConfigurerAdapter() {
 
                 return (T) new SsoEnforcementHttpConfigurer(
-                    new SsoEnforcementFilter(identityProviderService, tenantService));
+                    new SsoEnforcementFilter(identityProviderService, tenantService, userService));
             }
         };
     }
