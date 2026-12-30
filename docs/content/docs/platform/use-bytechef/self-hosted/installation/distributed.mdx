@@ -246,7 +246,8 @@ Each step has an idempotency key for this. It stays the same when the task is de
 the step is retried. A restart of the run keeps it in most cases. The key helps only when the component
 sends it and the downstream API supports it:
 
-- In a workflow, HTTP Client version 2 sends the key when you turn on **Send Idempotency Key**. See
+- In a workflow, the write actions of Stripe always send the key, and HTTP Client version 2 sends it when
+  you turn on **Send Idempotency Key**. See
   [Protect a write against duplicates](/platform/embedded/monitor/failures-and-retries#protect-a-write-against-duplicates)
   for the exceptions and for what is not protected.
 - In your own component, read the key from the action context. See
