@@ -12,4 +12,6 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
     testImplementation("org.springframework.security:spring-security-config")
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-api"))
+
+    testRuntimeOnly(project(":server:libs:core:graphql:graphql-impl"))
 }

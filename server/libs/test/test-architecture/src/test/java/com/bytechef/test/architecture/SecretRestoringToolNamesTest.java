@@ -18,15 +18,15 @@ package com.bytechef.test.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.IOException;
+import com.tngtech.archunit.core.domain.JavaAnnotation;
+import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaField;
+import com.tngtech.archunit.core.domain.JavaMethod;
+import com.tngtech.archunit.core.domain.JavaModifier;
 import java.lang.reflect.Field;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.List;
-import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -36,23 +36,62 @@ class SecretRestoringToolNamesTest {
 
     private static final String PROVIDER_CLASS_NAME =
         "com.bytechef.ee.platform.ai.guardrails.engine.WorkspaceGuardrailsProviderImpl";
+    private static final String TOOL_ANNOTATION = "org.springframework.ai.tool.annotation.Tool";
+    private static final String TOOL_CALLBACK = "org.springframework.ai.tool.ToolCallback";
+    private static final String TOOL_NAME_FIELD = "TOOL_NAME";
 
     @Test
-    void testEveryToolThatGetsSecretsBackExists() throws IOException, ReflectiveOperationException {
-        Set<String> missingToolNames = new TreeSet<>(getSecretRestoringToolNames());
+    void testEveryToolThatGetsSecretsBackExists() throws ReflectiveOperationException {
+        assertThat(getDefinedToolNames())
+            .as("A renamed tool must be renamed in the list of tools that get hidden secrets back.")
+            .containsAll(getSecretRestoringToolNames());
+    }
 
-        for (Path sourcePath : getSourcePaths()) {
-            String source = Files.readString(sourcePath);
+    @Test
+    void testAMethodThatIsNoToolIsNotTakenForOne() throws ReflectiveOperationException {
+        assertThat(getDefinedToolNames()).contains("updateWorkflow", "updateAiAgent")
+            .doesNotContain("call", "getToolDefinition", TOOL_NAME_FIELD);
+    }
 
-            if (source.contains("ToolCallback") || source.contains("@Tool(")) {
-                missingToolNames.removeIf(
-                    toolName -> source.contains("\"" + toolName + "\"") || source.contains(" " + toolName + "("));
+    private static Set<String> getDefinedToolNames() throws ReflectiveOperationException {
+        Set<String> toolNames = new TreeSet<>();
+
+        for (JavaClass javaClass : ServerClasses.getJavaClasses()) {
+            for (JavaMethod javaMethod : javaClass.getMethods()) {
+                if (javaMethod.isAnnotatedWith(TOOL_ANNOTATION)) {
+                    toolNames.add(getToolName(javaMethod));
+                }
+            }
+
+            if (javaClass.isAssignableTo(TOOL_CALLBACK)) {
+                Optional<JavaField> toolNameFieldOptional = javaClass.tryGetField(TOOL_NAME_FIELD);
+
+                if (toolNameFieldOptional.isPresent()) {
+                    toolNames.add(getToolName(toolNameFieldOptional.get()));
+                }
             }
         }
 
-        assertThat(missingToolNames)
-            .as("A renamed tool must be renamed in the list of tools that get hidden secrets back.")
-            .isEmpty();
+        return toolNames;
+    }
+
+    private static String getToolName(JavaField toolNameField) throws ReflectiveOperationException {
+        assertThat(toolNameField.getModifiers()).contains(JavaModifier.STATIC);
+
+        Field field = toolNameField.reflect();
+
+        field.setAccessible(true);
+
+        return (String) field.get(null);
+    }
+
+    private static String getToolName(JavaMethod javaMethod) {
+        JavaAnnotation<JavaMethod> toolAnnotation = javaMethod.getAnnotationOfType(TOOL_ANNOTATION);
+
+        return toolAnnotation.tryGetExplicitlyDeclaredProperty("name")
+            .map(String::valueOf)
+            .filter(name -> !name.isBlank())
+            .orElse(javaMethod.getName());
     }
 
     @SuppressWarnings("unchecked")
@@ -64,25 +103,5 @@ class SecretRestoringToolNamesTest {
         field.setAccessible(true);
 
         return (Set<String>) field.get(null);
-    }
-
-    private static List<Path> getSourcePaths() throws IOException {
-        Path serverPath = Path.of("")
-            .toAbsolutePath();
-
-        while (!Files.exists(serverPath.resolve("settings.gradle.kts"))) {
-            serverPath = Objects.requireNonNull(serverPath.getParent());
-        }
-
-        try (Stream<Path> stream = Files.walk(serverPath.resolve("server"))) {
-            return stream
-                .filter(path -> {
-                    String pathString = path.toString();
-
-                    return pathString.endsWith(".java") && pathString.contains("/src/main/java/") &&
-                        !pathString.contains("/build/") && !pathString.endsWith("WorkspaceGuardrailsProviderImpl.java");
-                })
-                .toList();
-        }
     }
 }

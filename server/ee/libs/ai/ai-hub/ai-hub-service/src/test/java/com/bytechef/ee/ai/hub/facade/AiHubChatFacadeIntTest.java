@@ -58,6 +58,8 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.exception.ConflictException;
 import com.bytechef.exception.NotFoundException;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.data.table.configuration.service.DataTableService;
 import com.bytechef.platform.user.domain.User;
@@ -71,6 +73,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -220,6 +223,25 @@ public class AiHubChatFacadeIntTest {
 
         assertThat(titleMessages).extracting(AiHubChatMessage::content)
             .containsExactly("Hello");
+    }
+
+    @Test
+    public void testGenerateTitleRunsForTheWorkspaceOfTheChat() {
+        AiHubChat existingChat = saveChat(OWNER_USER_ID, WORKSPACE_ID, THREAD_ID);
+        AtomicReference<AiUsageContext> aiUsageContextReference = new AtomicReference<>();
+
+        when(aiHubChatTitleGenerator.generateTitle(anyList())).thenAnswer(invocation -> {
+            aiUsageContextReference.set(AiUsageContextHolder.fetchCurrent());
+
+            return "Fresh title";
+        });
+
+        aiHubChatFacade.generateChatTitle(WORKSPACE_ID, existingChat.getId());
+
+        AiUsageContext aiUsageContext = aiUsageContextReference.get();
+
+        assertThat(aiUsageContext.workspaceId()).isEqualTo(WORKSPACE_ID);
+        assertThat(aiUsageContext.conversationId()).isEqualTo(THREAD_ID);
     }
 
     @Test

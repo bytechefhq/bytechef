@@ -111,12 +111,11 @@ class PropertyCopilotGeneratorTest {
     class GuardrailsTest {
 
         private final WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        private final WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
 
         @BeforeEach
         @SuppressWarnings("unchecked")
         void beforeEach() {
-            WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
-
             when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
                 .thenReturn(Optional.of(workspaceGuardrails));
 
@@ -132,6 +131,23 @@ class PropertyCopilotGeneratorTest {
             assertThatThrownBy(() -> generator.generate(textRequest(1))).isInstanceOf(GuardrailsException.class);
 
             verify(chatModel, never()).call(any(Prompt.class));
+        }
+
+        @Test
+        void testGuardrailsAreThoseOfTheWorkflow() {
+            when(workspaceGuardrails.checkUserMessages(any())).thenThrow(new GuardrailsException("blocked"));
+
+            assertThatThrownBy(() -> generator.generate(textRequest(1))).isInstanceOf(GuardrailsException.class);
+
+            ArgumentCaptor<GuardrailsTarget> guardrailsTargetArgumentCaptor =
+                ArgumentCaptor.forClass(GuardrailsTarget.class);
+
+            verify(workspaceGuardrailsProvider).getWorkspaceGuardrails(guardrailsTargetArgumentCaptor.capture());
+
+            GuardrailsTarget guardrailsTarget = guardrailsTargetArgumentCaptor.getValue();
+
+            assertThat(guardrailsTarget.workflowId()).isEqualTo("wf1");
+            assertThat(guardrailsTarget.installationScoped()).isFalse();
         }
 
         @Test

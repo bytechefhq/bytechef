@@ -26,10 +26,15 @@ import com.bytechef.ai.copilot.property.PropertyCopilotExplanation;
 import com.bytechef.ai.copilot.property.PropertyCopilotMode;
 import com.bytechef.ai.copilot.property.PropertyCopilotRequest;
 import com.bytechef.ai.copilot.property.PropertyCopilotResult;
+import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.graphql.test.autoconfigure.GraphQlTest;
+import org.springframework.context.annotation.ComponentScan;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.graphql.ResponseError;
+import org.springframework.graphql.execution.ErrorType;
 import org.springframework.graphql.test.tester.GraphQlTester;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -37,7 +42,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 /**
  * @author Ivica Cardic
  */
-@ContextConfiguration(classes = PropertyCopilotGraphQlController.class)
+@ContextConfiguration(
+    classes = {
+        PropertyCopilotGraphQlController.class, PropertyCopilotGraphQlControllerIntTest.ErrorConfiguration.class
+    })
 @GraphQlTest(
     controllers = PropertyCopilotGraphQlController.class,
     properties = {
@@ -171,5 +179,78 @@ class PropertyCopilotGraphQlControllerIntTest {
         assertThat(requestArgumentCaptor.getValue()).isEqualTo(
             new PropertyCopilotRequest(
                 "", PropertyCopilotMode.FORMULA, "wf1", "n1", "p", "NUMBER", true, 1, "=${a} *"));
+    }
+
+    @Test
+    void testGuardrailsStopOfAGeneratedValueIsReportedToTheUser() {
+        when(propertyCopilotFacade.generatePropertyValue(any()))
+            .thenThrow(new GuardrailsException("The message was stopped"));
+
+        graphQlTester
+            .document(
+                """
+                    mutation {
+                        generatePropertyValue(input: {
+                            prompt: "greet"
+                            mode: TEXT
+                            workflowId: "wf1"
+                            workflowNodeName: "n1"
+                            propertyPath: "p"
+                            propertyType: "STRING"
+                            dynamic: true
+                            environmentId: 0
+                        }) {
+                            value
+                        }
+                    }
+                    """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertThat(errors).hasSize(1);
+
+                ResponseError responseError = errors.getFirst();
+
+                assertThat(responseError.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+                assertThat(responseError.getMessage()).isEqualTo("The message was stopped");
+            });
+    }
+
+    @Test
+    void testGuardrailsStopOfAnExplanationIsReportedToTheUser() {
+        when(propertyCopilotFacade.explainPropertyValue(any()))
+            .thenThrow(new GuardrailsException("The message was stopped"));
+
+        graphQlTester
+            .document(
+                """
+                    mutation {
+                        explainPropertyValue(input: {
+                            value: "=${a} *"
+                            workflowId: "wf1"
+                            workflowNodeName: "n1"
+                            propertyPath: "p"
+                            propertyType: "NUMBER"
+                            environmentId: 1
+                        }) {
+                            explanation
+                        }
+                    }
+                    """)
+            .execute()
+            .errors()
+            .satisfy(errors -> {
+                assertThat(errors).hasSize(1);
+
+                ResponseError responseError = errors.getFirst();
+
+                assertThat(responseError.getErrorType()).isEqualTo(ErrorType.BAD_REQUEST);
+                assertThat(responseError.getMessage()).isEqualTo("The message was stopped");
+            });
+    }
+
+    @Configuration
+    @ComponentScan("com.bytechef.graphql.error")
+    static class ErrorConfiguration {
     }
 }

@@ -53,6 +53,10 @@ final class ServerClasses {
         freezingArchRule.check(Holder.JAVA_CLASSES);
     }
 
+    static JavaClasses getJavaClasses() {
+        return Holder.JAVA_CLASSES;
+    }
+
     static DescribedPredicate<JavaClass> repositoryClasses() {
         return new DescribedPredicate<>("are repositories") {
 
