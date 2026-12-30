@@ -27,6 +27,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.message.broker.MessageBroker;
+import com.bytechef.platform.component.util.StreamJobUtils;
 import com.bytechef.platform.webhook.event.SseStreamEvent;
 import com.bytechef.platform.webhook.message.route.SseStreamMessageRoute;
 import com.bytechef.platform.workflow.execution.JobReplies;
@@ -35,6 +36,7 @@ import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -96,8 +98,14 @@ public class SseStreamApplicationEventListener implements ApplicationEventListen
             } else if (status == Job.Status.WAITING) {
                 sseStreamEvent.putMetadata(SseStreamEvent.METADATA_SUSPENDED, true);
 
-                if (isAwaitingSubflow(jobId)) {
+                Job job = fetchWaitingJob(jobId);
+
+                if (job != null && JobSuspends.isSuspendedForSubflow(job)) {
                     sseStreamEvent.putMetadata(SseStreamEvent.METADATA_AWAITING_SUBFLOW, true);
+                }
+
+                if (job != null && (JobSuspends.isAwaitingApproval(job) || JobSuspends.isAwaitingQuestion(job))) {
+                    publishStreamedRunWaitingEvent(jobId, job);
                 }
             }
 
@@ -132,15 +140,30 @@ public class SseStreamApplicationEventListener implements ApplicationEventListen
         messageBroker.send(SseStreamMessageRoute.SSE_STREAM_EVENTS, sseStreamEvent);
     }
 
-    private boolean isAwaitingSubflow(long jobId) {
+    private void publishStreamedRunWaitingEvent(long jobId, Job job) {
+        Optional<Long> streamJobIdOptional = StreamJobUtils.fetchStreamJobId(jobId, job.getMetadata());
+
+        if (streamJobIdOptional.isEmpty() || streamJobIdOptional.get() == jobId) {
+            return;
+        }
+
+        SseStreamEvent sseStreamEvent = new SseStreamEvent(
+            streamJobIdOptional.get(), SseStreamEvent.EVENT_TYPE_JOB_STATUS, Job.Status.WAITING.name());
+
+        sseStreamEvent.putMetadata(TenantContext.CURRENT_TENANT_ID, TenantContext.getCurrentTenantId());
+        sseStreamEvent.putMetadata(SseStreamEvent.METADATA_SUSPENDED, true);
+
+        messageBroker.send(SseStreamMessageRoute.SSE_STREAM_EVENTS, sseStreamEvent);
+    }
+
+    private @Nullable Job fetchWaitingJob(long jobId) {
         try {
             return jobService.fetchJob(jobId)
-                .filter(JobSuspends::isSuspendedForSubflow)
-                .isPresent();
+                .orElse(null);
         } catch (Exception exception) {
-            log.error("Failed to look up whether job {} is waiting on a sub-workflow", jobId, exception);
+            log.error("Failed to look up what job {} is waiting for", jobId, exception);
 
-            return false;
+            return null;
         }
     }
 
