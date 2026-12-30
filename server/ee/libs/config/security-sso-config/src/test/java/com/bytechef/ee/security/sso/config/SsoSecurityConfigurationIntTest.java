@@ -8,6 +8,7 @@
 package com.bytechef.ee.security.sso.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -261,7 +262,13 @@ class SsoSecurityConfigurationIntTest {
         void testServiceProviderMetadataIsServedWithoutSignIn() throws Exception {
             mockMvc.perform(get("/saml2/metadata/saml-" + SAML_PROVIDER_ID))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML));
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_XML))
+                .andExpect(
+                    content().string(
+                        containsString("entityID=\"http://localhost/saml2/metadata/saml-" + SAML_PROVIDER_ID + "\"")))
+                .andExpect(
+                    content().string(
+                        containsString("Location=\"http://localhost/login/saml2/sso/saml-" + SAML_PROVIDER_ID + "\"")));
         }
 
         @Test
