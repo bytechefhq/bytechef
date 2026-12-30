@@ -34,7 +34,7 @@ extend type Query {
     projectAppPublishReview(projectId: ID!): [AppPublishReview!]!
     projectApps(projectId: ID!): [App!]!
     projectDeploymentApps(projectDeploymentId: ID!): [AppInstance!]!
-    workspaceAppAgents(workspaceId: ID!, projectId: ID): [WorkspaceAppAgent!]!
+    workspaceAppAgents(workspaceId: ID!, projectId: ID): [AppBindableAgent!]!
 }
 
 extend type Mutation {
@@ -574,7 +574,7 @@ type AppAgentTool {
     state: AppAgentState!
 }
 
-type WorkspaceAppAgent {
+type AppBindableAgent {
     projectDeploymentId: ID
     projectDeploymentName: String
     projectId: ID!
