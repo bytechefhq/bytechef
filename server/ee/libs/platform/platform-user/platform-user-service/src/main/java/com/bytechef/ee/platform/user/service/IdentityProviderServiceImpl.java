@@ -14,6 +14,7 @@ import com.bytechef.encryption.Encryption;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.tenant.TenantContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -73,7 +74,7 @@ public class IdentityProviderServiceImpl implements IdentityProviderService {
     @Override
     @Transactional(readOnly = true)
     public Optional<IdentityProvider> fetchByDomain(String emailDomain) {
-        return identityProviderRepository.findByDomain(emailDomain.toLowerCase());
+        return identityProviderRepository.findByDomain(UserIdentifierUtils.normalize(emailDomain));
     }
 
     @Override

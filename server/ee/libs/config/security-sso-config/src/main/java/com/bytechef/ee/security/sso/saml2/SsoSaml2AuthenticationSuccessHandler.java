@@ -10,6 +10,7 @@ package com.bytechef.ee.security.sso.saml2;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
+import com.bytechef.ee.security.sso.SsoSecurityContextUtils;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
@@ -28,16 +29,12 @@ import java.util.Objects;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AuthenticatedPrincipal;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.security.web.authentication.RememberMeServices;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
-import org.springframework.security.web.context.SecurityContextRepository;
 
 /**
  * @version ee
@@ -50,7 +47,6 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
 
     private final IdentityProviderService identityProviderService;
     private final RememberMeServices rememberMeServices;
-    private final SecurityContextRepository securityContextRepository = new HttpSessionSecurityContextRepository();
     private final SsoTenantUserResolver ssoTenantUserResolver;
     private final TenantService tenantService;
     private final UserService userService;
@@ -136,16 +132,10 @@ public class SsoSaml2AuthenticationSuccessHandler implements AuthenticationSucce
             session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantUser.getTenantId());
         }
 
-        Authentication tenantUserAuthentication = UsernamePasswordAuthenticationToken.authenticated(
-            tenantUser, null, tenantUser.getAuthorities());
+        Authentication tenantUserAuthentication = SsoSecurityContextUtils.createAuthentication(
+            tenantUser, authentication);
 
-        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
-
-        securityContext.setAuthentication(tenantUserAuthentication);
-
-        SecurityContextHolder.setContext(securityContext);
-
-        securityContextRepository.saveContext(securityContext, request, response);
+        SsoSecurityContextUtils.saveAuthentication(tenantUserAuthentication, request, response);
 
         rememberMeServices.loginSuccess(request, response, tenantUserAuthentication);
 

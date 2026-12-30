@@ -17,7 +17,6 @@
 package com.bytechef.platform.user.facade;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.commons.util.OptionalUtils;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.PersistentToken;
@@ -30,13 +29,12 @@ import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
-import org.apache.commons.lang3.Strings;
 import org.springframework.stereotype.Service;
 
 /**
@@ -125,23 +123,21 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
         User user = userService.fetchUserByLogin(userLogin)
             .orElseThrow(UserAccountFacadeImpl::createUserNotFoundException);
 
-        if (user.getIdentityProviderId() != null && !Strings.CI.equals(userDTO.getEmail(), user.getEmail())) {
+        String email = userDTO.getEmail();
+
+        if (user.getIdentityProviderId() != null && !UserIdentifierUtils.isSame(email, user.getEmail())) {
             throw new AccountResourceException(
                 "The email is managed by the identity provider", AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
         }
 
-        Optional<User> existingUser = userService.fetchUserByEmail(userDTO.getEmail());
+        List<User> similarEmailUsers = userService.getUsersBySimilarEmail(email);
 
-        if (existingUser.isPresent() && !isLoginEqual(existingUser, userLogin)) {
+        if (isEmailUsedByAnotherUser(similarEmailUsers, email, userLogin)) {
             throw new EmailAlreadyUsedException();
         }
 
-        if (tenantService.isMultiTenantEnabled()) {
-            List<String> tenantIds = tenantService.getTenantIdsByUserEmail(userDTO.getEmail());
-
-            if (!tenantIds.isEmpty() && !tenantIds.contains(TenantContext.getCurrentTenantId())) {
-                throw new EmailAlreadyUsedException();
-            }
+        if (tenantService.isMultiTenantEnabled() && isEmailUsedInAnotherTenant(similarEmailUsers, email)) {
+            throw new EmailAlreadyUsedException();
         }
 
         userService.update(
@@ -166,9 +162,35 @@ public class UserAccountFacadeImpl implements UserAccountFacade {
                 "Current user login not found", AccountErrorType.USER_NOT_FOUND));
     }
 
-    private static boolean isLoginEqual(Optional<User> existingUser, String userLogin) {
-        String existingUserLogin = OptionalUtils.get(existingUser, User::getLogin);
+    private static boolean isEmailUsedByAnotherUser(List<User> similarEmailUsers, String email, String userLogin) {
+        boolean emailUnchanged = similarEmailUsers.stream()
+            .filter(user -> UserIdentifierUtils.isSame(user.getLogin(), userLogin))
+            .anyMatch(user -> UserIdentifierUtils.isSame(user.getEmail(), email));
 
-        return existingUserLogin.equalsIgnoreCase(userLogin);
+        if (emailUnchanged) {
+            return false;
+        }
+
+        return similarEmailUsers.stream()
+            .anyMatch(user -> !UserIdentifierUtils.isSame(user.getLogin(), userLogin));
+    }
+
+    private boolean isEmailUsedInAnotherTenant(List<User> similarEmailUsers, String email) {
+        if (similarEmailUsers.isEmpty()) {
+            return tenantService.tenantIdsByUserEmailExist(email);
+        }
+
+        boolean emailUnchanged = similarEmailUsers.stream()
+            .anyMatch(user -> UserIdentifierUtils.isSame(user.getEmail(), email));
+
+        if (emailUnchanged) {
+            return false;
+        }
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        return tenantService.getTenantIdsBySimilarUserEmail(email)
+            .stream()
+            .anyMatch(tenantId -> !tenantId.equals(currentTenantId));
     }
 }

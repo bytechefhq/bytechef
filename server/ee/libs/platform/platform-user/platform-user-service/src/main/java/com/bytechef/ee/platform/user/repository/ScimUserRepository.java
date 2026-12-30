@@ -23,13 +23,13 @@ public interface ScimUserRepository extends Repository<User, Long> {
 
     long countByIdentityProviderId(long identityProviderId);
 
+    List<User> findAllByEmailIgnoreCaseOrderById(String email);
+
     Page<User> findAllByIdentityProviderId(long identityProviderId, Pageable pageable);
 
+    List<User> findAllByIdentityProviderIdAndEmailIgnoreCaseOrderById(long identityProviderId, String email);
+
     List<User> findAllByIdentityProviderIdAndExternalIdOrderById(long identityProviderId, String externalId);
-
-    Optional<User> findByEmailIgnoreCase(String email);
-
-    Optional<User> findByIdentityProviderIdAndEmailIgnoreCase(long identityProviderId, String email);
 
     Optional<User> findByIdentityProviderIdAndId(long identityProviderId, long id);
 

@@ -91,6 +91,56 @@ class MultiTenantUserDetailsServiceTest {
     }
 
     @Test
+    void testLoadUserByLoginIgnoresTheCase() {
+        when(tenantService.getTenantIdsByUserLogin("JANE")).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByLogin(LOGIN)).thenAnswer(invocation -> createUser());
+
+        UserDetails userDetails = multiTenantUserDetailsService.loadUserByUsername("JANE");
+
+        assertThat(userDetails.getUsername()).isEqualTo(LOGIN);
+    }
+
+    @Test
+    void testLoadUserByLoginWithADottedCapitalI() {
+        String typedLogin = "\u0130brahim";
+        String storedLogin = "i\u0307brahim";
+
+        User user = new User();
+
+        user.setActivated(true);
+        user.setLogin(storedLogin);
+        user.setPassword(String.valueOf(UUID.randomUUID()));
+
+        when(tenantService.getTenantIdsByUserLogin(typedLogin)).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByLogin(storedLogin)).thenReturn(Optional.of(user));
+        when(userService.isUserActivated(storedLogin)).thenReturn(true);
+
+        UserDetails userDetails = multiTenantUserDetailsService.loadUserByUsername(typedLogin);
+
+        assertThat(userDetails.getUsername()).isEqualTo(storedLogin);
+    }
+
+    @Test
+    void testLoadUserByLookAlikeLoginIsRejected() {
+        String lookAlikeLogin = "\u212Aelvin";
+
+        User user = new User();
+
+        user.setActivated(true);
+        user.setLogin("kelvin");
+        user.setPassword(String.valueOf(UUID.randomUUID()));
+
+        when(tenantService.getTenantIdsByUserLogin(anyString())).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByLogin("kelvin")).thenReturn(Optional.of(user));
+        when(userService.isUserActivated("kelvin")).thenReturn(true);
+
+        assertThatThrownBy(() -> multiTenantUserDetailsService.loadUserByUsername(lookAlikeLogin))
+            .isInstanceOf(UsernameNotFoundException.class);
+
+        verify(tenantService).getTenantIdsByUserLogin(lookAlikeLogin);
+    }
+
+    @Test
     void testLoadUserByLoginReadsTheUserOnlyInTheGivenTenant() {
         when(userService.fetchUserByLogin(LOGIN)).thenAnswer(
             invocation -> TENANT_ID.equals(TenantContext.getCurrentTenantId()) ? createUser() : Optional.empty());

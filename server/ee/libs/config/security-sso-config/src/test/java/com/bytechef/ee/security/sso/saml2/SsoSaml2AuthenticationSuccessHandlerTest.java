@@ -23,6 +23,7 @@ import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -198,6 +199,87 @@ class SsoSaml2AuthenticationSuccessHandlerTest {
         verify(session).invalidate();
         verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
         verify(response).sendRedirect("/login?error=saml");
+    }
+
+    @Test
+    void testSingleTenantSignInKeepsTheLinkedUserWhenTheAssertedEmailBelongsToAnotherUser() throws IOException {
+        User linkedUser = createUser();
+
+        linkedUser.setEmail("linked@example.com");
+
+        User otherUser = new User();
+
+        otherUser.setActivated(true);
+        otherUser.setLogin("other");
+
+        stubProvisioning(linkedUser);
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(false);
+        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(otherUser));
+        when(request.getSession()).thenReturn(session);
+
+        handler().onAuthenticationSuccess(request, response, authentication());
+
+        assertThat(captureRememberMePrincipal().getUsername()).isEqualTo(TENANT_LOGIN);
+        assertThat(SecurityUtils.fetchCurrentUserLogin()).contains(TENANT_LOGIN);
+    }
+
+    @Test
+    void testLinkedUserReachesItsOwnTenantWhenTheAssertedEmailBelongsToAUserOfAnotherTenant() throws IOException {
+        User linkedUser = createUser();
+
+        linkedUser.setEmail("linked@example.com");
+
+        stubProvisioning(linkedUser);
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsByUserEmail("linked@example.com")).thenReturn(List.of(TENANT_ID));
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of("000004"));
+        when(userService.fetchUserByEmail("linked@example.com")).thenAnswer(invocation -> fetchTenantUser());
+        when(request.getSession()).thenReturn(session);
+
+        handler().onAuthenticationSuccess(request, response, authentication());
+
+        assertThat(captureRememberMePrincipal().getTenantId()).isEqualTo(TENANT_ID);
+    }
+
+    @Test
+    void testDeactivatedTenantUserIsRejected() throws IOException {
+        stubTenantUserThatIsNotActivated();
+
+        when(userService.activatePendingUser(2L)).thenReturn(Optional.empty());
+
+        handler().onAuthenticationSuccess(request, response, authentication());
+
+        verify(session).invalidate();
+        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
+        verify(response).sendRedirect("/login?error=saml");
+    }
+
+    @Test
+    void testInvitedTenantUserIsActivatedInItsTenant() throws IOException {
+        stubTenantUserThatIsNotActivated();
+
+        when(userService.activatePendingUser(2L)).thenAnswer(invocation -> fetchTenantUser());
+
+        handler().onAuthenticationSuccess(request, response, authentication());
+
+        assertThat(captureRememberMePrincipal().getTenantId()).isEqualTo(TENANT_ID);
+    }
+
+    private void stubTenantUserThatIsNotActivated() {
+        User tenantUser = createUser();
+
+        tenantUser.setActivated(false);
+        tenantUser.setId(2L);
+
+        stubProvisioning();
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(tenantUser));
+        when(request.getSession()).thenReturn(session);
+        when(request.getSession(false)).thenReturn(session);
     }
 
     private TenantUser captureRememberMePrincipal() {

@@ -122,6 +122,12 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
 
     @Override
     @Transactional(readOnly = true)
+    public List<String> getTenantIdsBySimilarUserEmail(String email) {
+        return tenantRepository.findTenantIdsBySimilarUserEmail(email);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<String> getTenantIdsByUserEmail(String email) {
         return tenantRepository.findTenantIdsByUserEmail(email);
     }
@@ -186,13 +192,17 @@ public class MultiTenantService implements TenantService, ResourceLoaderAware {
     @Override
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserEmailExist(String email) {
-        return !getTenantIdsByUserEmail(email).isEmpty();
+        List<String> tenantIds = tenantRepository.findTenantIdsBySimilarUserEmail(email);
+
+        return !tenantIds.isEmpty();
     }
 
     @Override
     @Transactional(readOnly = true)
     public boolean tenantIdsByUserLoginExist(String email) {
-        return !getTenantIdsByUserLogin(email).isEmpty();
+        List<String> tenantIds = tenantRepository.findTenantIdsBySimilarUserLogin(email);
+
+        return !tenantIds.isEmpty();
     }
 
     private void dropIncompleteTenant(String tenantId, RuntimeException cause) {

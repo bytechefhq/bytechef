@@ -287,7 +287,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isBadRequest());
 
-        Optional<User> user = userRepository.findByEmailIgnoreCase("funky@example.com");
+        Optional<User> user = userService.fetchUserByEmail("funky@example.com");
 
         assertThat(user).isEmpty();
     }
@@ -410,7 +410,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isCreated());
 
-        Optional<User> testUser = userRepository.findByEmailIgnoreCase("alice2@example.com");
+        Optional<User> testUser = userService.fetchUserByEmail("alice2@example.com");
 
         assertThat(testUser).isPresent();
 
@@ -948,7 +948,7 @@ class AccountControllerIntTest {
                     .with(csrf()))
             .andExpect(status().isBadRequest());
 
-        assertThat(userRepository.findByEmailIgnoreCase("invalid email")).isNotPresent();
+        assertThat(userService.fetchUserByEmail("invalid email")).isNotPresent();
     }
 
     @Test

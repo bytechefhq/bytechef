@@ -28,8 +28,10 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -206,8 +208,9 @@ public class ScimUserFacade {
     }
 
     private void applyEmail(User user, String email) {
-        if (!StringUtils.equalsIgnoreCase(email, user.getEmail())) {
+        if (!UserIdentifierUtils.isSame(email, user.getEmail())) {
             checkChangedValue(user, EMAILS, email);
+            checkNoOtherUser(user, email);
 
             user.setEmail(email);
         }
@@ -256,7 +259,7 @@ public class ScimUserFacade {
     }
 
     private void applyUserName(User user, String userName) {
-        if (!StringUtils.equalsIgnoreCase(userName, user.getScimUserName())) {
+        if (!UserIdentifierUtils.isSame(userName, user.getScimUserName())) {
             checkChangedValue(user, USER_NAME, userName);
         }
 
@@ -305,6 +308,17 @@ public class ScimUserFacade {
 
         if (usedInOtherTenant) {
             throw new IdentityProviderConflictException();
+        }
+    }
+
+    private void checkNoOtherUser(User user, String email) {
+        List<User> similarEmailUsers = userService.getUsersBySimilarEmail(email);
+
+        boolean usedByOtherUser = similarEmailUsers.stream()
+            .anyMatch(similarEmailUser -> !Objects.equals(similarEmailUser.getId(), user.getId()));
+
+        if (usedByOtherUser) {
+            throw new EmailAlreadyUsedException();
         }
     }
 
@@ -358,9 +372,9 @@ public class ScimUserFacade {
         String value = condition.value();
 
         return switch (condition.attribute()) {
-            case EMAIL -> value.equalsIgnoreCase(user.getEmail());
+            case EMAIL -> UserIdentifierUtils.isSame(value, user.getEmail());
             case EXTERNAL_ID -> value.equals(user.getExternalId());
-            case USER_NAME -> value.equalsIgnoreCase(user.getScimUserName());
+            case USER_NAME -> UserIdentifierUtils.isSame(value, user.getScimUserName());
         };
     }
 

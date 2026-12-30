@@ -6,6 +6,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-liquibase")
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
+    implementation(project(":server:libs:platform:platform-user:platform-user-api"))
 
     testImplementation("org.springframework.boot:spring-boot-jdbc")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
