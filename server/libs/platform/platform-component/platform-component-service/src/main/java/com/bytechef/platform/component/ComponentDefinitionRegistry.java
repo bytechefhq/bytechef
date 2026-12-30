@@ -171,7 +171,7 @@ public class ComponentDefinitionRegistry {
 
         if (!CollectionUtils.isEmpty(exclude)) {
             componentDefinitions = componentDefinitions.stream()
-                .filter(componentDefinition -> !CollectionUtils.contains(exclude, componentDefinition.getName()))
+                .filter(componentDefinition -> !containsIgnoreCase(exclude, componentDefinition.getName()))
                 .toList();
         }
 
@@ -207,7 +207,12 @@ public class ComponentDefinitionRegistry {
     }
 
     private boolean isExcluded(String componentName) {
-        return CollectionUtils.contains(getExcludedComponentNames(), componentName);
+        return containsIgnoreCase(getExcludedComponentNames(), componentName);
+    }
+
+    private static boolean containsIgnoreCase(List<String> componentNames, String componentName) {
+        return CollectionUtils.anyMatch(componentNames,
+            curComponentName -> curComponentName.equalsIgnoreCase(componentName));
     }
 
     private List<ComponentDefinition> getComponentDefinitionsFromIndex(String name, ComponentIndex componentIndex) {
@@ -376,7 +381,7 @@ public class ComponentDefinitionRegistry {
 
         if (!excludedComponentNames.isEmpty()) {
             componentDefinitions = componentDefinitions.stream()
-                .filter(componentDefinition -> !CollectionUtils.contains(
+                .filter(componentDefinition -> !containsIgnoreCase(
                     excludedComponentNames, componentDefinition.getName()))
                 .toList();
         }

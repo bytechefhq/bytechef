@@ -436,6 +436,28 @@ public class ComponentDefinitionRegistryTest {
         }
 
         @Test
+        public void testExcludedComponentIsHiddenForAnyLetterCase() {
+            ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(
+                createSlackIndex(), List.of("slack"), List::of);
+
+            assertThat(componentDefinitionRegistry.getComponentDefinitions("Slack")).isEmpty();
+            assertThat(componentDefinitionRegistry.hasComponentDefinition("SLACK", 1)).isFalse();
+            assertThat(componentDefinitionRegistry.fetchComponentDefinition("Slack", 1)).isEmpty();
+        }
+
+        @Test
+        public void testExcludeListIgnoresLetterCase() {
+            ComponentDefinitionRegistry componentDefinitionRegistry = createRegistry(
+                createSlackIndex(), List.of("SLACK"), List::of);
+
+            assertThat(componentDefinitionRegistry.getStaticComponentDefinitions())
+                .extracting(ComponentDefinition::getName)
+                .doesNotContain("slack");
+
+            assertThat(componentDefinitionRegistry.getComponentDefinitions("slack")).isEmpty();
+        }
+
+        @Test
         public void testIndexEntryWithMissingProviderClassIsSkipped() {
             ComponentIndex componentIndex = new ComponentIndex(
                 List.of(
