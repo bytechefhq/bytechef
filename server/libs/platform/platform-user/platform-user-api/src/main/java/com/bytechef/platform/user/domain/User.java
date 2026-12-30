@@ -73,6 +73,9 @@ public class User {
     @Id
     private Long id;
 
+    @Column("identity_provider_id")
+    private Long identityProviderId;
+
     @Column("image_url")
     private String imageUrl;
 
@@ -107,6 +110,12 @@ public class User {
 
     @Column("reset_key")
     private String resetKey;
+
+    @Column("scim_user_name")
+    private String scimUserName;
+
+    @Column("scim_user_name_key")
+    private String scimUserNameKey;
 
     @Column("failed_totp_attempts")
     @ReadOnlyProperty
@@ -193,6 +202,10 @@ public class User {
         return firstName;
     }
 
+    public Long getIdentityProviderId() {
+        return identityProviderId;
+    }
+
     public String getImageUrl() {
         return imageUrl;
     }
@@ -227,6 +240,14 @@ public class User {
 
     public String getResetKey() {
         return resetKey;
+    }
+
+    public String getScimUserName() {
+        return scimUserName;
+    }
+
+    public String getScimUserNameKey() {
+        return scimUserNameKey;
     }
 
     public Instant getTotpLockoutUntil() {
@@ -309,6 +330,10 @@ public class User {
         this.firstName = firstName;
     }
 
+    public void setIdentityProviderId(Long identityProviderId) {
+        this.identityProviderId = identityProviderId;
+    }
+
     public void setImageUrl(String imageUrl) {
         this.imageUrl = imageUrl;
     }
@@ -343,6 +368,11 @@ public class User {
 
     public void setResetDate(Instant resetDate) {
         this.resetDate = resetDate;
+    }
+
+    public void setScimUserName(String scimUserName) {
+        this.scimUserName = scimUserName;
+        this.scimUserNameKey = StringUtils.lowerCase(scimUserName, Locale.ROOT);
     }
 
     public void setTotpEnabled(boolean totpEnabled) {
