@@ -1,0 +1,3 @@
+mutation generateIdentityProviderScimKey($id: ID!) {
+    generateIdentityProviderScimKey(id: $id)
+}

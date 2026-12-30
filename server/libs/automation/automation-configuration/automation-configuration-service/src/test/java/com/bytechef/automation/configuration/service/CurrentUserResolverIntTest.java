@@ -37,6 +37,7 @@ import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.jdbc.repository.config.EnableJdbcAuditing;
@@ -132,13 +133,14 @@ class CurrentUserResolverIntTest {
 
         @Bean
         UserService userService(
-            AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher applicationEventPublisher, AuthorityRepository authorityRepository,
+            CacheManager cacheManager, PasswordEncoder passwordEncoder,
             PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
             UserRepository userRepository) {
 
             return new UserServiceImpl(
-                new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
-                persistentTokenRepository, transactionManager, userRepository);
+                applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager,
+                passwordEncoder, persistentTokenRepository, transactionManager, userRepository);
         }
 
         @EnableJdbcAuditing(auditorAwareRef = "auditorProvider", dateTimeProviderRef = "auditingDateTimeProvider")

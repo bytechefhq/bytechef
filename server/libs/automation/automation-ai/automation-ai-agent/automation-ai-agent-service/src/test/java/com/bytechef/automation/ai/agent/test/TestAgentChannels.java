@@ -105,8 +105,11 @@ public final class TestAgentChannels {
                 "discord/v1/sendAgentReply", true, Map.of(), Map.of("allowDirectMessages", true),
                 Set.of("guildId", "allowDirectMessages"), Set.of("channelId", "text"),
                 new Binding("conversationId", "message", "attachments", "text", "channelId", null, Map.of(), Map.of(),
-                    null, null, null, null),
-                new ApprovalDelivery(DISCORD, DISCORD, true, Set.of("guildId", "channelId")), null));
+                    null, null, null, "personId"),
+                new ApprovalDelivery(
+                    DISCORD, DISCORD, true,
+                    Set.of("guildId", "channelId", "questionPersonId", "answeredThroughTrigger")),
+                null));
 
         resolvedAgentChannels.put(
             SLACK,

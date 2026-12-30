@@ -57,6 +57,14 @@ public class WorkspaceUserFacadeImpl implements WorkspaceUserFacade {
 
     @Override
     @Audited(event = WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED, mapper = WorkspaceUserAuditMapper.class)
+    public void removeDeletedUserWorkspaceUser(long userId, long workspaceId) {
+        workspaceUserService.deleteWorkspaceUser(userId, workspaceId);
+
+        permissionService.evictWorkspaceScopeCache(userId, workspaceId);
+    }
+
+    @Override
+    @Audited(event = WorkspaceUserAuditEvents.WORKSPACE_USER_REMOVED, mapper = WorkspaceUserAuditMapper.class)
     public boolean removeWorkspaceUser(long userId, long workspaceId) {
         boolean removed = workspaceUserService.removeWorkspaceUser(userId, workspaceId);
 

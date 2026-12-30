@@ -85,6 +85,21 @@ public class SuspendUtils {
         return null;
     }
 
+    public static List<String> extractDeliveredChannels(Map<String, ?> taskExecutionMetadata) {
+        Map<?, ?> continueParameters = extractContinueParameters(taskExecutionMetadata);
+
+        if (continueParameters == null ||
+            !(continueParameters.get(MetadataConstants.DELIVERED_CHANNELS) instanceof List<?> deliveredChannels)) {
+
+            return List.of();
+        }
+
+        return deliveredChannels.stream()
+            .filter(String.class::isInstance)
+            .map(String.class::cast)
+            .toList();
+    }
+
     public static Optional<List<Respondent>> extractRespondents(Map<String, ?> taskExecutionMetadata) {
         Map<?, ?> continueParameters = extractContinueParameters(taskExecutionMetadata);
 

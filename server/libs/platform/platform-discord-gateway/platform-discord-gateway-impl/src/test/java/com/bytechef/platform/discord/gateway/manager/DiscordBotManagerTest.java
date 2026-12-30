@@ -31,6 +31,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.discord.gateway.bot.DiscordBotConnection;
 import com.bytechef.platform.discord.gateway.bot.DiscordBotConnectionFactory;
+import com.bytechef.platform.discord.gateway.bot.DiscordBotMessageListener;
 import com.bytechef.platform.discord.gateway.claim.DiscordBotClaims;
 import com.bytechef.platform.discord.gateway.client.DiscordGatewayConnection;
 import com.bytechef.platform.discord.gateway.client.DiscordGatewayStatus;
@@ -714,7 +715,7 @@ class DiscordBotManagerTest {
         HttpClient httpClient = HttpClient.newHttpClient();
 
         DiscordBotConnectionFactory connectionFactory = new DiscordBotConnectionFactory(
-            connectionService, (bot, message) -> {}, DiscordGatewayTimings.createDefault(),
+            connectionService, mock(DiscordBotMessageListener.class), DiscordGatewayTimings.createDefault(),
             new DiscordRestClient(fakeDiscord.getBaseUri(), httpClient, jsonMapper), executorService, httpClient,
             jsonMapper, timerScheduledExecutorService);
 
@@ -756,7 +757,7 @@ class DiscordBotManagerTest {
                 .close();
 
             this.discordBotConnection = new DiscordBotConnection(
-                discordBot, (bot, message) -> {}, () -> "token", listener -> discordGatewayConnection);
+                discordBot, mock(DiscordBotMessageListener.class), () -> "token", listener -> discordGatewayConnection);
         }
     }
 }

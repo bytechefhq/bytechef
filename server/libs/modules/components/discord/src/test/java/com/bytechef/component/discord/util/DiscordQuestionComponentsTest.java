@@ -137,11 +137,11 @@ class DiscordQuestionComponentsTest {
             inputs.add(text("field" + index, "Field " + index));
         }
 
-        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, FORM)).isEmpty();
+        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, FORM, null)).isEmpty();
 
         inputs.removeLast();
 
-        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, FORM)).isPresent();
+        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, FORM, null)).isPresent();
     }
 
     @Test
@@ -150,7 +150,7 @@ class DiscordQuestionComponentsTest {
 
         input.put("defaultValue", "Red");
 
-        assertThat(DiscordQuestionComponents.of(toInputs(List.of(input)), "summary", "id1", FORM_URL, QUESTION))
+        assertThat(DiscordQuestionComponents.of(toInputs(List.of(input)), "summary", "id1", FORM_URL, QUESTION, null))
             .isEmpty();
     }
 
@@ -162,7 +162,8 @@ class DiscordQuestionComponentsTest {
             inputs.add(choice("question_" + index, "Question " + index, true, "Option " + "x".repeat(600), "Other"));
         }
 
-        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, QUESTION)).isEmpty();
+        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, QUESTION, null))
+            .isEmpty();
     }
 
     @Test
@@ -229,7 +230,7 @@ class DiscordQuestionComponentsTest {
 
         input.put("fieldOptions", List.of(Map.of("label", "Red", "value", "x"), Map.of("label", "Blue", "value", "x")));
 
-        assertThat(DiscordQuestionComponents.of(toInputs(List.of(input)), "summary", "id1", FORM_URL, QUESTION))
+        assertThat(DiscordQuestionComponents.of(toInputs(List.of(input)), "summary", "id1", FORM_URL, QUESTION, null))
             .isEmpty();
     }
 
@@ -237,8 +238,8 @@ class DiscordQuestionComponentsTest {
     void testMissingShortIdOrUrlIsALink() {
         List<Map<String, ?>> inputs = toInputs(List.of(choice("question_0", "Which?", false, "Red", "Blue")));
 
-        assertThat(DiscordQuestionComponents.of(inputs, "summary", null, FORM_URL, QUESTION)).isEmpty();
-        assertThat(DiscordQuestionComponents.of(inputs, "summary", "id1", "", QUESTION)).isEmpty();
+        assertThat(DiscordQuestionComponents.of(inputs, "summary", null, FORM_URL, QUESTION, null)).isEmpty();
+        assertThat(DiscordQuestionComponents.of(inputs, "summary", "id1", "", QUESTION, null)).isEmpty();
     }
 
     @Test
@@ -249,7 +250,8 @@ class DiscordQuestionComponentsTest {
             inputs.add(choice("question_" + index, "Question " + index, false, "Red", "Blue"));
         }
 
-        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, QUESTION)).isEmpty();
+        assertThat(DiscordQuestionComponents.of(toInputs(inputs), "summary", "id1", FORM_URL, QUESTION, null))
+            .isEmpty();
     }
 
     @Test
@@ -270,7 +272,7 @@ class DiscordQuestionComponentsTest {
     void testOnlyTextFieldsIsALink() {
         assertThat(
             DiscordQuestionComponents.of(
-                toInputs(List.of(text("question_0", "Reason"))), "summary", "id1", FORM_URL, QUESTION)).isEmpty();
+                toInputs(List.of(text("question_0", "Reason"))), "summary", "id1", FORM_URL, QUESTION, null)).isEmpty();
     }
 
     @Test
@@ -283,7 +285,7 @@ class DiscordQuestionComponentsTest {
 
     private static Message message(List<Map<String, Object>> inputs, String shortId, String requestKind) {
         Optional<Message> message =
-            DiscordQuestionComponents.of(toInputs(inputs), "summary", shortId, FORM_URL, requestKind);
+            DiscordQuestionComponents.of(toInputs(inputs), "summary", shortId, FORM_URL, requestKind, null);
 
         assertThat(message).isPresent();
 

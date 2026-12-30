@@ -12,6 +12,7 @@ import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubChatArtifact;
 import com.bytechef.ee.ai.hub.domain.AiHubChatStatus;
+import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatMessage;
 import com.bytechef.ee.ai.hub.service.AiHubChatService.AiHubChatPatch;
 import java.util.List;
@@ -53,6 +54,8 @@ public interface AiHubChatFacade {
     Optional<String> fetchActiveRunId(long workspaceId, long id);
 
     Optional<AiHubChat> fetchWorkflowChat(long workspaceId, String threadId);
+
+    WorkflowChatRequestUpdate followWorkflowChatRequests(long workspaceId, long id);
 
     AiHubChat generateChatTitle(long workspaceId, long id);
 

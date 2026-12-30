@@ -14,6 +14,7 @@ package com.bytechef.ee.platform.user.scim.exception;
  */
 public class ScimBadRequestException extends RuntimeException {
 
+    public static final String INVALID_PATH = "invalidPath";
     public static final String INVALID_SYNTAX = "invalidSyntax";
     public static final String INVALID_VALUE = "invalidValue";
     public static final String MUTABILITY = "mutability";
@@ -25,6 +26,10 @@ public class ScimBadRequestException extends RuntimeException {
         super(detail);
 
         this.scimType = scimType;
+    }
+
+    public static ScimBadRequestException invalidPath(String detail) {
+        return new ScimBadRequestException(INVALID_PATH, detail);
     }
 
     public static ScimBadRequestException invalidSyntax(String detail) {

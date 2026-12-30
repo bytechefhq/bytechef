@@ -7,17 +7,18 @@
 
 package com.bytechef.ee.platform.user.scim.audit;
 
-import com.bytechef.ee.platform.user.scim.model.ScimGroup;
+import com.bytechef.ee.platform.user.domain.ScimGroup;
+import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
+import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
+import com.bytechef.ee.platform.user.scim.util.ScimGroupIds;
+import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditInvocation;
 import com.bytechef.platform.audit.AuditMapper;
 import com.bytechef.platform.audit.AuditOutcome;
-import com.bytechef.platform.user.domain.Authority;
-import com.bytechef.platform.user.service.AuthorityService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -31,11 +32,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class ScimGroupAuditMapper implements AuditMapper {
 
-    private final AuthorityService authorityService;
+    private final ScimGroupService scimGroupService;
 
     @SuppressFBWarnings("EI")
-    public ScimGroupAuditMapper(AuthorityService authorityService) {
-        this.authorityService = authorityService;
+    public ScimGroupAuditMapper(ScimGroupService scimGroupService) {
+        this.scimGroupService = scimGroupService;
     }
 
     @Override
@@ -46,10 +47,11 @@ public class ScimGroupAuditMapper implements AuditMapper {
             return null;
         }
 
+        long identityProviderId = (Long) auditInvocation.requireArgument("identityProviderId");
         long id = (Long) auditInvocation.requireArgument("id");
 
-        return authorityService.fetchAuthority(id)
-            .map(Authority::getName)
+        return scimGroupService.fetchGroup(identityProviderId, id)
+            .map(ScimGroup::getDisplayName)
             .orElse(null);
     }
 
@@ -57,32 +59,39 @@ public class ScimGroupAuditMapper implements AuditMapper {
     public Map<String, String> map(AuditInvocation auditInvocation) {
         Map<String, String> data = new LinkedHashMap<>();
 
-        Authority authority = toAuthority(auditInvocation.result());
         String previousName = auditInvocation.captured() instanceof String capturedName ? capturedName : null;
+        ScimGroupUpdate scimGroupUpdate = toScimGroupUpdate(auditInvocation.result());
 
-        if (auditInvocation.argument("id") instanceof Long id) {
-            data.put("groupId", String.valueOf(id));
-        } else if (authority != null && authority.getId() != null) {
-            data.put("groupId", String.valueOf(authority.getId()));
+        if (scimGroupUpdate == null) {
+            if (auditInvocation.argument("id") instanceof Long id) {
+                data.put("groupId", ScimGroupIds.toPublicId(id));
+            }
+
+            String name = previousName;
+
+            if (name == null && auditInvocation.argument("scimGroupResource") instanceof ScimGroupResource resource) {
+                name = resource.displayName();
+            }
+
+            if (name != null) {
+                data.put("name", name);
+            }
+
+            return data;
         }
 
-        String name;
+        ScimGroup scimGroup = scimGroupUpdate.scimGroup();
 
-        if (authority != null) {
-            name = authority.getName();
-        } else if (auditInvocation.argument("scimGroup") instanceof ScimGroup scimGroup) {
-            name = scimGroup.displayName();
-        } else {
-            name = previousName;
-        }
+        data.put("groupId", ScimGroupIds.toPublicId(scimGroup.getId()));
+        data.put("name", scimGroup.getDisplayName());
 
-        if (name != null) {
-            data.put("name", name);
-        }
-
-        if (authority != null && previousName != null && !Objects.equals(previousName, name)) {
+        if (previousName != null && !previousName.equals(scimGroup.getDisplayName())) {
             data.put("previousName", previousName);
         }
+
+        data.put("addedMembers", String.valueOf(scimGroupUpdate.addedMembers()));
+        data.put("removedMembers", String.valueOf(scimGroupUpdate.removedMembers()));
+        data.put("skippedMembers", String.valueOf(scimGroupUpdate.skippedMembers()));
 
         return data;
     }
@@ -98,9 +107,9 @@ public class ScimGroupAuditMapper implements AuditMapper {
         return !(result instanceof Optional<?> optional && optional.isEmpty()) && !Boolean.FALSE.equals(result);
     }
 
-    private static @Nullable Authority toAuthority(@Nullable Object result) {
+    private static @Nullable ScimGroupUpdate toScimGroupUpdate(@Nullable Object result) {
         Object value = result instanceof Optional<?> optional ? optional.orElse(null) : result;
 
-        return value instanceof Authority authority ? authority : null;
+        return value instanceof ScimGroupUpdate scimGroupUpdate ? scimGroupUpdate : null;
     }
 }

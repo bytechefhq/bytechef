@@ -13,6 +13,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.security.exception.UserNotActivatedException;
@@ -87,6 +88,21 @@ class MultiTenantUserDetailsServiceTest {
         assertThat(userDetails).isInstanceOf(TenantUser.class);
         assertThat(((TenantUser) userDetails).getTenantId()).isEqualTo(TENANT_ID);
         assertThat(userDetails.getUsername()).isEqualTo(LOGIN);
+    }
+
+    @Test
+    void testLoadUserByLoginReadsTheUserOnlyInTheGivenTenant() {
+        when(userService.fetchUserByLogin(LOGIN)).thenAnswer(
+            invocation -> TENANT_ID.equals(TenantContext.getCurrentTenantId()) ? createUser() : Optional.empty());
+
+        UserDetails userDetails = multiTenantUserDetailsService.loadUserByLogin(TENANT_ID, LOGIN);
+
+        assertThat(((TenantUser) userDetails).getTenantId()).isEqualTo(TENANT_ID);
+        assertThat(userDetails.getUsername()).isEqualTo(LOGIN);
+        assertThatThrownBy(() -> multiTenantUserDetailsService.loadUserByLogin("000004", LOGIN))
+            .isInstanceOf(UsernameNotFoundException.class);
+
+        verifyNoInteractions(tenantService);
     }
 
     @Test

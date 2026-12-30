@@ -137,6 +137,10 @@ public class DiscordInteractivityHandler {
             return new Response(400, null);
         }
 
+        return handleVerified(payload, null);
+    }
+
+    public Response handleVerified(Map<String, ?> payload, @Nullable String requiredTenantId) {
         Number type = payload.get("type") instanceof Number typeNumber ? typeNumber : null;
 
         if (type == null) {
@@ -163,7 +167,7 @@ public class DiscordInteractivityHandler {
             if (questionButtonPayloadOptional.isPresent() &&
                 questionButtonPayloadOptional.get() instanceof QuestionButtonPayload.AnswerForm answerForm) {
 
-                return handlePopUpAnswer(payload, data, answerForm);
+                return handlePopUpAnswer(payload, data, answerForm, requiredTenantId);
             }
 
             return new Response(200, Map.of("type", 6));
@@ -173,12 +177,12 @@ public class DiscordInteractivityHandler {
             Matcher menuMatcher = MENU_PATTERN.matcher(customId);
 
             if (menuMatcher.matches()) {
-                return keepMenuChoice(payload, data, customId);
+                return keepMenuChoice(payload, data, customId, requiredTenantId);
             }
         }
 
         if (questionButtonPayloadOptional.isPresent()) {
-            return handleQuestionPress(payload, questionButtonPayloadOptional.get());
+            return handleQuestionPress(payload, questionButtonPayloadOptional.get(), requiredTenantId);
         }
 
         ApprovalButtonPayload approvalButtonPayload = ApprovalButtonPayload.parse(customId)
@@ -200,6 +204,10 @@ public class DiscordInteractivityHandler {
 
         if (tenantId == null) {
             return new Response(200, updateMessage("⚠️ This approval is no longer available."));
+        }
+
+        if (isOfAnotherTenant(tenantId, requiredTenantId)) {
+            return new Response(200, ephemeralReply(NOT_A_DECISION_TEXT));
         }
 
         String userName = extractUserName(payload);
@@ -250,7 +258,9 @@ public class DiscordInteractivityHandler {
         return new Response(200, updateMessage(text));
     }
 
-    private Response handleQuestionPress(Map<String, ?> payload, QuestionButtonPayload questionButtonPayload) {
+    private Response handleQuestionPress(
+        Map<String, ?> payload, QuestionButtonPayload questionButtonPayload, @Nullable String requiredTenantId) {
+
         String shortId = switch (questionButtonPayload) {
             case QuestionButtonPayload.Pick pick -> pick.shortId();
             case QuestionButtonPayload.Send send -> send.shortId();
@@ -269,6 +279,10 @@ public class DiscordInteractivityHandler {
 
         if (resumeId == null || tenantId == null) {
             return closeQuestion(QUESTION_CLOSED_TEXT);
+        }
+
+        if (isOfAnotherTenant(tenantId, requiredTenantId)) {
+            return questionNote(NOT_ANSWERABLE_HERE_TEXT);
         }
 
         Responder responder = toResponder(payload);
@@ -303,7 +317,8 @@ public class DiscordInteractivityHandler {
     }
 
     private Response handlePopUpAnswer(
-        Map<String, ?> payload, @Nullable Map<String, ?> data, QuestionButtonPayload.AnswerForm answerForm) {
+        Map<String, ?> payload, @Nullable Map<String, ?> data, QuestionButtonPayload.AnswerForm answerForm,
+        @Nullable String requiredTenantId) {
 
         boolean messagePresent = asMap(payload.get("message")) != null;
 
@@ -313,6 +328,10 @@ public class DiscordInteractivityHandler {
 
         if (resumeId == null || tenantId == null) {
             return messagePresent ? closeQuestion(QUESTION_CLOSED_TEXT) : questionNote(QUESTION_CLOSED_TEXT);
+        }
+
+        if (isOfAnotherTenant(tenantId, requiredTenantId)) {
+            return questionNote(NOT_ANSWERABLE_HERE_TEXT);
         }
 
         List<?> rows = getMessageRows(payload);
@@ -424,7 +443,8 @@ public class DiscordInteractivityHandler {
     }
 
     private Response keepMenuChoice(
-        Map<String, ?> payload, @Nullable Map<String, ?> data, String customId) {
+        Map<String, ?> payload, @Nullable Map<String, ?> data, String customId,
+        @Nullable String requiredTenantId) {
 
         List<?> rows = getMessageRows(payload);
 
@@ -433,8 +453,10 @@ public class DiscordInteractivityHandler {
         }
 
         try {
-            if (!isAllowedToAnswer(payload, rows)) {
-                return questionNote(JobResumeFacade.NOT_ALLOWED_TEXT);
+            String refusal = findMenuRefusal(payload, rows, requiredTenantId);
+
+            if (refusal != null) {
+                return questionNote(refusal);
             }
         } catch (RuntimeException runtimeException) {
             log.warn("Could not check who may answer through Discord: {}", getFailureName(runtimeException));
@@ -459,7 +481,9 @@ public class DiscordInteractivityHandler {
         return failureClass.getName();
     }
 
-    private boolean isAllowedToAnswer(Map<String, ?> payload, List<?> rows) {
+    private @Nullable String findMenuRefusal(
+        Map<String, ?> payload, List<?> rows, @Nullable String requiredTenantId) {
+
         String shortId = findSendShortId(rows);
 
         String resumeId = shortId == null ? null : resolveResumeId(shortId);
@@ -467,7 +491,11 @@ public class DiscordInteractivityHandler {
         String tenantId = resumeId == null ? null : resolveTenantId(resumeId);
 
         if (resumeId == null || tenantId == null) {
-            return true;
+            return null;
+        }
+
+        if (isOfAnotherTenant(tenantId, requiredTenantId)) {
+            return NOT_ANSWERABLE_HERE_TEXT;
         }
 
         Responder responder = toResponder(payload);
@@ -475,7 +503,7 @@ public class DiscordInteractivityHandler {
         JobResumeOutcome outcome = TenantContext.callWithTenantId(
             tenantId, () -> jobResumeFacade.checkResponder(resumeId, responder));
 
-        return outcome != JobResumeOutcome.NOT_ALLOWED;
+        return outcome == JobResumeOutcome.NOT_ALLOWED ? JobResumeFacade.NOT_ALLOWED_TEXT : null;
     }
 
     private static Object redrawRow(Object row, String customId, List<?> values) {
@@ -722,7 +750,7 @@ public class DiscordInteractivityHandler {
                 cutContent(reason, MAX_REASON_LENGTH) + "\n\nYour text:\n" + typedText, MAX_CONTENT_LENGTH));
     }
 
-    private static String escapeMarkdown(String text) {
+    static String escapeMarkdown(String text) {
         Matcher matcher = MARKDOWN_PATTERN.matcher(text);
 
         return matcher.replaceAll(matchResult -> Matcher.quoteReplacement("\\" + matchResult.group()));
@@ -818,6 +846,10 @@ public class DiscordInteractivityHandler {
         if (invalidPublicKeyWarned.compareAndSet(false, true)) {
             log.warn(message);
         }
+    }
+
+    private static boolean isOfAnotherTenant(String tenantId, @Nullable String requiredTenantId) {
+        return requiredTenantId != null && !requiredTenantId.equals(tenantId);
     }
 
     private @Nullable String resolveTenantId(String resumeId) {

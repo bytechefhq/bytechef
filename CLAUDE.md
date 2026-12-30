@@ -455,10 +455,11 @@ whose question expired. There are no approval reminders or escalation.
 
 A question never counts as an approval: it sets `QUESTION_RESUME`, not `APPROVAL_RESUME`, has no `approved`, and an
 expired question lets the run continue where an expired approval fails it. Outside a streamed chat the Ask User Question
-tool delivers over its own channels (a schedule's `questionChannel`, or the conversation of a Slack, Telegram or
-WhatsApp (Meta) agent); see `.agents/hitl-approvals.md`. Such an agent asks in the conversation it was started from, and
+tool delivers over its own channels (a schedule's `questionChannel`, or the conversation of a Slack, Telegram,
+WhatsApp (Meta), Discord or Microsoft Teams Bot agent); see `.agents/hitl-approvals.md`. Such an agent asks in the conversation it was started from, and
 a reply typed there by the person who started the run answers the question (`SlackTypedAnswerHandler`,
-`TelegramTypedAnswerHandler`, `WhatsAppTypedAnswerHandler`, table `open_question`). A typed reply answers a question,
+`TelegramTypedAnswerHandler`, `WhatsAppTypedAnswerHandler`, `DiscordTypedAnswerHandler`,
+`MicrosoftTeamsBotTypedAnswerHandler`, table `open_question`). A typed reply answers a question,
 never an approval.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.

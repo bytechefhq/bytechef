@@ -25,8 +25,10 @@ import static com.bytechef.component.definition.approval.ApprovalChannelFunction
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_DESCRIPTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FORM_TITLE;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.INPUTS;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_FORM;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.REQUEST_KIND_QUESTION;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.RESUME_ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.CHANNEL_LINK;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.DESTINATION;
@@ -47,6 +49,7 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.exception.ProviderException;
 import com.bytechef.component.microsoft.teams.bot.util.MicrosoftTeamsBotCards;
 import com.bytechef.component.microsoft.teams.bot.util.MicrosoftTeamsBotUtils;
@@ -59,6 +62,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -103,6 +108,13 @@ public class MicrosoftTeamsBotApprovalChannel {
                     .label("Service URL")
                     .description("The Microsoft Teams address of the conversation.")
                     .hidden(true)
+                    .required(false),
+                string(QUESTION_PERSON_ID)
+                    .label("Question Person")
+                    .description(
+                        "Microsoft Teams user who can type the answer to a question. Set for agents that Microsoft " +
+                            "Teams messages start.")
+                    .hidden(true)
                     .required(false))
             .object(() -> MicrosoftTeamsBotApprovalChannel::perform);
 
@@ -110,6 +122,10 @@ public class MicrosoftTeamsBotApprovalChannel {
         Pattern.compile("\\p{XDigit}{8}(-\\p{XDigit}{4}){3}-\\p{XDigit}{12}");
     private static final int FORBIDDEN = 403;
     private static final String PLACE = "MICROSOFT_TEAMS_BOT";
+    private static final String TYPED_ANSWER_HINT =
+        "You can also type your answer. In a channel or a group chat, mention me.";
+
+    private static final Logger log = LoggerFactory.getLogger(MicrosoftTeamsBotApprovalChannel.class);
 
     private MicrosoftTeamsBotApprovalChannel() {
     }
@@ -118,9 +134,11 @@ public class MicrosoftTeamsBotApprovalChannel {
         Parameters inputParameters, Parameters connectionParameters, @Nullable String formUrl,
         ClusterElementContext context) {
 
-        Map<String, Object> card = toCard(inputParameters, formUrl);
+        boolean typedAnswer = isTypedAnswer(inputParameters);
 
-        if (MicrosoftTeamsBotCards.isLinkOnly(card)) {
+        Map<String, Object> card = toCard(inputParameters, formUrl, typedAnswer ? TYPED_ANSWER_HINT : null);
+
+        if (!typedAnswer && MicrosoftTeamsBotCards.isLinkOnly(card)) {
             ApprovalMessageUtils.checkLinkOnly(inputParameters, PLACE, "Microsoft Teams");
         }
 
@@ -137,7 +155,10 @@ public class MicrosoftTeamsBotApprovalChannel {
             String serviceUrl = StringUtils.defaultIfBlank(
                 inputParameters.getString(SERVICE_URL), PROACTIVE_SERVICE_URL);
 
-            return sendActivity(serviceUrl, conversationId, activity, connectionParameters, context);
+            Map<String, ?> response = sendActivity(
+                serviceUrl, conversationId, activity, connectionParameters, context);
+
+            return typedAnswer ? toReceiptOrResponse(conversationId, response) : response;
         }
 
         String destination = inputParameters.getString(DESTINATION, DESTINATION_CHANNEL);
@@ -206,6 +227,14 @@ public class MicrosoftTeamsBotApprovalChannel {
             ? "You have a new question." : "You have a new approval request.";
     }
 
+    private static boolean isTypedAnswer(Parameters inputParameters) {
+        return REQUEST_KIND_QUESTION.equals(inputParameters.getString(REQUEST_KIND)) &&
+            StringUtils.isNotBlank(inputParameters.getString(CONVERSATION_ID)) &&
+            StringUtils.isNotBlank(inputParameters.getString(QUESTION_PERSON_ID)) &&
+            (!ApprovalMessageUtils.isRestricted(inputParameters) ||
+                ApprovalMessageUtils.isPlaceListed(inputParameters, PLACE));
+    }
+
     private static @Nullable Map<String, ?> post(
         String url, Map<String, ?> content, Parameters connectionParameters, ClusterElementContext context) {
 
@@ -248,12 +277,15 @@ public class MicrosoftTeamsBotApprovalChannel {
         }
     }
 
-    private static Map<String, Object> toCard(Parameters inputParameters, @Nullable String formUrl) {
+    private static Map<String, Object> toCard(
+        Parameters inputParameters, @Nullable String formUrl, @Nullable String typedAnswerHint) {
+
         String requestKind = inputParameters.getString(REQUEST_KIND);
 
         MicrosoftTeamsBotCards.Request request = new MicrosoftTeamsBotCards.Request(
             inputParameters.getString(FORM_TITLE), inputParameters.getString(FORM_DESCRIPTION),
-            inputParameters.getString(EXPIRES_AT), requestKind, inputParameters.getString(RESUME_ID), formUrl);
+            inputParameters.getString(EXPIRES_AT), requestKind, inputParameters.getString(RESUME_ID), formUrl,
+            typedAnswerHint);
 
         List<Map<String, ?>> inputs = inputParameters.getList(INPUTS, new TypeReference<>() {}, List.of());
 
@@ -272,5 +304,17 @@ public class MicrosoftTeamsBotApprovalChannel {
 
     private static Map<String, Object> toChannelData(String tenantId) {
         return Map.of("tenant", Map.of(ID, tenantId));
+    }
+
+    private static @Nullable Object toReceiptOrResponse(String conversationId, @Nullable Map<String, ?> response) {
+        if (response != null && response.get(ID) instanceof String messageId && !messageId.isBlank()) {
+            return new DeliveryReceipt(conversationId, null, messageId);
+        }
+
+        log.warn(
+            "Microsoft Teams did not return the id of a question it accepted, so the question cannot be answered " +
+                "with a typed reply");
+
+        return response;
     }
 }

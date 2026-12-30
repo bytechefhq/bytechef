@@ -19,6 +19,17 @@ service AuthorityRemoteService {
   rpc GetAuthorities(GetAuthoritiesRequest) returns (GetAuthoritiesResponse);
 }
 
+service UserEventRemoteService {
+  rpc RecordUserDeleting(UserDeletingRequest) returns (UserDeletingResponse);
+}
+
+message UserDeletingRequest {
+  int64 user_id = 1;
+}
+
+message UserDeletingResponse {
+}
+
 message RemoteUser {
   optional int64 id = 1;
   optional string uuid = 2;

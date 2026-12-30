@@ -21,8 +21,9 @@ import java.util.Map;
 /**
  * @author Ivica Cardic
  */
-@FunctionalInterface
 public interface DiscordGatewayListener {
+
+    void onInteraction(Map<String, ?> interaction);
 
     void onMessage(Map<String, ?> message);
 }

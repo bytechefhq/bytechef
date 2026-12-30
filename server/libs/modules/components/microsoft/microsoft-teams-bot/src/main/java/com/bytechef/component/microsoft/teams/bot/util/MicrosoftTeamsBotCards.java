@@ -123,8 +123,12 @@ public class MicrosoftTeamsBotCards {
         if (StringUtils.isBlank(request.formUrl())) {
             elements.add(toTextBlock(ApprovalMessageUtils.unavailableLinkText(request.requestKind())));
 
+            addTypedAnswerHint(elements, request);
+
             return toCard(elements, List.of(), "This card cannot be shown here.");
         }
+
+        addTypedAnswerHint(elements, request);
 
         return toCard(
             elements, List.of(toOpenUrlAction(ApprovalMessageUtils.formLinkLabel(request.requestKind()), request)),
@@ -147,6 +151,8 @@ public class MicrosoftTeamsBotCards {
                 elements.add(toTextBlock(escape(fieldDescription.trim())));
             }
         }
+
+        addTypedAnswerHint(elements, request);
 
         elements.add(toActionSet(toExecuteAction("Send", ANSWER, request)));
 
@@ -193,6 +199,12 @@ public class MicrosoftTeamsBotCards {
         }
 
         return length;
+    }
+
+    private static void addTypedAnswerHint(List<Map<String, Object>> elements, Request request) {
+        if (request.typedAnswerHint() != null) {
+            elements.add(toTextBlock(request.typedAnswerHint()));
+        }
     }
 
     private static String escape(String text) {
@@ -479,7 +491,7 @@ public class MicrosoftTeamsBotCards {
 
     public record Request(
         @Nullable String title, @Nullable String description, @Nullable String expiresAt, @Nullable String requestKind,
-        @Nullable String resumeId, @Nullable String formUrl) {
+        @Nullable String resumeId, @Nullable String formUrl, @Nullable String typedAnswerHint) {
 
         private boolean canBeAnsweredInPlace() {
             return StringUtils.isNotBlank(resumeId) && StringUtils.isNotBlank(formUrl);

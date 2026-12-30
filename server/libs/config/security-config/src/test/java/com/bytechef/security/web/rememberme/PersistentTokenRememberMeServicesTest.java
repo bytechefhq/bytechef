@@ -24,8 +24,10 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.platform.security.web.config.TwoFactorAuthenticationCustomizer;
@@ -34,6 +36,7 @@ import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.PersistentTokenService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
+import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.constant.TenantConstants;
@@ -79,7 +82,8 @@ class PersistentTokenRememberMeServicesTest {
     @SuppressWarnings("unchecked")
     private final ObjectProvider<TwoFactorAuthenticationCustomizer> twoFactorAuthenticationCustomizerProvider = mock(
         ObjectProvider.class);
-    private final UserDetailsService userDetailsService = mock(UserDetailsService.class);
+    private final UserDetailsService userDetailsService = mock(
+        UserDetailsService.class, withSettings().extraInterfaces(LoginUserDetailsLoader.class));
     private final UserService userService = mock(UserService.class);
     private PersistentTokenRememberMeServices persistentTokenRememberMeServices;
 
@@ -225,6 +229,23 @@ class PersistentTokenRememberMeServicesTest {
                 .isInstanceOf(RememberMeAuthenticationException.class);
 
         assertThat(request.getSession(false)).isNull();
+    }
+
+    @Test
+    void testAutoLoginLoadsTheOwnerOfTheTokenByLogin() {
+        mockStoredToken();
+
+        for (int i = 0; i < 2; i++) {
+            UserDetails userDetails = persistentTokenRememberMeServices.processAutoLoginCookie(
+                new String[] {
+                    SERIES, TOKEN_VALUE, FIRST_TENANT_ID
+                }, createAutoLoginRequest(), new MockHttpServletResponse());
+
+            assertThat(userDetails.getUsername()).isEqualTo(LOGIN);
+        }
+
+        verify((LoginUserDetailsLoader) userDetailsService, times(2)).loadUserByLogin(FIRST_TENANT_ID, LOGIN);
+        verify(userDetailsService, never()).loadUserByUsername(anyString());
     }
 
     @Test
@@ -590,7 +611,8 @@ class PersistentTokenRememberMeServicesTest {
         });
         when(userService.getUser(anyLong())).thenAnswer(
             invocation -> createUser(TenantContext.getCurrentTenantId()));
-        when(userDetailsService.loadUserByUsername(LOGIN)).thenReturn(createPlainUser());
+        when(((LoginUserDetailsLoader) userDetailsService).loadUserByLogin(FIRST_TENANT_ID, LOGIN))
+            .thenReturn(createPlainUser());
 
         return persistentToken;
     }

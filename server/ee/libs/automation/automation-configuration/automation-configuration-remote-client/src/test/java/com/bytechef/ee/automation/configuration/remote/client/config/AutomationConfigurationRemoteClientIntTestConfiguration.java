@@ -327,13 +327,14 @@ public class AutomationConfigurationRemoteClientIntTestConfiguration {
 
     @Bean
     UserService userService(
-        AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
+        ApplicationEventPublisher applicationEventPublisher, AuthorityRepository authorityRepository,
+        CacheManager cacheManager, PasswordEncoder passwordEncoder,
         PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
         UserRepository userRepository) {
 
         return new UserServiceImpl(
-            new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder, persistentTokenRepository,
-            transactionManager, userRepository);
+            applicationEventPublisher, new ApplicationProperties(), authorityRepository, cacheManager, passwordEncoder,
+            persistentTokenRepository, transactionManager, userRepository);
     }
 
     @Bean(destroyMethod = "shutdownNow")

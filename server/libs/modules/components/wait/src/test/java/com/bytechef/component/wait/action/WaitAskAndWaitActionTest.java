@@ -122,6 +122,7 @@ class WaitAskAndWaitActionTest {
         Map<String, Object> continueParameters = getContinueParameters(captureSuspend());
 
         assertThat(continueParameters)
+            .containsEntry(MetadataConstants.DELIVERED_CHANNELS, List.of("slack"))
             .containsEntry(MetadataConstants.QUESTION_RESUME, true)
             .containsEntry("formUrl", APPROVAL_LINKS.formUrl())
             .doesNotContainKey(MetadataConstants.APPROVAL_RESUME);

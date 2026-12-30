@@ -72,15 +72,11 @@ public class ScimUserAuditMapper implements AuditMapper {
 
         if (userState != null) {
             putIfNotNull(data, "login", userState.login());
+            putIfNotNull(data, "userName", userState.userName());
             putIfNotNull(data, "email", userState.email());
-
-            String event = auditInvocation.event();
-
-            if (!event.equals(ScimUserAuditEvents.SCIM_USER_DELETED)) {
-                data.put("active", String.valueOf(userState.activated()));
-            }
+            data.put("active", String.valueOf(userState.activated()));
         } else if (auditInvocation.argument("scimUser") instanceof ScimUser scimUser) {
-            putIfNotNull(data, "login", scimUser.userName());
+            putIfNotNull(data, "userName", scimUser.userName());
         }
 
         if (auditInvocation.argument("scimUser") instanceof ScimUser scimUser) {
@@ -114,6 +110,12 @@ public class ScimUserAuditMapper implements AuditMapper {
             changedFields.add("login");
 
             putIfNotNull(data, "previousLogin", previousUserState.login());
+        }
+
+        if (!Objects.equals(previousUserState.userName(), userState.userName())) {
+            changedFields.add("userName");
+
+            putIfNotNull(data, "previousUserName", previousUserState.userName());
         }
 
         if (!Objects.equals(previousUserState.email(), userState.email())) {
@@ -162,8 +164,9 @@ public class ScimUserAuditMapper implements AuditMapper {
     }
 
     private record UserState(
-        @Nullable Long id, @Nullable String login, @Nullable String email, @Nullable String externalId,
-        @Nullable String firstName, @Nullable String lastName, boolean activated, List<Long> authorityIds) {
+        @Nullable Long id, @Nullable String login, @Nullable String userName, @Nullable String email,
+        @Nullable String externalId, @Nullable String firstName, @Nullable String lastName, boolean activated,
+        List<Long> authorityIds) {
 
         static UserState of(User user) {
             List<Long> authorityIds = user.getAuthorityIds();
@@ -174,8 +177,8 @@ public class ScimUserAuditMapper implements AuditMapper {
                     .toList();
 
             return new UserState(
-                user.getId(), user.getLogin(), user.getEmail(), user.getExternalId(), user.getFirstName(),
-                user.getLastName(), user.isActivated(), sortedAuthorityIds);
+                user.getId(), user.getLogin(), user.getScimUserName(), user.getEmail(), user.getExternalId(),
+                user.getFirstName(), user.getLastName(), user.isActivated(), sortedAuthorityIds);
         }
     }
 }

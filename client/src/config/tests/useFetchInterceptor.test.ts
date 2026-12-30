@@ -1119,6 +1119,24 @@ describe('useFetchInterceptor', () => {
             expect(hoisted.toastError).not.toHaveBeenCalled();
         });
 
+        it('skips the toast for a failed look at the open requests of a workflow chat', async () => {
+            renderHook(() => useFetchInterceptor());
+
+            hoisted.registeredHandlers!.response(
+                createMockResponse({
+                    jsonData: {
+                        errors: [{message: 'Access denied', path: ['followAiHubWorkflowChatRequests']}],
+                    },
+                    status: 200,
+                    url: 'http://localhost/graphql',
+                })
+            );
+
+            await flush();
+
+            expect(hoisted.toastError).not.toHaveBeenCalled();
+        });
+
         it.each(['aiAgentMcpClientTools', 'mcpServerMcpClientTools', 'workflowNodeMcpClientTools'])(
             'skips the toast for a failed %s, whose reason the permissions panel shows',
             async (path) => {

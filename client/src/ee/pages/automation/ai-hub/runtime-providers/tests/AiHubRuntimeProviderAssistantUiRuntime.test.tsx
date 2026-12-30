@@ -53,7 +53,8 @@ vi.mock('@/shared/middleware/graphql', async (importOriginal) => ({
     useUpdateAiHubChatMutation: () => ({mutate: vi.fn()}),
 }));
 
-vi.mock('@/shared/middleware/graphqlFetcher', () => ({
+vi.mock('@/shared/middleware/graphqlFetcher', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@/shared/middleware/graphqlFetcher')>()),
     fetcher: (document: {toString(): string}) => async () => {
         const query = document.toString();
 

@@ -19,6 +19,8 @@ public interface WorkspaceUserFacade {
 
     WorkspaceUser addWorkspaceUser(long userId, long workspaceId, WorkspaceRole workspaceRole);
 
+    void removeDeletedUserWorkspaceUser(long userId, long workspaceId);
+
     /**
      * Removes the given user from the given workspace and evicts the impacted {@code (userId, workspaceId)} scope cache
      * entry so subsequent permission checks re-resolve from the (now-removed) membership.
