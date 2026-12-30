@@ -201,7 +201,10 @@ final class ScimGroupPatchOperations {
                 throw ScimBadRequestException.invalidValue(MEMBERS + " must hold objects");
             }
 
-            memberIds.add(ScimValues.checkMemberId(toSingleValue(MEMBERS, memberMap.get("value"))));
+            memberIds.add(
+                ScimValues.toMemberId(
+                    toSingleValue(MEMBERS, memberMap.get("value")), toSingleValue(MEMBERS, memberMap.get("$ref")),
+                    toSingleValue(MEMBERS, memberMap.get("type"))));
         }
 
         return memberIds;

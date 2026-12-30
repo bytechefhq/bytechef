@@ -20,5 +20,6 @@ import org.jspecify.annotations.Nullable;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ScimMember(
-    @Nullable String value, @JsonProperty("$ref") @Nullable String ref, @Nullable String display) {
+    @Nullable String value, @JsonProperty("$ref") @Nullable String ref, @Nullable String type,
+    @Nullable String display) {
 }

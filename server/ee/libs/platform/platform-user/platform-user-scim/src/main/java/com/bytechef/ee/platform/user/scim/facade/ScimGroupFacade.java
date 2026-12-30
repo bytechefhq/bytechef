@@ -124,7 +124,11 @@ public class ScimGroupFacade {
 
         if (scimMembers != null) {
             for (ScimMember scimMember : scimMembers) {
-                memberIds.add(ScimValues.checkMemberId(scimMember == null ? null : scimMember.value()));
+                if (scimMember == null) {
+                    throw ScimValues.createMissingMemberValueException();
+                }
+
+                memberIds.add(ScimValues.toMemberId(scimMember.value(), scimMember.ref(), scimMember.type()));
             }
         }
 
