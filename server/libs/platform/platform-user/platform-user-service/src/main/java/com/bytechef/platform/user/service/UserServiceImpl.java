@@ -738,8 +738,11 @@ public class UserServiceImpl implements UserService {
                     user.setEmail(email.toLowerCase());
                 }
 
+                if (user.getIdentityProviderId() == null) {
+                    user.setLogin(user.getEmail());
+                }
+
                 user.setLangKey(langKey);
-                user.setLogin(user.getEmail());
                 user.setImageUrl(imageUrl);
 
                 userRepository.save(user);
