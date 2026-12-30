@@ -44,6 +44,7 @@ import com.bytechef.definition.BaseOutputDefinition.OutputResponse;
 import com.bytechef.definition.BaseProperty.BaseValueProperty;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.evaluator.SpelEvaluator;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -52,6 +53,7 @@ import com.bytechef.platform.component.definition.ApprovalFormOutputs;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.time.Duration;
 import java.time.Instant;
@@ -222,6 +224,23 @@ class WaitAskAndWaitActionTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("None of the 2 channels could deliver the question.")
             .hasCause(discordException);
+
+        verify(context(), never()).suspend(any(Suspend.class));
+    }
+
+    @Test
+    void testADisabledOnlyChannelFailsTheStepWithItsText() {
+        String message = "Component 'slack' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        when(clusterElementDefinitionService.executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), any(), anyString(), any(), any()))
+                .thenThrow(componentDisabledException);
+
+        assertThatThrownBy(() -> perform(Map.of("question", "Ready?"), SLACK_EXTENSIONS, false))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessage("None of the 1 channels could deliver the question. " + message);
 
         verify(context(), never()).suspend(any(Suspend.class));
     }

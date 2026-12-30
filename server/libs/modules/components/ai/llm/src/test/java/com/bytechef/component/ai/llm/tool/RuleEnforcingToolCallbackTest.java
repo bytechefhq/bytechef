@@ -402,6 +402,31 @@ class RuleEnforcingToolCallbackTest {
     }
 
     @Test
+    void testRequireApprovalNeverRunsTheToolWhenApprovalTasksAreDisabled() {
+        String message = "Component 'approvalTask' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                    .thenThrow(componentDisabledException);
+
+        RuleEnforcingToolCallback toolCallback = createToolCallback();
+
+        assertThatExceptionOfType(ToolSuspensionException.class)
+            .isThrownBy(() -> toolCallback.call("{}", null))
+            .withMessageContaining(message);
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
     void testAFailedRuleChannelStillRaisesTheApproval() {
         when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
         when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
