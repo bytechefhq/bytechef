@@ -104,6 +104,7 @@ import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowRequestCons
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowResolver;
 import com.bytechef.platform.workflow.task.dispatcher.test.annotation.TaskDispatcherIntTest;
 import com.bytechef.task.dispatcher.subflow.SubflowTaskDispatcher;
+import com.bytechef.task.dispatcher.subflow.event.listener.StoppedCallerApplicationEventListener;
 import com.bytechef.task.dispatcher.subflow.event.listener.SubflowJobStatusEventListener;
 import com.bytechef.task.dispatcher.suspend.SuspendTaskDispatcherPreSendProcessor;
 import com.bytechef.task.dispatcher.suspend.completion.SuspendTaskCompletionHandler;
@@ -160,6 +161,7 @@ class AgentSubflowLaunchListenerIntTest {
     private static final String MISSING_REQUEST_ID_SUBFLOW = "missing-request-id";
     private static final String MISSING_SUBFLOW = "agent-subflow-bridge-missing";
     private static final String NESTING_SUBFLOW = "agent-subflow-bridge-nesting";
+    private static final String NESTING_SUSPENDING_SUBFLOW = "agent-subflow-bridge-nesting-suspending";
     private static final String PARALLEL_AGENT_WORKFLOW = "agent-subflow-bridge-parallel-agent";
     private static final String REQUEST_APPROVAL_TASK = "requestApproval";
     private static final String SLOW_SUSPENDING_SUBFLOW = "agent-subflow-bridge-slow-suspending";
@@ -738,6 +740,27 @@ class AgentSubflowLaunchListenerIntTest {
         assertTrue(
             ((String) toolResult.get("error")).contains("no principal found"),
             "Expected the launch failure in the tool result, got: " + toolResult);
+    }
+
+    @Test
+    void testStoppedAgentStopsTheWorkflowThatItsCalledWorkflowCalls() throws InterruptedException {
+        Rig rig = new Rig();
+
+        long agentJobId = rig.startAgent(AGENT_WORKFLOW, Map.of("subflow", NESTING_SUSPENDING_SUBFLOW), Map.of());
+        long subflowJobId = rig.awaitLaunchedSubflowJob(0);
+
+        rig.awaitSubflowJobRecorded(agentJobId, subflowJobId);
+        rig.awaitGrandchildLaunched();
+
+        long grandchildJobId = rig.grandchildJobIdReference.get();
+
+        rig.awaitJobStatus(grandchildJobId, Job.Status.WAITING);
+
+        rig.stopJob(agentJobId);
+
+        rig.awaitJobStatus(agentJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(subflowJobId, Job.Status.STOPPED);
+        rig.awaitJobStatus(grandchildJobId, Job.Status.STOPPED);
     }
 
     @Test
@@ -1794,6 +1817,8 @@ class AgentSubflowLaunchListenerIntTest {
                     MAX_DEPTH, taskExecutionService, taskFileStorage, taskStateFacade),
                 new AgentBatchFailureListener(jobFacade, jobResumeFacadeProvider, jobService),
                 new StoppedAgentApplicationEventListener(jobFacade, jobResumeFacadeProvider, jobService),
+                new StoppedCallerApplicationEventListener(
+                    jobFacade, jobResumeFacadeProvider, jobService, taskExecutionService),
                 new StoppedJobApplicationEventListener(
                     jobService, new UnfinishedTaskExecutionCanceller(taskDispatcherChain, taskExecutionService)),
                 new AgentSubflowResumeListener(
@@ -1954,6 +1979,21 @@ class AgentSubflowLaunchListenerIntTest {
             }
 
             return launchedSubflowJobIds.get(index);
+        }
+
+        void awaitGrandchildLaunched() throws InterruptedException {
+            Instant deadline = Instant.now()
+                .plus(JOB_STATUS_TIMEOUT);
+
+            while (grandchildJobIdReference.get() == null) {
+                if (Instant.now()
+                    .isAfter(deadline)) {
+
+                    throw new AssertionError("The grandchild was never launched" + describeFirstError());
+                }
+
+                Thread.sleep(10);
+            }
         }
 
         Job awaitJobStatus(long jobId, Job.Status status) throws InterruptedException {

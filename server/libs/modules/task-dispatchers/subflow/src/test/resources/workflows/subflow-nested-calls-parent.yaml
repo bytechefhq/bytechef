@@ -1,0 +1,28 @@
+---
+label: "Calls workflows inside a parallel, a loop and a graph"
+tasks:
+- name: "parallel"
+  type: "parallel/v1"
+  parameters:
+    tasks:
+    - name: "callInParallel"
+      type: "subflow/v1"
+      parameters:
+        workflowUuid: "subflow-resumable-child"
+    - name: "loop"
+      type: "loop/v1"
+      parameters:
+        items: "=range(1,3)"
+        iteratee:
+        - name: "callInLoop"
+          type: "subflow/v1"
+          parameters:
+            workflowUuid: "subflow-resumable-child"
+    - name: "graph"
+      type: "graph/v1"
+      parameters:
+        nodes:
+        - name: "callInGraph"
+          type: "subflow/v1"
+          parameters:
+            workflowUuid: "subflow-resumable-child"
