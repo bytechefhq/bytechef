@@ -21,6 +21,7 @@ import com.bytechef.platform.discord.gateway.client.DiscordGatewayListener;
 import com.bytechef.platform.discord.gateway.client.DiscordGatewayStatus;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 import java.time.Duration;
+import java.util.Map;
 import java.util.concurrent.locks.Condition;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
@@ -46,7 +47,7 @@ public final class DiscordBotConnection {
 
         this.discordBot = discordBot;
         this.discordGatewayConnection = discordGatewayConnectionFunction.apply(
-            message -> discordBotMessageListener.onMessage(this, message));
+            new BotGatewayListener(discordBotMessageListener));
         this.tokenSupplier = tokenSupplier;
     }
 
@@ -146,5 +147,24 @@ public final class DiscordBotConnection {
 
     public void update(DiscordBot discordBot) {
         this.discordBot = discordBot;
+    }
+
+    private final class BotGatewayListener implements DiscordGatewayListener {
+
+        private final DiscordBotMessageListener discordBotMessageListener;
+
+        private BotGatewayListener(DiscordBotMessageListener discordBotMessageListener) {
+            this.discordBotMessageListener = discordBotMessageListener;
+        }
+
+        @Override
+        public void onInteraction(Map<String, ?> interaction) {
+            discordBotMessageListener.onInteraction(DiscordBotConnection.this, interaction);
+        }
+
+        @Override
+        public void onMessage(Map<String, ?> message) {
+            discordBotMessageListener.onMessage(DiscordBotConnection.this, message);
+        }
     }
 }

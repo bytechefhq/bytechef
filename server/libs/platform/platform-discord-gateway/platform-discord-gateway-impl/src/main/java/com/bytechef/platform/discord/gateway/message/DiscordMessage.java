@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  */
 record DiscordMessage(
     String id, String channelId, @Nullable String guildId, String personId, String personName, String text,
-    List<Map<String, Object>> files, Place place, boolean botMentioned) {
+    List<Map<String, Object>> files, Place place, boolean botMentioned,
+    @Nullable String repliedMessageId, boolean repliesToBot, boolean answerOnly) {
 
     DiscordMessage {
         files = List.copyOf(files);

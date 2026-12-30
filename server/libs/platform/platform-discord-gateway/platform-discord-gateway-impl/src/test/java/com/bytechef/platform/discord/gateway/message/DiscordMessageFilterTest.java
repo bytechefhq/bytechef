@@ -23,6 +23,7 @@ import static com.bytechef.platform.discord.gateway.message.DiscordMessages.NORM
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.THREAD_CHANNEL;
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.directMessage;
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.guildMessage;
+import static com.bytechef.platform.discord.gateway.message.DiscordMessages.reply;
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.with;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
@@ -30,6 +31,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.discord.gateway.bot.DiscordBotConnection;
+import com.bytechef.platform.discord.gateway.bot.DiscordBotMessageListener;
 import com.bytechef.platform.discord.gateway.client.DiscordGatewayConnection;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
 import com.bytechef.platform.discord.gateway.message.DiscordMessage.Place;
@@ -127,7 +129,7 @@ class DiscordMessageFilterTest {
                     Map.of(
                         "url", "https://cdn.discordapp.com/a.png", "filename", "a.png", "content_type", "image/png",
                         "size", 10)),
-                Place.CHANNEL, true));
+                Place.CHANNEL, true, null, false, false));
     }
 
     @Test
@@ -138,10 +140,69 @@ class DiscordMessageFilterTest {
             .contains("ana");
     }
 
+    @Test
+    void testAReplyToTheBotWithoutAPingCanOnlyBeAnAnswer() {
+        DiscordMessage discordMessage = filter(null, true, true, reply(NORMAL_CHANNEL, "Graz", BOT_USER_ID))
+            .orElseThrow();
+
+        assertThat(discordMessage.answerOnly()).isTrue();
+        assertThat(discordMessage.repliesToBot()).isTrue();
+        assertThat(discordMessage.repliedMessageId()).isEqualTo("800");
+        assertThat(discordMessage.botMentioned()).isFalse();
+    }
+
+    @Test
+    void testAReplyToTheBotWithAPingCanStartARun() {
+        DiscordMessage discordMessage = filter(
+            null, true, true, reply(NORMAL_CHANNEL, MENTION + " Graz", BOT_USER_ID)).orElseThrow();
+
+        assertThat(discordMessage.answerOnly()).isFalse();
+        assertThat(discordMessage.repliesToBot()).isTrue();
+    }
+
+    @Test
+    void testAReplyToTheBotInAThreadOrDirectMessageCanStartARun() {
+        Map<String, Object> directReply = with(
+            with(directMessage("Graz"), "type", 19), "referenced_message",
+            Map.of("id", "800", "author", Map.of("id", BOT_USER_ID)));
+
+        for (Map<String, Object> message : List.of(reply(THREAD_CHANNEL, "Graz", BOT_USER_ID), directReply)) {
+            DiscordMessage discordMessage = filter(null, true, true, message).orElseThrow();
+
+            assertThat(discordMessage.answerOnly()).isFalse();
+            assertThat(discordMessage.repliesToBot()).isTrue();
+        }
+    }
+
+    @Test
+    void testAReplyToTheBotFollowsTheServerSetting() {
+        Map<String, Object> message = reply(NORMAL_CHANNEL, "Graz", BOT_USER_ID);
+
+        assertThat(filter(GUILD_ID, true, true, message)).isPresent();
+        assertThat(filter("701", true, true, message)).isEmpty();
+    }
+
+    @Test
+    void testAReplyToAPersonIsNotAReplyToTheBot() {
+        assertThat(filter(null, true, true, reply(NORMAL_CHANNEL, "Graz", "9"))).isEmpty();
+
+        DiscordMessage discordMessage = filter(null, true, true, reply(THREAD_CHANNEL, "Graz", "9")).orElseThrow();
+
+        assertThat(discordMessage.repliesToBot()).isFalse();
+        assertThat(discordMessage.repliedMessageId()).isEqualTo("800");
+    }
+
+    @Test
+    void testAForwardedMessageOfTheBotIsNotAReply() {
+        Map<String, Object> message = with(reply(NORMAL_CHANNEL, "Graz", BOT_USER_ID), "type", 0);
+
+        assertThat(filter(null, true, true, message)).isEmpty();
+    }
+
     private DiscordBotConnection createDiscordBotConnection(@Nullable String guildId, boolean allowDirectMessages) {
         return new DiscordBotConnection(
-            new DiscordBot("public", "bot-1", "workflow", 1, guildId, allowDirectMessages), (bot, message) -> {},
-            () -> "token", listener -> discordGatewayConnection);
+            new DiscordBot("public", "bot-1", "workflow", 1, guildId, allowDirectMessages),
+            mock(DiscordBotMessageListener.class), () -> "token", listener -> discordGatewayConnection);
     }
 
     private Optional<DiscordMessage> filter(
