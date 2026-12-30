@@ -67,6 +67,7 @@ import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProvider;
 import com.bytechef.platform.component.definition.ai.agent.McpToolsProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
+import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsToolFunction;
 import com.bytechef.platform.component.definition.ai.agent.ToolCallbackProviderFunction;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
@@ -74,6 +75,7 @@ import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
 import com.bytechef.platform.component.exception.ClusterElementDefinitionErrorType;
 import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
@@ -1020,6 +1022,12 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
 
         Object clusterElement = getClusterElement(
             componentName, componentVersion, clusterElementName);
+
+        if (clusterElement instanceof MultipleConnectionsToolFunction ||
+            clusterElement instanceof MultipleConnectionsToolCallbackProviderFunction) {
+
+            throw new AgentToolOnlyException(componentName, clusterElementName, inputParameterMap);
+        }
 
         Parameters inputParameters = ParametersFactory.create(inputParameterMap);
         Parameters connectionParameters = ParametersFactory.create(componentConnection);

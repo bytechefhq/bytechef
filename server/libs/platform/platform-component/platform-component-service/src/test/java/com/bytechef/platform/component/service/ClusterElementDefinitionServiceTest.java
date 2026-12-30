@@ -81,6 +81,7 @@ import com.bytechef.platform.component.definition.datastream.ClusterElementResol
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
 import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
@@ -1028,6 +1029,12 @@ class ClusterElementDefinitionServiceTest {
     }
 
     @Test
+    void testExecuteToolWithoutAnAgentSaysThatTheToolIsOnlyForAgents() {
+        assertExecuteToolIsOnlyForAgents(mock(MultipleConnectionsToolFunction.class));
+        assertExecuteToolIsOnlyForAgents(mock(MultipleConnectionsToolCallbackProviderFunction.class));
+    }
+
+    @Test
     void testExecuteApprovalChannelCountsAQuestionApartFromAnApproval() {
         SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
         ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
@@ -1360,6 +1367,21 @@ class ClusterElementDefinitionServiceTest {
                 throw closeFailure;
             }
         }
+    }
+
+    private void assertExecuteToolIsOnlyForAgents(Object element) {
+        mockClusterElement(element);
+
+        AgentToolOnlyException exception = assertThrows(
+            AgentToolOnlyException.class,
+            () -> clusterElementDefinitionService.executeTool(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of("name", "John"), null, 1L, null, false));
+
+        assertEquals(
+            "The tool 'mcpTools' of the component 'testComponent' works only as a tool of an AI agent in a workflow. " +
+                "It cannot be called from here.",
+            exception.getMessage());
+        assertEquals(Map.of("name", "John"), exception.getInputParameters());
     }
 
     private void mockClusterElement(Object element) {
