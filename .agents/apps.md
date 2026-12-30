@@ -614,8 +614,9 @@ own context object is shared by its parallel requests.
 ### Chats of apps run by ByteChef
 
 A person chats with an agent that the app needs (**Agent needs**). The routes stand beside `/calls`, take the same session
-and CSRF token, and are checked by the same `ByteChefAppCallAuthorizer`, without counting: a message is not a call of the
-app and has its own limits.
+and CSRF token, and are checked by the same `ByteChefAppCallAuthorizer`. The two reads count as calls of the app (600 per
+person and app in a minute), which leaves room for a page that asks every 2 seconds while an answer runs. A message and a
+stop do not count: messages have their own limits.
 
 | Route under `/api/automation/internal/bytechef-app-instances/{id}` | Answer |
 |---|---|
@@ -636,15 +637,18 @@ app and has its own limits.
    id on the answer before the job starts.
 
 **Who writes the end.** Only the job. `AppChatJobStatusListener` hears every `JobStatusApplicationEvent`, hands it to
-`appChatExecutor` and leaves when the job has no `STARTED_FROM_APP`. `AppChatAnswerFinisher` writes the end from the real
+`appChatExecutor` and leaves when the job has no `STARTED_FROM_APP`. At most `event-concurrency-limit` jobs (8) are checked
+at the same time on a server; an event that finds no free place is dropped, and the sweep does its work. `AppChatAnswerFinisher` writes the end from the real
 state of the job. Never take the end from the bridge: `onComplete` can come twice, and nothing comes after `onSuspend`.
 `AppChatAnswerSweepJob` runs every minute and finishes what the events missed: an answer without a job after 2 minutes, a
-job that ended or is gone, and an answer over the time limit. `finishAnswer` changes only a `RUNNING` row, so a second end
+job that ended or is gone, and an answer over the time limit. An answer whose end cannot be read is tried again until it is
+older than the time limit, then it ends `FAILED`. `finishAnswer` changes only a `RUNNING` row, so a second end
 changes nothing.
 
 | Job | Answer | `end_reason` |
 |---|---|---|
-| `COMPLETED` | `COMPLETED` with the agent's reply | none, or `TOO_LONG` when the text was cut |
+| `COMPLETED` | `COMPLETED` with the agent's reply | none, or `TOO_LONG` when the text was cut; the reason of a stop that came too late is removed |
+| `COMPLETED`, but its output has no reply | `FAILED` | none |
 | `STOPPED`, `CANCELLED` | `STOPPED` | the stored one, else `PERSON` |
 | `PAYMENT_REQUIRED` | `FAILED` | `PAYMENT_REQUIRED` |
 | `FAILED` | `FAILED` | none; the error stays in the execution |
@@ -659,7 +663,7 @@ the handler walks up to the answer, at most 20 jobs, through `AgentSubflowLink` 
 Whether a stopped job closed its approval is `JobSuspends.isStoppedWhileWaiting`; `hasOpenApproval` stays true.
 
 **Limits** (`bytechef.app.chat.*`): 10 messages per person and app in a minute (each node counts for itself), 200 per
-person, app and day, 2000 per app and day, 3 running answers per person and app, 8000 characters in a message, 200000 in an
+person, app and day, 2000 per app and day, 3 running answers per person over all apps, 8000 characters in a message, 200000 in an
 answer, 10 minutes for an answer, 90 days without a message until a conversation is deleted. A body has at most 64 KB.
 
 **Tables.** `app_conversation` belongs to one person, one instance, one agent key and one agent workflow: a key that is
@@ -3293,8 +3297,8 @@ third-party systems only through `@bytechef/app`.
 
 `bytechef.app.*` binds through **`ApplicationProperties`** (prefix `bytechef`, `ignoreUnknownFields=false`), as a
 nested `App` class: `BytechefHosting{callsPerMinute, maxRequestBytes}`,
-`Chat{answerTimeLimit, maxAnswerLength, maxMessageLength, maxRunningAnswers, messagesPerDay, messagesPerDayOfApp,
-messagesPerMinute, retentionCron, retentionDays, sweepCron}`, `DataTable{summaryTimeout}`,
+`Chat{answerTimeLimit, eventConcurrencyLimit, maxAnswerLength, maxMessageLength, maxRunningAnswers, messagesPerDay,
+messagesPerDayOfApp, messagesPerMinute, retentionCron, retentionDays, sweepCron}`, `DataTable{summaryTimeout}`,
 `Execution{concurrencyLimit, timeout}`, `Proxy{maxRequestBytes, maxResponseBytes, timeout}` and
 `WorkflowRun workflow{defaultWait, maxWait, runRetentionDays, runRetentionCron}` and `Deployment{pollCron, timeout}`. A standalone
 `@ConfigurationProperties` for `bytechef.app` would fail startup. No Java field initializers; defaults live in
@@ -3512,6 +3516,7 @@ Everything below is still true. Add a limit here, not in the section it came fro
 ### Chats of apps run by ByteChef
 
 - The answer arrives as a whole; the routes have no live text yet.
+- On a distributed deployment every message ends `FAILED` for now.
 - An approval or a question ends the answer. A question of a called agent is not asked at all (`.agents/hitl-approvals.md`).
 - Only the memory of the built-in Chat Memory is deleted with a conversation.
 - After a stop, an open tool call is dropped from the memory only by version 2 of Chat Memory (`SessionMemoryAdvisor`).
