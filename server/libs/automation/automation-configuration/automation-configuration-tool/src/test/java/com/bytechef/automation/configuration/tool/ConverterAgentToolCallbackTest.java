@@ -219,7 +219,8 @@ class ConverterAgentToolCallbackTest {
     }
 
     @Test
-    void testDeleteFailureStillReturnsTheConversionError() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void testDeleteFailureStillReturnsTheConversionError(CapturedOutput capturedOutput) {
         ChatClient chatClient = stubbedChatClient("{\"error\":\"could not map the n8n nodes\"}");
         ConverterAgentToolCallback.TargetWorkflowManager targetWorkflowManager = newTargetWorkflowManager();
 
@@ -230,6 +231,8 @@ class ConverterAgentToolCallbackTest {
             .call("{\"request\":\"convert\",\"projectId\":7}");
 
         assertThat(result).contains("could not map the n8n nodes");
+        assertThat(capturedOutput.getAll()).contains("importWorkflow failed to delete the empty workflow wf-new")
+            .doesNotContain("delete denied");
     }
 
     @Test

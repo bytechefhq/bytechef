@@ -439,6 +439,33 @@ class ProjectWorkflowAgentToolCallbackTest {
             .doesNotContain("[WORKFLOW CHECK]");
     }
 
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void testFailuresAfterTheSaveAreLoggedWithoutTheirMessages(CapturedOutput capturedOutput) {
+        PersistedWorkflowChecker.Issue issue = new PersistedWorkflowChecker.Issue("http_1", "broken", false);
+        PersistedWorkflowChecker persistedWorkflowChecker = mock(PersistedWorkflowChecker.class);
+
+        when(persistedWorkflowChecker.check("wf-1")).thenReturn(List.of(issue), List.of(issue))
+            .thenThrow(new IllegalStateException("check quotes hidden-value"));
+        when(persistedWorkflowChecker.checkWarnings("wf-1"))
+            .thenThrow(new IllegalStateException("warnings quote hidden-value"));
+
+        for (int index = 0; index < 2; index++) {
+            ChatClient chatClient = savingChatClient("built", new IllegalStateException("fix quotes hidden-value"));
+
+            ProjectWorkflowAgentToolCallback callback = new ProjectWorkflowAgentToolCallback(
+                chatModel -> chatClient, null, persistedWorkflowChecker);
+
+            callback.call("{\"request\":\"build it\"}");
+        }
+
+        assertThat(capturedOutput.getAll()).contains("The attempt to fix the errors in the workflow wf-1")
+            .contains("Could not validate the workflow wf-1")
+            .contains("Could not read the warnings of the workflow wf-1")
+            .contains("java.lang.IllegalStateException")
+            .doesNotContain("hidden-value");
+    }
+
     private static ChatClient savingChatClient(String reply) {
         return savingChatClient(reply, null);
     }
