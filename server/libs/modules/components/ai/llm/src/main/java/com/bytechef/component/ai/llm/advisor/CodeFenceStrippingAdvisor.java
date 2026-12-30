@@ -70,7 +70,6 @@ public class CodeFenceStrippingAdvisor implements CallAdvisor {
                 continue;
             }
 
-            // Keeps the reasoning, which the model needs back in the next request of a tool loop
             AssistantMessage strippedOutput = output.mutate()
                 .content(strippedText)
                 .build();

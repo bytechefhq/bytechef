@@ -39,11 +39,6 @@ import org.springframework.ai.session.support.SessionEventCodec.EncodedEvent;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Converts the rows that the community Spring AI Session library wrote to the {@code AI_SESSION} and
- * {@code AI_SESSION_EVENT} tables to the rows that the session repository of Spring AI 2.1 reads. The tables must
- * already have the columns of both versions, and {@code AI_SESSION_INDEX} must exist. A row is converted once, so the
- * conversion can be repeated. The caller owns the connection and its transaction.
- *
  * @author Ivica Cardic
  */
 @SuppressFBWarnings({
@@ -60,18 +55,12 @@ public final class LegacySessionRowConverter {
     private final SessionEventCodec sessionEventCodec = new SessionEventCodec(jsonMapper);
     private final String tablePrefix;
 
-    /**
-     * @param tablePrefix the qualifier in front of the table names with its trailing dot, or an empty string
-     */
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public LegacySessionRowConverter(Connection connection, String tablePrefix) {
         this.connection = Objects.requireNonNull(connection, "connection must not be null");
         this.tablePrefix = Objects.requireNonNull(tablePrefix, "tablePrefix must not be null");
     }
 
-    /**
-     * @return the number of converted sessions
-     */
     public int convert() throws SQLException {
         convertUserIds();
 
@@ -284,7 +273,6 @@ public final class LegacySessionRowConverter {
             return Map.of();
         }
 
-        // The JSON text "null" is read as null
         return Objects.requireNonNullElse(sessionEventCodec.fromJsonMap(json), Map.of());
     }
 

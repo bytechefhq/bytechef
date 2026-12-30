@@ -57,9 +57,6 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
 
 /**
- * Creates the session tables as a released version did, fills them, and reads them with the current session repository
- * after the migration.
- *
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("SQL_INJECTION_JDBC")
@@ -156,7 +153,6 @@ class LegacySessionMigrationIntTest {
                         addedEventCount.incrementAndGet();
                     }
                 } catch (SQLException sqlException) {
-                    // The payload column is required once the migration is complete
                     migrated.set(true);
                 }
             });

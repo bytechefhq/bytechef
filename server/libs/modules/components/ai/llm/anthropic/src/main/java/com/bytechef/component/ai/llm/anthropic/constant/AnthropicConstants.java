@@ -66,9 +66,6 @@ public class AnthropicConstants {
         .maxValue(128000)
         .required(true);
 
-    // The current version of the Anthropic API accepts no sampling parameters. The properties stay for the workflows
-    // that
-    // set them.
     public static final ModifiableNumberProperty TEMPERATURE_PROPERTY = number(TEMPERATURE)
         .label("Temperature")
         .description(

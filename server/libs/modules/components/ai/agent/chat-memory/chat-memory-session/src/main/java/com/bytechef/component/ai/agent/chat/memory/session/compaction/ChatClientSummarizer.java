@@ -28,9 +28,6 @@ import org.springframework.ai.session.compaction.CompactionSummarizer;
 import org.springframework.ai.session.compaction.SummaryRequest;
 
 /**
- * Summarizes with a {@link ChatClient}, so that its advisors apply. A failed model call is thrown, while
- * {@link ChatModelSummarizer} logs it on the server only, where the user of a workflow does not see it.
- *
  * @author Ivica Cardic
  */
 public final class ChatClientSummarizer implements CompactionSummarizer {

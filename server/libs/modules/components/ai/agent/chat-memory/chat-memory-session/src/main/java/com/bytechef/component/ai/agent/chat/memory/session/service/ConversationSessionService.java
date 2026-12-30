@@ -38,10 +38,6 @@ import org.springframework.ai.session.compaction.CompactionStrategy;
 import org.springframework.ai.session.compaction.CompactionTrigger;
 
 /**
- * The session service that the session memory advisor of an agent writes to. It assigns the default user to the
- * sessions the advisor creates, and compacts the history once a turn is complete, which is when a reply without tool
- * calls is stored. The advisor does neither itself.
- *
  * @author Ivica Cardic
  */
 public final class ConversationSessionService implements SessionService {

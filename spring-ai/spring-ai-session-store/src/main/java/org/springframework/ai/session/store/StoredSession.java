@@ -50,9 +50,6 @@ public record StoredSession(
     String id, long createdAtEpochMilli, @Nullable Long expiresAtEpochMilli, Map<String, Object> metadata, long version,
     long revision, List<StoredEvent> events) {
 
-    /**
-     * How many events that a compaction removed from the prompt a document keeps.
-     */
     public static final int DEFAULT_MAX_ARCHIVED_EVENTS = 1000;
 
     private static final JsonMapper DEFAULT_JSON_MAPPER = JsonMapper.builder()
@@ -80,11 +77,6 @@ public record StoredSession(
         }
     }
 
-    /**
-     * Reads a document. A document written before Spring AI 2.1 has a {@code userId}, which becomes the
-     * {@link SessionAttributes#PRINCIPAL_NAME} metadata entry, and events in the format that
-     * {@link LegacySessionEvents} converts.
-     */
     @JsonCreator
     static StoredSession fromDocument(
         @JsonProperty("id") String id, @JsonProperty("userId") @Nullable String userId,
@@ -129,9 +121,6 @@ public record StoredSession(
             revision + 1, events);
     }
 
-    /**
-     * Appends the events in order and advances the version once.
-     */
     public StoredSession appendEvents(List<StoredEvent> newEvents, int maxArchivedEvents) {
         Objects.requireNonNull(newEvents, "newEvents must not be null");
 
@@ -214,9 +203,6 @@ public record StoredSession(
         return storedEvents;
     }
 
-    /**
-     * Drops the oldest events outside the active view, and with them every compaction event that a later one replaced.
-     */
     private static List<StoredEvent> pruneArchivedEvents(List<StoredEvent> events, int maxArchivedEvents) {
         if (maxArchivedEvents < 0) {
             throw new IllegalArgumentException("maxArchivedEvents must not be negative");
@@ -349,10 +335,6 @@ public record StoredSession(
         }
     }
 
-    /**
-     * The JSON of an event in either format: {@code messageData}, {@code synthetic} and {@code archived} are only
-     * present in documents written before Spring AI 2.1, {@code type} and {@code payload} only in later ones.
-     */
     record EventDocument(
         String id, String sessionId, long timestampEpochMilli, @Nullable Integer timestampNanoOfMilli,
         @Nullable String type, @Nullable MessageType messageType, @Nullable String messageContent,

@@ -45,10 +45,6 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Converts events that the community Spring AI Session library (0.10.0 and earlier) stored to the events of the session
- * API that is part of Spring AI since 2.1. The library flagged the events that a compaction removed from the prompt as
- * archived; Spring AI appends a {@link EventType#COMPACTION} event that names the events that stay in the prompt.
- *
  * @author Ivica Cardic
  */
 public final class LegacySessionEvents {
@@ -62,9 +58,6 @@ public final class LegacySessionEvents {
     private LegacySessionEvents() {
     }
 
-    /**
-     * Converts the whole log of one session, in log order. The result is the same on every call for the same log.
-     */
     public static List<SessionEvent> toSessionEvents(List<LegacySessionEvent> legacyEvents, JsonMapper jsonMapper) {
         List<SessionEvent> sessionEvents = new ArrayList<>(legacyEvents.size() + 1);
         List<String> activeEventIds = new ArrayList<>();
@@ -180,7 +173,6 @@ public final class LegacySessionEvents {
             Objects.requireNonNull(timestamp, "timestamp must not be null");
             Objects.requireNonNull(messageType, "messageType must not be null");
 
-            // SessionEvent copies its metadata with Map.copyOf, which rejects null values
             Map<String, Object> nonNullMetadata = new HashMap<>();
 
             if (metadata != null) {

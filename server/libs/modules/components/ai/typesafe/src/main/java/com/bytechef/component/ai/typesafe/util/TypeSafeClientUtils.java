@@ -35,10 +35,6 @@ import org.springframework.ai.systemone.api.SystemOneClient;
  */
 public final class TypeSafeClientUtils {
 
-    /**
-     * The wait for all the passages of a run together. A single call is already limited by the client's own timeout and
-     * retries, so this only has to be long enough not to cut off a run with many passages and a low concurrency.
-     */
     public static final Duration SCREENING_TIMEOUT = Duration.ofHours(1);
 
     private TypeSafeClientUtils() {

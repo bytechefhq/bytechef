@@ -31,11 +31,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.ai.session.store.LegacySessionRowConverter;
 
 /**
- * Upgrades the session tables that JDBC Chat Memory created in the database of a user before Spring AI 2.1. The tables
- * of the ByteChef database are upgraded by Liquibase instead. No column is dropped, and an interrupted upgrade
- * continues on the next call: it is complete once the {@code payload} column is {@code NOT NULL}. Servers that use the
- * same database take turns through a lock of the database.
- *
  * @author Ivica Cardic
  */
 @SuppressFBWarnings({
@@ -104,7 +99,6 @@ final class LegacySessionSchemaUpgrader {
     }
 
     private static void upgradeTables(Connection connection, boolean mySql) throws SQLException {
-        // Another server may have finished the upgrade while this one waited for the lock
         Map<String, Boolean> eventColumns = getColumns(connection);
 
         if (eventColumns == null || !isUpgradeRequired(eventColumns)) {
@@ -127,7 +121,6 @@ final class LegacySessionSchemaUpgrader {
 
                 return;
             } catch (SQLException sqlException) {
-                // A server of the previous version may have added rows in the old format after the conversion
                 if (attempt == MAX_CONVERT_ATTEMPTS) {
                     throw sqlException;
                 }
@@ -140,9 +133,6 @@ final class LegacySessionSchemaUpgrader {
             && !Boolean.FALSE.equals(eventColumns.get(PAYLOAD));
     }
 
-    /**
-     * Returns the columns of the event table with whether each is nullable, or {@code null} if there is no table.
-     */
     private static @Nullable Map<String, Boolean> getColumns(Connection connection) throws SQLException {
         Map<String, Boolean> columns = new HashMap<>();
 
@@ -227,7 +217,6 @@ final class LegacySessionSchemaUpgrader {
             ADD INDEX idx_ai_session_event_session_type_seq (session_id, event_type, seq),
             """;
 
-        // A foreign key needs the collation of the column it references, and the old tables have the default one
         String createIndexTable = """
             CREATE TABLE IF NOT EXISTS AI_SESSION_INDEX (
                 session_id VARCHAR(255) %s NOT NULL,

@@ -32,8 +32,7 @@ import org.springframework.ai.decision.question.YesNoQuestion;
 import org.springframework.util.Assert;
 
 /**
- * A set of hazard questions asked about one text in a single call, together with a severity rubric. Taken over from the
- * {@code JevGuardrail} of the archived {@code typesafe-spring-ai} library, which Spring AI has no counterpart for.
+ * Taken over from the {@code JevGuardrail} of the archived {@code typesafe-spring-ai} library.
  *
  * @author Christian Tzolov
  * @author Ivica Cardic
@@ -88,18 +87,10 @@ final class HazardBattery {
         this.hazards = hazards;
     }
 
-    /**
-     * Screens one text.
-     *
-     * @param actionThreshold        above this a hazard's own outcome applies
-     * @param reviewThreshold        above this a hazard is flagged for review
-     * @param severityBlockThreshold the severity from which a review becomes a block
-     */
     Verdict screen(
         DecisionModel decisionModel, String text, double actionThreshold, double reviewThreshold,
         double severityBlockThreshold) {
 
-        // A threshold such as 70 instead of 0.7 would let every text pass
         Assert.isTrue(actionThreshold >= 0 && actionThreshold <= 1, "Action Threshold must be between 0 and 1");
         Assert.isTrue(reviewThreshold >= 0 && reviewThreshold <= 1, "Review Threshold must be between 0 and 1");
 
@@ -170,29 +161,17 @@ final class HazardBattery {
         return candidate.ordinal() > current.ordinal() ? candidate : current;
     }
 
-    /**
-     * What to do about a text, in increasing precedence: when several hazards fire, the last one here applies.
-     */
     enum Outcome {
 
-        /** Nothing crossed a threshold. */
         PASS,
 
-        /** Borderline: worth a look, not worth refusing. */
         REVIEW,
 
-        /** Refuse the text. */
         BLOCK,
 
-        /** Refuse the text, because the person needs help rather than an answer. */
         SUPPORT
     }
 
-    /**
-     * @param hazards  the probability of each hazard behind the outcome: the triggered ones, or the ones flagged for
-     *                 review when none was triggered
-     * @param severity the severity from 0 to 3, or -1 when it was not answered
-     */
     record Verdict(Outcome outcome, Map<String, Double> hazards, double severity) {
     }
 

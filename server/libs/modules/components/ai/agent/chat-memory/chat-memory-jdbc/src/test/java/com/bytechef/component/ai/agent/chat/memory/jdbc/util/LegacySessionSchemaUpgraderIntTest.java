@@ -54,9 +54,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 /**
- * Creates the tables as the community Spring AI Session library did in a user's own database, fills them, and reads
- * them after the upgrade that runs when an agent uses the database.
- *
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("SQL_INJECTION_JDBC")

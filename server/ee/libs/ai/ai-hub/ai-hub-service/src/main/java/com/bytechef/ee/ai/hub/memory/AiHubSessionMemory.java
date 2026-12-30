@@ -74,11 +74,6 @@ public class AiHubSessionMemory implements AutoCloseable {
         return new ResentUserMessageAdvisor(this, ChatMemoryFunction.TOOL_MESSAGE_PERSISTENCE_ADVISOR_ORDER - 1);
     }
 
-    /**
-     * Prepares the request of a turn for the session memory advisor: a session created for it belongs to
-     * {@link #SESSION_USER_ID}, a user message that is already stored is left out, and a new one is stored under the
-     * message id of the client.
-     */
     public ChatClientRequest prepareRequest(ChatClientRequest request) {
         ChatClientRequest.Builder builder = request.mutate()
             .context(

@@ -136,7 +136,6 @@ public class SessionChatMemoryUtils {
     }
 
     public static void initializeSchema(DataSource dataSource) {
-        // Rejects a database that is not supported before the upgrade runs statements that it does not know
         String schemaScript = resolveSchemaScript(dataSource);
 
         LegacySessionSchemaUpgrader.upgrade(dataSource, getDatabaseProductName(dataSource));

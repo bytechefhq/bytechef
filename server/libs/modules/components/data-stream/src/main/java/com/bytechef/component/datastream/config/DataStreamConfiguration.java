@@ -71,10 +71,6 @@ public class DataStreamConfiguration extends JdbcDefaultBatchConfiguration {
         return Isolation.READ_COMMITTED;
     }
 
-    /**
-     * Has no parameters incrementer on purpose: {@code JobOperator.start} ignores the given parameters, which hold the
-     * source and the destination, for a job that defines one.
-     */
     @Bean
     Job dataStreamJob(JobRepository jobRepository, Step step1, DataStreamJobExecutionListener listener) {
         return new JobBuilder("dataStreamJob", jobRepository)

@@ -100,9 +100,6 @@ public abstract class AbstractDocumentSessionRepository<T> implements SessionRep
             .toSession();
     }
 
-    /**
-     * Reads every document, so it answers for any metadata key.
-     */
     @Override
     public final List<Session> findByMetadata(String name, String value) {
         Assert.hasText(name, "name must not be null or empty");

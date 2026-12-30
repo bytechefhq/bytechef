@@ -31,8 +31,6 @@ import liquibase.structure.core.Schema;
 import org.springframework.ai.session.store.LegacySessionRowConverter;
 
 /**
- * Converts the stored chat sessions to the format that Spring AI 2.1 reads.
- *
  * @author Ivica Cardic
  */
 @SuppressFBWarnings({
@@ -67,10 +65,6 @@ public class LegacySessionRowChange implements CustomTaskChange {
         }
     }
 
-    /**
-     * Keeps a server of the previous version, which may still be running, from adding rows in the old format until the
-     * changeset is committed. H2 needs no lock, because only one server uses it.
-     */
     private static void lockTables(Connection connection, String tablePrefix) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute(

@@ -80,7 +80,6 @@ public class InMemoryBatchJobFactory {
             .writer(new ItemStreamWriterDelegate(clusterElementDefinitionService, contextFactory))
             .build();
 
-        // No parameters incrementer: JobOperator.start ignores the given parameters for a job that defines one
         Job job = new JobBuilder("inMemoryDataStreamJob", jobRepository)
             .listener(jobExecutionListener)
             .start(step)
