@@ -17,8 +17,6 @@
 package com.bytechef.platform.workflow.test.facade;
 
 /**
- * The reply of one agent of a container that runs several of them.
- *
  * @author Ivica Cardic
  */
 public record AiAgentReply(String agentName, String reply) {

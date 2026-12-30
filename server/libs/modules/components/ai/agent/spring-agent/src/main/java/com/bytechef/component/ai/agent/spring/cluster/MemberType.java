@@ -22,8 +22,6 @@ import com.bytechef.platform.configuration.domain.ClusterElement;
 import java.util.Arrays;
 
 /**
- * What a member of a Spring Agent is: an agent, a check of the text between agents, or a group of members.
- *
  * @author Ivica Cardic
  */
 public enum MemberType {

@@ -84,9 +84,6 @@ public abstract class AbstractTaskHandler implements TaskHandler<Object> {
         }
     }
 
-    /**
-     * A retry and a restart create a new task execution, so its id cannot tell that it is the same task.
-     */
     private static TaskKey getTaskKey(TaskExecution taskExecution) {
         String taskPath = MapUtils.getString(taskExecution.getMetadata(), MetadataConstants.TASK_PATH);
 

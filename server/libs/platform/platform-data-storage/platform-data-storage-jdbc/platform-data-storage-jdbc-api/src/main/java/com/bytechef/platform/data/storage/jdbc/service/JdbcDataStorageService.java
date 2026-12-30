@@ -52,9 +52,6 @@ public interface JdbcDataStorageService {
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
 
-    /**
-     * Returns the scope ids that have a value last changed before the date.
-     */
     Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore);
 
     void put(

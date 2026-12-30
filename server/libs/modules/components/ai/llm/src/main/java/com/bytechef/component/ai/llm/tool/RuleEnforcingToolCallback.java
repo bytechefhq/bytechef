@@ -153,7 +153,6 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
 
         ToolCall toolCall = toToolCall(toolInput, toolContext);
 
-        // the rules allowed the call before its agents paused the run
         if (AgentToolPause.isResumed()) {
             return callDelegate(toolInput, toolContext, toolCall);
         }
@@ -194,8 +193,6 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
 
     private String callDelegate(String toolInput, @Nullable ToolContext toolContext, ToolCall toolCall) {
         String result = delegate.call(toolInput, toolContext);
-
-        // the call has no result yet: a marker of the pause is not what a rule should check
 
         if (ToolSuspension.isDeferredToolResult(result) ||
             ToolSuspension.isSuspendedToolResult(result, actionContext.getSuspend())) {

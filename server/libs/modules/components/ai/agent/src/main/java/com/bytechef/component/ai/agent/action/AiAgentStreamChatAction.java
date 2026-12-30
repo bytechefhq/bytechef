@@ -179,9 +179,6 @@ public class AiAgentStreamChatAction extends AbstractAiAgentChatAction {
             () -> startTypingIndicators(connectionParameters, extensions, context), context);
     }
 
-    /**
-     * @param responseFunction turns the text of the answer into the response of the action
-     */
     public static SseEmitterHandler stream(
         ChatClientRequestSpec chatClientRequestSpec, SseTransport sseTransport, TurnTextSeparator turnTextSeparator,
         Function<String, @Nullable Object> responseFunction,

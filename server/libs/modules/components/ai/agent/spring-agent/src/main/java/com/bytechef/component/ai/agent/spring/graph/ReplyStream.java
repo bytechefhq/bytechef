@@ -24,8 +24,6 @@ import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 
 /**
- * Passes on what the last agent of a run writes while it is still writing. It is closed when nobody listens.
- *
  * @author Ivica Cardic
  */
 public final class ReplyStream {
@@ -46,9 +44,6 @@ public final class ReplyStream {
         return textSent;
     }
 
-    /**
-     * Tool calls and usage stay with the agent. The run reports its usage itself.
-     */
     void send(ChatResponse chatResponse) {
         Consumer<ChatResponse> currentConsumer = consumer;
         Generation generation = chatResponse.getResult();

@@ -45,9 +45,6 @@ public interface FileDataStorageFacade {
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
 
-    /**
-     * Returns the scope ids that have a value.
-     */
     Set<String> getScopeIds(DataStorageScope scope, PlatformType type);
 
     void put(

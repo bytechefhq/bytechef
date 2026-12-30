@@ -18,10 +18,7 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Finds the model that judges and simulates the user when a judge has no model of its own.
- *
  * @version ee
- *
  * @author Ivica Cardic
  */
 final class AiAgentEvalModels {
@@ -29,11 +26,6 @@ final class AiAgentEvalModels {
     private AiAgentEvalModels() {
     }
 
-    /**
-     * Returns the step's own model, or the model of its first agent when the step is a container of agents.
-     *
-     * @param connectedNames the names of the cluster elements that have a test connection
-     */
     static @Nullable ClusterElement fetchConnectedModel(Map<String, ?> extensions, Set<String> connectedNames) {
         ClusterElementMap clusterElementMap = ClusterElementMap.of(extensions);
 

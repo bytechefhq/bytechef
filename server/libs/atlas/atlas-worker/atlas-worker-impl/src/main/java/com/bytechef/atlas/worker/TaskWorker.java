@@ -101,10 +101,6 @@ public class TaskWorker {
             taskExecutionPostOutputProcessors, null);
     }
 
-    /**
-     * @param taskHeartbeatPublisher reports the running tasks to the coordinator, null when the tasks of this worker
-     *                               run in the process that waits for them
-     */
     @SuppressFBWarnings("EI")
     public TaskWorker(
         @Nullable Long defaultTimeout, Evaluator evaluator, ApplicationEventPublisher eventPublisher,

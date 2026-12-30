@@ -34,9 +34,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * Deletes the Current Execution Data Storage values of runs that failed or were stopped long ago. They are kept until
- * then, because a restart goes on from them.
- *
  * @author Ivica Cardic
  */
 public class ExecutionDataMonitor {
@@ -108,16 +105,11 @@ public class ExecutionDataMonitor {
             return false;
         }
 
-        // the values of a deleted job are deleted together with it
-
         return jobService.fetchJob(jobId)
             .map(job -> isEndedBefore(getRootJob(job), endDateBefore))
             .orElse(false);
     }
 
-    /**
-     * A restart of a run reads the values of its subflows, so they are kept as long as the ones of the run.
-     */
     private Job getRootJob(Job job) {
         Job rootJob = job;
 
@@ -143,8 +135,6 @@ public class ExecutionDataMonitor {
         if (!ended) {
             return false;
         }
-
-        // the end date of a stopped run can be the one of an earlier pause
 
         Instant lastModifiedDate = job.getLastModifiedDate();
         Instant endDate = job.getEndDate();

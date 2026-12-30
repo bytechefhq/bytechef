@@ -29,8 +29,6 @@ import org.springframework.ai.chat.prompt.Prompt;
 import reactor.core.publisher.Flux;
 
 /**
- * Streams the answer of a model although the agent waits for the whole of it.
- *
  * @author Ivica Cardic
  */
 public final class ReplyStreamingChatModel implements ChatModel {

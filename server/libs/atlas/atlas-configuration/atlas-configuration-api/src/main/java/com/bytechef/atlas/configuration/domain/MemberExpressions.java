@@ -31,18 +31,6 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Keeps the expressions that a container of agents can only evaluate while it runs.
- *
- * <p>
- * The members of a Spring Agent run inside one task, so an expression that refers to the output of a member, such as
- * {@code ${triage_1.category}}, has no value yet when the task is evaluated. Such an expression is left as it is and is
- * replaced by a map that holds the expression together with the context values it needs. Everything else is evaluated
- * as usual, exactly once, so text that comes from the context is never evaluated as an expression.
- *
- * <p>
- * A Spring Agent can also be a tool of another agent, inside a task of any type. Only the expressions within that tool
- * can refer to its members.
- *
  * @author Ivica Cardic
  */
 public final class MemberExpressions {
@@ -65,9 +53,6 @@ public final class MemberExpressions {
     private MemberExpressions() {
     }
 
-    /**
-     * Evaluates the map of a task, or the extensions of a task, and keeps the expressions that refer to a member.
-     */
     public static Map<String, @Nullable Object> evaluate(
         String taskType, Map<String, ?> map, Map<String, ?> context, Evaluator evaluator) {
 
@@ -86,15 +71,6 @@ public final class MemberExpressions {
         return restoreMemberExpressions(evaluator.evaluate(mapWithPlaceholders, context), memberExpressions);
     }
 
-    /**
-     * Keeps the expressions that refer to a member and leaves everything else as it is, for the extensions of a
-     * container that is written in code.
-     *
-     * <p>
-     * Code often puts text from outside into a parameter. So a text may only read the output of a member, such as
-     * {@code ${triage_1.category}}, and only the condition of a group is a formula. A formula can call functions, which
-     * text from outside must not be able to do.
-     */
     public static Map<String, @Nullable Object> keep(String taskType, Map<String, ?> extensions) {
         Set<String> memberNames = isMemberContainer(taskType) ? getMemberNames(extensions) : Set.of();
 
@@ -107,9 +83,6 @@ public final class MemberExpressions {
         return keptExtensions;
     }
 
-    /**
-     * Returns the names of all members of a container, the nested ones included.
-     */
     public static Set<String> getMemberNames(Map<?, ?> map) {
         Set<String> memberNames = new HashSet<>();
 
@@ -118,9 +91,6 @@ public final class MemberExpressions {
         return memberNames;
     }
 
-    /**
-     * Tells whether the expressions of a task of this type can refer to its members.
-     */
     public static boolean isMemberContainer(@Nullable String taskType) {
         return taskType != null && taskType.startsWith(TASK_TYPE_PREFIX);
     }
@@ -129,9 +99,6 @@ public final class MemberExpressions {
         return value instanceof Map<?, ?> map && map.containsKey(EXPRESSION);
     }
 
-    /**
-     * Tells whether the expression uses the name as a variable.
-     */
     public static boolean isReferenced(String expression, String name) {
         if (Evaluator.isLiteral(expression)) {
             return false;
@@ -160,9 +127,6 @@ public final class MemberExpressions {
         return false;
     }
 
-    /**
-     * Adds the members of a Spring Agent that is a tool to the names that its expressions can use.
-     */
     private static Set<String> addOwnMemberNames(Map<?, ?> map, Set<String> memberNames) {
         if (!(map.get(TYPE) instanceof String type) || !isMemberContainer(type) || !type.endsWith(TOOL_TYPE_SUFFIX)) {
             return memberNames;
@@ -211,9 +175,6 @@ public final class MemberExpressions {
         return Map.of(EXPRESSION, expression, CONTEXT, expressionContext);
     }
 
-    /**
-     * Tells whether one of the cluster elements, at any depth, is a container of members.
-     */
     private static boolean holdsMembers(Map<?, ?> map) {
         if (!(map.get(CLUSTER_ELEMENTS) instanceof Map<?, ?> clusterElements)) {
             return false;
@@ -239,10 +200,6 @@ public final class MemberExpressions {
             .anyMatch(memberName -> isReferenced(expression, memberName));
     }
 
-    /**
-     * Tells whether the text refers to a member, and all it does is to read values: without a parenthesis or an at sign
-     * it cannot call anything.
-     */
     private static boolean isMemberText(String text, Set<String> memberNames) {
         String textWithoutPaths = PATH_ACCESSOR_PATTERN.matcher(text)
             .replaceAll("");
@@ -376,9 +333,6 @@ public final class MemberExpressions {
         return value;
     }
 
-    /**
-     * Drops what looks like a member expression in data, such as the answer of a model, because it would be evaluated.
-     */
     public static <T extends @Nullable Object> T removeMemberExpressions(T value) {
         return restoreMemberExpressions(value, Map.of());
     }
@@ -393,10 +347,6 @@ public final class MemberExpressions {
         return placeholder;
     }
 
-    /**
-     * A map in the evaluated values that looks like a member expression comes from the context, so its expression is
-     * dropped.
-     */
     @SuppressWarnings("unchecked")
     private static <T> T restoreMemberExpressions(T value, Map<String, Object> memberExpressions) {
         if (value instanceof String string) {

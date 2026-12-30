@@ -280,10 +280,6 @@ public interface JdbcTaskExecutionRepository
     Map<Long, Long> selectCountsByParentIdInAndTaskNumber(
         @Param("parentIds") List<Long> parentIds, @Param("taskNumber") int taskNumber);
 
-    /**
-     * A task execution that goes on after a pause keeps the status and the end date of its pause, so it counts as
-     * unfinished when a heartbeat came later than its end date.
-     */
     @Override
     @Query("""
         SELECT task_execution.id FROM task_execution JOIN job ON job.id = task_execution.job_id

@@ -31,7 +31,6 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * @version ee
- *
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)

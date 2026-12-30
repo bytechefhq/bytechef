@@ -55,10 +55,6 @@ class DataPillValidator {
         validateTaskDataPills(taskJsonNode, context, taskDefinition, skipTaskOrderValidation, Set.of());
     }
 
-    /**
-     * @param memberNames the names of the agents and groups inside the same task, which its cluster elements can refer
-     *                    to although they are not tasks
-     */
     public static void validateTaskDataPills(
         JsonNode taskJsonNode, ValidationContext context, List<PropertyInfo> taskDefinition,
         boolean skipTaskOrderValidation, Set<String> memberNames) {

@@ -19,11 +19,6 @@ package com.bytechef.platform.component.task;
 import java.util.List;
 
 /**
- * What an action needs to find the data that an earlier try of the same task has stored.
- *
- * @param value         see {@code ActionContextAware#getTaskKey}
- * @param earlierJobIds see {@code ActionContextAware#getEarlierJobIds}
- *
  * @author Ivica Cardic
  */
 public record TaskKey(String value, List<Long> earlierJobIds) {

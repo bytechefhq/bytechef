@@ -109,8 +109,6 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.content.Media;
 
 /**
- * Runs the agents of the container as one task.
- *
  * @author Ivica Cardic
  */
 public class SpringAgentRunAction extends AbstractAiAgentChatAction {
@@ -228,9 +226,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             () -> run(inputParameters, connectionParameters, extensions, null, RunMode.TASK, context));
     }
 
-    /**
-     * The agents of a tool can pause the run only when the agent that calls the tool can, and go on when it is resumed.
-     */
     private @Nullable Object performTool(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters, Parameters extensions,
         ActionContext context) throws Exception {
@@ -448,9 +443,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         return messages;
     }
 
-    /**
-     * What the run goes on from: the pause it is resumed after, or what an earlier try has finished before it failed.
-     */
     private static @Nullable AgentRunState fetchState(
         @Nullable Resume resume, @Nullable AgentRunCheckpoint agentRunCheckpoint) {
 
@@ -459,10 +451,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         return resume == null ? checkpointState : resume.agentRunState();
     }
 
-    /**
-     * Pauses the task for the answer an agent waits for, and keeps what the other agents have finished. Returns
-     * {@code false} when no agent waits.
-     */
     private static boolean suspendIfPaused(
         @Nullable PausedRun pausedRun, AgentRunJournal agentRunJournal, RunMode runMode,
         ActionContextAware taskContext) {
@@ -533,25 +521,13 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
     private enum RunMode {
 
-        /**
-         * The agents are the task, so they pause and resume it.
-         */
         TASK,
 
-        /**
-         * Another agent called the agents as a tool, and is paused and resumed together with them.
-         */
         SUSPENDABLE_TOOL,
 
-        /**
-         * The caller cannot be resumed, so the agents must not pause.
-         */
         TOOL
     }
 
-    /**
-     * One run of the container that is ready to start.
-     */
     private record AgentRun(
         @Nullable AgentRunCheckpoint agentRunCheckpoint, ChatClient.ChatClientRequestSpec chatClientRequestSpec,
         ChatClientMemberAgentFactory memberAgentFactory, MemberOutputs memberOutputs) {
@@ -566,9 +542,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             return memberOutputs.getValue(text);
         }
 
-        /**
-         * Whether the run has to be called again, because another agent of the task pauses first.
-         */
         private boolean isDeferred() {
             return memberAgentFactory.isDeferred();
         }
@@ -578,15 +551,9 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
         }
     }
 
-    /**
-     * What a paused run goes on with.
-     */
     private record Resume(AgentRunState agentRunState, Parameters continueParameters, Parameters data) {
     }
 
-    /**
-     * The run of the agent that paused the task.
-     */
     private record PausedRun(String runId, ActionContext.Suspend suspend) {
     }
 
@@ -643,7 +610,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
 
             Agent<String, String> agent = null;
 
-            // an approved tool can pause the run again before the agent goes on
             if (memberContext.getSuspend() == null) {
                 ChatClient chatClient = createMemberChatClient(
                     parameters, connectionParameters, withDefaultModel(member, clusterElementMap),
@@ -690,9 +656,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 ? new UserMessage(prompt) : ModelUtils.createUserMessage(prompt, attachments, taskContext);
         }
 
-        /**
-         * An answer that is checked or converted after the model has given it is not streamed.
-         */
         private ChatModel decorateChatModel(
             ChatModel chatModel, Parameters parameters, ClusterElementMap clusterElementMap,
             MemberPosition memberPosition, List<Media> media) {
@@ -710,9 +673,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             return pausedRunReference.get();
         }
 
-        /**
-         * Notes that the agent has to go on later: after the answer it asked for, or after the agent that paused first.
-         */
         private void pause(String runId, ActionContext.Suspend suspend) {
             Map<String, ?> continueParameters = suspend.continueParameters();
 
@@ -729,10 +689,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             return deferred;
         }
 
-        /**
-         * Agents that are a tool of another agent wait for their own group first, and then for the agents that run at
-         * the same time as the one that called them.
-         */
         private boolean reserveSuspend(String runId) {
             if (!agentRunJournal.reserveSuspend(runId)) {
                 return false;
@@ -755,7 +711,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             if (resume != null) {
                 AgentRunState agentRunState = resume.agentRunState();
 
-                // the answer is used once, because an approved tool must not run again
                 if (runId.equals(agentRunState.pausedRun()) && resumeReference.compareAndSet(resume, null)) {
                     try {
                         return SpringAgentRunAction.this.resolveResumedTurn(
@@ -775,9 +730,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
                 ? null : ResumedTurn.withDeferredToolCalls(deferredConversation.toMessages());
         }
 
-        /**
-         * An evaluation simulates tools for the whole container, whichever agent they belong to.
-         */
         private Parameters withToolSimulations(Parameters memberParameters) {
             if (toolSimulations == null) {
                 return memberParameters;
@@ -790,9 +742,6 @@ public class SpringAgentRunAction extends AbstractAiAgentChatAction {
             return ParametersFactory.create(parameterMap);
         }
 
-        /**
-         * An agent without a model of its own uses the model of the container.
-         */
         private ClusterElementMap withDefaultModel(ClusterElement member, ClusterElementMap clusterElementMap) {
             if (clusterElementMap.fetchClusterElement(MODEL)
                 .isPresent()) {

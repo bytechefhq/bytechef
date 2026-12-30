@@ -22,10 +22,6 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 
 /**
- * The conversation an agent goes on with after a pause.
- *
- * @param deferredToolCallReplay issues the calls again that the pause kept from running, {@code null} when they must
- *                               not run
  * @author Ivica Cardic
  */
 public record ResumedTurn(List<Message> conversation, @Nullable DeferredToolCallReplay deferredToolCallReplay) {
@@ -40,9 +36,6 @@ public record ResumedTurn(List<Message> conversation, @Nullable DeferredToolCall
         return new ResumedTurn(deferredToolCallReplay.conversation(), deferredToolCallReplay);
     }
 
-    /**
-     * The model's tool calls and their results since the agent was asked.
-     */
     public List<Message> getToolRounds() {
         int index = conversation.size();
 

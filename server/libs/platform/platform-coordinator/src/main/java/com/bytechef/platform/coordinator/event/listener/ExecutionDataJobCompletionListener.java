@@ -85,8 +85,6 @@ public class ExecutionDataJobCompletionListener implements SharedApplicationEven
 
             Job.Status childJobStatus = childJob.getStatus();
 
-            // a restart has replaced a failed subflow by another job
-
             if (childJobStatus == Job.Status.COMPLETED || childJobStatus == Job.Status.FAILED) {
                 endedJobIds.add(childJobId);
             }

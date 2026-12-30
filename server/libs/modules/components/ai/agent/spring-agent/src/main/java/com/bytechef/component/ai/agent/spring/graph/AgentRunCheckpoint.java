@@ -43,14 +43,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Saves what the members of a Spring Agent have finished in Data Storage while the run goes on, so that a retry of the
- * task or a restart of the failed job continues after them. Every result is saved once, under a hash of its content,
- * and the checkpoint itself lists only these ids. A checkpoint belongs to one task with one input: when the input or
- * the agents have changed, the run starts from the beginning.
- * <p>
- * A checkpoint only saves repeated work, so a run goes on when Data Storage fails. That includes the agents of a tool
- * that waits for another agent to pause first: without a checkpoint they run again when the tool is called again.
- *
  * @author Ivica Cardic
  */
 public final class AgentRunCheckpoint {
@@ -59,7 +51,6 @@ public final class AgentRunCheckpoint {
 
     private static final String KEY_PREFIX = "__SPRING_AGENT_CHECKPOINT_";
 
-    // Data Storage refuses values over 400 KB, and a character takes at most 6 bytes in JSON
     private static final int MAX_PART_LENGTH = 64 * 1024;
 
     private final ActionContextAware context;
@@ -69,13 +60,6 @@ public final class AgentRunCheckpoint {
     private final ReentrantLock lock = new ReentrantLock();
     private final boolean singleRound;
 
-    /**
-     * Returns {@code null} when the action does not run as a task of a job, so nothing can try it again.
-     *
-     * @param input    what the results of the members depend on
-     * @param toolCall whether another agent calls the members as a tool. It can ask the same again, and must get a new
-     *                 answer.
-     */
     public static @Nullable AgentRunCheckpoint of(ActionContextAware context, Object input, boolean toolCall) {
         String taskKey = context.getTaskKey();
 
@@ -102,10 +86,6 @@ public final class AgentRunCheckpoint {
         this.singleRound = singleRound;
     }
 
-    /**
-     * Returns what an earlier try has finished, or {@code null} when there is nothing to continue from. After a restart
-     * of the parent job, the earlier try of a task in a subflow belongs to another job.
-     */
     public @Nullable AgentRunState fetchState() {
         try {
             Index storedIndex = readIndex(this::fetchCurrentJobData);
@@ -124,8 +104,6 @@ public final class AgentRunCheckpoint {
 
                 storedIndex = readIndex(fetchFunction);
 
-                // the index stays empty, so the first save writes everything for this job
-
                 if (storedIndex != null) {
                     return readState(storedIndex, fetchFunction);
                 }
@@ -137,12 +115,6 @@ public final class AgentRunCheckpoint {
         return null;
     }
 
-    /**
-     * Forgets the results, because the run has succeeded. The next round of a loop runs the same task again.
-     * <p>
-     * The results of a run that has a key for its round stay until the job completes: a restart repeats the loop from
-     * its first round, and the rounds that succeeded do not ask the models again.
-     */
     public void removeAfterSuccess() {
         if (singleRound) {
             return;
@@ -157,7 +129,6 @@ public final class AgentRunCheckpoint {
                 return;
             }
 
-            // without the list nothing can continue from the values, also when removing them fails
             removeKey(key);
 
             for (String partId : index.getPartIds()) {
@@ -172,9 +143,6 @@ public final class AgentRunCheckpoint {
         }
     }
 
-    /**
-     * Saves what is not saved yet, including what an earlier call failed to save.
-     */
     void save(
         ConversationState conversation, Map<String, ConversationState> deferredConversations,
         Map<String, GroupRun> groupRuns, Map<String, MemberRun> memberRuns, Map<String, String> routes) {
@@ -187,7 +155,6 @@ public final class AgentRunCheckpoint {
             Index newIndex = new Index(
                 index.conversation()
                     .isEmpty() ? writeValue(conversation, partIds) : index.conversation(),
-                // an agent that waits again has a longer conversation
                 writeValues(deferredConversations, Map.of(), partIds),
                 writeValues(groupRuns, index.groupRuns(), partIds),
                 writeValues(memberRuns, index.memberRuns(), partIds), Map.copyOf(routes));
@@ -278,9 +245,6 @@ public final class AgentRunCheckpoint {
         context.data(data -> data.remove(Scope.CURRENT_EXECUTION, dataKey));
     }
 
-    /**
-     * Sorts the keys of all maps, because the same input can arrive with another order.
-     */
     private static @Nullable Object sort(@Nullable Object value) {
         if (value instanceof Map<?, ?> map) {
             Map<String, @Nullable Object> sortedMap = new TreeMap<>();
@@ -309,7 +273,6 @@ public final class AgentRunCheckpoint {
         while (startIndex < json.length()) {
             int endIndex = Math.min(startIndex + MAX_PART_LENGTH, json.length());
 
-            // half of a surrogate pair cannot be stored
             if (endIndex < json.length() && Character.isHighSurrogate(json.charAt(endIndex - 1))) {
                 endIndex--;
             }
@@ -354,9 +317,6 @@ public final class AgentRunCheckpoint {
         return newPartIds;
     }
 
-    /**
-     * What is stored under the key of the checkpoint. A value is split into parts, and the lists hold their ids.
-     */
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record Index(
         List<String> conversation, Map<String, List<String>> deferredConversations,

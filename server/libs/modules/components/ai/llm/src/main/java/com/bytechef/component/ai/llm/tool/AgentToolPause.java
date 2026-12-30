@@ -21,10 +21,6 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Tells a tool that runs agents of its own what it may do when one of them has to wait for an answer. Such a tool can
- * pause the run only when the agent that calls it can be resumed, which is not so for a subagent, an AI Hub chat or an
- * MCP client. It is bound to the thread that calls the tool, and without it the tool must not pause.
- *
  * @author Ivica Cardic
  */
 public final class AgentToolPause {
@@ -39,10 +35,6 @@ public final class AgentToolPause {
         this.resume = resume;
     }
 
-    /**
-     * Returns what the calling agent allows, or {@code null} when the tool must not pause. The tools that the agents of
-     * the tool call do not see it.
-     */
     public static @Nullable AgentToolPause take() {
         AgentToolPause agentToolPause = CURRENT.get();
 
@@ -51,16 +43,10 @@ public final class AgentToolPause {
         return agentToolPause;
     }
 
-    /**
-     * Calls a tool that has paused the run again, with the answer it waited for.
-     */
     public static <T> T callResumed(Parameters continueParameters, Parameters data, Supplier<T> toolCall) {
         return callWith(new AgentToolPause(new Resume(continueParameters, data)), toolCall);
     }
 
-    /**
-     * Whether the tool call that is about to run goes on after a pause.
-     */
     static boolean isResumed() {
         AgentToolPause agentToolPause = CURRENT.get();
 
@@ -79,9 +65,6 @@ public final class AgentToolPause {
         return callWith(agentToolPause, toolCall);
     }
 
-    /**
-     * Returns {@code null} when the tool is called for the first time.
-     */
     public @Nullable Resume getResume() {
         return resume;
     }
@@ -106,10 +89,6 @@ public final class AgentToolPause {
         }
     }
 
-    /**
-     * @param continueParameters what the tool stored when it paused the run
-     * @param data               the answer
-     */
     public record Resume(Parameters continueParameters, Parameters data) {
     }
 }

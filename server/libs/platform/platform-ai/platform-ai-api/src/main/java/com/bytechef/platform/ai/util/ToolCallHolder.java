@@ -44,10 +44,6 @@ public final class ToolCallHolder {
         DEPTH.remove();
     }
 
-    /**
-     * Runs the supplier with the recording of another thread. A tool call that is being recorded has none, see
-     * {@link #fetchCurrent()}.
-     */
     public static <T> T callWith(@Nullable Recording recording, Supplier<T> supplier) {
         Recording previousRecording = RECORDING.get();
 
@@ -60,9 +56,6 @@ public final class ToolCallHolder {
         }
     }
 
-    /**
-     * Returns {@code null} inside a tool call, because only the call itself is recorded and not what it does.
-     */
     public static @Nullable Recording fetchCurrent() {
         return isInsideToolCall() ? null : RECORDING.get();
     }
@@ -100,9 +93,6 @@ public final class ToolCallHolder {
         }
     }
 
-    /**
-     * Runs one agent of a container, records its reply and puts its name on the tools it calls.
-     */
     public static String recordAgent(String agentName, Supplier<String> agentRun) {
         Recording recording = fetchCurrent();
 
@@ -125,9 +115,6 @@ public final class ToolCallHolder {
         }
     }
 
-    /**
-     * Returns the replies in the order in which the agents finished, without ending the recording.
-     */
     public static List<AgentReply> getAgentReplies() {
         Recording recording = RECORDING.get();
 
@@ -159,9 +146,6 @@ public final class ToolCallHolder {
     public record AgentReply(String agentName, String reply) {
     }
 
-    /**
-     * @param agentName the agent that called the tool, {@code null} when the run has one agent only
-     */
     public record ToolCall(@Nullable String agentName, String name, @Nullable String input, @Nullable String output) {
 
         public ToolCall(String name, @Nullable String input, @Nullable String output) {

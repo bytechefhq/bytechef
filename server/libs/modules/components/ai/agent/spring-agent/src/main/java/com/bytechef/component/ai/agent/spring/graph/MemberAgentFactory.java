@@ -28,23 +28,11 @@ import org.springframework.ai.content.Media;
  */
 public interface MemberAgentFactory {
 
-    /**
-     * Creates the agent of a member. All expressions in the parameters and in the extensions are already evaluated.
-     *
-     * @param runId names this run of the member
-     * @param media the images that the agent gets with its prompt
-     */
     MemberAgent createAgent(
         ClusterElement member, Parameters parameters, Map<String, ?> extensions, String runId,
         MemberPosition memberPosition, List<Media> media);
 
-    /**
-     * Runs the guardrails of a member over a text. All expressions in the extensions are already evaluated.
-     */
     GuardrailResult checkText(ClusterElement member, Map<String, ?> extensions, String text);
 
-    /**
-     * Adds the files that are attached to the agent itself to its prompt.
-     */
     UserMessage createPrompt(Parameters parameters, String prompt);
 }

@@ -121,10 +121,6 @@ public final class ClusterElementCallRecorder {
         return ref;
     }
 
-    /**
-     * Starts a call with an id of the caller, so that it can be completed after a pause without the started one at
-     * hand.
-     */
     public void callStarted(
         long jobId, long taskExecutionId, ClusterElementCallRef ref, String componentName, @Nullable String toolName,
         @Nullable String parentId, @Nullable String input) {

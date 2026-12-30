@@ -17,8 +17,6 @@
 package com.bytechef.component.ai.agent.spring.graph;
 
 /**
- * Ends a walk through the graph because an agent paused the run.
- *
  * @author Ivica Cardic
  */
 class MemberPausedException extends RuntimeException {

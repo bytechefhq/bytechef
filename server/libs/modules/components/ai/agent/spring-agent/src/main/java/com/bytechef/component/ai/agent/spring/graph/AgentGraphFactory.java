@@ -81,10 +81,6 @@ import org.springframework.ai.graph.Node;
 import org.springframework.core.ParameterizedTypeReference;
 
 /**
- * Turns the members of a Spring Agent into one graph. Agents and groups are nodes that take a text and return a text,
- * so any of them can be a member of any group. An instance belongs to one walk through the graph. What the journal of
- * the run holds is not run again.
- *
  * @author Ivica Cardic
  */
 public class AgentGraphFactory {
@@ -132,11 +128,6 @@ public class AgentGraphFactory {
         this.maxAgentRuns = maxAgentRuns;
     }
 
-    /**
-     * Creates the graph of the container, which runs its members one after the other.
-     *
-     * @param suspendable whether a member may pause the run
-     */
     public Graph<String, String> createGraph(List<ClusterElement> members, boolean suspendable) {
         if (members.isEmpty()) {
             throw new IllegalStateException("The Spring Agent has no agents. Add an agent and try again.");
@@ -322,7 +313,6 @@ public class AgentGraphFactory {
 
         Selection selection = parameters.get(SELECTION, Selection.class, Selection.ALL);
 
-        // the others are stopped when the first one is ready, so none of them can wait for an answer
         MemberPosition membersPosition = new MemberPosition(
             false, memberPosition.suspendable() && selection == Selection.ALL);
 
@@ -353,12 +343,6 @@ public class AgentGraphFactory {
         return selection == Selection.ALL ? parallelNode : createSkippableNode(member, parallelNode);
     }
 
-    /**
-     * Lets the other members of a parallel group finish when this one pauses or stops the run, or fails in a group that
-     * can wait for an approval. The group does the same after them. When another member has asked for an approval, the
-     * run pauses and the failed member runs again after the answer: a failed run would leave a request behind that
-     * nobody waits for.
-     */
     private Node<String, String> createPauseAwareNode(
         Node<String, String> node, @Nullable AtomicReference<@Nullable RuntimeException> failureReference) {
 
@@ -383,10 +367,6 @@ public class AgentGraphFactory {
         });
     }
 
-    /**
-     * Skips a finished group as a whole when the graph is walked again. It is needed where some members were stopped,
-     * so the journal does not hold all of them.
-     */
     private Node<String, String> createSkippableNode(ClusterElement member, Node<String, String> node) {
         String name = member.getWorkflowNodeName();
 
@@ -491,9 +471,6 @@ public class AgentGraphFactory {
         return nodes;
     }
 
-    /**
-     * Only the last member of a sequence gives the output of the sequence.
-     */
     private List<Node<String, String>> createSequenceNodes(
         List<ClusterElement> members, MemberPosition memberPosition) {
 
@@ -645,9 +622,6 @@ public class AgentGraphFactory {
         return texts.size() == 1 ? lastReply : String.join("\n\n", texts);
     }
 
-    /**
-     * Names a run of a member. The members run in the same order in each walk, so a run has the same name again.
-     */
     private String nextRunId(String type, String name) {
         int runCount = Objects.requireNonNull(runCounts.merge(type + name, 1, Integer::sum));
 
@@ -662,9 +636,6 @@ public class AgentGraphFactory {
         }
     }
 
-    /**
-     * Passes on the text after its guardrails have checked it.
-     */
     @SuppressWarnings("unchecked")
     private String runGuardrail(ClusterElement member, String input, ExecutionContext context) {
         String name = member.getWorkflowNodeName();
@@ -683,7 +654,6 @@ public class AgentGraphFactory {
                 finishedRun.reply(), (Map<String, ?>) Objects.requireNonNull(finishedRun.value()));
         }
 
-        // text that a check has blocked goes on as it is, but not text that could not be cleaned
         boolean violated = guardrailResult.metadata()
             .containsKey(VIOLATIONS_METADATA_KEY);
 
@@ -705,7 +675,6 @@ public class AgentGraphFactory {
         }
 
         if (!text.equals(input)) {
-            // the messages so far and the files hold what was removed from the text
 
             context.getConversation()
                 .reset(
@@ -782,10 +751,6 @@ public class AgentGraphFactory {
                 () -> runAgent(member, runId, parameters, promptMessage, context, memberPosition)));
     }
 
-    /**
-     * The files of the run belong to its prompt: an agent gets them with the shared conversation, or when it is asked
-     * the prompt of the run.
-     */
     private UserMessage createPrompt(Parameters parameters, String prompt, Conversation conversation) {
         UserMessage promptMessage = memberAgentFactory.createPrompt(parameters, prompt);
 
@@ -803,7 +768,6 @@ public class AgentGraphFactory {
 
         String text = promptMessage.getText();
 
-        // later agents find the texts in the conversation
         if (messages.size() <= agentRunJournal.getHistorySize() && !text.contains(runFiles.text())) {
             text += runFiles.text();
         }
@@ -870,10 +834,6 @@ public class AgentGraphFactory {
         return reply;
     }
 
-    /**
-     * The agent adds what it was asked and what happened since it resumed. The tool calls from before the pause belong
-     * between the two.
-     */
     private static void addResumedToolRounds(
         Conversation conversation, List<Message> previousMessages, List<Message> resumedToolRounds) {
 
@@ -929,7 +889,6 @@ public class AgentGraphFactory {
 
             reply = agentRunResult.output();
         } catch (RuntimeException exception) {
-            // a paused agent has no reply, which the library reports as a failure
             if (memberAgent.isPaused()) {
                 throw new MemberPausedException(name);
             }

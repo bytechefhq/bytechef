@@ -68,9 +68,6 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
         "Not executed: another tool call in this turn paused the conversation for a human response. Call this " +
             "tool again if it is still needed.";
 
-    /**
-     * The conversation of an agent that has to wait until another agent of the same task has resumed.
-     */
     public static final String DEFERRED_CONVERSATION_CONTINUE_PARAMETER_KEY =
         "__BYTECHEF_AGENT_DEFERRED_CONVERSATION__";
 
@@ -142,9 +139,6 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .build();
     }
 
-    /**
-     * Stops the agent before the calls that would have paused the run. They are issued again when the agent goes on.
-     */
     private ToolExecutionResult deferConversation(List<Message> conversation) {
         ToolResponseMessage toolResponseMessage = (ToolResponseMessage) conversation.getLast();
 
@@ -193,7 +187,6 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
                     describeToolResponses(conversation));
         }
 
-        // the sub-workflows of an agent inside the tool are matched when that agent goes on
         List<String> requestIds = NestedAgentSuspension.isNested(suspend.continueParameters())
             ? List.of() : getPendingSubflowRequestIds(suspend);
 

@@ -607,9 +607,6 @@ class SpringAgentRunActionIntTest {
         }
     }
 
-    /**
-     * Answers each agent by the system prompt it has in the test workflows.
-     */
     static class ScriptedChatModel implements ChatModel {
 
         private final Map<String, Function<Prompt, AssistantMessage>> answers = new ConcurrentHashMap<>();

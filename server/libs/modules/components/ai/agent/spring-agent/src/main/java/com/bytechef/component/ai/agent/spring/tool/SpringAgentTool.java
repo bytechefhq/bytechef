@@ -31,9 +31,6 @@ import com.bytechef.platform.component.definition.ai.agent.MultipleConnectionsTo
 import java.util.List;
 
 /**
- * A Spring Agent that another agent calls as a tool. It gets its own model, memory and guardrails, and the agent that
- * calls it only sees the answer.
- *
  * @author Ivica Cardic
  */
 public class SpringAgentTool {

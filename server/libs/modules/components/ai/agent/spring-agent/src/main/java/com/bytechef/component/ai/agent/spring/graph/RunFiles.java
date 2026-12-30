@@ -21,10 +21,6 @@ import java.util.List;
 import org.springframework.ai.content.Media;
 
 /**
- * The files that the run was started with.
- *
- * @param text  the content of the text files, which the prompt of the run ends with
- * @param media the images
  * @author Ivica Cardic
  */
 @SuppressFBWarnings("EI")

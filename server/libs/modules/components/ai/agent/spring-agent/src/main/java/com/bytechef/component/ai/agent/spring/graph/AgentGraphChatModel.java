@@ -43,10 +43,6 @@ import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 /**
- * Lets the chat memory and the guardrails of the container wrap a whole run of agents, by running the agents where a
- * chat client expects a model. The last user message is the input of the run, and the messages before it are the
- * conversation that the agents start from. A run that an agent paused has no reply.
- *
  * @author Ivica Cardic
  */
 public class AgentGraphChatModel implements ChatModel {
@@ -57,11 +53,6 @@ public class AgentGraphChatModel implements ChatModel {
     private final ReplyStream replyStream;
     private final ThreadBoundContext threadBoundContext = ThreadBoundContext.capture();
 
-    /**
-     * @param graphSupplier  creates the graph for one walk through it
-     * @param pausedSupplier whether an agent has paused the task
-     * @param replyStream    what the last agent writes, when the run is streamed
-     */
     @SuppressFBWarnings("EI2")
     public AgentGraphChatModel(
         AgentRunJournal agentRunJournal, Supplier<Graph<String, String>> graphSupplier,
@@ -118,8 +109,6 @@ public class AgentGraphChatModel implements ChatModel {
                 throw failure;
             }
 
-            // an agent waited for another one that did not pause the task in the end, so it can go on
-
             if (agentRunJournal.getFinishedRunCount() == finishedRunCount) {
                 throw new IllegalStateException(
                     "The Spring Agent cannot go on: an agent waits for another one that no longer runs. Run the " +
@@ -128,10 +117,6 @@ public class AgentGraphChatModel implements ChatModel {
         }
     }
 
-    /**
-     * Streams the answer when it is known in advance which agent gives it. Otherwise it comes at once, after the last
-     * agent.
-     */
     @Override
     public Flux<ChatResponse> stream(Prompt prompt) {
         return Flux.<ChatResponse>create(sink -> {
@@ -166,9 +151,6 @@ public class AgentGraphChatModel implements ChatModel {
             .build();
     }
 
-    /**
-     * Looks like the answer of a guardrail that is attached to the Spring Agent itself.
-     */
     private static ChatResponse createStoppedChatResponse(GuardrailResult guardrailResult, Usage usage) {
         ChatResponseMetadata.Builder metadataBuilder = ChatResponseMetadata.builder()
             .usage(usage);
@@ -182,13 +164,9 @@ public class AgentGraphChatModel implements ChatModel {
             .build();
     }
 
-    /**
-     * Returns {@code null} when the walk ended because an agent paused.
-     */
     private @Nullable AgentRunResult<String> walk(String input, RootContextHook rootContextHook) {
         GraphAgent<String, String> agent = GraphAgent.builder(graphSupplier.get())
             .name("springAgent")
-            // agent runs are limited by the container's own setting, which does not count groups
             .attribute(GraphWalker.MAX_ITERATIONS, context -> Integer.MAX_VALUE)
             .hook(rootContextHook)
             .build();
@@ -226,9 +204,6 @@ public class AgentGraphChatModel implements ChatModel {
         throw new IllegalStateException("The Spring Agent has no prompt");
     }
 
-    /**
-     * Hands the conversation to the run, and knows the usage of the run also when it does not finish.
-     */
     private static final class RootContextHook implements RunHook {
 
         private final List<Message> conversationHistory;

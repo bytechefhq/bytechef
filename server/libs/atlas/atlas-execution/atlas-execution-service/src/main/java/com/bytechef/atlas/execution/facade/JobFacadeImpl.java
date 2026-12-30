@@ -273,8 +273,6 @@ public class JobFacadeImpl implements JobFacade {
 
         long parentJobId = Validate.notNull(parentTaskExecution.getJobId(), "jobId");
 
-        // the parent job can be a subflow that has run before too
-
         List<Long> parentJobIds = new ArrayList<>(getEarlierJobIds(parentJobId));
 
         parentJobIds.add(parentJobId);
@@ -288,7 +286,6 @@ public class JobFacadeImpl implements JobFacade {
 
         return jobService.getChildJobs(earlierTaskExecutionIds)
             .stream()
-            // an agent can have called several subflows as tools
             .filter(childJob -> Objects.equals(childJob.getWorkflowId(), job.getWorkflowId()))
             .map(childJob -> Validate.notNull(childJob.getId(), "id"))
             .sorted(Comparator.reverseOrder())

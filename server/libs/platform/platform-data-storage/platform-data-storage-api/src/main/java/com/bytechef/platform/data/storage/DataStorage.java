@@ -46,12 +46,6 @@ public interface DataStorage {
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
 
-    /**
-     * Returns the scope ids that have a value last changed before the date. A provider that does not know when a value
-     * was changed returns all of them.
-     *
-     * @throws UnsupportedOperationException if the provider cannot list its values
-     */
     default Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
         throw new UnsupportedOperationException();
     }

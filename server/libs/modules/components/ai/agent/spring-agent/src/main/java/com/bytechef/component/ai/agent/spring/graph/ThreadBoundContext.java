@@ -30,9 +30,6 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
- * What the task's thread knows about the run. Members of a parallel group run on threads of their own, which need the
- * same tenant, environment, usage attribution, stop signal and recording of tool calls.
- *
  * @author Ivica Cardic
  */
 public final class ThreadBoundContext {

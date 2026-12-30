@@ -37,8 +37,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * Tells the coordinator which tasks this worker is running, so a task whose worker died does not stay started forever.
- *
  * @author Ivica Cardic
  */
 public class TaskHeartbeatPublisher {
@@ -53,12 +51,6 @@ public class TaskHeartbeatPublisher {
         this.eventPublisher = eventPublisher;
     }
 
-    /**
-     * Also sent when no task runs: the coordinator trusts a missing heartbeat only while it receives others.
-     * <p>
-     * It has a fixed rate, because the scheduler runs all methods with a fixed delay on one thread, where a slow one
-     * would hold the heartbeats back.
-     */
     @Scheduled(fixedRateString = "PT30S")
     public void publishHeartbeats() {
         Map<String, TaskHeartbeatApplicationEvent> taskHeartbeatApplicationEventMap = createHeartbeatEvents();
@@ -86,9 +78,6 @@ public class TaskHeartbeatPublisher {
             taskExecutionId, new RunningTaskExecution(taskExecution, taskExecution.getEndDate()));
     }
 
-    /**
-     * Must be called before the result of the task is sent.
-     */
     synchronized void onTaskFinished(TaskExecution taskExecution) {
         TenantTaskExecutions tenantTaskExecutions = tenantTaskExecutionsMap.get(TenantContext.getCurrentTenantId());
 
@@ -101,10 +90,6 @@ public class TaskHeartbeatPublisher {
         }
     }
 
-    /**
-     * An interrupted task may have sent no result, for example because the worker shuts down. It is not reported as
-     * finished, so the coordinator finds it when nothing else ends it.
-     */
     synchronized void onTaskInterrupted(TaskExecution taskExecution) {
         TenantTaskExecutions tenantTaskExecutions = tenantTaskExecutionsMap.get(TenantContext.getCurrentTenantId());
 
@@ -152,14 +137,8 @@ public class TaskHeartbeatPublisher {
         return taskHeartbeatApplicationEventMap;
     }
 
-    /**
-     * @param initialEndDate the end date at the start: a task that goes on after a pause still has the one of its pause
-     */
     private record RunningTaskExecution(TaskExecution taskExecution, @Nullable Instant initialEndDate) {
 
-        /**
-         * The post and finalize tasks run after the end date is set, and the worker sends the result after them.
-         */
         private boolean isEnded() {
             List<WorkflowTask> postTasks = taskExecution.getPost();
             List<WorkflowTask> finalizeTasks = taskExecution.getFinalize();

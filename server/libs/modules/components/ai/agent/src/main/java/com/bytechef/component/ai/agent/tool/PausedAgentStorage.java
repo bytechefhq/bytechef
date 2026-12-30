@@ -28,10 +28,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Keeps what a paused agent needs to go on. It is stored in Data Storage and the continue parameters carry only its
- * key, or it travels in the continue parameters when the run has no place in Data Storage.
- *
- * @param <T> the type of the stored value
  * @author Ivica Cardic
  */
 public final class PausedAgentStorage<T> {
@@ -43,10 +39,6 @@ public final class PausedAgentStorage<T> {
     private final String valueContinueParameterKey;
     private final Class<T> valueType;
 
-    /**
-     * @param valueContinueParameterKey the continue parameter that carries the value itself
-     * @param keyContinueParameterKey   the continue parameter that carries the key in Data Storage
-     */
     public PausedAgentStorage(
         Class<T> valueType, String valueContinueParameterKey, String keyContinueParameterKey,
         String dataStorageKeyPrefix) {
@@ -108,7 +100,6 @@ public final class PausedAgentStorage<T> {
 
         int toolDepth = actionContextAware.getToolDepth();
 
-        // the agent that calls another agent as a tool is paused together with it
         return dataStorageKeyPrefix + taskExecutionId + (toolDepth == 0 ? "" : "_" + toolDepth);
     }
 

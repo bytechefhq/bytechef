@@ -45,10 +45,6 @@ public interface JobFacade {
 
     void deleteJob(long id);
 
-    /**
-     * Returns the jobs that ran the same subflow before, the latest one first. A restart of the parent job and a retry
-     * of its subflow task run the subflow as a new job. The list is empty for a job that is not a subflow.
-     */
     List<Long> getEarlierJobIds(long id);
 
     @Deprecated

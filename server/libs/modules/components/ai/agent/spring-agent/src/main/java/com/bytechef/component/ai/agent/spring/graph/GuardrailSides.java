@@ -27,9 +27,6 @@ import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Checks and sanitizers can run on the input and on the output of a model. Between two agents there is only one text,
- * so each of them runs once, whatever is set on it.
- *
  * @author Ivica Cardic
  */
 public final class GuardrailSides {
@@ -42,9 +39,6 @@ public final class GuardrailSides {
     private GuardrailSides() {
     }
 
-    /**
-     * @param extensions the extensions of the member that holds the guardrails
-     */
     public static Map<String, Object> withInputOnly(Map<String, ?> extensions) {
         return withElements(
             extensions, List.of(GUARDRAILS.key()),

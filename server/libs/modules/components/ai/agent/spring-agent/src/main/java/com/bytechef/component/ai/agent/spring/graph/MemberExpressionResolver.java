@@ -33,10 +33,6 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Evaluates the expressions that refer to the output of a member, once that output is known. Only the expressions that
- * the author of the workflow wrote are evaluated, never a value that they produce. An expression that refers to a
- * member of a Spring Agent that is a tool is kept for that Spring Agent.
- *
  * @author Ivica Cardic
  */
 public class MemberExpressionResolver {
@@ -117,8 +113,6 @@ public class MemberExpressionResolver {
 
         context.putAll(outputs);
 
-        // a member that has not run has no output, like a disabled task
-
         Set<String> namesWithoutOutput = new HashSet<>(memberNames);
 
         namesWithoutOutput.removeAll(outputs.keySet());
@@ -127,7 +121,6 @@ public class MemberExpressionResolver {
             disabledTaskNames.forEach(disabledTaskName -> namesWithoutOutput.add(String.valueOf(disabledTaskName)));
         }
 
-        // what the expression does not use would make the same tool call look like another one after a pause
         context.keySet()
             .removeIf(name -> !MemberExpressions.isReferenced(expression, name));
         namesWithoutOutput.removeIf(name -> !MemberExpressions.isReferenced(expression, name));
@@ -147,9 +140,6 @@ public class MemberExpressionResolver {
         return MemberExpressions.removeMemberExpressions(evaluated.get(VALUE));
     }
 
-    /**
-     * In a text, a reference to a member that has not run becomes empty instead of the word null.
-     */
     private static String removeAccessorsWithoutOutput(String expression, Set<String> namesWithoutOutput) {
         String trimmedExpression = expression.trim();
 

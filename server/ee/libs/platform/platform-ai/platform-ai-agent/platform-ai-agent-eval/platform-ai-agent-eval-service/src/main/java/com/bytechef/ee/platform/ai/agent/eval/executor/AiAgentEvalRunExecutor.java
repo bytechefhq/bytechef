@@ -264,7 +264,6 @@ public class AiAgentEvalRunExecutor {
                     () -> new IllegalArgumentException(
                         "Workflow task not found: %s".formatted(aiAgentEvalRun.getWorkflowNodeName())));
 
-            // a step keeps the connections of all its cluster elements, by the name of the element
             Map<String, Long> connectionIds = MapUtils.toMap(
                 workflowTestConfigurationService.getWorkflowTestConfigurationConnections(
                     aiAgentEvalRun.getWorkflowId(), aiAgentEvalRun.getWorkflowNodeName(),

@@ -924,10 +924,6 @@ public class ComponentTools {
         }
     }
 
-    /**
-     * Returns the slots of one action or cluster element. A component that does not say which of its slots belong to it
-     * has all of them there.
-     */
     private static Map<String, String> getClusterElementTypeKeys(
         ComponentDefinition componentDefinition, @Nullable Map<String, List<String>> operationClusterElementTypes,
         String operationName) {

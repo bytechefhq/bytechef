@@ -36,10 +36,6 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 
 /**
- * Fails the tasks whose worker stopped sending heartbeats, so their run ends or, when the task has retries left, goes
- * on with another worker. A Spring Agent is run again also without a retry of its own, because it goes on after the
- * agents that already finished.
- *
  * @author Ivica Cardic
  */
 public class LostTaskMonitor {

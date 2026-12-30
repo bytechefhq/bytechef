@@ -7552,14 +7552,8 @@ public class ApplicationProperties implements InitializingBean {
 
             private ApprovalExpiry approvalExpiry = new ApprovalExpiry();
 
-            /**
-             * Deletion of the values that ended runs keep in Data Storage
-             */
             private DataCleanup dataCleanup = new DataCleanup();
 
-            /**
-             * Detection of tasks whose worker stopped responding
-             */
             private LostTask lostTask = new LostTask();
 
             public Agent getAgent() {
@@ -7640,19 +7634,10 @@ public class ApplicationProperties implements InitializingBean {
                 }
             }
 
-            /**
-             * Deletion of the values that ended runs keep in Data Storage.
-             */
             public static class DataCleanup {
 
-                /**
-                 * Whether the Current Execution values of a run that failed or was stopped are deleted after a while
-                 */
                 private boolean enabled;
 
-                /**
-                 * Days after which they are deleted. Until then a restart goes on from them.
-                 */
                 private int retentionDays;
 
                 public boolean isEnabled() {
@@ -7672,14 +7657,8 @@ public class ApplicationProperties implements InitializingBean {
                 }
             }
 
-            /**
-             * Detection of tasks whose worker stopped responding.
-             */
             public static class LostTask {
 
-                /**
-                 * Whether a task whose worker has sent no heartbeat for 5 minutes fails, or is run again if it can be
-                 */
                 private boolean enabled;
 
                 public boolean isEnabled() {

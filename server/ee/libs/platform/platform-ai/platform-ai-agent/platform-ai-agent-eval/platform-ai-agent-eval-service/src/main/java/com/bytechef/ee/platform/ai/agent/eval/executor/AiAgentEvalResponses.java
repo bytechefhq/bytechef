@@ -14,10 +14,7 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Turns the output of an agent into the text that the judges read.
- *
  * @version ee
- *
  * @author Ivica Cardic
  */
 final class AiAgentEvalResponses {
@@ -37,7 +34,6 @@ final class AiAgentEvalResponses {
         }
 
         if (output instanceof Map<?, ?> map) {
-            // in the editor the reply comes together with what happened during the run
             if (map.containsKey("response") && (map.containsKey("toolExecutions") || map.containsKey("guardrail"))) {
                 return toText(map.get("response"));
             }

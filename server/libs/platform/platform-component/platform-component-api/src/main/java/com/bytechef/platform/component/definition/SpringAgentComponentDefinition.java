@@ -34,8 +34,6 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * A container of agents that run as one task.
- *
  * @author Ivica Cardic
  */
 public interface SpringAgentComponentDefinition extends ClusterRootComponentDefinition {

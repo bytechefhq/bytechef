@@ -26,10 +26,6 @@ import java.util.Map;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The continue parameters of a run that was paused by an agent inside a tool of another agent. The run waits for one
- * answer, so what the platform reads, such as the approval form, stays where it is. What the paused agent needs to go
- * on moves one level down, because the agent that called the tool stores the same things for itself.
- *
  * @author Ivica Cardic
  */
 public final class NestedAgentSuspension {
@@ -43,9 +39,6 @@ public final class NestedAgentSuspension {
     private NestedAgentSuspension() {
     }
 
-    /**
-     * Turns the continue parameters of an agent inside a tool into those of the agent that called the tool.
-     */
     public static Map<String, Object> nest(Map<String, Object> continueParameters) {
         Map<String, Object> outerContinueParameters = new HashMap<>(continueParameters);
 
@@ -58,9 +51,6 @@ public final class NestedAgentSuspension {
         return outerContinueParameters;
     }
 
-    /**
-     * Returns the continue parameters of the agent inside the tool, or {@code null} when the agent itself was paused.
-     */
     public static @Nullable Parameters fetch(Map<String, ?> continueParameters) {
         return continueParameters.get(CONTINUE_PARAMETER_KEY) instanceof Map<?, ?> nestedContinueParameters
             ? toParameters(nestedContinueParameters) : null;

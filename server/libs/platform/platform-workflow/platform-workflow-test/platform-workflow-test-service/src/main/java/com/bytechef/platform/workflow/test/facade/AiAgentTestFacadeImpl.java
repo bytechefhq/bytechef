@@ -57,9 +57,6 @@ import java.util.regex.Pattern;
  */
 public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
 
-    /**
-     * The caller waits for the whole answer, so an action that streams it is replaced by the one that returns it.
-     */
     private static final Map<String, String> STREAMED_ACTION_NAMES = Map.of("streamChat", "chat", "streamRun", "run");
 
     private static final String ATTACHMENTS = "attachments";
@@ -206,11 +203,6 @@ public class AiAgentTestFacadeImpl implements AiAgentTestFacade {
                 () -> new IllegalArgumentException("Workflow task not found: %s".formatted(workflowNodeName)));
     }
 
-    /**
-     * The message replaces the prompt of the task. When that prompt is a field of an earlier step, such as the message
-     * of a chat trigger, the field gets the message too, because the agents of a Spring Agent can use it in their own
-     * prompts.
-     */
     @SuppressWarnings("unchecked")
     private Map<String, Object> getContext(
         String workflowId, WorkflowTask workflowTask, String message, long environmentId) {

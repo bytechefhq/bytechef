@@ -139,9 +139,6 @@ import org.springframework.ai.tool.resolution.DelegatingToolCallbackResolver;
 import reactor.core.publisher.Flux;
 
 /**
- * Runs whole tasks with a scripted model. The system prompt of an agent names the agent, and the script tells what an
- * agent answers.
- *
  * @author Ivica Cardic
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
@@ -601,7 +598,6 @@ class SpringAgentRunActionTest {
             "alice:\nalice got paid alice\n\nbob:\nbob got paid bob\n\nclerk:\nfiled");
         assertThat(payments).containsExactlyElementsOf(approvalRequests);
 
-        // each payer was asked once before and once after its approval
         assertThat(agentRuns).hasSize(5);
     }
 
@@ -743,7 +739,6 @@ class SpringAgentRunActionTest {
 
             resume("refund", Map.of("approved", true), agent("triage"), payer("payer"));
 
-            // the resumed agent goes on with the call from before the pause
             assertThat(getAgentCalls()).containsExactly(
                 "triage STARTED", "triage COMPLETED", "payer STARTED", "payer COMPLETED");
         }
@@ -828,7 +823,6 @@ class SpringAgentRunActionTest {
         assertThatThrownBy(() -> run("a poem", agent("writer"), agent("editor")))
             .hasStackTraceContaining("model is down");
 
-        // the checkpoint has only ids, and each result is saved once
         assertThat(dataStorage).hasSize(3);
         assertThat(
             dataStorage.values()
@@ -858,8 +852,6 @@ class SpringAgentRunActionTest {
 
         assertThatThrownBy(() -> run("a poem", members)).hasStackTraceContaining("model is down");
 
-        // it failed again before another agent finished, so the next job still needs the first one
-
         assertThat(dataStorage).isEmpty();
 
         earlierJobData.put(6L, Map.of());
@@ -868,8 +860,6 @@ class SpringAgentRunActionTest {
 
         assertThat(run("a poem", members)).isEqualTo("liked edited draft");
         assertThat(agentRuns).containsExactly("writer", "editor", "critic");
-
-        // the new job has everything, also what it did not run itself, and the earlier job is untouched
 
         assertThat(dataStorage).containsAllEntriesOf(getResults(firstJobData));
         assertThat(earlierJobData.get(5L)).isEqualTo(firstJobData);
@@ -1516,9 +1506,6 @@ class SpringAgentRunActionTest {
         return members;
     }
 
-    /**
-     * An agent with a tool that needs an approval.
-     */
     private static Map<String, Object> payer(String name) {
         Map<String, Object> payer = new HashMap<>(agent(name));
 
@@ -1533,10 +1520,6 @@ class SpringAgentRunActionTest {
         return payer;
     }
 
-    /**
-     * Calls the tool, and answers with its result after that. Only the messages since the question count, because the
-     * agent can run more than once.
-     */
     private static AssistantMessage pay(Prompt prompt) {
         String agentName = prompt.getInstructions()
             .stream()
@@ -1571,9 +1554,6 @@ class SpringAgentRunActionTest {
             .build();
     }
 
-    /**
-     * An agent whose tool is a Spring Agent of its own.
-     */
     private static Map<String, Object> boss(boolean gated) {
         Map<String, Object> boss = new HashMap<>(agent("boss"));
         Map<String, Object> tool = element("testComponent/v1/cashierTool", "cashiers");
@@ -1682,9 +1662,6 @@ class SpringAgentRunActionTest {
         script.put(agentName, prompt -> new AssistantMessage(answerFunction.apply(prompt)));
     }
 
-    /**
-     * What the editor hears of the agents, without their models and tools.
-     */
     private List<String> getAgentCalls() {
         return callEvents.stream()
             .filter(event -> "springAgent".equals(
@@ -1695,9 +1672,6 @@ class SpringAgentRunActionTest {
             .toList();
     }
 
-    /**
-     * The first call of the agent's model fails, and does not count as a run.
-     */
     private void answerAfterFailure(String agentName, Function<Prompt, String> answerFunction) {
         script.put(agentName, prompt -> {
             if (runCount(agentName) == 0) {
@@ -1708,9 +1682,6 @@ class SpringAgentRunActionTest {
         });
     }
 
-    /**
-     * Waits until the checkpoint has the result, which is when its list is saved after the value.
-     */
     private void waitUntilSaved(String result) {
         Awaitility.await()
             .until(() -> dataStorage.size() == 3 && dataStorage.values()
@@ -1749,9 +1720,6 @@ class SpringAgentRunActionTest {
             .getText();
     }
 
-    /**
-     * How many times the agent has answered before the current call.
-     */
     private long runCount(String agentName) {
         return prompts.get(agentName)
             .size() - 1L;
@@ -1769,9 +1737,6 @@ class SpringAgentRunActionTest {
         return run(text, containerElements, null, members);
     }
 
-    /**
-     * Runs the agents as a tool that an AI Agent calls.
-     */
     @SafeVarargs
     private Object runTool(String text, Map<String, Object>... members) throws Exception {
         return callTool(text, createActionContext(), members);
@@ -1814,9 +1779,6 @@ class SpringAgentRunActionTest {
             Map.of("model_1", new ComponentConnection("testComponent", 1, 1L, Map.of(), null)), clusterElementContext);
     }
 
-    /**
-     * Resumes the paused run with what a person answered.
-     */
     @SafeVarargs
     private @Nullable Object resume(String text, Map<String, ?> data, Map<String, Object>... members)
         throws Exception {
@@ -1834,8 +1796,6 @@ class SpringAgentRunActionTest {
         clusterElements.put("model", element("testComponent/v1/testModel", "model_1"));
         clusterElements.put("agents", List.of(members));
         clusterElements.putAll(containerElements);
-
-        // the coordinator evaluates the task before the worker runs it
 
         Map<String, Object> extensions = MemberExpressions.evaluate(
             "springAgent/v1/run", Map.of("clusterElements", clusterElements),
@@ -1899,9 +1859,6 @@ class SpringAgentRunActionTest {
             output instanceof SseEmitterHandler sseEmitterHandler ? receive(sseEmitterHandler) : output);
     }
 
-    /**
-     * Receives the stream, and returns the output of the task.
-     */
     private @Nullable Object receive(SseEmitterHandler sseEmitterHandler) throws Exception {
         CompletableFuture<@Nullable Object> completableFuture = new CompletableFuture<>();
         AtomicReference<@Nullable Object> outputReference = new AtomicReference<>();
@@ -2006,7 +1963,6 @@ class SpringAgentRunActionTest {
             String key = invocation.getArgument(1);
             byte[] bytes = JsonUtils.writeValueAsBytes(invocation.getArgument(2));
 
-            // the limits of the database
             assertThat(key).hasSizeLessThanOrEqualTo(256);
             assertThat(bytes).hasSizeLessThanOrEqualTo(409600);
 
@@ -2032,9 +1988,6 @@ class SpringAgentRunActionTest {
         return jobData;
     }
 
-    /**
-     * Returns the stored results without the list of their ids, which has a key without an id.
-     */
     private static Map<String, String> getResults(Map<String, String> jobData) {
         int keyLength = jobData.keySet()
             .stream()

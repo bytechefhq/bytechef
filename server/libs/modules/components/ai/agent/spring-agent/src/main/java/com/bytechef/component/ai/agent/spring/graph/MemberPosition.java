@@ -17,10 +17,6 @@
 package com.bytechef.component.ai.agent.spring.graph;
 
 /**
- * What the place of a member in the container means for its runs.
- *
- * @param last        whether the answer of the member is always the answer of the whole run, so it can be streamed
- * @param suspendable whether the member may pause the run
  * @author Ivica Cardic
  */
 public record MemberPosition(boolean last, boolean suspendable) {

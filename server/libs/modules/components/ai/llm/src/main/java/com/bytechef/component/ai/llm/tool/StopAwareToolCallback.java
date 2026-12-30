@@ -33,9 +33,6 @@ final class StopAwareToolCallback implements ToolCallback {
     private final ToolCallback delegate;
     private final boolean suspendable;
 
-    /**
-     * @param suspendable whether the agent that calls the tool can be resumed after a pause
-     */
     StopAwareToolCallback(ToolCallback delegate, boolean suspendable) {
         this.agentStopSignal = AgentStopSignal.fetchCurrent();
         this.delegate = delegate;

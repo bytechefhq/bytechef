@@ -27,9 +27,6 @@ import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 
 /**
- * Checks what the groups of a Spring Agent say about their own agents. The Spring Agent refuses the same mistakes, but
- * only when it runs.
- *
  * @author Ivica Cardic
  */
 class SpringAgentValidator {
@@ -70,10 +67,6 @@ class SpringAgentValidator {
         }
     }
 
-    /**
-     * A Spring Agent can be a tool of an agent, at any depth. Its agents can pause the run when the agent that calls it
-     * can.
-     */
     private static void validateTools(
         JsonNode jsonNode, boolean suspendable, Set<String> errors, Set<String> warnings) {
 

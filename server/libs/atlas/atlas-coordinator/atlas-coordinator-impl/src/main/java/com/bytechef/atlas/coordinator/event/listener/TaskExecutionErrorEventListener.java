@@ -181,9 +181,6 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
         }
     }
 
-    /**
-     * The worker of a task that was taken for dead can still send its result before the error arrives here.
-     */
     private boolean isLostTaskAlive(TaskExecution taskExecution) {
         Map<String, ?> metadata = taskExecution.getMetadata();
 
@@ -195,8 +192,6 @@ public class TaskExecutionErrorEventListener implements ErrorEventListener {
             Validate.notNull(taskExecution.getId(), "id"));
 
         TaskExecution.Status status = storedTaskExecution.getStatus();
-
-        // a task that goes on after a pause still has the status and the end date of its pause
 
         return status.isTerminated() &&
             !Objects.equals(storedTaskExecution.getEndDate(), taskExecution.getEndDate());

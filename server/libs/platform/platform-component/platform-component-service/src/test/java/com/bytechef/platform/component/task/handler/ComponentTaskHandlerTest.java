@@ -112,8 +112,6 @@ public class ComponentTaskHandlerTest {
             .workflowTask(mock(WorkflowTask.class))
             .build();
 
-        // the message broker turns small numbers into integers
-
         taskExecution.putMetadata(MetadataConstants.EARLIER_JOB_IDS, List.of(2, 1));
         taskExecution.putMetadata(MetadataConstants.TASK_PATH, "0:example_1");
 

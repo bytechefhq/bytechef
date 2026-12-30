@@ -229,15 +229,11 @@ public class JobFacadeIntTest {
 
         long firstChildJobId = saveChildJob(jobId);
 
-        // the first run of the subflow has a subflow too
-
         long firstGrandchildJobId = saveChildJob(firstChildJobId);
 
         assertThat(jobFacade.getEarlierJobIds(jobId)).isEmpty();
         assertThat(jobFacade.getEarlierJobIds(firstChildJobId)).isEmpty();
         assertThat(jobFacade.getEarlierJobIds(firstGrandchildJobId)).isEmpty();
-
-        // a restart
 
         long secondChildJobId = saveChildJob(jobId);
         long secondGrandchildJobId = saveChildJob(secondChildJobId);

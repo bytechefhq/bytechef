@@ -27,9 +27,6 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Saves when each running task was last known to be alive, and keeps track of whether the heartbeats of the workers
- * reach this coordinator in time. While they do not, a missing heartbeat says nothing about the worker.
- *
  * @author Ivica Cardic
  */
 public class TaskHeartbeatApplicationEventListener implements ApplicationEventListener {
@@ -47,10 +44,6 @@ public class TaskHeartbeatApplicationEventListener implements ApplicationEventLi
         this.taskExecutionService = taskExecutionService;
     }
 
-    /**
-     * Returns true when heartbeats have been arriving without delay for a while, so a task without one can be trusted
-     * to have lost its worker.
-     */
     public synchronized boolean isReceivingHeartbeats(Instant now) {
         Instant observedFrom = now.minus(OBSERVATION_PERIOD);
 
@@ -70,8 +63,6 @@ public class TaskHeartbeatApplicationEventListener implements ApplicationEventLi
         } else if (applicationEvent instanceof TaskHeartbeatApplicationEvent taskHeartbeatApplicationEvent) {
             Instant now = Instant.now();
 
-            // a late heartbeat says nothing about now: another coordinator may have seen the task finish since
-
             List<Long> finishedTaskExecutionIds = taskHeartbeatApplicationEvent.getFinishedTaskExecutionIds();
             List<Long> runningTaskExecutionIds = isDelayed(taskHeartbeatApplicationEvent.getCreateDate(), now)
                 ? List.of() : taskHeartbeatApplicationEvent.getRunningTaskExecutionIds();
@@ -86,7 +77,6 @@ public class TaskHeartbeatApplicationEventListener implements ApplicationEventLi
     }
 
     synchronized void registerHeartbeat(Instant createDate, Instant now) {
-        // after an outage the other workers need time to report their tasks again
 
         if (firstHeartbeatDate == null || lastHeartbeatDate == null ||
             lastHeartbeatDate.isBefore(now.minus(OBSERVATION_PERIOD))) {

@@ -30,10 +30,6 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 
 /**
- * Writes down what the members of a Spring Agent have finished. After a pause or a failure the graph is walked again
- * from its start, and everything that is written down is taken from here instead of being run. Members of a parallel
- * group write at the same time.
- *
  * @author Ivica Cardic
  */
 public class AgentRunJournal {
@@ -50,10 +46,6 @@ public class AgentRunJournal {
     private final Map<String, String> routes = new ConcurrentHashMap<>();
     private final AtomicReference<@Nullable String> suspendingRun = new AtomicReference<>();
 
-    /**
-     * @param agentRunState what the run goes on from, {@code null} when it starts
-     * @param checkpoint    where finished runs are saved, {@code null} when the run cannot be tried again
-     */
     @SuppressFBWarnings("EI2")
     public AgentRunJournal(@Nullable AgentRunState agentRunState, @Nullable AgentRunCheckpoint checkpoint) {
         this.checkpoint = checkpoint;
@@ -70,7 +62,6 @@ public class AgentRunJournal {
         this.memberRuns.putAll(agentRunState.memberRuns());
         this.routes.putAll(agentRunState.routes());
 
-        // the resumed agent may pause again, and goes before the agents that wait for it
         this.suspendingRun.set(agentRunState.pausedRun());
     }
 
@@ -78,9 +69,6 @@ public class AgentRunJournal {
         deferredConversations.put(runId, conversationState);
     }
 
-    /**
-     * Saves the agents that have started and wait, because the whole run is given up and starts again later.
-     */
     public void saveDeferredRuns() {
         saveCheckpoint();
     }
@@ -89,16 +77,10 @@ public class AgentRunJournal {
         return deferredConversations.get(runId);
     }
 
-    /**
-     * Whether the run has started and waits, for an answer or for the agent that paused first.
-     */
     boolean isPaused(String runId) {
         return runId.equals(resumedRun) || deferredConversations.containsKey(runId);
     }
 
-    /**
-     * Lets the run pause the task, unless another one is about to.
-     */
     public boolean reserveSuspend(String runId) {
         return suspendingRun.compareAndSet(null, runId) || runId.equals(suspendingRun.get());
     }
@@ -125,10 +107,6 @@ public class AgentRunJournal {
         return memberRuns.get(runId);
     }
 
-    /**
-     * Keeps the error of an agent that failed while another one waits. The run fails with it when the other one does
-     * not pause the task in the end.
-     */
     void setFailure(RuntimeException failure) {
         failureReference.compareAndSet(null, failure);
     }
@@ -138,9 +116,6 @@ public class AgentRunJournal {
         return failureReference.get();
     }
 
-    /**
-     * How many results the journal holds, to see whether a walk through the graph has achieved anything.
-     */
     int getFinishedRunCount() {
         return groupRuns.size() + memberRuns.size();
     }
@@ -159,10 +134,6 @@ public class AgentRunJournal {
         saveCheckpoint();
     }
 
-    /**
-     * Where a routing step leads, {@code null} for the end. It is decided once, because a condition can give another
-     * answer later, for example when it uses the current time.
-     */
     @Nullable
     String getRoute(String runId, Supplier<@Nullable String> routeSupplier) {
         String route = routes.get(runId);
@@ -176,9 +147,6 @@ public class AgentRunJournal {
         return NO_ROUTE.equals(route) ? null : route;
     }
 
-    /**
-     * What the run was asked.
-     */
     @Nullable
     String getInput() {
         ConversationState conversationState = conversation;
@@ -193,9 +161,6 @@ public class AgentRunJournal {
             ? userEntry.text() : null;
     }
 
-    /**
-     * How many messages the conversation has before the first agent runs.
-     */
     int getHistorySize() {
         ConversationState conversationState = conversation;
 
@@ -206,9 +171,6 @@ public class AgentRunJournal {
                 0);
     }
 
-    /**
-     * Images are not written down, because the run reads them again from its input.
-     */
     void start(List<Message> messages) {
         if (conversation == null) {
             conversation = ConversationState.from(

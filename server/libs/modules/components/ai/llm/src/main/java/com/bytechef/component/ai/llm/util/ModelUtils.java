@@ -282,9 +282,6 @@ public class ModelUtils {
                 .toList());
     }
 
-    /**
-     * Creates the message of a user. The content of text files is added to the text, and images are its media.
-     */
     public static UserMessage createUserMessage(
         String text, @Nullable List<FileEntry> attachments, ActionContext actionContext) {
 

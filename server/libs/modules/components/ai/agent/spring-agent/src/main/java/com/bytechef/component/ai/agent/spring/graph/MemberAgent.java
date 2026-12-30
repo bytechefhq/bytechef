@@ -22,30 +22,16 @@ import org.springframework.ai.agent.Agent;
 import org.springframework.ai.chat.messages.Message;
 
 /**
- * One run of an agent of the container.
- *
  * @author Ivica Cardic
  */
 public interface MemberAgent {
 
-    /**
-     * {@code null} when the agent is paused before it could go on.
-     */
     @Nullable
     Agent<String, String> getAgent();
 
-    /**
-     * The tool calls and results from before the pause that the agent goes on after, empty when it starts.
-     */
     List<Message> getResumedToolRounds();
 
-    /**
-     * Whether a tool of the agent has paused the run, or has to wait until the run is no longer paused.
-     */
     boolean isPaused();
 
-    /**
-     * Reads the fields of the agent's reply, or returns the reply when the agent answers with text.
-     */
     Object toValue(String reply);
 }

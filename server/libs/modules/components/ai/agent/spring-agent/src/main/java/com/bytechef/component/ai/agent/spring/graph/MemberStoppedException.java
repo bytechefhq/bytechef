@@ -17,8 +17,6 @@
 package com.bytechef.component.ai.agent.spring.graph;
 
 /**
- * Ends a walk through the graph because a guardrail found a violation. The run ends with the answer of the guardrail.
- *
  * @author Ivica Cardic
  */
 class MemberStoppedException extends RuntimeException {

@@ -25,8 +25,6 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.prompt.Prompt;
 
 /**
- * Lets an agent of a container go on with the conversation it was paused in, instead of asking it again.
- *
  * @author Ivica Cardic
  */
 final class ResumedConversationAdvisor implements CallAdvisor {

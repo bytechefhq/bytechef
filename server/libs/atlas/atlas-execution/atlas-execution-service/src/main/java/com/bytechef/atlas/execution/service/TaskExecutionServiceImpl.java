@@ -45,7 +45,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class TaskExecutionServiceImpl implements TaskExecutionService {
 
-    // a task has at most a few retries
     private static final int ATTEMPTS_PAGE_SIZE = 20;
     private static final int PARALLEL_ATTEMPTS_PAGE_SIZE = 200;
 
@@ -102,8 +101,6 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
 
         try {
             TaskExecution.Status status = taskExecution.getStatus();
-
-            // A task is already failed here when its worker was taken for dead, and a retry may be running
 
             if (status == TaskExecution.Status.CANCELLED || status == TaskExecution.Status.FAILED) {
                 return false;
@@ -384,7 +381,6 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
     @Override
     @Transactional(readOnly = true)
     public String getTaskPath(long id) {
-        // the stored creation date is rounded, so the task execution is always read here
 
         TaskExecution taskExecution = getTaskExecution(id);
         Deque<String> segments = new ArrayDeque<>();
@@ -463,17 +459,12 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
         }
     }
 
-    /**
-     * Returns the executions of a task in one round of its parent: the first attempt and its retries.
-     */
     private List<TaskExecution> getAttempts(long parentId, TaskExecution taskExecution, long round) {
         int taskNumber = taskExecution.getTaskNumber();
 
         if (getParallelIndex(taskExecution) != null) {
             return getParallelAttempts(parentId, taskExecution);
         }
-
-        // without retries it is the place of the first attempt, and every retry before it moves it by one
 
         long offset = round - 1;
 
@@ -508,10 +499,6 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
         }
     }
 
-    /**
-     * Returns the attempts of a task that runs in parallel with the same task of other rounds. Their attempts are
-     * mixed, so all of them are read.
-     */
     private List<TaskExecution> getParallelAttempts(long parentId, TaskExecution taskExecution) {
         List<TaskExecution> attempts = new ArrayList<>();
         List<TaskExecution> taskExecutions;
@@ -535,10 +522,6 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
         return attempts;
     }
 
-    /**
-     * Returns the index of the Map item or the Fork/Join branch the task runs for, or null when the rounds of its
-     * parent run one after another.
-     */
     private static @Nullable Integer getParallelIndex(TaskExecution taskExecution) {
         Map<String, ?> parameters = taskExecution.getParameters();
 
@@ -550,8 +533,6 @@ public class TaskExecutionServiceImpl implements TaskExecutionService {
 
     private long getRound(TaskExecution taskExecution, long parentId) {
         Integer parallelIndex = getParallelIndex(taskExecution);
-
-        // parallel rounds create their tasks in a different order in every run
 
         if (parallelIndex != null) {
             return parallelIndex + 1L;

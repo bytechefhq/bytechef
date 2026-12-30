@@ -188,8 +188,6 @@ public class TaskExecutionServiceIntTest {
 
         long firstAttemptId = saveParallelChild(jobId, mapId, WorkflowConstants.ITERATION_INDEX, 0, 0);
 
-        // more than one page of other rounds between the attempts
-
         for (int index = 1; index <= 250; index++) {
             saveParallelChild(jobId, mapId, WorkflowConstants.ITERATION_INDEX, index, 0);
         }
@@ -210,8 +208,6 @@ public class TaskExecutionServiceIntTest {
 
         taskExecutionService.saveHeartbeats(List.of(taskExecutionId), List.of(), NOW.minusSeconds(10));
 
-        // a coordinator that falls behind saves an older one
-
         taskExecutionService.saveHeartbeats(List.of(taskExecutionId), List.of(), NOW.minusSeconds(600));
 
         assertThat(taskExecutionService.claimLostTaskExecutions(NOW.minusSeconds(300)))
@@ -226,16 +222,12 @@ public class TaskExecutionServiceIntTest {
         List<Long> firstRunIds = saveLoopWithRetries(jobId);
         List<Long> secondRunIds = saveLoopWithRetries(jobId);
 
-        // the rounds of one run and the runs of another job are not earlier runs
-
         long otherJobId = saveJob();
 
         List<Long> otherRunIds = saveLoopWithRetries(otherJobId);
 
         assertThat(getEarlierTaskExecutionIds(firstRunIds.get(3), jobId)).isEmpty();
         assertThat(getEarlierTaskExecutionIds(otherRunIds.get(3), otherJobId)).isEmpty();
-
-        // the rounds are 0, 1 with its retry 2, and 3
 
         assertThat(getEarlierTaskExecutionIds(secondRunIds.get(0), jobId)).containsExactly(firstRunIds.get(0));
         assertThat(getEarlierTaskExecutionIds(secondRunIds.get(1), jobId)).containsExactly(
@@ -737,9 +729,6 @@ public class TaskExecutionServiceIntTest {
         return ids;
     }
 
-    /**
-     * Saves the second task of the rounds of a Map or a Fork/Join, in the order in which their first task ended.
-     */
     private Map<Integer, Long> saveParallelRounds(long jobId, String indexParameter, int... indexes) {
         long parentId = getId(saveTaskExecution(jobId, TaskExecution.Status.STARTED));
         Map<Integer, Long> ids = new HashMap<>();

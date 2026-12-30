@@ -298,14 +298,6 @@ public abstract class AbstractAiAgentChatAction {
         return chatClientRequestSpec;
     }
 
-    /**
-     * Creates the client of one agent that runs inside a container of agents. The container keeps the conversation, so
-     * chat memory is not attached.
-     *
-     * @param chatModelDecorator wraps the model that answers the agent
-     * @param suspendable        whether the tools may pause the run
-     * @param resumedTurn        what the agent goes on with, {@code null} when it starts
-     */
     protected ChatClient createMemberChatClient(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         ClusterElementMap clusterElementMap, @Nullable ToolExecutionListener toolExecutionListener,
@@ -360,7 +352,6 @@ public abstract class AbstractAiAgentChatAction {
         }
 
         if (resumedTurn != null) {
-            // the stored conversation starts with the instructions
             chatClientBuilder.defaultAdvisors(new ResumedConversationAdvisor(resumedTurn.conversation()));
         } else if (!instructions.isEmpty()) {
             chatClientBuilder.defaultSystem(String.join("\n\n", instructions));
@@ -369,10 +360,6 @@ public abstract class AbstractAiAgentChatAction {
         return chatClientBuilder.build();
     }
 
-    /**
-     * Runs guardrails over a text that is not sent to a model. A model that repeats its prompt stands in for it, so the
-     * result is the text that the guardrails let through, or their blocked message.
-     */
     protected ModelUtils.ChatActionResult applyGuardrails(
         String text, Map<String, ComponentConnection> connectionParameters, ClusterElementMap clusterElementMap,
         ActionContext context) {
@@ -397,12 +384,6 @@ public abstract class AbstractAiAgentChatAction {
             ParametersFactory.create(Map.of()), false, context);
     }
 
-    /**
-     * Creates the request of a container of agents. Its chat memory and guardrails wrap the whole run, which the given
-     * chat model stands for.
-     *
-     * @param resumed whether the run goes on after a pause, so the memory holds the messages already
-     */
     protected ChatClient.ChatClientRequestSpec createContainerRequestSpec(
         ChatModel containerChatModel, Parameters inputParameters,
         Map<String, ComponentConnection> connectionParameters, ClusterElementMap clusterElementMap,
@@ -430,9 +411,6 @@ public abstract class AbstractAiAgentChatAction {
             .messages(messages);
     }
 
-    /**
-     * A container has no tool messages, so a memory that keeps them only gets the final answer, like any other memory.
-     */
     private static ChatMemoryFunction.Result toResumedContainerResult(ChatMemoryFunction.Result chatMemoryResult) {
         return new ChatMemoryFunction.Result(
             chatMemoryResult.advisor(), chatMemoryResult.conversationHistoryReader(), List.of(), false);
@@ -475,9 +453,6 @@ public abstract class AbstractAiAgentChatAction {
         };
     }
 
-    /**
-     * {@code toolExecutions} is listed only in the editor without a job id.
-     */
     protected static @Nullable Object toOutput(
         ModelUtils.ChatActionResult chatActionResult, List<ToolExecutionEvent> toolExecutionEvents,
         ActionContext context) {
@@ -767,10 +742,6 @@ public abstract class AbstractAiAgentChatAction {
             resumedTurn.conversation(), true, resumedTurn.deferredToolCallReplay());
     }
 
-    /**
-     * Turns the answer the paused agent was waiting for into the conversation it goes on with. An approved tool runs
-     * here, and the result is {@code null} when it paused the run again.
-     */
     protected @Nullable ResumedTurn resolveResumedTurn(
         Parameters inputParameters, Map<String, ComponentConnection> connectionParameters,
         Map<String, ?> extensions, Parameters continueParameters, Parameters data,
@@ -863,10 +834,6 @@ public abstract class AbstractAiAgentChatAction {
         return ResumedTurn.withDeferredToolCalls(resumedConversation);
     }
 
-    /**
-     * Calls a tool again whose own agent paused the run, so that this agent gets the answer. The result is {@code null}
-     * when it paused the run again.
-     */
     private @Nullable ResumedTurn resumeToolCall(
         AgentToolSuspension agentToolSuspension, Parameters nestedContinueParameters, Parameters data,
         Map<String, ComponentConnection> connectionParameters, Map<String, ?> extensions,
@@ -887,7 +854,6 @@ public abstract class AbstractAiAgentChatAction {
                     "cannot go on.");
         }
 
-        // the gate has let the call pass before it paused the run
         ToolCallback toolCallback = DelegatingToolCallback.unwrap(agentTool.toolCallback());
         ToolContext toolContext = new ToolContext(new AiAgentToolContext(context).toMap());
 

@@ -89,7 +89,6 @@ class AiAgentTestFacadeTest {
         AiAgentTestResult aiAgentTestResult = aiAgentTestFacade.executeAiAgentActionWithUsage(
             "workflow1", "springAgent_1", 0, "conversation1", "Hi", List.of(), Map.of());
 
-        // only the running container knows what an agent has answered
         assertThat(String.valueOf(aiAgentTestResult.output())).contains(MemberExpressions.EXPRESSION);
         assertThat(aiAgentTestResult.agentReplies()).containsExactly(new AiAgentReply("Triage", "found"));
         assertThat(aiAgentTestResult.toolCalls()).containsExactly(

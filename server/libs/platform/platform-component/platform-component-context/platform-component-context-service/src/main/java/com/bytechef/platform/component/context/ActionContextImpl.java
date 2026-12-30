@@ -201,7 +201,6 @@ class ActionContextImpl extends ContextImpl implements ActionContext, ActionCont
                 .build();
     }
 
-    // The entries of a member go to the buffer of the task, which is the one that is flushed
     @Override
     public void log(ContextConsumer<Log> logConsumer) {
         if (parentContext == null) {

@@ -20,10 +20,6 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * What the guardrails say about a text.
- *
- * @param text     the text to go on with, or the blocked message when the text has not passed
- * @param metadata the violations as the guardrails report them on an answer, empty when the text has passed
  * @author Ivica Cardic
  */
 public record GuardrailResult(String text, Map<String, Object> metadata) {
@@ -40,11 +36,6 @@ public record GuardrailResult(String text, Map<String, Object> metadata) {
         return metadata.isEmpty();
     }
 
-    /**
-     * What conditions and prompts can use.
-     *
-     * @param passedOnText the text that the next member gets
-     */
     Map<String, Object> toOutput(String passedOnText) {
         Map<String, Object> output = new HashMap<>();
 

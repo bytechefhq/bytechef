@@ -39,23 +39,14 @@ public final class SpringAgentConstants {
     public static final int DEFAULT_MAX_AGENT_RUNS = 100;
     public static final int DEFAULT_MAX_ROUNDS = 5;
 
-    /**
-     * What an agent sees of the agents that ran before it.
-     */
     public enum Conversation {
         ISOLATED, SHARED
     }
 
-    /**
-     * What happens when a guardrail finds a violation.
-     */
     public enum OnViolation {
         CONTINUE, STOP
     }
 
-    /**
-     * Which members of a parallel group count.
-     */
     public enum Selection {
         ALL, FIRST
     }

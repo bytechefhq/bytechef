@@ -29,9 +29,6 @@ import org.springframework.ai.content.Media;
 import reactor.core.publisher.Flux;
 
 /**
- * Adds images to what an agent is asked, in each call of its model. The conversation of the agents does not hold them,
- * so they are not stored with it when the run pauses or saves a checkpoint.
- *
  * @author Ivica Cardic
  */
 public final class MediaAttachingChatModel implements ChatModel {

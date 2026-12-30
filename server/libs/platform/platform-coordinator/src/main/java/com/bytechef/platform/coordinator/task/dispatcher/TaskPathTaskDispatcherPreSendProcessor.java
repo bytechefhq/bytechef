@@ -27,9 +27,6 @@ import java.util.Map;
 import org.apache.commons.lang3.Validate;
 
 /**
- * Tells a Spring Agent where in the job it runs, and which jobs ran the same subflow before. The worker finds the
- * agents that already finished by it, also after a restart has given the task and everything around it new ids.
- *
  * @author Ivica Cardic
  */
 public class TaskPathTaskDispatcherPreSendProcessor implements TaskDispatcherPreSendProcessor {
@@ -53,8 +50,6 @@ public class TaskPathTaskDispatcherPreSendProcessor implements TaskDispatcherPre
         List<Long> earlierJobIds = jobFacade.getEarlierJobIds(Validate.notNull(taskExecution.getJobId(), "jobId"));
 
         putMetadata(taskExecution, taskPath, earlierJobIds);
-
-        // also saved, because the retry of a task whose worker died is created from the stored task execution
 
         TaskExecution storedTaskExecution = taskExecutionService.getTaskExecution(taskExecutionId);
 

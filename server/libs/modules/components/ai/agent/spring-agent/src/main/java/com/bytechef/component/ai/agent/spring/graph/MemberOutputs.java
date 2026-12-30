@@ -24,8 +24,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The outputs of the members that have run so far. Members of a parallel group write at the same time.
- *
  * @author Ivica Cardic
  */
 public class MemberOutputs {
@@ -37,9 +35,6 @@ public class MemberOutputs {
         return new HashMap<>(outputs);
     }
 
-    /**
-     * The fields behind a text that an agent with structured output returned, or the text itself.
-     */
     public Object getValue(String text) {
         return Objects.requireNonNull(structuredOutputs.getOrDefault(text, text));
     }

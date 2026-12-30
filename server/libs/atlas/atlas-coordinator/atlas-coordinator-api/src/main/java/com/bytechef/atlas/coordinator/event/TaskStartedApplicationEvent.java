@@ -45,9 +45,6 @@ public class TaskStartedApplicationEvent extends AbstractEvent implements Applic
         this.taskExecutionId = taskExecutionId;
     }
 
-    /**
-     * @param monitored whether the worker sends heartbeats for the task while it runs
-     */
     public TaskStartedApplicationEvent(long jobId, long taskExecutionId, boolean monitored) {
         this(jobId, taskExecutionId);
 
