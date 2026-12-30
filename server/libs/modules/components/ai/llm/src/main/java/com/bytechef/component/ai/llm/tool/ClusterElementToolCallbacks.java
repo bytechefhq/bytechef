@@ -275,9 +275,7 @@ public class ClusterElementToolCallbacks {
             return inputParameters -> inputParameters;
         }
 
-        Map<String, ?> parameters = clusterElement.getParameters();
-
-        return inputParameters -> aiAgentToolFacade.resolveToolParameters(parameters, inputParameters);
+        return inputParameters -> aiAgentToolFacade.resolveToolParameters(clusterElement, inputParameters);
     }
 
     private static boolean isToolCallbackProvider(Object clusterElementFunction) {
