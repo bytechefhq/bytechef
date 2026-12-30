@@ -15,6 +15,7 @@ import com.bytechef.ee.automation.configuration.dto.BuiltInRoleDTO;
 import com.bytechef.ee.automation.configuration.dto.PermissionScopeGroupDTO;
 import com.bytechef.ee.automation.configuration.exception.CustomRoleErrorType;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.role.CustomRoleUsageCounter;
 import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
@@ -39,6 +40,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CustomRoleServiceImpl implements CustomRoleService {
 
     private final CustomRoleRepository customRoleRepository;
+    private final List<CustomRoleUsageCounter> customRoleUsageCounters;
     private final EmbeddedUserService embeddedUserService;
     private final PermissionScopeRegistry permissionScopeRegistry;
     private final PermissionService permissionService;
@@ -47,9 +49,10 @@ public class CustomRoleServiceImpl implements CustomRoleService {
     @SuppressFBWarnings("EI")
     public CustomRoleServiceImpl(CustomRoleRepository customRoleRepository, EmbeddedUserService embeddedUserService,
         PermissionScopeRegistry permissionScopeRegistry, PermissionService permissionService,
-        WorkspaceUserService workspaceUserService) {
+        WorkspaceUserService workspaceUserService, List<CustomRoleUsageCounter> customRoleUsageCounters) {
 
         this.customRoleRepository = customRoleRepository;
+        this.customRoleUsageCounters = customRoleUsageCounters;
         this.embeddedUserService = embeddedUserService;
         this.permissionScopeRegistry = permissionScopeRegistry;
         this.permissionService = permissionService;
@@ -96,6 +99,17 @@ public class CustomRoleServiceImpl implements CustomRoleService {
             throw new ConfigurationException(
                 "Custom role is still assigned to " + embeddedMemberCount + " embedded member(s)",
                 CustomRoleErrorType.CUSTOM_ROLE_IN_USE);
+        }
+
+        for (CustomRoleUsageCounter customRoleUsageCounter : customRoleUsageCounters) {
+            long usageCount = customRoleUsageCounter.countByCustomRoleId(roleId);
+
+            if (usageCount > 0) {
+                throw new ConfigurationException(
+                    "Custom role is still required by " + usageCount + " " + customRoleUsageCounter.getUsageName() +
+                        "(s)",
+                    CustomRoleErrorType.CUSTOM_ROLE_IN_USE);
+            }
         }
 
         customRoleRepository.deleteById(roleId);

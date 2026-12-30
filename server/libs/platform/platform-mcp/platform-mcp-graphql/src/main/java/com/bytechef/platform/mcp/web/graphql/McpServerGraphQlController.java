@@ -85,6 +85,11 @@ public class McpServerGraphQlController {
     }
 
     @MutationMapping
+    public McpServer updateMcpServerToolAuthorization(@Argument long id, @Argument boolean enforceToolAuthorization) {
+        return mcpServerFacade.updateMcpServerToolAuthorization(id, enforceToolAuthorization);
+    }
+
+    @MutationMapping
     public List<Tag> updateMcpServerTags(@Argument long id, @Argument List<TagInput> tags) {
         List<Tag> tagList = tags.stream()
             .map(tagInput -> {

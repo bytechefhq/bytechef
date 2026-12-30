@@ -1,0 +1,6 @@
+mutation updateMcpServerToolAuthorization($id: ID!, $enforceToolAuthorization: Boolean!) {
+    updateMcpServerToolAuthorization(id: $id, enforceToolAuthorization: $enforceToolAuthorization) {
+        id
+        enforceToolAuthorization
+    }
+}

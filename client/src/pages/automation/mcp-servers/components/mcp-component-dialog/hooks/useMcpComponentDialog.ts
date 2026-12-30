@@ -1,18 +1,15 @@
 import useMcpComponentToolForms from '@/pages/platform/mcp-servers/hooks/useMcpComponentToolForms';
-import useCeEdition from '@/shared/edition/useCeEdition';
 import {Connection} from '@/shared/middleware/automation/configuration';
 import {
     McpComponent,
-    useAuthoritiesQuery,
     useCreateMcpComponentWithToolsMutation,
     useMcpToolsByComponentIdQuery,
     useUpdateMcpComponentWithToolsMutation,
 } from '@/shared/middleware/graphql';
 import {ComponentDefinitionBasic} from '@/shared/middleware/platform/configuration';
 import {useGetComponentDefinitionQuery} from '@/shared/queries/platform/componentDefinitions.queries';
-import {getRoleLabel} from '@/shared/util/role-utils';
 import {useQueryClient} from '@tanstack/react-query';
-import {useMemo, useState} from 'react';
+import {useState} from 'react';
 
 import {SelectedToolType} from './useMcpComponentDialogToolSelectionStep';
 
@@ -48,11 +45,6 @@ const useMcpComponentDialog = ({
     );
     const [selectedTools, setSelectedTools] = useState<SelectedToolType[]>([]);
     const [selectedConnection, setSelectedConnection] = useState<Connection | null>(null);
-    const [requiredAuthorities, setRequiredAuthorities] = useState<string[]>(mcpComponent?.requiredAuthorities ?? []);
-
-    const ceEdition = useCeEdition();
-
-    const {data: authoritiesData, isLoading: authoritiesLoading} = useAuthoritiesQuery({}, {enabled: !ceEdition});
 
     const {data: existingTools} = useMcpToolsByComponentIdQuery(
         {
@@ -95,14 +87,6 @@ const useMcpComponentDialog = ({
         onSuccess: invalidateMcpQueries,
     });
 
-    const authorityOptions = useMemo(() => {
-        const authorities = new Set([...(authoritiesData?.authorities ?? []), ...requiredAuthorities]);
-
-        return Array.from(authorities)
-            .map((authority) => ({label: getRoleLabel(authority), value: authority}))
-            .sort((option, otherOption) => option.label.localeCompare(otherOption.label));
-    }, [authoritiesData, requiredAuthorities]);
-
     const handleComponentSelect = (component: ComponentDefinitionBasic) => {
         setCatalogEntrySlug(null);
         setSelectedComponent(component);
@@ -138,7 +122,6 @@ const useMcpComponentDialog = ({
                   } as ComponentDefinitionBasic)
                 : null
         );
-        setRequiredAuthorities(mcpComponent?.requiredAuthorities ?? []);
 
         if (!mcpComponent) {
             setCatalogEntrySlug(null);
@@ -168,7 +151,6 @@ const useMcpComponentDialog = ({
 
             setSelectedTools([]);
             setSelectedConnection(null);
-            setRequiredAuthorities(mcpComponent?.requiredAuthorities ?? []);
         };
 
         if (mcpComponent?.id) {
@@ -180,7 +162,6 @@ const useMcpComponentDialog = ({
                         componentVersion: selectedComponent.version,
                         connectionId: selectedConnection?.id?.toString() || undefined,
                         mcpServerId,
-                        requiredAuthorities,
                         tools,
                         version: mcpComponent.version,
                     },
@@ -195,7 +176,6 @@ const useMcpComponentDialog = ({
                         componentVersion: selectedComponent.version,
                         connectionId: selectedConnection?.id?.toString() || undefined,
                         mcpServerId,
-                        requiredAuthorities,
                         tools,
                     },
                 },
@@ -238,7 +218,6 @@ const useMcpComponentDialog = ({
                   } as ComponentDefinitionBasic)
                 : null
         );
-        setRequiredAuthorities(mcpComponent?.requiredAuthorities ?? []);
 
         if (!mcpComponent) {
             setCatalogEntrySlug(null);
@@ -258,8 +237,6 @@ const useMcpComponentDialog = ({
 
     return {
         aiValuesByTool,
-        authoritiesLoading,
-        authorityOptions,
         catalogEntrySlug,
         connectionRequired,
         currentStep,
@@ -273,12 +250,10 @@ const useMcpComponentDialog = ({
         isConnectionMissing,
         isSavePending,
         registerToolForm,
-        requiredAuthorities,
         savedParametersByToolName,
         selectedComponent,
         selectedConnection,
         selectedTools,
-        setRequiredAuthorities,
         setSelectedConnection,
         setSelectedTools,
     };

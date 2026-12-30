@@ -5,7 +5,6 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 import McpComponentDialog from '../McpComponentDialog';
 
 const hoisted = vi.hoisted(() => ({
-    enabledFeatureFlags: ['ff-6383'],
     handleOpenChange: vi.fn(),
     handleSave: vi.fn(),
     state: {
@@ -16,14 +15,8 @@ const hoisted = vi.hoisted(() => ({
     },
 }));
 
-vi.mock('@/shared/stores/useFeatureFlagsStore', () => ({
-    useFeatureFlagsStore: () => (featureFlag: string) => hoisted.enabledFeatureFlags.includes(featureFlag),
-}));
-
 vi.mock('../hooks/useMcpComponentDialog', () => ({
     default: () => ({
-        authoritiesLoading: false,
-        authorityOptions: [],
         catalogEntrySlug: hoisted.state.catalogEntrySlug,
         currentStep: hoisted.state.currentStep,
         existingTools: [],
@@ -33,11 +26,9 @@ vi.mock('../hooks/useMcpComponentDialog', () => ({
         handleOpenChange: hoisted.handleOpenChange,
         handleSave: hoisted.handleSave,
         isSavePending: hoisted.state.isSavePending,
-        requiredAuthorities: [],
         selectedComponent: undefined,
         selectedConnection: undefined,
         selectedTools: hoisted.state.selectedTools,
-        setRequiredAuthorities: vi.fn(),
         setSelectedConnection: vi.fn(),
         setSelectedTools: vi.fn(),
     }),
@@ -63,7 +54,6 @@ beforeEach(() => {
     hoisted.state.currentStep = 'components';
     hoisted.state.isSavePending = false;
     hoisted.state.selectedTools = [];
-    hoisted.enabledFeatureFlags = ['ff-6383'];
 });
 
 afterEach(() => {
@@ -110,15 +100,7 @@ describe('McpComponentDialog', () => {
             expect(screen.getByTestId('tool-selection-step')).toBeInTheDocument();
         });
 
-        it('should label the required authorities field', () => {
-            render(<McpComponentDialog mcpServerId="1" open />);
-
-            expect(screen.getByLabelText('Required Authorities')).toHaveTextContent('Select authorities');
-        });
-
-        it('should hide the required authorities field while ff-6383 is off', () => {
-            hoisted.enabledFeatureFlags = [];
-
+        it('should not show a required authorities field', () => {
             render(<McpComponentDialog mcpServerId="1" open />);
 
             expect(screen.queryByText('Required Authorities')).not.toBeInTheDocument();

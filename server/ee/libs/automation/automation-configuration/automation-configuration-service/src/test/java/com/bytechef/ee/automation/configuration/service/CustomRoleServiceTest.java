@@ -22,6 +22,7 @@ import com.bytechef.ee.automation.configuration.dto.BuiltInRoleDTO;
 import com.bytechef.ee.automation.configuration.dto.PermissionScopeGroupDTO;
 import com.bytechef.ee.automation.configuration.exception.CustomRoleErrorType;
 import com.bytechef.ee.automation.configuration.repository.CustomRoleRepository;
+import com.bytechef.ee.automation.configuration.role.CustomRoleUsageCounter;
 import com.bytechef.exception.ConfigurationException;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +39,7 @@ import org.mockito.ArgumentCaptor;
 class CustomRoleServiceTest {
 
     private CustomRoleRepository customRoleRepository;
+    private CustomRoleUsageCounter customRoleUsageCounter;
     private EmbeddedUserService embeddedUserService;
     private PermissionScopeRegistry permissionScopeRegistry;
     private PermissionService permissionService;
@@ -47,6 +49,7 @@ class CustomRoleServiceTest {
     @BeforeEach
     void setUp() {
         customRoleRepository = mock(CustomRoleRepository.class);
+        customRoleUsageCounter = mock(CustomRoleUsageCounter.class);
         embeddedUserService = mock(EmbeddedUserService.class);
         permissionScopeRegistry = mock(PermissionScopeRegistry.class);
         permissionService = mock(PermissionService.class);
@@ -57,7 +60,7 @@ class CustomRoleServiceTest {
 
         customRoleService = new CustomRoleServiceImpl(customRoleRepository, embeddedUserService,
             permissionScopeRegistry, permissionService,
-            workspaceUserService);
+            workspaceUserService, List.of(customRoleUsageCounter));
     }
 
     @Test
@@ -117,6 +120,21 @@ class CustomRoleServiceTest {
 
         assertThatThrownBy(() -> customRoleService.deleteCustomRole(1L))
             .isInstanceOf(ConfigurationException.class)
+            .extracting(thrown -> ((ConfigurationException) thrown).getErrorKey())
+            .isEqualTo(CustomRoleErrorType.CUSTOM_ROLE_IN_USE.getErrorKey());
+
+        verify(customRoleRepository, never()).deleteById(1L);
+    }
+
+    @Test
+    void testDeleteCustomRoleRefusesARoleUsedElsewhere() {
+        when(customRoleRepository.existsById(1L)).thenReturn(true);
+        when(customRoleUsageCounter.countByCustomRoleId(1L)).thenReturn(2L);
+        when(customRoleUsageCounter.getUsageName()).thenReturn("MCP component");
+
+        assertThatThrownBy(() -> customRoleService.deleteCustomRole(1L))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Custom role is still required by 2 MCP component(s)")
             .extracting(thrown -> ((ConfigurationException) thrown).getErrorKey())
             .isEqualTo(CustomRoleErrorType.CUSTOM_ROLE_IN_USE.getErrorKey());
 

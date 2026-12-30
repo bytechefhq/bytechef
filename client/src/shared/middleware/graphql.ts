@@ -1131,6 +1131,13 @@ export type InviteWorkspaceUserMutationVariables = Exact<{
 
 export type InviteWorkspaceUserMutation = { inviteWorkspaceUser: { id: string | null, userId: string, workspaceId: string, workspaceRole: Types.WorkspaceRole | null, customRoleId: string | null } };
 
+export type McpComponentRequiredRolesQueryVariables = Exact<{
+  mcpServerId: string | number;
+}>;
+
+
+export type McpComponentRequiredRolesQuery = { mcpComponentRequiredRoles: Array<{ mcpComponentId: string, roles: Array<{ builtInRole: Types.WorkspaceRole | null, connectable: boolean, customRoleId: string | null, name: string }> }> | null };
+
 export type McpProjectWorkflowPropertiesQueryVariables = Exact<{
   mcpProjectWorkflowId: string | number;
 }>;
@@ -1410,6 +1417,14 @@ export type UpdateCustomRoleMutationVariables = Exact<{
 
 export type UpdateCustomRoleMutation = { updateCustomRole: { id: string, name: string, description: string | null, scopes: Array<string> } };
 
+export type UpdateMcpComponentRequiredRolesMutationVariables = Exact<{
+  mcpComponentId: string | number;
+  roles: Array<Types.McpRequiredRoleInput> | Types.McpRequiredRoleInput;
+}>;
+
+
+export type UpdateMcpComponentRequiredRolesMutation = { updateMcpComponentRequiredRoles: { mcpComponentId: string } | null };
+
 export type UpdateMcpProjectMutationVariables = Exact<{
   id: string | number;
   input: Types.UpdateMcpProjectInput;
@@ -1441,6 +1456,14 @@ export type UpdateMcpServerTagsMutationVariables = Exact<{
 
 
 export type UpdateMcpServerTagsMutation = { updateMcpServerTags: Array<{ id: string } | null> | null };
+
+export type UpdateMcpServerToolAuthorizationMutationVariables = Exact<{
+  id: string | number;
+  enforceToolAuthorization: boolean;
+}>;
+
+
+export type UpdateMcpServerToolAuthorizationMutation = { updateMcpServerToolAuthorization: { id: string, enforceToolAuthorization: boolean } | null };
 
 export type UpdateWorkspaceApiKeyMutationVariables = Exact<{
   apiKeyId: string | number;
@@ -8112,6 +8135,36 @@ export const useInviteWorkspaceUserMutation = <
   }
     )};
 
+export const McpComponentRequiredRolesDocument = new TypedDocumentString(`
+    query mcpComponentRequiredRoles($mcpServerId: ID!) {
+  mcpComponentRequiredRoles(mcpServerId: $mcpServerId) {
+    mcpComponentId
+    roles {
+      builtInRole
+      connectable
+      customRoleId
+      name
+    }
+  }
+}
+    `);
+
+export const useMcpComponentRequiredRolesQuery = <
+      TData = McpComponentRequiredRolesQuery,
+      TError = unknown
+    >(
+      variables: McpComponentRequiredRolesQueryVariables,
+      options?: Omit<UseQueryOptions<McpComponentRequiredRolesQuery, TError, TData>, 'queryKey'> & { queryKey?: UseQueryOptions<McpComponentRequiredRolesQuery, TError, TData>['queryKey'] }
+    ) => {
+    
+    return useQuery<McpComponentRequiredRolesQuery, TError, TData>(
+      {
+    queryKey: ['mcpComponentRequiredRoles', variables],
+    queryFn: fetcher<McpComponentRequiredRolesQuery, McpComponentRequiredRolesQueryVariables>(McpComponentRequiredRolesDocument, variables),
+    ...options
+  }
+    )};
+
 export const McpProjectWorkflowPropertiesDocument = new TypedDocumentString(`
     query mcpProjectWorkflowProperties($mcpProjectWorkflowId: ID!) {
   mcpProjectWorkflowProperties(mcpProjectWorkflowId: $mcpProjectWorkflowId) {
@@ -9163,6 +9216,27 @@ export const useUpdateCustomRoleMutation = <
   }
     )};
 
+export const UpdateMcpComponentRequiredRolesDocument = new TypedDocumentString(`
+    mutation updateMcpComponentRequiredRoles($mcpComponentId: ID!, $roles: [McpRequiredRoleInput!]!) {
+  updateMcpComponentRequiredRoles(mcpComponentId: $mcpComponentId, roles: $roles) {
+    mcpComponentId
+  }
+}
+    `);
+
+export const useUpdateMcpComponentRequiredRolesMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateMcpComponentRequiredRolesMutation, TError, UpdateMcpComponentRequiredRolesMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateMcpComponentRequiredRolesMutation, TError, UpdateMcpComponentRequiredRolesMutationVariables, TContext>(
+      {
+    mutationKey: ['updateMcpComponentRequiredRoles'],
+    mutationFn: (variables?: UpdateMcpComponentRequiredRolesMutationVariables) => fetcher<UpdateMcpComponentRequiredRolesMutation, UpdateMcpComponentRequiredRolesMutationVariables>(UpdateMcpComponentRequiredRolesDocument, variables)(),
+    ...options
+  }
+    )};
+
 export const UpdateMcpProjectDocument = new TypedDocumentString(`
     mutation updateMcpProject($id: ID!, $input: UpdateMcpProjectInput!) {
   updateMcpProject(id: $id, input: $input) {
@@ -9252,6 +9326,31 @@ export const useUpdateMcpServerTagsMutation = <
       {
     mutationKey: ['updateMcpServerTags'],
     mutationFn: (variables?: UpdateMcpServerTagsMutationVariables) => fetcher<UpdateMcpServerTagsMutation, UpdateMcpServerTagsMutationVariables>(UpdateMcpServerTagsDocument, variables)(),
+    ...options
+  }
+    )};
+
+export const UpdateMcpServerToolAuthorizationDocument = new TypedDocumentString(`
+    mutation updateMcpServerToolAuthorization($id: ID!, $enforceToolAuthorization: Boolean!) {
+  updateMcpServerToolAuthorization(
+    id: $id
+    enforceToolAuthorization: $enforceToolAuthorization
+  ) {
+    id
+    enforceToolAuthorization
+  }
+}
+    `);
+
+export const useUpdateMcpServerToolAuthorizationMutation = <
+      TError = unknown,
+      TContext = unknown
+    >(options?: UseMutationOptions<UpdateMcpServerToolAuthorizationMutation, TError, UpdateMcpServerToolAuthorizationMutationVariables, TContext>) => {
+    
+    return useMutation<UpdateMcpServerToolAuthorizationMutation, TError, UpdateMcpServerToolAuthorizationMutationVariables, TContext>(
+      {
+    mutationKey: ['updateMcpServerToolAuthorization'],
+    mutationFn: (variables?: UpdateMcpServerToolAuthorizationMutationVariables) => fetcher<UpdateMcpServerToolAuthorizationMutation, UpdateMcpServerToolAuthorizationMutationVariables>(UpdateMcpServerToolAuthorizationDocument, variables)(),
     ...options
   }
     )};

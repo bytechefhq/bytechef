@@ -1,6 +1,6 @@
 import {TooltipProvider} from '@/components/Tooltip/Tooltip';
 import {McpComponent, McpServer} from '@/shared/middleware/graphql';
-import {render, screen} from '@/shared/util/test-utils';
+import {render, screen, userEvent} from '@/shared/util/test-utils';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import McpServerToolListItem from '../McpServerToolListItem';
@@ -17,8 +17,20 @@ vi.mock('../../mcp-component-dialog/McpComponentDialog', () => ({
     default: () => null,
 }));
 
+vi.mock('@/ee/pages/automation/mcp-servers/components/McpComponentRolesBadge', () => ({
+    default: ({mcpComponentId}: {mcpComponentId: string}) => <span>{`roles of ${mcpComponentId}`}</span>,
+}));
+
+vi.mock('@/ee/pages/automation/mcp-servers/components/McpComponentRolesDialog', () => ({
+    default: () => <div data-testid="mcp-component-roles-dialog" />,
+}));
+
 vi.mock('@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemDropdownMenu', () => ({
-    default: () => null,
+    default: ({onRolesClick}: {onRolesClick: () => void}) => (
+        <button onClick={onRolesClick} type="button">
+            Roles
+        </button>
+    ),
 }));
 
 vi.mock('react-inlinesvg', () => ({
@@ -123,5 +135,16 @@ describe('McpServerToolListItem', () => {
         expect(screen.getByText('Read-only: Allow, Write: Allow, 1 exception')).toBeInTheDocument();
         expect(screen.queryByText('Excluded tools')).not.toBeInTheDocument();
         expect(screen.getByText('Edit the component to see the permission of each tool.')).toBeInTheDocument();
+    });
+
+    it('shows the roles of the component and opens their dialog', async () => {
+        renderRow({mcpComponent: mcpComponent({}), mcpServer});
+
+        expect(screen.getByText('roles of 3')).toBeInTheDocument();
+        expect(screen.queryByTestId('mcp-component-roles-dialog')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', {name: 'Roles'}));
+
+        expect(screen.getByTestId('mcp-component-roles-dialog')).toBeInTheDocument();
     });
 });

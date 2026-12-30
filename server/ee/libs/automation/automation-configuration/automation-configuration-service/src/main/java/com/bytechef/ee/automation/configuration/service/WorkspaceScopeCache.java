@@ -148,24 +148,9 @@ public class WorkspaceScopeCache {
 
     @Cacheable(value = WORKSPACE_SCOPES_CACHE)
     public Set<String> getWorkspaceScopes(long userId, long workspaceId, Environment environment) {
-        return fetchWorkspaceUser(userId, workspaceId, environment)
+        return workspaceUserRepository.fetchWorkspaceUser(userId, workspaceId, environment)
             .map(workspaceUser -> dispatchScopes(workspaceUser, userId, workspaceId))
             .orElse(Collections.emptySet());
-    }
-
-    private Optional<WorkspaceUser> fetchWorkspaceUser(long userId, long workspaceId, Environment environment) {
-        Optional<WorkspaceUser> environmentWorkspaceUser = workspaceUserRepository
-            .findByUserIdAndWorkspaceIdAndEnvironment(userId, workspaceId, environment.ordinal());
-
-        if (environmentWorkspaceUser.isPresent()) {
-            return environmentWorkspaceUser;
-        }
-
-        if (workspaceUserRepository.existsByUserIdAndWorkspaceIdAndEnvironmentIsNotNull(userId, workspaceId)) {
-            return Optional.empty();
-        }
-
-        return workspaceUserRepository.findByUserIdAndWorkspaceIdAndEnvironmentIsNull(userId, workspaceId);
     }
 
     private void evictSingleEntry(long userId, long workspaceId) {

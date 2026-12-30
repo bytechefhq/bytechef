@@ -1,4 +1,6 @@
 import Badge from '@/components/Badge/Badge';
+import McpComponentRolesBadge from '@/ee/pages/automation/mcp-servers/components/McpComponentRolesBadge';
+import McpComponentRolesDialog from '@/ee/pages/automation/mcp-servers/components/McpComponentRolesDialog';
 import McpComponentListItemDropdownMenu from '@/pages/automation/mcp-servers/components/mcp-component-list/McpComponentListItemDropdownMenu';
 import {getMcpServerToolSelection} from '@/shared/components/mcp-server/utils/mcpServerToolComponents';
 import {McpComponent, McpServer} from '@/shared/middleware/graphql';
@@ -28,6 +30,7 @@ const McpServerToolListItem = ({
     mcpServerCatalogEntry,
 }: McpServerToolListItemProps) => {
     const [showEditDialog, setShowEditDialog] = useState(false);
+    const [showRolesDialog, setShowRolesDialog] = useState(false);
 
     const {data: componentDefinitions} = useGetComponentDefinitionsQuery({actionDefinitions: true});
 
@@ -49,19 +52,37 @@ const McpServerToolListItem = ({
 
     return (
         <McpComponentListItemLayout
-            badges={<Badge label={toolSelection.summary} styleType="secondary-filled" weight="semibold" />}
+            badges={
+                <>
+                    <Badge label={toolSelection.summary} styleType="secondary-filled" weight="semibold" />
+
+                    <McpComponentRolesBadge mcpComponentId={mcpComponent.id} mcpServer={mcpServer} />
+                </>
+            }
             dialog={
-                <McpComponentDialog
-                    mcpComponent={mcpComponent}
-                    mcpServerId={mcpServer.id}
-                    onOpenChange={setShowEditDialog}
-                    open={showEditDialog}
-                />
+                <>
+                    <McpComponentDialog
+                        mcpComponent={mcpComponent}
+                        mcpServerId={mcpServer.id}
+                        onOpenChange={setShowEditDialog}
+                        open={showEditDialog}
+                    />
+
+                    {showRolesDialog && (
+                        <McpComponentRolesDialog
+                            mcpComponent={mcpComponent}
+                            mcpServer={mcpServer}
+                            onOpenChange={setShowRolesDialog}
+                        />
+                    )}
+                </>
             }
             dropdownMenu={
                 <McpComponentListItemDropdownMenu
+                    environmentId={+mcpServer.environmentId}
                     mcpComponent={mcpComponent}
                     onEditClick={() => setShowEditDialog(true)}
+                    onRolesClick={() => setShowRolesDialog(true)}
                 />
             }
             iconSrc={iconSrc}

@@ -13,14 +13,16 @@ import {Input} from '@/components/Input/Input';
 import {Checkbox} from '@/components/ui/checkbox';
 import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
+import useCeEdition from '@/shared/edition/useCeEdition';
+import {useHasWorkspaceScope} from '@/shared/hooks/useHasWorkspaceScope';
 import {
     McpServer,
     PlatformType,
     useCreateMcpServerMutation,
     useUpdateMcpServerMutation,
+    useUpdateMcpServerToolAuthorizationMutation,
 } from '@/shared/middleware/graphql';
 import {useEnvironmentStore} from '@/shared/stores/useEnvironmentStore';
-import {useFeatureFlagsStore} from '@/shared/stores/useFeatureFlagsStore';
 import {zodResolver} from '@hookform/resolvers/zod';
 import {useQueryClient} from '@tanstack/react-query';
 import {ReactNode, useEffect, useState} from 'react';
@@ -48,11 +50,17 @@ const McpServerDialog = ({
     onOpenChange?: (open: boolean) => void;
 }) => {
     const [internalOpen, setInternalOpen] = useState(false);
+    const [savedMcpServer, setSavedMcpServer] = useState(mcpServer);
 
     const currentEnvironmentId = useEnvironmentStore((state) => state.currentEnvironmentId);
     const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
 
-    const ff_6383 = useFeatureFlagsStore()('ff-6383');
+    const ceEdition = useCeEdition();
+    const canManageMembers = useHasWorkspaceScope(
+        currentWorkspaceId,
+        'WORKSPACE_MEMBER_MANAGE',
+        mcpServer ? +mcpServer.environmentId : undefined
+    );
 
     const open = externalOpen !== undefined ? externalOpen : internalOpen;
     const setOpen = externalOnOpenChange || setInternalOpen;
@@ -71,31 +79,71 @@ const McpServerDialog = ({
 
     const createMcpServerMutation = useCreateMcpServerMutation();
     const updateMcpServerMutation = useUpdateMcpServerMutation();
+    const updateMcpServerToolAuthorizationMutation = useUpdateMcpServerToolAuthorizationMutation();
 
     const authenticationRequired = form.watch('authenticationRequired');
 
-    const onSubmit = async (values: FormValuesType) => {
-        if (mcpServer) {
-            updateMcpServerMutation.mutate(
-                {
-                    id: mcpServer.id,
-                    input: {
-                        authenticationRequired: values.authenticationRequired,
-                        enabled: values.enabled,
-                        enforceToolAuthorization: values.enforceToolAuthorization,
-                        name: values.name,
-                    },
-                },
-                {
-                    onSuccess: () => {
-                        void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
-                        setOpen(false);
-                    },
-                }
+    const enforceToolAuthorization = form.watch('enforceToolAuthorization');
+
+    const isSavePending =
+        createMcpServerMutation.isPending ||
+        updateMcpServerMutation.isPending ||
+        updateMcpServerToolAuthorizationMutation.isPending;
+
+    const updateMcpServer = async (savedServer: McpServer, values: FormValuesType) => {
+        const newEnforceToolAuthorization = ceEdition
+            ? savedServer.enforceToolAuthorization && values.authenticationRequired
+            : values.enforceToolAuthorization;
+
+        const serverChanged =
+            values.authenticationRequired !== savedServer.authenticationRequired ||
+            values.enabled !== savedServer.enabled ||
+            values.name !== savedServer.name;
+        const toolAuthorizationChanged = newEnforceToolAuthorization !== savedServer.enforceToolAuthorization;
+
+        const saveServer = async () => {
+            const input = {
+                authenticationRequired: values.authenticationRequired,
+                enabled: values.enabled,
+                name: values.name,
+            };
+
+            await updateMcpServerMutation.mutateAsync({id: savedServer.id, input});
+
+            setSavedMcpServer((currentServer) => currentServer && {...currentServer, ...input});
+        };
+
+        const saveToolAuthorization = async () => {
+            await updateMcpServerToolAuthorizationMutation.mutateAsync({
+                enforceToolAuthorization: newEnforceToolAuthorization,
+                id: savedServer.id,
+            });
+
+            setSavedMcpServer(
+                (currentServer) =>
+                    currentServer && {...currentServer, enforceToolAuthorization: newEnforceToolAuthorization}
             );
-        } else {
-            createMcpServerMutation.mutate(
-                {
+        };
+
+        if (toolAuthorizationChanged && !newEnforceToolAuthorization) {
+            await saveToolAuthorization();
+        }
+
+        if (serverChanged || !toolAuthorizationChanged) {
+            await saveServer();
+        }
+
+        if (toolAuthorizationChanged && newEnforceToolAuthorization) {
+            await saveToolAuthorization();
+        }
+    };
+
+    const onSubmit = async (values: FormValuesType) => {
+        try {
+            if (savedMcpServer) {
+                await updateMcpServer(savedMcpServer, values);
+            } else {
+                await createMcpServerMutation.mutateAsync({
                     input: {
                         authenticationRequired: values.authenticationRequired,
                         enabled: values.enabled,
@@ -104,15 +152,15 @@ const McpServerDialog = ({
                         type: PlatformType.Automation,
                         workspaceId: currentWorkspaceId + '',
                     },
-                },
-                {
-                    onSuccess: () => {
-                        void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
-                        setOpen(false);
-                    },
-                }
-            );
+                });
+            }
+        } catch {
+            return;
+        } finally {
+            void queryClient.invalidateQueries({queryKey: ['workspaceMcpServers']});
         }
+
+        setOpen(false);
 
         form.reset();
     };
@@ -166,7 +214,13 @@ const McpServerDialog = ({
 
                                             <div className="flex items-center gap-2">
                                                 <FormControl>
-                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                    <Checkbox
+                                                        checked={field.value}
+                                                        disabled={
+                                                            !ceEdition && !canManageMembers && enforceToolAuthorization
+                                                        }
+                                                        onCheckedChange={field.onChange}
+                                                    />
                                                 </FormControl>
 
                                                 <FormDescription>
@@ -179,7 +233,7 @@ const McpServerDialog = ({
                                     )}
                                 />
 
-                                {mcpServer && ff_6383 && (
+                                {mcpServer && !ceEdition && (
                                     <FormField
                                         control={form.control}
                                         name="enforceToolAuthorization"
@@ -189,19 +243,17 @@ const McpServerDialog = ({
                                                     <FormControl>
                                                         <Checkbox
                                                             checked={field.value}
-                                                            disabled={!authenticationRequired}
+                                                            disabled={!authenticationRequired || !canManageMembers}
                                                             onCheckedChange={field.onChange}
                                                         />
                                                     </FormControl>
 
-                                                    <FormLabel className="font-normal">
-                                                        Enforce tool authorization
-                                                    </FormLabel>
+                                                    <FormLabel className="font-normal">Limit tools by role</FormLabel>
                                                 </div>
 
                                                 <FormDescription>
-                                                    Expose a component&apos;s tools only to callers holding one of the
-                                                    component&apos;s required authorities (deny by default).
+                                                    Only members with a role you choose on each component can use its
+                                                    tools. Workflow tools are limited to organization admins.
                                                 </FormDescription>
 
                                                 <FormMessage />
@@ -214,7 +266,7 @@ const McpServerDialog = ({
                             <DialogFooter>
                                 <DialogCancelButton />
 
-                                <Button label="Save" type="submit" />
+                                <Button disabled={isSavePending} label="Save" type="submit" />
                             </DialogFooter>
                         </form>
                     </Form>

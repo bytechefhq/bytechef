@@ -8,7 +8,6 @@ import {beforeEach, describe, expect, it, vi} from 'vitest';
 import useMcpComponentDialog from '../useMcpComponentDialog';
 
 const hoisted = vi.hoisted(() => ({
-    authorities: undefined as undefined | string[],
     componentDefinition: undefined as undefined | {connection?: object; connectionRequired: boolean},
     createMutate: vi.fn(),
     createOnSuccess: undefined as undefined | (() => void),
@@ -26,10 +25,6 @@ const hoisted = vi.hoisted(() => ({
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
-    useAuthoritiesQuery: () => ({
-        data: hoisted.authorities ? {authorities: hoisted.authorities} : undefined,
-        isLoading: false,
-    }),
     useCreateMcpComponentWithToolsMutation: ({onSuccess}: {onSuccess: () => void}) => {
         hoisted.createOnSuccess = onSuccess;
 
@@ -82,7 +77,6 @@ const invalidatedKeys = () => hoisted.invalidateQueries.mock.calls.map(([argumen
 
 describe('useMcpComponentDialog', () => {
     beforeEach(() => {
-        hoisted.authorities = undefined;
         hoisted.componentDefinition = undefined;
         hoisted.createMutate.mockReset();
         hoisted.existingTools = [];
@@ -367,97 +361,11 @@ describe('useMcpComponentDialog', () => {
         });
     });
 
-    describe('authorityOptions', () => {
-        it('merges the server authorities with the component ones, without duplicates, sorted by label', () => {
-            hoisted.authorities = ['ROLE_VIEWER', 'ROLE_ADMIN', 'ROLE_EDITOR'];
-
-            const {result} = renderHook(() =>
-                useMcpComponentDialog({
-                    mcpComponent: {
-                        ...existingMcpComponent,
-                        requiredAuthorities: ['ROLE_EDITOR', 'ROLE_AUDITOR'],
-                    } as McpComponent,
-                    mcpServerId: '1',
-                    open: true,
-                })
-            );
-
-            expect(result.current.authorityOptions).toEqual([
-                {label: 'Admin', value: 'ROLE_ADMIN'},
-                {label: 'Auditor', value: 'ROLE_AUDITOR'},
-                {label: 'Editor', value: 'ROLE_EDITOR'},
-                {label: 'Viewer', value: 'ROLE_VIEWER'},
-            ]);
-        });
-
-        it('lists no authorities when neither the server nor the component provides any', () => {
-            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', open: true}));
-
-            expect(result.current.authorityOptions).toEqual([]);
-            expect(result.current.requiredAuthorities).toEqual([]);
-        });
-    });
-
-    describe('requiredAuthorities reset', () => {
-        it('restores the component authorities when the dialog is closed', () => {
-            const onOpenChange = vi.fn();
-
-            const {result} = renderHook(() =>
-                useMcpComponentDialog({mcpComponent: existingMcpComponent, mcpServerId: '1', onOpenChange, open: true})
-            );
-
-            act(() => result.current.setRequiredAuthorities(['ROLE_ADMIN']));
-
-            act(() => result.current.handleClose());
-
-            expect(onOpenChange).toHaveBeenCalledWith(false);
-            expect(result.current.requiredAuthorities).toEqual(['ROLE_EDITOR']);
-        });
-
-        it('clears the authorities of a new component when the dialog is closed', () => {
-            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', open: true}));
-
-            act(() => result.current.setRequiredAuthorities(['ROLE_ADMIN']));
-
-            act(() => result.current.handleClose());
-
-            expect(result.current.requiredAuthorities).toEqual([]);
-        });
-
-        it('restores the component authorities when the dialog open state turns off', () => {
-            const {result} = renderHook(() =>
-                useMcpComponentDialog({mcpComponent: existingMcpComponent, mcpServerId: '1', open: true})
-            );
-
-            act(() => result.current.setRequiredAuthorities(['ROLE_ADMIN']));
-
-            act(() => result.current.handleOpenChange(true));
-
-            expect(result.current.requiredAuthorities).toEqual(['ROLE_ADMIN']);
-
-            act(() => result.current.handleOpenChange(false));
-
-            expect(result.current.requiredAuthorities).toEqual(['ROLE_EDITOR']);
-        });
-
-        it('clears the authorities of a new component when the dialog open state turns off', () => {
-            const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', open: true}));
-
-            act(() => result.current.setRequiredAuthorities(['ROLE_ADMIN']));
-
-            act(() => result.current.handleOpenChange(false));
-
-            expect(result.current.requiredAuthorities).toEqual([]);
-        });
-    });
-
     describe('handleSave', () => {
-        it('updates an existing component with the chosen authorities and restores them after success', async () => {
+        it('updates an existing component without sending its required authorities', async () => {
             const {result} = renderHook(() =>
                 useMcpComponentDialog({mcpComponent: existingMcpComponent, mcpServerId: '1', open: true})
             );
-
-            act(() => result.current.setRequiredAuthorities(['ROLE_ADMIN']));
 
             await act(async () => {
                 await result.current.handleSave();
@@ -469,24 +377,19 @@ describe('useMcpComponentDialog', () => {
                     input: expect.objectContaining({
                         componentName: 'slack',
                         mcpServerId: '1',
-                        requiredAuthorities: ['ROLE_ADMIN'],
                         version: 3,
                     }),
                 },
                 expect.anything()
             );
 
-            runMutationSuccess(hoisted.updateMutate);
-
-            expect(result.current.requiredAuthorities).toEqual(['ROLE_EDITOR']);
+            expect(hoisted.updateMutate.mock.calls[0][0].input).not.toHaveProperty('requiredAuthorities');
         });
 
-        it('creates a new component with the chosen authorities and clears them after success', async () => {
+        it('creates a new component and clears the selection after success', async () => {
             const {result} = renderHook(() => useMcpComponentDialog({mcpServerId: '1', open: true}));
 
             act(() => result.current.handleComponentSelect(selectableComponent));
-
-            act(() => result.current.setRequiredAuthorities(['ROLE_ADMIN']));
 
             await act(async () => {
                 await result.current.handleSave();
@@ -497,7 +400,6 @@ describe('useMcpComponentDialog', () => {
                     input: expect.objectContaining({
                         componentName: 'github',
                         mcpServerId: '1',
-                        requiredAuthorities: ['ROLE_ADMIN'],
                     }),
                 },
                 expect.anything()
@@ -505,7 +407,6 @@ describe('useMcpComponentDialog', () => {
 
             runMutationSuccess(hoisted.createMutate);
 
-            expect(result.current.requiredAuthorities).toEqual([]);
             expect(result.current.selectedComponent).toBeNull();
         });
     });

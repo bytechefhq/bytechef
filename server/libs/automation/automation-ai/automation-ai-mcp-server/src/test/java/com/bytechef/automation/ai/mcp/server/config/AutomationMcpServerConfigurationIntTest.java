@@ -38,11 +38,14 @@ import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.automation.ai.mcp.server.StubMcpServer;
 import com.bytechef.automation.ai.mcp.server.facade.AutomationMcpToolFacade;
 import com.bytechef.automation.ai.mcp.server.spi.McpServerWorkspaceToolCallbackContributor;
+import com.bytechef.automation.ai.mcp.server.spi.McpToolAuthorizer;
+import com.bytechef.automation.ai.mcp.server.spi.McpToolAuthorizer.McpToolAuthorization;
 import com.bytechef.automation.ai.mcp.service.McpProjectService;
 import com.bytechef.automation.ai.mcp.service.McpProjectWorkflowService;
 import com.bytechef.automation.ai.mcp.service.WorkspaceMcpServerService;
 import com.bytechef.automation.configuration.security.AutomationAuthorizationContext;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
+import com.bytechef.config.ApplicationProperties.Edition;
 import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
@@ -57,20 +60,25 @@ import com.bytechef.platform.mcp.domain.McpTool;
 import com.bytechef.platform.mcp.service.McpComponentService;
 import com.bytechef.platform.mcp.service.McpServerService;
 import com.bytechef.platform.mcp.service.McpToolService;
+import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.workflow.execution.JobCompletionAwaiter;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
+import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.server.McpAsyncServerExchange;
 import io.modelcontextprotocol.server.McpServerFeatures;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,6 +89,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.AopTestUtils;
@@ -91,6 +100,8 @@ import reactor.core.publisher.Mono;
  */
 @SpringBootTest(classes = AutomationMcpServerMethodSecurityIntTestConfiguration.class)
 class AutomationMcpServerConfigurationIntTest {
+
+    private static final McpToolAuthorization UNRESTRICTED = new McpToolAuthorization(Set.of(), true);
 
     @Autowired
     private McpProjectService mcpProjectService;
@@ -152,7 +163,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpProjectServiceTarget.getMcpServerMcpProjects(1L)).thenReturn(List.of());
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.empty());
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications).isEmpty();
         assertThat(AutomationAuthorizationContext.isSkipChecks()).isFalse();
@@ -160,73 +171,102 @@ class AutomationMcpServerConfigurationIntTest {
     }
 
     @Test
-    void testEnforcingServerKeepsOnlyAuthorizedComponents() {
-        McpServer mcpServer = enforcingServer();
+    void testCommunityEditionKeepsOnlyComponentsWithAGrantedAuthority() {
+        McpComponent salesforce = component(2L, "salesforce", Set.of("ROLE_SALES"));
+        McpComponent admin = component(3L, "admin", Set.of("ROLE_ADMIN"));
+        McpComponent open = component(4L, "open", Set.of());
 
-        McpComponent salesforce = component("salesforce", Set.of("ROLE_SALES"));
-        McpComponent admin = component("admin", Set.of("ROLE_ADMIN"));
+        McpToolAuthorization mcpToolAuthorization = AutomationMcpServerConfiguration.authorize(
+            enforcingServer(), List.of(salesforce, admin, open),
+            transportContext(Set.of("ROLE_USER", "ROLE_SALES"), null), Edition.CE, null);
 
-        List<McpComponent> authorized = AutomationMcpServerConfiguration.authorizedComponents(
-            mcpServer, List.of(salesforce, admin), Set.of("ROLE_USER", "ROLE_SALES"));
-
-        assertThat(authorized).containsExactly(salesforce);
+        assertThat(mcpToolAuthorization).isEqualTo(new McpToolAuthorization(Set.of(2L), false));
     }
 
     @Test
-    void testEnforcingServerDeniesComponentWithoutGrantingAuthority() {
-        McpServer mcpServer = enforcingServer();
+    void testServerWithoutTheLimitIsUnrestrictedAndDoesNotAskTheAuthorizer() {
+        McpToolAuthorizer mcpToolAuthorizer = mock(McpToolAuthorizer.class);
 
-        McpComponent admin = component("admin", Set.of("ROLE_ADMIN"));
+        for (Edition edition : Edition.values()) {
+            McpToolAuthorization mcpToolAuthorization = AutomationMcpServerConfiguration.authorize(
+                new McpServer(), List.of(component(2L, "admin", Set.of("ROLE_ADMIN"))),
+                transportContext(Set.of(), null), edition, mcpToolAuthorizer);
 
-        List<McpComponent> authorized = AutomationMcpServerConfiguration.authorizedComponents(
-            mcpServer, List.of(admin), Set.of("ROLE_USER"));
+            assertThat(mcpToolAuthorization.unrestricted()).isTrue();
+        }
 
-        assertThat(authorized).isEmpty();
+        verify(mcpToolAuthorizer, never()).authorize(any(), any());
     }
 
     @Test
-    void testNonEnforcingServerExposesAllComponents() {
-        McpServer mcpServer = new McpServer();
+    void testEnterpriseEditionWithoutAnAuthorizerAllowsNothing() {
+        McpToolAuthorization mcpToolAuthorization = AutomationMcpServerConfiguration.authorize(
+            enforcingServer(), List.of(component(2L, "admin", Set.of("ROLE_ADMIN"))),
+            transportContext(Set.of("ROLE_ADMIN"), adminAuthentication()), Edition.EE, null);
 
-        McpComponent salesforce = component("salesforce", Set.of("ROLE_SALES"));
-        McpComponent admin = component("admin", Set.of("ROLE_ADMIN"));
-
-        List<McpComponent> authorized = AutomationMcpServerConfiguration.authorizedComponents(
-            mcpServer, List.of(salesforce, admin), Set.of());
-
-        assertThat(authorized).containsExactly(salesforce, admin);
+        assertThat(mcpToolAuthorization).isEqualTo(McpToolAuthorization.none());
     }
 
     @Test
-    void testEnforcingServerDeniesToolSourcesWithoutGrantingAuthorities() {
-        McpServer mcpServer = enforcingServer();
+    void testAnAuthorizerIsNotAskedWithoutAnAuthentication() {
+        McpToolAuthorizer mcpToolAuthorizer = mock(McpToolAuthorizer.class);
 
-        assertThat(
-            AutomationMcpServerConfiguration.isUnscopedToolSourceAuthorized(mcpServer, Set.of("ROLE_ADMIN")))
-                .isFalse();
+        McpToolAuthorization mcpToolAuthorization = AutomationMcpServerConfiguration.authorize(
+            enforcingServer(), List.of(component(2L, "admin", Set.of("ROLE_ADMIN"))),
+            transportContext(Set.of("ROLE_ADMIN"), null), Edition.EE, mcpToolAuthorizer);
+
+        assertThat(mcpToolAuthorization).isEqualTo(McpToolAuthorization.none());
+        verify(mcpToolAuthorizer, never()).authorize(any(), any());
     }
 
     @Test
-    void testNonEnforcingServerAllowsToolSourcesWithoutGrantingAuthorities() {
-        McpServer mcpServer = new McpServer();
+    void testAnAuthorizerRunsAsTheCallerOnAnotherThread() throws InterruptedException {
+        SecurityContextHolder.getContext()
+            .setAuthentication(adminAuthentication());
 
-        assertThat(AutomationMcpServerConfiguration.isUnscopedToolSourceAuthorized(mcpServer, Set.of()))
-            .isTrue();
+        McpTransportContext mcpTransportContext = AutomationMcpServerConfiguration.createTransportContext("secret");
+        List<String> logins = new CopyOnWriteArrayList<>();
+
+        Thread thread = new Thread(() -> AutomationMcpServerConfiguration.authorize(
+            enforcingServer(), List.of(), mcpTransportContext, Edition.EE,
+            (mcpServer, mcpComponents) -> {
+                logins.add(SecurityUtils.getCurrentUserLogin());
+
+                return McpToolAuthorization.none();
+            }));
+
+        thread.start();
+        thread.join();
+
+        assertThat(logins).containsExactly("admin");
     }
 
     @Test
-    void testEnforcingServerDoesNotListWorkflowBackedTools() {
-        McpServer mcpServer = enforcingServer();
+    void testTheTransportContextIsBuiltWithoutAnAuthentication() {
+        SecurityContextHolder.clearContext();
 
-        mcpServer.setId(1L);
+        McpTransportContext mcpTransportContext = AutomationMcpServerConfiguration.createTransportContext("secret");
 
-        when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
-        when(mcpComponentService.getMcpServerMcpComponents(1L)).thenReturn(List.of());
+        assertThat(mcpTransportContext.get("secretKey")).isEqualTo("secret");
+        assertThat(mcpTransportContext.get("authentication")).isNull();
+    }
+
+    @Test
+    void testOnlyAuthorizedComponentsAreListed() {
+        givenServerWithComponents();
+        givenComponentTool();
+
+        McpTool mcpClientMcpTool = givenMcpClientTool();
+
+        when(mcpToolFacade.getToolSpecifications(mcpClientMcpTool))
+            .thenReturn(List.of(toolSpecification("search-pages")));
 
         List<McpServerFeatures.AsyncToolSpecification> toolSpecifications =
-            buildToolSpecifications(Set.of("ROLE_ADMIN"));
+            buildToolSpecifications(new McpToolAuthorization(Set.of(6L), false));
 
-        assertThat(toolSpecifications).isEmpty();
+        assertThat(toolSpecifications)
+            .extracting(AutomationMcpServerConfigurationIntTest::getToolName)
+            .containsExactly("search-pages");
         verify(mcpProjectServiceTarget, never()).getMcpServerMcpProjects(1L);
         verify(workspaceMcpServerService, never()).fetchMcpServerWorkspaceId(1L);
     }
@@ -239,7 +279,7 @@ class AutomationMcpServerConfigurationIntTest {
 
         when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications).isEmpty();
         verify(mcpComponentService, never()).getMcpServerMcpComponents(1L);
@@ -256,7 +296,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpServerServiceTarget.getMcpServer("secret")).thenReturn(mcpServer);
         when(mcpComponentService.getMcpServerMcpComponents(1L)).thenReturn(List.of(new McpComponent()));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications).isEmpty();
         verify(mcpComponentService, never()).getMcpServerMcpComponents(1L);
@@ -290,7 +330,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.empty());
         when(mcpToolFacade.getToolSpecifications(enabledMcpTool)).thenReturn(List.of(toolSpecification("enabledTool")));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications).hasSize(1);
         verify(mcpToolFacade, never()).getToolSpecifications(disabledMcpTool);
@@ -313,7 +353,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(workspaceToolProvider.getFunctionToolCallbacks(99L))
             .thenReturn(List.of(functionToolCallback("workspaceTool")));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications)
             .extracting(toolSpecification -> toolSpecification.tool()
@@ -337,7 +377,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(workspaceMcpServerService.fetchMcpServerWorkspaceId(1L)).thenReturn(Optional.empty());
         when(workspaceToolProviders.orderedStream()).thenReturn(Stream.of(workspaceToolProvider));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications).isEmpty();
         verify(workspaceToolProvider, never()).getFunctionToolCallbacks(any());
@@ -355,7 +395,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpToolFacade.getToolSpecifications(mcpClientMcpTool))
             .thenReturn(List.of(toolSpecification("search-pages"), toolSpecification("fetch_page")));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications)
             .extracting(AutomationMcpServerConfigurationIntTest::getToolName)
@@ -385,9 +425,9 @@ class AutomationMcpServerConfigurationIntTest {
         List<McpServerFeatures.AsyncToolSpecification> toolSpecifications;
 
         try {
-            toolSpecifications = buildToolSpecifications(Set.of());
+            toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
-            buildToolSpecifications(Set.of());
+            buildToolSpecifications(UNRESTRICTED);
         } finally {
             logger.detachAppender(listAppender);
         }
@@ -421,7 +461,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpToolFacade.getToolSpecifications(mcpClientMcpTool))
             .thenReturn(List.of(toolSpecification("search-pages"), toolSpecification("fetch_page")));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications)
             .extracting(AutomationMcpServerConfigurationIntTest::getToolName)
@@ -451,7 +491,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpToolFacade.getToolSpecifications(firstMcpTool)).thenReturn(List.of(firstToolSpecification));
         when(mcpToolFacade.getToolSpecifications(secondMcpTool)).thenReturn(List.of(toolSpecification("SLACK_SEND")));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications).singleElement()
             .isSameAs(firstToolSpecification);
@@ -482,7 +522,7 @@ class AutomationMcpServerConfigurationIntTest {
         when(mcpToolFacade.getToolSpecifications(componentMcpTool))
             .thenReturn(List.of(toolSpecification("SLACK_SEND_MESSAGE")));
 
-        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(Set.of());
+        List<McpServerFeatures.AsyncToolSpecification> toolSpecifications = buildToolSpecifications(UNRESTRICTED);
 
         assertThat(toolSpecifications)
             .extracting(AutomationMcpServerConfigurationIntTest::getToolName)
@@ -518,7 +558,8 @@ class AutomationMcpServerConfigurationIntTest {
 
             List<McpServerFeatures.AsyncToolSpecification> toolSpecifications =
                 AutomationMcpServerConfiguration.buildToolSpecifications(
-                    "secret", Set.of(), mcpComponentService, mcpProjectService, mcpServerService, mcpToolService,
+                    "secret", (server, components) -> UNRESTRICTED, mcpComponentService, mcpProjectService,
+                    mcpServerService, mcpToolService,
                     automationMcpToolFacade, workspaceToolProviders, workspaceMcpServerService);
 
             McpServerFeatures.AsyncToolSpecification searchPagesToolSpecification = toolSpecifications.stream()
@@ -545,9 +586,12 @@ class AutomationMcpServerConfigurationIntTest {
         }
     }
 
-    private List<McpServerFeatures.AsyncToolSpecification> buildToolSpecifications(Set<String> principalAuthorities) {
+    private List<McpServerFeatures.AsyncToolSpecification> buildToolSpecifications(
+        McpToolAuthorization mcpToolAuthorization) {
+
         return AutomationMcpServerConfiguration.buildToolSpecifications(
-            "secret", principalAuthorities, mcpComponentService, mcpProjectService, mcpServerService, mcpToolService,
+            "secret", (mcpServer, mcpComponents) -> mcpToolAuthorization, mcpComponentService, mcpProjectService,
+            mcpServerService, mcpToolService,
             mcpToolFacade, workspaceToolProviders, workspaceMcpServerService);
     }
 
@@ -661,8 +705,29 @@ class AutomationMcpServerConfigurationIntTest {
         return mcpServer;
     }
 
-    private static McpComponent component(String componentName, Set<String> requiredAuthorities) {
+    private static Authentication adminAuthentication() {
+        return new UsernamePasswordAuthenticationToken(
+            "admin", "n/a", List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+    }
+
+    private static McpTransportContext transportContext(
+        Set<String> authorities, @Nullable Authentication authentication) {
+
+        Map<String, Object> metadata = new HashMap<>();
+
+        metadata.put("authorities", authorities);
+
+        if (authentication != null) {
+            metadata.put("authentication", authentication);
+        }
+
+        return McpTransportContext.create(metadata);
+    }
+
+    private static McpComponent component(long id, String componentName, Set<String> requiredAuthorities) {
         McpComponent mcpComponent = new McpComponent();
+
+        mcpComponent.setId(id);
 
         mcpComponent.setComponentName(componentName);
         mcpComponent.setRequiredAuthorities(requiredAuthorities);

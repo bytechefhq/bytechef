@@ -4,6 +4,7 @@ extend type Query {
 
 extend type Mutation {
     updateMcpServer(id: ID!, input: McpServerUpdateInput!): McpServer
+    updateMcpServerToolAuthorization(id: ID!, enforceToolAuthorization: Boolean!): McpServer
     updateMcpServerUrl(id: ID!): String!
     updateMcpServerTags(id: ID!, tags: [TagInput!]!): [Tag]
     deleteMcpServer(id: ID!): Boolean

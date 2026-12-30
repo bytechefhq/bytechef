@@ -15,9 +15,11 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
@@ -43,6 +45,9 @@ import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
 import com.bytechef.ee.automation.ai.mcp.promotion.config.McpServerPromotionIntTestConfiguration;
+import com.bytechef.ee.automation.ai.mcp.role.dto.RequiredRoleDTO;
+import com.bytechef.ee.automation.ai.mcp.role.service.McpComponentRoleService;
+import com.bytechef.ee.automation.configuration.security.constant.WorkspaceRole;
 import com.bytechef.ee.automation.promotion.contributor.EnvironmentPromotionContributor;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionPreview;
 import com.bytechef.ee.automation.promotion.dto.EnvironmentPromotionResult;
@@ -80,6 +85,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -105,11 +111,15 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 @WithMockUser(username = "admin@localhost.com", authorities = AuthorityConstants.ADMIN)
 class McpServerPromotionContributorIntTest {
 
+    private static final RequiredRoleDTO ADMIN_ROLE = RequiredRoleDTO.of(WorkspaceRole.ADMIN);
     private static final String COMPONENT_NAME = "slack";
     private static final String EMPTY_DESTRUCTIVE_CHANGES_HASH =
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     private static final int CONNECTION_VERSION = 1;
     private static final String CONNECTION_NAME = "slack-account";
+    private static final RequiredRoleDTO EDITOR_ROLE = RequiredRoleDTO.of(WorkspaceRole.EDITOR);
+    private static final String MISSING_ROLES_WARNING =
+        "Component slack has no roles in Staging yet; an admin must choose who can use its tools";
     private static final String WORKFLOW_CONNECTION_KEY = "slack";
     private static final String WORKFLOW_NODE_NAME = "slack_1";
 
@@ -124,6 +134,9 @@ class McpServerPromotionContributorIntTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private McpComponentRoleService mcpComponentRoleService;
 
     @Autowired
     private McpComponentService mcpComponentService;
@@ -1063,7 +1076,8 @@ class McpServerPromotionContributorIntTest {
 
         mcpServerFacade.updateMcpServer(targetId, "Target-owned name", null, null, null);
         mcpServerFacade.updateMcpServerTags(targetId, List.of(new Tag("target-tag")));
-        mcpServerFacade.updateMcpServer(sourceMcpServerId, null, null, true, true);
+        mcpServerFacade.updateMcpServer(sourceMcpServerId, null, null, null, true);
+        mcpServerFacade.updateMcpServerToolAuthorization(sourceMcpServerId, true);
 
         EnvironmentPromotionResult secondResult = mcpServerPromotionContributor.promote(
             sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
@@ -1533,6 +1547,151 @@ class McpServerPromotionContributorIntTest {
     }
 
     @Test
+    void testANewComponentCopiesTheRolesWithTheMemberScopeInTheTarget() {
+        long sourceMcpServerId = createMcpServerWithRoles("role-copy-mcp");
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult result = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        assertThat(requiredRoles(mcpComponentId(result.targetId(), COMPONENT_NAME))).containsExactly(EDITOR_ROLE);
+        assertThat(result.warnings()).isEmpty();
+        assertThat(preview.warnings()).doesNotContain(MISSING_ROLES_WARNING);
+
+        verify(permissionService, atLeastOnce()).hasWorkspaceScope(
+            workspaceId, "WORKSPACE_MEMBER_MANAGE", Environment.STAGING);
+    }
+
+    @Test
+    void testANewComponentHasNoRolesWithoutTheMemberScopeInTheTarget() {
+        long sourceMcpServerId = createMcpServerWithRoles("role-warning-mcp");
+
+        denyMemberScope();
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult result = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        assertThat(requiredRoles(mcpComponentId(result.targetId(), COMPONENT_NAME))).isEmpty();
+        assertThat(result.warnings()).containsExactly(MISSING_ROLES_WARNING);
+        assertThat(preview.warnings()).contains(MISSING_ROLES_WARNING);
+    }
+
+    @Test
+    void testAComponentWithoutRolesGivesNoRoleWarning() {
+        McpServer sourceMcpServer = createMcpServer("no-roles-mcp", Environment.DEVELOPMENT);
+
+        long sourceMcpServerId = Objects.requireNonNull(sourceMcpServer.getId(), "id");
+
+        mcpServerFacade.create(
+            new McpComponent(COMPONENT_NAME, CONNECTION_VERSION, sourceMcpServerId, developmentConnectionId),
+            List.of());
+
+        denyMemberScope();
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult result = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        assertThat(preview.warnings()).doesNotContain(MISSING_ROLES_WARNING);
+        assertThat(result.warnings()).isEmpty();
+    }
+
+    @Test
+    void testAComponentThatKeepsItsConnectionKeepsItsOwnRoles() {
+        long sourceMcpServerId = createMcpServerWithRoles("role-kept-mcp");
+
+        EnvironmentPromotionResult firstResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        long targetMcpComponentId = mcpComponentId(firstResult.targetId(), COMPONENT_NAME);
+
+        mcpComponentRoleService.updateRequiredRoles(targetMcpComponentId, List.of(ADMIN_ROLE));
+
+        denyMemberScope();
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult secondResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(),
+            preview.destructiveChangesHash());
+
+        assertThat(requiredRoles(targetMcpComponentId)).containsExactly(ADMIN_ROLE);
+        assertThat(preview.warnings()).doesNotContain(MISSING_ROLES_WARNING);
+        assertThat(secondResult.warnings()).isEmpty();
+    }
+
+    @Test
+    void testAComponentWithADifferentConnectionReportsItsReplacedRoles() {
+        long sourceMcpServerId = createMcpServerWithRoles("role-replaced-mcp");
+
+        EnvironmentPromotionResult firstResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        long targetMcpComponentId = mcpComponentId(firstResult.targetId(), COMPONENT_NAME);
+
+        mcpComponentRoleService.updateRequiredRoles(targetMcpComponentId, List.of(ADMIN_ROLE));
+
+        long otherStagingConnectionId = createConnection(Environment.STAGING, "slack-other");
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult secondResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING,
+            Map.of(developmentConnectionId, otherStagingConnectionId), preview.destructiveChangesHash());
+
+        assertThat(requiredRoles(targetMcpComponentId)).containsExactly(EDITOR_ROLE);
+        assertThat(secondResult.warnings()).containsExactly(
+            "Component %s gets a different connection in Staging, so its roles there are replaced with the promoted ones"
+                .formatted(COMPONENT_NAME));
+    }
+
+    @Test
+    void testComponentsThatSwapConnectionsKeepNeitherOldRoles() {
+        long firstDevelopmentConnectionId = createConnection(Environment.DEVELOPMENT, "slack-first");
+        long secondDevelopmentConnectionId = createConnection(Environment.DEVELOPMENT, "slack-second");
+        long firstStagingConnectionId = createConnection(Environment.STAGING, "slack-first");
+        long secondStagingConnectionId = createConnection(Environment.STAGING, "slack-second");
+
+        McpServer sourceMcpServer = createMcpServer("role-swap-mcp", Environment.DEVELOPMENT);
+
+        long sourceMcpServerId = Objects.requireNonNull(sourceMcpServer.getId(), "id");
+
+        for (long connectionId : List.of(firstDevelopmentConnectionId, secondDevelopmentConnectionId)) {
+            mcpServerFacade.create(
+                new McpComponent(COMPONENT_NAME, CONNECTION_VERSION, sourceMcpServerId, connectionId),
+                List.of(new McpTool("sendMessage", Map.of())));
+        }
+
+        EnvironmentPromotionResult firstResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING, Map.of(), null);
+
+        Set<Long> targetMcpComponentIds = connectionIdsByMcpComponentId(firstResult.targetId()).keySet();
+
+        for (long targetMcpComponentId : targetMcpComponentIds) {
+            mcpComponentRoleService.updateRequiredRoles(targetMcpComponentId, List.of(ADMIN_ROLE));
+        }
+
+        denyMemberScope();
+
+        EnvironmentPromotionPreview preview = mcpServerPromotionContributor.preview(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING);
+        EnvironmentPromotionResult secondResult = mcpServerPromotionContributor.promote(
+            sourceMcpServerId, Environment.DEVELOPMENT, Environment.STAGING,
+            Map.of(
+                firstDevelopmentConnectionId, secondStagingConnectionId,
+                secondDevelopmentConnectionId, firstStagingConnectionId),
+            preview.destructiveChangesHash());
+
+        assertThat(targetMcpComponentIds).hasSize(2)
+            .allSatisfy(targetMcpComponentId -> assertThat(requiredRoles(targetMcpComponentId)).isEmpty());
+        assertThat(secondResult.warnings()).containsExactly(MISSING_ROLES_WARNING, MISSING_ROLES_WARNING);
+    }
+
+    @Test
     void testRePromotionSwapsTheRequestedConnectionsOfRepeatedComponentCopies() {
         long firstDevelopmentConnectionId = createConnection(Environment.DEVELOPMENT, "slack-first");
         long secondDevelopmentConnectionId = createConnection(Environment.DEVELOPMENT, "slack-second");
@@ -1868,6 +2027,32 @@ class McpServerPromotionContributorIntTest {
             Map.of("username", "user"), PlatformType.AUTOMATION);
 
         return Objects.requireNonNull(connection.getId(), "id");
+    }
+
+    private long createMcpServerWithRoles(String name) {
+        McpServer mcpServer = createMcpServer(name, Environment.DEVELOPMENT);
+
+        long mcpServerId = Objects.requireNonNull(mcpServer.getId(), "id");
+
+        McpComponent mcpComponent = mcpServerFacade.create(
+            new McpComponent(COMPONENT_NAME, CONNECTION_VERSION, mcpServerId, developmentConnectionId), List.of());
+
+        mcpComponentRoleService.updateRequiredRoles(
+            Objects.requireNonNull(mcpComponent.getId(), "id"), List.of(EDITOR_ROLE));
+
+        return mcpServerId;
+    }
+
+    private void denyMemberScope() {
+        doReturn(false).when(permissionService)
+            .hasWorkspaceScope(workspaceId, "WORKSPACE_MEMBER_MANAGE", Environment.STAGING);
+    }
+
+    private List<RequiredRoleDTO> requiredRoles(long mcpComponentId) {
+        Map<Long, List<RequiredRoleDTO>> requiredRoles = mcpComponentRoleService.getRequiredRoles(
+            List.of(mcpComponentId));
+
+        return requiredRoles.getOrDefault(mcpComponentId, List.of());
     }
 
     private McpServer createMcpServer(String name, Environment environment) {

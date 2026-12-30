@@ -1,0 +1,5 @@
+mutation updateMcpComponentRequiredRoles($mcpComponentId: ID!, $roles: [McpRequiredRoleInput!]!) {
+    updateMcpComponentRequiredRoles(mcpComponentId: $mcpComponentId, roles: $roles) {
+        mcpComponentId
+    }
+}
