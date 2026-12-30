@@ -35,18 +35,23 @@ import static com.github.tomakehurst.wiremock.client.WireMock.verify;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.commons.util.XmlUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.Authorization.ApplyResponse;
@@ -61,6 +66,7 @@ import com.bytechef.component.exception.ProviderException;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.context.jackson.FileEntryDeserializer;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
 import com.bytechef.platform.component.log.domain.LogEntry;
 import com.bytechef.platform.component.service.ActionDefinitionService;
@@ -71,8 +77,13 @@ import com.bytechef.platform.file.storage.TempFileStorage;
 import com.github.tomakehurst.wiremock.junit5.WireMockExtension;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
+import java.net.ProxySelector;
+import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -90,6 +101,7 @@ import org.mockito.ArgumentMatchers;
 import org.springframework.context.ApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.dataformat.xml.XmlMapper;
 
 /**
@@ -194,6 +206,25 @@ class HttpClientExecutorIntTest {
         }
 
         @Test
+        @DisplayName("Should name the reason and the setting in the error of a component")
+        void testRefusalNamesTheReasonAndTheSetting() {
+            ContextImpl contextImpl = new ContextImpl(
+                "testComponent", 1, "testAction", null, false, createHttpClientExecutor(), tempFileStorage);
+
+            RuntimeException exception = assertThrows(
+                RuntimeException.class,
+                () -> contextImpl.http(http -> http.get(baseUrl + "/internal?api_key=secret"))
+                    .configuration(Http.responseType(Http.ResponseType.TEXT))
+                    .execute());
+
+            String message = exception.getMessage();
+
+            assertTrue(message.contains("private or loopback address"), message);
+            assertTrue(message.contains("bytechef.component.http.allowed-private-hosts"), message);
+            assertFalse(message.contains("secret"), message);
+        }
+
+        @Test
         @DisplayName("Should reach an allowed host")
         void testAllowedHostIsReached() throws Exception {
             Http.Response response = execute(
@@ -212,10 +243,13 @@ class HttpClientExecutorIntTest {
                 Http.responseType(Http.ResponseType.TEXT)
                     .followAllRedirects(true))) {
 
-                assertThrows(
+                Exception exception = assertThrows(
                     Exception.class,
                     () -> execute(
                         createHttpClientExecutor("localhost"), baseUrl + "/redirect", configurationBuilder));
+
+                assertTrue(exception.toString()
+                    .contains("private or loopback address"), exception.toString());
             }
 
             wireMock.verify(0, getRequestedFor(urlPathEqualTo("/internal")));
@@ -253,15 +287,6 @@ class HttpClientExecutorIntTest {
             httpProperties.setAllowedPrivateHosts(List.of(allowedPrivateHosts));
 
             return new HttpClientExecutor(applicationContext, httpProperties, tempFileStorage);
-        }
-
-        private Http.Response execute(
-            HttpClientExecutor httpClientExecutor, String url, Configuration.ConfigurationBuilder configurationBuilder)
-            throws Exception {
-
-            return httpClientExecutor.execute(
-                url, Collections.emptyMap(), Collections.emptyMap(), null, configurationBuilder.build(),
-                RequestMethod.GET, "httpClient", 1, "get", null, actionContext);
         }
     }
 
@@ -1351,6 +1376,106 @@ class HttpClientExecutorIntTest {
     }
 
     @Nested
+    @DisplayName("Binary Download Tests")
+    class BinaryDownloadTests {
+
+        private static final byte[] CONTENT = new byte[200_000];
+
+        @BeforeEach
+        void beforeEach() {
+            SimpleModule simpleModule = new SimpleModule();
+
+            simpleModule.addDeserializer(
+                com.bytechef.component.definition.FileEntry.class, new FileEntryDeserializer());
+
+            ConvertUtils.setObjectMapper(
+                JsonMapper.builder()
+                    .addModule(simpleModule)
+                    .build());
+
+            stubFor(get(urlPathEqualTo("/file"))
+                .willReturn(ok()
+                    .withHeader("Content-Length", String.valueOf(CONTENT.length))
+                    .withBody(CONTENT)));
+            stubFor(get(urlPathEqualTo("/missing"))
+                .willReturn(aResponse()
+                    .withStatus(404)
+                    .withBody("no such file")));
+
+            when(tempFileStorage.storeFileContent(
+                ArgumentMatchers.anyString(), ArgumentMatchers.any(InputStream.class)))
+                    .thenAnswer(invocation -> {
+                        InputStream inputStream = invocation.getArgument(1);
+
+                        assertEquals(CONTENT.length, inputStream.readAllBytes().length);
+
+                        return new FileEntry(
+                            "report.pdf", "pdf", "application/pdf", "file:///tmp/report.pdf");
+                    });
+        }
+
+        @Test
+        @DisplayName("Should return the downloaded file as a file entry and report the progress")
+        void testDownloadReturnsAFileEntryAndReportsTheProgress() throws Exception {
+            List<Integer> progressList = new ArrayList<>();
+
+            Configuration configuration = Http.responseType(Http.ResponseType.BINARY)
+                .filename("report.pdf")
+                .progressListener(progressList::add)
+                .build();
+
+            Http.Response response = httpClientExecutor.execute(
+                baseUrl + "/file", Map.of("Accept-Encoding", List.of("identity")), Collections.emptyMap(), null,
+                configuration, RequestMethod.GET, "fileStorage", 1, "download", null, actionContext, MASKER);
+
+            com.bytechef.component.definition.FileEntry fileEntry = response.getBody(
+                com.bytechef.component.definition.FileEntry.class);
+
+            assertEquals("report.pdf", fileEntry.getName());
+            assertEquals("application/pdf", fileEntry.getMimeType());
+            assertEquals(100, progressList.getLast());
+            assertEquals(1, Collections.frequency(progressList, 100));
+        }
+
+        @Test
+        @DisplayName("Should not store the body of a failed download")
+        void testFailedDownloadIsNotStored() throws Exception {
+            Http.Response response = execute(
+                httpClientExecutor, baseUrl + "/missing", Http.responseType(Http.ResponseType.BINARY));
+
+            assertEquals(404, response.getStatusCode());
+            assertEquals("no such file", response.getBody());
+
+            verify(tempFileStorage, never()).storeFileContent(
+                ArgumentMatchers.anyString(), ArgumentMatchers.any(InputStream.class));
+        }
+
+        @Test
+        @DisplayName("Should fail at once when the file can not be stored")
+        void testFailedStoreDoesNotWaitForTheRestOfTheBody() {
+            when(tempFileStorage.storeFileContent(
+                ArgumentMatchers.eq("broken.pdf"), ArgumentMatchers.any(InputStream.class)))
+                    .thenThrow(new IllegalStateException("disk full"));
+
+            stubFor(get(urlPathEqualTo("/slow"))
+                .willReturn(ok()
+                    .withBody(new byte[5_000_000])
+                    .withChunkedDribbleDelay(50, 60_000)));
+
+            IllegalStateException exception = assertTimeoutPreemptively(
+                Duration.ofSeconds(20),
+                () -> assertThrows(
+                    IllegalStateException.class,
+                    () -> execute(
+                        httpClientExecutor, baseUrl + "/slow",
+                        Http.responseType(Http.ResponseType.BINARY)
+                            .filename("broken.pdf"))));
+
+            assertEquals("disk full", exception.getMessage());
+        }
+    }
+
+    @Nested
     @DisplayName("HEAD Request Tests")
     class HeadRequestTests {
 
@@ -1679,6 +1804,93 @@ class HttpClientExecutorIntTest {
     }
 
     @Nested
+    @DisplayName("Proxy configuration edge cases tests")
+    class ProxyConfigurationEdgeCasesTests {
+
+        @Test
+        @DisplayName("Should throw exception for invalid proxy format without port")
+        void testInvalidProxyFormatThrowsException() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .proxy("localhost")
+                .build();
+
+            assertThrows(UrlValidationException.class, () -> httpClientExecutor.createHttpClient(
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, actionContext,
+                MASKER));
+        }
+
+        @Test
+        @DisplayName("Should throw exception for invalid proxy port")
+        void testInvalidProxyPortThrowsException() {
+            Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                .proxy("localhost:invalid")
+                .build();
+
+            assertThrows(UrlValidationException.class, () -> httpClientExecutor.createHttpClient(
+                new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, actionContext,
+                MASKER));
+        }
+
+        @Test
+        @DisplayName("Should refuse a proxy whose checked host differs from the host it connects to")
+        void testProxyWithUserInfoIsRefused() {
+            for (String proxy : List.of(
+                "169.254.169.254:80:@example.com", "127.0.0.1:8080:x@8.8.8.8", "user@8.8.8.8:80", "8.8.8.8:80/path",
+                "http://8.8.8.8:80", "8.8.8.8:80#fragment", "8.8.8.8:99999")) {
+
+                Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                    .proxy(proxy)
+                    .build();
+
+                assertThrows(UrlValidationException.class, () -> httpClientExecutor.createHttpClient(
+                    new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, actionContext,
+                    MASKER),
+                    proxy);
+            }
+        }
+
+        @Test
+        @DisplayName("Should connect to the proxy that was checked")
+        void testAllowedProxyIsUsed() {
+            ApplicationProperties.Component.Http httpProperties = new ApplicationProperties.Component.Http();
+
+            httpProperties.setAllowedPrivateHosts(List.of("my_proxy", "::1"));
+
+            HttpClientExecutor allowedHttpClientExecutor = new HttpClientExecutor(
+                applicationContext, httpProperties, tempFileStorage);
+
+            for (String proxy : List.of("my_proxy:3128", "[::1]:3128")) {
+                Http.Configuration configuration = Http.responseType(Http.ResponseType.JSON)
+                    .proxy(proxy)
+                    .build();
+
+                HttpClient httpClient = allowedHttpClientExecutor.createHttpClient(
+                    new HashMap<>(), new HashMap<>(), configuration, "testComponent", 1, null, null, actionContext,
+                    MASKER);
+
+                ProxySelector proxySelector = httpClient.proxy()
+                    .orElseThrow();
+
+                InetSocketAddress address = (InetSocketAddress) proxySelector.select(URI.create("http://1.1.1.1"))
+                    .getFirst()
+                    .address();
+
+                assertEquals(3128, address.getPort());
+                assertEquals(proxy.startsWith("[") ? "0:0:0:0:0:0:0:1" : "my_proxy", address.getHostString());
+            }
+        }
+    }
+
+    private Http.Response execute(
+        HttpClientExecutor httpClientExecutor, String url, Configuration.ConfigurationBuilder configurationBuilder)
+        throws Exception {
+
+        return httpClientExecutor.execute(
+            url, Collections.emptyMap(), Collections.emptyMap(), null, configurationBuilder.build(),
+            RequestMethod.GET, "httpClient", 1, "get", null, actionContext, MASKER);
+    }
+
+    @Nested
     @DisplayName("connection values in the step log and in errors")
     class ConnectionValueTests {
 
@@ -1795,6 +2007,25 @@ class HttpClientExecutorIntTest {
 
             assertEquals("429: Too many calls with *** from acme", providerException.getMessage());
             assertEquals("30", providerException.getRetryAfter());
+        }
+
+        @Test
+        @DisplayName("Should hide a connection value in the error of a refused address")
+        void testRefusedAddressWithAConnectionValueIsMasked() {
+            String hiddenLabel = String.join("-", "hidden", "label", "42");
+
+            ComponentConnection componentConnection = new ComponentConnection(
+                "httpClient", 1, 1L, Map.of("password", hiddenLabel), null);
+
+            Exception exception = assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                    "https://" + hiddenLabel + ".invalid/items", Map.of(), Map.of(), null, componentConnection));
+
+            assertThat(exception)
+                .hasMessageContaining("'***.invalid'")
+                .hasMessageContaining("bytechef.component.http.allowed-private-hosts")
+                .hasMessageNotContaining(hiddenLabel);
         }
 
         @Test

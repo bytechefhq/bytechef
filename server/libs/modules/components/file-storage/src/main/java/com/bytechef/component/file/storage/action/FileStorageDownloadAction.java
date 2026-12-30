@@ -56,10 +56,13 @@ public class FileStorageDownloadAction {
         Parameters inputParameters, Parameters connectionParameters, ActionContext context) {
 
         Http.Response response = context.http(http -> http.get(inputParameters.getRequiredString(URL)))
+            .header("Accept-Encoding", "identity")
             .configuration(
                 Http.responseType(Http.ResponseType.BINARY)
                     .filename(inputParameters.getRequiredString(FILENAME))
-                    .followRedirect(true))
+                    .followRedirect(true)
+                    .progressListener(
+                        progress -> context.event(event -> event.publishActionProgressEvent(progress))))
             .execute();
 
         int statusCode = response.getStatusCode();
