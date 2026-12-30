@@ -8,10 +8,15 @@
 package com.bytechef.ee.ai.hub.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -50,6 +55,61 @@ class ToolApprovalSecretsTest {
             .isEqualTo("Refused [REDACTED_SECRET]");
         assertThat(ToolApprovalSecrets.hide(aiHubToolApproval, jsonResult)).doesNotContain("abc")
             .contains("[REDACTED_SECRET]");
+    }
+
+    @Test
+    void testSecretInsideAPrettyPrintedNestedDefinitionIsHidden() {
+        String prettyPrintedDefinition = """
+            {
+              "key" : "firstLabel",
+              "settings" : "{ \\"token\\" : \\"secondLabel\\" }"
+            }""";
+
+        prettyPrintedDefinition = prettyPrintedDefinition.replace("firstLabel", LABEL);
+        prettyPrintedDefinition = prettyPrintedDefinition.replace("secondLabel", OTHER_LABEL);
+
+        String labelledArguments = JsonUtils.write(
+            Map.of("definition", prettyPrintedDefinition));
+        String arguments = JsonUtils.write(
+            Map.of(
+                "definition",
+                "{\"key\":\"" + SECRET + "\",\"settings\":\"{\\\"token\\\":\\\"hunter2-secret\\\"}\"}"));
+
+        assertThat(
+            ToolApprovalSecrets.hide(
+                createApproval(arguments, labelledArguments), "Saved " + SECRET + " and hunter2-secret"))
+                    .isEqualTo("Saved [REDACTED_SECRET] and [REDACTED_SECRET]");
+    }
+
+    @Test
+    void testLargeDefinitionWithManySecretsIsReadQuickly() {
+        AiHubToolApproval aiHubToolApproval = createApproval(
+            toLargeArguments("hunter2-secret-%d", ""), toLargeArguments("[REDACTED_SECRET_%d_0a1b2c3d]", ""));
+        AiHubToolApproval otherAiHubToolApproval = createApproval(
+            toLargeArguments("hunter2-secret-%d", "changed"), toLargeArguments("[REDACTED_SECRET_%d_0a1b2c3d]", ""));
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(ToolApprovalSecrets.hide(aiHubToolApproval, "Saved hunter2-secret-99")).isEqualTo(
+                "Saved [REDACTED_SECRET]");
+            assertThat(ToolApprovalSecrets.hide(otherAiHubToolApproval, "Saved hunter2-secret-99")).isEqualTo(
+                ToolApprovalSecrets.WITHHELD_TEXT);
+        });
+    }
+
+    @Test
+    void testListWithManySecretsIsReadQuickly() {
+        AiHubToolApproval aiHubToolApproval = createApproval(
+            toListArguments("hunter2-secret-%d", "same"), toListArguments("[REDACTED_SECRET_%d_0a1b2c3d]", "same"));
+        AiHubToolApproval otherAiHubToolApproval = createApproval(
+            toListArguments("hunter2-secret-%d", "changed"),
+            toListArguments("[REDACTED_SECRET_%d_0a1b2c3d]", "same"));
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(ToolApprovalSecrets.hide(aiHubToolApproval, "Saved hunter2-secret-99")).isEqualTo(
+                "Saved [REDACTED_SECRET]");
+            assertThat(ToolApprovalSecrets.hide(otherAiHubToolApproval, "Saved hunter2-secret-99")).isEqualTo(
+                ToolApprovalSecrets.WITHHELD_TEXT);
+        });
     }
 
     @Test
@@ -92,6 +152,30 @@ class ToolApprovalSecretsTest {
         aiHubToolApproval.setLabelledArguments(labelledArguments);
 
         return aiHubToolApproval;
+    }
+
+    private static String toLargeArguments(String valueFormat, String suffix) {
+        StringBuilder sb = new StringBuilder();
+
+        for (int index = 0; index < 100; index++) {
+            sb.append("const key%d = '%s';".formatted(index, valueFormat.formatted(index)))
+                .append("doWork('step', 1);\n".repeat(500));
+        }
+
+        return JsonUtils.write(Map.of("source", sb + suffix));
+    }
+
+    private static String toListArguments(String valueFormat, String lastValue) {
+        List<String> values = new ArrayList<>();
+
+        for (int index = 0; index < 100; index++) {
+            values.add(valueFormat.formatted(index));
+        }
+
+        values.addAll(Collections.nCopies(100, "plain"));
+        values.add(lastValue);
+
+        return JsonUtils.write(Map.of("values", values));
     }
 
     private static String toNestedArguments(String key) {
