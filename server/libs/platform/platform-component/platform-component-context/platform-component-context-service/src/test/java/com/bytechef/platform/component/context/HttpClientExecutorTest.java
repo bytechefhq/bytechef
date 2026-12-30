@@ -4444,8 +4444,7 @@ public class HttpClientExecutorTest {
         void testCutBody() {
             String secret = "made-up-secret-0123456789";
 
-            ConnectionValueMasker connectionValueMasker = new ConnectionValueMasker(
-                new ComponentConnection("httpClient", 1, 1L, Map.of("value", secret), AuthorizationType.API_KEY));
+            ConnectionValueMasker connectionValueMasker = createMasker(secret);
 
             String text = "x".repeat(32_750) + secret + "x".repeat(5_000_000);
 
@@ -4461,6 +4460,35 @@ public class HttpClientExecutorTest {
                 assertTrue(description.length() < 33_000);
                 assertTrue(description.endsWith(" characters in total)"));
             }
+        }
+
+        @Test
+        @DisplayName("Should not leave a part of a connection secret that looks like a key and a value in a text body")
+        void testTextBodyWithSecretThatLooksLikeAPair() {
+            for (String secret : List.of(
+                "made-up-start&token=made-up-end", "made-up-start token=made-up-end",
+                "made-up-start\"token\":\"made-up-end\"", "made-up-start<token>made-up-end</token>")) {
+
+                String description = httpClientExecutor.describeBody(
+                    Http.Body.of("echo: " + secret + " &token=other", Http.BodyContentType.RAW), createMasker(secret));
+
+                assertEquals("echo: *** &token=***", description);
+            }
+        }
+
+        @Test
+        @DisplayName("Should not leave a part of a connection secret that looks like a key and a value in a URI")
+        void testUriWithSecretThatLooksLikeAPair() {
+            String description = HttpClientExecutor.describeUri(
+                URI.create("https://example.com/items?echo=made-up-start&token=made-up-end&page=1"),
+                createMasker("made-up-start&token=made-up-end"));
+
+            assertEquals("https://example.com/items?echo=***&page=1", description);
+        }
+
+        private static ConnectionValueMasker createMasker(String secret) {
+            return new ConnectionValueMasker(
+                new ComponentConnection("httpClient", 1, 1L, Map.of("value", secret), AuthorizationType.API_KEY));
         }
     }
 }
