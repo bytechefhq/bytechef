@@ -27,6 +27,7 @@ public enum RequestLimitType {
 
     A2A("a2a", PlanLimits::syncRequestsPerMinute),
     API("api", PlanLimits::apiRequestsPerMinute),
+    CONNECTED_USER("connected_user", PlanLimits::connectedUserRequestsPerMinute),
     MCP("mcp", PlanLimits::syncRequestsPerMinute),
     RUN("run", PlanLimits::asyncRequestsPerMinute),
     SYNC("sync", PlanLimits::syncRequestsPerMinute);

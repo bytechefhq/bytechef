@@ -55,7 +55,7 @@ class PlatformPlanAutoConfigurationTest {
             PlanLimitsProvider planLimitsProvider = context.getBean(PlanLimitsProvider.class);
 
             assertThat(planLimitsProvider.getPlanLimits("tenant1"))
-                .isEqualTo(new PlanLimits(null, null, null, null, 2, Duration.ofHours(25)));
+                .isEqualTo(new PlanLimits(null, null, null, null, null, 2, Duration.ofHours(25)));
         });
     }
 
@@ -65,9 +65,9 @@ class PlatformPlanAutoConfigurationTest {
             PlanLimitsProvider planLimitsProvider = context.getBean(PlanLimitsProvider.class);
 
             assertThat(planLimitsProvider.getPlanLimits("tenant1"))
-                .isEqualTo(new PlanLimits(600, null, null, 60, 2, null));
+                .isEqualTo(new PlanLimits(600, null, null, null, 60, 2, null));
             assertThat(planLimitsProvider.getPlanLimits("tenant2"))
-                .isEqualTo(new PlanLimits(600, null, null, 60, 2, null));
+                .isEqualTo(new PlanLimits(600, null, null, null, 60, 2, null));
         });
     }
 
@@ -79,6 +79,7 @@ class PlatformPlanAutoConfigurationTest {
                     "bytechef.plan.limits.api-requests-per-minute", "600",
                     "bytechef.plan.limits.async-requests-per-minute", "300", "bytechef.plan.limits.burst-multiplier",
                     "3",
+                    "bytechef.plan.limits.connected-user-requests-per-minute", "40",
                     "bytechef.plan.limits.max-concurrent-executions", "20",
                     "bytechef.plan.limits.stale-execution-after", "30h",
                     "bytechef.plan.limits.sync-requests-per-minute", "60")));
@@ -96,6 +97,7 @@ class PlatformPlanAutoConfigurationTest {
 
             assertThat(planLimits.apiRequestsPerMinute()).isEqualTo(600);
             assertThat(planLimits.asyncRequestsPerMinute()).isEqualTo(300);
+            assertThat(planLimits.connectedUserRequestsPerMinute()).isEqualTo(40);
             assertThat(planLimits.maxConcurrentExecutions()).isEqualTo(20);
             assertThat(planLimits.staleExecutionAfter()).isEqualTo(Duration.ofHours(30));
             assertThat(planLimits.burstMultiplier()).isEqualTo(3);

@@ -591,6 +591,9 @@ bytechef:
       # async-requests-per-minute: 300
       # Requests a tenant may send in one burst, as a multiple of the limit per minute
       burst-multiplier: 2
+      # Embedded API requests and MCP tool calls per minute and connected user; at least 1, not set means no limit. They
+      # also count towards the limits of the tenant
+      # connected-user-requests-per-minute: 60
       # Workflow runs of a tenant that are active at the same time; at least 1, not set means no limit. Runs started by a
       # trigger count but are never refused
       # max-concurrent-executions: 50

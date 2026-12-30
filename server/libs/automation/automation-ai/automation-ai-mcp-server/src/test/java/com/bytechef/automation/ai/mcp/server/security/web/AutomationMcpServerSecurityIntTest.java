@@ -137,7 +137,7 @@ class AutomationMcpServerSecurityIntTest {
         when(user.getAuthorityIds()).thenReturn(List.of());
         when(userService.fetchUser(USER_ID)).thenReturn(Optional.of(user));
 
-        when(planLimitsProvider.getPlanLimits(any())).thenReturn(new PlanLimits(null, null, null, 1, 1, null));
+        when(planLimitsProvider.getPlanLimits(any())).thenReturn(new PlanLimits(null, null, null, null, 1, 1, null));
         when(rateLimiter.tryConsume(any(), any())).thenReturn(RateLimitDecision.ALLOWED);
     }
 

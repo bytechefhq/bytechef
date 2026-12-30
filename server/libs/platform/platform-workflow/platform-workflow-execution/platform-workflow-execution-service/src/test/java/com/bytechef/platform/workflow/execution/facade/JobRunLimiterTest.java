@@ -74,7 +74,7 @@ class JobRunLimiterTest {
     })
     void testStartsThatAreNeverRefusedForConcurrencyDoNotLock(JobStartSource jobStartSource) {
         JobRunLimiter jobRunLimiter = createJobRunLimiter(
-            new PlanLimits(null, null, 1, null, 1, STALE_EXECUTION_AFTER), new LocalRateLimiter());
+            new PlanLimits(null, null, null, 1, null, 1, STALE_EXECUTION_AFTER), new LocalRateLimiter());
 
         jobRunLimiter.checkConcurrentRuns(jobStartSource);
 
@@ -89,7 +89,7 @@ class JobRunLimiterTest {
         when(principalJobService.hasMoreActiveRunsThan(eq(2), any(), any())).thenReturn(true);
 
         JobRunLimiter jobRunLimiter = createJobRunLimiter(
-            new PlanLimits(null, null, 2, null, 1, STALE_EXECUTION_AFTER), new LocalRateLimiter());
+            new PlanLimits(null, null, null, 2, null, 1, STALE_EXECUTION_AFTER), new LocalRateLimiter());
 
         assertThatThrownBy(() -> jobRunLimiter.checkConcurrentRuns(jobStartSource))
             .isInstanceOf(RunLimitExceededException.class)
@@ -108,7 +108,7 @@ class JobRunLimiterTest {
     @Test
     void testARunRateRefusalIsRecordedOnlyForStartsThatAreRefused() {
         JobRunLimiter jobRunLimiter = createJobRunLimiter(
-            new PlanLimits(null, 1, null, null, 1, null), new LocalRateLimiter());
+            new PlanLimits(null, 1, null, null, null, 1, null), new LocalRateLimiter());
 
         jobRunLimiter.checkRunRate(JobStartSource.TRIGGER);
         jobRunLimiter.checkRunRate(JobStartSource.TRIGGER);

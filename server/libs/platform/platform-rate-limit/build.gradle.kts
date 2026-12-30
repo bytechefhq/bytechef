@@ -17,6 +17,7 @@ dependencies {
     implementation(project(":server:libs:core:message:message-broker:message-broker-redis-control"))
     implementation(project(":server:libs:core:tenant:tenant-api"))
     implementation(project(":server:libs:platform:platform-plan:platform-plan-api"))
+    implementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
 
     testImplementation("jakarta.servlet:jakarta.servlet-api")
     testImplementation("org.springframework.boot:spring-boot-data-redis")
@@ -24,6 +25,5 @@ dependencies {
     testImplementation("org.testcontainers:junit-jupiter")
     testImplementation(project(":server:libs:platform:platform-api"))
     testImplementation(project(":server:libs:platform:platform-plan:platform-plan-service"))
-    testImplementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))
     testImplementation(project(":server:libs:test:test-support"))
 }

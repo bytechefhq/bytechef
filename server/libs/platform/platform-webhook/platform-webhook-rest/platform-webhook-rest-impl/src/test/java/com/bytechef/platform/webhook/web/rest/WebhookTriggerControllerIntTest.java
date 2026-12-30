@@ -811,7 +811,7 @@ class WebhookTriggerControllerIntTest {
         Set<String> usedKeys = ConcurrentHashMap.newKeySet();
 
         RequestLimiter tenantRequestLimiter = new RequestLimiter(
-            tenantId -> new PlanLimits(null, null, null, 1, 1, null),
+            tenantId -> new PlanLimits(null, null, null, null, 1, 1, null),
             (key, rateLimitPolicy) -> usedKeys.add(key)
                 ? RateLimitDecision.ALLOWED : RateLimitDecision.refused(Duration.ofSeconds(60)),
             new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));

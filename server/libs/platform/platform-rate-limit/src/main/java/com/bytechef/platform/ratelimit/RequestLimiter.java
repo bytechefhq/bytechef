@@ -78,8 +78,33 @@ public class RequestLimiter {
         return rateLimitDecision;
     }
 
+    public RateLimitDecision tryConsumeConnectedUser(long connectedUserId) {
+        String tenantId = TenantContext.getCurrentTenantId();
+
+        RateLimitDecision rateLimitDecision = consumeIfAvailable(
+            RequestLimitType.CONNECTED_USER, tenantId, tenantId + ":" + connectedUserId);
+
+        if (!rateLimitDecision.allowed()) {
+            String label = RequestLimitType.CONNECTED_USER.getLabel();
+
+            increment(REJECTION_COUNTER, label);
+
+            if (warningThrottle.tryAcquire(label + ":" + tenantId)) {
+                log.warn("Connected user {} of tenant {} reached the request limit", connectedUserId, tenantId);
+            }
+        }
+
+        return rateLimitDecision;
+    }
+
     public RateLimitDecision consumeIfAvailable(RequestLimitType requestLimitType) {
         String tenantId = TenantContext.getCurrentTenantId();
+
+        return consumeIfAvailable(requestLimitType, tenantId, tenantId);
+    }
+
+    private RateLimitDecision consumeIfAvailable(
+        RequestLimitType requestLimitType, String tenantId, String bucketId) {
 
         PlanLimits planLimits = planLimitsProvider.getPlanLimits(tenantId);
 
@@ -89,7 +114,7 @@ public class RequestLimiter {
             return RateLimitDecision.ALLOWED;
         }
 
-        String key = requestLimitType.getLabel() + ":" + tenantId;
+        String key = requestLimitType.getLabel() + ":" + bucketId;
 
         RateLimitDecision rateLimitDecision = rateLimiter.tryConsume(
             key, new RateLimitPolicy(requestsPerMinute, planLimits.burstMultiplier()));

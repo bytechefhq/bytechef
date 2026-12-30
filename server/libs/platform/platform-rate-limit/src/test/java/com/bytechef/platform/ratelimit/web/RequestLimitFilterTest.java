@@ -143,12 +143,50 @@ class RequestLimitFilterTest {
     @Test
     void testRequestsAreChargedToTheTenantOfTheApiKey() throws Exception {
         RequestLimiter tenantRequestLimiter = new RequestLimiter(
-            tenantId -> new PlanLimits(1, null, null, null, 1, null), new LocalRateLimiter(),
+            tenantId -> new PlanLimits(1, null, null, null, null, 1, null), new LocalRateLimiter(),
             new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
 
         assertThat(filterWithApiKey(tenantRequestLimiter, "tenant1").getStatus()).isEqualTo(200);
         assertThat(filterWithApiKey(tenantRequestLimiter, "tenant1").getStatus()).isEqualTo(429);
         assertThat(filterWithApiKey(tenantRequestLimiter, "tenant2").getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void testARefusedConnectedUserDoesNotUseTheBudgetOfTheTenant() throws Exception {
+        RequestLimiter connectedUserRequestLimiter = createRequestLimiter(
+            new PlanLimits(3, null, 1, null, null, 1, null));
+
+        assertThat(filterApiRequest(connectedUserRequestLimiter, 1L)).isEqualTo(200);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, 1L)).isEqualTo(429);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, 1L)).isEqualTo(429);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, 2L)).isEqualTo(200);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, 3L)).isEqualTo(200);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, 4L)).isEqualTo(429);
+    }
+
+    @Test
+    void testRequestsWithoutAConnectedUserOnlyCountForTheTenant() throws Exception {
+        RequestLimiter connectedUserRequestLimiter = createRequestLimiter(
+            new PlanLimits(2, null, 1, null, null, 1, null));
+
+        assertThat(filterApiRequest(connectedUserRequestLimiter, null)).isEqualTo(200);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, null)).isEqualTo(200);
+        assertThat(filterApiRequest(connectedUserRequestLimiter, null)).isEqualTo(429);
+    }
+
+    @Test
+    void testMcpToolCallsOfAConnectedUserAreLimitedWithoutATenantLimit() throws Exception {
+        RequestLimiter connectedUserRequestLimiter = createRequestLimiter(
+            new PlanLimits(null, null, 1, null, null, 1, null));
+
+        String path = "/api/embedded/secret/mcp";
+        String toolList = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\"}";
+
+        assertThat(filterConnectedUser(connectedUserRequestLimiter, 1L, path, toolList)).isEqualTo(200);
+        assertThat(filterConnectedUser(connectedUserRequestLimiter, 1L, path, MCP_TOOL_CALL)).isEqualTo(200);
+        assertThat(filterConnectedUser(connectedUserRequestLimiter, 1L, path, MCP_TOOL_CALL)).isEqualTo(429);
+        assertThat(filterConnectedUser(connectedUserRequestLimiter, 1L, path, toolList)).isEqualTo(200);
+        assertThat(filterConnectedUser(connectedUserRequestLimiter, 2L, path, MCP_TOOL_CALL)).isEqualTo(200);
     }
 
     @Test
@@ -221,6 +259,40 @@ class RequestLimitFilterTest {
             MCP_PATHS.getFirst(), "application/json", body.getBytes(StandardCharsets.UTF_8), new MockFilterChain());
 
         verify(requestLimiter).tryConsume(RequestLimitType.MCP);
+    }
+
+    private static RequestLimiter createRequestLimiter(PlanLimits planLimits) {
+        return new RequestLimiter(
+            tenantId -> planLimits, new LocalRateLimiter(),
+            new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
+    }
+
+    private static int filterApiRequest(RequestLimiter requestLimiter, @Nullable Long connectedUserId)
+        throws Exception {
+
+        return filterConnectedUser(requestLimiter, connectedUserId, "/api/embedded/v1/integrations", "{}");
+    }
+
+    private static int filterConnectedUser(
+        RequestLimiter requestLimiter, @Nullable Long connectedUserId, String path, String body) throws Exception {
+
+        TestApiKeyAuthenticationToken testApiKeyAuthenticationToken = new TestApiKeyAuthenticationToken(
+            new User("user", "", List.of()), connectedUserId);
+
+        SecurityContextHolder.setContext(new SecurityContextImpl(testApiKeyAuthenticationToken));
+
+        MockHttpServletRequest mockHttpServletRequest = new MockHttpServletRequest("POST", path);
+
+        mockHttpServletRequest.setContent(body.getBytes(StandardCharsets.UTF_8));
+        mockHttpServletRequest.setContentType("application/json");
+        mockHttpServletRequest.setServletPath(path);
+
+        MockHttpServletResponse mockHttpServletResponse = new MockHttpServletResponse();
+
+        new RequestLimitFilter(requestLimiter).doFilter(
+            mockHttpServletRequest, mockHttpServletResponse, new MockFilterChain());
+
+        return mockHttpServletResponse.getStatus();
     }
 
     private MockHttpServletResponse filterMcp(
@@ -310,12 +382,27 @@ class RequestLimitFilterTest {
 
     private static final class TestApiKeyAuthenticationToken extends AbstractApiKeyAuthenticationToken {
 
+        private final @Nullable Long connectedUserId;
+
         private TestApiKeyAuthenticationToken(String tenantId) {
             super(0, tenantId);
+
+            this.connectedUserId = null;
         }
 
         private TestApiKeyAuthenticationToken(User user) {
+            this(user, null);
+        }
+
+        private TestApiKeyAuthenticationToken(User user, @Nullable Long connectedUserId) {
             super(user);
+
+            this.connectedUserId = connectedUserId;
+        }
+
+        @Override
+        public @Nullable Long getConnectedUserId() {
+            return connectedUserId;
         }
 
         @Override

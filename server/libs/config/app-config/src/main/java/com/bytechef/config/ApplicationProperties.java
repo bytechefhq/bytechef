@@ -6174,6 +6174,11 @@ public class ApplicationProperties implements InitializingBean {
             private int burstMultiplier;
 
             /**
+             * Embedded API requests and MCP tool calls one connected user may send per minute; must be at least 1
+             */
+            private Integer connectedUserRequestsPerMinute;
+
+            /**
              * Workflow runs of a tenant that may be active at the same time; must be at least 1
              */
             private Integer maxConcurrentExecutions;
@@ -6201,6 +6206,10 @@ public class ApplicationProperties implements InitializingBean {
                 return burstMultiplier;
             }
 
+            public Integer getConnectedUserRequestsPerMinute() {
+                return connectedUserRequestsPerMinute;
+            }
+
             public Integer getMaxConcurrentExecutions() {
                 return maxConcurrentExecutions;
             }
@@ -6223,6 +6232,10 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setBurstMultiplier(int burstMultiplier) {
                 this.burstMultiplier = burstMultiplier;
+            }
+
+            public void setConnectedUserRequestsPerMinute(Integer connectedUserRequestsPerMinute) {
+                this.connectedUserRequestsPerMinute = connectedUserRequestsPerMinute;
             }
 
             public void setMaxConcurrentExecutions(Integer maxConcurrentExecutions) {

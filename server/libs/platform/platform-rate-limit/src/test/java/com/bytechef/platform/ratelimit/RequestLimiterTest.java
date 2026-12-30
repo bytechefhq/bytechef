@@ -56,7 +56,7 @@ final class RequestLimiterTest {
 
     @Test
     void testTenantsDoNotShareABucket() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, 1, 1, null));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, null, 1, 1, null));
 
         assertThat(isAllowed(requestLimiter, "tenant1", RequestLimitType.API)).isTrue();
         assertThat(isAllowed(requestLimiter, "tenant1", RequestLimitType.API)).isFalse();
@@ -65,7 +65,7 @@ final class RequestLimiterTest {
 
     @Test
     void testTypesDoNotShareABucket() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, 1, 1, null));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, 1, null, 1, 1, null));
 
         for (RequestLimitType requestLimitType : RequestLimitType.values()) {
             assertThat(isAllowed(requestLimiter, "tenant1", requestLimitType)).isTrue();
@@ -74,8 +74,41 @@ final class RequestLimiterTest {
     }
 
     @Test
+    void testConnectedUsersDoNotShareABucket() {
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, null, 1, null, null, 1, null));
+
+        assertThat(isConnectedUserAllowed(requestLimiter, "tenant1", 1)).isTrue();
+        assertThat(isConnectedUserAllowed(requestLimiter, "tenant1", 1)).isFalse();
+        assertThat(isConnectedUserAllowed(requestLimiter, "tenant1", 2)).isTrue();
+        assertThat(isConnectedUserAllowed(requestLimiter, "tenant2", 1)).isTrue();
+
+        assertThat(
+            meterRegistry.get(RequestLimiter.REJECTION_COUNTER)
+                .tag("limit", "connected_user")
+                .counter()
+                .count()).isEqualTo(1);
+        assertThat(
+            meterRegistry.get(RequestLimiter.REJECTION_COUNTER)
+                .counter()
+                .getId()
+                .getTags()).hasSize(1);
+    }
+
+    @Test
+    void testWithoutAConnectedUserLimitTheRateLimiterIsNotCalled() {
+        RateLimiter rateLimiter = mock(RateLimiter.class);
+
+        RequestLimiter requestLimiter = new RequestLimiter(
+            tenantId -> new PlanLimits(1, 1, null, null, 1, 1, null), rateLimiter, meterRegistryProvider);
+
+        assertThat(requestLimiter.tryConsumeConnectedUser(1)).isEqualTo(RateLimitDecision.ALLOWED);
+
+        verifyNoInteractions(rateLimiter);
+    }
+
+    @Test
     void testOnlyTheConfiguredLimitApplies() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, null, null, 5, 1, null));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, null, null, null, 5, 1, null));
 
         assertThat(requestLimiter.isLimited(RequestLimitType.API)).isFalse();
         assertThat(requestLimiter.isLimited(RequestLimitType.A2A)).isTrue();
@@ -85,7 +118,7 @@ final class RequestLimiterTest {
 
     @Test
     void testRejectionsAreCountedByLimitWithoutTheTenant() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, null, null, null, 1, null));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, null, null, null, null, 1, null));
 
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
@@ -106,7 +139,8 @@ final class RequestLimiterTest {
     @Test
     void testRequestsThatCouldNotBeCheckedAreAllowedAndCounted() {
         RequestLimiter requestLimiter = new RequestLimiter(
-            tenantId -> new PlanLimits(1, 1, null, 1, 1, null), (key, rateLimitPolicy) -> RateLimitDecision.UNCHECKED,
+            tenantId -> new PlanLimits(1, 1, null, null, 1, 1, null),
+            (key, rateLimitPolicy) -> RateLimitDecision.UNCHECKED,
             meterRegistryProvider);
 
         assertThat(isAllowed(requestLimiter, "tenant1", RequestLimitType.MCP)).isTrue();
@@ -123,7 +157,7 @@ final class RequestLimiterTest {
 
     @Test
     void testCheckedRequestsAreNotCountedAsUnchecked() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, 1, 1, null));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(1, 1, null, null, 1, 1, null));
 
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
         isAllowed(requestLimiter, "tenant1", RequestLimitType.API);
@@ -134,7 +168,7 @@ final class RequestLimiterTest {
 
     @Test
     void testConsumeIfAvailableTakesFromTheLimitWithoutRecordingARejection() {
-        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, 2, null, null, 1, null));
+        RequestLimiter requestLimiter = createRequestLimiter(new PlanLimits(null, 2, null, null, null, 1, null));
 
         assertThat(requestLimiter.consumeIfAvailable(RequestLimitType.RUN)
             .allowed()).isTrue();
@@ -170,6 +204,15 @@ final class RequestLimiterTest {
 
     private RequestLimiter createRequestLimiter(PlanLimits planLimits) {
         return new RequestLimiter(tenantId -> planLimits, new LocalRateLimiter(), meterRegistryProvider);
+    }
+
+    private static boolean isConnectedUserAllowed(
+        RequestLimiter requestLimiter, String tenantId, long connectedUserId) {
+
+        RateLimitDecision rateLimitDecision = TenantContext.callWithTenantId(
+            tenantId, () -> requestLimiter.tryConsumeConnectedUser(connectedUserId));
+
+        return rateLimitDecision.allowed();
     }
 
     private static boolean isAllowed(
