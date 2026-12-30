@@ -20,6 +20,7 @@ import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.web.authentication.TenantPrincipal;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.TenantIdValidator;
 import com.bytechef.tenant.constant.TenantConstants;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.FilterChain;
@@ -103,7 +104,9 @@ public class DeactivatedUserFilter extends OncePerRequestFilter {
 
         HttpSession session = request.getSession(false);
 
-        if (session != null && session.getAttribute(TenantConstants.CURRENT_TENANT_ID) instanceof String tenantId) {
+        if (session != null && session.getAttribute(TenantConstants.CURRENT_TENANT_ID) instanceof String tenantId &&
+            TenantIdValidator.isValid(tenantId)) {
+
             return tenantId;
         }
 

@@ -36,6 +36,8 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mock.web.MockFilterChain;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -213,6 +215,23 @@ class DeactivatedUserFilterTest {
 
         assertPassed();
         assertThat(lookupTenantIds).containsExactly("000003");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "", "a b", "x;y"
+    })
+    void testInvalidTenantOfTheSessionIsIgnored(String tenantId) throws Exception {
+        mockActivated(true);
+
+        MockHttpSession session = signIn(createAuthentication());
+
+        session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantId);
+
+        deactivatedUserFilter.doFilter(request, response, filterChain);
+
+        assertPassed();
+        assertThat(lookupTenantIds).containsExactly(TenantContext.DEFAULT_TENANT_ID);
     }
 
     private void assertPassed() {
