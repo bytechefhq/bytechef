@@ -601,9 +601,9 @@ question. It works as in Slack except for what follows. Not tried with a real bo
   them to the `DiscordEventHandler` bean, which `platform-webhook-rest-impl` implements (`DiscordGatewayEventHandler`).
   Discord authenticated the connection, so there is no signature to check.
 - **Presses.** `INTERACTION_CREATE` goes to `DiscordInteractivityHandler.handleVerified` with the tenant of the bot, and
-  a press for a request of another tenant is told that the request is closed. The answer is a POST to the interaction's
-  callback. Discord waits 3 seconds for it. When the application has an Interactions Endpoint URL, Discord sends the
-  presses only there, and then the public key is needed.
+  a press or a menu choice for a request of another tenant is told that it cannot be answered there. The answer is a
+  POST to the interaction's callback. Discord waits 3 seconds for it. When the application has an Interactions Endpoint
+  URL, Discord sends the presses only there, and then the public key is needed.
 - **Buttons without a public key.** `answeredThroughTrigger` works as in Telegram, on the agent's own approval and
   question channels.
 - **The receipt** is returned for every question with a `questionPersonId`, also when the message has only the link, so
@@ -612,6 +612,8 @@ question. It works as in Slack except for what follows. Not tried with a real bo
   thread or starts a run. A repeated try of the same message does not offer it again. A message that is passed on starts
   a run as usual. A reply to the bot is offered anywhere, also in a channel without a mention or in a thread that the
   bot does not own. Such a reply only answers and never starts a run.
+- **Thread or channel.** Discord may leave `channel_type` out of a message. The handler then asks Discord for the type
+  of the channel before it offers the message, and remembers it for a day.
 - **Which connection.** Per stored question: the bot id in the token of its connection must be the bot that received the
   message.
 - **Which question.** A reply to the message of a stored question narrows the choice to it. In a direct message or a

@@ -101,6 +101,13 @@ public final class DiscordRestClient {
         return new DiscordApplication(getText(jsonNode, "id"), (flags & MESSAGE_CONTENT_FLAGS) != 0);
     }
 
+    public int getChannelType(String token, String channelId) {
+        JsonNode jsonNode = get(token, "/channels/" + channelId);
+
+        return jsonNode.path("type")
+            .asInt(-1);
+    }
+
     public DiscordGatewayInfo getGateway(String token) {
         JsonNode jsonNode = get(token, "/gateway/bot");
         JsonNode limitJsonNode = jsonNode.path("session_start_limit");

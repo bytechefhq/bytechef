@@ -166,7 +166,9 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
         public void run() {
             WorkflowExecutionId workflowExecutionId = WorkflowExecutionId.parse(discordBot.workflowExecutionId());
 
-            boolean forBot = isForBot();
+            Place place = getPlace();
+
+            boolean forBot = isForBot(place);
 
             if (!forBot && !discordMessage.repliesToBot()) {
                 return;
@@ -180,12 +182,12 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
                 return;
             }
 
-            if (isAnswer() || !forBot || discordMessage.answerOnly()) {
+            if (isAnswer(place) || !forBot) {
                 return;
             }
 
             if (conversationId == null) {
-                conversationId = getConversationId();
+                conversationId = getConversationId(place);
             }
 
             WebhookRequest webhookRequest = toWebhookRequest(discordMessage, conversationId);
@@ -194,8 +196,8 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
                 discordBot.tenantId(), () -> webhookWorkflowExecutor.executeAsync(workflowExecutionId, webhookRequest));
         }
 
-        private String getConversationId() {
-            if (discordMessage.place() != Place.CHANNEL) {
+        private String getConversationId(Place place) {
+            if (place != Place.CHANNEL) {
                 return discordMessage.channelId();
             }
 
@@ -216,7 +218,16 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
             }
         }
 
-        private boolean isAnswer() {
+        private Place getPlace() {
+            if (discordMessage.place() != Place.UNKNOWN) {
+                return discordMessage.place();
+            }
+
+            return discordThreadOwners.isThread(discordBotConnection, discordMessage.channelId())
+                ? Place.THREAD : Place.CHANNEL;
+        }
+
+        private boolean isAnswer(Place place) {
             String text = discordMessage.text();
             List<Map<String, Object>> files = discordMessage.files();
 
@@ -226,21 +237,21 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
 
             DiscordEventHandler discordEventHandler = discordEventHandlerSupplier.get();
 
-            boolean taken = discordEventHandler != null && offer(discordEventHandler);
+            boolean taken = discordEventHandler != null && offer(discordEventHandler, place);
 
             passedOn = !taken;
 
             return taken;
         }
 
-        private boolean offer(DiscordEventHandler discordEventHandler) {
+        private boolean offer(DiscordEventHandler discordEventHandler, Place place) {
             try {
                 return discordEventHandler.onMessage(
                     discordBot,
                     new DiscordTypedMessage(
                         discordMessage.channelId(), discordMessage.id(), discordMessage.personId(),
                         discordMessage.personName(), discordMessage.text(), discordMessage.repliedMessageId(),
-                        discordMessage.repliesToBot(), discordMessage.place() == Place.CHANNEL));
+                        discordMessage.repliesToBot(), place == Place.CHANNEL));
             } catch (RuntimeException exception) {
                 log.warn(
                     "Unable to check whether a message to Discord bot {} answers a question: {}", discordBot.botId(),
@@ -250,9 +261,10 @@ public class DiscordMessageHandler implements DiscordBotMessageListener {
             }
         }
 
-        private boolean isForBot() {
-            return discordMessage.botMentioned() || discordMessage.place() != Place.THREAD ||
-                discordThreadOwners.isOwner(discordBotConnection, discordMessage.channelId());
+        private boolean isForBot(Place place) {
+            return discordMessage.botMentioned() || place == Place.DIRECT_MESSAGE ||
+                (place == Place.THREAD &&
+                    discordThreadOwners.isOwner(discordBotConnection, discordMessage.channelId()));
         }
 
         private boolean isWorkflowDisabled(WorkflowExecutionId workflowExecutionId) {

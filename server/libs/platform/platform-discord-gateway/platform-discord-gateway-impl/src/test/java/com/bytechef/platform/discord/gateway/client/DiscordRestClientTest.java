@@ -208,4 +208,13 @@ class DiscordRestClientTest {
         assertThat(discordRestClient.getOwnerId("token-1", "t1")).isEqualTo("42");
         assertThat(discordRestClient.getOwnerId("token-1", "t2")).isNull();
     }
+
+    @Test
+    void testGetsTheTypeOfAChannel() {
+        fakeDiscord.respond("GET /api/channels/t1", 200, "{\"id\":\"t1\",\"type\":11}");
+        fakeDiscord.respond("GET /api/channels/t2", 200, "{\"id\":\"t2\"}");
+
+        assertThat(discordRestClient.getChannelType("token-1", "t1")).isEqualTo(11);
+        assertThat(discordRestClient.getChannelType("token-1", "t2")).isEqualTo(-1);
+    }
 }

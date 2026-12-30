@@ -480,6 +480,81 @@ class DiscordMessageHandlerTest {
     }
 
     @Test
+    void testAMentionInAThreadWithoutAChannelTypeIsOfferedAsAThreadMessage() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(THREAD_CHANNEL);
+        when(discordEventHandler.onMessage(any(), any())).thenReturn(true);
+
+        handle(guildMessage(null, MENTION + " Graz"));
+        handle(guildMessage(null, MENTION + " Graz"));
+
+        verify(discordEventHandler, times(2)).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Graz", null, false, false));
+        verify(discordRestClient, times(1)).getChannelType(TOKEN, CHANNEL_ID);
+
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAMentionInAThreadWithoutAChannelTypeStartsTheRunInThatThread() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(THREAD_CHANNEL);
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        verify(discordRestClient, never()).createThread(anyString(), anyString(), anyString(), anyString());
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+    }
+
+    @Test
+    void testAMentionInAChannelWithoutAChannelTypeCreatesAThread() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(NORMAL_CHANNEL);
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        verify(discordEventHandler).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Hi", null, false, true));
+
+        assertThat(getConversationIds()).containsExactly(THREAD_ID);
+    }
+
+    @Test
+    void testAMessageWithoutAMentionOrAChannelTypeIsTakenOnlyInAThreadOfTheBot() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(THREAD_CHANNEL);
+        when(discordRestClient.getChannelType(TOKEN, "501")).thenReturn(NORMAL_CHANNEL);
+        when(discordRestClient.getOwnerId(TOKEN, CHANNEL_ID)).thenReturn(BOT_USER_ID);
+
+        handle(guildMessage(null, "One"));
+        handle(with(guildMessage(null, "Two"), "channel_id", "501"));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+        verify(discordEventHandler, times(1)).onMessage(any(), any());
+    }
+
+    @Test
+    void testAChannelThatCannotBeReadIsHandledAsAChannel() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenThrow(
+            new DiscordRestException(403, 50001, null));
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        assertThat(getConversationIds()).containsExactly(THREAD_ID);
+        assertThat(sleeps).isEmpty();
+    }
+
+    @Test
+    void testAFailedLookupOfTheChannelTypeIsRetried() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenThrow(new DiscordRestException(500, 0, null))
+            .thenReturn(THREAD_CHANNEL);
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+        assertThat(sleeps).hasSize(1);
+    }
+
+    @Test
     void testAMessageThatPassesOnStartsARun() {
         handle(directMessage("Hi"));
 

@@ -62,7 +62,7 @@ class DiscordMessageFilterTest {
             arguments("direct message without content permission", directMessage("Hi"), false, Place.DIRECT_MESSAGE),
             arguments("channel mention", guildMessage(NORMAL_CHANNEL, MENTION + " Hi"), true, Place.CHANNEL),
             arguments("nickname mention", guildMessage(NORMAL_CHANNEL, "<@!42> Hi"), true, Place.CHANNEL),
-            arguments("mention without channel type", guildMessage(null, MENTION + " Hi"), false, Place.CHANNEL),
+            arguments("mention without channel type", guildMessage(null, MENTION + " Hi"), false, Place.UNKNOWN),
             arguments("channel without mention", guildMessage(NORMAL_CHANNEL, "Hi"), true, null),
             arguments("thread", guildMessage(THREAD_CHANNEL, "Hi"), true, Place.THREAD),
             arguments("announcement thread", guildMessage(10, "Hi"), true, Place.THREAD),
@@ -129,7 +129,7 @@ class DiscordMessageFilterTest {
                     Map.of(
                         "url", "https://cdn.discordapp.com/a.png", "filename", "a.png", "content_type", "image/png",
                         "size", 10)),
-                Place.CHANNEL, true, null, false, false));
+                Place.CHANNEL, true, null, false));
     }
 
     @Test
@@ -145,7 +145,6 @@ class DiscordMessageFilterTest {
         DiscordMessage discordMessage = filter(null, true, true, reply(NORMAL_CHANNEL, "Graz", BOT_USER_ID))
             .orElseThrow();
 
-        assertThat(discordMessage.answerOnly()).isTrue();
         assertThat(discordMessage.repliesToBot()).isTrue();
         assertThat(discordMessage.repliedMessageId()).isEqualTo("800");
         assertThat(discordMessage.botMentioned()).isFalse();
@@ -156,7 +155,6 @@ class DiscordMessageFilterTest {
         DiscordMessage discordMessage = filter(
             null, true, true, reply(NORMAL_CHANNEL, MENTION + " Graz", BOT_USER_ID)).orElseThrow();
 
-        assertThat(discordMessage.answerOnly()).isFalse();
         assertThat(discordMessage.repliesToBot()).isTrue();
     }
 
@@ -169,7 +167,6 @@ class DiscordMessageFilterTest {
         for (Map<String, Object> message : List.of(reply(THREAD_CHANNEL, "Graz", BOT_USER_ID), directReply)) {
             DiscordMessage discordMessage = filter(null, true, true, message).orElseThrow();
 
-            assertThat(discordMessage.answerOnly()).isFalse();
             assertThat(discordMessage.repliesToBot()).isTrue();
         }
     }
