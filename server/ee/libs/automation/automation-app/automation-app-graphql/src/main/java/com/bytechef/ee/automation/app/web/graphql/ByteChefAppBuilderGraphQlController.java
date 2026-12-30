@@ -18,6 +18,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
+import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.ByteChefAppBuilderFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppPublishFacade;
 import com.bytechef.ee.automation.app.facade.ByteChefAppSourceFacade;
@@ -27,6 +28,7 @@ import com.bytechef.ee.automation.app.plan.ByteChefAppPlans;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedColumn;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppDataTableNeedLink;
 import com.bytechef.ee.automation.app.web.graphql.AppDraftGraphQlController.AppNeedsResponse;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -72,7 +74,19 @@ class ByteChefAppBuilderGraphQlController {
     public ByteChefAppPlanNamesDTO byteChefAppPlanNames(
         @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan) {
 
-        return byteChefAppBuilderFacade.getPlanNames(workspaceId, appId, ByteChefAppPlans.parse(plan));
+        ByteChefAppPlanDTO byteChefAppPlan = ByteChefAppPlans.parse(plan);
+
+        if (appId != null) {
+            try {
+                return byteChefAppBuilderFacade.getChangedPlanNames(workspaceId, appId, byteChefAppPlan);
+            } catch (ConfigurationException configurationException) {
+                if (configurationException.getErrorKey() != AppErrorType.APP_NOT_FOUND.getErrorKey()) {
+                    throw configurationException;
+                }
+            }
+        }
+
+        return byteChefAppBuilderFacade.getNewPlanNames(workspaceId, byteChefAppPlan);
     }
 
     @QueryMapping

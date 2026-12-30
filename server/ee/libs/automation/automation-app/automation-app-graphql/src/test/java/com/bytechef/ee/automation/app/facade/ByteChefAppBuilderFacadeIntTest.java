@@ -1193,6 +1193,9 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
                 workspaceId, standaloneAppId, newPlan(), state.planSha256()),
             AppErrorType.BYTECHEF_HOSTING_NOT_ALLOWED);
         assertErrorType(
+            () -> byteChefAppBuilderFacade.getChangedPlanNames(createWorkspace(), state.appId(), newPlan()),
+            AppErrorType.APP_NOT_FOUND);
+        assertErrorType(
             () -> byteChefAppBuilderFacade.reviewChangedPlan(
                 createWorkspace(), state.appId(), newPlan(), state.planSha256()),
             AppErrorType.APP_NOT_FOUND);
@@ -1287,6 +1290,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
                 any(), eq("App"), eq("APP_MANAGE"), eq(Environment.DEVELOPMENT))).thenReturn(false);
 
         assertThatThrownBy(() -> byteChefAppBuilderFacade.getState(state.appId()))
+            .isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> byteChefAppBuilderFacade.getChangedPlanNames(workspaceId, state.appId(), plan))
             .isInstanceOf(AccessDeniedException.class);
         assertThatThrownBy(
             () -> byteChefAppBuilderFacade.reviewChangedPlan(
@@ -3612,7 +3617,8 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
 
         updatePlan(state.appId(), withScreens(state.plan(), List.of("Another screen")));
 
-        ByteChefAppPlanNamesDTO planNames = byteChefAppBuilderFacade.getPlanNames(workspaceId, state.appId(), plan);
+        ByteChefAppPlanNamesDTO planNames = byteChefAppBuilderFacade.getChangedPlanNames(
+            workspaceId, state.appId(), plan);
 
         assertThat(planNames.appName()).isEqualTo("Requests");
         assertThat(planNames.projectId()).isEqualTo(projectId);
@@ -3623,7 +3629,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
             new PlannedAgentName("helper", "Order helper", getProjectName(projectId)),
             new PlannedAgentName("sales", "Sales helper", getProjectName(salesAgent.projectId())));
 
-        assertThat(byteChefAppBuilderFacade.getPlanNames(workspaceId, null, plan)
+        assertThat(byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan)
             .appName()).isNull();
     }
 
@@ -3648,18 +3654,18 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
 
         when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(false);
 
-        ByteChefAppPlanNamesDTO planNames = byteChefAppBuilderFacade.getPlanNames(workspaceId, null, plan);
+        ByteChefAppPlanNamesDTO planNames = byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan);
 
         assertThat(planNames.workflowNames()).containsExactly(entry("notify", "Notify"));
         assertThat(planNames.agents()).isEmpty();
 
         when(permissionService.hasWorkspaceScopeForProject(anyLong(), eq("AGENT_VIEW"))).thenReturn(true);
 
-        assertThat(byteChefAppBuilderFacade.getPlanNames(workspaceId, null, plan)
+        assertThat(byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan)
             .agents()).extracting(PlannedAgentName::key)
                 .containsExactly("helper");
 
-        assertThat(byteChefAppBuilderFacade.getPlanNames(createWorkspace(), 987654L, plan)).isEqualTo(
+        assertThat(byteChefAppBuilderFacade.getNewPlanNames(createWorkspace(), plan)).isEqualTo(
             new ByteChefAppPlanNamesDTO(null, null, null, Map.of(), Map.of(), List.of()));
     }
 
@@ -3847,7 +3853,7 @@ class ByteChefAppBuilderFacadeIntTest extends AbstractByteChefAppIntTest {
     private void assertWorkspaceMethodsDenied(ByteChefAppPlanDTO plan) {
         List<ThrowingCallable> calls = List.of(
             () -> byteChefAppBuilderFacade.createApp(workspaceId, plan),
-            () -> byteChefAppBuilderFacade.getPlanNames(workspaceId, null, plan),
+            () -> byteChefAppBuilderFacade.getNewPlanNames(workspaceId, plan),
             () -> byteChefAppBuilderFacade.reviewNewPlan(workspaceId, plan),
             () -> byteChefAppBuilderFacade.getApps(workspaceId));
 

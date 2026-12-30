@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -57,6 +58,7 @@ import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.configuration.repository.WorkspaceUserRepository;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.data.table.domain.ColumnType;
 import com.bytechef.platform.user.service.UserService;
@@ -302,7 +304,9 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
             List.of(new PlannedAgentName("helper", "Order helper", "Office")));
 
         doReturn(planNames).when(getTarget(byteChefAppBuilderFacade))
-            .getPlanNames(anyLong(), any(), any());
+            .getChangedPlanNames(anyLong(), anyLong(), any());
+        doReturn(planNames).when(getTarget(byteChefAppBuilderFacade))
+            .getNewPlanNames(anyLong(), any());
 
         Map<String, Object> data = execute(
             NAMES_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
@@ -320,8 +324,27 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
 
         execute(NAMES_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "plan", PLAN_INPUT));
 
-        verify(getTarget(byteChefAppBuilderFacade)).getPlanNames(WORKSPACE_A, APP, PLAN);
-        verify(getTarget(byteChefAppBuilderFacade)).getPlanNames(WORKSPACE_A, null, PLAN);
+        verify(getTarget(byteChefAppBuilderFacade)).getChangedPlanNames(WORKSPACE_A, APP, PLAN);
+        verify(getTarget(byteChefAppBuilderFacade)).getNewPlanNames(WORKSPACE_A, PLAN);
+    }
+
+    @Test
+    void testPlanNamesOfADeletedApp() {
+        doThrow(new ConfigurationException("App not found", AppErrorType.APP_NOT_FOUND))
+            .when(getTarget(byteChefAppBuilderFacade))
+            .getChangedPlanNames(anyLong(), anyLong(), any());
+        doReturn(new ByteChefAppPlanNamesDTO(null, null, null, Map.of("requests", "requests"), Map.of(), List.of()))
+            .when(getTarget(byteChefAppBuilderFacade))
+            .getNewPlanNames(anyLong(), any());
+
+        Map<String, Object> data = execute(
+            NAMES_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
+                .path("byteChefAppPlanNames")
+                .entity(MAP_TYPE)
+                .get();
+
+        assertThat(data).containsEntry("appName", null)
+            .containsEntry("tableNames", Map.of("requests", "requests"));
     }
 
     @Test

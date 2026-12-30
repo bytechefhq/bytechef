@@ -290,19 +290,25 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     }
 
     @Override
-    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', " +
-        "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
+        "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     @Transactional(readOnly = true)
-    public ByteChefAppPlanNamesDTO getPlanNames(long workspaceId, @Nullable Long appId, ByteChefAppPlanDTO plan) {
-        App app = null;
+    public ByteChefAppPlanNamesDTO getChangedPlanNames(long workspaceId, long appId, ByteChefAppPlanDTO plan) {
+        App app = getByteChefApp(appId);
 
-        if (appId != null) {
-            app = appService.fetchApp(appId)
-                .filter(existingApp -> Objects.equals(existingApp.getWorkspaceId(), workspaceId))
-                .orElse(null);
+        if (app.getWorkspaceId() != workspaceId) {
+            throw new ConfigurationException("App %s not found".formatted(appId), AppErrorType.APP_NOT_FOUND);
         }
 
         return byteChefAppPlanReviewer.getNames(workspaceId, app, plan);
+    }
+
+    @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', " +
+        "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(readOnly = true)
+    public ByteChefAppPlanNamesDTO getNewPlanNames(long workspaceId, ByteChefAppPlanDTO plan) {
+        return byteChefAppPlanReviewer.getNames(workspaceId, null, plan);
     }
 
     @Override
