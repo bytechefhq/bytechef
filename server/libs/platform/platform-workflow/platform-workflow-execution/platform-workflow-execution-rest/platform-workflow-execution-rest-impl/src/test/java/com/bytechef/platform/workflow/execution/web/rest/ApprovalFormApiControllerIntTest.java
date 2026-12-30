@@ -71,6 +71,9 @@ import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.saml2.provider.service.authentication.DefaultSaml2AuthenticatedPrincipal;
+import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
+import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
@@ -381,6 +384,24 @@ class ApprovalFormApiControllerIntTest {
     }
 
     @Test
+    void testSamlSessionIsSignedOut() throws Exception {
+        when(approvalFormFacade.fetchAccountEmail(ADMIN)).thenReturn(Optional.of(ADMIN));
+        when(approvalFormFacade.fetchApprovalForm(TOKEN, null)).thenThrow(
+            new ApprovalFormAccessException(Reason.UNAUTHORIZED));
+
+        setAuthentication(samlAuthentication());
+
+        mockMvc.perform(get(APPROVAL_FORM_PATH, TOKEN))
+            .andExpect(status().isUnauthorized());
+
+        performAnswer()
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.title").value("Sign-in required"));
+
+        verifyNoInteractions(jobResumeFacade);
+    }
+
+    @Test
     void testAnonymousIsSignedOut() throws Exception {
         when(approvalFormFacade.fetchApprovalForm(TOKEN, null)).thenThrow(
             new ApprovalFormAccessException(Reason.UNAUTHORIZED));
@@ -537,6 +558,18 @@ class ApprovalFormApiControllerIntTest {
         return mockMvc.perform(
             post(RESPONSES_PATH, TOKEN).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"question_0\": \"option_1\"}"));
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Authentication samlAuthentication() {
+        Saml2ResponseAssertion saml2ResponseAssertion = Saml2ResponseAssertion.withResponseValue("<saml2:Response/>")
+            .nameId(ADMIN)
+            .attributes(Map.of("email", List.of(ADMIN)))
+            .build();
+
+        return new Saml2AssertionAuthentication(
+            new DefaultSaml2AuthenticatedPrincipal(ADMIN, saml2ResponseAssertion), saml2ResponseAssertion,
+            List.of(new SimpleGrantedAuthority("ROLE_USER")), "saml-1");
     }
 
     private static void setAuthentication(Authentication authentication) {

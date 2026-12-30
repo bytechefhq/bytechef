@@ -130,6 +130,7 @@ dependencies {
     testImplementation(project(":server:libs:platform:platform-connection:platform-connection-api"))
     testImplementation(project(":server:libs:platform:platform-security:platform-security-api"))
     testImplementation(project(":server:libs:platform:platform-external-invocation:platform-external-invocation-api"))
+    testImplementation(project(":server:libs:platform:platform-user:platform-user-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-connected-user:embedded-connected-user-api"))
     testImplementation(project(":server:ee:libs:embedded:embedded-security:embedded-security-api"))
     testImplementation(project(":server:libs:platform:platform-open-question:platform-open-question-api"))
