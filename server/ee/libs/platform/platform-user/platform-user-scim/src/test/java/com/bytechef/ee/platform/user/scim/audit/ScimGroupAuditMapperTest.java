@@ -64,7 +64,7 @@ class ScimGroupAuditMapperTest {
             new ScimGroupUpdate(createGroup("Finance"), 2, 0, 1), null);
 
         assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "Finance"), Map.entry("addedMembers", "2"),
+            Map.entry("groupId", "group-7"), Map.entry("name", "Finance"), Map.entry("addedMembers", "2"),
             Map.entry("removedMembers", "0"), Map.entry("skippedMembers", "1"));
     }
 
@@ -75,7 +75,7 @@ class ScimGroupAuditMapperTest {
             Optional.of(new ScimGroupUpdate(createGroup("Accounting"), 0, 3, 0)), "Finance");
 
         assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "Accounting"), Map.entry("previousName", "Finance"),
+            Map.entry("groupId", "group-7"), Map.entry("name", "Accounting"), Map.entry("previousName", "Finance"),
             Map.entry("addedMembers", "0"), Map.entry("removedMembers", "3"), Map.entry("skippedMembers", "0"));
     }
 
@@ -85,7 +85,7 @@ class ScimGroupAuditMapperTest {
             ScimGroupAuditEvents.SCIM_GROUP_DELETED, createArguments(), true, "Finance");
 
         assertThat(scimGroupAuditMapper.map(auditInvocation)).containsExactly(
-            Map.entry("groupId", "7"), Map.entry("name", "Finance"));
+            Map.entry("groupId", "group-7"), Map.entry("name", "Finance"));
     }
 
     @Test

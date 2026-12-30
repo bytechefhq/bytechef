@@ -76,7 +76,7 @@ class ScimGroupControllerIntTest {
 
     private static final String ERROR_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:Error";
     private static final String GROUPS_PATH = "/api/scim/v2/Groups";
-    private static final String GROUP_PATH = GROUPS_PATH + "/7";
+    private static final String GROUP_PATH = GROUPS_PATH + "/group-7";
     private static final long GROUP_ID = 7L;
     private static final long IDENTITY_PROVIDER_ID = 5L;
     private static final String LIST_RESPONSE_SCHEMA = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
@@ -105,7 +105,7 @@ class ScimGroupControllerIntTest {
 
     @ParameterizedTest
     @CsvSource({
-        "GET,''", "POST,''", "GET,/7", "PUT,/7", "PATCH,/7", "DELETE,/7"
+        "GET,''", "POST,''", "GET,/group-7", "PUT,/group-7", "PATCH,/group-7", "DELETE,/group-7"
     })
     void testARequestOfAnotherCallerIsUnauthorized(String method, String path) throws Exception {
         setAuthentication(
@@ -139,7 +139,7 @@ class ScimGroupControllerIntTest {
             .andExpect(jsonPath("$.totalResults").value(4))
             .andExpect(jsonPath("$.startIndex").value(3))
             .andExpect(jsonPath("$.itemsPerPage").value(2))
-            .andExpect(jsonPath("$.Resources[0].id").value("7"))
+            .andExpect(jsonPath("$.Resources[0].id").value("group-7"))
             .andExpect(jsonPath("$.Resources[0].members[0].value").value("11"))
             .andExpect(jsonPath("$.Resources[0].members[0].display").value("anna@example.com"))
             .andExpect(jsonPath("$.Resources[1].displayName").value("Sales"))
@@ -208,7 +208,7 @@ class ScimGroupControllerIntTest {
             .andExpect(jsonPath("$.totalResults").value(3))
             .andExpect(jsonPath("$.startIndex").value(2))
             .andExpect(jsonPath("$.itemsPerPage").value(1))
-            .andExpect(jsonPath("$.Resources[0].id").value("2"));
+            .andExpect(jsonPath("$.Resources[0].id").value("group-2"));
 
         verify(scimGroupFacade).getMembers(IDENTITY_PROVIDER_ID, List.of(2L));
     }
@@ -247,7 +247,7 @@ class ScimGroupControllerIntTest {
             .andExpect(status().isCreated())
             .andExpect(content().contentTypeCompatibleWith(SCIM_JSON))
             .andExpect(jsonPath("$.schemas[0]").value(ScimGroupResource.SCHEMA))
-            .andExpect(jsonPath("$.id").value("7"))
+            .andExpect(jsonPath("$.id").value("group-7"))
             .andExpect(jsonPath("$.externalId").value("ext-Finance"))
             .andExpect(jsonPath("$.displayName").value("Finance"))
             .andExpect(jsonPath("$.members", hasSize(1)))
@@ -258,7 +258,7 @@ class ScimGroupControllerIntTest {
 
     @ParameterizedTest
     @CsvSource({
-        "POST,''", "PUT,/7"
+        "POST,''", "PUT,/group-7"
     })
     void testAnInvalidGroupIsRefusedBeforeTheFacadeIsCalled(String method, String path) throws Exception {
         mockMvc.perform(
@@ -273,7 +273,7 @@ class ScimGroupControllerIntTest {
 
     @ParameterizedTest
     @CsvSource({
-        "POST,''", "PUT,/7"
+        "POST,''", "PUT,/group-7"
     })
     void testANameThatIsTakenIsAConflict(String method, String path) throws Exception {
         when(scimGroupFacade.createGroup(anyLong(), any())).thenThrow(new DuplicateKeyException("duplicate"));
@@ -299,7 +299,7 @@ class ScimGroupControllerIntTest {
                 .contentType(SCIM_JSON)
                 .content("{\"displayName\":\"Finance\"}"))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value("7"))
+            .andExpect(jsonPath("$.id").value("group-7"))
             .andExpect(jsonPath("$.members", hasSize(0)));
     }
 
@@ -354,8 +354,9 @@ class ScimGroupControllerIntTest {
 
     @ParameterizedTest
     @CsvSource({
-        "GET,8", "PUT,8", "PATCH,8", "DELETE,8", "GET,group-1", "PUT,group-1", "PATCH,group-1", "DELETE,group-1",
-        "GET,07", "PUT,07", "PATCH,07", "DELETE,07", "GET,99999999999999999999"
+        "GET,group-8", "PUT,group-8", "PATCH,group-8", "DELETE,group-8", "GET,group-x", "PUT,group-x",
+        "PATCH,group-x", "DELETE,group-x", "GET,group-07", "PUT,group-07", "PATCH,group-07", "DELETE,group-07",
+        "GET,group-", "GET,GROUP-7", "GET,group-99999999999999999999"
     })
     void testAMissingGroupIsNotFound(String method, String id) throws Exception {
         mockMvc.perform(
@@ -368,6 +369,21 @@ class ScimGroupControllerIntTest {
             .andExpect(jsonPath("$.schemas[0]").value(ERROR_SCHEMA))
             .andExpect(jsonPath("$.detail").value("Group " + id + " not found"))
             .andExpect(jsonPath("$.status").value("404"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "GET", "PUT", "PATCH", "DELETE"
+    })
+    void testAnIdOfAGroupSavedBeforeTheUpgradeIsNotFound(String method) throws Exception {
+        mockMvc.perform(
+            request(HttpMethod.valueOf(method), GROUPS_PATH + "/" + GROUP_ID)
+                .contentType(SCIM_JSON)
+                .content(
+                    "{\"displayName\":\"Finance\",\"Operations\":[{\"op\":\"remove\",\"path\":\"members\"}]}"))
+            .andExpect(status().isNotFound());
+
+        verifyNoInteractions(scimGroupFacade);
     }
 
     private static ScimGroup createGroup(long id, String displayName) {

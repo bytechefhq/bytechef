@@ -10,6 +10,7 @@ package com.bytechef.ee.platform.user.scim.audit;
 import com.bytechef.ee.platform.user.domain.ScimGroup;
 import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
 import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
+import com.bytechef.ee.platform.user.scim.util.ScimGroupIds;
 import com.bytechef.ee.platform.user.service.ScimGroupService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.AuditInvocation;
@@ -63,7 +64,7 @@ public class ScimGroupAuditMapper implements AuditMapper {
 
         if (scimGroupUpdate == null) {
             if (auditInvocation.argument("id") instanceof Long id) {
-                data.put("groupId", String.valueOf(id));
+                data.put("groupId", ScimGroupIds.toPublicId(id));
             }
 
             String name = previousName;
@@ -81,7 +82,7 @@ public class ScimGroupAuditMapper implements AuditMapper {
 
         ScimGroup scimGroup = scimGroupUpdate.scimGroup();
 
-        data.put("groupId", String.valueOf(scimGroup.getId()));
+        data.put("groupId", ScimGroupIds.toPublicId(scimGroup.getId()));
         data.put("name", scimGroup.getDisplayName());
 
         if (previousName != null && !previousName.equals(scimGroup.getDisplayName())) {

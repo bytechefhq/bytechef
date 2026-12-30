@@ -20,6 +20,7 @@ import com.bytechef.ee.platform.user.scim.model.ScimListResponse;
 import com.bytechef.ee.platform.user.scim.model.ScimMember;
 import com.bytechef.ee.platform.user.scim.model.ScimMeta;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
+import com.bytechef.ee.platform.user.scim.util.ScimGroupIds;
 import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
@@ -116,7 +117,7 @@ class ScimGroupController {
 
         long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
 
-        Optional<ScimGroup> scimGroupOptional = toGroupId(id)
+        Optional<ScimGroup> scimGroupOptional = ScimGroupIds.parse(id)
             .flatMap(groupId -> scimGroupFacade.fetchGroup(identityProviderId, groupId));
 
         return toResponse(identityProviderId, id, scimGroupOptional, isMembersIncluded(excludedAttributes));
@@ -142,7 +143,7 @@ class ScimGroupController {
 
         ScimGroupFacade.validate(scimGroupResource);
 
-        Optional<ScimGroup> scimGroupOptional = toGroupId(id)
+        Optional<ScimGroup> scimGroupOptional = ScimGroupIds.parse(id)
             .flatMap(groupId -> scimGroupFacade.replaceGroup(identityProviderId, groupId, scimGroupResource))
             .map(ScimGroupUpdate::scimGroup);
 
@@ -155,7 +156,7 @@ class ScimGroupController {
 
         ScimGroupFacade.validate(patchRequest);
 
-        Optional<ScimGroupUpdate> scimGroupUpdateOptional = toGroupId(id)
+        Optional<ScimGroupUpdate> scimGroupUpdateOptional = ScimGroupIds.parse(id)
             .flatMap(groupId -> scimGroupFacade.patchGroup(identityProviderId, groupId, patchRequest));
 
         if (scimGroupUpdateOptional.isEmpty()) {
@@ -170,7 +171,7 @@ class ScimGroupController {
     ResponseEntity<Object> deleteGroup(@PathVariable String id) {
         long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
 
-        boolean deleted = toGroupId(id)
+        boolean deleted = ScimGroupIds.parse(id)
             .map(groupId -> scimGroupFacade.deleteGroup(identityProviderId, groupId))
             .orElse(false);
 
@@ -213,16 +214,6 @@ class ScimGroupController {
         }
 
         return true;
-    }
-
-    private static Optional<Long> toGroupId(String id) {
-        try {
-            Long groupId = Long.valueOf(id);
-
-            return id.equals(groupId.toString()) ? Optional.of(groupId) : Optional.empty();
-        } catch (NumberFormatException numberFormatException) {
-            return Optional.empty();
-        }
     }
 
     private ResponseEntity<Object> toResponse(
@@ -273,12 +264,14 @@ class ScimGroupController {
     private static ScimGroupResource toScimGroupResource(
         ScimGroup scimGroup, @Nullable List<ScimMember> scimMembers) {
 
+        String id = ScimGroupIds.toPublicId(scimGroup.getId());
+
         ScimMeta scimMeta = new ScimMeta(
             GROUP, Objects.toString(scimGroup.getCreatedDate(), null),
-            Objects.toString(scimGroup.getLastModifiedDate(), null), "/api/scim/v2/Groups/" + scimGroup.getId());
+            Objects.toString(scimGroup.getLastModifiedDate(), null), "/api/scim/v2/Groups/" + id);
 
         return new ScimGroupResource(
-            List.of(ScimGroupResource.SCHEMA), String.valueOf(scimGroup.getId()), scimGroup.getExternalId(),
+            List.of(ScimGroupResource.SCHEMA), id, scimGroup.getExternalId(),
             scimGroup.getDisplayName(), scimMembers, scimMeta);
     }
 
