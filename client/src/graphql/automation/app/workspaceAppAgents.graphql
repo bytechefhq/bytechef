@@ -1,7 +1,5 @@
 query workspaceAppAgents($workspaceId: ID!, $projectId: ID) {
     workspaceAppAgents(workspaceId: $workspaceId, projectId: $projectId) {
-        projectDeploymentId
-        projectDeploymentName
         projectId
         projectUuid
         projectName

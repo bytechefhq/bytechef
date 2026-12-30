@@ -1,5 +1,5 @@
-query appAgents($appId: ID!) {
-    appAgents(appId: $appId) {
+query appAgents($appId: ID!, $agents: [AppAgentNeedInput!]) {
+    appAgents(appId: $appId, agents: $agents) {
         ...AppAgentFields
     }
 }
@@ -27,6 +27,7 @@ fragment AppAgentFields on AppAgent {
             approval
             block
             viaAgent
+            depth
             state
         }
     }
