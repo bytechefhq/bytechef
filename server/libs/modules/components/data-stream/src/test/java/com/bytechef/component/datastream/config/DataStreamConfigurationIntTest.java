@@ -179,7 +179,8 @@ class DataStreamConfigurationIntTest {
         JobExecution jobExecution = jobLauncher.run(applicationContext.getBean(Job.class), jobParameters);
 
         assertThat(jobExecution.getAllFailureExceptions()).extracting(Throwable::getMessage)
-            .containsExactly("The destination was not saved: Upload rejected");
+            .containsExactly(
+                "The destination was not closed correctly, so the last rows may not be saved: Upload rejected");
         assertThat(jdbcTemplate.queryForList("SELECT STATUS FROM BATCH_STEP_EXECUTION", String.class))
             .containsExactly("FAILED");
         assertThat(jdbcTemplate.queryForList("SELECT STATUS FROM BATCH_JOB_EXECUTION", String.class))

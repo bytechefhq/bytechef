@@ -60,15 +60,15 @@ public class ItemStreamWriterDelegate extends AbstractItemStreamDelegate
         try {
             close();
         } catch (Exception exception) {
-            if (stepExecution.getStatus() != BatchStatus.COMPLETED) {
-                log.error("The destination of the failed step was not closed", exception);
+            log.error("The destination was not closed correctly", exception);
 
+            if (stepExecution.getStatus() != BatchStatus.COMPLETED) {
                 return null;
             }
 
             Throwable cause = NestedExceptionUtils.getMostSpecificCause(exception);
 
-            String message = "The destination was not saved: " +
+            String message = "The destination was not closed correctly, so the last rows may not be saved: " +
                 (cause.getMessage() == null ? cause.toString() : cause.getMessage());
 
             ItemStreamException itemStreamException = new ItemStreamException(message);

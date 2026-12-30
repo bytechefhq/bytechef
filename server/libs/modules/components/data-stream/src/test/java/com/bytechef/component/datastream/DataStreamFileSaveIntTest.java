@@ -82,6 +82,8 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.launch.JobLauncher;
 import org.springframework.batch.core.step.StepExecution;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
@@ -91,7 +93,9 @@ import tools.jackson.databind.module.SimpleModule;
 /**
  * @author Ivica Cardic
  */
-@ExtendWith(ObjectMapperSetupExtension.class)
+@ExtendWith({
+    ObjectMapperSetupExtension.class, OutputCaptureExtension.class
+})
 class DataStreamFileSaveIntTest {
 
     private static final int ROW_COUNT = 12;
@@ -158,16 +162,22 @@ class DataStreamFileSaveIntTest {
     @CsvSource({
         "csvFile, JSON", "jsonFile, JSON", "jsonFile, JSONL"
     })
-    void testStreamFailsWhenTheFileIsNotSaved(String componentName, String fileType) throws Exception {
+    void testStreamFailsWhenTheFileIsNotSaved(
+        String componentName, String fileType, CapturedOutput capturedOutput) throws Exception {
+
         FileEntry destinationFileEntry = createEmptyFile();
 
         closeFailure = "Upload rejected";
 
         assertThatThrownBy(() -> stream(createSource(), componentName, fileType, destinationFileEntry))
             .isInstanceOf(ProviderException.class)
-            .hasMessage("The destination was not saved: Upload rejected");
+            .hasMessage(
+                "The destination was not closed correctly, so the last rows may not be saved: Upload rejected");
 
         assertFailed();
+
+        assertThat(capturedOutput).containsOnlyOnce("The destination was not closed correctly")
+            .contains("java.io.IOException: Upload rejected", "TestOutputStream.close");
     }
 
     @ParameterizedTest

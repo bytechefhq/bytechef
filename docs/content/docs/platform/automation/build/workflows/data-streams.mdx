@@ -63,6 +63,6 @@ What the **JSON File** destination does with the records that are already in the
 
 ## When a file cannot be saved
 
-A step that cannot save its CSV or JSON file fails. This can happen after the last record, because a file on S3 is uploaded when all records are written. The error then starts with `The destination was not saved`, and the file on S3 stays as it was before the step.
+A step that cannot save its CSV or JSON file fails. This can happen after the last record, because a file on S3 is uploaded when all records are written. The error then starts with `The destination was not closed correctly`, and the file on S3 stays as it was before the step.
 
 A step that fails before the last record, for example because the source stops answering, keeps the records that were written until then. When you run it again, it reads the source from the start, so a CSV or JSON Lines file can get the same records twice. Restore or empty the file first if that matters.
