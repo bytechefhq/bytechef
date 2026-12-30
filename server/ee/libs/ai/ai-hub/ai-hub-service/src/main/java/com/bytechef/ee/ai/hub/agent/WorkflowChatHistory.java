@@ -8,7 +8,9 @@
 package com.bytechef.ee.ai.hub.agent;
 
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.platform.ai.approval.ApprovalRequestEvents;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,7 +59,8 @@ class WorkflowChatHistory {
     private static final String WORKFLOW_QUESTION_TOOL_NAME = "askWorkflowQuestion";
 
     private static final List<String> APPROVAL_REQUEST_KEYS = List.of(
-        "expiresAt", "formDescription", "formTitle", "formUrl", "requestKind", RESUME_ID, RESUME_URL);
+        "expiresAt", "formDescription", "formTitle", "formUrl", "requestKind", ApprovalRequestEvents.REQUESTED_AT,
+        RESUME_ID, RESUME_URL);
 
     private final AiHubSessionMemory aiHubSessionMemory;
     private final JsonMapper jsonMapper;
@@ -314,13 +317,25 @@ class WorkflowChatHistory {
             .anyMatch(result -> !result.containsKey(CLOSED) && resumeIds.contains(result.get(RESUME_ID)));
     }
 
-    private static OpenRequest toOpenRequest(String resumeId, Map<?, ?> result, Instant requestedAt) {
+    private static OpenRequest toOpenRequest(String resumeId, Map<?, ?> result, Instant storedAt) {
         String token = result.get(RESUME_URL) instanceof String resumeUrl && !resumeUrl.isBlank()
             ? WebhookBridgeAgent.resumeIdOf(resumeUrl) : resumeId;
 
         Long jobId = result.get(JOB_ID) instanceof Number jobIdNumber ? jobIdNumber.longValue() : null;
 
-        return new OpenRequest(resumeId, token, jobId, requestedAt);
+        return new OpenRequest(resumeId, token, jobId, toRequestedAt(result, storedAt));
+    }
+
+    private static Instant toRequestedAt(Map<?, ?> result, Instant storedAt) {
+        if (!(result.get(ApprovalRequestEvents.REQUESTED_AT) instanceof String requestedAt)) {
+            return storedAt;
+        }
+
+        try {
+            return Instant.parse(requestedAt);
+        } catch (DateTimeException exception) {
+            return storedAt;
+        }
     }
 
     private static @Nullable ApprovalRequest toApprovalRequest(Map<?, ?> result) {

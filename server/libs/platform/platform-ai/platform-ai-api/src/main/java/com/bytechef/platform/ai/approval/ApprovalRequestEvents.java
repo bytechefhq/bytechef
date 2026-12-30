@@ -28,6 +28,7 @@ import static com.bytechef.platform.ai.constant.AiAgentSseEventType.EVENT_TYPE;
 
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.TypeReference;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,6 +37,8 @@ import java.util.Map;
  * @author Ivica Cardic
  */
 public final class ApprovalRequestEvents {
+
+    public static final String REQUESTED_AT = "requestedAt";
 
     private static final String FORM_URL = "formUrl";
 
@@ -46,6 +49,7 @@ public final class ApprovalRequestEvents {
         Map<String, Object> eventData = new LinkedHashMap<>();
 
         eventData.put(EVENT_TYPE, APPROVAL_REQUEST);
+        eventData.put(REQUESTED_AT, String.valueOf(Instant.now()));
         eventData.put(RESUME_ID, inputParameters.getRequiredString(RESUME_ID));
         eventData.put(FORM_URL, formUrl);
 

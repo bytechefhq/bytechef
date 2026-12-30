@@ -19,6 +19,7 @@ import com.bytechef.ee.ai.hub.agent.WorkflowChatHistory.ClosedRun;
 import com.bytechef.ee.ai.hub.agent.WorkflowChatHistory.OpenRequest;
 import com.bytechef.ee.ai.hub.domain.WorkflowChatRequestUpdate;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
+import com.bytechef.platform.ai.approval.ApprovalRequestEvents;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.SuspendUtils;
 import com.bytechef.platform.workflow.execution.JobReplies;
@@ -80,12 +81,12 @@ public class WorkflowChatRequestFollower {
     public WorkflowChatRequestUpdate follow(String threadId) {
         List<OpenRequest> openRequests = workflowChatHistory.getOpenRequests(threadId);
 
-        Map<Long, Optional<Job>> jobs = new HashMap<>();
+        Look look = new Look(Instant.now(), new HashMap<>());
         Set<String> workingResumeIds = new HashSet<>();
         boolean closable = false;
 
         for (OpenRequest openRequest : openRequests) {
-            Outcome outcome = decide(openRequest, openRequests, jobs);
+            Outcome outcome = decide(openRequest, openRequests, look);
 
             if (outcome.state() == State.WORKING) {
                 workingResumeIds.add(openRequest.resumeId());
@@ -94,14 +95,14 @@ public class WorkflowChatRequestFollower {
             }
         }
 
-        if (closable && store(threadId, jobs)) {
+        if (closable && store(threadId, look)) {
             openRequests = workflowChatHistory.getOpenRequests(threadId);
         }
 
         return toUpdate(threadId, openRequests, workingResumeIds);
     }
 
-    private Outcome decide(OpenRequest openRequest, List<OpenRequest> openRequests, Map<Long, Optional<Job>> jobs) {
+    private Outcome decide(OpenRequest openRequest, List<OpenRequest> openRequests, Look look) {
         Long jobId = openRequest.jobId();
 
         if (jobId == null) {
@@ -109,6 +110,8 @@ public class WorkflowChatRequestFollower {
         }
 
         try {
+            Map<Long, Optional<Job>> jobs = look.jobs();
+
             Optional<Job> jobOptional = jobs.computeIfAbsent(jobId, jobService::fetchJob);
 
             if (jobOptional.isEmpty()) {
@@ -120,7 +123,7 @@ public class WorkflowChatRequestFollower {
             return switch (job.getStatus()) {
                 case CANCELLED, FAILED, PAYMENT_REQUIRED, STOPPED -> toClosed(ClosedRun.ENDED);
                 case COMPLETED -> toFinished(jobId, openRequest);
-                case CREATED, STARTED, WAITING -> toUnfinished(job, openRequest, openRequests);
+                case CREATED, STARTED, WAITING -> toUnfinished(job, openRequest, openRequests, look.startedAt());
             };
         } catch (RuntimeException exception) {
             log.warn("Failed to look at the run {} of an open workflow-chat request", jobId, exception);
@@ -151,7 +154,7 @@ public class WorkflowChatRequestFollower {
     }
 
     private Optional<Map<String, Object>> fetchNextRequest(
-        Job job, String currentJobResumeId, Map<String, ?> suspendedMetadata) {
+        Job job, String currentJobResumeId, Map<String, ?> suspendedMetadata, Instant requestedAt) {
 
         if (publicUrl == null || publicUrl.isBlank()) {
             return Optional.empty();
@@ -160,7 +163,7 @@ public class WorkflowChatRequestFollower {
         Instant expiresAt = SuspendUtils.extractSuspendExpiresAt(suspendedMetadata);
 
         return ApprovalFormUrls.buildResumeToken(currentJobResumeId, approvalTokens, expiresAt)
-            .map(token -> toNextRequest(job, token, publicUrl, expiresAt));
+            .map(token -> toNextRequest(job, token, publicUrl, requestedAt, expiresAt));
     }
 
     private boolean isAlreadyInChat(String currentJobResumeId, List<OpenRequest> openRequests) {
@@ -180,7 +183,7 @@ public class WorkflowChatRequestFollower {
         return JobSuspends.isAwaitingApproval(job) || JobSuspends.isAwaitingQuestion(job);
     }
 
-    private boolean store(String threadId, Map<Long, Optional<Job>> jobs) {
+    private boolean store(String threadId, Look look) {
         Optional<InFlightRun> runOptional = inFlightAiHubRunRegistry.tryStart(threadId, null);
 
         if (runOptional.isEmpty()) {
@@ -191,7 +194,7 @@ public class WorkflowChatRequestFollower {
 
         try {
             for (OpenRequest openRequest : workflowChatHistory.getOpenRequests(threadId)) {
-                store(threadId, openRequest, jobs);
+                store(threadId, openRequest, look);
             }
         } finally {
             run.complete();
@@ -200,12 +203,12 @@ public class WorkflowChatRequestFollower {
         return true;
     }
 
-    private void store(String threadId, OpenRequest openRequest, Map<Long, Optional<Job>> jobs) {
+    private void store(String threadId, OpenRequest openRequest, Look look) {
         Long jobId = openRequest.jobId();
         String resumeId = openRequest.resumeId();
 
         try {
-            Outcome outcome = decide(openRequest, workflowChatHistory.getOpenRequests(threadId), jobs);
+            Outcome outcome = decide(openRequest, workflowChatHistory.getOpenRequests(threadId), look);
 
             if (jobId == null || outcome.state() != State.CLOSED) {
                 return;
@@ -243,13 +246,14 @@ public class WorkflowChatRequestFollower {
     }
 
     private static Map<String, Object> toNextRequest(
-        Job job, String token, String publicUrl, @Nullable Instant expiresAt) {
+        Job job, String token, String publicUrl, Instant requestedAt, @Nullable Instant expiresAt) {
 
         Map<String, Object> nextRequest = new HashMap<>();
 
         nextRequest.put(ApprovalChannelFunction.FORM_TITLE, NEXT_REQUEST_TITLE);
         nextRequest.put("formUrl", ApprovalFormUrls.toFormUrl(publicUrl, token));
         nextRequest.put("hasInputs", true);
+        nextRequest.put(ApprovalRequestEvents.REQUESTED_AT, requestedAt.toString());
         nextRequest.put(ApprovalChannelFunction.RESUME_ID, token);
         nextRequest.put(ApprovalChannelFunction.RESUME_URL, ApprovalFormUrls.toResumeUrl(publicUrl, token));
 
@@ -264,7 +268,9 @@ public class WorkflowChatRequestFollower {
         return nextRequest;
     }
 
-    private Outcome toUnfinished(Job job, OpenRequest openRequest, List<OpenRequest> openRequests) {
+    private Outcome toUnfinished(
+        Job job, OpenRequest openRequest, List<OpenRequest> openRequests, Instant lookedAt) {
+
         Optional<JobResumeId> jobResumeIdOptional =
             approvalTokens.resolveJobResumeIdForComparison(openRequest.token());
 
@@ -296,7 +302,7 @@ public class WorkflowChatRequestFollower {
             return new Outcome(State.CLOSED, null, null, currentJobResumeId, null);
         }
 
-        return fetchNextRequest(job, currentJobResumeId, suspendedMetadata)
+        return fetchNextRequest(job, currentJobResumeId, suspendedMetadata, lookedAt)
             .map(nextRequest -> new Outcome(State.CLOSED, null, null, currentJobResumeId, nextRequest))
             .orElse(WORKING);
     }
@@ -325,6 +331,9 @@ public class WorkflowChatRequestFollower {
 
     private enum State {
         CLOSED, OPEN, WORKING
+    }
+
+    private record Look(Instant startedAt, Map<Long, Optional<Job>> jobs) {
     }
 
     private record Outcome(
