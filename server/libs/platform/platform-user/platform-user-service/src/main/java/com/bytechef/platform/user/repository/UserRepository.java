@@ -58,6 +58,15 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     Page<User> findAllByIdNotNullAndActivatedIsTrue(Pageable pageable);
 
+    @Query("""
+        SELECT id FROM "user"
+        WHERE activated = true AND id IN (
+            SELECT user_authority.user_id FROM user_authority
+            JOIN authority ON authority.id = user_authority.authority_id
+            WHERE authority.name = :authorityName)
+        """)
+    List<Long> findActiveUserIdsByAuthorityName(@Param("authorityName") String authorityName);
+
     Optional<User> findByActivationKey(String activationKey);
 
     Optional<User> findByAuthProviderAndProviderId(String authProvider, String providerId);
@@ -109,6 +118,17 @@ public interface UserRepository extends ListCrudRepository<User, Long>, ListPagi
 
     @Query("SELECT activated FROM \"user\" WHERE login = :login")
     Optional<Boolean> isActivatedByLogin(@Param("login") String login);
+
+    @Query("""
+        SELECT id FROM "user"
+        WHERE activated = true AND id IN (
+            SELECT user_authority.user_id FROM user_authority
+            JOIN authority ON authority.id = user_authority.authority_id
+            WHERE authority.name = :authorityName)
+        ORDER BY id
+        FOR UPDATE
+        """)
+    List<Long> lockActiveUserIdsByAuthorityName(@Param("authorityName") String authorityName);
 
     @Query("""
         SELECT id FROM "user"
