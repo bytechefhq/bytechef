@@ -29,11 +29,18 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.IThrowableProxy;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.automation.configuration.domain.Project;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.component.ai.agent.action.AbstractAiAgentChatAction;
 import com.bytechef.component.ai.agent.action.AiAgentChatAction;
 import com.bytechef.component.ai.agent.action.AiAgentStreamChatAction;
 import com.bytechef.component.ai.agent.utils.cluster.AiAgentUtilsApprovalToolGate;
@@ -79,6 +86,7 @@ import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.definition.LogEntryBufferAware;
 import com.bytechef.platform.component.definition.MultipleConnectionsPerformFunction;
+import com.bytechef.platform.component.definition.MultipleConnectionsResumePerformFunction;
 import com.bytechef.platform.component.definition.MultipleConnectionsStreamPerformFunction;
 import com.bytechef.platform.component.definition.ParametersFactory;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -139,6 +147,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockingDetails;
 import org.mockito.Mockito;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -588,7 +597,7 @@ class AiAgentChatToolTest {
                 "The user cannot be asked questions in this context"),
             new ToolExpectation(
                 createTool("approval_1", "approval/v1/requestApproval", Map.of("formTitle", "Refund order 42")),
-                APPROVAL_DENIAL, "Approval requests cannot be sent in this test run"),
+                APPROVAL_DENIAL, APPROVAL_DENIAL),
             new ToolExpectation(
                 createTool("workflow_1", "workflow/v1/callAiAgent", Map.of("agentUuid", "agent-1", "message", "Hello")),
                 "__BYTECHEF_TOOL_SUSPENDED__", "sub result"),
@@ -655,6 +664,112 @@ class AiAgentChatToolTest {
     }
 
     @Test
+    void testARefusedApprovalOfANestedAgentKeepsItsOtherToolResults() throws Exception {
+        toolInputs.put(ToolNameUtils.getDefaultToolName("approval", "requestApproval"), "{}");
+        toolInputs.put(ToolNameUtils.getDefaultToolName("slack", "sendMessage"), "{}");
+
+        Map<String, Object> nestedAgent = createTool(
+            "aiAgent_0", "aiAgent/v1/aiAgent", AGENT_PARAMETERS,
+            createClusterElements(
+                createTool("approval_1", "approval/v1/requestApproval", Map.of()), createSendMessageElement()));
+
+        for (int depth = 0; depth <= 2; depth++) {
+            ActionContextAware actionContext = createRunContext(false);
+
+            assertThat(String.valueOf(runAgent(actionContext, depth, null, nestedAgent)))
+                .contains("sent", APPROVAL_DENIAL);
+            assertThat(String.valueOf(streamAgent(actionContext, depth, null, nestedAgent)))
+                .contains("sent", APPROVAL_DENIAL);
+            assertThat(actionContext.getSuspend()).isNull();
+        }
+
+        assertThat(sendMessageContexts).hasSize(6);
+    }
+
+    @Test
+    void testARefusedApprovalOfANestedAgentIsWrittenToTheLogs() throws Exception {
+        toolInputs.put(
+            ToolNameUtils.getDefaultToolName("approval", "requestApproval"),
+            "{\"formDescription\": \"See https://example.com/order\"}");
+
+        Map<String, Object> requestApprovalTool = createTool(
+            "approval_1", "approval/v1/requestApproval", Map.of("respondents", List.of()));
+
+        Logger logger = (Logger) LoggerFactory.getLogger(AbstractAiAgentChatAction.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+
+        logger.addAppender(listAppender);
+
+        try {
+            for (int depth = 1; depth <= 3; depth++) {
+                clearInvocations(logFileStorage);
+                listAppender.list.clear();
+
+                ActionContextAware actionContext = createRunContext(false);
+
+                runAgent(actionContext, depth, null, requestApprovalTool);
+
+                assertThat(getLogEntries(actionContext))
+                    .containsOnlyOnce("{\"error\":\"Nothing was approved")
+                    .containsPattern(
+                        "\\{\"error\":\"Nothing was approved[^\"]*\",\"toolName\":\"APPROVAL_REQUEST_APPROVAL\"}")
+                    .doesNotContain("Who Can Answer");
+
+                assertThat(listAppender.list).hasSize(1);
+
+                ILoggingEvent loggingEvent = listAppender.list.getFirst();
+
+                IThrowableProxy throwableProxy = loggingEvent.getThrowableProxy();
+
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.WARN);
+                assertThat(throwableProxy.getMessage()).contains("Who Can Answer lists nobody");
+            }
+        } finally {
+            logger.detachAppender(listAppender);
+        }
+    }
+
+    @Test
+    void testARefusedApprovalOfANestedAgentThatRunsAfterItsGateWasApproved() throws Exception {
+        Parameters extensions = createExtensions(
+            createTool(
+                "aiAgentUtils_1", "aiAgentUtils/v1/approvalToolGate", Map.of("name", "Gate"),
+                Map.of(
+                    "tools",
+                    List.of(createAgentTool(1, createTool("approval_1", "approval/v1/requestApproval", Map.of()))))));
+
+        ActionContextAware pausedContext = createRunContext(true);
+
+        AgentActions agentActions = createAgentActions(null);
+
+        agentActions.performFunction()
+            .apply(
+                ParametersFactory.create(AGENT_PARAMETERS), createComponentConnections(), extensions, pausedContext);
+
+        ActionContext.Suspend suspend = Objects.requireNonNull(pausedContext.getSuspend());
+
+        assertThat(nestedAgentContexts).isEmpty();
+
+        for (boolean editorEnvironment : List.of(true, false)) {
+            nestedAgentContexts.clear();
+
+            ActionContextAware resumedContext = createRunContext(editorEnvironment);
+
+            Object result = agentActions.resumePerformFunction()
+                .apply(
+                    ParametersFactory.create(AGENT_PARAMETERS), createComponentConnections(), extensions,
+                    ParametersFactory.create(JsonUtils.readMap(JsonUtils.write(suspend.continueParameters()))),
+                    ParametersFactory.create(Map.of("approved", true)), resumedContext);
+
+            assertThat(String.valueOf(result)).contains("approvedByReviewer", APPROVAL_DENIAL);
+            assertThat(nestedAgentContexts).hasSize(1);
+            assertThat(resumedContext.getSuspend()).isNull();
+        }
+    }
+
+    @Test
     void testAnApprovalRequestOfTheMainAgentThatCannotBeSentFailsTheRun() {
         Parameters extensions = createExtensions(createTool("approval_1", "approval/v1/requestApproval", Map.of()));
 
@@ -696,14 +811,7 @@ class AiAgentChatToolTest {
             assertThat(String.valueOf(
                 runAgent(actionContext, 2, toolCall -> new Decision.Allow()))).contains("sent");
 
-            ((LogEntryBufferAware) actionContext).flushLogEntries();
-
-            String logEntries = Stream.of(editorLogFileStorage, logFileStorage)
-                .map(Mockito::mockingDetails)
-                .map(MockingDetails::getInvocations)
-                .flatMap(Collection::stream)
-                .map(invocation -> Arrays.toString(invocation.getArguments()))
-                .collect(Collectors.joining());
+            String logEntries = getLogEntries(actionContext);
 
             assertThat(logEntries.split("chatOptions")).hasSizeGreaterThan(3);
             assertThat(logEntries)
@@ -714,6 +822,17 @@ class AiAgentChatToolTest {
 
     private static List<@Nullable Function<ToolCall, Decision>> createAllowingAndMissingRules() {
         return Arrays.asList(toolCall -> new Decision.Allow(), null);
+    }
+
+    private String getLogEntries(ActionContextAware actionContext) {
+        ((LogEntryBufferAware) actionContext).flushLogEntries();
+
+        return Stream.of(editorLogFileStorage, logFileStorage)
+            .map(Mockito::mockingDetails)
+            .map(MockingDetails::getInvocations)
+            .flatMap(Collection::stream)
+            .map(invocation -> Arrays.toString(invocation.getArguments()))
+            .collect(Collectors.joining());
     }
 
     private List<String> getWorkspaceDirectories() throws IOException {
@@ -878,7 +997,11 @@ class AiAgentChatToolTest {
             (MultipleConnectionsStreamPerformFunction) streamActionDefinition.getPerform()
                 .orElseThrow();
 
-        return new AgentActions(performFunction, streamPerformFunction);
+        MultipleConnectionsResumePerformFunction resumePerformFunction =
+            (MultipleConnectionsResumePerformFunction) actionDefinition.getResumePerform()
+                .orElseThrow();
+
+        return new AgentActions(performFunction, resumePerformFunction, streamPerformFunction);
     }
 
     private void mockAiAgentUtilsComponent(
@@ -1153,6 +1276,7 @@ class AiAgentChatToolTest {
 
     private record AgentActions(
         MultipleConnectionsPerformFunction performFunction,
+        MultipleConnectionsResumePerformFunction resumePerformFunction,
         MultipleConnectionsStreamPerformFunction streamPerformFunction) {
     }
 
