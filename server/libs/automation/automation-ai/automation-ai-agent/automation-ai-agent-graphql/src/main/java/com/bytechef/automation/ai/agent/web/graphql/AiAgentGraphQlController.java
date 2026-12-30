@@ -22,9 +22,13 @@ import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentsProblem;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.configuration.dto.McpClientToolDTO;
 import com.bytechef.platform.definition.WorkflowNodeType;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -99,6 +103,16 @@ public class AiAgentGraphQlController {
     public AiAgentPayload updateAiAgent(@Argument UpdateAiAgentInput input) {
         return new AiAgentPayload(
             agentFacade.updateAgent(input.id(), input.title(), input.description(), input.instructions()));
+    }
+
+    @MutationMapping
+    public boolean updateAiAgentRespondents(
+        @Argument long id, @Argument List<AiAgentRespondentInput> baseRespondents,
+        @Argument List<AiAgentRespondentInput> respondents) {
+
+        agentFacade.updateAgentRespondents(id, toRespondents(baseRespondents), toRespondents(respondents));
+
+        return true;
     }
 
     @MutationMapping
@@ -177,12 +191,33 @@ public class AiAgentGraphQlController {
         return agentFacade.getDraftWorkflowId(agentPayload.id());
     }
 
+    @SchemaMapping(typeName = "AiAgent", field = "respondents")
+    public List<AiAgentRespondentDTO> respondents(AiAgentPayload agentPayload) {
+        return agentFacade.getAgentRespondents(agentPayload.id());
+    }
+
+    @SchemaMapping(typeName = "AiAgent", field = "respondentsProblem")
+    public @Nullable AiAgentRespondentsProblem respondentsProblem(AiAgentPayload agentPayload) {
+        return agentFacade.fetchAgentRespondentsProblem(agentPayload.id())
+            .orElse(null);
+    }
+
+    private static List<Respondent> toRespondents(List<AiAgentRespondentInput> respondents) {
+        return respondents.stream()
+            .map(respondent -> new Respondent(respondent.place(), respondent.id(), respondent.name()))
+            .toList();
+    }
+
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public record AiAgentPayload(AiAgentDTO agentDTO) {
 
         public Long id() {
             return agentDTO.agent()
                 .getId();
+        }
+
+        public boolean hasRespondents() {
+            return agentDTO.hasRespondents();
         }
 
         public String name() {
@@ -333,6 +368,9 @@ public class AiAgentGraphQlController {
     public record CreateAiAgentInput(
         String title, @Nullable String description, long workspaceId, @Nullable Long projectId) {
 
+    }
+
+    public record AiAgentRespondentInput(Place place, String id, @Nullable String name) {
     }
 
     public record UpdateAiAgentInput(

@@ -12,6 +12,8 @@ extend type Query {
 extend type Mutation {
     createAiAgent(input: CreateAiAgentInput!): AiAgent!
     updateAiAgent(input: UpdateAiAgentInput!): AiAgent!
+    updateAiAgentRespondents(
+        id: ID!, baseRespondents: [AiAgentRespondentInput!]!, respondents: [AiAgentRespondentInput!]!): Boolean!
     updateAiAgentSettings(id: ID!, settings: Map!): Boolean!
     deleteAiAgent(id: ID!): Boolean!
     addAiAgentChannel(input: AddAiAgentChannelInput!): AiAgentChannel!
@@ -42,6 +44,30 @@ type AiAgent {
     createdDate: String
     lastModifiedDate: String
     draftWorkflowId: String!
+    hasRespondents: Boolean!
+    respondents: [AiAgentRespondent!]!
+    respondentsProblem: AiAgentRespondentsProblem
+}
+
+enum AiAgentRespondentsProblem {
+    NOBODY_CAN_ANSWER
+    UNREADABLE
+}
+
+enum AiAgentRespondentPlace {
+    BYTECHEF
+    DISCORD
+    MICROSOFT_TEAMS_BOT
+    SLACK
+    TELEGRAM
+    WHATSAPP
+}
+
+type AiAgentRespondent {
+    place: AiAgentRespondentPlace!
+    id: String!
+    name: String
+    activeAccount: Boolean
 }
 
 type AiAgentVersion {
@@ -102,6 +128,7 @@ type ChatAgent {
 
 input CreateAiAgentInput { title: String!, description: String, workspaceId: ID!, projectId: ID }
 input UpdateAiAgentInput { id: ID!, title: String, description: String, instructions: String }
+input AiAgentRespondentInput { place: AiAgentRespondentPlace!, id: String!, name: String }
 input AddAiAgentChannelInput { agentId: ID!, channelType: String!, parameters: Map, connectionId: ID }
 input UpdateAiAgentChannelInput { id: ID!, parameters: Map, connectionId: ID }
 input AddAiAgentElementInput { agentId: ID!, kind: String!, referenceId: ID, parameters: Map, connectionId: ID }
