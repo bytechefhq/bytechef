@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -133,7 +134,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatCannotForgeAnEmbeddedConversationScope() {
         LocalAgent agent = localAgent("workflow_editor_embedded_ask");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         AgUiParameters parameters = parameters(
             Map.<String, Object>of(
@@ -205,7 +206,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRunsAnEmbeddedSourceWithoutAWorkspace() {
         LocalAgent agent = localAgent("workflow_editor_embedded_ask");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         AgUiParameters parameters = parametersOf(Map.<String, Object>of("mode", "ASK"));
 
@@ -216,10 +217,30 @@ class CopilotChatFacadeTest {
         verify(agUiService).runAgent(eq(agent), any());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "code_workflow_embedded", "workflow_editor_embedded", "workflow_execution_embedded"
+    })
+    void testChatRefusesAnEmbeddedSourceWithoutAWorkflowForAnyOtherUser(String agentId) {
+        LocalAgent agent = localAgent(agentId + "_ask");
+
+        CopilotChatFacadeImpl facade = newFacade(
+            agUiService, List.of(agent), Optional.of(permissionService), Optional.empty(), Optional.empty(),
+            Optional.of(mock(EmbeddedAccess.class)), SOURCE_REGISTRY);
+
+        AgUiParameters parameters = parametersOf(Map.<String, Object>of("mode", "ASK"));
+
+        assertThatThrownBy(() -> facade.chat(agentId, parameters))
+            .isInstanceOf(AccessDeniedException.class)
+            .hasMessage("The Copilot run has no workflow");
+
+        verify(agUiService, never()).runAgent(any(), any());
+    }
+
     @Test
     void testChatMarksARunOfAnEmbeddedSource() {
         LocalAgent agent = localAgent("workflow_editor_embedded_ask");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         AgUiParameters parameters = parameters(Map.<String, Object>of("mode", "ASK"));
 
@@ -447,7 +468,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRoutesWorkflowEditorEmbeddedAsk() {
         LocalAgent agent = localAgent("workflow_editor_embedded_ask");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -459,7 +480,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRoutesWorkflowEditorEmbeddedBuild() {
         LocalAgent agent = localAgent("workflow_editor_embedded_build");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -471,7 +492,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRoutesWorkflowExecutionEmbeddedAsk() {
         LocalAgent agent = localAgent("workflow_execution_embedded_ask");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -483,7 +504,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRoutesWorkflowExecutionEmbeddedBuild() {
         LocalAgent agent = localAgent("workflow_execution_embedded_build");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -519,7 +540,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRoutesCodeWorkflowEmbeddedAsk() {
         LocalAgent agent = localAgent("code_workflow_embedded_ask");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -531,7 +552,7 @@ class CopilotChatFacadeTest {
     @Test
     void testChatRoutesCodeWorkflowEmbeddedBuild() {
         LocalAgent agent = localAgent("code_workflow_embedded_build");
-        CopilotChatFacadeImpl facade = facadeWith(agent);
+        CopilotChatFacadeImpl facade = embeddedFacadeWith(agent);
 
         when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
 
@@ -1128,6 +1149,16 @@ class CopilotChatFacadeTest {
             Optional.empty(), SOURCE_REGISTRY);
     }
 
+    private CopilotChatFacadeImpl embeddedFacadeWith(LocalAgent localAgent) {
+        EmbeddedAccess embeddedAccess = mock(EmbeddedAccess.class);
+
+        when(embeddedAccess.isTenantAdmin()).thenReturn(true);
+
+        return newFacade(
+            agUiService, List.of(localAgent), Optional.of(permissionService), Optional.empty(), Optional.empty(),
+            Optional.of(embeddedAccess), SOURCE_REGISTRY);
+    }
+
     private AgUiParameters parameters(Map<String, Object> stateMap) {
         Map<String, Object> stateMapWithWorkspace = new HashMap<>(stateMap);
 
@@ -1216,11 +1247,12 @@ class CopilotChatFacadeTest {
                     embeddedAccess.checkIntegrationWorkflowAccess(workflowId);
 
                     return WorkflowAccessScope.NONE;
-                }));
+                }, embeddedAccess::isTenantAdmin));
             workflowAccessAuthorizers.add(
                 workflowAccessAuthorizer(
                     TestWorkflowOwners.AUTOMATION_PROJECT,
-                    (workflowId, build) -> embeddedAccess.checkAutomationProjectWorkflowAccess(workflowId)));
+                    (workflowId, build) -> embeddedAccess.checkAutomationProjectWorkflowAccess(workflowId),
+                    () -> false));
         }
 
         Optional<WorkspaceAccessChecker> workspaceAccessChecker = permissionService.map(
@@ -1246,7 +1278,8 @@ class CopilotChatFacadeTest {
     }
 
     private static CopilotWorkflowAccessAuthorizer workflowAccessAuthorizer(
-        WorkflowOwner workflowOwner, BiFunction<String, Boolean, WorkflowAccessScope> authorize) {
+        WorkflowOwner workflowOwner, BiFunction<String, Boolean, WorkflowAccessScope> authorize,
+        BooleanSupplier runWithoutWorkflowAllowed) {
 
         return new CopilotWorkflowAccessAuthorizer() {
 
@@ -1259,6 +1292,11 @@ class CopilotChatFacadeTest {
             public WorkflowAccessScope authorize(String workflowId, boolean build) {
                 return authorize.apply(workflowId, build);
             }
+
+            @Override
+            public boolean isRunWithoutWorkflowAllowed() {
+                return runWithoutWorkflowAllowed.getAsBoolean();
+            }
         };
     }
 
@@ -1267,6 +1305,8 @@ class CopilotChatFacadeTest {
         WorkflowAccessScope checkAutomationProjectWorkflowAccess(String workflowId);
 
         void checkIntegrationWorkflowAccess(String workflowId);
+
+        boolean isTenantAdmin();
     }
 
     private static final class ConnectedUserToken extends UsernamePasswordAuthenticationToken

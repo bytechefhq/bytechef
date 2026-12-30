@@ -28,6 +28,10 @@ public interface CopilotWorkflowAccessAuthorizer {
 
     WorkflowAccessScope authorize(String workflowId, boolean build);
 
+    default boolean isRunWithoutWorkflowAllowed() {
+        return false;
+    }
+
     record WorkflowAccessScope(@Nullable Long projectId, @Nullable Long workspaceId) {
 
         public static final WorkflowAccessScope NONE = new WorkflowAccessScope(null, null);
