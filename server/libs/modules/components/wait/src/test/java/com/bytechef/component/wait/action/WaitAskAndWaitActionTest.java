@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -427,6 +428,26 @@ class WaitAskAndWaitActionTest {
     }
 
     @Test
+    void testWithoutLinksTheErrorNamesThePublicUrl() {
+        assertThatThrownBy(this::performWithoutLinks)
+            .hasMessage(
+                "Cannot generate approval form URL. Ensure the server's public URL is configured and the workflow is " +
+                    "running in a proper execution context.");
+
+        verifyNothingSentAndNoSuspend();
+    }
+
+    @Test
+    void testWithoutRunControlTheErrorNamesOnlyThatReason() {
+        doThrow(new IllegalStateException("No control over the run")).when(context())
+            .checkRunControl();
+
+        assertThatThrownBy(this::performWithoutLinks).hasMessage("No control over the run");
+
+        verifyNothingSentAndNoSuspend();
+    }
+
+    @Test
     void testNoChannelFailsTheStep() {
         assertThatThrownBy(() -> perform(Map.of("question", "Ready?"), EMPTY_PARAMETERS, false))
             .hasMessage("Add at least one channel to ask through.");
@@ -712,6 +733,17 @@ class WaitAskAndWaitActionTest {
             Map.of("name", "askAndWait_1", "type", "wait/v1/askAndWait", "parameters", parameters));
 
         return workflowTask.evaluateParameters(evaluationContext, SpelEvaluator.create());
+    }
+
+    private void performWithoutLinks() throws Exception {
+        ModifiableActionDefinition actionDefinition = WaitAskAndWaitAction.of(clusterElementDefinitionService);
+
+        MultipleConnectionsPerformFunction performFunction = (MultipleConnectionsPerformFunction) actionDefinition
+            .getPerform()
+            .orElseThrow();
+
+        performFunction.apply(
+            ParametersFactory.create(Map.of("question", "Ready?")), Map.of(), SLACK_EXTENSIONS, context());
     }
 
     private void perform(Map<String, ?> inputParameterMap, Parameters extensions, boolean editorEnvironment)

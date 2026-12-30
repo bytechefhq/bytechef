@@ -175,6 +175,8 @@ public class RequestApprovalApprovalAction {
             return null;
         }
 
+        actionContextAware.checkRunControl();
+
         ApprovalLinks approvalLinks = actionContextAware.getApprovalLinks(expiresAt);
 
         if (approvalLinks == null) {

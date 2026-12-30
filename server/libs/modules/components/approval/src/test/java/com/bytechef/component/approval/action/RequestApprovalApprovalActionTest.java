@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -801,6 +802,28 @@ class RequestApprovalApprovalActionTest {
             any());
 
         return channelInputParametersArgumentCaptor.getValue();
+    }
+
+    @Test
+    void testPerformWithoutLinksNamesThePublicUrl() {
+        assertThatThrownBy(() -> deliverToTelegram(null))
+            .hasMessage(
+                "Cannot generate approval form URL. Ensure the server's public URL is configured and the workflow is " +
+                    "running in a proper execution context.");
+    }
+
+    @Test
+    void testPerformWithoutRunControlNamesOnlyThatReason() {
+        ActionContextAware context = mock(ActionContextAware.class);
+        ClusterElementDefinitionService clusterElementDefinitionService = mock(ClusterElementDefinitionService.class);
+
+        doThrow(new IllegalStateException("No control over the run")).when(context)
+            .checkRunControl();
+
+        assertThatThrownBy(() -> performWithSlack(Map.of(), Map.of(), clusterElementDefinitionService, context))
+            .hasMessage("No control over the run");
+
+        verifyNoInteractions(clusterElementDefinitionService);
     }
 
     @Test
