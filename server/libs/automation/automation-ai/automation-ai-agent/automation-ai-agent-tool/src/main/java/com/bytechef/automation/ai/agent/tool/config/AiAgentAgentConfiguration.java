@@ -135,7 +135,7 @@ public class AiAgentAgentConfiguration {
         return candidateChatModel -> ToolCallBudget
             .chatClientBuilder(candidateChatModel == null ? chatModel : candidateChatModel)
             .defaultSystem(systemPrompt)
-            .defaultToolCallbacks(toolCallbacks)
+            .defaultTools(toolCallbacks)
             .build();
     }
 

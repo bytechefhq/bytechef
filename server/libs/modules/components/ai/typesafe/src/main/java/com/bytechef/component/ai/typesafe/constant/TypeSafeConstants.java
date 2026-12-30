@@ -27,7 +27,6 @@ import com.bytechef.component.definition.ComponentDsl.ModifiableIntegerProperty;
 import com.bytechef.component.definition.ComponentDsl.ModifiableObjectProperty;
 import com.bytechef.component.definition.ComponentDsl.ModifiableStringProperty;
 import java.util.List;
-import org.springaicommunity.typesafe.JevBatchOptions;
 
 /**
  * @author Ivica Cardic
@@ -44,6 +43,7 @@ public final class TypeSafeConstants {
     public static final String CONTRADICTION_THRESHOLD = "contradictionThreshold";
     public static final String CRITERIA = "criteria";
     public static final String DEFAULT_BASE_URL = "https://api.typesafe.ai";
+    public static final int DEFAULT_CONCURRENCY = 4;
     public static final String DESCRIPTION = "description";
     public static final String EVIDENCE_THRESHOLD = "evidenceThreshold";
     public static final String INJECTION_THRESHOLD = "injectionThreshold";
@@ -105,7 +105,7 @@ public final class TypeSafeConstants {
     public static final ModifiableIntegerProperty CONCURRENCY_PROPERTY = integer(CONCURRENCY)
         .label("Concurrency")
         .description("The number of Jev calls made at the same time, one per passage.")
-        .defaultValue(JevBatchOptions.DEFAULT_CONCURRENCY)
+        .defaultValue(DEFAULT_CONCURRENCY)
         .minValue(1)
         .advancedOption(true);
 

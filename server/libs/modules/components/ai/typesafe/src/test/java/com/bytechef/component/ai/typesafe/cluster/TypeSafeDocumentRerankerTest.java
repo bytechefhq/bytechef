@@ -21,25 +21,23 @@ import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.MINI
 import static com.bytechef.component.ai.typesafe.constant.TypeSafeConstants.TOP_K;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.test.definition.MockParametersFactory;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
-import org.springaicommunity.typesafe.JevBatchOptions;
-import org.springaicommunity.typesafe.JevBatchResult;
-import org.springaicommunity.typesafe.TypeSafeClient;
-import org.springaicommunity.typesafe.question.Noul;
-import org.springaicommunity.typesafe.question.SystemOneRequest;
-import org.springaicommunity.typesafe.response.NoulAnswer;
-import org.springaicommunity.typesafe.response.SystemOneResponse;
-import org.springaicommunity.typesafe.response.Usage;
+import org.springframework.ai.decision.DecisionModel;
+import org.springframework.ai.decision.DecisionPrompt;
+import org.springframework.ai.decision.DecisionResponse;
+import org.springframework.ai.decision.answer.YesNoAnswer;
+import org.springframework.ai.decision.input.FieldsInput;
+import org.springframework.ai.decision.question.DecisionQuestion;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.rag.Query;
+import org.springframework.ai.rag.postretrieval.document.DecisionDocumentReranker;
 
 /**
  * @author Ivica Cardic
@@ -53,21 +51,21 @@ class TypeSafeDocumentRerankerTest {
         new Document("landfall", "Milton made landfall near Siesta Key on October 9, 2024.", Map.of()),
         new Document("strength", "Milton weakened to a Category 3 hurricane before landfall.", Map.of()));
 
-    private final List<SystemOneRequest> capturedRequests = new ArrayList<>();
-    private final TypeSafeClient typeSafeClient = mock(TypeSafeClient.class);
+    private final List<DecisionPrompt> capturedDecisionPrompts = new CopyOnWriteArrayList<>();
+    private final DecisionModel decisionModel = mock(DecisionModel.class);
 
     @Test
     void testProcess() {
         mockAnswers(0.40, 0.97, 0.88);
 
         List<Document> documents = TypeSafeDocumentReranker.create(
-            MockParametersFactory.create(Map.of(TOP_K, 2)), typeSafeClient)
+            MockParametersFactory.create(Map.of(TOP_K, 2)), decisionModel)
             .process(QUERY, DOCUMENTS);
 
         assertEquals(List.of("landfall", "strength"), getIds(documents));
         assertEquals(0.97, documents.getFirst()
             .getMetadata()
-            .get("jev.rerank.score"));
+            .get(DecisionDocumentReranker.SCORE_METADATA_KEY));
     }
 
     @Test
@@ -75,7 +73,7 @@ class TypeSafeDocumentRerankerTest {
         mockAnswers(0.40, 0.97, 0.88);
 
         List<Document> documents = TypeSafeDocumentReranker.create(
-            MockParametersFactory.create(Map.of(MINIMUM_SCORE, 0.5)), typeSafeClient)
+            MockParametersFactory.create(Map.of(MINIMUM_SCORE, 0.5)), decisionModel)
             .process(QUERY, DOCUMENTS);
 
         assertEquals(List.of("landfall", "strength"), getIds(documents));
@@ -87,35 +85,46 @@ class TypeSafeDocumentRerankerTest {
 
         TypeSafeDocumentReranker.create(
             MockParametersFactory.create(Map.of(INSTRUCTIONS, "Does the `passage` name where the storm came ashore?")),
-            typeSafeClient)
+            decisionModel)
             .process(QUERY, DOCUMENTS);
 
-        Noul question = (Noul) capturedRequests.getFirst()
-            .questions()
+        DecisionQuestion question = capturedDecisionPrompts.getFirst()
+            .getQuestions()
             .get("answers_query");
 
-        assertEquals("Does the `passage` name where the storm came ashore?", question.instructions()
-            .value());
+        assertEquals("Does the `passage` name where the storm came ashore?", question.getText());
     }
 
-    private void mockAnswers(double... scores) {
-        when(typeSafeClient.defaultModel())
-            .thenReturn("jev-latest");
-        when(typeSafeClient.systemOneAll(anyList(), any(JevBatchOptions.class)))
+    private void mockAnswers(double trackScore, double landfallScore, double strengthScore) {
+        Map<String, Double> scores = Map.of(
+            DOCUMENTS.get(0)
+                .getText(),
+            trackScore,
+            DOCUMENTS.get(1)
+                .getText(),
+            landfallScore,
+            DOCUMENTS.get(2)
+                .getText(),
+            strengthScore);
+
+        when(decisionModel.call(any(DecisionPrompt.class)))
             .thenAnswer(invocation -> {
-                List<SystemOneRequest> requests = invocation.getArgument(0);
-                List<JevBatchResult<SystemOneResponse>> results = new ArrayList<>();
+                DecisionPrompt decisionPrompt = invocation.getArgument(0);
 
-                capturedRequests.addAll(requests);
+                capturedDecisionPrompts.add(decisionPrompt);
 
-                for (int i = 0; i < requests.size(); i++) {
-                    SystemOneResponse response = new SystemOneResponse(
-                        "jev-1.13.0", Map.of("answers_query", new NoulAnswer(scores[i])), Usage.EMPTY);
+                FieldsInput fieldsInput = (FieldsInput) decisionPrompt.getInstructions();
 
-                    results.add(new JevBatchResult<>(i, response, null));
-                }
+                Object passage = fieldsInput.getFields()
+                    .get("passage");
 
-                return results;
+                YesNoAnswer yesNoAnswer = YesNoAnswer.builder()
+                    .probability(scores.get(String.valueOf(passage)))
+                    .build();
+
+                return DecisionResponse.builder(decisionPrompt)
+                    .answer("answers_query", yesNoAnswer)
+                    .build();
             });
     }
 

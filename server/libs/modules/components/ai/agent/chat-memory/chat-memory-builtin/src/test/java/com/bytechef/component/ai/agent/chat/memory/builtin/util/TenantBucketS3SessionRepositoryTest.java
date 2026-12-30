@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionRepository;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
@@ -235,10 +236,9 @@ class TenantBucketS3SessionRepositoryTest {
 
         TenantContext.runWithTenantId("tenanta", () -> {
             assertThat(repository.findById("session-1")).isNull();
-            assertThat(repository.findByUserId("user-1")).isEmpty();
+            assertThat(repository.findByMetadata(SessionAttributes.PRINCIPAL_NAME, "user-1")).isEmpty();
             assertThat(repository.getEventVersion("session-1")).isZero();
             assertThat(repository.findEvents("session-1", EventFilter.all())).isEmpty();
-            assertThat(repository.findEventsByUserId("user-1", EventFilter.all())).isEmpty();
             assertThat(repository.deleteExpiredSessions(Instant.now())).isZero();
 
             repository.delete("session-1");
@@ -275,7 +275,7 @@ class TenantBucketS3SessionRepositoryTest {
 
         TenantContext.runWithTenantId("tenanta", () -> repositoryBeforeRestart.save(Session.builder()
             .id("expired-session")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(now.minus(Duration.ofDays(2)))
             .expiresAt(now.minus(Duration.ofDays(1)))
             .build()));
@@ -329,7 +329,7 @@ class TenantBucketS3SessionRepositoryTest {
     private static Session createSession() {
         return Session.builder()
             .id("session-1")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(Instant.now())
             .build();
     }

@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionRepository;
 
 /**
@@ -95,13 +96,13 @@ class TenantRoutingSessionRepositoryTest {
     private static void saveSessions(SessionRepository sessionRepository, Instant now) {
         sessionRepository.save(Session.builder()
             .id("expired-session")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(now.minus(Duration.ofDays(2)))
             .expiresAt(now.minus(Duration.ofDays(1)))
             .build());
         sessionRepository.save(Session.builder()
             .id("live-session")
-            .userId("user-1")
+            .metadata(SessionAttributes.PRINCIPAL_NAME, "user-1")
             .createdAt(now)
             .expiresAt(now.plus(Duration.ofDays(1)))
             .build());

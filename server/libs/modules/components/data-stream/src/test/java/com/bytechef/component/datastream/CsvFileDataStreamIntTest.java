@@ -73,7 +73,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.ApplicationContext;
@@ -222,7 +222,6 @@ class CsvFileDataStreamIntTest {
             .getElement();
     }
 
-    @SuppressWarnings("removal")
     private void stream(String sourceContent, FileEntry destinationFileEntry, List<Map<String, String>> mappings)
         throws Exception {
 
@@ -253,7 +252,7 @@ class CsvFileDataStreamIntTest {
             clusterElementDefinitionService, createContextFactory(), new DataStreamJobExecutionListener());
 
         DataStreamStreamActionDefinition actionDefinition = DataStreamStreamAction.of(
-            mock(Job.class), mock(JobLauncher.class), inMemoryBatchJobFactory);
+            mock(Job.class), mock(JobOperator.class), inMemoryBatchJobFactory);
 
         ActionContextAware actionContext = mock(ActionContextAware.class);
 

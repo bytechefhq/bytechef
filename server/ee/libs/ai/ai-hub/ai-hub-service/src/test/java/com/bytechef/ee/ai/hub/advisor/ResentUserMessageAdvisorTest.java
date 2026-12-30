@@ -16,6 +16,7 @@ import static org.mockito.Mockito.when;
 import com.bytechef.ee.ai.hub.memory.AiHubSessionMemory;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,8 +30,11 @@ import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 
 /**
  * @version ee
@@ -53,7 +57,7 @@ class ResentUserMessageAdvisorTest {
         aiHubSessionMemory.sessionService()
             .create(CreateSessionRequest.builder()
                 .id(SESSION_ID)
-                .userId(AiHubSessionMemory.SESSION_USER_ID)
+                .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                 .build());
 
         append(STORED_MESSAGE_ID, new UserMessage("Now rename it"), false);
@@ -106,8 +110,12 @@ class ResentUserMessageAdvisorTest {
                 .id(eventId)
                 .sessionId(SESSION_ID)
                 .message(message)
-                .archived(archived)
                 .build());
+
+        if (archived) {
+            aiHubSessionMemory.sessionService()
+                .appendEvent(compactionEvent(SESSION_ID, List.of()));
+        }
     }
 
     private List<Message> send(String userMessageId, Message lastMessage) {
@@ -132,5 +140,17 @@ class ResentUserMessageAdvisorTest {
         return requestCaptor.getValue()
             .prompt()
             .getInstructions();
+    }
+
+    private static SessionEvent compactionEvent(String sessionId, List<String> preservedEventIds) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        return SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(sessionId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .build();
     }
 }

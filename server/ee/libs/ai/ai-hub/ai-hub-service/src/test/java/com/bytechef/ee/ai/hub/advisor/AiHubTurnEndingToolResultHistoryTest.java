@@ -59,8 +59,12 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.context.ApplicationEventPublisher;
@@ -603,7 +607,7 @@ class AiHubTurnEndingToolResultHistoryTest {
             aiHubSessionMemory.sessionService()
                 .create(CreateSessionRequest.builder()
                     .id(THREAD_ID)
-                    .userId(AiHubSessionMemory.SESSION_USER_ID)
+                    .metadata(SessionAttributes.PRINCIPAL_NAME, AiHubSessionMemory.SESSION_USER_ID)
                     .build());
         }
 
@@ -616,6 +620,12 @@ class AiHubTurnEndingToolResultHistoryTest {
     }
 
     private void appendDisplayOnlyResult(String toolCallId, String responseData) {
+        List<String> activeEventIds = aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.active())
+            .stream()
+            .map(SessionEvent::getId)
+            .toList();
+
         aiHubSessionMemory.sessionService()
             .appendEvent(SessionEvent.builder()
                 .sessionId(THREAD_ID)
@@ -624,8 +634,21 @@ class AiHubTurnEndingToolResultHistoryTest {
                         toolCallId, "selectConnection", responseData)))
                     .build())
                 .metadata(AiHubTurnEndingToolResultAdvisor.DISPLAY_ONLY_METADATA_KEY, true)
-                .archived(true)
                 .build());
+        aiHubSessionMemory.sessionService()
+            .appendEvent(compactionEvent(THREAD_ID, activeEventIds));
+    }
+
+    private static SessionEvent compactionEvent(String sessionId, List<String> preservedEventIds) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        return SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(sessionId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .build();
     }
 
     private static AssistantMessage toolCallMessage(String text, String toolCallId) {
@@ -660,7 +683,7 @@ class AiHubTurnEndingToolResultHistoryTest {
             .build()
             .prompt()
             .user(userText)
-            .toolCallbacks(toolCallbacks)
+            .tools((Object[]) toolCallbacks)
             .advisors(
                 aiHubSessionMemory.createSessionMemoryAdvisor(),
                 aiHubSessionMemory.createTurnEndingToolResultAdvisor(this::recordApprovalToolCall),

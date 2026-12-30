@@ -33,15 +33,19 @@ import com.bytechef.component.test.definition.MockParametersFactory;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
+import org.springframework.ai.session.EventType;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionAttributes;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
+import org.springframework.ai.session.compaction.CompactionBoundary;
 
 /**
  * @author Ivica Cardic
@@ -70,7 +74,7 @@ class SessionChatMemoryActionsTest {
         Session session = sessionRepository.findById("conversation-1");
 
         assertThat(session).isNotNull();
-        assertThat(session.userId()).isEqualTo("user-1");
+        assertThat(SessionAttributes.principalName(session)).isEqualTo("user-1");
 
         Map<String, Object> appended = performForMap(
             "addMessages",
@@ -151,14 +155,15 @@ class SessionChatMemoryActionsTest {
             "addMessages",
             Map.of(
                 CONVERSATION_ID, "conversation-1",
-                MESSAGES, List.of(Map.of(MESSAGE_ROLE, "user", MESSAGE_CONTENT, "live"))));
+                MESSAGES, List.of(Map.of(MESSAGE_ROLE, "user", MESSAGE_CONTENT, "archived"))));
 
         sessionRepository.appendEvent(
             SessionEvent.builder()
                 .sessionId("conversation-1")
-                .message(new UserMessage("archived"))
-                .archived(true)
+                .id("event-live")
+                .message(new UserMessage("live"))
                 .build());
+        sessionRepository.appendEvent(compactionEvent("conversation-1", List.of("event-live")));
 
         Map<String, Object> all = performForMap("getMessages", Map.of(CONVERSATION_ID, "conversation-1"));
         Map<String, Object> active = performForMap(
@@ -216,6 +221,18 @@ class SessionChatMemoryActionsTest {
             mock(ActionContext.class));
     }
 
+    private static SessionEvent compactionEvent(String sessionId, List<String> preservedEventIds) {
+        CompactionBoundary compactionBoundary = new CompactionBoundary(
+            String.valueOf(UUID.randomUUID()), List.of(), List.of(), preservedEventIds, 1, 0, "test");
+
+        return SessionEvent.builder()
+            .id(compactionBoundary.id())
+            .sessionId(sessionId)
+            .type(EventType.COMPACTION)
+            .payload(compactionBoundary.toPayload())
+            .build();
+    }
+
     private static final class RacingSessionRepository implements SessionRepository {
 
         private final SessionRepository delegate;
@@ -243,7 +260,7 @@ class SessionChatMemoryActionsTest {
                 delegate.saveIfAbsent(
                     Session.builder()
                         .id(sessionId)
-                        .userId("other-writer")
+                        .metadata(SessionAttributes.PRINCIPAL_NAME, "other-writer")
                         .build());
 
                 return null;
@@ -253,8 +270,8 @@ class SessionChatMemoryActionsTest {
         }
 
         @Override
-        public List<Session> findByUserId(String userId) {
-            return delegate.findByUserId(userId);
+        public List<Session> findByMetadata(String name, String value) {
+            return delegate.findByMetadata(name, value);
         }
 
         @Override
@@ -273,8 +290,8 @@ class SessionChatMemoryActionsTest {
         }
 
         @Override
-        public boolean applyCompaction(String sessionId, CompactionPlan plan, long expectedVersion) {
-            return delegate.applyCompaction(sessionId, plan, expectedVersion);
+        public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
+            return delegate.appendEvents(sessionId, events, expectedVersion);
         }
 
         @Override
@@ -288,8 +305,8 @@ class SessionChatMemoryActionsTest {
         }
 
         @Override
-        public List<SessionEvent> findEventsByUserId(String userId, EventFilter filter) {
-            return delegate.findEventsByUserId(userId, filter);
+        public List<SessionEvent> searchEvents(String sessionId, EventQuery query) {
+            return delegate.searchEvents(sessionId, query);
         }
     }
 }

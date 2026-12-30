@@ -92,6 +92,15 @@ class FileEntryControllerIntTest {
             .andExpect(header().string("X-Content-Type-Options", "nosniff"));
     }
 
+    @Test
+    void testDropsMalformedParametersOfAMimeType() throws Exception {
+        mockMvc.perform(get("/file-entries/{id}/content", getId("html", "text/html;x=\"a\",text/plain,\"b\"")))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "text/html"))
+            .andExpect(header().string("Content-Security-Policy", "sandbox"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"));
+    }
+
     private static String getId(String extension, String mimeType) {
         FileEntry fileEntry = new FileEntry("file", extension, mimeType, "file:/temp/file");
 

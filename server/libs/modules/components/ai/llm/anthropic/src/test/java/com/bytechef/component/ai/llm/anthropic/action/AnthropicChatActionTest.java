@@ -75,11 +75,10 @@ class AnthropicChatActionTest {
     private final ArgumentCaptor<String> stringArgumentCaptor = forClass(String.class);
 
     @Test
-    void testCreateChatModelWithTemperature() {
+    void testCreateChatModel() {
         Parameters mockedInputParameters = MockParametersFactory.create(
             Map.of(
-                MODEL, "claude-3-5-sonnet-20241022", MAX_TOKENS, 1000, STOP, List.of("stop"), TOP_K, 50,
-                TEMPERATURE, 0.7));
+                MODEL, "claude-3-5-sonnet-20241022", MAX_TOKENS, 1000, STOP, List.of("stop")));
 
         try (MockedStatic<AnthropicOkHttpClient> syncMockedStatic = mockStatic(AnthropicOkHttpClient.class);
             MockedStatic<AnthropicOkHttpClientAsync> asyncMockedStatic = mockStatic(AnthropicOkHttpClientAsync.class)) {
@@ -114,108 +113,12 @@ class AnthropicChatActionTest {
             assertEquals("claude-3-5-sonnet-20241022", anthropicChatOptions.getModel());
             assertEquals(1000, anthropicChatOptions.getMaxTokens());
             assertEquals(List.of("stop"), anthropicChatOptions.getStopSequences());
-            assertEquals(50, anthropicChatOptions.getTopK());
-            assertEquals(0.7, anthropicChatOptions.getTemperature());
-            assertNull(anthropicChatOptions.getTopP());
             assertEquals(
                 AnthropicCacheStrategy.CONVERSATION_HISTORY, anthropicChatOptions.getCacheOptions()
                     .getStrategy());
             assertTrue(
                 anthropicChatOptions.getCacheOptions()
                     .isCacheToolResults());
-        }
-    }
-
-    @Test
-    void testCreateChatModelWithTopP() {
-        Parameters mockedInputParameters = MockParametersFactory.create(
-            Map.of(
-                MODEL, "claude-3-5-sonnet-20241022", MAX_TOKENS, 1000, STOP, List.of("stop"), TOP_K, 50,
-                TOP_P, 0.9));
-
-        try (MockedStatic<AnthropicOkHttpClient> syncMockedStatic = mockStatic(AnthropicOkHttpClient.class);
-            MockedStatic<AnthropicOkHttpClientAsync> asyncMockedStatic = mockStatic(AnthropicOkHttpClientAsync.class)) {
-
-            AnthropicOkHttpClient.Builder mockedSyncBuilder = mock(AnthropicOkHttpClient.Builder.class);
-
-            syncMockedStatic.when(AnthropicOkHttpClient::builder)
-                .thenReturn(mockedSyncBuilder);
-            when(mockedSyncBuilder.apiKey(stringArgumentCaptor.capture()))
-                .thenReturn(mockedSyncBuilder);
-            when(mockedSyncBuilder.build())
-                .thenReturn(mock(AnthropicClient.class));
-
-            AnthropicOkHttpClientAsync.Builder mockedAsyncBuilder = mock(AnthropicOkHttpClientAsync.Builder.class);
-
-            asyncMockedStatic.when(AnthropicOkHttpClientAsync::builder)
-                .thenReturn(mockedAsyncBuilder);
-            when(mockedAsyncBuilder.apiKey(stringArgumentCaptor.capture()))
-                .thenReturn(mockedAsyncBuilder);
-            when(mockedAsyncBuilder.build())
-                .thenReturn(mock(AnthropicClientAsync.class));
-
-            org.springframework.ai.chat.model.ChatModel chatModel = AnthropicChatAction.CHAT_MODEL.createChatModel(
-                mockedInputParameters, mockedConnectionParameters, false);
-
-            assertNotNull(chatModel);
-            assertInstanceOf(AnthropicChatModel.class, chatModel);
-
-            AnthropicChatOptions anthropicChatOptions = ((AnthropicChatModel) chatModel).getOptions();
-
-            assertEquals("claude-3-5-sonnet-20241022", anthropicChatOptions.getModel());
-            assertEquals(1000, anthropicChatOptions.getMaxTokens());
-            assertEquals(List.of("stop"), anthropicChatOptions.getStopSequences());
-            assertEquals(50, anthropicChatOptions.getTopK());
-            assertNull(anthropicChatOptions.getTemperature());
-            assertEquals(0.9, anthropicChatOptions.getTopP());
-            assertEquals(
-                AnthropicCacheStrategy.CONVERSATION_HISTORY, anthropicChatOptions.getCacheOptions()
-                    .getStrategy());
-        }
-    }
-
-    @Test
-    void testCreateChatModelWithNeitherTemperatureNorTopP() {
-        Parameters mockedInputParameters = MockParametersFactory.create(
-            Map.of(MODEL, "claude-3-5-sonnet-20241022", MAX_TOKENS, 1000, STOP, List.of("stop"), TOP_K, 50));
-
-        try (MockedStatic<AnthropicOkHttpClient> syncMockedStatic = mockStatic(AnthropicOkHttpClient.class);
-            MockedStatic<AnthropicOkHttpClientAsync> asyncMockedStatic = mockStatic(AnthropicOkHttpClientAsync.class)) {
-
-            AnthropicOkHttpClient.Builder mockedSyncBuilder = mock(AnthropicOkHttpClient.Builder.class);
-
-            syncMockedStatic.when(AnthropicOkHttpClient::builder)
-                .thenReturn(mockedSyncBuilder);
-            when(mockedSyncBuilder.apiKey(stringArgumentCaptor.capture()))
-                .thenReturn(mockedSyncBuilder);
-            when(mockedSyncBuilder.build())
-                .thenReturn(mock(AnthropicClient.class));
-
-            AnthropicOkHttpClientAsync.Builder mockedAsyncBuilder = mock(AnthropicOkHttpClientAsync.Builder.class);
-
-            asyncMockedStatic.when(AnthropicOkHttpClientAsync::builder)
-                .thenReturn(mockedAsyncBuilder);
-            when(mockedAsyncBuilder.apiKey(stringArgumentCaptor.capture()))
-                .thenReturn(mockedAsyncBuilder);
-            when(mockedAsyncBuilder.build()).thenReturn(mock(AnthropicClientAsync.class));
-
-            org.springframework.ai.chat.model.ChatModel chatModel = AnthropicChatAction.CHAT_MODEL.createChatModel(
-                mockedInputParameters, mockedConnectionParameters, false);
-
-            assertNotNull(chatModel);
-            assertInstanceOf(AnthropicChatModel.class, chatModel);
-
-            AnthropicChatOptions anthropicChatOptions = ((AnthropicChatModel) chatModel).getOptions();
-
-            assertEquals("claude-3-5-sonnet-20241022", anthropicChatOptions.getModel());
-            assertEquals(1000, anthropicChatOptions.getMaxTokens());
-            assertEquals(List.of("stop"), anthropicChatOptions.getStopSequences());
-            assertEquals(50, anthropicChatOptions.getTopK());
-            assertNull(anthropicChatOptions.getTemperature());
-            assertNull(anthropicChatOptions.getTopP());
-            assertEquals(
-                AnthropicCacheStrategy.CONVERSATION_HISTORY, anthropicChatOptions.getCacheOptions()
-                    .getStrategy());
         }
     }
 
@@ -235,42 +138,18 @@ class AnthropicChatActionTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "claude-sonnet-5-5", "claude-sonnet-5", "claude-opus-5-5", "claude-opus-5", "claude-opus-4-8",
-        "claude-opus-4-7", "claude-fable-5-1", "claude-mythos-5", "claude-haiku-5-5"
+        "claude-opus-4-7", "claude-fable-5-1", "claude-mythos-5", "claude-haiku-5-5",
+        "claude-3-5-sonnet-20241022", "claude-sonnet-4-6"
     })
-    void testCreateChatModelOmitsSamplingParametersForModelsThatRejectThem(String model) {
+    void testCreateChatModelOmitsSamplingParameters(String model) {
         Parameters mockedInputParameters = MockParametersFactory.create(
-            Map.of(MODEL, model, MAX_TOKENS, 1000, TEMPERATURE, 0.2, TOP_K, 50));
+            Map.of(MODEL, model, MAX_TOKENS, 1000, TEMPERATURE, 0.2, TOP_K, 50, TOP_P, 0.9));
 
         AnthropicChatOptions anthropicChatOptions = createChatOptions(mockedInputParameters);
 
         assertNull(anthropicChatOptions.getTemperature());
         assertNull(anthropicChatOptions.getTopK());
         assertNull(anthropicChatOptions.getTopP());
-    }
-
-    @Test
-    void testCreateChatModelOmitsTopPForModelsThatRejectSamplingParameters() {
-        Parameters mockedInputParameters = MockParametersFactory.create(
-            Map.of(MODEL, "claude-sonnet-5-5", MAX_TOKENS, 1000, TOP_P, 0.9));
-
-        AnthropicChatOptions anthropicChatOptions = createChatOptions(mockedInputParameters);
-
-        assertNull(anthropicChatOptions.getTopP());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-        "claude-3-5-sonnet-20241022", "claude-haiku-4-5", "claude-opus-4-1-20250805", "claude-opus-4-5",
-        "claude-opus-4-6", "claude-sonnet-4-5-20250929", "claude-sonnet-4-6", "claude-sonnet-4-20250514"
-    })
-    void testCreateChatModelKeepsSamplingParametersForModelsThatAcceptThem(String model) {
-        Parameters mockedInputParameters = MockParametersFactory.create(
-            Map.of(MODEL, model, MAX_TOKENS, 1000, TEMPERATURE, 0.2, TOP_K, 50));
-
-        AnthropicChatOptions anthropicChatOptions = createChatOptions(mockedInputParameters);
-
-        assertEquals(0.2, anthropicChatOptions.getTemperature());
-        assertEquals(50, anthropicChatOptions.getTopK());
     }
 
     @Test

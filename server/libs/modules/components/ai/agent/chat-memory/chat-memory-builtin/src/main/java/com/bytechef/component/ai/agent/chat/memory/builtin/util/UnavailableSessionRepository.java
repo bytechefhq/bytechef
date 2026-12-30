@@ -21,10 +21,10 @@ import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
 
 /**
  * @author Ivica Cardic
@@ -53,7 +53,7 @@ final class UnavailableSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<Session> findByUserId(String userId) {
+    public List<Session> findByMetadata(String name, String value) {
         throw new IllegalStateException(reason);
     }
 
@@ -73,7 +73,7 @@ final class UnavailableSessionRepository implements SessionRepository {
     }
 
     @Override
-    public boolean applyCompaction(String sessionId, CompactionPlan plan, long expectedVersion) {
+    public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
         throw new IllegalStateException(reason);
     }
 
@@ -88,7 +88,7 @@ final class UnavailableSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<SessionEvent> findEventsByUserId(String userId, EventFilter filter) {
+    public List<SessionEvent> searchEvents(String sessionId, EventQuery query) {
         throw new IllegalStateException(reason);
     }
 }

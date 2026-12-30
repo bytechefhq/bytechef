@@ -11,30 +11,31 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.EventQuery;
 import org.springframework.ai.session.Session;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.session.SessionRepository;
-import org.springframework.ai.session.compaction.CompactionPlan;
 
 /**
+ * Stores a user message that {@link #withEventAttributes} marked under the marked event id and with the marked event
+ * metadata, since the session memory advisor generates the id itself. The marks are not stored with the message.
+ *
  * @version ee
  *
  * @author Ivica Cardic
  */
 final class UserEventMetadataSessionRepository implements SessionRepository {
 
+    private static final String EVENT_ID_MESSAGE_METADATA_KEY = "aiHubEventId";
+    private static final String EVENT_METADATA_MESSAGE_METADATA_KEY = "aiHubEventMetadata";
+
     private final SessionRepository delegate;
-    private final Map<String, Map<String, Object>> pendingMetadata = new ConcurrentHashMap<>();
 
     UserEventMetadataSessionRepository(SessionRepository delegate) {
         this.delegate = delegate;
-    }
-
-    void putPendingMetadata(String eventId, Map<String, Object> metadata) {
-        pendingMetadata.put(eventId, metadata);
     }
 
     @Override
@@ -53,8 +54,8 @@ final class UserEventMetadataSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<Session> findByUserId(String userId) {
-        return delegate.findByUserId(userId);
+    public List<Session> findByMetadata(String name, String value) {
+        return delegate.findByMetadata(name, value);
     }
 
     @Override
@@ -67,38 +68,27 @@ final class UserEventMetadataSessionRepository implements SessionRepository {
         return delegate.deleteExpiredSessions(now);
     }
 
-    @Override
-    public void appendEvent(SessionEvent event) {
-        Map<String, Object> metadata = pendingMetadata.remove(event.getId());
+    static UserMessage withEventAttributes(
+        UserMessage userMessage, String eventId, Map<String, Object> eventMetadata) {
 
-        if (metadata == null) {
-            delegate.appendEvent(event);
+        Map<String, Object> messageMetadata = new HashMap<>(userMessage.getMetadata());
 
-            return;
-        }
+        messageMetadata.put(EVENT_ID_MESSAGE_METADATA_KEY, eventId);
+        messageMetadata.put(EVENT_METADATA_MESSAGE_METADATA_KEY, eventMetadata);
 
-        Map<String, Object> mergedMetadata = new HashMap<>();
-
-        if (event.getMetadata() != null) {
-            mergedMetadata.putAll(event.getMetadata());
-        }
-
-        mergedMetadata.putAll(metadata);
-
-        delegate.appendEvent(
-            SessionEvent.builder()
-                .id(event.getId())
-                .sessionId(event.getSessionId())
-                .timestamp(event.getTimestamp())
-                .message(event.getMessage())
-                .metadata(mergedMetadata)
-                .archived(event.isArchived())
-                .build());
+        return userMessage.mutate()
+            .metadata(messageMetadata)
+            .build();
     }
 
     @Override
-    public boolean applyCompaction(String sessionId, CompactionPlan compactionPlan, long expectedVersion) {
-        return delegate.applyCompaction(sessionId, compactionPlan, expectedVersion);
+    public void appendEvent(SessionEvent event) {
+        delegate.appendEvent(applyEventAttributes(event));
+    }
+
+    @Override
+    public boolean appendEvents(String sessionId, List<SessionEvent> events, long expectedVersion) {
+        return delegate.appendEvents(sessionId, events, expectedVersion);
     }
 
     @Override
@@ -112,7 +102,38 @@ final class UserEventMetadataSessionRepository implements SessionRepository {
     }
 
     @Override
-    public List<SessionEvent> findEventsByUserId(String userId, EventFilter eventFilter) {
-        return delegate.findEventsByUserId(userId, eventFilter);
+    public List<SessionEvent> searchEvents(String sessionId, EventQuery query) {
+        return delegate.searchEvents(sessionId, query);
+    }
+
+    private static SessionEvent applyEventAttributes(SessionEvent event) {
+        if (!event.hasMessage() || !(event.getMessage() instanceof UserMessage userMessage)) {
+            return event;
+        }
+
+        Map<String, Object> messageMetadata = new HashMap<>(userMessage.getMetadata());
+
+        if (!(messageMetadata.remove(EVENT_ID_MESSAGE_METADATA_KEY) instanceof String eventId)) {
+            return event;
+        }
+
+        Map<String, Object> eventMetadata = new HashMap<>(event.getMetadata());
+
+        if (messageMetadata.remove(EVENT_METADATA_MESSAGE_METADATA_KEY) instanceof Map<?, ?> markedEventMetadata) {
+            markedEventMetadata.forEach((key, value) -> eventMetadata.put(String.valueOf(key), value));
+        }
+
+        return SessionEvent.builder()
+            .id(eventId)
+            .sessionId(event.getSessionId())
+            .timestamp(event.getTimestamp())
+            .type(event.getType())
+            .message(
+                userMessage.mutate()
+                    .metadata(messageMetadata)
+                    .build())
+            .payload(event.getPayload())
+            .metadata(eventMetadata)
+            .build();
     }
 }

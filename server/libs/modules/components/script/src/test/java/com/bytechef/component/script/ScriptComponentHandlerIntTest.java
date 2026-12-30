@@ -106,7 +106,7 @@ import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -544,7 +544,7 @@ public class ScriptComponentHandlerIntTest {
         WRITTEN_ITEMS.clear();
 
         DataStreamStreamActionDefinition actionDefinition = DataStreamStreamAction.of(
-            mock(org.springframework.batch.core.job.Job.class), mock(JobLauncher.class),
+            mock(org.springframework.batch.core.job.Job.class), mock(JobOperator.class),
             new InMemoryBatchJobFactory(
                 clusterElementDefinitionService, contextFactory, new DataStreamJobExecutionListener()));
 

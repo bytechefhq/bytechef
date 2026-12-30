@@ -71,7 +71,7 @@ public class ClusterElementSubagentExecutor implements SubagentExecutor {
 
         ChatClient chatClient = ChatClient.builder(chatModel)
             .defaultAdvisors(new TextGenerationFirstAdvisor())
-            .defaultToolCallbacks(toolCallbacks)
+            .defaultTools(toolCallbacks)
             .build();
 
         return chatClient.prompt()

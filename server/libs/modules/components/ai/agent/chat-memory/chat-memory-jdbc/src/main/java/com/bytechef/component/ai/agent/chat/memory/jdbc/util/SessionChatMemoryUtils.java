@@ -136,8 +136,12 @@ public class SessionChatMemoryUtils {
     }
 
     public static void initializeSchema(DataSource dataSource) {
+        String schemaScript = resolveSchemaScript(dataSource);
+
+        LegacySessionSchemaUpgrader.upgrade(dataSource, getDatabaseProductName(dataSource));
+
         ResourceDatabasePopulator resourceDatabasePopulator = new ResourceDatabasePopulator(
-            new ClassPathResource(resolveSchemaScript(dataSource)));
+            new ClassPathResource(schemaScript));
 
         DatabasePopulatorUtils.execute(resourceDatabasePopulator, dataSource);
     }

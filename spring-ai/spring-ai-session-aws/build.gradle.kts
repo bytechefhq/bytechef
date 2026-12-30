@@ -15,7 +15,7 @@ dependencies {
 
     compileOnly("org.jspecify:jspecify")
 
-    implementation(libs.findLibrary("org.springaicommunity.spring.ai.session").get())
+    implementation("org.springframework.ai:spring-ai-session")
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework.ai:spring-ai-model")
     implementation("software.amazon.awssdk:s3")
@@ -24,6 +24,7 @@ dependencies {
     testImplementation("ch.qos.logback:logback-classic")
     testImplementation("org.mockito:mockito-core")
     testImplementation("org.mockito:mockito-junit-jupiter")
+    testImplementation("org.springframework.ai:spring-ai-test")
     testImplementation("org.testcontainers:localstack:${libs.findVersion("testcontainers").get()}")
     testImplementation("org.testcontainers:junit-jupiter:${libs.findVersion("testcontainers").get()}")
     testImplementation("software.amazon.awssdk:s3")

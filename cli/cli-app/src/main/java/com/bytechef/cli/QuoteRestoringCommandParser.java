@@ -61,7 +61,7 @@ class QuoteRestoringCommandParser implements CommandParser {
             builder.addArgument(
                 new CommandArgument(
                     argument.index(), argument.description(), argument.defaultValue(),
-                    decodeQuotes(argument.value()), argument.type()));
+                    decodeQuotes(argument.value()), argument.type(), argument.variadic()));
         }
 
         return builder.build();

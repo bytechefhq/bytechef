@@ -22,7 +22,7 @@ import static com.bytechef.component.definition.ComponentDsl.action;
 import com.bytechef.component.datastream.action.definition.DataStreamStreamActionDefinition;
 import com.bytechef.component.datastream.batch.InMemoryBatchJobFactory;
 import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 
 /**
  * @author Ivica Cardic
@@ -30,14 +30,14 @@ import org.springframework.batch.core.launch.JobLauncher;
 public class DataStreamStreamAction {
 
     public static DataStreamStreamActionDefinition of(
-        Job job, JobLauncher jobLauncher, InMemoryBatchJobFactory inMemoryBatchJobFactory) {
+        Job job, JobOperator jobOperator, InMemoryBatchJobFactory inMemoryBatchJobFactory) {
 
         return new DataStreamStreamActionDefinition(
             action(STREAM)
                 .title("Stream Data")
                 .description("Stream large volume of data between source and destination applications.")
                 .help("", "https://docs.bytechef.io/reference/components/data-stream_v1#stream-data"),
-            job, jobLauncher, inMemoryBatchJobFactory);
+            job, jobOperator, inMemoryBatchJobFactory);
     }
 
 }

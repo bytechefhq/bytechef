@@ -50,7 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.batch.core.job.Job;
-import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -172,13 +172,12 @@ class JdbcDataStreamIntTest {
         stream(sourceParameters, Map.of("schema", "public", "table", "contact_destination", "columns", columns));
     }
 
-    @SuppressWarnings("removal")
     private void stream(Map<String, ?> sourceParameters, Map<String, ?> destinationParameters) throws Exception {
         InMemoryBatchJobFactory inMemoryBatchJobFactory = new InMemoryBatchJobFactory(
             clusterElementDefinitionService, mock(ContextFactory.class), new DataStreamJobExecutionListener());
 
         DataStreamStreamActionDefinition actionDefinition = DataStreamStreamAction.of(
-            mock(Job.class), mock(JobLauncher.class), inMemoryBatchJobFactory);
+            mock(Job.class), mock(JobOperator.class), inMemoryBatchJobFactory);
 
         ActionContextAware actionContext = mock(ActionContextAware.class);
 

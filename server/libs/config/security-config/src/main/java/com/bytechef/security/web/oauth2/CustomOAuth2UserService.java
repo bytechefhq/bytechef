@@ -27,10 +27,6 @@ import java.util.Locale;
 import java.util.Map;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
@@ -38,8 +34,8 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestTemplate;
 
 /**
  * Custom OAuth2UserService that integrates OAuth2 provider users with the internal ByteChef user model. On each OAuth2
@@ -55,7 +51,7 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
     private static final String GITHUB_EMAILS_URL = "https://api.github.com/user/emails";
 
     private final AuthorityService authorityService;
-    private final RestTemplate restTemplate;
+    private final RestClient restClient;
     private final UserService userService;
 
     @SuppressFBWarnings("EI")
@@ -67,7 +63,9 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         requestFactory.setConnectTimeout(Duration.ofSeconds(5));
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
 
-        this.restTemplate = new RestTemplate(requestFactory);
+        this.restClient = RestClient.builder()
+            .requestFactory(requestFactory)
+            .build();
         this.userService = userService;
     }
 
@@ -196,16 +194,12 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         String accessToken = userRequest.getAccessToken()
             .getTokenValue();
 
-        HttpHeaders headers = new HttpHeaders();
-
-        headers.setBearerAuth(accessToken);
-
         try {
-            ResponseEntity<List<Map<String, Object>>> response = restTemplate.exchange(
-                GITHUB_EMAILS_URL, HttpMethod.GET, new HttpEntity<>(headers),
-                new ParameterizedTypeReference<>() {});
-
-            List<Map<String, Object>> emails = response.getBody();
+            List<Map<String, Object>> emails = restClient.get()
+                .uri(GITHUB_EMAILS_URL)
+                .headers(httpHeaders -> httpHeaders.setBearerAuth(accessToken))
+                .retrieve()
+                .body(new ParameterizedTypeReference<>() {});
 
             if (emails == null) {
                 return null;

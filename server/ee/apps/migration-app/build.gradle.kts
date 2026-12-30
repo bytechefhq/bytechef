@@ -20,9 +20,14 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
+val chatMemoryJdbcConfigProject = project(":server:libs:config:ai-chat-memory-config:ai-chat-memory-jdbc-config")
 val dataTableServiceProject = project(":server:libs:platform:platform-data-table:platform-data-table-service")
 
 val syncLiquibaseCustomChanges by tasks.registering(Sync::class) {
+    from(chatMemoryJdbcConfigProject.layout.projectDirectory.dir("src/main/java")) {
+        include("com/bytechef/ai/chat/memory/jdbc/migration/**")
+    }
+
     from(dataTableServiceProject.layout.projectDirectory.dir("src/main/java")) {
         include("com/bytechef/platform/data/table/configuration/migration/**")
     }
@@ -46,6 +51,7 @@ dependencies {
     implementation(project(":server:libs:core:commons:commons-data"))
     implementation(project(":server:libs:platform:platform-configuration:platform-configuration-api"))
     implementation(project(":server:libs:platform:platform-data-table:platform-data-table-api"))
+    implementation(project(":spring-ai:spring-ai-session-store"))
 
     runtimeOnly("org.postgresql:postgresql")
 
