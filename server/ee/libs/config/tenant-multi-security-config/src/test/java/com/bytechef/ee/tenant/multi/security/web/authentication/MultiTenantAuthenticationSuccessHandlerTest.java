@@ -79,7 +79,7 @@ class MultiTenantAuthenticationSuccessHandlerTest {
 
     @Test
     void testSignInWithLoginResolvesTenantByLogin() {
-        when(tenantService.getTenantIdsByUserLogin("jane")).thenReturn(List.of("000003"));
+        when(tenantService.getTenantIdsByUserLogin("Jane")).thenReturn(List.of("000003"));
 
         MockHttpServletRequest request = createLoginRequest("Jane");
         MockHttpServletResponse response = new MockHttpServletResponse();

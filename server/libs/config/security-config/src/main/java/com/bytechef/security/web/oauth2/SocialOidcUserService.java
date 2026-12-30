@@ -60,11 +60,7 @@ public class SocialOidcUserService extends OidcUserService {
             throw new OAuth2AuthenticationException("No user returned by OIDC provider");
         }
 
-        String email = oidcUser.getEmail();
-
-        if (email == null) {
-            throw new OAuth2AuthenticationException("Email not available from OIDC provider");
-        }
+        String email = SocialUserResolver.getVerifiedEmail(oidcUser.getClaims());
 
         String registrationId = userRequest.getClientRegistration()
             .getRegistrationId();
@@ -81,6 +77,6 @@ public class SocialOidcUserService extends OidcUserService {
             .map(SimpleGrantedAuthority::new)
             .toList();
 
-        return new CustomOidcUser(user.getLogin(), grantedAuthorities, oidcUser);
+        return new CustomOidcUser(user.getLogin(), grantedAuthorities, oidcUser, email != null);
     }
 }

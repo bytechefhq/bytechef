@@ -67,7 +67,24 @@ public final class SsoTenantUserResolver {
             tenantIds.getFirst(),
             () -> userService.fetchUserByEmail(email)
                 .filter(user -> login.equals(user.getLogin()))
+                .flatMap(this::activateUser)
                 .flatMap(this::createTenantUser));
+    }
+
+    private Optional<User> activateUser(User user) {
+        if (user.isActivated()) {
+            return Optional.of(user);
+        }
+
+        Optional<User> activatedUser = userService.activatePendingUser(user.getId());
+
+        if (activatedUser.isEmpty()) {
+            log.warn(
+                "Refusing the SSO sign-in of user {} of tenant {}: the user is deactivated", user.getId(),
+                TenantContext.getCurrentTenantId());
+        }
+
+        return activatedUser;
     }
 
     private Optional<TenantUser> createTenantUser(User user) {

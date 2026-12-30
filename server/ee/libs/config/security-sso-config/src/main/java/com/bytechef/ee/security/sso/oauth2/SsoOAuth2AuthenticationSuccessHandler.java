@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.security.sso.oauth2;
 
+import com.bytechef.ee.security.sso.SsoSecurityContextUtils;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -21,7 +22,6 @@ import java.io.IOException;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
@@ -100,15 +100,18 @@ public class SsoOAuth2AuthenticationSuccessHandler implements AuthenticationSucc
 
         TenantUser tenantUser = optionalTenantUser.get();
 
+        Authentication tenantUserAuthentication = SsoSecurityContextUtils.createAuthentication(
+            tenantUser, authentication);
+
         if (tenantService.isMultiTenantEnabled()) {
             HttpSession session = request.getSession();
 
             session.setAttribute(TenantConstants.CURRENT_TENANT_ID, tenantUser.getTenantId());
+
+            SsoSecurityContextUtils.saveAuthentication(tenantUserAuthentication, request, response);
         }
 
-        rememberMeServices.loginSuccess(
-            request, response,
-            UsernamePasswordAuthenticationToken.authenticated(tenantUser, null, tenantUser.getAuthorities()));
+        rememberMeServices.loginSuccess(request, response, tenantUserAuthentication);
 
         return true;
     }

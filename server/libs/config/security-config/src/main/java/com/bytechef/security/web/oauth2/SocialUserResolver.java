@@ -19,7 +19,11 @@ package com.bytechef.security.web.oauth2;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
+import java.util.Map;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 
@@ -36,10 +40,42 @@ import org.springframework.security.oauth2.core.OAuth2Error;
  */
 public final class SocialUserResolver {
 
+    private static final String EMAIL_NOT_ACCEPTED_ERROR_CODE = "email_not_accepted";
     private static final String ACCOUNT_NOT_PROVISIONED_ERROR_CODE = "account_not_provisioned";
     private static final String SIGN_IN_FAILED_ERROR_CODE = "sign_in_failed";
 
+    private static final String EMAIL = "email";
+    private static final String EMAIL_VERIFIED = "email_verified";
+
+    private static final Logger log = LoggerFactory.getLogger(SocialUserResolver.class);
+
     private SocialUserResolver() {
+    }
+
+    public static @Nullable String getEmailUnlessUnverified(Map<String, Object> claims) {
+        return isEmailUnverified(claims) ? null : getEmail(claims);
+    }
+
+    public static @Nullable String getVerifiedEmail(Map<String, Object> claims) {
+        String emailVerified = getEmailVerified(claims);
+
+        return emailVerified.equals("true") ? getEmail(claims) : null;
+    }
+
+    static void refuseUnverifiedEmail(String registrationId, Map<String, Object> claims) {
+        if (isEmailUnverified(claims)) {
+            logRefusedUnverifiedEmail(registrationId, claims);
+
+            throw new OAuth2AuthenticationException(
+                new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE),
+                "The email is not verified by the provider " + registrationId);
+        }
+    }
+
+    public static void logRefusedUnverifiedEmail(String registrationId, Map<String, Object> claims) {
+        if (isEmailUnverified(claims)) {
+            log.warn("Refusing a sign-in through {}: the provider sent email_verified false", registrationId);
+        }
     }
 
     /**
@@ -50,8 +86,8 @@ public final class SocialUserResolver {
      * authorities it already holds.
      */
     static User resolveInvitedUser(
-        UserService userService, String email, String firstName, String lastName, String imageUrl, String authProvider,
-        String providerId) {
+        UserService userService, @Nullable String email, String firstName, String lastName, String imageUrl,
+        String authProvider, String providerId) {
 
         return resolveUser(
             userService, email, firstName, lastName, imageUrl, authProvider, providerId, false,
@@ -64,20 +100,38 @@ public final class SocialUserResolver {
      * auto-provisioning off gets a rejected login rather than a provisioned account.
      */
     public static User resolveUser(
-        UserService userService, String email, String firstName, String lastName, String imageUrl, String authProvider,
-        String providerId, boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
+        UserService userService, @Nullable String email, String firstName, String lastName, String imageUrl,
+        String authProvider, String providerId, boolean autoProvision, String defaultAuthority,
+        @Nullable Long identityProviderId) {
 
         try {
             return userService.findOrCreateSocialUser(
                 email, firstName, lastName, imageUrl, authProvider, providerId, autoProvision, defaultAuthority,
                 identityProviderId);
         } catch (IllegalStateException illegalStateException) {
+            String description = email == null
+                ? "The provider " + authProvider + " supplied no verified email address"
+                : "No ByteChef account exists for " + email;
+
             throw new OAuth2AuthenticationException(
-                new OAuth2Error(ACCOUNT_NOT_PROVISIONED_ERROR_CODE, "No ByteChef account exists for " + email, null),
-                illegalStateException);
+                new OAuth2Error(ACCOUNT_NOT_PROVISIONED_ERROR_CODE, description, null), illegalStateException);
         } catch (RuntimeException runtimeException) {
             throw new OAuth2AuthenticationException(
                 new OAuth2Error(SIGN_IN_FAILED_ERROR_CODE), "The sign-in failed", runtimeException);
         }
+    }
+
+    private static @Nullable String getEmail(Map<String, Object> claims) {
+        return claims.get(EMAIL) instanceof String email ? email : null;
+    }
+
+    private static boolean isEmailUnverified(Map<String, Object> claims) {
+        String emailVerified = getEmailVerified(claims);
+
+        return emailVerified.equals("false");
+    }
+
+    private static String getEmailVerified(Map<String, Object> claims) {
+        return UserIdentifierUtils.normalize(String.valueOf(claims.get(EMAIL_VERIFIED)));
     }
 }

@@ -125,8 +125,7 @@ class SocialLoginIntTest {
 
     @AfterEach
     void afterEach() {
-        userRepository.findLockedByEmailIgnoreCase(EMAIL)
-            .ifPresent(userRepository::delete);
+        userRepository.deleteAll(userRepository.findAllByEmailIgnoreCaseOrderById(EMAIL));
     }
 
     @ParameterizedTest

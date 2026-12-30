@@ -205,18 +205,111 @@ class UserAccountFacadeTest {
 
         userDTO.setEmail(EMAIL);
 
-        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of("000002"));
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.tenantIdsByUserEmailExist(EMAIL)).thenReturn(true);
 
-        TenantContext.runWithTenantId("000001", () -> assertThatThrownBy(
-            () -> userAccountFacade.updateAccount(userDTO)).isInstanceOf(EmailAlreadyUsedException.class));
+        assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+            .isInstanceOf(EmailAlreadyUsedException.class);
 
         verify(userService, never()).update(any(), any(), any(), any(), any());
 
+        user.setEmail(EMAIL);
+
+        when(userService.getUsersBySimilarEmail(EMAIL)).thenReturn(List.of(user));
         when(userService.getUser(1L)).thenReturn(user);
 
-        TenantContext.runWithTenantId("000002", () -> userAccountFacade.updateAccount(userDTO));
+        assertThat(userAccountFacade.updateAccount(userDTO)).isSameAs(user);
 
         verify(userService).update(null, null, EMAIL, null, null);
+    }
+
+    @Test
+    void testUpdateAccountOfALookAlikeUserRefusesASimilarEmailOfAnotherTenant() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("sister@example.com");
+
+        user.setEmail("s\u0131ster@example.com");
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsBySimilarUserEmail("sister@example.com"))
+            .thenReturn(List.of("000001", "000002"));
+        when(userService.getUsersBySimilarEmail("sister@example.com")).thenReturn(List.of(user));
+
+        TenantContext.runWithTenantId(
+            "000001",
+            () -> assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+                .isInstanceOf(EmailAlreadyUsedException.class));
+
+        verify(userService, never()).update(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testUpdateAccountOfALookAlikeUserIgnoresTheOwnTenant() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("sister@example.com");
+
+        user.setEmail("s\u0131ster@example.com");
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsBySimilarUserEmail("sister@example.com")).thenReturn(List.of("000001"));
+        when(userService.getUsersBySimilarEmail("sister@example.com")).thenReturn(List.of(user));
+
+        TenantContext.runWithTenantId("000001", () -> userAccountFacade.updateAccount(userDTO));
+
+        verify(userService).update(null, null, "sister@example.com", null, null);
+    }
+
+    @Test
+    void testUpdateAccountRefusesAnEmailThatLooksLikeAnotherUsersEmail() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("s\u0131ster@example.com");
+
+        when(userService.getUsersBySimilarEmail(userDTO.getEmail()))
+            .thenReturn(List.of(createUser("sister", "sister@example.com")));
+
+        assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+
+        verify(userService, never()).update(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void testUpdateAccountRefusesTheEmailOfAUserWhoseLoginLooksLikeTheCurrentLogin() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail(EMAIL);
+
+        when(userService.getUsersBySimilarEmail(EMAIL)).thenReturn(List.of(createUser("u\u017Fer", EMAIL)));
+
+        assertThatThrownBy(() -> userAccountFacade.updateAccount(userDTO))
+            .isInstanceOf(EmailAlreadyUsedException.class);
+    }
+
+    @Test
+    void testUpdateAccountWithAnUnchangedEmailWorksWhenALookAlikeExists() {
+        AdminUserDTO userDTO = new AdminUserDTO();
+
+        userDTO.setEmail("User@example.com");
+
+        user.setEmail(EMAIL);
+
+        when(userService.getUsersBySimilarEmail("User@example.com"))
+            .thenReturn(List.of(createUser("other", "u\u017Fer@example.com"), user));
+
+        userAccountFacade.updateAccount(userDTO);
+
+        verify(userService).update(null, null, "User@example.com", null, null);
+    }
+
+    private static User createUser(String login, String email) {
+        User createdUser = new User();
+
+        createdUser.setEmail(email);
+        createdUser.setLogin(login);
+
+        return createdUser;
     }
 }
