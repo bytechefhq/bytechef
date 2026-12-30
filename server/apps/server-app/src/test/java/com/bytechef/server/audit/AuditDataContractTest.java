@@ -123,6 +123,7 @@ class AuditDataContractTest {
         Map.entry("AiHubChatFacadeImpl.createWorkflowChat", DELEGATES),
         Map.entry("AiHubChatFacadeImpl.decideWorkflowChatApproval", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.deleteChat", DELEGATES),
+        Map.entry("AiHubChatFacadeImpl.followWorkflowChatRequests", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.generateChatTitle", CHAT_METADATA),
         Map.entry("AiHubChatFacadeImpl.startTurn", CHAT_TURN),
         Map.entry("AiHubChatFacadeImpl.truncateChatMessages", CHAT_TURN),
