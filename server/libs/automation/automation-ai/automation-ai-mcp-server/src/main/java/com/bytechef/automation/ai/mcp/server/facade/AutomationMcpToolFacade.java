@@ -56,6 +56,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -284,6 +285,10 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
             return clusterElementDefinitionFacade.listMcpTools(
                 mcpComponent.getComponentName(), mcpComponent.getComponentVersion(), mcpTool.getName(),
                 mcpTool.getParameters(), mcpComponent.getConnectionId());
+        } catch (ComponentDisabledException componentDisabledException) {
+            log.debug("MCP tool {} offers no tools: {}", mcpTool.getId(), componentDisabledException.getMessage());
+
+            return List.of();
         } catch (RuntimeException runtimeException) {
             log.warn(
                 "Skipping the tool name check of MCP tool {} ({}/{}): its remote tools could not be listed: {}",
@@ -1015,6 +1020,10 @@ public class AutomationMcpToolFacade extends AbstractToolFacade implements McpTo
 
         try {
             return new RemoteTools(List.copyOf(remoteToolsLister.apply(remoteToolsKey)), false);
+        } catch (ComponentDisabledException exception) {
+            log.debug("MCP tool {} offers no tools: {}", remoteToolsKey.mcpToolId(), exception.getMessage());
+
+            return new RemoteTools(List.of(), false);
         } catch (RuntimeException exception) {
             log.warn(
                 "Listing the tools of MCP tool {} ({}/{}) failed, next attempt in {}: {}", remoteToolsKey.mcpToolId(),
