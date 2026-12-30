@@ -101,7 +101,45 @@ class StoppedCallerApplicationEventListenerTest {
 
         publish(CALLER_JOB_ID, Job.Status.STOPPED);
 
-        verify(jobFacade, never()).stopJob(anyLong());
+        verifyNoInteractions(jobFacade, jobResumeFacade, taskExecutionService);
+        verify(jobService).fetchJob(CHILD_JOB_ID);
+        verify(jobService, never()).getJob(CHILD_JOB_ID);
+    }
+
+    @Test
+    void testStoppedCallerIsReadOnceForAllItsWorkflows() {
+        mockCaller(Job.Status.STOPPED, TaskExecution.Status.CANCELLED);
+        mockChildren(CHILD_JOB_ID, OTHER_CHILD_JOB_ID);
+        mockChild(CHILD_JOB_ID, Job.Status.STARTED);
+        mockChild(OTHER_CHILD_JOB_ID, Job.Status.STARTED);
+
+        publish(CALLER_JOB_ID, Job.Status.STOPPED);
+
+        verify(jobFacade).stopJob(CHILD_JOB_ID);
+        verify(jobFacade).stopJob(OTHER_CHILD_JOB_ID);
+        verify(jobService).fetchJob(CALLER_JOB_ID);
+        verifyNoInteractions(taskExecutionService);
+    }
+
+    @Test
+    void testAStopHandledAfterTheCallerFailedLeavesItsWorkflow() {
+        mockCaller(Job.Status.FAILED, TaskExecution.Status.CANCELLED);
+        mockChildren(CHILD_JOB_ID);
+        mockChild(CHILD_JOB_ID, Job.Status.STARTED);
+
+        publish(CALLER_JOB_ID, Job.Status.STOPPED);
+
+        verifyNoInteractions(jobFacade, jobResumeFacade);
+    }
+
+    @Test
+    void testWorkflowCreatedByACallerThatFailedSinceRuns() {
+        mockCaller(Job.Status.FAILED, TaskExecution.Status.CANCELLED);
+        mockChild(CHILD_JOB_ID, Job.Status.CREATED);
+
+        publish(CHILD_JOB_ID, Job.Status.CREATED);
+
+        verifyNoInteractions(jobFacade, jobResumeFacade);
     }
 
     @Test
