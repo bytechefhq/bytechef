@@ -11,6 +11,7 @@ import com.bytechef.ee.automation.app.domain.AppConversation;
 import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -28,6 +29,8 @@ public interface AppConversationService {
 
     void deleteMessages(long conversationId);
 
+    boolean disown(long conversationId, long userId);
+
     Optional<AppConversationMessage> fetchAnswer(long answerId);
 
     Optional<AppConversationMessage> fetchAnswerByJobId(long jobId);
@@ -42,6 +45,8 @@ public interface AppConversationService {
     boolean finishAnswer(long answerId, AppConversationMessageState state);
 
     boolean finishAnswer(long answerId, AppConversationMessageState state, String text);
+
+    List<AppConversationSummary> getConversations(long appInstanceId, long userId, String agentKey, int limit);
 
     List<AppConversation> getExpiredConversations(Instant lastMessageBefore, int limit);
 

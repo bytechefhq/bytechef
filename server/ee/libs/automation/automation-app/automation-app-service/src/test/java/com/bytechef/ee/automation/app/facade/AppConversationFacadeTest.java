@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,12 +41,14 @@ import com.bytechef.ee.automation.app.domain.AppConversationEndReason;
 import com.bytechef.ee.automation.app.domain.AppConversationMessage;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageRole;
 import com.bytechef.ee.automation.app.domain.AppConversationMessageState;
+import com.bytechef.ee.automation.app.domain.AppConversationSummary;
 import com.bytechef.ee.automation.app.domain.AppHostingTarget;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
@@ -86,6 +89,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -578,6 +582,60 @@ class AppConversationFacadeTest {
     }
 
     @Test
+    void testDeletingStopsTheRunningAnswer() {
+        answer.setJobId(JOB_ID);
+
+        when(appConversationService.fetchConversation(CONVERSATION_ID, APP_INSTANCE_ID, USER_ID))
+            .thenReturn(Optional.of(newConversation()));
+        when(appConversationService.disown(CONVERSATION_ROW_ID, USER_ID)).thenReturn(true);
+        when(appConversationService.getMessages(CONVERSATION_ROW_ID, 1)).thenReturn(List.of(answer));
+
+        appConversationFacade.deleteConversation(CONVERSATION_ID);
+
+        InOrder inOrder = inOrder(appConversationService, appChatJobStopper);
+
+        inOrder.verify(appConversationService)
+            .disown(CONVERSATION_ROW_ID, USER_ID);
+        inOrder.verify(appConversationService)
+            .updateEndReason(ANSWER_ID, AppConversationEndReason.PERSON);
+        inOrder.verify(appChatJobStopper)
+            .stop(JOB_ID);
+
+        ExternalInvocationEvent event = captureEvent();
+
+        assertThat(event.source()).isEqualTo(ExternalInvocationSource.APP_AGENT);
+        assertThat(event.operationName()).isEqualTo("delete conversation");
+        assertThat(event.userId()).isEqualTo(USER_ID);
+    }
+
+    @Test
+    void testDeletingTwiceAtOnceIsNotFound() {
+        when(appConversationService.fetchConversation(CONVERSATION_ID, APP_INSTANCE_ID, USER_ID))
+            .thenReturn(Optional.of(newConversation()));
+
+        assertError(
+            () -> appConversationFacade.deleteConversation(CONVERSATION_ID), AppErrorType.APP_CONVERSATION_NOT_FOUND);
+
+        verifyNoInteractions(appChatJobStopper, externalInvocationRecorder);
+    }
+
+    @Test
+    void testListNeedsNoAgentAndCutsTheTitles() {
+        when(appConversationService.getConversations(APP_INSTANCE_ID, USER_ID, AGENT_KEY, 50)).thenReturn(
+            List.of(
+                new AppConversationSummary("a", "  Which\n\norders  are late? ", NOW, ANSWER_ID),
+                new AppConversationSummary("b", "x".repeat(79) + "\uD83D\uDE00", NOW, null),
+                new AppConversationSummary("c", null, NOW, null)));
+
+        assertThat(appConversationFacade.getConversations(AGENT_KEY)).containsExactly(
+            new AppConversationSummaryDTO("a", "Which orders are late?", NOW, true),
+            new AppConversationSummaryDTO("b", "x".repeat(79), NOW, false),
+            new AppConversationSummaryDTO("c", "", NOW, false));
+
+        verifyNoInteractions(appAgentResolver);
+    }
+
+    @Test
     void testAuditLineHasNoText() {
         when(appConversationService.startAnswer(CONVERSATION_ROW_ID, CLIENT_MESSAGE_ID, "my secret"))
             .thenReturn(answer);
@@ -604,6 +662,8 @@ class AppConversationFacadeTest {
         assertError(() -> appConversationFacade.getConversation(CONVERSATION_ID), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> sendMessage("Hello"), AppErrorType.APP_USER_REQUIRED);
         assertError(() -> appConversationFacade.stopAnswer(CONVERSATION_ID), AppErrorType.APP_USER_REQUIRED);
+        assertError(() -> appConversationFacade.getConversations(AGENT_KEY), AppErrorType.APP_USER_REQUIRED);
+        assertError(() -> appConversationFacade.deleteConversation(CONVERSATION_ID), AppErrorType.APP_USER_REQUIRED);
     }
 
     @Test

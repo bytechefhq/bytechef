@@ -20,6 +20,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -42,6 +43,7 @@ import com.bytechef.ee.automation.app.domain.AppStatus;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.exception.AppCallLimitExceededException;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
@@ -64,6 +66,7 @@ import com.bytechef.tenant.domain.TenantKey;
 import jakarta.servlet.http.Cookie;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -136,6 +139,7 @@ class ByteChefAppConversationApiControllerIntTest {
     private static final String CHAT_PATH = ROOT_PATH + "/agents/support/chat";
     private static final String CONVERSATION_PATH = ROOT_PATH + "/conversations/" + CONVERSATION_ID;
     private static final String EVENTS_PATH = CONVERSATION_PATH + "/events";
+    private static final String LIST_PATH = ROOT_PATH + "/agents/support/conversations";
     private static final String MESSAGES_PATH =
         ROOT_PATH + "/agents/support/conversations/" + CONVERSATION_ID + "/messages";
     private static final String STOP_PATH = CONVERSATION_PATH + "/stop";
@@ -365,6 +369,40 @@ class ByteChefAppConversationApiControllerIntTest {
             .andExpect(content().string(""));
 
         assertThat(appPrincipalReference.get()).isNotNull();
+    }
+
+    @Test
+    void testList() throws Exception {
+        when(appConversationFacade.getConversations("support")).thenReturn(
+            List.of(
+                new AppConversationSummaryDTO(
+                    CONVERSATION_ID, "Hello", Instant.parse("2026-12-31T10:00:00Z"), true)));
+
+        mockMvc.perform(get(LIST_PATH, APP_INSTANCE_ID).session(session()))
+            .andExpect(status().isOk())
+            .andExpect(
+                content().json(
+                    """
+                        [{"id": "%s", "title": "Hello", "lastMessageDate": "2026-12-31T10:00:00Z", "isRunning": true}]
+                        """.formatted(CONVERSATION_ID),
+                    JsonCompareMode.STRICT));
+    }
+
+    @Test
+    void testDelete() throws Exception {
+        mockMvc.perform(withCsrf(delete(CONVERSATION_PATH, APP_INSTANCE_ID)).session(session()))
+            .andExpect(status().isNoContent())
+            .andExpect(content().string(""));
+
+        verify(appConversationFacade).deleteConversation(CONVERSATION_ID);
+    }
+
+    @Test
+    void testDeletingNeedsTheCsrfToken() throws Exception {
+        mockMvc.perform(delete(CONVERSATION_PATH, APP_INSTANCE_ID).session(session()))
+            .andExpect(status().isForbidden());
+
+        verifyNoInteractions(permissionService, appConversationFacade);
     }
 
     @Test

@@ -11,6 +11,8 @@ import com.bytechef.ee.automation.app.chat.AppChatListener;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
+import java.util.List;
 
 /**
  * @version ee
@@ -19,9 +21,13 @@ import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
  */
 public interface AppConversationFacade {
 
+    void deleteConversation(String conversationId);
+
     AppChatDTO getChat(String agentKey);
 
     AppConversationDTO getConversation(String conversationId);
+
+    List<AppConversationSummaryDTO> getConversations(String agentKey);
 
     Runnable listen(String conversationId, AppChatListener appChatListener);
 

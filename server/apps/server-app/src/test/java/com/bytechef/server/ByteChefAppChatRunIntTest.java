@@ -57,6 +57,7 @@ import com.bytechef.ee.automation.app.domain.AppVersion;
 import com.bytechef.ee.automation.app.dto.AppChatDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationDTO;
 import com.bytechef.ee.automation.app.dto.AppConversationMessageDTO;
+import com.bytechef.ee.automation.app.dto.AppConversationSummaryDTO;
 import com.bytechef.ee.automation.app.facade.AppConversationFacade;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.AgentNeed;
@@ -67,6 +68,7 @@ import com.bytechef.ee.automation.app.service.AppAgentService;
 import com.bytechef.ee.automation.app.service.AppInstanceService;
 import com.bytechef.ee.automation.app.service.AppService;
 import com.bytechef.ee.automation.app.service.AppVersionService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.connection.dto.ConnectionDTO;
@@ -779,6 +781,52 @@ class ByteChefAppChatRunIntTest {
         hold.release();
 
         assertNextAnswerWorks(conversationId);
+    }
+
+    @Test
+    void testDeletedConversationStopsAndLeavesNothing() throws InterruptedException {
+        createApp(createAgent("Teller"));
+
+        Hold hold = scriptedModelServer.answerTextWithHoldAfterTheFirstPiece("One", " two");
+
+        String conversationId = newId();
+
+        sendToApp(conversationId, "Count");
+
+        assertThat(hold.awaitReached()).isTrue();
+
+        long jobId = getAnswerJobId(conversationId);
+
+        List<AppConversationSummaryDTO> conversations = asPerson(
+            () -> appConversationFacade.getConversations(AGENT_KEY));
+
+        assertThat(conversations).extracting(AppConversationSummaryDTO::title)
+            .containsExactly("Count");
+
+        asPerson(() -> {
+            appConversationFacade.deleteConversation(conversationId);
+
+            return true;
+        });
+
+        assertThat(asPerson(() -> appConversationFacade.getConversations(AGENT_KEY))).isEmpty();
+        assertThatThrownBy(() -> asPerson(() -> appConversationFacade.getConversation(conversationId)))
+            .isInstanceOf(ConfigurationException.class);
+
+        hold.release();
+
+        awaitStatus(jobId, Job.Status.STOPPED);
+
+        await().atMost(TIMEOUT)
+            .untilAsserted(() -> {
+                sweepAnswers();
+
+                assertThat(jdbcTemplate.queryForObject("SELECT COUNT(*) FROM app_conversation", Long.class)).isZero();
+            });
+
+        String nextConversationId = newId();
+
+        assertNextAnswerWorks(nextConversationId);
     }
 
     @Test
