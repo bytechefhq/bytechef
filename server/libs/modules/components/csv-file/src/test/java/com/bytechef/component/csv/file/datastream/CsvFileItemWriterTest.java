@@ -132,8 +132,8 @@ class CsvFileItemWriterTest {
     }
 
     @Test
-    void testGetFieldsWithEmptyHeaderLine() {
-        String csvContent = "\nJohn,Doe,john@example.com";
+    void testGetFieldsFromFileWithOnlyBlankLines() {
+        String csvContent = "\n  \n";
 
         setupMocks(csvContent, csvContent.length());
 
@@ -386,6 +386,44 @@ class CsvFileItemWriterTest {
         csvFileItemWriter.close();
 
         assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo("name,age");
+    }
+
+    @Test
+    void testGetFieldsSkipsBlankFirstLines() {
+        String csvContent = "\n  \nname,age\nAnn,40\n";
+
+        setupMocks(csvContent, csvContent.length());
+
+        List<FieldDefinition> fields = csvFileItemWriter.getFields(inputParameters, connectionParameters, context);
+
+        assertThat(fields).extracting(FieldDefinition::name)
+            .containsExactly("name", "age");
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = {
+            "\nname,age\nAnn,40\n", "\r\n\r\nname,age\r\nAnn,40\r\n", "  \nname,age\nAnn,40\n",
+            "\uFEFF\nname,age\nAnn,40\n"
+        })
+    void testWriteFollowsTheHeaderAfterBlankFirstLines(String csvContent) throws Exception {
+        ByteArrayOutputStream file = createFile(csvContent);
+
+        write(file, createRow("age", 25, "name", "Jane"), createRow("age", 31));
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo(csvContent + "Jane,25\n,31\n");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "\n", "\n\n\n", "\r\n\r\n", "  \n \n"
+    })
+    void testWriteStartsWithTheHeaderWhenTheFileHasOnlyBlankLines(String csvContent) throws Exception {
+        ByteArrayOutputStream file = createFile(csvContent);
+
+        write(file, createRow("name", "Jane", "age", 25));
+
+        assertThat(file.toString(StandardCharsets.UTF_8)).isEqualTo(csvContent + "name,age\nJane,25\n");
     }
 
     private static ByteArrayOutputStream createFile(String csvContent) {

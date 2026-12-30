@@ -187,7 +187,8 @@ public class CsvFileItemWriter implements ItemWriter {
 
         ObjectReader objectReader = CSV_MAPPER.readerFor(String[].class);
 
-        objectReader = objectReader.withFeatures(CsvParser.Feature.TRIM_SPACES, CsvParser.Feature.WRAP_AS_ARRAY);
+        objectReader = objectReader.withFeatures(
+            CsvParser.Feature.SKIP_EMPTY_LINES, CsvParser.Feature.TRIM_SPACES, CsvParser.Feature.WRAP_AS_ARRAY);
 
         try (BufferedReader reader = new BufferedReader(
             new InputStreamReader(
