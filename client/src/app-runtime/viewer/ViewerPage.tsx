@@ -1,10 +1,13 @@
 import Button from '@/components/Button/Button';
 import {Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {twMerge} from 'tailwind-merge';
 
 import {toStoredFileName} from '../shared/fileNames';
 import {parseLinkAddress} from '../shared/linkAddress';
 import {createWorkerSource} from '../worker/workerSource';
+import {ChatDivider} from './ChatDivider';
+import {ChatSlot} from './ChatSlot';
 import {LinkDialog} from './LinkDialog';
 import {
     LOADING_FILE_TEXT,
@@ -14,12 +17,13 @@ import {
     STORED_FILE_TEXT,
     SaveBar,
 } from './SaveBar';
-import {ViewerBar} from './ViewerBar';
+import {type ChatViewI, ViewerBar} from './ViewerBar';
 import {type AppEndI, type AppReportI, type AppSessionI, startAppSession} from './appSession';
 import {SessionEndedError, createCallSender} from './callSender';
 import {ChatErrorBoundary} from './chat/ChatErrorBoundary';
 import {LOADING_CHAT_TEXT} from './chat/chatMessages';
 import {EarlyInputGuardContext} from './chat/earlyInputGuardContext';
+import {createChatHost} from './chatHost';
 import {compileInWorker} from './compile';
 import {type DownloadFileI, saveFile, toDownloadFile} from './downloadFile';
 import {type EndMemoryI, createEndMemory} from './endMemory';
@@ -27,6 +31,7 @@ import {createFileTransfers} from './fileTransfers';
 import {type LoadedAppI, type ViewerModeType, loadApp} from './loadApp';
 import {toOpenableAddress} from './openableAddress';
 import {type PreviewRunI, createPreviewReports} from './previewReports';
+import {useChatWidth} from './useChatWidth';
 import {useEarlyInputGuard} from './useEarlyInputGuard';
 import {useShownView} from './useShownView';
 
@@ -66,6 +71,7 @@ type ViewerStateType =
     | {app: LoadedAppI; type: 'starting'}
     | {app: LoadedAppI; previewRun?: PreviewRunI; type: 'running'; workerCode: string};
 
+const DEFAULT_CHAT_WIDTH = 40;
 const LOADING_BAR_DELAY = 300;
 const MAXIMUM_REPORTS = 20;
 
@@ -73,14 +79,18 @@ const NO_REPORTS: ReportsI = {count: 0, latest: []};
 
 export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: ViewerPageProps) => {
     const [chatRequest, setChatRequest] = useState<ChatRequestI | undefined>(undefined);
+    const [chatHost] = useState(createChatHost);
+    const [hasNewAnswer, setHasNewAnswer] = useState(false);
     const [barFile, setBarFile] = useState<BarFileType | undefined>(undefined);
     const [isSessionEnded, setIsSessionEnded] = useState(false);
     const [linkAddress, setLinkAddress] = useState<URL | undefined>(undefined);
     const [reports, setReports] = useState(NO_REPORTS);
     const [state, setState] = useState<ViewerStateType>({type: 'loading'});
 
+    const chatButtonRef = useRef<HTMLButtonElement>(null);
     const containerRef = useRef<HTMLDivElement>(null);
     const fileCountRef = useRef(0);
+    const focusAfterViewRef = useRef<'box' | 'button' | undefined>(undefined);
     const isAskingAboutLinkRef = useRef(false);
     const linkSourceRef = useRef<Element | null>(null);
     const requestRef = useRef(0);
@@ -88,7 +98,18 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
     const sessionRef = useRef<AppSessionI | null>(null);
 
     const earlyInputGuard = useEarlyInputGuard();
-    const {shownView, switchView} = useShownView(chatRequest?.side);
+    const {chooseView, forgetChoices, isNarrow, shownView} = useShownView(chatRequest);
+    const {changeWidth, minimumWidth, width} = useChatWidth(
+        instanceId,
+        state.app?.user.id,
+        chatRequest?.width ?? DEFAULT_CHAT_WIDTH
+    );
+
+    const isChatShown = shownView !== 'app';
+
+    if (hasNewAnswer && (isChatShown || !chatRequest)) {
+        setHasNewAnswer(false);
+    }
 
     const previewReports = useMemo(
         () => (mode === 'preview' ? createPreviewReports(instanceId) : undefined),
@@ -219,7 +240,25 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
     const endSession = useCallback(() => setIsSessionEnded(true), []);
 
-    const sendChatAnswered = useCallback(() => sessionRef.current?.sendChatAnswered(), []);
+    const receiveChatAnswered = useCallback(() => {
+        sessionRef.current?.sendChatAnswered();
+
+        setHasNewAnswer(true);
+    }, []);
+
+    const closeChat = useCallback(() => {
+        focusAfterViewRef.current = 'button';
+
+        chooseView('app');
+    }, [chooseView]);
+
+    const showChat = useCallback(() => {
+        focusAfterViewRef.current = isNarrow ? undefined : 'box';
+
+        chooseView('chat');
+    }, [chooseView, isNarrow]);
+
+    const showApp = useCallback(() => chooseView('app'), [chooseView]);
 
     const focusLinkSource = useCallback(() => {
         const linkSource = linkSourceRef.current;
@@ -271,6 +310,7 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         restartGuard();
     }, [
         chatRequest?.agent,
+        chatRequest?.opening?.count,
         chatRequest?.side,
         chatRequest?.width,
         isSessionEnded,
@@ -279,6 +319,18 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
         shownFileId,
         shownView,
     ]);
+
+    useLayoutEffect(() => {
+        const target = focusAfterViewRef.current;
+
+        focusAfterViewRef.current = undefined;
+
+        if (target === 'box') {
+            chatHost.focus();
+        } else if (target === 'button') {
+            chatButtonRef.current?.focus();
+        }
+    }, [chatHost, shownView]);
 
     useEffect(() => {
         isAskingAboutLinkRef.current = linkAddress !== undefined;
@@ -424,24 +476,48 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
             setLinkAddress(undefined);
             setBarFile(undefined);
             setChatRequest(undefined);
+            forgetChoices();
 
             run.finish('clean');
         };
-    }, [focusApp, frameDocument, instanceId, state]);
+    }, [focusApp, forgetChoices, frameDocument, instanceId, state]);
+
+    const chatView: ChatViewI | undefined = chatRequest && {
+        buttonRef: chatButtonRef,
+        hasNewAnswer,
+        isAppShown: shownView !== 'chat',
+        isChatShown,
+        isNarrow,
+        onShowApp: showApp,
+        onShowChat: showChat,
+    };
+
+    const isChatRight = chatRequest?.side === 'right';
+
+    const chatSlot = chatRequest && (
+        <ChatSlot
+            className={twMerge('min-w-0', !isChatShown && 'hidden', shownView === 'both' ? 'shrink-0' : 'flex-1')}
+            host={chatHost}
+            style={shownView === 'both' ? {width: `${width}%`} : undefined}
+        />
+    );
+
+    const chatDivider = shownView === 'both' && (
+        <ChatDivider isChatRight={isChatRight} minimumWidth={minimumWidth} onChange={changeWidth} width={width} />
+    );
 
     return (
         <EarlyInputGuardContext.Provider value={earlyInputGuard}>
-            <div className="flex h-screen flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
+            <div className="flex h-dvh flex-col overflow-hidden bg-surface-neutral-primary text-content-neutral-primary">
                 <ViewerBar
                     appName={state.app?.appName}
+                    chatView={chatView}
                     environment={state.app?.environment}
                     isPreview={mode === 'preview'}
                     isRunning={state.type === 'running'}
                     onStart={isStopped ? () => void open() : undefined}
                     onStop={stop}
-                    onSwitchView={shownView === 'both' ? undefined : switchView}
                     ownerName={state.app?.ownerName}
-                    switchViewLabel={shownView === 'chat' ? 'Show the app' : 'Show the chat'}
                 />
 
                 <p aria-live="polite" className="sr-only" role="status">
@@ -477,41 +553,21 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
 
                 {state.type === 'running' ? (
                     <div className="flex min-h-0 flex-1">
-                        {chatRequest && (
-                            <div
-                                className={twMerge(
-                                    'min-w-0',
-                                    shownView === 'app' && 'hidden',
-                                    shownView === 'both' && 'shrink-0 border-r border-stroke-neutral-secondary',
-                                    shownView === 'chat' && 'flex-1'
-                                )}
-                                style={shownView === 'both' ? {width: `${chatRequest.width}%`} : undefined}
-                            >
-                                <ChatErrorBoundary key={chatRequest.agent}>
-                                    <Suspense fallback={<p className="p-4 text-sm">{LOADING_CHAT_TEXT}</p>}>
-                                        <ChatPane
-                                            agentKey={chatRequest.agent}
-                                            instanceId={instanceId}
-                                            isPreview={mode === 'preview'}
-                                            isShown={shownView !== 'app'}
-                                            onAnswered={sendChatAnswered}
-                                            onOpenLink={askAboutChatLink}
-                                            onSessionEnded={endSession}
-                                            publicUrl={state.app.publicUrl}
-                                            suggestions={chatRequest.suggestions}
-                                        />
-                                    </Suspense>
-                                </ChatErrorBoundary>
-                            </div>
-                        )}
+                        {!isChatRight && chatSlot}
+
+                        {!isChatRight && chatDivider}
 
                         <div
                             className={twMerge(
                                 'min-w-0 flex-1 [&>iframe]:size-full [&>iframe]:border-0',
-                                chatRequest && shownView === 'chat' && 'hidden'
+                                shownView === 'chat' && 'hidden'
                             )}
                             ref={containerRef}
                         />
+
+                        {isChatRight && chatDivider}
+
+                        {isChatRight && chatSlot}
                     </div>
                 ) : (
                     <main className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
@@ -535,6 +591,29 @@ export const ViewerPage = ({frameDocument, instanceId, mode, runtimeScript}: Vie
                         {state.type === 'ended' && <EndMessage end={state.end} />}
                     </main>
                 )}
+
+                {state.type === 'running' &&
+                    chatRequest &&
+                    createPortal(
+                        <ChatErrorBoundary key={chatRequest.agent}>
+                            <Suspense fallback={<p className="p-4 text-sm">{LOADING_CHAT_TEXT}</p>}>
+                                <ChatPane
+                                    agentKey={chatRequest.agent}
+                                    instanceId={instanceId}
+                                    isPreview={mode === 'preview'}
+                                    isShown={isChatShown}
+                                    onAnswered={receiveChatAnswered}
+                                    onClose={closeChat}
+                                    onOpenLink={askAboutChatLink}
+                                    onSessionEnded={endSession}
+                                    opening={chatRequest.opening}
+                                    publicUrl={state.app.publicUrl}
+                                    suggestions={chatRequest.suggestions}
+                                />
+                            </Suspense>
+                        </ChatErrorBoundary>,
+                        chatHost.element
+                    )}
 
                 {state.type === 'running' && linkAddress && (
                     <LinkDialog

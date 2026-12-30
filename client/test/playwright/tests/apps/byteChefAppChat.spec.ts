@@ -35,6 +35,9 @@ const waitForGuard = (page: Page) =>
         FOCUS_GUARD_TIME + 100
     );
 
+const getViewButton = (page: Page, name: 'App' | 'Chat') =>
+    page.getByRole('button', {name: name === 'App' ? /^App$/ : /^Chat(, new answer)?$/});
+
 async function getCenter(locator: Locator): Promise<{x: number; y: number}> {
     const box = await locator.boundingBox();
 
@@ -183,7 +186,7 @@ test.describe('The chat of an app run by ByteChef', () => {
 
         await waitForGuard(page);
 
-        await page.getByRole('button', {name: 'Show the app'}).click();
+        await chat.getByRole('button', {name: 'Close chat'}).click();
 
         await expect(noteBox).toHaveValue('Ask about the desk');
     });
@@ -201,7 +204,7 @@ test.describe('The chat of an app run by ByteChef', () => {
 
         await waitForGuard(page);
 
-        await page.getByRole('button', {name: 'Show the chat'}).click();
+        await getViewButton(page, 'Chat').click();
 
         await expect(page.locator('iframe')).toBeHidden();
 
@@ -215,7 +218,7 @@ test.describe('The chat of an app run by ByteChef', () => {
 
         await waitForGuard(page);
 
-        await page.getByRole('button', {name: 'Show the app'}).click();
+        await getViewButton(page, 'App').click();
 
         await expect(chat).toBeHidden();
 
@@ -225,7 +228,7 @@ test.describe('The chat of an app run by ByteChef', () => {
 
         await waitForGuard(page);
 
-        await page.getByRole('button', {name: 'Show the chat'}).click();
+        await getViewButton(page, 'Chat').click();
 
         await expect(chat.getByText(heardReply('Is anything open?'))).toBeVisible({timeout: 60000});
 
@@ -233,7 +236,7 @@ test.describe('The chat of an app run by ByteChef', () => {
 
         await page.setViewportSize({height: 700, width: 360});
 
-        await expect(page.getByRole('button', {name: 'Show the app'})).toBeInViewport({ratio: 1});
+        await expect(getViewButton(page, 'App')).toBeInViewport({ratio: 1});
         await expect(page.getByRole('button', {exact: true, name: 'Stop'})).toBeInViewport({ratio: 1});
         await expect(messageBox).toBeInViewport({ratio: 1});
     });
@@ -292,5 +295,137 @@ test.describe('The chat of an app run by ByteChef', () => {
         await page.mouse.click(center.x, center.y);
 
         await expect(message).toHaveCount(0);
+    });
+
+    test('moves to the right, closes and opens again without loading the app again', async ({chatApp}) => {
+        const {app, chat, messageBox} = chatApp;
+
+        const page = chat.page();
+
+        const noteBox = app.getByRole('textbox', {name: 'Note'});
+
+        await noteBox.fill('Ask about the desk');
+        await messageBox.fill('Is it');
+
+        const leftBox = await chat.boundingBox();
+
+        await clickButton(app, 'Chat on the right');
+
+        await expect.poll(async () => (await chat.boundingBox())!.x).toBeGreaterThan(leftBox!.x + 100);
+
+        await expect(noteBox).toHaveValue('Ask about the desk');
+        await expect(messageBox).toHaveValue('Is it');
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'Close chat'}).click();
+
+        await expect(chat).toBeHidden();
+        await expect(getViewButton(page, 'Chat')).toBeFocused();
+
+        await page.keyboard.press('Enter');
+
+        await expect(messageBox).toBeFocused();
+        await expect(messageBox).toHaveValue('Is it');
+        await expect(noteBox).toHaveValue('Ask about the desk');
+    });
+
+    test('opens with the text of the app and sends nothing', async ({chatApp}) => {
+        const {app, chat, messageBox} = chatApp;
+
+        await waitForGuard(chat.page());
+
+        await chat.getByRole('button', {name: 'Close chat'}).click();
+
+        await clickButton(app, 'Ask about the desk');
+
+        await expect(messageBox).toHaveValue('What about the desk?');
+        await expect(chat.getByText('Suggestion', {exact: true})).toBeVisible();
+        await expect(chat.getByText('Working')).toHaveCount(0);
+    });
+
+    test('changes the width by dragging and with the keys and keeps it', async ({chatApp}) => {
+        const {chat, open} = chatApp;
+
+        const page = chat.page();
+
+        const divider = page.getByRole('separator', {name: 'Width of the chat'});
+
+        const {x, y} = await getCenter(divider);
+
+        const {width: pageWidth} = page.viewportSize()!;
+
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(pageWidth * 0.4, y, {steps: 5});
+        await page.mouse.move(pageWidth * 0.5, y, {steps: 5});
+        await page.mouse.up();
+        await page.mouse.move(pageWidth * 0.7, y);
+
+        await expect(divider).toHaveAttribute('aria-valuenow', '50');
+
+        await divider.focus();
+        await page.keyboard.press('ArrowRight');
+
+        await expect(divider).toHaveAttribute('aria-valuenow', '52');
+
+        await open();
+
+        await expect(divider).toHaveAttribute('aria-valuenow', '52');
+    });
+
+    test('opens and deletes earlier chats', async ({chatApp}) => {
+        const {chat} = chatApp;
+
+        const page = chat.page();
+
+        await sendMessage(chatApp, 'First question');
+
+        await expect(chat.getByText(heardReply('First question'))).toBeVisible({timeout: 60000});
+        await expect(chat.getByRole('button', {name: 'New chat'})).toBeEnabled({timeout: 60000});
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'New chat'}).click();
+
+        await sendMessage(chatApp, 'Second question');
+
+        await expect(chat.getByText(heardReply('Second question'))).toBeVisible({timeout: 60000});
+        await expect(chat.getByRole('button', {name: 'New chat'})).toBeEnabled({timeout: 60000});
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'Earlier chats'}).click();
+
+        await expect(chat.getByRole('button', {name: /^Second question.*Shown now/})).toBeVisible();
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: /^First question/}).click();
+
+        await expect(chat.getByText(heardReply('First question'))).toBeVisible();
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'Earlier chats'}).click();
+
+        await expect(chat.getByRole('button', {name: 'Delete First question'})).toBeVisible();
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'Delete First question'}).click();
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {exact: true, name: 'Delete'}).click();
+
+        await expect(chat.getByRole('button', {name: /^First question/})).toHaveCount(0);
+        await expect(chat.getByRole('button', {name: /^Second question/})).toBeVisible();
+
+        await waitForGuard(page);
+
+        await chat.getByRole('button', {name: 'Back'}).click();
+
+        await expect(chat.getByRole('button', {name: 'Which requests are open?'})).toBeVisible();
     });
 });

@@ -6,6 +6,7 @@ export {FileButton} from './FileButton';
 export {FileInput} from './FileInput';
 export type {FileValueI} from './files';
 export {LinkSelect} from './LinkSelect';
+export {openChat} from './chats';
 export {Picture} from './Picture';
 export type {UploadedFileI} from './protocol';
 export {useChatAnswered} from './useChatAnswered';

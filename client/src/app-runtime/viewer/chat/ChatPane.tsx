@@ -1,12 +1,16 @@
+import {HistoryIcon, XIcon} from 'lucide-react';
 import {useContext, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 
 import {ChatBox, type ChatDraftI} from './ChatBox';
 import {ChatButton} from './ChatButton';
+import {ChatList} from './ChatList';
 import {ChatThread} from './ChatThread';
 import {ChatLinkContext} from './chatLinkContext';
 import {LOADING_CHAT_TEXT, NO_MEMORY_TEXT, getEndText} from './chatMessages';
 import {EarlyInputGuardContext} from './earlyInputGuardContext';
 import {useAppChat} from './useAppChat';
+
+import type {ChatOpeningI} from '../../shared/chatRequest';
 
 export interface ChatPaneProps {
     agentKey: string;
@@ -14,8 +18,10 @@ export interface ChatPaneProps {
     isPreview: boolean;
     isShown: boolean;
     onAnswered: () => void;
+    onClose: () => void;
     onOpenLink: (address: URL) => void;
     onSessionEnded: () => void;
+    opening?: ChatOpeningI;
     publicUrl?: string;
     suggestions: string[];
 }
@@ -28,27 +34,42 @@ const ChatPane = ({
     isPreview,
     isShown,
     onAnswered,
+    onClose,
     onOpenLink,
     onSessionEnded,
+    opening,
     publicUrl,
     suggestions,
 }: ChatPaneProps) => {
     const [draft, setDraft] = useState(EMPTY_DRAFT);
+    const [isListShown, setIsListShown] = useState(false);
+    const [openingCount, setOpeningCount] = useState<number | undefined>(undefined);
     const [shownSuggestions, setShownSuggestions] = useState<string[] | undefined>(undefined);
 
     const {
         agent,
+        conversationId,
+        conversations,
+        deleteConversation,
         error,
         isConnecting,
         isLoading,
+        isLoadingConversations,
         isSending,
         isWorking,
+        listError,
+        loadConversations,
         messages,
         newChat,
+        openConversation,
         reload,
         send,
         stop: stopAnswer,
     } = useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessionEnded});
+
+    const focusAfterViewRef = useRef<'box' | 'list' | undefined>(undefined);
+    const listButtonRef = useRef<HTMLButtonElement>(null);
+    const paneRef = useRef<HTMLElement>(null);
 
     const guard = useContext(EarlyInputGuardContext);
 
@@ -61,6 +82,35 @@ const ChatPane = ({
     if (isEmpty && !shownSuggestions) {
         setShownSuggestions(suggestions);
     }
+
+    if (opening && opening.count !== openingCount) {
+        setOpeningCount(opening.count);
+        setIsListShown(false);
+
+        if (opening.draft !== undefined && draft.text === '') {
+            setDraft({isSuggestion: true, text: opening.draft});
+        }
+    } else if (!isShown && draft.isSuggestion && !draft.isEdited) {
+        setDraft(EMPTY_DRAFT);
+    }
+
+    const showList = () => {
+        loadConversations();
+
+        setIsListShown(true);
+    };
+
+    const showChat = (focusTarget: 'box' | 'list') => {
+        focusAfterViewRef.current = focusTarget;
+
+        setIsListShown(false);
+    };
+
+    const openEarlierChat = async (id: string) => {
+        if (await openConversation(id)) {
+            showChat('box');
+        }
+    };
 
     const startNewChat = () => {
         newChat();
@@ -82,66 +132,118 @@ const ChatPane = ({
         if (isShown) {
             restartGuard?.();
         }
-    }, [isLoading, isShown, isWorking, restartGuard]);
+    }, [isListShown, isLoading, isShown, isWorking, restartGuard]);
+
+    useLayoutEffect(() => {
+        if (focusAfterViewRef.current === 'box') {
+            paneRef.current?.querySelector('textarea')?.focus();
+        } else if (focusAfterViewRef.current === 'list') {
+            listButtonRef.current?.focus();
+        }
+
+        focusAfterViewRef.current = undefined;
+    }, [isListShown]);
 
     return (
         <ChatLinkContext.Provider value={links}>
-            <section aria-label="Chat" className="flex h-full min-h-0 flex-col">
-                <header className="flex shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary px-4 py-2">
+            <section aria-label="Chat" className="flex h-full min-h-0 flex-col" ref={paneRef}>
+                <header className="flex shrink-0 items-center gap-2 border-b border-stroke-neutral-secondary py-2 pr-2 pl-4">
                     <h2 className="min-w-0 flex-1 truncate text-sm font-semibold">{agent?.label ?? 'Chat'}</h2>
 
+                    {agent && !isListShown && (
+                        <ChatButton
+                            aria-label="Earlier chats"
+                            icon={<HistoryIcon />}
+                            onClick={showList}
+                            ref={listButtonRef}
+                            size="iconSm"
+                            title="Earlier chats"
+                            variant="ghost"
+                        />
+                    )}
+
                     <ChatButton
-                        disabled={isSending || isWorking || messages.length === 0}
+                        disabled={isListShown || isSending || isWorking || messages.length === 0}
                         label="New chat"
                         onClick={startNewChat}
                         size="sm"
                         variant="ghost"
                     />
+
+                    <ChatButton
+                        aria-label="Close chat"
+                        icon={<XIcon />}
+                        onClick={onClose}
+                        size="iconSm"
+                        title="Close chat"
+                        variant="ghost"
+                    />
                 </header>
 
-                <ChatThread isConnecting={isConnecting} isWorking={isWorking} messages={messages}>
-                    {isLoading && !agent && (
-                        <p className="text-sm text-content-neutral-secondary">{LOADING_CHAT_TEXT}</p>
-                    )}
+                {isListShown && (
+                    <ChatList
+                        conversationId={conversationId}
+                        conversations={conversations}
+                        error={listError}
+                        isLoading={isLoadingConversations}
+                        isSending={isSending}
+                        isWorking={isWorking}
+                        onBack={() => showChat('list')}
+                        onDelete={deleteConversation}
+                        onOpen={(id) => void openEarlierChat(id)}
+                        onReload={loadConversations}
+                    />
+                )}
 
-                    {isEmpty && (
-                        <div className="m-auto flex w-full flex-col items-center gap-3 text-center">
-                            {!agent.remembers && (
-                                <p className="text-sm text-content-neutral-secondary">{NO_MEMORY_TEXT}</p>
+                {!isListShown && (
+                    <>
+                        <ChatThread isConnecting={isConnecting} isWorking={isWorking} messages={messages}>
+                            {isLoading && !agent && (
+                                <p className="text-sm text-content-neutral-secondary">{LOADING_CHAT_TEXT}</p>
                             )}
 
-                            {shownSuggestions?.map((suggestion, index) => (
-                                <ChatButton
-                                    className="h-auto max-w-full py-1.5 text-left whitespace-normal"
-                                    key={index}
-                                    label={suggestion}
-                                    onClick={() => setDraft({isSuggestion: true, text: suggestion})}
-                                    size="sm"
-                                    variant="outline"
-                                />
-                            ))}
-                        </div>
-                    )}
+                            {isEmpty && (
+                                <div className="m-auto flex w-full flex-col items-center gap-3 text-center">
+                                    {!agent.remembers && (
+                                        <p className="text-sm text-content-neutral-secondary">{NO_MEMORY_TEXT}</p>
+                                    )}
 
-                    {error && (
-                        <div className="flex flex-wrap items-center gap-2 text-sm">
-                            <p className="text-content-destructive-primary" role="alert">
-                                {error}
-                            </p>
+                                    {shownSuggestions?.map((suggestion, index) => (
+                                        <ChatButton
+                                            className="h-auto max-w-full py-1.5 text-left whitespace-normal"
+                                            key={index}
+                                            label={suggestion}
+                                            onClick={() => setDraft({isSuggestion: true, text: suggestion})}
+                                            size="sm"
+                                            variant="outline"
+                                        />
+                                    ))}
+                                </div>
+                            )}
 
-                            {!agent && <ChatButton label="Try again" onClick={reload} size="sm" variant="outline" />}
-                        </div>
-                    )}
-                </ChatThread>
+                            {error && (
+                                <div className="flex flex-wrap items-center gap-2 text-sm">
+                                    <p className="text-content-destructive-primary" role="alert">
+                                        {error}
+                                    </p>
 
-                <ChatBox
-                    draft={draft}
-                    isDisabled={!agent || isSending}
-                    isWorking={isWorking}
-                    onChange={setDraft}
-                    onSend={() => void sendDraft()}
-                    onStop={stopAnswer}
-                />
+                                    {!agent && (
+                                        <ChatButton label="Try again" onClick={reload} size="sm" variant="outline" />
+                                    )}
+                                </div>
+                            )}
+                        </ChatThread>
+
+                        <ChatBox
+                            draft={draft}
+                            isDisabled={!agent || isSending}
+                            isWorking={isWorking}
+                            onChange={setDraft}
+                            onSend={() => void sendDraft()}
+                            onStop={stopAnswer}
+                        />
+                    </>
+                )}
 
                 <p className="sr-only" role="status">
                     {announcement}

@@ -1,10 +1,25 @@
-import {CallError, SessionEndedError, UnreachableError, getInstanceUrl, postJson, readError} from '../callSender';
+import {
+    CallError,
+    SessionEndedError,
+    UnreachableError,
+    getCsrfHeader,
+    getInstanceUrl,
+    postJson,
+    readError,
+} from '../callSender';
 
 export type ChatEndReasonType = 'APPROVAL' | 'PAYMENT_REQUIRED' | 'PERSON' | 'QUESTION' | 'TIME_LIMIT' | 'TOO_LONG';
 
 export interface ChatConversationI {
     id: string;
     messages: ChatMessageI[];
+}
+
+export interface ChatSummaryI {
+    id: string;
+    isRunning: boolean;
+    lastMessageDate: string;
+    title: string;
 }
 
 export interface ChatI {
@@ -48,6 +63,16 @@ export function createChatClient(instanceId: string) {
     const getConversation = (conversationId: string) => getJson<ChatConversationI>(getConversationUrl(conversationId));
 
     return {
+        deleteConversation: async (conversationId: string) => {
+            const response = await request(getConversationUrl(conversationId), {
+                headers: getCsrfHeader(),
+                method: 'DELETE',
+            });
+
+            if (!response.ok) {
+                throw await readError(response);
+            }
+        },
         followAnswer: (conversationId: string, answer: ChatMessageI, listener: AnswerListenerI) =>
             followAnswer({
                 answer,
@@ -61,6 +86,7 @@ export function createChatClient(instanceId: string) {
             }),
         getChat: (agentKey: string) => getJson<ChatI>(`${getAgentUrl(agentKey)}/chat`),
         getConversation,
+        getConversations: (agentKey: string) => getJson<ChatSummaryI[]>(`${getAgentUrl(agentKey)}/conversations`),
         sendMessage: async (agentKey: string, conversationId: string, clientMessageId: string, text: string) => {
             const url = `${getAgentUrl(agentKey)}/conversations/${encodeURIComponent(conversationId)}/messages`;
 
@@ -268,15 +294,7 @@ function followAnswer({answer, eventsUrl, listener, readAnswer}: FollowOptionsI)
 }
 
 async function getJson<T>(url: string) {
-    let response: Response;
-
-    try {
-        response = await fetch(url, {credentials: 'same-origin', method: 'GET'});
-    } catch {
-        throw new UnreachableError('The server could not be reached.');
-    }
-
-    return await readJson<T>(response);
+    return await readJson<T>(await request(url, {method: 'GET'}));
 }
 
 function isFinal(error: unknown) {
@@ -295,6 +313,14 @@ async function readJson<T>(response: Response) {
         return (await response.json()) as T;
     } catch {
         throw new UnreachableError('The server could not answer the call.');
+    }
+}
+
+async function request(url: string, init: RequestInit) {
+    try {
+        return await fetch(url, {credentials: 'same-origin', ...init});
+    } catch {
+        throw new UnreachableError('The server could not be reached.');
     }
 }
 

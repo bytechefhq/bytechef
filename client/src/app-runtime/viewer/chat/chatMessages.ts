@@ -58,6 +58,8 @@ export function getErrorText(error: unknown, {agentKey, isPreview, maxMessageLen
             return 'The daily limit of messages is reached. Try again tomorrow.';
         case 'APP_CHAT_MESSAGE_INVALID':
             return maxMessageLength === undefined ? error.message : getTooLongText(maxMessageLength);
+        case 'APP_CONVERSATION_NOT_FOUND':
+            return 'This chat was deleted.';
         case 'APP_DISABLED':
             return UNAVAILABLE_TEXT;
         default:

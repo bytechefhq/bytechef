@@ -1,7 +1,13 @@
-export type ChatSideType = 'full' | 'left';
+export type ChatSideType = 'full' | 'left' | 'right';
+
+export interface ChatOpeningI {
+    count: number;
+    draft?: string;
+}
 
 export interface ChatRequestI {
     agent: string;
+    opening?: ChatOpeningI;
     side: ChatSideType;
     suggestions: string[];
     width: number;
@@ -13,7 +19,7 @@ export const MAXIMUM_CHAT_WIDTH = 75;
 export const MINIMUM_CHAT_WIDTH = 25;
 
 const AGENT_KEY_PATTERN = /^[a-z][a-z0-9_-]{0,63}$/;
-const SIDES: ChatSideType[] = ['full', 'left'];
+const SIDES: ChatSideType[] = ['full', 'left', 'right'];
 
 export function isAgentKey(value: unknown): value is string {
     return typeof value === 'string' && AGENT_KEY_PATTERN.test(value);
@@ -25,6 +31,10 @@ export function isChatSide(value: unknown): value is ChatSideType {
 
 export function isChatWidth(value: unknown): value is number {
     return typeof value === 'number' && value >= MINIMUM_CHAT_WIDTH && value <= MAXIMUM_CHAT_WIDTH;
+}
+
+export function isSuggestion(value: unknown): value is string {
+    return typeof value === 'string' && value.trim() !== '' && value.length <= MAXIMUM_CHAT_SUGGESTION_LENGTH;
 }
 
 export function isSuggestions(value: unknown): value is string[] {
@@ -42,9 +52,23 @@ export function readChatRequest(value: unknown): ChatRequestI | undefined {
         return undefined;
     }
 
-    return {agent, side, suggestions: [...suggestions], width};
+    const request = {agent, side, suggestions: [...suggestions], width};
+
+    const opening = readOpening((value as Record<string, unknown>).opening);
+
+    return opening ? {...request, opening} : request;
 }
 
-function isSuggestion(value: unknown) {
-    return typeof value === 'string' && value.trim() !== '' && value.length <= MAXIMUM_CHAT_SUGGESTION_LENGTH;
+function readOpening(value: unknown): ChatOpeningI | undefined {
+    if (typeof value !== 'object' || value === null) {
+        return undefined;
+    }
+
+    const {count, draft} = value as Record<string, unknown>;
+
+    if (!Number.isSafeInteger(count) || (draft !== undefined && !isSuggestion(draft))) {
+        return undefined;
+    }
+
+    return draft === undefined ? {count: count as number} : {count: count as number, draft};
 }

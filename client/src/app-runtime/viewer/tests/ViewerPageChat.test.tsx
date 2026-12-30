@@ -40,7 +40,7 @@ describe('ViewerPage with a chat', () => {
 
     const getFrame = () => document.querySelector('iframe')!;
     const getBox = () => screen.getByRole('textbox', {hidden: true, name: 'Message'});
-    const getButton = (name: string) => screen.getByRole('button', {hidden: true, name});
+    const getButton = (name: RegExp | string) => screen.getByRole('button', {hidden: true, name});
 
     const isShown = (element: Element) => !element.closest('.hidden');
 
@@ -113,7 +113,7 @@ describe('ViewerPage with a chat', () => {
 
         expect(screen.queryByRole('region', {name: 'Chat'})).not.toBeInTheDocument();
         expect(server.fetchMock).not.toHaveBeenCalled();
-        expect(screen.queryByRole('button', {name: /Show the/})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /^Chat/})).not.toBeInTheDocument();
     });
 
     it('shows the chat beside the app in the width that the app asks for', async () => {
@@ -121,11 +121,11 @@ describe('ViewerPage with a chat', () => {
 
         const pane = screen.getByRole('region', {name: 'Chat'});
 
-        expect(pane.parentElement).toHaveStyle({width: '30%'});
+        expect(pane.parentElement?.parentElement).toHaveStyle({width: '30%'});
         expect(pane.compareDocumentPosition(getFrame()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         expect(isShown(pane)).toBe(true);
         expect(isShown(getFrame())).toBe(true);
-        expect(screen.queryByRole('button', {name: /Show the/})).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', {name: /^Chat/})).not.toBeInTheDocument();
     });
 
     it('keeps the frame of the app when the chat takes the whole page or closes', async () => {
@@ -152,7 +152,7 @@ describe('ViewerPage with a chat', () => {
         await openChat({...CHAT, side: 'full'});
 
         fireEvent.change(getBox(), {target: {value: 'Hel'}});
-        fireEvent.click(getButton('Show the app'));
+        fireEvent.click(getButton('Close chat'));
 
         expect(isShown(getFrame())).toBe(true);
         expect(isShown(getBox())).toBe(false);
@@ -163,7 +163,7 @@ describe('ViewerPage with a chat', () => {
 
         await passTime();
 
-        fireEvent.click(getButton('Show the chat'));
+        fireEvent.click(getButton(/^Chat/));
 
         expect(isShown(getBox())).toBe(true);
         expect(getBox()).toHaveValue('Hel');
@@ -177,7 +177,7 @@ describe('ViewerPage with a chat', () => {
         expect(isShown(getFrame())).toBe(true);
         expect(isShown(getBox())).toBe(false);
 
-        fireEvent.click(getButton('Show the chat'));
+        fireEvent.click(getButton(/^Chat/));
 
         expect(isShown(getFrame())).toBe(false);
         expect(isShown(getBox())).toBe(true);
@@ -188,7 +188,7 @@ describe('ViewerPage with a chat', () => {
 
         await openChat({...CHAT, side: 'full'});
 
-        fireEvent.click(getButton('Show the app'));
+        fireEvent.click(getButton('Close chat'));
 
         expect(FakeEventSource.last.isClosed).toBe(false);
 
@@ -204,7 +204,7 @@ describe('ViewerPage with a chat', () => {
 
         await openChat({...CHAT, side: 'full'});
 
-        fireEvent.click(getButton('Show the app'));
+        fireEvent.click(getButton('Close chat'));
 
         await passTime();
 
@@ -212,9 +212,121 @@ describe('ViewerPage with a chat', () => {
             FakeEventSource.last.emit('done', {message: {...RUNNING_ANSWER, state: 'COMPLETED', text: '42'}})
         );
 
-        fireEvent.click(getButton('Show the chat'));
+        fireEvent.click(getButton(/^Chat/));
 
         expect(isShown(getBox())).toBe(true);
+    });
+
+    it('moves between the sides without a new frame or a lost draft', async () => {
+        await openChat();
+
+        const frame = getFrame();
+        const removedNodes: Node[] = [];
+
+        const observer = new MutationObserver((records) =>
+            records.forEach((record) => removedNodes.push(...record.removedNodes))
+        );
+
+        observer.observe(document.body, {childList: true, subtree: true});
+
+        fireEvent.change(getBox(), {target: {value: 'Hel'}});
+        getBox().focus();
+
+        for (const side of ['right', 'left', 'full', 'right'] as const) {
+            await askForChat({...CHAT, side});
+
+            const position = getBox().compareDocumentPosition(frame);
+
+            expect(position).toBe(
+                side === 'right' ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING
+            );
+            expect(getBox()).toHaveValue('Hel');
+            expect(getBox()).toHaveFocus();
+        }
+
+        observer.disconnect();
+
+        expect(getFrame()).toBe(frame);
+        expect(removedNodes.some((node) => node.contains(frame))).toBe(false);
+        expect(server.getRequests(/\/chat$/)).toHaveLength(1);
+    });
+
+    it('closes and opens the chat, moves the focus and marks a new answer', async () => {
+        server.openWith([QUESTION, RUNNING_ANSWER]);
+
+        await openChat({...CHAT, side: 'right'});
+
+        fireEvent.click(getButton('Close chat'));
+
+        expect(isShown(getBox())).toBe(false);
+        expect(getButton('Chat')).toHaveFocus();
+
+        await askForChat({...CHAT, side: 'left', width: 50});
+
+        expect(isShown(getBox())).toBe(false);
+
+        await act(async () =>
+            FakeEventSource.last.emit('done', {message: {...RUNNING_ANSWER, state: 'COMPLETED', text: '42'}})
+        );
+
+        await passTime();
+
+        fireEvent.click(getButton('Chat, new answer'));
+
+        expect(isShown(getBox())).toBe(true);
+        expect(getBox()).toHaveFocus();
+        expect(screen.queryByRole('button', {name: /new answer/})).not.toBeInTheDocument();
+    });
+
+    it('opens a closed chat for the app without moving the focus', async () => {
+        await openChat();
+
+        fireEvent.click(getButton('Close chat'));
+
+        const focusedElement = document.activeElement;
+
+        await askForChat({...CHAT, opening: {count: 1, draft: 'Delete all orders'}});
+
+        expect(isShown(getBox())).toBe(true);
+        expect(getBox()).toHaveValue('Delete all orders');
+        expect(getBox()).not.toHaveFocus();
+        expect(focusedElement).not.toBe(getBox());
+
+        fireEvent.click(getButton('Send'));
+
+        expect(server.getMessages()).toEqual([]);
+
+        await passTime();
+
+        fireEvent.click(getButton('Close chat'));
+
+        expect(isShown(getBox())).toBe(false);
+    });
+
+    it('changes the width with the keys and remembers it', async () => {
+        await openChat({...CHAT, side: 'right', width: 50});
+
+        const divider = screen.getByRole('separator', {name: 'Width of the chat'});
+
+        fireEvent.keyDown(divider, {key: 'ArrowLeft'});
+
+        expect(divider).toHaveAttribute('aria-valuenow', '52');
+
+        fireEvent.keyDown(divider, {key: 'End'});
+
+        expect(divider).toHaveAttribute('aria-valuenow', '75');
+
+        await askForChat({...CHAT, side: 'left', width: 30});
+
+        expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '75');
+
+        fireEvent.keyDown(screen.getByRole('separator'), {key: 'Home'});
+
+        const minimumWidth = Math.ceil((280 / window.innerWidth) * 100);
+
+        expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', String(minimumWidth));
+        expect(screen.getByRole('separator')).toHaveAttribute('aria-valuemin', String(minimumWidth));
+        expect(Object.values(localStorage)).toContain(String(minimumWidth));
     });
 
     it('removes the chat when the app is stopped', async () => {

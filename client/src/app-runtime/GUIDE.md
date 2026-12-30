@@ -129,6 +129,11 @@ removed, a run that still goes on is no longer followed and its promise never se
 `useChatAnswered(callback)` returns nothing. It calls `callback` when an answer in the app's `Chat` has ended, with nothing
 from the answer: `useChatAnswered(() => orders.reload())`.
 
+`openChat({draft?})` opens the app's `Chat` when the person has closed it, and puts `draft` into its empty message box:
+`onClick={() => openChat({draft: 'What happened to order 42?'})}`. `draft` has at most 200 characters. The person sends it
+or not; the app can't send it. Text that the person has already typed stays. A `Chat` must be on the page, or appear with
+the same click.
+
 `useUser()` returns `{id, login, name}`.
 
 Calls are paced: at most 20 start in one second and 4 run at the same time, the others wait their turn. An app with more
@@ -208,11 +213,12 @@ In a list:
   `Alert {tone?: 'info' | 'success' | 'warning' | 'error', title?}`
 - `Dialog {open, title, onClose, actions?}`, `Tabs {tabs: {label, value}[], value, onChange(value)}`, `Stat {label, value}`,
   `Spinner {label?}`
-- `Chat {agent, side?: 'left' | 'full', width?, suggestions?}`: shows ByteChef's chat with one of the app's agents beside
+- `Chat {agent, side?: 'left' | 'right' | 'full', width?, suggestions?}`: shows ByteChef's chat with one of the app's agents beside
   the app, drawn by ByteChef and not by your code. Write it once, anywhere in the page.
     - `agent` is the key of an agent the app may use. Never build a chat from inputs and lists.
     - `side` is `'left'` by default. Use `'full'` only when the chat is the whole app. `width` is the share of the page in
-      percent, 25 to 75, 40 by default.
+      percent, 25 to 75, 40 by default. The person can change the width and close the chat, and a button above the app
+      opens it again. Don't build your own button to close it.
     - `suggestions` are up to 4 first questions of at most 200 characters.
     - The app can't read, write or press anything in the chat. Reload tables the agent changes with `useChatAnswered`.
     - Show one chat at a time. An agent that needs an approval or asks a question is stopped there for now.

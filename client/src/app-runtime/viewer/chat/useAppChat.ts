@@ -10,7 +10,16 @@ export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessi
     const callbacksRef = useRef({onAnswered, onSessionEnded});
     const chatRef = useRef<AppChatType>(undefined);
 
+    const deleteConversation = useCallback(
+        async (id: string) => (await chatRef.current?.deleteConversation(id)) ?? false,
+        []
+    );
+    const loadConversations = useCallback(() => void chatRef.current?.loadConversations(), []);
     const newChat = useCallback(() => chatRef.current?.newChat(), []);
+    const openConversation = useCallback(
+        async (id: string) => (await chatRef.current?.openConversation(id)) ?? false,
+        []
+    );
     const reload = useCallback(() => void chatRef.current?.open(), []);
     const send = useCallback(async (text: string) => (await chatRef.current?.send(text)) ?? false, []);
     const stop = useCallback(() => void chatRef.current?.stop(), []);
@@ -46,5 +55,15 @@ export function useAppChat({agentKey, instanceId, isPreview, onAnswered, onSessi
         };
     }, [agentKey, instanceId, isPreview]);
 
-    return {...state, isWorking: state.messages.at(-1)?.state === 'RUNNING', newChat, reload, send, stop};
+    return {
+        ...state,
+        deleteConversation,
+        isWorking: state.messages.at(-1)?.state === 'RUNNING',
+        loadConversations,
+        newChat,
+        openConversation,
+        reload,
+        send,
+        stop,
+    };
 }

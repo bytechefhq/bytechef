@@ -23,12 +23,25 @@ export function createFakeChatServer() {
         chat: () =>
             Response.json({agentLabel: 'Order helper', conversation: null, maxMessageLength: 100, remembers: true}),
         conversation: () => Response.json({id: CONVERSATION_ID, messages: [QUESTION, RUNNING_ANSWER]}),
+        conversations: () => Response.json([]),
+        delete: () => new Response(null, {status: 204}),
         message: () => Response.json(RUNNING_ANSWER, {status: 202}),
         stop: () => new Response(null, {status: 204}),
-    } as Record<'chat' | 'conversation' | 'message' | 'stop', () => Promise<Response> | Response>;
+    } as Record<
+        'chat' | 'conversation' | 'conversations' | 'delete' | 'message' | 'stop',
+        () => Promise<Response> | Response
+    >;
 
-    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
         const url = String(input);
+
+        if (init?.method === 'DELETE') {
+            return await answers.delete();
+        }
+
+        if (url.endsWith('/conversations')) {
+            return await answers.conversations();
+        }
 
         if (url.endsWith('/chat')) {
             return await answers.chat();
@@ -49,6 +62,8 @@ export function createFakeChatServer() {
     return {
         answers,
         fetchMock,
+        getDeletes: () =>
+            fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE').map(([url]) => String(url)),
         getMessages: () => getRequests(/\/messages$/),
         getReads: () => getRequests(/\/conversations\/[^/]+$/),
         getRequests,

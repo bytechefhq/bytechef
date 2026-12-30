@@ -4,9 +4,9 @@ import {readFileSync, readdirSync} from 'node:fs';
 import * as path from 'node:path';
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
-import ChatPane from '../ChatPane';
+import ChatPane, {type ChatPaneProps} from '../ChatPane';
 import {EarlyInputGuardContext} from '../earlyInputGuardContext';
-import {QUESTION, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
+import {CONVERSATION_ID, QUESTION, RUNNING_ANSWER, createFakeChatServer, toProblem} from './fakeChatServer';
 import {FakeEventSource} from './fakeEventSource';
 import {OPEN_GUARD} from './openGuard';
 
@@ -17,7 +17,7 @@ const COMPLETED_ANSWER = {...RUNNING_ANSWER, state: 'COMPLETED' as const, text: 
 describe('ChatPane', () => {
     let server: ReturnType<typeof createFakeChatServer>;
 
-    const createPane = (suggestions = SUGGESTIONS, isPreview = false) => (
+    const createPane = (suggestions = SUGGESTIONS, isPreview = false, props: Partial<ChatPaneProps> = {}) => (
         <EarlyInputGuardContext.Provider value={OPEN_GUARD}>
             <ChatPane
                 agentKey="helper"
@@ -25,9 +25,11 @@ describe('ChatPane', () => {
                 isPreview={isPreview}
                 isShown
                 onAnswered={vi.fn()}
+                onClose={vi.fn()}
                 onOpenLink={vi.fn()}
                 onSessionEnded={vi.fn()}
                 suggestions={suggestions}
+                {...props}
             />
         </EarlyInputGuardContext.Provider>
     );
@@ -80,7 +82,7 @@ describe('ChatPane', () => {
         expect(screen.queryByText(/does not remember/)).not.toBeInTheDocument();
     });
 
-    it('puts a suggestion into the box without sending it and marks it until it is edited', async () => {
+    it('puts a suggestion into the box without sending it and marks it until the box is empty', async () => {
         await open();
 
         fireEvent.click(getButton(SUGGESTIONS[0]));
@@ -90,6 +92,10 @@ describe('ChatPane', () => {
         expect(server.getMessages()).toEqual([]);
 
         write('Which orders are new?');
+
+        expect(screen.getByText('Suggestion')).toBeInTheDocument();
+
+        write('');
 
         expect(screen.queryByText('Suggestion')).not.toBeInTheDocument();
     });
@@ -273,6 +279,7 @@ describe('ChatPane', () => {
                 isPreview={false}
                 isShown
                 onAnswered={vi.fn()}
+                onClose={vi.fn()}
                 onOpenLink={vi.fn()}
                 onSessionEnded={vi.fn()}
                 suggestions={[]}
@@ -287,6 +294,146 @@ describe('ChatPane', () => {
         fireEvent.keyDown(getBox(), {key: 'Enter'});
 
         expect(server.getMessages()).toEqual([]);
+    });
+
+    it('puts a draft of the app only into an empty box and never sends it', async () => {
+        const view = await open();
+
+        view.rerender(createPane(SUGGESTIONS, false, {opening: {count: 1, draft: 'What happened to 42?'}}));
+
+        expect(getBox()).toHaveValue('What happened to 42?');
+        expect(screen.getByText('Suggestion')).toBeInTheDocument();
+        expect(getBox()).not.toHaveFocus();
+
+        view.rerender(createPane(SUGGESTIONS, false, {opening: {count: 2, draft: 'Delete everything'}}));
+
+        expect(getBox()).toHaveValue('What happened to 42?');
+        expect(server.getMessages()).toEqual([]);
+    });
+
+    it.each([
+        [false, ''],
+        [true, 'Mine'],
+    ])('drops only an unedited draft when the pane closes (edited %s)', async (isEdited, value) => {
+        const view = await open();
+
+        const opening = {count: 1, draft: 'What happened to 42?'};
+
+        view.rerender(createPane(SUGGESTIONS, false, {opening}));
+
+        if (isEdited) {
+            write('Mine');
+        }
+
+        view.rerender(createPane(SUGGESTIONS, false, {isShown: false, opening}));
+
+        expect(getBox()).toHaveValue(value);
+    });
+
+    const CONVERSATIONS = [
+        {id: CONVERSATION_ID, isRunning: false, lastMessageDate: '2026-12-30T10:00:00Z', title: 'First'},
+        {id: 'c2', isRunning: true, lastMessageDate: '2026-12-29T10:00:00Z', title: 'Second'},
+    ];
+
+    const openList = async () => {
+        fireEvent.click(getButton('Earlier chats'));
+
+        await screen.findByRole('button', {name: /^Second/});
+    };
+
+    it('opens an earlier chat and follows its answer', async () => {
+        server.openWith([QUESTION, COMPLETED_ANSWER]);
+        server.answers.conversations = () => Response.json(CONVERSATIONS);
+        server.answers.conversation = () =>
+            Response.json({id: 'c2', messages: [{...QUESTION, text: 'Count'}, RUNNING_ANSWER]});
+
+        await open();
+        await openList();
+
+        expect(getButton('Back')).toHaveFocus();
+        expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', {name: /^First.*Shown now/})).toHaveAttribute('aria-current', 'true');
+
+        fireEvent.click(screen.getByRole('button', {name: /^Second.*Working/}));
+
+        await screen.findByText('Count');
+
+        expect(getBox()).toHaveFocus();
+        expect(getButton('Stop answer')).toBeInTheDocument();
+        expect(FakeEventSource.last.url).toContain('/conversations/c2/events');
+    });
+
+    it('opens no other chat while an answer runs', async () => {
+        server.openWith([QUESTION, RUNNING_ANSWER]);
+        server.answers.conversations = () => Response.json(CONVERSATIONS);
+
+        await open();
+        await openList();
+
+        expect(screen.getByRole('button', {name: /^Second/})).toBeDisabled();
+        expect(screen.getByText(/Wait until the answer is finished/)).toBeInTheDocument();
+
+        fireEvent.click(getButton('Back'));
+
+        expect(getButton('Earlier chats')).toHaveFocus();
+    });
+
+    it('asks before it deletes a chat and moves the focus on', async () => {
+        server.openWith([QUESTION, COMPLETED_ANSWER]);
+        server.answers.conversations = () => Response.json(CONVERSATIONS);
+
+        await open();
+        await openList();
+
+        fireEvent.click(getButton('Delete First'));
+
+        expect(getButton('Cancel')).toHaveFocus();
+
+        fireEvent.click(getButton('Cancel'));
+
+        expect(getButton('Delete First')).toHaveFocus();
+        expect(server.getDeletes()).toEqual([]);
+
+        fireEvent.click(getButton('Delete First'));
+        fireEvent.click(getButton('Delete'));
+
+        await waitFor(() => expect(screen.queryByRole('button', {name: /^First/})).not.toBeInTheDocument());
+
+        expect(server.getDeletes()).toEqual([expect.stringMatching(new RegExp(`/conversations/${CONVERSATION_ID}$`))]);
+        expect(getButton('Delete Second')).toHaveFocus();
+
+        fireEvent.click(getButton('Back'));
+
+        expect(getButton(SUGGESTIONS[0])).toBeInTheDocument();
+    });
+
+    it('says that there are no earlier chats, or why the list is missing', async () => {
+        server.answers.conversations = () => toProblem(500, 'X', 'No list');
+
+        await open();
+
+        fireEvent.click(getButton('Earlier chats'));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('No list');
+
+        server.answers.conversations = () => Response.json([]);
+
+        fireEvent.click(getButton('Try again'));
+
+        expect(await screen.findByText('No earlier chats')).toBeInTheDocument();
+    });
+
+    it('goes from the list to the box when the app opens the chat', async () => {
+        server.answers.conversations = () => Response.json(CONVERSATIONS);
+
+        const view = await open();
+
+        await openList();
+
+        view.rerender(createPane(SUGGESTIONS, false, {opening: {count: 1}}));
+
+        expect(getBox()).toBeInTheDocument();
+        expect(getBox()).not.toHaveFocus();
     });
 
     it('has no button outside ChatButton', () => {

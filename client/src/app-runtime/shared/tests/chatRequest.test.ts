@@ -23,7 +23,7 @@ describe('readChatRequest', () => {
         ['agent', 'helper\n'],
         ['agent', `a${'b'.repeat(64)}`],
         ['side', undefined],
-        ['side', 'right'],
+        ['side', 'top'],
         ['side', 'LEFT'],
         ['suggestions', undefined],
         ['suggestions', 'Which orders are late?'],
@@ -57,5 +57,23 @@ describe('readChatRequest', () => {
         ]) {
             expect(readChatRequest({...REQUEST, ...change})).toEqual({...REQUEST, ...change});
         }
+    });
+
+    it.each([
+        [{count: 1}, {count: 1}],
+        [
+            {count: 2, draft: 'What is late?', html: '<b>'},
+            {count: 2, draft: 'What is late?'},
+        ],
+        [{count: 1.5}, undefined],
+        [{count: 1, draft: 'x'.repeat(201)}, undefined],
+        [{count: 1, draft: ' '}, undefined],
+        [null, undefined],
+    ])('reads only a right opening: %j', (opening, expectedOpening) => {
+        const request = {agent: 'helper', side: 'right', suggestions: [], width: 40};
+
+        expect(readChatRequest({...request, opening})).toEqual(
+            expectedOpening ? {...request, opening: expectedOpening} : request
+        );
     });
 });

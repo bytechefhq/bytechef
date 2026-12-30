@@ -1,9 +1,9 @@
-import {Button, Chat, Input, Page, Stack, useChatAnswered, useTable} from '@bytechef/app';
+import {Button, Chat, Input, Page, Stack, openChat, useChatAnswered, useTable} from '@bytechef/app';
 import {useState} from 'react';
 
 export default function App() {
     const requests = useTable('requests');
-    const [isAlone, setIsAlone] = useState(false);
+    const [side, setSide] = useState('left');
     const [note, setNote] = useState('');
     const [width, setWidth] = useState(30);
 
@@ -13,7 +13,7 @@ export default function App() {
         <Page title="Requests">
             <Chat
                 agent="helper"
-                side={isAlone ? 'full' : 'left'}
+                side={side}
                 suggestions={['Which requests are open?']}
                 width={width}
             />
@@ -23,7 +23,11 @@ export default function App() {
 
                 <Input label="Note" onChange={(event) => setNote(event.target.value)} value={note} />
 
-                <Button onClick={() => setIsAlone(true)}>Only the chat</Button>
+                <Button onClick={() => setSide('full')}>Only the chat</Button>
+
+                <Button onClick={() => setSide('right')}>Chat on the right</Button>
+
+                <Button onClick={() => openChat({draft: 'What about the desk?'})}>Ask about the desk</Button>
 
                 <Button onClick={() => setWidth(60)}>Widen the chat</Button>
 

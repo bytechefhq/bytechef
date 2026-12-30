@@ -264,6 +264,54 @@ describe('useAppChat', () => {
         expect(secondMessage).toEqual(firstMessage);
     });
 
+    it('drops an earlier chat that arrives after a new chat was started', async () => {
+        server.openWith([QUESTION, COMPLETED_ANSWER]);
+
+        const hook = await open();
+
+        let answerRead: (response: Response) => void = () => undefined;
+
+        server.answers.conversation = () => new Promise((resolve) => (answerRead = resolve));
+
+        let isOpened: Promise<boolean> | undefined;
+
+        act(() => {
+            isOpened = hook.result.current.openConversation('c2');
+        });
+
+        act(() => hook.result.current.newChat());
+
+        await act(async () => answerRead(Response.json({id: 'c2', messages: [QUESTION]})));
+
+        expect(await isOpened).toBe(false);
+        expect(hook.result.current.messages).toEqual([]);
+    });
+
+    it('tells the app when the chat with the running answer is deleted', async () => {
+        server.openWith([QUESTION, RUNNING_ANSWER]);
+
+        const hook = await open();
+
+        await act(async () => void (await hook.result.current.deleteConversation(CONVERSATION_ID)));
+
+        expect(hook.result.current).toMatchObject({isWorking: false, messages: []});
+        expect(FakeEventSource.last.isClosed).toBe(true);
+        expect(onAnswered).toHaveBeenCalledTimes(1);
+    });
+
+    it('starts an empty chat when another tab deleted it', async () => {
+        server.openWith([QUESTION, COMPLETED_ANSWER]);
+
+        const hook = await open();
+
+        server.answers.conversation = () => toProblem(404, 'APP_CONVERSATION_NOT_FOUND');
+
+        await act(async () => void window.dispatchEvent(new Event('focus')));
+
+        await waitFor(() => expect(hook.result.current.messages).toEqual([]));
+        expect(hook.result.current.error).toBeUndefined();
+    });
+
     it('stops listening when the app closes the chat', async () => {
         server.openWith([QUESTION, RUNNING_ANSWER]);
 
