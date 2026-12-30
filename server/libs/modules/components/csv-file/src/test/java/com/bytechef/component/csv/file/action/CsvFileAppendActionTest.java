@@ -321,6 +321,11 @@ class CsvFileAppendActionTest {
     }
 
     @Test
+    void testAppendFileWithOnlySpaces() throws IOException {
+        assertThat(append("  \n", createRow("name", "John", "age", 30))).isEqualTo("name,age\nJohn,30\n");
+    }
+
+    @Test
     void testAppendEmptyRowBetweenRows() throws IOException {
         assertThat(append("name,age\n", createRow("name", "Bob"), createRow(), createRow("age", 50)))
             .isEqualTo("Bob,\n,50\n");
