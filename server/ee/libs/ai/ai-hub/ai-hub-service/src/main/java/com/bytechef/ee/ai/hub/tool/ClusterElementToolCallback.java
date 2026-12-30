@@ -16,6 +16,7 @@ import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MemoizationUtils;
 import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
 import com.bytechef.platform.component.facade.ClusterElementDefinitionFacade;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
@@ -181,6 +182,8 @@ public class ClusterElementToolCallback implements ToolCallback {
             ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, result);
 
             return JsonUtils.write(result);
+        } catch (AgentToolOnlyException exception) {
+            return ToolErrors.toolError(String.valueOf(exception.getMessage()));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (ComponentDisabledException exception) {
