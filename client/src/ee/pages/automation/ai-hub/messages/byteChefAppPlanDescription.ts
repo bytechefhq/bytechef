@@ -81,8 +81,9 @@ export interface PlanLinkI {
 }
 
 export interface PlanAgentI {
-    abilities: AppAgentAbilitiesType;
+    abilities?: AppAgentAbilitiesType;
     key: string;
+    label?: string;
     projectName?: string | null;
 }
 
@@ -332,13 +333,15 @@ const describeAgent = (
 ): PlanEntryI => {
     const agent = agents?.find((currentAgent) => currentAgent.key === key);
 
+    const agentName = agent?.label || agent?.abilities?.label || workflowUuid;
+
     const projectText = projectDeploymentId == null ? 'this project' : agent?.projectName || 'another project';
 
     return {
         abilities: abilitiesShown ? agent?.abilities : undefined,
         abilitiesFailed,
         fields: [
-            toField('Agent', [{id: workflowUuid, text: `${agent?.abilities.label || workflowUuid} (${projectText})`}]),
+            toField('Agent', [{id: workflowUuid, text: `${agentName} (${projectText})`}]),
             ...describeProjectDeployment(projectDeploymentId),
         ],
         key,

@@ -123,6 +123,22 @@ const review = {
     workflowNames: {notify: 'Notify team'},
 };
 
+const planNames = {
+    agents: [] as Record<string, unknown>[],
+    appName: null as string | null,
+    projectId: null as string | null,
+    projectName: null as string | null,
+    tableNames: {requests: 'equipment_requests'},
+    workflowNames: {notify: 'Notify team'},
+};
+
+const TOOLS_NOT_KEPT_SENTENCE = 'What the agents could do at the time of the decision is not kept here.';
+
+const answerNames = (overrides: Partial<typeof planNames> = {}, scopes = ['APP_MANAGE']) => ({
+    MyWorkspaceScopes: () => ({myWorkspaceScopes: scopes}),
+    byteChefAppPlanNames: () => ({byteChefAppPlanNames: {...planNames, ...overrides}}),
+});
+
 const answer = (overrides: Partial<typeof review> = {}, scopes = ['APP_MANAGE']) => ({
     MyWorkspaceScopes: () => ({myWorkspaceScopes: scopes}),
     byteChefAppPlanReview: () => ({byteChefAppPlanReview: {...review, ...overrides}}),
@@ -532,7 +548,7 @@ describe('CreateByteChefAppApprovalBody', () => {
         });
 
         it.each([
-            ['runs', {...answer(), byteChefAppPlanReview: neverAnswer}, 'Checking the plan.'],
+            ['runs', {...answer(), byteChefAppPlanReview: neverAnswer}, 'Checking the plan again.'],
             ['fails', {MyWorkspaceScopes: answer().MyWorkspaceScopes}, 'Retry'],
         ])('names no table from the old review when a new one %s', async (_case, nextAnswers, reason) => {
             stubGraphQl(answer({links: [reviewedLink]}));
@@ -725,13 +741,32 @@ describe('CreateByteChefAppApprovalBody', () => {
         });
     });
 
-    it('makes no request once it is resolved and shows the plan of its arguments', () => {
+    it('shows the names of a resolved plan and no review', async () => {
+        stubGraphQl(answerNames({projectId: '3', projectName: 'Office'}));
+
+        renderCreate({plan: {...plan, projectId: 3}}, true);
+
+        expect(screen.getByRole('listitem', {name: 'Data table requests'})).toHaveTextContent('Data table 40');
+
+        expect(await screen.findByText('equipment_requests (data table 40)')).toBeInTheDocument();
+        expect(screen.getByText('Office (project 3)')).toBeInTheDocument();
+        expect(screen.getByText('Notify team (w-1)')).toBeInTheDocument();
+        expect(screen.queryByText(TOOLS_NOT_KEPT_SENTENCE)).not.toBeInTheDocument();
+        expect(getReason()).toBeNull();
+        expect(operationNames()).not.toContain('byteChefAppPlanReview');
+        expect(graphQlRequests.at(-1)?.variables).toEqual({plan: {...plan, projectId: 3}, workspaceId: '7'});
+    });
+
+    it('asks for no names of a resolved plan without the right to manage apps', async () => {
+        stubGraphQl(answerNames({}, ['APP_VIEW']));
+
         renderCreate({plan}, true);
 
-        expect(graphQlRequests).toEqual([]);
-        expect(getReason()).toBeNull();
+        await waitFor(() => expect(operationNames()).toEqual(['MyWorkspaceScopes']));
+
         expect(screen.getByText('Equipment requests')).toBeInTheDocument();
         expect(screen.getByRole('listitem', {name: 'Data table requests'})).toHaveTextContent('Data table 40');
+        expect(getReason()).toBeNull();
     });
 });
 
@@ -819,16 +854,77 @@ describe('agents of a new app', () => {
         expect(onBlockedChange).not.toHaveBeenCalledWith(false);
     });
 
-    it('shows the agents of its arguments once it is resolved', () => {
-        stubGraphQl(answer());
+    it('names the agents once it is resolved and says that their tools are not kept', async () => {
+        stubGraphQl(
+            answerNames({
+                agents: [{key: 'helper', label: 'Support agent', projectName: 'Office'}],
+            })
+        );
 
         renderCreate({plan: agentPlan}, true);
+
+        expect(await screen.findByText('Support agent (this project)')).toBeInTheDocument();
 
         const sales = screen.getByRole('listitem', {name: 'Agent sales'});
 
         expect(sales).toHaveTextContent('a-2 (another project)');
         expect(sales).not.toHaveTextContent('could not be loaded');
-        expect(graphQlRequests).toHaveLength(0);
+        expect(screen.getByText(TOOLS_NOT_KEPT_SENTENCE)).toBeInTheDocument();
+    });
+
+    it('offers to check again when the tools of an agent could not be read', async () => {
+        const problem = "Agent 'helper': what the agent can do could not be read. Try again.";
+        const unreadableAgent = {...helperAgent, abilities: {...availableAbilities, state: 'UNREADABLE', tools: []}};
+        const helperPlan = {...agentPlan, agents: [agentPlan.agents[0]]};
+
+        stubGraphQl(answer({agents: [unreadableAgent], problems: [problem]}));
+
+        const onBlockedChange = renderCreate({plan: helperPlan});
+
+        expect(await screen.findByText(problem)).toBeInTheDocument();
+        expect(onBlockedChange).not.toHaveBeenCalledWith(false);
+
+        stubGraphQl(answer({agents: [helperAgent]}));
+
+        await userEvent.click(screen.getByRole('button', {name: 'Retry'}));
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        expect(screen.queryByText(problem)).not.toBeInTheDocument();
+    });
+
+    it('keeps the checked tools and says that the plan is checked again', async () => {
+        stubGraphQl(answer({agents: [helperAgent, salesAgent]}));
+
+        const queryClient = new QueryClient({defaultOptions: {queries: {retry: false}}});
+
+        const onBlockedChange = vi.fn();
+
+        renderWithoutProviders(
+            <QueryClientProvider client={queryClient}>
+                <CreateByteChefAppApprovalBody
+                    args={{plan: agentPlan}}
+                    blockedReasonId="reason"
+                    onBlockedChange={onBlockedChange}
+                    resolved={false}
+                />
+            </QueryClientProvider>
+        );
+
+        await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(false));
+
+        stubGraphQl({...answer(), byteChefAppPlanReview: neverAnswer});
+
+        act(() => void queryClient.refetchQueries({queryKey: ['byteChefAppPlanReview']}));
+
+        await waitFor(() => expect(getReason()).toHaveTextContent('Checking the plan again.'));
+
+        expect(onBlockedChange).toHaveBeenLastCalledWith(true);
+
+        const helper = screen.getByRole('listitem', {name: 'Agent helper'});
+
+        expect(helper).toHaveTextContent('Support agent (this project)');
+        expect(helper).toHaveTextContent('Slack: Send message (asks first)');
     });
 
     it('says nothing about agents when the plan has none', async () => {
@@ -1369,7 +1465,7 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
             await screen.findByText('Office (project 3)');
 
-            expect(getReason()).toHaveTextContent('Checking the plan.');
+            expect(getReason()).toHaveTextContent('Checking the plan again.');
             expect(onBlockedChange).not.toHaveBeenCalledWith(false);
 
             await act(async () => answerState(builderState()));
@@ -1412,9 +1508,25 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
 
                 await waitFor(() => expect(onBlockedChange).toHaveBeenLastCalledWith(true));
 
-                expect(getReason()).toHaveTextContent('Checking the plan.');
+                expect(getReason()).toHaveTextContent('Checking the plan again.');
             }
         );
+
+        it('shows no checked agents when the app was changed after the card', async () => {
+            stubGraphQl({
+                ...answer({agents: [helperAgent], projectName: 'Office'}),
+                byteChefAppBuilderState: otherState,
+            });
+
+            renderUpdate({...args, plan: {...agentPlan, agents: [agentPlan.agents[0]]}});
+
+            await waitFor(() => expect(getReason()).toHaveTextContent(CHANGED));
+
+            const helper = screen.getByRole('listitem', {name: 'Agent helper'});
+
+            expect(helper).toHaveTextContent('a-1 (this project)');
+            expect(helper).not.toHaveTextContent('Slack: Send message');
+        });
     });
 
     it('blocks Allow while the plan it is compared with cannot be loaded', async () => {
@@ -1455,11 +1567,16 @@ describe('UpdateByteChefAppPlanApprovalBody', () => {
         expect(graphQlRequests).toEqual([]);
     });
 
-    it('makes no request once it is resolved', () => {
+    it('names the app and its project once it is resolved', async () => {
+        stubGraphQl(answerNames({appName: 'Equipment', projectId: '3', projectName: 'Office'}));
+
         renderUpdate(args, true);
 
-        expect(graphQlRequests).toEqual([]);
         expect(screen.getByText('App 5')).toBeInTheDocument();
+
+        expect(await screen.findByText('Equipment (app 5)')).toBeInTheDocument();
+        expect(screen.getByText('Office (project 3)')).toBeInTheDocument();
+        expect(graphQlRequests.at(-1)?.variables).toEqual({appId: '5', plan, workspaceId: '7'});
         expect(screen.getByRole('listitem', {name: 'Workflow approve'})).toBeInTheDocument();
     });
 });
