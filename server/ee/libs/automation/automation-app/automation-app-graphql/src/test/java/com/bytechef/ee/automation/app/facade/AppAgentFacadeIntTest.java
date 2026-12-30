@@ -52,7 +52,7 @@ import org.springframework.test.context.ActiveProfiles;
  */
 @ActiveProfiles("testint")
 @SpringBootTest(classes = AppAuthorizationTestConfiguration.class, properties = "bytechef.edition=ee")
-class AppAgentFacadeAuthorizationIntTest {
+class AppAgentFacadeIntTest {
 
     @Autowired
     private AiAgentService aiAgentService;

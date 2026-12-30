@@ -4,6 +4,7 @@
  * Licensed under the ByteChef Enterprise license (the "Enterprise License");
  * you may not use this file except in compliance with the Enterprise License.
  */
+
 package com.bytechef.ee.automation.app.agent;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -201,8 +202,9 @@ class AppAgentAbilitiesReaderTest {
     void testToolsNestedInAnotherElementAreListed() {
         stubTools(
             """
-                {"name": "other_1", "type": "other/v1/container", "parameters": {}, "clusterElements": {"tools": [%s]}}
-                """.formatted(SLACK));
+                {"name": "other_1", "type": "other/v1/container", "parameters": {}, "clusterElements": {"tools": [%s]}} \
+                """
+                .formatted(SLACK));
 
         assertThat(read().tools())
             .extracting(Tool::name)
@@ -611,18 +613,18 @@ class AppAgentAbilitiesReaderTest {
     private void stubDefinition(String workflowId, String clusterElements) {
         String definition =
             """
-                {
-                    "label": "Helper",
-                    "tasks": [
-                        {"name": "branch_in", "type": "branch/v1", "parameters": {}},
-                        {
-                            "name": "aiAgent_1",
-                            "type": "aiAgent/v1/streamChat",
-                            "parameters": {},
-                            "clusterElements": {%s}
-                        }
-                    ]
-                }
+                { \
+                    "label": "Helper", \
+                    "tasks": [ \
+                        {"name": "branch_in", "type": "branch/v1", "parameters": {}}, \
+                        { \
+                            "name": "aiAgent_1", \
+                            "type": "aiAgent/v1/streamChat", \
+                            "parameters": {}, \
+                            "clusterElements": {%s} \
+                        } \
+                    ] \
+                } \
                 """.formatted(clusterElements);
 
         Workflow workflow = new Workflow(workflowId, definition, Format.JSON);
@@ -677,32 +679,32 @@ class AppAgentAbilitiesReaderTest {
 
     private static String gate(String... elements) {
         return """
-            {
-                "name": "aiAgentUtils_9",
-                "type": "aiAgentUtils/v1/approvalToolGate",
-                "parameters": {"name": "Requires approval"},
-                "clusterElements": {
-                    "tools": [%s],
-                    "approvalChannels": [{"name": "chat_1", "type": "chat/v1/chat", "parameters": {}}]
-                }
-            }
+            { \
+                "name": "aiAgentUtils_9", \
+                "type": "aiAgentUtils/v1/approvalToolGate", \
+                "parameters": {"name": "Requires approval"}, \
+                "clusterElements": { \
+                    "tools": [%s], \
+                    "approvalChannels": [{"name": "chat_1", "type": "chat/v1/chat", "parameters": {}}] \
+                } \
+            } \
             """.formatted(String.join(", ", elements));
     }
 
     private static String rag(long knowledgeBaseId) {
         return """
-            {
-                "name": "questionAnswerRag_1",
-                "type": "questionAnswerRag/v1/rag",
-                "parameters": {"topK": 4},
-                "clusterElements": {
-                    "vectorStore": {
-                        "name": "knowledgeBase_1",
-                        "type": "knowledgeBase/v1/vectorStore",
-                        "parameters": {"knowledgeBaseId": %s}
-                    }
-                }
-            }
+            { \
+                "name": "questionAnswerRag_1", \
+                "type": "questionAnswerRag/v1/rag", \
+                "parameters": {"topK": 4}, \
+                "clusterElements": { \
+                    "vectorStore": { \
+                        "name": "knowledgeBase_1", \
+                        "type": "knowledgeBase/v1/vectorStore", \
+                        "parameters": {"knowledgeBaseId": %s} \
+                    } \
+                } \
+            } \
             """.formatted(knowledgeBaseId);
     }
 

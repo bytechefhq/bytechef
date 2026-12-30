@@ -236,8 +236,8 @@ class AppContentFilesTest {
         AppNeeds needs = read(
             agentAppFile(
                 """
-                    "helper": {"workflowUuid": "%s", "workflowLabel": "Order helper"},
-                    "other": {"projectUuid": "%s", "workflowUuid": "%s"}
+                    "helper": {"workflowUuid": "%s", "workflowLabel": "Order helper"}, \
+                    "other": {"projectUuid": "%s", "workflowUuid": "%s"} \
                     """.formatted(AGENT_UUID, OTHER_PROJECT_UUID, OTHER_AGENT_UUID)));
 
         assertThat(needs.agents()).isEqualTo(
@@ -286,13 +286,13 @@ class AppContentFilesTest {
 
     private static String agentAppFile(String agents) {
         return """
-            {
-              "exportVersion": 1,
-              "uuid": "%s",
-              "name": "Stock",
-              "kind": "STANDALONE",
-              "needs": {"agents": {%s}}
-            }
+            { \
+              "exportVersion": 1, \
+              "uuid": "%s", \
+              "name": "Stock", \
+              "kind": "STANDALONE", \
+              "needs": {"agents": {%s}} \
+            } \
             """.formatted(APP_UUID, agents);
     }
 

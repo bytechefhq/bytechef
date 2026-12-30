@@ -356,7 +356,7 @@ class AppDraftApiControllerIntTest {
             .thenReturn(updateDto(draftDto(agentNeeds("Order helper"))));
 
         updateNeeds("""
-            {"agents": {"helper": {"projectUuid": "%s", "workflowUuid": "agent-1", "label": "ignored"}}}
+            {"agents": {"helper": {"projectUuid": "%s", "workflowUuid": "agent-1", "label": "ignored"}}} \
             """.formatted(PROJECT_UUID))
             .andExpect(jsonPath("$.keptAgents").isEmpty())
             .andExpect(jsonPath("$.needs.agents.helper.label").value("Order helper"));

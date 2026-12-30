@@ -170,7 +170,7 @@ public class AppAuthorizationTestConfiguration {
 
     @Bean
     EnvironmentService environmentService() {
-        return Mockito.mock(EnvironmentService.class, Mockito.CALLS_REAL_METHODS);
+        return mock(EnvironmentService.class, Mockito.CALLS_REAL_METHODS);
     }
 
     @Bean

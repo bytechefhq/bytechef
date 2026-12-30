@@ -376,12 +376,12 @@ class AppAgentGraphQlControllerIntTest {
 
     private static String updateNeedsDocument(String agents) {
         return """
-            mutation {
-                updateAppNeeds(
-                    appId: "10", needs: {workflows: [], tables: [], connections: [], apiCollections: [], %s}) {
-                    needs { agents { key projectUuid workflowUuid label } }
-                }
-            }
+            mutation { \
+                updateAppNeeds( \
+                    appId: "10", needs: {workflows: [], tables: [], connections: [], apiCollections: [], %s}) { \
+                    needs { agents { key projectUuid workflowUuid label } } \
+                } \
+            } \
             """.formatted(agents);
     }
 }

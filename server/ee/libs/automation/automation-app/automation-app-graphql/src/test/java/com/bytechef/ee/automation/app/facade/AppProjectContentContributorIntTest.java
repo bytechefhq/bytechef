@@ -1384,7 +1384,7 @@ class AppProjectContentContributorIntTest extends AbstractAppProjectIntTest {
 
     private static Map<String, byte[]> agentFiles(String title) {
         String json = """
-            {"exportVersion": 1, "uuid": "%s", "name": "Portal", "kind": "STANDALONE", "needs": {"agents": {
+            {"exportVersion": 1, "uuid": "%s", "name": "Portal", "kind": "STANDALONE", "needs": {"agents": { \
             "helper": {"workflowUuid": "%s", "workflowLabel": "%s"}}}}""".formatted(
             UUID.randomUUID(), FILE_AGENT_UUID, title);
 
