@@ -20,6 +20,7 @@ import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.commons.util.EncodingUtils;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.MimeTypeUtils;
+import com.bytechef.commons.util.UrlValidationException;
 import com.bytechef.commons.util.XmlUtils;
 import com.bytechef.component.definition.Context;
 import com.bytechef.component.definition.FileEntry;
@@ -55,6 +56,7 @@ import java.util.Objects;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.Validate;
+import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.commons.text.StringEscapeUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.helpers.FormattingTuple;
@@ -376,6 +378,17 @@ class ContextImpl implements Context, LogEntryBufferAware {
                 } catch (Exception e) {
                     if (e instanceof ProviderException pe) {
                         throw pe;
+                    }
+
+                    UrlValidationException urlValidationException = ExceptionUtils.throwableOfType(
+                        e, UrlValidationException.class);
+
+                    if (urlValidationException != null) {
+                        throw new RuntimeException(
+                            ("Unable to execute HTTP request: %s. If this is an internal host, an administrator can " +
+                                "add it to bytechef.component.http.allowed-private-hosts").formatted(
+                                    connectionValueMasker.mask(urlValidationException.getMessage())),
+                            e);
                     }
 
                     throw new RuntimeException("Unable to execute HTTP request", e);

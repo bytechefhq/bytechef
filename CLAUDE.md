@@ -426,7 +426,7 @@ goes out best-effort over 17 `APPROVAL_CHANNELS` elements: chat, Slack, Discord,
 Gmail, Outlook 365, SMTP email, WhatsApp via Meta/Twilio/Infobip, SMS via Twilio/Infobip, approval task, Microsoft
 Teams (link only) and Microsoft Teams Bot. The step fails only when every configured channel fails. Besides the chat
 card, six resolve in place through an interactivity callback: Slack, Discord, Telegram, WhatsApp (Meta), Mattermost
-(unsigned) and Microsoft Teams Bot (one bot serves one workflow or agent, `MicrosoftTeamsBotGuard`).
+(unsigned) and Microsoft Teams Bot (one bot serves one workflow or agent, `BotGuard`).
 
 **Who Can Answer** (`respondents`) restricts a request to listed people: in-place presses are checked as a
 `Responder` (`NOT_ALLOWED` keeps the request open), and the hosted form needs a signed-in, listed account
@@ -455,12 +455,19 @@ whose question expired. There are no approval reminders or escalation.
 
 A question never counts as an approval: it sets `QUESTION_RESUME`, not `APPROVAL_RESUME`, has no `approved`, and an
 expired question lets the run continue where an expired approval fails it. Outside a streamed chat the Ask User Question
-tool delivers over its own channels (a schedule's `questionChannel`, or the conversation of a Slack or Telegram agent);
-see `.agents/hitl-approvals.md`. Such an agent asks in the conversation it was started from, and a reply typed there by
-the person who started the run answers the question (`SlackTypedAnswerHandler`, `TelegramTypedAnswerHandler`, table
-`open_question`). A typed reply answers a question, never an approval.
+tool delivers over its own channels (a schedule's `questionChannel`, or the conversation of a Slack, Telegram or
+WhatsApp (Meta) agent); see `.agents/hitl-approvals.md`. Such an agent asks in the conversation it was started from, and
+a reply typed there by the person who started the run answers the question (`SlackTypedAnswerHandler`,
+`TelegramTypedAnswerHandler`, `WhatsAppTypedAnswerHandler`, table `open_question`). A typed reply answers a question,
+never an approval.
 
 Never add notification logic under `server/libs/atlas/`. See `.agents/hitl-approvals.md`.
+
+### Discord agent channel
+
+`discord/v1/newAgentMessage` has no webhook: `platform-discord-gateway` holds a WebSocket to Discord for each bot of a
+published workflow, on one server at a time (a claim in the shared cache). Nothing about it is stored in the database.
+Before changing it, read `.agents/discord-gateway.md`.
 
 ### Project versioning and audit dates
 
@@ -511,13 +518,14 @@ deployment.
     - Resolve collection dependencies via `context.beanProvider(Class).orderedStream().toList()` (replaces `beanFactory.getBeansOfType()`)
     - Resolve named beans via `context.bean("beanName", Class)` in supplier
     - Test `BeanRegistrar` specs by capturing `Consumer<Spec<T>>` with `ArgumentCaptor`, applying to mock `Spec`, and verifying fluent calls
-- **Six executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
+- **Seven executors, no queues.** `AsyncConfiguration` defines `taskExecutor` (default `@Async`, limit
   `bytechef.async.concurrency-limit`), `workerExecutor` (task handlers + trigger executions, limit
   `bytechef.worker.task.subscriptions.default`), `syncWorkerExecutor` (the API-Platform sync path and the editor's
   Test button, limit `bytechef.worker.task.sync-concurrency-limit`), `messageEventExecutor` (Spring-event→broker
   bridge, unbounded), `testRunExecutor` (one thread per streamed editor or Playground test run, waiting for the run to
-  end; unbounded) and `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
-  notification webhooks, Slack; unbounded). The sync lane is a bulkhead, not extra capacity:
+  end; unbounded), `webhookDeliveryExecutor` (outbound webhook POSTs: job status and task started webhooks,
+  notification webhooks, Slack; unbounded) and `discordGatewayExecutor` (reading the bot list, connecting Discord bots
+  and starting runs from their messages; unbounded). The sync lane is a bulkhead, not extra capacity:
   without it a burst of scheduled runs saturates the worker lane and an interactive caller blocks on a permit while
   holding a request thread.
   All are queue-less `SimpleAsyncTaskExecutor`s: a submitter waits for a permit. Anything that runs component code
@@ -531,13 +539,15 @@ deployment.
   they do not lift a limit, which is why these are not `ThreadPoolTaskExecutor`s. The bridge stays unbounded
   because it only hands messages to the broker: starving it stalls every workflow, while the real work is already
   bounded at `workerExecutor` (and DB connections at Hikari's `maximum-pool-size`). `testRunExecutor` stays unbounded
-  because its threads only wait: the tasks of a run are already limited by `syncWorkerExecutor`, and a limit
-  here would make the request thread that starts the next run wait for a permit, up to 5 minutes. Don't bound
-  `AsyncMessageBroker`'s own dispatch executor either — it carries work-initiating and completion events together,
+  because its threads only wait: the tasks of a run are already limited by `syncWorkerExecutor`, and a limit here
+  would make the request thread that starts the next run wait for a permit, up to 5 minutes. `discordGatewayExecutor`
+  stays unbounded because a message can wait up to 10 minutes for the configuration app or for Discord, and with a
+  limit those waits would hold up every other conversation; one conversation still uses one thread at a time. Don't
+  bound `AsyncMessageBroker`'s own dispatch executor either — it carries work-initiating and completion events together,
   and each `JobSyncExecutor` builds a private instance whose latch waits on events from it, so a bound there can
   wedge the API-Platform sync path and the editor's Test button. Its per-route ordered executors (single thread,
   bounded queue, blocking put) are a separate, deliberate case and stay bounded. `AsyncConfigurationTest`
-  enumerates them, so it catches the decorator being dropped from `createExecutor` — a seventh executor built
+  enumerates them, so it catches the decorator being dropped from `createExecutor`: an eighth executor built
   outside that factory isn't covered; every executor must go through `createExecutor`. The one deliberate exception is
   `WorkflowSubflowSyncExecutorConfiguration`, which builds its own unbounded executor: subflows nest through a
   `SubflowTaskDispatcher`, so a parent holds a permit while its child needs one, and a shared bounded lane would

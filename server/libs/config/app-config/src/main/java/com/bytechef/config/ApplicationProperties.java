@@ -29,6 +29,8 @@ import static com.bytechef.platform.ai.llm.Provider.PERPLEXITY;
 import static com.bytechef.platform.ai.llm.Provider.STABILITY;
 import static com.bytechef.platform.ai.llm.Provider.VERTEX_GEMINI;
 
+import com.bytechef.commons.util.UrlValidationException;
+import com.bytechef.commons.util.UrlValidatorUtils;
 import com.bytechef.platform.configuration.domain.Environment;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Duration;
@@ -42,6 +44,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
@@ -312,6 +315,15 @@ public class ApplicationProperties implements InitializingBean {
         if (!embedded.isEnabled()) {
             log.info("Embedded is disabled by bytechef.embedded.enabled, its triggers do not start workflows");
         }
+
+        Ai.AgentUtils agentUtils = ai.getAgentUtils();
+        Component.Http http = component.getHttp();
+        Oauth2.Discovery discovery = oauth2.getDiscovery();
+
+        validateAllowedPrivateHosts("bytechef.ai.agent-utils", agentUtils.getAllowedPrivateHosts());
+        validateAllowedPrivateHosts("bytechef.component.http", http.getAllowedPrivateHosts());
+        validateAllowedPrivateHosts("bytechef.oauth2.discovery", discovery.getAllowedPrivateHosts());
+        validateAllowedPrivateHosts("bytechef.webhook-delivery", webhookDelivery.getAllowedPrivateHosts());
     }
 
     public Ai getAi() {
@@ -698,6 +710,16 @@ public class ApplicationProperties implements InitializingBean {
         this.workflowTemplates = workflowTemplates;
     }
 
+    private static void validateAllowedPrivateHosts(String prefix, List<String> allowedPrivateHosts) {
+        try {
+            UrlValidatorUtils.validateAllowedHosts(allowedPrivateHosts);
+        } catch (UrlValidationException urlValidationException) {
+            throw new IllegalStateException(
+                prefix + ".allowed-private-hosts is not valid. " + urlValidationException.getMessage(),
+                urlValidationException);
+        }
+    }
+
     /**
      * Observability and logging configuration for monitoring and diagnostics.
      */
@@ -1041,10 +1063,10 @@ public class ApplicationProperties implements InitializingBean {
         public static class AgentUtils {
 
             /**
-             * Hosts the web fetch and A2A agent tools may reach even though they resolve to a private or loopback
-             * address.
+             * Hosts the web fetch and A2A agent tools and the API connector documentation fetch may reach even though
+             * they resolve to a private or loopback address, given as names, wildcards or ranges.
              */
-            private List<String> allowedPrivateHosts;
+            private List<String> allowedPrivateHosts = List.of();
 
             private FileSystem fileSystem = new FileSystem();
             private Shell shell = new Shell();
@@ -4285,6 +4307,11 @@ public class ApplicationProperties implements InitializingBean {
         private Filesystem filesystem = new Filesystem();
 
         /**
+         * Configuration of the HTTP client that components call through their context
+         */
+        private Http http = new Http();
+
+        /**
          * Component registry configuration
          */
         private Registry registry = new Registry();
@@ -4305,6 +4332,10 @@ public class ApplicationProperties implements InitializingBean {
             return filesystem;
         }
 
+        public Http getHttp() {
+            return http;
+        }
+
         public Registry getRegistry() {
             return registry;
         }
@@ -4323,6 +4354,10 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setFilesystem(Filesystem filesystem) {
             this.filesystem = filesystem;
+        }
+
+        public void setHttp(Http http) {
+            this.http = http;
         }
 
         public void setRegistry(Registry registry) {
@@ -4488,6 +4523,26 @@ public class ApplicationProperties implements InitializingBean {
 
             public void setEnabled(boolean enabled) {
                 this.enabled = enabled;
+            }
+        }
+
+        /**
+         * Settings of the HTTP client that components call through their context.
+         */
+        public static class Http {
+
+            /**
+             * Hosts that component HTTP requests may reach even though they resolve to a private or loopback address,
+             * given as names, wildcards or ranges. When empty, every private address is refused.
+             */
+            private List<String> allowedPrivateHosts = List.of();
+
+            public List<String> getAllowedPrivateHosts() {
+                return allowedPrivateHosts;
+            }
+
+            public void setAllowedPrivateHosts(List<String> allowedPrivateHosts) {
+                this.allowedPrivateHosts = allowedPrivateHosts == null ? List.of() : List.copyOf(allowedPrivateHosts);
             }
         }
 
@@ -5897,16 +5952,28 @@ public class ApplicationProperties implements InitializingBean {
 
             /**
              * Hosts that MCP Client OAuth2 discovery, registration, token and refresh requests may use even when they
-             * resolve to a private or loopback address or use http, matched exactly and ignoring case
+             * resolve to a private or loopback address or use http, given as names, wildcards or ranges
+             */
+            private List<String> allowedPrivateHosts = List.of();
+
+            /**
+             * Former name of allowedPrivateHosts, still accepted; its hosts are added to that list
              */
             private List<String> allowedHosts = List.of();
 
-            public List<String> getAllowedHosts() {
-                return allowedHosts;
+            public List<String> getAllowedPrivateHosts() {
+                return Stream.concat(allowedPrivateHosts.stream(), allowedHosts.stream())
+                    .distinct()
+                    .toList();
             }
 
+            @Deprecated
             public void setAllowedHosts(List<String> allowedHosts) {
                 this.allowedHosts = allowedHosts == null ? List.of() : List.copyOf(allowedHosts);
+            }
+
+            public void setAllowedPrivateHosts(List<String> allowedPrivateHosts) {
+                this.allowedPrivateHosts = allowedPrivateHosts == null ? List.of() : List.copyOf(allowedPrivateHosts);
             }
         }
 
@@ -7190,7 +7257,12 @@ public class ApplicationProperties implements InitializingBean {
 
         /**
          * Hosts that job status, task started and notification webhook, Slack and trigger subscription URLs may use
-         * even when they resolve to a private or loopback address, matched exactly and ignoring case
+         * even when they resolve to a private or loopback address, given as names, wildcards or ranges
+         */
+        private List<String> allowedPrivateHosts = List.of();
+
+        /**
+         * Former name of allowedPrivateHosts, still accepted; its hosts are added to that list
          */
         private List<String> allowedHosts = List.of();
 
@@ -7206,8 +7278,10 @@ public class ApplicationProperties implements InitializingBean {
          */
         private int maxPendingDeliveries;
 
-        public List<String> getAllowedHosts() {
-            return allowedHosts;
+        public List<String> getAllowedPrivateHosts() {
+            return Stream.concat(allowedPrivateHosts.stream(), allowedHosts.stream())
+                .distinct()
+                .toList();
         }
 
         public int getConcurrencyLimit() {
@@ -7218,8 +7292,13 @@ public class ApplicationProperties implements InitializingBean {
             return maxPendingDeliveries;
         }
 
+        @Deprecated
         public void setAllowedHosts(List<String> allowedHosts) {
             this.allowedHosts = allowedHosts == null ? List.of() : List.copyOf(allowedHosts);
+        }
+
+        public void setAllowedPrivateHosts(List<String> allowedPrivateHosts) {
+            this.allowedPrivateHosts = allowedPrivateHosts == null ? List.of() : List.copyOf(allowedPrivateHosts);
         }
 
         public void setConcurrencyLimit(int concurrencyLimit) {

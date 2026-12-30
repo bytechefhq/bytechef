@@ -357,7 +357,8 @@ class ContextIntTest {
         applicationContext.registerBean(TempFileStorage.class, () -> new TempFileStorageImpl(fileStorageService));
         applicationContext.registerBean(
             HttpClientExecutor.class,
-            () -> new HttpClientExecutor(applicationContext, applicationContext.getBean(TempFileStorage.class)));
+            () -> new HttpClientExecutor(applicationContext, new ApplicationProperties.Component.Http(),
+                applicationContext.getBean(TempFileStorage.class)));
         applicationContext.scan("com.bytechef.platform.component.log.config");
 
         applicationContext.refresh();

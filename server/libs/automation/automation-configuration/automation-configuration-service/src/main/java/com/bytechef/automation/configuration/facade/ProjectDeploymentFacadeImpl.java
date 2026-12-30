@@ -76,6 +76,8 @@ import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.definition.WorkflowNodeType;
+import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.event.DiscordBotsChangedEvent;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.tag.domain.Tag;
@@ -113,6 +115,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -132,6 +135,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private static final Logger log = LoggerFactory.getLogger(ProjectDeploymentFacadeImpl.class);
     private static final String WORKFLOW_UUID = "workflowUuid";
 
+    private final ApplicationEventPublisher applicationEventPublisher;
+    private final BotGuard botGuard;
     private final ComponentDefinitionService componentDefinitionService;
     private final ConnectionService connectionService;
     private final Evaluator evaluator;
@@ -140,7 +145,6 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
     private final PrincipalJobService principalJobService;
     private final JobFacade jobFacade;
     private final JobService jobService;
-    private final MicrosoftTeamsBotGuard microsoftTeamsBotGuard;
     private final List<ProjectDeploymentDeleteEventListener> projectDeploymentDeleteEventListeners;
     private final PermissionService permissionService;
     private final ProjectDeploymentService projectDeploymentService;
@@ -161,10 +165,11 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
     @SuppressFBWarnings("EI")
     public ProjectDeploymentFacadeImpl(
+        ApplicationEventPublisher applicationEventPublisher, BotGuard botGuard,
         ComponentDefinitionService componentDefinitionService, ConnectionService connectionService,
         Evaluator evaluator, EnvironmentService environmentService,
         PrincipalJobFacade principalJobFacade, PrincipalJobService principalJobService, JobFacade jobFacade,
-        JobService jobService, MicrosoftTeamsBotGuard microsoftTeamsBotGuard,
+        JobService jobService,
         ProjectDeploymentService projectDeploymentService,
         ProjectDeploymentWorkflowService projectDeploymentWorkflowService,
         ProjectOwnershipService projectOwnershipService, ProjectService projectService,
@@ -177,6 +182,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         ObjectProvider<SubflowAiAgentDataSource> subflowAiAgentDataSources,
         ObjectProvider<WorkflowConnectionAccessResolver> workflowConnectionAccessResolvers) {
 
+        this.applicationEventPublisher = applicationEventPublisher;
+        this.botGuard = botGuard;
         this.componentDefinitionService = componentDefinitionService;
         this.connectionService = connectionService;
         this.evaluator = evaluator;
@@ -185,7 +192,6 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         this.principalJobService = principalJobService;
         this.jobFacade = jobFacade;
         this.jobService = jobService;
-        this.microsoftTeamsBotGuard = microsoftTeamsBotGuard;
         this.projectDeploymentDeleteEventListeners = projectDeploymentDeleteEventListeners;
         this.permissionService = permissionService;
         this.projectDeploymentService = projectDeploymentService;
@@ -541,7 +547,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         if (enable) {
             ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
 
-            microsoftTeamsBotGuard.checkBotsNotInUse(projectDeploymentId, projectDeploymentWorkflows);
+            botGuard.checkBotsNotInUse(projectDeploymentId, projectDeploymentWorkflows);
 
             enableWorkflowTriggers(projectDeploymentWorkflows, !projectDeployment.isEnabled());
         } else {
@@ -572,7 +578,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         if (enable) {
             projectDeploymentWorkflow.setEnabled(true);
 
-            microsoftTeamsBotGuard.checkBotNotInUse(projectDeploymentWorkflow);
+            botGuard.checkBotNotInUse(projectDeploymentWorkflow);
         }
 
         doEnableProjectDeploymentWorkflow(projectDeploymentId, workflowId, enable, !wasEnabled);
@@ -1044,7 +1050,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
 
         validateProjectDeploymentWorkflow(projectDeployment, projectDeploymentWorkflow);
 
-        microsoftTeamsBotGuard.checkBotNotInUse(projectDeploymentWorkflow);
+        botGuard.checkBotNotInUse(projectDeploymentWorkflow);
 
         ProjectDeploymentWorkflow updatedProjectDeploymentWorkflow = projectDeploymentWorkflowService.update(
             projectDeploymentWorkflow);
@@ -1264,7 +1270,7 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         List<ProjectDeploymentWorkflow> projectDeploymentWorkflows, List<ProjectWorkflow> allProjectWorkflows) {
 
         if (projectDeployment.isEnabled()) {
-            microsoftTeamsBotGuard.checkBotsNotInUse(projectDeployment.getId(), projectDeploymentWorkflows);
+            botGuard.checkBotsNotInUse(projectDeployment.getId(), projectDeploymentWorkflows);
         }
 
         List<ProjectDeploymentWorkflow> oldProjectDeploymentWorkflows = List.of();
@@ -1599,6 +1605,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                 workflow.getId(), workflowExecutionId, WorkflowNodeType.ofType(workflowTrigger.getType()),
                 workflowTrigger.evaluateParameters(projectDeploymentWorkflow.getInputs(), evaluator),
                 getConnectionId(projectDeploymentWorkflow, workflowTrigger));
+
+            publishDiscordBotsChangedEvent(workflowTrigger);
         }
     }
 
@@ -2030,6 +2038,8 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
                     getWebhookUrl(workflowExecutionId), projectDeployment.getEnvironmentId());
 
                 enabledWorkflowTriggers.add(workflowTrigger);
+
+                publishDiscordBotsChangedEvent(workflowTrigger);
             }
         } catch (RuntimeException exception) {
             if (disableOnFailure) {
@@ -2047,6 +2057,12 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             disable.run();
         } catch (RuntimeException disableException) {
             exception.addSuppressed(disableException);
+        }
+    }
+
+    private void publishDiscordBotsChangedEvent(WorkflowTrigger workflowTrigger) {
+        if (Objects.equals(workflowTrigger.getType(), DiscordBot.TRIGGER_TYPE)) {
+            applicationEventPublisher.publishEvent(new DiscordBotsChangedEvent());
         }
     }
 

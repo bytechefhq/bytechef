@@ -53,7 +53,7 @@ public class OAuth2HttpClient {
 
     private static final String ALLOWED_HOSTS_HINT =
         ". If this is a trusted internal server, an administrator can add its host to the " +
-            "bytechef.oauth2.discovery.allowed-hosts setting (BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS).";
+            "bytechef.oauth2.discovery.allowed-private-hosts setting (BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS).";
 
     private final Set<String> allowedHosts;
     private final Duration timeout;
@@ -68,7 +68,7 @@ public class OAuth2HttpClient {
 
         ApplicationProperties.Oauth2.Discovery discovery = oauth2.getDiscovery();
 
-        this.allowedHosts = Set.copyOf(discovery.getAllowedHosts());
+        this.allowedHosts = Set.copyOf(discovery.getAllowedPrivateHosts());
         this.timeout = timeout;
     }
 

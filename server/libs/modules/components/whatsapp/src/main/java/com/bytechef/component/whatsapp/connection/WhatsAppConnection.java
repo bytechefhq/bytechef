@@ -53,9 +53,10 @@ public class WhatsAppConnection {
                         .label("App secret")
                         .description(
                             "The Meta app's secret. The Message Received trigger needs it to verify that incoming " +
-                                "messages come from Meta. When set, approval request messages also use in-place " +
-                                "Approve/Discard reply buttons; leave empty to deliver approval links to the hosted " +
-                                "form.")
+                                "messages come from Meta. When set, people can also approve requests with the Approve and "
+                                +
+                                "Discard buttons, and answer an agent's question in WhatsApp. Leave empty to send " +
+                                "only links to the hosted form.")
                         .required(false),
                     string(BUSINESS_ACCOUNT_ID)
                         .label("WhatsApp Business Account ID")

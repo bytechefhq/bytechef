@@ -299,7 +299,7 @@ class WebhookDeliveryServiceIntTest {
 
         ApplicationProperties.WebhookDelivery webhookDeliveryProperties = applicationProperties.getWebhookDelivery();
 
-        webhookDeliveryProperties.setAllowedHosts(List.of("LOCALHOST"));
+        webhookDeliveryProperties.setAllowedPrivateHosts(List.of("LOCALHOST"));
         webhookDeliveryProperties.setConcurrencyLimit(2);
         webhookDeliveryProperties.setMaxPendingDeliveries(2);
 
@@ -783,7 +783,7 @@ class WebhookDeliveryServiceIntTest {
 
         ApplicationProperties.WebhookDelivery webhookDeliveryProperties = applicationProperties.getWebhookDelivery();
 
-        webhookDeliveryProperties.setAllowedHosts(List.of("alerts.internal"));
+        webhookDeliveryProperties.setAllowedPrivateHosts(List.of("alerts.internal"));
         webhookDeliveryProperties.setConcurrencyLimit(2);
         webhookDeliveryProperties.setMaxPendingDeliveries(2);
 

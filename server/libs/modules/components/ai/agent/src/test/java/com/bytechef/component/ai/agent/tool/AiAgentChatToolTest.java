@@ -1348,9 +1348,9 @@ class AiAgentChatToolTest {
     }
 
     private ContextFactory createContextFactory() {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        when(applicationProperties.getPublicUrl()).thenReturn("https://example.com");
+        applicationProperties.setPublicUrl("https://example.com");
 
         return new ContextFactoryImpl(
             mock(ApplicationContext.class), applicationProperties, mock(CacheManager.class),

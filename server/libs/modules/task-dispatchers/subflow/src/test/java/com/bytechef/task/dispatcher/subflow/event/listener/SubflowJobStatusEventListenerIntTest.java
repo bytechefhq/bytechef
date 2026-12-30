@@ -403,7 +403,7 @@ class SubflowJobStatusEventListenerIntTest {
 
         rig.resumeThroughCoordinator(childJobId, Map.of(DECISION, APPROVAL_DECISION));
 
-        rig.awaitJobStatus(childJobId, Job.Status.COMPLETED);
+        rig.awaitStatusEventHandled(childJobId, Job.Status.COMPLETED);
 
         rig.jobFacade.stopJob(parentJobId);
 
@@ -437,7 +437,7 @@ class SubflowJobStatusEventListenerIntTest {
 
         rig.resumeThroughCoordinator(childJobId, Map.of(FAILURE, "the child failed"));
 
-        rig.awaitJobStatus(childJobId, Job.Status.FAILED);
+        rig.awaitStatusEventHandled(childJobId, Job.Status.FAILED);
 
         rig.jobFacade.stopJob(parentJobId);
 

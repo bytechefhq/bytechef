@@ -16,6 +16,10 @@ service ChildJobPrincipalFactoryRemoteService {
   rpc FetchPrincipalLinkedTarget(FetchPrincipalLinkedTargetRequest) returns (FetchPrincipalLinkedTargetResponse);
 }
 
+service DiscordBotRemoteService {
+  rpc GetDiscordBots(google.protobuf.Empty) returns (RemoteDiscordBots);
+}
+
 service PermissionRemoteService {
   rpc CanUseConnectionInWorkflow(ConnectionWorkflowRequest) returns (BoolResponse);
   rpc CanUseConnectionInWorkspace(ConnectionWorkspaceRequest) returns (BoolResponse);
@@ -512,4 +516,18 @@ message RemoteSubflowProperty {
 
 message SubflowPropertyResult {
   optional RemoteSubflowProperty property = 1;
+}
+
+message RemoteDiscordBot {
+  string tenant_id = 1;
+  string bot_id = 2;
+  string workflow_execution_id = 3;
+  int64 connection_id = 4;
+  optional string guild_id = 5;
+  bool allow_direct_messages = 6;
+}
+
+message RemoteDiscordBots {
+  repeated RemoteDiscordBot bots = 1;
+  repeated string unreadable_tenant_ids = 2;
 }

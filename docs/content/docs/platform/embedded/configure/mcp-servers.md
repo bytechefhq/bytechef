@@ -194,7 +194,7 @@ The access token must meet these conditions:
 | `scope` or `scp` | Contains `mcp:embedded`. |
 | Your external user ID claim | A text or whole number of at most 50 characters. A token without it is rejected. |
 
-ByteChef reads the login's metadata from `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`, and its keys from the `jwks_uri` named there. Both must use `https` on a public address. For a login on an internal network, add its host to [`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables).
+ByteChef reads the login's metadata from `/.well-known/oauth-authorization-server` or `/.well-known/openid-configuration`, and its keys from the `jwks_uri` named there. Both must use `https` on a public address. For a login on an internal network, add its host to [`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables).
 
 The MCP server decides the environment, so these clients don't need to send `X-Environment`. If they do, it must name the server's environment.
 

@@ -107,7 +107,7 @@ public class TriggerSubscriptionFacadeImpl implements TriggerSubscriptionFacade 
             embedded.getTriggerSubscription();
         ApplicationProperties.WebhookDelivery webhookDelivery = applicationProperties.getWebhookDelivery();
 
-        this.allowedWebhookHosts = Set.copyOf(webhookDelivery.getAllowedHosts());
+        this.allowedWebhookHosts = Set.copyOf(webhookDelivery.getAllowedPrivateHosts());
         this.componentDefinitionService = componentDefinitionService;
         this.connectedUserService = connectedUserService;
         this.environmentService = environmentService;

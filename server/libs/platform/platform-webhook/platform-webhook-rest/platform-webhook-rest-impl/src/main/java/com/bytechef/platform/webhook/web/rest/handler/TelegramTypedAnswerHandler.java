@@ -35,7 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,10 +57,9 @@ public class TelegramTypedAnswerHandler {
 
     private final ConnectionService connectionService;
     private final OpenQuestionService openQuestionService;
-    private final Duration pauseTime;
     private final TelegramBotClient telegramBotClient;
     private final TypedAnswerResolver typedAnswerResolver;
-    private final Duration waitTime;
+    private final TypedAnswerRetry typedAnswerRetry;
 
     @SuppressFBWarnings("EI")
     public TelegramTypedAnswerHandler(
@@ -69,10 +68,10 @@ public class TelegramTypedAnswerHandler {
 
         this.connectionService = connectionService;
         this.openQuestionService = openQuestionService;
-        this.pauseTime = pauseTime;
         this.telegramBotClient = new TelegramBotClient(restClient);
         this.typedAnswerResolver = typedAnswerResolver;
-        this.waitTime = waitTime;
+        this.typedAnswerRetry = new TypedAnswerRetry(
+            "Telegram", openQuestionService, MAX_RESEND_AGE, waitTime, pauseTime);
     }
 
     public Result handle(String rawBody, @Nullable String secretTokenHeader) {
@@ -82,50 +81,10 @@ public class TelegramTypedAnswerHandler {
             return Result.PASSED_ON;
         }
 
-        Instant startedAt = Instant.now();
-
-        Instant waitUntil = startedAt.plus(waitTime);
-
-        AtomicReference<OpenQuestion> failedOpenQuestionReference = new AtomicReference<>();
-
-        Result result = resolve(typedMessage, secretTokenHeader, false, failedOpenQuestionReference);
-
-        if (result == null) {
-            return Result.PASSED_ON;
-        }
-
-        while (result == Result.RETRY && waitUntil.isAfter(Instant.now())) {
-            if (!pause()) {
-                return Result.RETRY;
-            }
-
-            result = Objects.requireNonNullElse(
-                resolve(typedMessage, secretTokenHeader, false, failedOpenQuestionReference), Result.RETRY);
-        }
-
-        if (result != Result.RETRY || !typedMessage.isOlderThan(MAX_RESEND_AGE)) {
-            return result;
-        }
-
-        result = resolve(typedMessage, secretTokenHeader, true, failedOpenQuestionReference);
-
-        if (result != null) {
-            return result == Result.RETRY ? Result.ANSWERED : result;
-        }
-
-        OpenQuestion failedOpenQuestion = failedOpenQuestionReference.get();
-
-        if (failedOpenQuestion == null) {
-            return Result.PASSED_ON;
-        }
-
-        log.warn(
-            "This was the last attempt, so the open question {} of job {} did not get the message typed in Telegram",
-            failedOpenQuestion.getId(), failedOpenQuestion.getJobId());
-
-        release(failedOpenQuestion, typedMessage);
-
-        return Result.ANSWERED;
+        return typedAnswerRetry.resolve(
+            String.valueOf(typedMessage.messageId()), typedMessage.date(),
+            (lastAttempt, failedResumeConsumer) -> resolve(
+                typedMessage, secretTokenHeader, lastAttempt, failedResumeConsumer));
     }
 
     private @Nullable Connection fetchVerifiedConnection(
@@ -195,35 +154,9 @@ public class TelegramTypedAnswerHandler {
             TelegramBotClient.getResponderName(from), text, String.valueOf(userId));
     }
 
-    private boolean pause() {
-        try {
-            Thread.sleep(pauseTime);
-
-            return true;
-        } catch (InterruptedException interruptedException) {
-            Thread thread = Thread.currentThread();
-
-            thread.interrupt();
-
-            return false;
-        }
-    }
-
-    private void release(OpenQuestion openQuestion, TypedMessage typedMessage) {
-        try {
-            openQuestionService.release(openQuestion.getId(), String.valueOf(typedMessage.messageId()));
-        } catch (Exception exception) {
-            Class<? extends Exception> exceptionClass = exception.getClass();
-
-            log.warn(
-                "Could not release the open question {} of job {}: {}", openQuestion.getId(), openQuestion.getJobId(),
-                exceptionClass.getName());
-        }
-    }
-
     private @Nullable Result resolve(
         TypedMessage typedMessage, @Nullable String secretTokenHeader, boolean lastAttempt,
-        AtomicReference<OpenQuestion> failedOpenQuestionReference) {
+        Consumer<OpenQuestion> failedResumeConsumer) {
 
         List<OpenQuestion> openQuestions;
         Map<Long, Connection> verifiedConnections = new HashMap<>();
@@ -260,20 +193,20 @@ public class TelegramTypedAnswerHandler {
                 COMPONENT_NAME, typedMessage.conversationId(), String.valueOf(typedMessage.messageId()),
                 typedMessage.text(), typedMessage.userId(), lastAttempt),
             repliedOpenQuestions.isEmpty() ? verifiedOpenQuestions : repliedOpenQuestions,
-            new TelegramMessenger(failedOpenQuestionReference, typedMessage, verifiedConnections));
+            new TelegramMessenger(failedResumeConsumer, typedMessage, verifiedConnections));
     }
 
     private final class TelegramMessenger implements Messenger {
 
-        private final AtomicReference<OpenQuestion> failedOpenQuestionReference;
+        private final Consumer<OpenQuestion> failedResumeConsumer;
         private final TypedMessage typedMessage;
         private final Map<Long, Connection> verifiedConnections;
 
         private TelegramMessenger(
-            AtomicReference<OpenQuestion> failedOpenQuestionReference, TypedMessage typedMessage,
+            Consumer<OpenQuestion> failedResumeConsumer, TypedMessage typedMessage,
             Map<Long, Connection> verifiedConnections) {
 
-            this.failedOpenQuestionReference = failedOpenQuestionReference;
+            this.failedResumeConsumer = failedResumeConsumer;
             this.typedMessage = typedMessage;
             this.verifiedConnections = verifiedConnections;
         }
@@ -318,7 +251,7 @@ public class TelegramTypedAnswerHandler {
 
         @Override
         public void onResumeFailed(OpenQuestion openQuestion) {
-            failedOpenQuestionReference.set(openQuestion);
+            failedResumeConsumer.accept(openQuestion);
         }
 
         @Override
@@ -349,12 +282,6 @@ public class TelegramTypedAnswerHandler {
     private record TypedMessage(
         String conversationId, Instant date, long messageId, boolean privateChat, @Nullable Long repliedMessageId,
         boolean repliesToBot, @Nullable String userName, String text, String userId) {
-
-        private boolean isOlderThan(Duration age) {
-            Instant now = Instant.now();
-
-            return date.isBefore(now.minus(age));
-        }
 
         private boolean repliesTo(OpenQuestion openQuestion) {
             return repliedMessageId != null &&

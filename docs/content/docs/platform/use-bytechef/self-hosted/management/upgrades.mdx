@@ -32,7 +32,53 @@ Because migrations run at startup, always take a database backup before deployin
 | **Broker swap** | Drain in-flight tasks on the old broker, change `BYTECHEF_MESSAGE_BROKER_PROVIDER` and its connection settings, restart the coordinator and workers. Suspended executions resume against the new substrate. See [Message brokers](/platform/use-bytechef/self-hosted/configuration/message-brokers). | Minutes, after the drain. |
 | **Region or host migration** | Bring up the new cluster, replicate the database, move the encryption key and any filesystem-provider storage directory with it, then cut over DNS. | Depends on database size. |
 
-## Components that are off by default
+## Changes that need action
+
+### Component HTTP requests refuse internal addresses
+
+HTTP requests that components send, such as those of the **HTTP Client** component, API connectors and the
+**File Storage** download action, no longer reach loopback, private, link-local and carrier-grade NAT addresses. The same
+check applies to redirects and proxies. A workflow that calls an internal service fails after the upgrade with an error
+such as `URL host 'jira.internal' resolves to a private or loopback address, which is not allowed`.
+
+Before you upgrade, list the internal hosts your workflows call:
+
+```bash
+BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS=jira.internal,*.corp.local,10.0.0.0/8
+```
+
+Follow these rules for the entries:
+
+- Write a host name without a scheme, port or path: `jira.internal`, not `https://jira.internal:8080/`.
+- `*.corp.local` matches every subdomain, but not `corp.local` itself. A `*` alone matches nothing.
+- A range covers a host when each of its internal addresses is in one of the listed ranges.
+
+ByteChef does not start when an entry that contains `/` is not a valid range, and the error names the setting. This also
+applies to the other private host lists. Keep the list as short as you can: every workflow author can reach every host on
+it. In a distributed deployment, set the list on every app.
+
+If your server reaches the internet through a proxy and cannot resolve external host names itself, list the external hosts
+your workflows call too. Otherwise their requests fail with `Cannot resolve URL host`.
+
+The list also applies to the OAuth2 token and refresh requests of connections. If a connection signs in through an internal
+login server, such as a self-hosted Keycloak, list the host of its **Token URL** too. Otherwise new sign-ins fail right
+away, and existing connections fail when their current access token expires. **MCP Client** connections use
+`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS` instead.
+
+### Private host lists have a new name
+
+`BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_HOSTS` is now `BYTECHEF_OAUTH2_DISCOVERY_ALLOWED_PRIVATE_HOSTS`, and
+`BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_HOSTS` is now `BYTECHEF_WEBHOOK_DELIVERY_ALLOWED_PRIVATE_HOSTS`. The former names still
+work, so you can rename them later.
+
+### Distributed apps expose fewer actuator endpoints
+
+In a distributed Enterprise deployment, the apps now expose only the `health`, `info` and `metrics` actuator
+endpoints. To use another one, such as `loggers`, list it with the others in
+`MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`. Actuator uses the same port as the app and some of the apps do not require a
+login, so block `/actuator/**` at your ingress and keep the ports of the other apps on the internal network.
+
+### Components that are off by default
 
 The **Bash** and **Filesystem** components give workflows direct access to the server, so they are off unless you turn
 them on. If you upgrade from a version in which they were always available, workflows that use them fail at that step.

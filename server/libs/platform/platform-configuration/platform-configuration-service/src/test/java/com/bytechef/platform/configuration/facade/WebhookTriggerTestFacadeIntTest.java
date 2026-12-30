@@ -17,6 +17,10 @@
 package com.bytechef.platform.configuration.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -32,6 +36,7 @@ import com.bytechef.atlas.configuration.repository.jdbc.JdbcWorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.component.domain.TriggerDefinition;
 import com.bytechef.platform.component.domain.WebhookTriggerFlags;
 import com.bytechef.platform.component.facade.TriggerDefinitionFacade;
@@ -173,6 +178,27 @@ class WebhookTriggerTestFacadeIntTest {
             workflowId, null, ENVIRONMENT_ID, PlatformType.AUTOMATION);
 
         assertThat(parseWorkflowExecutionId(webhookUrl).getTriggerName()).isEqualTo(MANUAL_TRIGGER_NAME);
+    }
+
+    @Test
+    void testEnableTriggerRefusesTheDiscordAgentTrigger() {
+        Workflow workflow = workflowService.create(
+            DEFINITION.replace("webhook/v1/autoRespondWithHTTP200", "discord/v1/newAgentMessage"), Format.JSON,
+            Workflow.SourceType.JDBC);
+
+        JobPrincipalAccessor jobPrincipalAccessor = jobPrincipalAccessorRegistry.getJobPrincipalAccessor(
+            PlatformType.AUTOMATION);
+
+        when(jobPrincipalAccessor.getWorkflowUuid(workflow.getId())).thenReturn("discord-workflow-uuid");
+
+        assertThatThrownBy(
+            () -> webhookTriggerTestFacade.enableTrigger(
+                workflow.getId(), WEBHOOK_TRIGGER_NAME, ENVIRONMENT_ID, PlatformType.AUTOMATION))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessage("Publish the workflow to try this trigger");
+
+        verify(triggerDefinitionFacade, never()).executeWebhookEnable(
+            eq("discord"), anyInt(), anyString(), anyMap(), anyString(), any(), anyString(), anyLong());
     }
 
     @Test
