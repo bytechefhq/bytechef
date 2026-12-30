@@ -33,10 +33,14 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
 final class ToolInputCheckingToolCallback implements ToolCallback {
 
     private final ToolCallback delegate;
+    private final boolean secretsRestored;
     private final List<WorkspaceGuardrails> workspaceGuardrails;
 
-    ToolInputCheckingToolCallback(ToolCallback delegate, List<WorkspaceGuardrails> workspaceGuardrails) {
+    ToolInputCheckingToolCallback(
+        ToolCallback delegate, List<WorkspaceGuardrails> workspaceGuardrails, boolean secretsRestored) {
+
         this.delegate = delegate;
+        this.secretsRestored = secretsRestored;
         this.workspaceGuardrails = workspaceGuardrails;
     }
 
@@ -61,8 +65,12 @@ final class ToolInputCheckingToolCallback implements ToolCallback {
     }
 
     private String call(String toolInput, Supplier<String> toolCall) {
+        String checkedToolInput = secretsRestored
+            ? SecretRestoringToolCallback.restoreSecrets(workspaceGuardrails, getToolDefinition(), toolInput)
+            : toolInput;
+
         for (WorkspaceGuardrails curWorkspaceGuardrails : workspaceGuardrails) {
-            Optional<String> refusal = curWorkspaceGuardrails.checkToolInput(toolInput);
+            Optional<String> refusal = curWorkspaceGuardrails.checkToolInput(checkedToolInput);
 
             if (refusal.isPresent()) {
                 return JsonUtils.write(Map.of("error", refusal.get()));

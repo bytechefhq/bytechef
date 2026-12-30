@@ -11,7 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,18 +22,22 @@ import static org.mockito.Mockito.when;
 import com.agui.core.event.BaseEvent;
 import com.agui.core.event.RunErrorEvent;
 import com.agui.core.event.TextMessageContentEvent;
+import com.agui.core.event.ToolCallArgsEvent;
+import com.agui.core.event.ToolCallResultEvent;
 import com.agui.core.exception.AGUIException;
 import com.agui.core.message.BaseMessage;
 import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
+import com.bytechef.ai.copilot.util.Mode;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
 import com.bytechef.ee.ai.hub.config.AiHubIntTestConfiguration;
+import com.bytechef.ee.ai.hub.config.ToolSearchAdvisorConfiguration;
 import com.bytechef.ee.ai.hub.domain.AiHubChat;
 import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.facade.AiHubChatFacade;
@@ -44,6 +50,7 @@ import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubChatServiceImpl;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
+import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
@@ -66,12 +73,14 @@ import com.bytechef.platform.ai.sensitivedata.RegexSecretDetector;
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
 import com.bytechef.platform.ai.usage.AiUsageContextThreadLocalAccessor;
+import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.service.PropertyService;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import io.micrometer.context.ContextRegistry;
+import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -80,6 +89,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -103,6 +113,7 @@ import org.springframework.ai.session.EventFilter;
 import org.springframework.ai.session.InMemorySessionRepository;
 import org.springframework.ai.session.SessionEvent;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -146,11 +157,14 @@ public class AiHubTurnToolDispatchIntTest {
     private static final String SELECTED_MODEL = "gpt-selected";
     private static final String THREAD_ID = "thread-tool-dispatch";
     private static final long USER_ID = 1L;
+    private static final long OTHER_WORKSPACE_ID = 8L;
+    private static final String OTHER_THREAD_ID = "thread-other-workspace";
     private static final long WORKSPACE_ID = 7L;
 
     private final AiProviderFacade aiProviderFacade = mock(AiProviderFacade.class);
     private final CatalogChatModelFactory catalogChatModelFactory = mock(CatalogChatModelFactory.class);
     private final PromptCapturingChatModel providerChatModel = new PromptCapturingChatModel();
+    private final List<GuardrailsTarget> guardrailsTargets = new CopyOnWriteArrayList<>();
     private final WorkspaceGuardrailsProvider workspaceGuardrailsProvider = mock(WorkspaceGuardrailsProvider.class);
 
     @Autowired
@@ -169,8 +183,9 @@ public class AiHubTurnToolDispatchIntTest {
     private AiHubAgents aiHubAgents;
     private AiHubApiController aiHubApiController;
     private AiHubAgentFixtures aiHubAgentFixtures;
-    private @Nullable WorkspaceGuardrails workspaceGuardrails;
     private InFlightAiHubRunRegistry inFlightAiHubRunRegistry;
+    private Function<GuardrailsTarget, Optional<WorkspaceGuardrails>> workspaceGuardrailsFactory =
+        _ -> Optional.empty();
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -186,7 +201,13 @@ public class AiHubTurnToolDispatchIntTest {
         inFlightAiHubRunRegistry = aiHubAgentFixtures.inFlightAiHubRunRegistry;
 
         when(workspaceGuardrailsProvider.getWorkspaceGuardrails(any(GuardrailsTarget.class)))
-            .thenAnswer(invocation -> Optional.ofNullable(workspaceGuardrails));
+            .thenAnswer(invocation -> {
+                GuardrailsTarget guardrailsTarget = invocation.getArgument(0);
+
+                guardrailsTargets.add(guardrailsTarget);
+
+                return workspaceGuardrailsFactory.apply(guardrailsTarget);
+            });
 
         ChatModel guardedChatModel = CatalogGuardedChatModel.of(
             providerChatModel, List.of(workspaceGuardrailsProvider));
@@ -197,10 +218,7 @@ public class AiHubTurnToolDispatchIntTest {
         when(aiProviderFacade.getChatTemperature(anyString())).thenReturn(null);
 
         CatalogChatModel catalogChatModel = new CatalogChatModel(aiProviderFacade, catalogChatModelFactory);
-        AiHubChatClientResolver aiHubChatClientResolver = new AiHubChatClientResolver(
-            new CopilotChatClientResolver(
-                new ApplicationProperties(),
-                new CatalogChatClientResolverImpl(catalogChatModelFactory, aiProviderFacade)));
+        AiHubChatClientResolver aiHubChatClientResolver = createChatClientResolver();
 
         aiHubAgents = new AiHubAgents(
             List.of(
@@ -209,6 +227,17 @@ public class AiHubTurnToolDispatchIntTest {
 
         aiHubChat = aiHubChatService.create(WORKSPACE_ID, USER_ID, ENVIRONMENT, THREAD_ID);
 
+        aiHubApiController = createApiController();
+    }
+
+    private AiHubChatClientResolver createChatClientResolver() {
+        return new AiHubChatClientResolver(
+            new CopilotChatClientResolver(
+                new ApplicationProperties(),
+                new CatalogChatClientResolverImpl(catalogChatModelFactory, aiProviderFacade)));
+    }
+
+    private AiHubApiController createApiController() {
         User currentUser = mock(User.class);
 
         when(currentUser.getId()).thenReturn(USER_ID);
@@ -224,7 +253,7 @@ public class AiHubTurnToolDispatchIntTest {
             userService, mock(ProjectDeploymentFacade.class), mock(PropertyService.class),
             mock(WebhookBridgeAgent.class));
 
-        aiHubApiController = new AiHubApiController(aiHubChatFacade);
+        return new AiHubApiController(aiHubChatFacade);
     }
 
     @AfterEach
@@ -462,6 +491,11 @@ public class AiHubTurnToolDispatchIntTest {
         List<BaseEvent> events = runTurn("BUILD", null, "Create a project for " + EMAIL);
 
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(guardrailsTargets).isNotEmpty()
+            .allSatisfy(guardrailsTarget -> {
+                assertThat(guardrailsTarget.workspaceId()).isEqualTo(WORKSPACE_ID);
+                assertThat(guardrailsTarget.source()).isEqualTo(AiUsageSource.AI_HUB);
+            });
         assertThat(providerChatModel.prompts).hasSize(2)
             .allSatisfy(prompt -> assertThat(prompt.getContents()).doesNotContain(EMAIL));
         assertThat(getText(events)).isEqualTo("Created for " + EMAIL + ".");
@@ -514,6 +548,106 @@ public class AiHubTurnToolDispatchIntTest {
             .contains("The tool was not run because its arguments contain a label that stands for a secret");
         assertThat(aiHubToolApprovalService.list(Objects.requireNonNull(aiHubChat.getId()))).isEmpty();
         verify(aiHubAgentFixtures.projectFacade, never()).createProject(any());
+    }
+
+    @Test
+    public void testAToolThatSavesADefinitionGetsTheSecretAndNothingElseDoes() {
+        activateDefaultProvider();
+        hideSensitiveData();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of("createProjectWorkflow")));
+
+        assertThatSecretReachesOnlyTheTool(runTurnThatSavesTheSecret());
+    }
+
+    @Test
+    public void testACatalogToolThatSavesADefinitionGetsTheSecretWithToolSearch() throws AGUIException {
+        activateDefaultProvider();
+        hideSensitiveData();
+        useToolSearch();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of("createProjectWorkflow")));
+
+        assertThatSecretReachesOnlyTheTool(runTurnThatSavesTheSecret());
+    }
+
+    @Test
+    public void testAToolThatSavesNoDefinitionIsNotRunWithAHiddenSecretWithToolSearch() throws AGUIException {
+        activateDefaultProvider();
+        hideSensitiveData();
+        useToolSearch();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of("createProject", "deleteProject")));
+
+        providerChatModel.streamOverride = Flux.defer(() -> {
+            String token = findToken(SECRET_TOKEN_PATTERN, getLastPromptText());
+
+            return switch (providerChatModel.prompts.size()) {
+                case 1 -> Flux.just(toolCall("createProject", "{\"name\":\"" + token + "\"}"));
+                case 2 -> Flux.just(toolCall("getProject", "{\"projectId\":1,\"note\":\"" + token + "\"}"));
+                default -> Flux.just(textChunk("I cannot do that."));
+            };
+        });
+
+        List<BaseEvent> events = runTurn("BUILD", null, "Create a project named " + SECRET);
+
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+        assertThat(getText(events)).isEqualTo("I cannot do that.");
+        assertThat(providerChatModel.prompts).hasSize(3)
+            .allSatisfy(prompt -> assertThat(prompt.getContents()).doesNotContain(SECRET));
+        assertThat(events).filteredOn(ToolCallResultEvent.class::isInstance)
+            .isEmpty();
+        verify(aiHubAgentFixtures.projectFacade, never()).createProject(any());
+        verify(aiHubAgentFixtures.projectFacade, never()).getProject(anyLong());
+    }
+
+    @Test
+    public void testAnApprovalRequestShowsTheLabelAndKeepsTheSecretForTheApprovedCall() {
+        activateDefaultProvider();
+        hideSensitiveData();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of("createProjectWorkflow"), Set.of()));
+
+        List<BaseEvent> events = runTurnThatSavesTheSecret();
+
+        assertThat(aiHubToolApprovalService.list(Objects.requireNonNull(aiHubChat.getId())))
+            .singleElement()
+            .satisfies(approval -> {
+                assertThat(approval.getArguments()).contains(SECRET);
+                assertThat(approval.getVisibleArguments()).doesNotContain(SECRET)
+                    .containsPattern(SECRET_TOKEN_PATTERN);
+            });
+        assertThat(getEventContents(events)).noneMatch(content -> content.contains(SECRET))
+            .anyMatch(content -> content.contains("tool-approval-request"));
+        assertThat(getStoredAgentContents()).noneMatch(content -> content.contains(SECRET));
+        verify(aiHubAgentFixtures.projectWorkflowTools, never()).createProjectWorkflow(anyLong(), any(), any());
+    }
+
+    @Test
+    public void testTwoChatsInTwoWorkspacesUseTheGuardrailsOfTheirOwnWorkspace() {
+        activateDefaultProvider();
+
+        workspaceGuardrailsFactory = guardrailsTarget -> Long.valueOf(WORKSPACE_ID)
+            .equals(guardrailsTarget.workspaceId())
+                ? Optional.of(createSensitiveDataGuardrails()) : Optional.empty();
+
+        aiHubChatService.create(OTHER_WORKSPACE_ID, USER_ID, ENVIRONMENT, OTHER_THREAD_ID);
+
+        runTurn("ASK", null, "Write to " + EMAIL);
+        runTurn("ASK", null, "Write to " + EMAIL, OTHER_WORKSPACE_ID, OTHER_THREAD_ID);
+
+        assertThat(providerChatModel.prompts).hasSize(2);
+        assertThat(providerChatModel.prompts.getFirst()
+            .getContents()).doesNotContain(EMAIL)
+                .containsPattern(PII_TOKEN_PATTERN);
+        assertThat(providerChatModel.prompts.getLast()
+            .getContents()).contains(EMAIL);
+        assertThat(guardrailsTargets).extracting(GuardrailsTarget::workspaceId)
+            .containsExactly(WORKSPACE_ID, OTHER_WORKSPACE_ID);
     }
 
     @Test
@@ -581,11 +715,11 @@ public class AiHubTurnToolDispatchIntTest {
     @Test
     public void testAContinuationIsNotCheckedForBlockedTermsButItsPromptIsHidden() {
         activateDefaultProvider();
-        hideSensitiveData();
 
-        WorkspaceGuardrails sensitiveDataWorkspaceGuardrails = Objects.requireNonNull(workspaceGuardrails);
+        WorkspaceGuardrails sensitiveDataWorkspaceGuardrails = createSensitiveDataGuardrails();
+        WorkspaceGuardrails workspaceGuardrails = mock(WorkspaceGuardrails.class);
 
-        workspaceGuardrails = mock(WorkspaceGuardrails.class);
+        workspaceGuardrailsFactory = _ -> Optional.of(workspaceGuardrails);
 
         when(workspaceGuardrails.guard(any(), anyBoolean())).thenAnswer(
             invocation -> sensitiveDataWorkspaceGuardrails.guard(invocation.getArgument(0), false));
@@ -618,10 +752,84 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     private void blockTerms(List<String> blockedTerms, List<String> maskedTerms) {
-        workspaceGuardrails = new WorkspaceGuardrailsImpl(
-            new GuardrailsPolicy(Set.of(), false, blockedTerms, maskedTerms), SensitiveDataRedactor.strict(List.of()),
-            new GuardrailsMetrics(mock(ObjectProvider.class)), JsonMapper.builder()
-                .build());
+        workspaceGuardrailsFactory = _ -> Optional.of(
+            new WorkspaceGuardrailsImpl(
+                new GuardrailsPolicy(Set.of(), false, blockedTerms, maskedTerms),
+                SensitiveDataRedactor.strict(List.of()), new GuardrailsMetrics(mock(ObjectProvider.class)),
+                JsonMapper.builder()
+                    .build()));
+    }
+
+    private void assertThatSecretReachesOnlyTheTool(List<BaseEvent> events) {
+        assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+
+        ArgumentCaptor<String> definitionArgumentCaptor = ArgumentCaptor.forClass(String.class);
+
+        verify(aiHubAgentFixtures.projectWorkflowTools).createProjectWorkflow(
+            eq(1L), definitionArgumentCaptor.capture(), any());
+
+        assertThat(definitionArgumentCaptor.getValue()).contains(SECRET);
+        assertThat(getEventContents(events)).noneMatch(content -> content.contains(SECRET))
+            .anyMatch(content -> content.contains("Cannot save"));
+        assertThat(getStoredAgentContents()).noneMatch(content -> content.contains(SECRET));
+        assertThat(providerChatModel.prompts).hasSize(2)
+            .allSatisfy(prompt -> assertThat(String.valueOf(prompt.getInstructions())).doesNotContain(SECRET));
+    }
+
+    private static List<String> getEventContents(List<BaseEvent> events) {
+        return events.stream()
+            .map(event -> switch (event) {
+                case TextMessageContentEvent textMessageContentEvent -> textMessageContentEvent.getDelta();
+                case ToolCallArgsEvent toolCallArgsEvent -> toolCallArgsEvent.getDelta();
+                case ToolCallResultEvent toolCallResultEvent -> toolCallResultEvent.getContent();
+                default -> "";
+            })
+            .toList();
+    }
+
+    private List<String> getStoredAgentContents() {
+        return aiHubAgentFixtures.aiHubSessionMemory.sessionService()
+            .getEvents(THREAD_ID, EventFilter.all())
+            .stream()
+            .filter(sessionEvent -> sessionEvent.getMessageType() != MessageType.USER)
+            .map(sessionEvent -> String.valueOf(sessionEvent.getMessage()))
+            .toList();
+    }
+
+    private List<BaseEvent> runTurnThatSavesTheSecret() {
+        when(aiHubAgentFixtures.projectWorkflowTools.createProjectWorkflow(anyLong(), any(), any()))
+            .thenThrow(new IllegalArgumentException("Cannot save the key " + SECRET));
+
+        providerChatModel.streamOverride = Flux.defer(() -> {
+            String token = findToken(SECRET_TOKEN_PATTERN, getLastPromptText());
+
+            return providerChatModel.prompts.size() == 1
+                ? Flux.just(
+                    toolCall(
+                        "createProjectWorkflow",
+                        "{\"projectId\":1,\"name\":\"Post\",\"description\":\"" + token + "\"}"))
+                : Flux.just(textChunk("Done with " + token));
+        });
+
+        return runTurn("BUILD", null, "Create a workflow that uses the key " + SECRET);
+    }
+
+    private void useToolSearch() throws AGUIException {
+        CatalogChatModel catalogChatModel = new CatalogChatModel(aiProviderFacade, catalogChatModelFactory);
+
+        aiHubAgentFixtures.withToolSearchAdvisor(
+            Objects.requireNonNull(
+                ToolSearchAdvisorConfiguration.buildModeAdvisor(
+                    Mode.BUILD, mock(VectorStore.class), ObservationRegistry.NOOP,
+                    aiHubAgentFixtures.buildGlobalToolCatalog(), null, aiHubAgentFixtures.securityContextRehydrator,
+                    _ -> true, aiHubAgentFixtures.aiHubApprovalGate, mock(AiHubDisabledToolPolicy.class))));
+
+        aiHubAgents = new AiHubAgents(
+            List.of(
+                aiHubAgentFixtures.askAgent(catalogChatModel, createChatClientResolver()),
+                aiHubAgentFixtures.buildAgent(catalogChatModel, createChatClientResolver())));
+
+        aiHubApiController = createApiController();
     }
 
     private List<String> getStoredTexts() {
@@ -634,14 +842,18 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     private void hideSensitiveData() {
+        workspaceGuardrailsFactory = _ -> Optional.of(createSensitiveDataGuardrails());
+    }
+
+    private static WorkspaceGuardrails createSensitiveDataGuardrails() {
         SensitiveDataRedactor sensitiveDataRedactor = SensitiveDataRedactor.strict(
             List.of(new RegexPiiDetector(), new RegexSecretDetector()));
 
-        workspaceGuardrails = new WorkspaceGuardrailsImpl(
+        return new WorkspaceGuardrailsImpl(
             new GuardrailsPolicy(Set.of(SensitiveKind.PII, SensitiveKind.SECRET), false, List.of(), List.of()),
             sensitiveDataRedactor, new GuardrailsMetrics(mock(ObjectProvider.class)), JsonMapper.builder()
                 .build(),
-            Set.of("updateWorkflow"));
+            Set.of("createProjectWorkflow", "updateWorkflow"));
     }
 
     private static String findToken(Pattern tokenPattern, String text) {
@@ -691,9 +903,15 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     private List<BaseEvent> runTurn(String mode, @Nullable String selectedModel, String message) {
-        startTurn(mode, selectedModel, message);
+        return runTurn(mode, selectedModel, message, WORKSPACE_ID, THREAD_ID);
+    }
 
-        Flux<BaseEvent> runEvents = attachEvents(inFlightAiHubRunRegistry, THREAD_ID)
+    private List<BaseEvent> runTurn(
+        String mode, @Nullable String selectedModel, String message, long workspaceId, String threadId) {
+
+        startTurn(mode, selectedModel, message, workspaceId, threadId);
+
+        Flux<BaseEvent> runEvents = attachEvents(inFlightAiHubRunRegistry, threadId)
             .orElseThrow();
 
         return runEvents.collectList()
@@ -701,14 +919,16 @@ public class AiHubTurnToolDispatchIntTest {
     }
 
     private void startTurn(String mode, @Nullable String selectedModel) {
-        startTurn(mode, selectedModel, MESSAGE);
+        startTurn(mode, selectedModel, MESSAGE, WORKSPACE_ID, THREAD_ID);
     }
 
-    private void startTurn(String mode, @Nullable String selectedModel, String message) {
+    private void startTurn(
+        String mode, @Nullable String selectedModel, String message, long workspaceId, String threadId) {
+
         State state = new State();
 
         state.set("mode", mode);
-        state.set(AiHubStateKeys.WORKSPACE_ID, WORKSPACE_ID);
+        state.set(AiHubStateKeys.WORKSPACE_ID, workspaceId);
         state.set(AiHubStateKeys.ENVIRONMENT_ID, ENVIRONMENT);
 
         if (selectedModel != null) {
@@ -730,7 +950,7 @@ public class AiHubTurnToolDispatchIntTest {
         agUiParameters.setMessages(messages);
         agUiParameters.setRunId("run-1");
         agUiParameters.setState(state);
-        agUiParameters.setThreadId(THREAD_ID);
+        agUiParameters.setThreadId(threadId);
 
         aiHubApiController.chat(agUiParameters);
     }

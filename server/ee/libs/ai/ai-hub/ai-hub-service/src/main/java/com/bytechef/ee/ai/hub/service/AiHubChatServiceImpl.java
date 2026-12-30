@@ -538,7 +538,7 @@ public class AiHubChatServiceImpl implements AiHubChatService {
         List<SessionEvent> activeEvents = sessionService.getEvents(threadId, EventFilter.active());
 
         if (!containsToolCall(activeEvents, aiHubToolApproval.getToolCallId(), aiHubToolApproval.getToolName(),
-            aiHubToolApproval.getArguments())) {
+            aiHubToolApproval.getVisibleArguments())) {
 
             return;
         }
@@ -555,7 +555,7 @@ public class AiHubChatServiceImpl implements AiHubChatService {
             if (aiHubToolApproval.getStatus() == AiHubToolApproval.Status.PENDING
                 && (isIdlessApprovalCreatedSince(aiHubToolApproval, droppedTurnStart) || !containsToolCall(
                     keptEvents, aiHubToolApproval.getToolCallId(), aiHubToolApproval.getToolName(),
-                    aiHubToolApproval.getArguments()))) {
+                    aiHubToolApproval.getVisibleArguments()))) {
 
                 aiHubToolApproval.setStatus(AiHubToolApproval.Status.SUPERSEDED);
 

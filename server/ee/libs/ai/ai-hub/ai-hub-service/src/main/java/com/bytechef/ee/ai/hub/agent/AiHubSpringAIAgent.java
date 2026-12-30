@@ -23,6 +23,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.EventFactory;
 import com.agui.server.LocalAgent;
+import com.agui.spring.ai.AgUiToolCallListener;
 import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.tool.AgentTypeRegistry;
@@ -52,6 +53,7 @@ import com.bytechef.ee.ai.hub.tool.memory.AiHubMemoryToolCallbackProvider;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryOwner;
 import com.bytechef.platform.ai.auto.memory.AiAutoMemoryPrincipalType;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.llm.ReasoningEffort;
@@ -596,6 +598,12 @@ public class AiHubSpringAIAgent extends SpringAIAgent {
     }
 
     record SelectedLlm(String provider, String model) {
+    }
+
+    @Override
+    protected ToolCallback reportToolCalls(ToolCallback toolCallback, AgUiToolCallListener listener) {
+        return RunGuardrails.toServerToolCallback(
+            toolCallback, restoringToolCallback -> super.reportToolCalls(restoringToolCallback, listener));
     }
 
     @Override

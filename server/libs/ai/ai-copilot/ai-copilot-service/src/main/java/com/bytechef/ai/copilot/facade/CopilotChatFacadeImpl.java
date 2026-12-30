@@ -150,6 +150,8 @@ class CopilotChatFacadeImpl implements CopilotChatFacade {
                 ? String.join(":", "app", tenantId, "login", URLEncoder.encode(login, StandardCharsets.UTF_8))
                 : String.join(":", "app", tenantId, "user", String.valueOf(userId)));
 
+        agUiParameters.setTools(List.of());
+
         return agUiService.runAgent(localAgent, agUiParameters);
     }
 

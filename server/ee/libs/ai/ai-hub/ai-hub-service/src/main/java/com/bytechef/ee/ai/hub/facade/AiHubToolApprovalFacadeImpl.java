@@ -206,7 +206,7 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
     private void supersedeIfToolCallDropped(AiHubToolApproval aiHubToolApproval, AiHubChat aiHubChat) {
         if (aiHubChatService.containsActiveToolCall(
             aiHubChat.getThreadId(), aiHubToolApproval.getToolCallId(), aiHubToolApproval.getToolName(),
-            aiHubToolApproval.getArguments())) {
+            aiHubToolApproval.getVisibleArguments())) {
 
             return;
         }
@@ -310,12 +310,16 @@ public class AiHubToolApprovalFacadeImpl implements AiHubToolApprovalFacade {
             .build();
 
         try {
-            return AiUsageContextHolder.callWith(
+            String toolResult = AiUsageContextHolder.callWith(
                 aiUsageContext, () -> callback.call(aiHubToolApproval.getArguments(), toolContext));
+
+            return ToolApprovalSecrets.hide(aiHubToolApproval, toolResult);
         } catch (RuntimeException exception) {
             aiHubToolApproval.setStatus(AiHubToolApproval.Status.FAILED);
             aiHubToolApproval.setExecutionError(
-                exception.getMessage() == null ? exception.toString() : exception.getMessage());
+                ToolApprovalSecrets.hide(
+                    aiHubToolApproval,
+                    exception.getMessage() == null ? exception.toString() : exception.getMessage()));
 
             return null;
         }

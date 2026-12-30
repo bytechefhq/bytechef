@@ -32,6 +32,10 @@ public interface WorkspaceGuardrails {
 
     ChatModel guard(ChatModel chatModel, boolean jsonResponse);
 
+    default String hideSecrets(String toolName, String text) {
+        return text;
+    }
+
     boolean isMemoryRedacted();
 
     default boolean isSamePolicy(WorkspaceGuardrails workspaceGuardrails) {
@@ -43,4 +47,8 @@ public interface WorkspaceGuardrails {
     }
 
     List<Message> redactForMemory(List<Message> messages);
+
+    default String restoreSecrets(String toolName, String toolInput) {
+        return toolInput;
+    }
 }

@@ -104,6 +104,11 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
     }
 
     @Override
+    public String hideSecrets(String toolName, String text) {
+        return sensitiveTextGuard.hideSecrets(toolName, text);
+    }
+
+    @Override
     public boolean isMemoryRedacted() {
         Set<SensitiveKind> redactedKinds = guardrailsPolicy.redactedKinds();
 
@@ -127,6 +132,11 @@ public class WorkspaceGuardrailsImpl implements WorkspaceGuardrails {
     @Override
     public List<Message> redactForMemory(List<Message> messages) {
         return GuardedChatModel.mapMessages(messages, sensitiveTextGuard::label);
+    }
+
+    @Override
+    public String restoreSecrets(String toolName, String toolInput) {
+        return sensitiveTextGuard.restoreSecrets(toolName, toolInput);
     }
 
     private String checkTerms(String text) {

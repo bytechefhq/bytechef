@@ -49,6 +49,9 @@ public final class AiHubToolApproval {
     @Column("arguments")
     private String arguments;
 
+    @Column("labelled_arguments")
+    private @Nullable String labelledArguments;
+
     @Column
     private int status;
 
@@ -142,6 +145,18 @@ public final class AiHubToolApproval {
 
     public void setArguments(String arguments) {
         this.arguments = arguments;
+    }
+
+    public String getVisibleArguments() {
+        return labelledArguments == null ? arguments : labelledArguments;
+    }
+
+    public @Nullable String getLabelledArguments() {
+        return labelledArguments;
+    }
+
+    public void setLabelledArguments(@Nullable String labelledArguments) {
+        this.labelledArguments = labelledArguments;
     }
 
     public Status getStatus() {

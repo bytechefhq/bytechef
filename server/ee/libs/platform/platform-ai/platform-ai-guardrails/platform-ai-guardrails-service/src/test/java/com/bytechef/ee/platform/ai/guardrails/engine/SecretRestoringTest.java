@@ -8,7 +8,10 @@
 package com.bytechef.ee.platform.ai.guardrails.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.config.ApplicationProperties;
@@ -17,19 +20,26 @@ import com.bytechef.ee.platform.ai.guardrails.domain.WorkspaceGuardrailsSettings
 import com.bytechef.ee.platform.ai.guardrails.service.WorkspaceGuardrailsSettingsService;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceAccessor;
 import com.bytechef.ee.platform.job.workspace.JobPrincipalWorkspaceResolver;
+import com.bytechef.platform.ai.guardrails.CatalogGuardedChatModel;
 import com.bytechef.platform.ai.guardrails.GuardrailsTarget;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrails;
 import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageSource;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -38,6 +48,9 @@ import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+import org.springframework.ai.tool.ToolCallback;
+import org.springframework.ai.tool.definition.ToolDefinition;
 import org.springframework.beans.factory.ObjectProvider;
 import reactor.core.publisher.Flux;
 import tools.jackson.databind.JsonNode;
@@ -49,6 +62,7 @@ import tools.jackson.databind.json.JsonMapper;
  *
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class SecretRestoringTest {
 
     private static final ObjectMapper OBJECT_MAPPER = JsonMapper.builder()
@@ -90,8 +104,16 @@ class SecretRestoringTest {
             .asString()
             .doesNotContain(SECRET)
             .containsPattern(TOKEN_PATTERN);
-        assertThat(arguments).isEqualTo("{\"definition\":\"" + SECRET + "\"}");
-        assertThat(workspaceGuardrails.checkToolInput(arguments)).isEmpty();
+        assertThat(arguments).doesNotContain(SECRET)
+            .containsPattern(TOKEN_PATTERN);
+
+        String restoredArguments = workspaceGuardrails.restoreSecrets("updateWorkflow", arguments);
+
+        assertThat(restoredArguments).isEqualTo("{\"definition\":\"" + SECRET + "\"}");
+        assertThat(workspaceGuardrails.checkToolInput(restoredArguments)).isEmpty();
+        assertThat(workspaceGuardrails.hideSecrets("updateWorkflow", restoredArguments)).isEqualTo(arguments);
+        assertThat(workspaceGuardrails.hideSecrets("updateWorkflow", "Cannot save x" + SECRET + "x"))
+            .doesNotContain(SECRET);
     }
 
     @Test
@@ -108,7 +130,8 @@ class SecretRestoringTest {
 
         assertThat(toolCallingChatModel.prompts.getFirst()).doesNotContain("MIIEvQIBADANBgkqhkiG9w0BAQEFAASC");
 
-        JsonNode argumentsJsonNode = OBJECT_MAPPER.readTree(arguments);
+        JsonNode argumentsJsonNode = OBJECT_MAPPER.readTree(
+            workspaceGuardrails.restoreSecrets("createProjectWorkflow", arguments));
 
         JsonNode definitionJsonNode = argumentsJsonNode.get("definition");
 
@@ -131,6 +154,7 @@ class SecretRestoringTest {
 
         assertThat(arguments).doesNotContain(SECRET)
             .containsPattern(TOKEN_PATTERN);
+        assertThat(workspaceGuardrails.restoreSecrets("httpClient_get", arguments)).isEqualTo(arguments);
         assertThat(workspaceGuardrails.checkToolInput(arguments)).isPresent();
     }
 
@@ -144,7 +168,42 @@ class SecretRestoringTest {
 
         assertThat(toolCallingChatModel.prompts.getFirst()).contains("[REDACTED_SECRET]");
         assertThat(arguments).isEqualTo("{\"definition\":\"[REDACTED_SECRET]\"}");
+        assertThat(workspaceGuardrails.restoreSecrets("updateWorkflow", arguments)).isEqualTo(arguments);
         assertThat(workspaceGuardrails.checkToolInput(arguments)).isPresent();
+    }
+
+    @Test
+    void testOnlyAToolThatTheServerRegisteredGetsTheRealSecret() {
+        ToolCallback toolCallback = mock(ToolCallback.class);
+
+        when(toolCallback.getToolDefinition()).thenReturn(
+            ToolDefinition.builder()
+                .name("updateWorkflow")
+                .description("Saves")
+                .inputSchema("{}")
+                .build());
+        when(toolCallback.call(any())).thenReturn("saved");
+
+        ChatModel chatModel = CatalogGuardedChatModel.of(
+            new ToolCallingChatModel("updateWorkflow"), List.of(workspaceGuardrailsProvider));
+        AiUsageContext aiUsageContext = createContext(AiUsageSource.COPILOT);
+
+        AiUsageContextHolder.runWith(aiUsageContext, () -> {
+            AssistantMessage assistantMessage = getOutput(chatModel.call(new Prompt("Use the key " + SECRET)));
+
+            List<AssistantMessage.ToolCall> toolCalls = assistantMessage.getToolCalls();
+
+            AssistantMessage.ToolCall toolCall = toolCalls.getFirst();
+
+            assertThat(callGuarded(toolCallback, toolCall.arguments())).contains("The tool was not run");
+            verify(toolCallback, never()).call(any());
+
+            ToolCallback serverToolCallback = RunGuardrails.toServerToolCallback(
+                toolCallback, UnaryOperator.identity());
+
+            assertThat(callGuarded(serverToolCallback, toolCall.arguments())).isEqualTo("saved");
+            verify(toolCallback).call("{\"definition\":\"" + SECRET + "\"}");
+        });
     }
 
     @Test
@@ -167,6 +226,41 @@ class SecretRestoringTest {
     }
 
     @Test
+    void testStreamedLabelSplitAtEveryPositionStaysWhole() {
+        WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.AI_HUB);
+        ToolCallingChatModel toolCallingChatModel = new ToolCallingChatModel("updateWorkflow");
+
+        call(workspaceGuardrails, toolCallingChatModel, "Use the key " + SECRET);
+
+        String token = findToken(toolCallingChatModel.prompts.getFirst());
+
+        String reply = "The key " + token + " is saved.";
+
+        for (int position = 1; position < reply.length(); position++) {
+            List<ChatResponse> chunks = List.of(
+                createChunk(reply.substring(0, position)), createChunk(reply.substring(position)));
+
+            ChatModel chatModel = mock(ChatModel.class);
+
+            when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.fromIterable(chunks));
+
+            ChatModel guardedChatModel = workspaceGuardrails.guard(chatModel, false);
+
+            List<ChatResponse> chatResponses = Objects.requireNonNull(
+                guardedChatModel.stream(new Prompt("Use the key " + SECRET))
+                    .collectList()
+                    .block());
+
+            String streamedReply = chatResponses.stream()
+                .map(chatResponse -> String.valueOf(getOutput(chatResponse).getText()))
+                .collect(Collectors.joining());
+
+            assertThat(streamedReply).as("split at %s", position)
+                .isEqualTo(reply);
+        }
+    }
+
+    @Test
     void testTokenOfAnotherRunIsNotRestored() {
         WorkspaceGuardrails workspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.AI_HUB);
         WorkspaceGuardrails otherWorkspaceGuardrails = getWorkspaceGuardrails(AiUsageSource.AI_HUB);
@@ -178,8 +272,10 @@ class SecretRestoringTest {
 
         String arguments = call(otherWorkspaceGuardrails, new ToolCallingChatModel("updateWorkflow"), token);
 
-        assertThat(arguments).doesNotContain(SECRET);
-        assertThat(otherWorkspaceGuardrails.checkToolInput(arguments)).isPresent();
+        String restoredArguments = otherWorkspaceGuardrails.restoreSecrets("updateWorkflow", arguments);
+
+        assertThat(restoredArguments).doesNotContain(SECRET);
+        assertThat(otherWorkspaceGuardrails.checkToolInput(restoredArguments)).isPresent();
     }
 
     @Test
@@ -237,6 +333,34 @@ class SecretRestoringTest {
         return toolCall.arguments();
     }
 
+    private static ChatResponse createChunk(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private static String callGuarded(ToolCallback toolCallback, String arguments) {
+        Prompt prompt = RunGuardrails.guardToolCallbacks(
+            new Prompt(
+                "Hello", ToolCallingChatOptions.builder()
+                    .toolCallbacks(toolCallback)
+                    .build()));
+
+        ToolCallingChatOptions toolCallingChatOptions = (ToolCallingChatOptions) Objects.requireNonNull(
+            prompt.getOptions());
+
+        List<ToolCallback> toolCallbacks = Objects.requireNonNull(toolCallingChatOptions.getToolCallbacks());
+
+        ToolCallback guardedToolCallback = toolCallbacks.getFirst();
+
+        return guardedToolCallback.call(arguments);
+    }
+
+    private static AiUsageContext createContext(AiUsageSource aiUsageSource) {
+        AiUsageContext.Builder builder = AiUsageContext.builder(aiUsageSource);
+
+        return builder.workspaceId(WORKSPACE_ID)
+            .build();
+    }
+
     private static String findToken(String text) {
         Matcher matcher = TOKEN_PATTERN.matcher(text);
 
@@ -250,12 +374,7 @@ class SecretRestoringTest {
     }
 
     private WorkspaceGuardrails getWorkspaceGuardrails(AiUsageSource aiUsageSource) {
-        AiUsageContext.Builder builder = AiUsageContext.builder(aiUsageSource);
-
-        AiUsageContext aiUsageContext = builder.workspaceId(WORKSPACE_ID)
-            .build();
-
-        return workspaceGuardrailsProvider.getWorkspaceGuardrails(GuardrailsTarget.of(aiUsageContext))
+        return workspaceGuardrailsProvider.getWorkspaceGuardrails(GuardrailsTarget.of(createContext(aiUsageSource)))
             .orElseThrow();
     }
 

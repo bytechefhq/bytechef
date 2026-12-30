@@ -50,9 +50,15 @@ public final class UnknownToolRecoveringToolCallingManager implements ToolCallin
     private static final Logger log = LoggerFactory.getLogger(UnknownToolRecoveringToolCallingManager.class);
 
     private final ToolCallingManager delegate;
+    private final boolean serverToolsOnly;
 
     public UnknownToolRecoveringToolCallingManager(ToolCallingManager delegate) {
+        this(delegate, false);
+    }
+
+    UnknownToolRecoveringToolCallingManager(ToolCallingManager delegate, boolean serverToolsOnly) {
         this.delegate = delegate;
+        this.serverToolsOnly = serverToolsOnly;
     }
 
     @Override
@@ -65,7 +71,7 @@ public final class UnknownToolRecoveringToolCallingManager implements ToolCallin
         AssistantMessage assistantMessage = findToolCallMessage(chatResponse);
 
         if (assistantMessage == null) {
-            return delegate.executeToolCalls(RunGuardrails.guardToolCallbacks(prompt), chatResponse);
+            return delegate.executeToolCalls(guardToolCallbacks(prompt), chatResponse);
         }
 
         Set<String> promptToolNames = getPromptToolNames(prompt);
@@ -80,7 +86,7 @@ public final class UnknownToolRecoveringToolCallingManager implements ToolCallin
         }
 
         if (unknownToolNames.isEmpty()) {
-            return delegate.executeToolCalls(RunGuardrails.guardToolCallbacks(prompt), chatResponse);
+            return delegate.executeToolCalls(guardToolCallbacks(prompt), chatResponse);
         }
 
         List<Message> instructions = prompt.getInstructions();
@@ -126,6 +132,11 @@ public final class UnknownToolRecoveringToolCallingManager implements ToolCallin
         return ToolExecutionResult.builder()
             .conversationHistory(conversationHistory)
             .build();
+    }
+
+    private Prompt guardToolCallbacks(Prompt prompt) {
+        return serverToolsOnly
+            ? RunGuardrails.guardServerToolCallbacks(prompt) : RunGuardrails.guardToolCallbacks(prompt);
     }
 
     private static int countUnknownToolRounds(List<Message> instructions) {

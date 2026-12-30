@@ -15,6 +15,7 @@ import com.bytechef.ee.ai.hub.domain.AiHubToolApproval;
 import com.bytechef.ee.ai.hub.service.AiHubChatService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.exception.ConflictException;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -176,6 +177,7 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         aiHubToolApproval.setRequestedByUserId(userId);
         aiHubToolApproval.setToolName(toolName);
         aiHubToolApproval.setArguments(toolInput == null ? "{}" : toolInput);
+        aiHubToolApproval.setLabelledArguments(RunGuardrails.fetchLabelledToolInput(toolContext));
         aiHubToolApproval.setMode(readMode(toolContext));
         aiHubToolApproval.setLlmProvider(invocationContext.llmProvider());
         aiHubToolApproval.setLlmModel(invocationContext.llmModel());
@@ -232,7 +234,7 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
         envelope.put("approvalId", aiHubToolApproval.getId());
         envelope.put("toolName", aiHubToolApproval.getToolName());
         envelope.put("componentName", aiHubToolApproval.getComponentName());
-        envelope.put("arguments", JsonUtils.read(aiHubToolApproval.getArguments(), Map.class));
+        envelope.put("arguments", JsonUtils.read(aiHubToolApproval.getVisibleArguments(), Map.class));
         envelope.put("expiresAt",
             aiHubToolApproval.getExpiresAt() == null ? null : String.valueOf(aiHubToolApproval.getExpiresAt()));
         envelope.put("awaitingApproval", true);

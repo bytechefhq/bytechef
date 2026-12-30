@@ -22,9 +22,14 @@ import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.GuardrailsRun;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
@@ -33,6 +38,8 @@ import org.springframework.ai.tool.ToolCallback;
  * @author Ivica Cardic
  */
 public final class RunGuardrails {
+
+    private static final Logger log = LoggerFactory.getLogger(RunGuardrails.class);
 
     private RunGuardrails() {
     }
@@ -56,14 +63,23 @@ public final class RunGuardrails {
             .getText());
     }
 
-    public static Prompt guardToolCallbacks(Prompt prompt) {
-        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
-
-        if (aiUsageContext == null) {
-            return prompt;
+    public static @Nullable String fetchLabelledToolInput(@Nullable ToolContext toolContext) {
+        if (toolContext == null) {
+            return null;
         }
 
-        return guardTools(aiUsageContext.guardrailsRun(), prompt);
+        Map<String, Object> context = toolContext.getContext();
+
+        return context.get(SecretRestoringToolCallback.LABELLED_TOOL_INPUT_KEY) instanceof String labelledToolInput
+            ? labelledToolInput : null;
+    }
+
+    public static Prompt guardServerToolCallbacks(Prompt prompt) {
+        return guardTools(prompt, RunGuardrails::toServerToolCallback);
+    }
+
+    public static Prompt guardToolCallbacks(Prompt prompt) {
+        return guardTools(prompt, UnaryOperator.identity());
     }
 
     public static List<Message> maskUserMessages(
@@ -108,6 +124,26 @@ public final class RunGuardrails {
             .getText());
     }
 
+    public static ToolCallback toServerToolCallback(
+        ToolCallback toolCallback, UnaryOperator<ToolCallback> toolCallReporter) {
+
+        return new ServerToolCallback(toolCallReporter.apply(new SecretRestoringToolCallback(toolCallback)));
+    }
+
+    static List<WorkspaceGuardrails> fetchCurrentWorkspaceGuardrails() {
+        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
+
+        if (aiUsageContext == null) {
+            return List.of();
+        }
+
+        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+        List<?> guardrails = guardrailsRun.fetchGuardrails();
+
+        return guardrails == null ? List.of() : toWorkspaceGuardrails(guardrails);
+    }
+
     static List<WorkspaceGuardrails> resolve(
         List<WorkspaceGuardrailsProvider> workspaceGuardrailsProviders, @Nullable AiUsageContext aiUsageContext) {
 
@@ -118,10 +154,16 @@ public final class RunGuardrails {
         return resolve(workspaceGuardrailsProviders, aiUsageContext, aiUsageContext.guardrailsRun());
     }
 
-    private static Prompt guardTools(GuardrailsRun guardrailsRun, Prompt prompt) {
-        List<?> guardrails = guardrailsRun.fetchGuardrails();
+    private static Prompt guardTools(Prompt prompt, UnaryOperator<ToolCallback> toolCallbackMapper) {
+        AiUsageContext aiUsageContext = AiUsageContextHolder.fetchCurrent();
 
-        if (guardrails == null ||
+        if (aiUsageContext == null) {
+            return prompt;
+        }
+
+        GuardrailsRun guardrailsRun = aiUsageContext.guardrailsRun();
+
+        if (guardrailsRun.fetchGuardrails() == null ||
             !(prompt.getOptions() instanceof ToolCallingChatOptions toolCallingChatOptions)) {
 
             return prompt;
@@ -133,14 +175,17 @@ public final class RunGuardrails {
             return prompt;
         }
 
-        List<WorkspaceGuardrails> workspaceGuardrails = toWorkspaceGuardrails(guardrails);
+        List<WorkspaceGuardrails> workspaceGuardrails = fetchCurrentWorkspaceGuardrails();
         List<ToolCallback> guardedToolCallbacks = new ArrayList<>();
 
         for (ToolCallback toolCallback : toolCallbacks) {
+            ToolCallback mappedToolCallback = toolCallbackMapper.apply(toolCallback);
+
             guardedToolCallbacks.add(
                 new GuardrailsFailurePropagatingToolCallback(
-                    new ToolInputCheckingToolCallback(toolCallback, workspaceGuardrails), guardrailsRun::recordFailure,
-                    guardrailsRun::throwIfFailed));
+                    new ToolInputCheckingToolCallback(
+                        mappedToolCallback, workspaceGuardrails, mappedToolCallback instanceof ServerToolCallback),
+                    guardrailsRun::recordFailure, guardrailsRun::throwIfFailed));
         }
 
         ToolCallingChatOptions.Builder<?> builder = (ToolCallingChatOptions.Builder<?>) toolCallingChatOptions.mutate();
@@ -183,6 +228,8 @@ public final class RunGuardrails {
         } catch (GuardrailsException exception) {
             throw exception;
         } catch (RuntimeException exception) {
+            log.error("The workspace guardrails could not be read", exception);
+
             throw new GuardrailsException("The workspace guardrails could not be read", exception);
         }
 
@@ -222,6 +269,11 @@ public final class RunGuardrails {
 
         return isSamePolicy(workspaceGuardrails, parentWorkspaceGuardrails)
             ? parentWorkspaceGuardrails : workspaceGuardrails;
+    }
+
+    private static ToolCallback toServerToolCallback(ToolCallback toolCallback) {
+        return toolCallback instanceof ServerToolCallback
+            ? toolCallback : toServerToolCallback(toolCallback, UnaryOperator.identity());
     }
 
     @SuppressWarnings("unchecked")

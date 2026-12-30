@@ -82,7 +82,7 @@ public final class AgentGuardrails {
             return toolCallback;
         }
 
-        return new ToolInputCheckingToolCallback(toolCallback, workspaceGuardrails);
+        return new ToolInputCheckingToolCallback(toolCallback, workspaceGuardrails, false);
     }
 
     public ToolCallback propagateFailures(ToolCallback toolCallback) {

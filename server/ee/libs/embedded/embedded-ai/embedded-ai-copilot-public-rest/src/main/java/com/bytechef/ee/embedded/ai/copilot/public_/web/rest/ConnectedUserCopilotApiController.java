@@ -134,6 +134,8 @@ public class ConnectedUserCopilotApiController {
             throw new IllegalStateException("Workflow editor " + mode + " agent not available: " + agentId);
         }
 
+        agUiParameters.setTools(List.of());
+
         return agUiService.runAgent(localAgent, agUiParameters);
     }
 

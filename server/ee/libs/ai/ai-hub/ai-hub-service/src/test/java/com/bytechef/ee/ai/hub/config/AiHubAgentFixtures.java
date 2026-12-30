@@ -238,7 +238,7 @@ public final class AiHubAgentFixtures {
 
     private final AiHubConfiguration aiHubConfiguration = new AiHubConfiguration(
         new ClassPathResource("prompt_ai_hub_ask.txt"), new ClassPathResource("prompt_ai_hub_build.txt"));
-    private boolean toolSearchAvailable;
+    private @Nullable ToolSearchToolCallingAdvisor toolSearchAdvisor;
     private @Nullable WorkspaceGuardrailsProvider workspaceGuardrailsProvider;
 
     public AiHubAgentFixtures(Set<String> catalogToolNames) {
@@ -306,7 +306,11 @@ public final class AiHubAgentFixtures {
     }
 
     public AiHubAgentFixtures withToolSearch() {
-        toolSearchAvailable = true;
+        return withToolSearchAdvisor(mock(ToolSearchToolCallingAdvisor.class));
+    }
+
+    public AiHubAgentFixtures withToolSearchAdvisor(ToolSearchToolCallingAdvisor toolSearchAdvisor) {
+        this.toolSearchAdvisor = toolSearchAdvisor;
 
         return this;
     }
@@ -462,8 +466,7 @@ public final class AiHubAgentFixtures {
 
     @SuppressWarnings("unchecked")
     private ObjectProvider<ToolSearchToolCallingAdvisor> toolSearchAdvisorProvider() {
-        return toolSearchAvailable ? availableProvider(mock(ToolSearchToolCallingAdvisor.class))
-            : mock(ObjectProvider.class);
+        return toolSearchAdvisor == null ? mock(ObjectProvider.class) : availableProvider(toolSearchAdvisor);
     }
 
     private ObjectProvider<WorkspaceGuardrailsProvider> workspaceGuardrailsProviderProvider() {

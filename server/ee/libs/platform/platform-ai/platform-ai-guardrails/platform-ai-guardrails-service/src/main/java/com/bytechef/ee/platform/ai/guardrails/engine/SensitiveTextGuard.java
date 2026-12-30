@@ -68,6 +68,7 @@ final class SensitiveTextGuard {
     private final Duration promptTimeout;
     private final Set<SensitiveKind> redactedKinds;
     private final Set<String> secretRestoringToolNames;
+    private final KnownValues secretValues = new KnownValues();
     private final Set<SensitiveKind> scannedReplyKinds;
     private final boolean secretMasked;
     private final @Nullable SecretTokenSession secretTokenSession;
@@ -122,12 +123,16 @@ final class SensitiveTextGuard {
         }
 
         List<String> hiddenTexts = texts.stream()
-            .map(this::hide)
+            .map(text -> hide(text, knownValues))
             .toList();
 
         checkDeadline(deadline);
 
         return hiddenTexts;
+    }
+
+    String hideSecrets(String toolName, String text) {
+        return isSecretRestored(toolName) ? hide(text, secretValues) : text;
     }
 
     void reportChangedTokens(String text) {
@@ -187,17 +192,12 @@ final class SensitiveTextGuard {
         return sb.toString();
     }
 
-    String restoreArguments(String toolName, String arguments) {
-        String restoredArguments = restoreArguments(arguments);
-
-        if (secretTokenSession == null || !secretRestoringToolNames.contains(toolName)) {
-            return restoredArguments;
-        }
-
-        return restoreSecrets(secretTokenSession, restoredArguments);
+    String restoreSecrets(String toolName, String arguments) {
+        return secretTokenSession != null && isSecretRestored(toolName)
+            ? restoreSecrets(secretTokenSession, arguments) : arguments;
     }
 
-    private String restoreArguments(String arguments) {
+    String restoreArguments(String arguments) {
         if (!containsTokenTrace(arguments)) {
             return arguments;
         }
@@ -357,6 +357,9 @@ final class SensitiveTextGuard {
 
                 knownValues.add(sensitiveValue, secretToken, partOfWord);
                 knownValues.add(secret, secretToken, partOfWord);
+
+                secretValues.add(sensitiveValue, secretToken, true);
+                secretValues.add(secret, secretToken, true);
             } else {
                 knownValues.add(sensitiveValue, replacer.apply(sensitiveSpan), partOfWord);
             }
@@ -461,26 +464,27 @@ final class SensitiveTextGuard {
         return sensitiveDataRedactor.streamSafeView();
     }
 
-    private String hide(String text) {
+    private String hide(String text, KnownValues hiddenValues) {
         JsonNode jsonNode = parse(text);
 
         if (jsonNode == null) {
-            return knownValues.replaceIn(text, _ -> {});
+            return hiddenValues.replaceIn(text, _ -> {});
         }
 
-        JsonNode hiddenJsonNode = hide(jsonNode);
+        JsonNode hiddenJsonNode = hide(jsonNode, hiddenValues);
 
         return hiddenJsonNode.equals(jsonNode) ? text : objectMapper.writeValueAsString(hiddenJsonNode);
     }
 
-    private JsonNode hide(JsonNode jsonNode) {
+    private JsonNode hide(JsonNode jsonNode, KnownValues hiddenValues) {
         JsonNodeFactory jsonNodeFactory = objectMapper.getNodeFactory();
 
         if (jsonNode.isObject()) {
             ObjectNode objectNode = jsonNodeFactory.objectNode();
 
             for (Map.Entry<String, JsonNode> property : jsonNode.properties()) {
-                objectNode.set(knownValues.replaceIn(property.getKey(), _ -> {}), hide(property.getValue()));
+                objectNode.set(
+                    hiddenValues.replaceIn(property.getKey(), _ -> {}), hide(property.getValue(), hiddenValues));
             }
 
             return objectNode;
@@ -490,7 +494,7 @@ final class SensitiveTextGuard {
             ArrayNode arrayNode = jsonNodeFactory.arrayNode();
 
             for (JsonNode elementJsonNode : jsonNode) {
-                arrayNode.add(hide(elementJsonNode));
+                arrayNode.add(hide(elementJsonNode, hiddenValues));
             }
 
             return arrayNode;
@@ -502,10 +506,14 @@ final class SensitiveTextGuard {
 
         String value = jsonNode.asString();
 
-        String hiddenValue = knownValues.replaceIn(
+        String hiddenValue = hiddenValues.replaceIn(
             value, jsonNode.isNumber() ? numberTokens::add : stringTokens::add);
 
         return hiddenValue.equals(value) ? jsonNode : jsonNodeFactory.stringNode(hiddenValue);
+    }
+
+    private boolean isSecretRestored(String toolName) {
+        return secretTokenSession != null && secretRestoringToolNames.contains(toolName);
     }
 
     private boolean isNumberToken(String token) {

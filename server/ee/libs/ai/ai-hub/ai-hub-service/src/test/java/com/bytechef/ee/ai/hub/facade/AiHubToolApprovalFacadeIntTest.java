@@ -111,6 +111,8 @@ public class AiHubToolApprovalFacadeIntTest {
     private static final LocalDateTime CREATED_AT = LocalDateTime.of(2026, 1, 1, 0, 0);
     private static final String OWNER_LOGIN = "owner";
     private static final long OTHER_WORKSPACE_ID = 8L;
+    private static final String SECRET = "AKIAIOSFODNN7EXAMPLE";
+    private static final String SECRET_ARGUMENTS = "{\"definition\":\"" + SECRET + "\"}";
     private static final long STRANGER_ID = 4L;
     private static final String STRANGER_LOGIN = "stranger";
     private static final String THREAD_ID = "thread-1";
@@ -609,6 +611,33 @@ public class AiHubToolApprovalFacadeIntTest {
     }
 
     @Test
+    public void testApprovedToolGetsTheSecretWhileItsResultShowsTheLabel() {
+        AiHubToolApproval aiHubToolApproval = pendingApprovalWithAHiddenSecret();
+
+        when(gatedDelegate.call(eq(SECRET_ARGUMENTS), any())).thenReturn("Saved " + SECRET);
+
+        AiHubToolApprovalFacade.Resolution resolution =
+            aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(resolution.approval()
+            .getStatus()).isEqualTo(AiHubToolApproval.Status.APPROVED);
+        assertThat(continuationMessage(capturedParameters(buildAgent))).contains("Saved [REDACTED_SECRET]")
+            .doesNotContain(SECRET);
+    }
+
+    @Test
+    public void testErrorOfAnApprovedToolThatRepeatsTheSecretShowsTheLabel() {
+        AiHubToolApproval aiHubToolApproval = pendingApprovalWithAHiddenSecret();
+
+        when(gatedDelegate.call(eq(SECRET_ARGUMENTS), any())).thenThrow(new RuntimeException("Refused " + SECRET));
+
+        aiHubToolApprovalFacade.resolve(WORKSPACE_ID, aiHubToolApproval.getId(), true, null);
+
+        assertThat(getApproval(aiHubToolApproval.getId()).getExecutionError()).isEqualTo("Refused [REDACTED_SECRET]");
+        assertThat(continuationMessage(capturedParameters(buildAgent))).doesNotContain(SECRET);
+    }
+
+    @Test
     public void testApproveOfAToolNoLongerPinnedMarksFailed() {
         AiHubToolApproval aiHubToolApproval = pendingApproval("deleteWorkflow", "BUILD");
 
@@ -797,6 +826,21 @@ public class AiHubToolApprovalFacadeIntTest {
         appendToolCall(toolName, ARGUMENTS);
 
         return aiHubToolApproval;
+    }
+
+    private AiHubToolApproval pendingApprovalWithAHiddenSecret() {
+        String labelledArguments = SECRET_ARGUMENTS.replace(SECRET, "[REDACTED_SECRET_1_0a1b2c3d]");
+
+        AiHubToolApproval aiHubToolApproval = buildPendingApproval(TOOL_NAME, "BUILD");
+
+        aiHubToolApproval.setArguments(SECRET_ARGUMENTS);
+        aiHubToolApproval.setLabelledArguments(labelledArguments);
+
+        AiHubToolApproval savedApproval = aiHubToolApprovalRepository.save(aiHubToolApproval);
+
+        appendToolCall(TOOL_NAME, labelledArguments);
+
+        return savedApproval;
     }
 
     private static AiHubChat buildChat() {

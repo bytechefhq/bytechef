@@ -29,6 +29,7 @@ import com.agui.core.message.UserMessage;
 import com.agui.core.state.State;
 import com.agui.server.EventFactory;
 import com.agui.server.LocalAgent;
+import com.agui.spring.ai.AgUiToolCallListener;
 import com.agui.spring.ai.SpringAIAgent;
 import com.bytechef.ai.agent.AgentRunErrorCode;
 import com.bytechef.ai.agent.AgentStateConstants;
@@ -43,6 +44,7 @@ import com.bytechef.ai.tool.advisor.UnknownToolRecoveringToolCallingManager;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.commons.util.NumberUtils;
 import com.bytechef.commons.util.StringUtils;
+import com.bytechef.platform.ai.guardrails.RunGuardrails;
 import com.bytechef.platform.ai.guardrails.WorkspaceGuardrailsProvider;
 import com.bytechef.platform.ai.guardrails.exception.GuardrailsException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
@@ -301,6 +303,12 @@ public abstract class CopilotSpringAIAgent extends SpringAIAgent {
     @Override
     protected ToolCallingManager toolCallingManager() {
         return new UnknownToolRecoveringToolCallingManager(super.toolCallingManager());
+    }
+
+    @Override
+    protected ToolCallback reportToolCalls(ToolCallback toolCallback, AgUiToolCallListener listener) {
+        return RunGuardrails.toServerToolCallback(
+            toolCallback, restoringToolCallback -> super.reportToolCalls(restoringToolCallback, listener));
     }
 
     @Override

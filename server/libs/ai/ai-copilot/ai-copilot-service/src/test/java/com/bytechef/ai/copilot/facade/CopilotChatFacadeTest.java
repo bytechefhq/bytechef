@@ -23,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -61,6 +62,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -148,6 +150,24 @@ class CopilotChatFacadeTest {
             .containsEntry(
                 CopilotConstants.STATE_CONVERSATION_SCOPE,
                 String.join(":", "app", TenantContext.getCurrentTenantId(), "login", "someone%40localhost.com"));
+    }
+
+    @Test
+    void testChatDropsToolsDeclaredByTheClient() {
+        LocalAgent agent = localAgent("workflow_editor_ask");
+        CopilotChatFacadeImpl facade = facadeWith(agent);
+        AgUiParameters parameters = parameters(Map.<String, Object>of("mode", "ASK"));
+
+        when(agUiService.runAgent(eq(agent), any())).thenReturn(new SseEmitter());
+
+        facade.chat("workflow_editor", parameters);
+
+        InOrder inOrder = inOrder(agUiService, parameters);
+
+        inOrder.verify(parameters)
+            .setTools(List.of());
+        inOrder.verify(agUiService)
+            .runAgent(agent, parameters);
     }
 
     @Test

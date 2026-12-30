@@ -239,9 +239,7 @@ final class GuardedChatModel implements ChatModel {
             .stream()
             .map(toolCall -> new AssistantMessage.ToolCall(
                 toolCall.id(), toolCall.type(), toolCall.name(),
-                mapText(
-                    toolCall.arguments(),
-                    arguments -> sensitiveTextGuard.restoreArguments(toolCall.name(), arguments))))
+                mapText(toolCall.arguments(), sensitiveTextGuard::restoreArguments)))
             .toList();
         String text = assistantMessage.getText();
 

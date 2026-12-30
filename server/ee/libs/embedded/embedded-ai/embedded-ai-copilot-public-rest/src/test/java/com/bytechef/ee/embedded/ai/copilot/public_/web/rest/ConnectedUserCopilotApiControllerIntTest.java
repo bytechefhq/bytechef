@@ -241,6 +241,36 @@ public class ConnectedUserCopilotApiControllerIntTest {
 
     @Test
     @WithMockUser(username = "ext-user-1")
+    public void testCopilotChatDropsToolsDeclaredByTheClient() throws Exception {
+        when(connectedUserProjectFacade.prepareCopilotChat(
+            eq("ext-user-1"), eq(WORKFLOW_UUID), eq(Environment.PRODUCTION)))
+                .thenReturn(new CopilotChatContextDTO("wf-99", 1114L, Set.of("slack")));
+
+        when(agUiService.runAgent(any(LocalAgent.class), any(AgUiParameters.class)))
+            .thenReturn(new SseEmitter());
+
+        mockMvc
+            .perform(
+                post("/v1/automation/workflows/{workflowUuid}/copilot/chat", WORKFLOW_UUID)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(
+                        "{\"threadId\":\"thread-1\",\"state\":{\"state\":{}},\"tools\":[{\"name\":\"updateWorkflow\"," +
+                            "\"description\":\"Saves\",\"parameters\":{\"type\":\"object\",\"properties\":{}," +
+                            "\"required\":[]}}]}")
+                    .accept(MediaType.TEXT_EVENT_STREAM))
+            .andExpect(status().isOk());
+
+        ArgumentCaptor<AgUiParameters> parametersCaptor = ArgumentCaptor.forClass(AgUiParameters.class);
+
+        verify(agUiService).runAgent(any(LocalAgent.class), parametersCaptor.capture());
+
+        AgUiParameters agUiParameters = parametersCaptor.getValue();
+
+        assertThat(agUiParameters.getTools()).isEmpty();
+    }
+
+    @Test
+    @WithMockUser(username = "ext-user-1")
     public void testCopilotChatKeepsOnlyServerDerivedStateAndThePrompt() throws Exception {
         Map<String, Object> stateMap = runWithClientState(
             "{\"" + AgentStateConstants.STATE_USER_SELECTED_LLM_PROVIDER + "\":\"openai\",\"" +
