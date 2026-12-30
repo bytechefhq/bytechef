@@ -31,8 +31,12 @@ import com.agui.core.state.State;
 import com.agui.server.spring.AgUiParameters;
 import com.bytechef.ai.copilot.agent.CopilotChatClientResolver;
 import com.bytechef.ai.copilot.util.Mode;
+import com.bytechef.ai.tool.advisor.ToolCallBudget;
+import com.bytechef.ai.tool.context.AgentToolInvocationContext;
+import com.bytechef.automation.configuration.domain.Workspace;
 import com.bytechef.automation.configuration.dto.ProjectDTO;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
+import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.ai.hub.agent.InFlightAiHubRunRegistry.Attachment;
 import com.bytechef.ee.ai.hub.config.AiHubAgentFixtures;
@@ -53,6 +57,7 @@ import com.bytechef.ee.ai.hub.service.AiHubToolApprovalService;
 import com.bytechef.ee.ai.hub.service.AiHubToolApprovalServiceImpl;
 import com.bytechef.ee.ai.hub.tool.AiHubDisabledToolPolicy;
 import com.bytechef.ee.ai.hub.tool.AiHubToolApprovalPolicy;
+import com.bytechef.ee.ai.hub.tool.UserRequestForwardingToolCallback;
 import com.bytechef.ee.ai.hub.util.AiHubStateKeys;
 import com.bytechef.ee.ai.hub.web.rest.AiHubApiController;
 import com.bytechef.ee.platform.ai.guardrails.engine.GuardrailsMetrics;
@@ -73,6 +78,8 @@ import com.bytechef.platform.ai.sensitivedata.RegexPiiDetector;
 import com.bytechef.platform.ai.sensitivedata.RegexSecretDetector;
 import com.bytechef.platform.ai.sensitivedata.SensitiveDataRedactor;
 import com.bytechef.platform.ai.sensitivedata.SensitiveKind;
+import com.bytechef.platform.ai.usage.AiUsageContext;
+import com.bytechef.platform.ai.usage.AiUsageContextHolder;
 import com.bytechef.platform.ai.usage.AiUsageContextThreadLocalAccessor;
 import com.bytechef.platform.ai.usage.AiUsageSource;
 import com.bytechef.platform.configuration.service.PropertyService;
@@ -84,13 +91,17 @@ import io.micrometer.context.ContextRegistry;
 import io.micrometer.observation.ObservationRegistry;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
+import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -101,6 +112,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.MessageType;
 import org.springframework.ai.chat.messages.ToolResponseMessage;
@@ -627,16 +639,82 @@ public class AiHubTurnToolDispatchIntTest {
         List<BaseEvent> events = runTurnThatCallsTheHelper(helperInputs);
 
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
+
+        Prompt firstPrompt = providerChatModel.prompts.getFirst();
+
+        String token = findToken(SECRET_TOKEN_PATTERN, firstPrompt.getContents());
+
         assertThat(helperInputs).singleElement()
             .asString()
-            .contains("Post with the key [REDACTED_SECRET_1_")
-            .contains("Create a workflow for " + EMAIL + " that uses the key [REDACTED_SECRET_1_")
-            .doesNotContain(SECRET);
+            .contains("Post with the key " + token)
+            .contains("Create a workflow for " + EMAIL + " that uses the key " + token)
+            .doesNotContain(SECRET)
+            .satisfies(helperInput -> assertThat(findTokens(helperInput)).containsExactly(token, token));
         assertThat(getEventContents(events)).noneMatch(content -> content.contains(SECRET))
             .anyMatch(content -> content.contains("Built with [REDACTED_SECRET_1_"));
         assertThat(getStoredAgentContents()).noneMatch(content -> content.contains(SECRET));
         assertThat(providerChatModel.prompts).hasSize(2)
             .allSatisfy(prompt -> assertThat(String.valueOf(prompt.getInstructions())).doesNotContain(SECRET));
+    }
+
+    @Test
+    public void testABuildingHelperIsNotRunInAnotherWorkspaceThanTheChat() {
+        activateDefaultProvider();
+        hideSensitiveData();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of("buildWorkflow")));
+        useTwoWorkspaces();
+
+        List<String> helperInputs = new CopyOnWriteArrayList<>();
+
+        aiHubAgentFixtures.helper = toolInput -> {
+            helperInputs.add(toolInput);
+
+            return "Built";
+        };
+
+        providerChatModel.streamOverride = Flux.defer(
+            () -> providerChatModel.prompts.size() == 1
+                ? Flux.just(toolCall("buildWorkflow", createOtherWorkspaceArguments("Post a message")))
+                : Flux.just(textChunk("Done")));
+
+        List<BaseEvent> events = runTurn("BUILD", null, "Create a workflow that uses the key " + SECRET);
+
+        assertThat(helperInputs).isEmpty();
+        assertThat(getEventContents(events)).noneMatch(content -> content.contains(SECRET))
+            .anyMatch(content -> content.contains("Workspace 8 is not the workspace 7"));
+    }
+
+    @Test
+    public void testABuildingHelperInAnotherWorkspaceGetsNeitherTheSecretNorTheForwardedMessage() {
+        List<String> helperInputs = new CopyOnWriteArrayList<>();
+
+        callTheHelperInAnotherWorkspace(helperInputs, _ -> "Post a message");
+
+        assertThat(helperInputs).singleElement()
+            .asString()
+            .contains("Post a message")
+            .doesNotContain(SECRET)
+            .doesNotContain("REDACTED_SECRET")
+            .doesNotContain("The user's latest message, verbatim");
+    }
+
+    @Test
+    public void testABuildingHelperInAnotherWorkspaceIsNotRunWithALabel() {
+        List<String> helperInputs = new CopyOnWriteArrayList<>();
+
+        callTheHelperInAnotherWorkspace(helperInputs, token -> "Post with the key " + token);
+
+        assertThat(helperInputs).isEmpty();
+
+        Prompt followUpPrompt = providerChatModel.prompts.getLast();
+
+        assertThat(followUpPrompt.getInstructions()).filteredOn(ToolResponseMessage.class::isInstance)
+            .singleElement()
+            .asString()
+            .contains("a secret is never passed on to another workspace")
+            .doesNotContain(SECRET);
     }
 
     @Test
@@ -902,6 +980,87 @@ public class AiHubTurnToolDispatchIntTest {
             .toList();
     }
 
+    private void callTheHelperInAnotherWorkspace(List<String> helperInputs, UnaryOperator<String> requestFactory) {
+        hideSensitiveData();
+
+        when(aiHubAgentFixtures.aiHubToolApprovalPolicy.decide(WORKSPACE_ID))
+            .thenReturn(new AiHubToolApprovalPolicy.Decision(Set.of(), Set.of("buildWorkflow")));
+        useTwoWorkspaces();
+
+        aiHubAgentFixtures.helper = toolInput -> {
+            helperInputs.add(toolInput);
+
+            return "Built";
+        };
+
+        providerChatModel.streamOverride = Flux.defer(() -> {
+            if (providerChatModel.prompts.size() > 1) {
+                return Flux.just(textChunk("Done"));
+            }
+
+            String token = findToken(SECRET_TOKEN_PATTERN, getLastPromptText());
+
+            return Flux.just(
+                toolCall("buildWorkflow", createOtherWorkspaceArguments(requestFactory.apply(token))));
+        });
+
+        AiHubSpringAIAgent aiHubSpringAIAgent = aiHubAgents.get(Mode.BUILD);
+
+        List<ToolCallback> toolCallbacks = aiHubSpringAIAgent.getToolCallbacks();
+
+        ToolCallback helperToolCallback = toolCallbacks.stream()
+            .filter(toolCallback -> "buildWorkflow".equals(toolCallback.getToolDefinition()
+                .name()))
+            .findFirst()
+            .orElseThrow();
+
+        AgentToolInvocationContext agentToolInvocationContext = AgentToolInvocationContext.builder()
+            .workspaceId(WORKSPACE_ID)
+            .userId(USER_ID)
+            .environmentId((long) ENVIRONMENT)
+            .conversationId(THREAD_ID)
+            .build();
+
+        String message = "Create a workflow that uses the key " + SECRET;
+
+        Map<String, Object> toolContext = new HashMap<>(agentToolInvocationContext.toToolContext());
+
+        toolContext.put(UserRequestForwardingToolCallback.TOOL_CONTEXT_LAST_USER_PROMPT_KEY, message);
+
+        ChatClient.Builder chatClientBuilder = ToolCallBudget.chatClientBuilder(
+            CatalogGuardedChatModel.of(providerChatModel, List.of(workspaceGuardrailsProvider)));
+
+        ChatClient chatClient = chatClientBuilder.build();
+
+        AiUsageContext.Builder aiUsageContextBuilder = AiUsageContext.builder(AiUsageSource.AI_HUB);
+
+        AiUsageContext aiUsageContext = aiUsageContextBuilder.workspaceId(WORKSPACE_ID)
+            .build();
+
+        AiUsageContextHolder.runWith(
+            aiUsageContext,
+            () -> chatClient.prompt(message)
+                .toolCallbacks(helperToolCallback)
+                .toolContext(toolContext)
+                .stream()
+                .content()
+                .collectList()
+                .block(Duration.ofSeconds(30)));
+
+        assertThat(providerChatModel.prompts).hasSize(2)
+            .allSatisfy(prompt -> assertThat(String.valueOf(prompt.getInstructions())).doesNotContain(SECRET));
+    }
+
+    private static String createOtherWorkspaceArguments(String request) {
+        return JsonUtils.write(
+            Map.of("environment", "DEVELOPMENT", "request", request, "workspaceId", OTHER_WORKSPACE_ID));
+    }
+
+    private void useTwoWorkspaces() {
+        when(aiHubAgentFixtures.workspaceFacade.getMyWorkspaces()).thenReturn(
+            List.of(new Workspace(WORKSPACE_ID, "Chat"), new Workspace(OTHER_WORKSPACE_ID, "Other")));
+    }
+
     private List<BaseEvent> runTurnThatCallsTheHelper(List<String> helperInputs) {
         aiHubAgentFixtures.helper = toolInput -> {
             helperInputs.add(toolInput);
@@ -986,6 +1145,16 @@ public class AiHubTurnToolDispatchIntTest {
         assertThat(matcher.find()).isTrue();
 
         return matcher.group();
+    }
+
+    private static List<String> findTokens(String text) {
+        Pattern anyTokenPattern = Pattern.compile("\\[REDACTED_SECRET[^]]*]");
+
+        Matcher matcher = anyTokenPattern.matcher(text);
+
+        return matcher.results()
+            .map(MatchResult::group)
+            .toList();
     }
 
     private String getLastPromptText() {

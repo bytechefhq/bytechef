@@ -286,6 +286,39 @@ class CopilotAgentGuardrailsTest {
         assertSecretStaysHidden(events, scriptedChatModel);
     }
 
+    @Test
+    void testBuildingHelperCannotSaveADefinitionWithAnInventedLabel() throws Exception {
+        RecordingToolCallback listedToolCallback = new RecordingToolCallback(
+            LISTED_TOOL_NAME, toolInput -> "Saved " + toolInput);
+        ScriptedChatModel helperChatModel = new ScriptedChatModel(
+            prompt -> prompt.round() == 1
+                ? toolCall(LISTED_TOOL_NAME, "[REDACTED_SECRET_99_0a1b2c3d]") : text("Nothing was saved."));
+
+        ChatClient.Builder chatClientBuilder = ToolCallBudget.chatClientBuilder(guard(helperChatModel));
+
+        ChatClient chatClient = chatClientBuilder.build();
+
+        RecordingToolCallback helperToolCallback = new RecordingToolCallback(
+            HELPER_TOOL_NAME,
+            toolInput -> String.valueOf(
+                chatClient.prompt("Build with " + toolInput)
+                    .toolCallbacks(listedToolCallback)
+                    .call()
+                    .content()));
+
+        ScriptedChatModel scriptedChatModel = ScriptedChatModel.calling(HELPER_TOOL_NAME);
+
+        List<BaseEvent> events = run(scriptedChatModel, helperToolCallback);
+
+        assertThat(helperToolCallback.toolInputs).hasSize(1);
+        assertThat(listedToolCallback.toolInputs).isEmpty();
+        assertThat(helperChatModel.prompts).hasSize(2)
+            .last()
+            .asString()
+            .contains("The tool was not run because its arguments contain a label that stands for a secret");
+        assertSecretStaysHidden(events, scriptedChatModel);
+    }
+
     private void assertSecretStaysHidden(List<BaseEvent> events, ScriptedChatModel scriptedChatModel) {
         assertThat(events).noneMatch(RunErrorEvent.class::isInstance);
         assertSecretIsNowhere(events, scriptedChatModel);
