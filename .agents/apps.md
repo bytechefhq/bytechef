@@ -1200,8 +1200,8 @@ yet, and nothing starts a conversation.
   agent can be added there. It is asked when a need is new or names another agent, for the app's own project too, and when
   somebody chooses a deployment for another project's agent. It is not asked when a stored need is saved again (same key,
   project and workflow), when an own agent is confirmed without a choice, on publish, on deploy and on promotion.
-  Otherwise a person who manages the app but not agents could not change a table. Without the permission the answer is that
-  of a project that does not exist.
+  Otherwise a person who manages the app but not agents could not change a table. A project that the caller cannot access
+  is answered as one that does not exist. In an accessible project without `AGENT_VIEW` the answer names the missing right.
 - **Copying needs.** Code that builds an `AppNeeds`, a `ConfirmedNeeds` or an `AppNeedChoices` from another one must use the
   constructor with all five kinds. The shorter one exists for tests and would drop the agents without a word.
   `AppNeedsCopyTest` fails for a short call in the service, GraphQL and public REST modules.
@@ -1212,21 +1212,30 @@ yet, and nothing starts a conversation.
 - **Saving keeps the row.** Accepting needs in the preview leaves a confirmed row alone that already fits, so its id
   stays; sessions of an agent will refer to it.
 - **An agent that is gone.** The need and the confirmed row stay. Saving the needs by hand is refused until the agent is
-  taken out; a change of the plan and a duplicate keep it. Publishing shows it as `AGENT_MISSING`.
+  taken out, and confirming is refused for an own agent that the confirmed version does not have; a change of the plan and a duplicate keep it. Publishing shows it as `AGENT_MISSING`.
 - **What an agent can do** (`AppAgentAbilitiesReader`). It reads the generated definition of the agent: tools, MCP servers
   (one line each, the server is not asked), skills, knowledge bases, web search of the model and nested agents with their
-  own lines (`viaAgent`), each agent once. `Approval` is `ASKS` for a tool in the approval gate and for a rule whose
+  own lines, each agent once. `depth` says under which agent a line stands, because two agents can have one name
+  (`viaAgent`). An element that the reader does not know is listed as a tool. `Approval` is `ASKS` for a tool in the approval gate and for a rule whose
   condition is `true`, `MAY_ASK` for any other condition and for an MCP server whose permissions differ per tool.
   `Block` works the same way, and a block wins over an approval. Rules in observe mode do not count. If the rules
   cannot be read, `rulesRead` is false and the list is still shown. The reader never throws for a broken agent and caches
-  nothing, because the settings promise the current list.
-- **Which definition.** The deployment of the confirmed row, else the draft for the app's own project or the last
-  published version for another one: `source` says `DEPLOYED`, `DRAFT` or `PUBLISHED`.
+  nothing, because the settings promise the current list. `UNAVAILABLE` means that the agent is gone, `UNREADABLE` that
+  its definition could not be read this time.
+- **Which definition.** `source` says `DEPLOYED`, `DRAFT` or `PUBLISHED`. In the settings and the preview it is the
+  deployment of the confirmed row, else the draft for the app's own project or the last published version for another one.
+  On a deployed instance an own agent is never read from the draft. The dialog that confirms the needs of a version passes
+  `projectVersion` and `choices` to `appInstanceAgents`: an own agent is read from that version, and another project's
+  agent from the chosen deployment, or from the last published version while none is chosen. So the list is what the
+  person confirms.
 - **Who sees the abilities.** `APP_VIEW` on the app and `isAgentVisible` for the agent's project. Everybody else gets the
   state `HIDDEN` with the label of the need. A nested agent of a project the caller cannot see is one hidden line. No
   route of `/api/app/v1` gives any of this. `AppAgentFacade` answers for the draft (`getAppAgents`) and for an instance
-  (`getAppInstanceAgents`). Lists to choose from have no tools, because each reading parses a definition, looks up rules
-  and loads components.
+  (`getAppInstanceAgents`). `getAppAgents` also answers for agents that are not saved yet, when they are passed, so the
+  person sees the tools before accepting them.
+- **Lists to choose from** have no tools, because each reading parses a definition, looks up rules and loads components.
+  `workspaceAppAgents` needs `APP_VIEW` in Development and has no deployments. `appBindableAgents` needs `APP_MANAGE` on
+  the instance and lists the deployments of its environment in which the agent is switched on.
 - **Agents used as workflows.** `getBindableWorkflows` leaves agents out, so the settings no longer offer them as
   workflows. Nothing else changed for an app that has one: it runs, can be confirmed again, exported and published. The
   settings show what that agent can do too (`usedAsWorkflow`). `getCallableWorkflows` of the agent loop still lists

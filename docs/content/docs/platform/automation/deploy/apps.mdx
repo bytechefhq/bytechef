@@ -459,6 +459,8 @@ read the list of tools before you add an agent.
   see only the agent's name.
 - **Later changes count at once.** When somebody adds a tool to the agent and deploys it, the app has that tool without
   asking you again. The list always shows the current tools.
+- **When you confirm.** For an agent of the app's own project the list shows the version that you confirm. For an agent of
+  another project it shows the deployment that you choose. Deployments in which the agent is switched off are not offered.
 
 The list says what holds a tool back:
 
@@ -480,10 +482,11 @@ deployment that runs it, in the preview and in each deployment of the app.
 
 **When the agent goes away.** Deleting an agent or a workflow does not warn that an app uses it. The app's settings and
 the check before publishing show it afterwards. The app keeps the need until you take it out, and you can't save the
-needs before you do.
+needs before you do. You also can't confirm the app in a deployment whose version doesn't have the agent.
 
 A [code project](/platform/automation/build/workflows/code-workflows) brings no agents when it is exported or duplicated. An app in
-such a project can use agents of other projects.
+such a project can use agents of other projects. When you import a project file whose app lists no agents, the app has
+none.
 
 - **Agent:** `needs set --file` takes `agents`, keyed by the key the app uses:
 
