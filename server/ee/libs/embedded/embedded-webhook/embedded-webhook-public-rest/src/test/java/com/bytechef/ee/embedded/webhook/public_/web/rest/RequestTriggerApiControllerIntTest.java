@@ -24,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.automation.configuration.domain.ProjectDeployment;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
@@ -49,6 +50,7 @@ import com.bytechef.platform.workflow.WorkflowExecutionId;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Assertions;
@@ -439,8 +441,8 @@ class RequestTriggerApiControllerIntTest {
                 .thenReturn(List.of());
         when(projectWorkflowService.getProjectWorkflow(200L))
             .thenReturn(projectWorkflow);
-        when(projectDeploymentService.getProjectDeploymentId(6L, Environment.PRODUCTION))
-            .thenReturn(500L);
+        when(projectDeploymentService.fetchProjectDeployment(6L, Environment.PRODUCTION))
+            .thenReturn(Optional.of(projectDeployment(500L)));
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(500L, projectWorkflow.getUuidAsString()))
             .thenReturn(Optional.of("copy-wf-1"));
         when(workflowService.getWorkflow("copy-wf-1"))
@@ -475,14 +477,40 @@ class RequestTriggerApiControllerIntTest {
                 .thenReturn(List.of());
         when(projectWorkflowService.getProjectWorkflow(200L))
             .thenReturn(projectWorkflow);
-        when(projectDeploymentService.getProjectDeploymentId(6L, Environment.PRODUCTION))
-            .thenReturn(500L);
+        when(projectDeploymentService.fetchProjectDeployment(6L, Environment.PRODUCTION))
+            .thenReturn(Optional.of(projectDeployment(500L)));
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(500L, projectWorkflow.getUuidAsString()))
             .thenReturn(Optional.of("copy-wf-1"));
         when(workflowService.getWorkflow("copy-wf-1"))
             .thenReturn(requestTriggerWorkflow("trigger_copy"));
         when(webhookWorkflowExecutor.isWorkflowDisabled(any()))
             .thenReturn(true);
+
+        expectNotFoundWithoutBody(projectWorkflow.getUuidAsString());
+
+        verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
+    }
+
+    @Test
+    @WithMockConnectedUser(externalUserId = "user-1")
+    void testOwnCopyThatWasNeverPublishedReturnsNotFound() {
+        stubConnectedUser("user-1", 1L);
+
+        when(connectedUserWorkflowReferenceFacade.getConnectedUserWorkflows(1L))
+            .thenReturn(List.of(copyModeFor(200L, true, false)));
+
+        ProjectWorkflow projectWorkflow = new ProjectWorkflow(
+            6L, 2, "copy-wf-1", UUID.fromString("00000000-0000-0000-0000-000000000201"));
+
+        when(integrationInstanceService.getIntegrationInstancesByWorkflowUuid(anyLong(),
+            eq(projectWorkflow.getUuidAsString()), any()))
+                .thenReturn(List.of());
+        when(projectWorkflowService.getProjectWorkflow(200L))
+            .thenReturn(projectWorkflow);
+        when(projectDeploymentService.fetchProjectDeployment(6L, Environment.PRODUCTION))
+            .thenReturn(Optional.empty());
+        when(projectDeploymentService.getProjectDeploymentId(6L, Environment.PRODUCTION))
+            .thenThrow(new NoSuchElementException("No value present"));
 
         expectNotFoundWithoutBody(projectWorkflow.getUuidAsString());
 
@@ -515,8 +543,8 @@ class RequestTriggerApiControllerIntTest {
             .thenReturn(otherProjectWorkflow);
         when(projectWorkflowService.getProjectWorkflow(400L))
             .thenReturn(ownProjectWorkflow);
-        when(projectDeploymentService.getProjectDeploymentId(10L, Environment.PRODUCTION))
-            .thenReturn(700L);
+        when(projectDeploymentService.fetchProjectDeployment(10L, Environment.PRODUCTION))
+            .thenReturn(Optional.of(projectDeployment(700L)));
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(700L, workflowUuid))
             .thenReturn(Optional.of("own-wf"));
         when(workflowService.getWorkflow("own-wf"))
@@ -587,8 +615,8 @@ class RequestTriggerApiControllerIntTest {
 
         when(projectWorkflowService.getProjectWorkflow(301L))
             .thenReturn(projectWorkflow);
-        when(projectDeploymentService.getProjectDeploymentId(8L, Environment.PRODUCTION))
-            .thenReturn(601L);
+        when(projectDeploymentService.fetchProjectDeployment(8L, Environment.PRODUCTION))
+            .thenReturn(Optional.of(projectDeployment(601L)));
         when(projectWorkflowService.fetchProjectWorkflowWorkflowId(601L, projectWorkflow.getUuidAsString()))
             .thenReturn(Optional.of("copy-wf-3"));
         when(workflowService.getWorkflow("copy-wf-3"))
@@ -984,6 +1012,14 @@ class RequestTriggerApiControllerIntTest {
             .isNotFound()
             .expectBody()
             .isEmpty();
+    }
+
+    private static ProjectDeployment projectDeployment(long id) {
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setId(id);
+
+        return projectDeployment;
     }
 
     private void stubConnectedUser(String login, long connectedUserId) {

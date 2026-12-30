@@ -204,12 +204,14 @@ class RemoteJobServiceClientIntTest {
     void testSetStatusToStartedAndStopped() {
         long jobId = saveJob("workflow-1", Job.Status.CREATED);
 
-        Job startedJob = remoteJobServiceClient.setStatusToStarted(jobId);
+        Job startedJob = remoteJobServiceClient.setStatusToStarted(jobId)
+            .orElseThrow();
 
         assertThat(startedJob.getStatus()).isEqualTo(Job.Status.STARTED);
         assertThat(startedJob.getStartDate()).isNotNull();
         assertThat(jobService.getJob(jobId)
             .getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(remoteJobServiceClient.setStatusToStarted(jobId)).isEmpty();
 
         Job stoppedJob = remoteJobServiceClient.setStatusToStopped(jobId);
 

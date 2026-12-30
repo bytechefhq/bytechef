@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+                   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                   xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+                   http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.20.xsd">
+    <changeSet id="20261229110000" author="Ivica Cardic">
+        <createTable tableName="app_event_request">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="connected_user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="app_event_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="idempotency_key" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="payload_hash" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_used_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint
+            columnNames="connected_user_id, app_event_id, idempotency_key"
+            constraintName="uk_app_event_request_user_event_key"
+            tableName="app_event_request"/>
+
+        <createIndex indexName="idx_app_event_request_last_used_date" tableName="app_event_request">
+            <column name="last_used_date"/>
+        </createIndex>
+
+        <createTable tableName="app_event_dispatch">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="app_event_request_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="type" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_principal_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="workflow_uuid" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="trigger_name" type="VARCHAR(255)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="job_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="start_requested_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addForeignKeyConstraint
+            baseColumnNames="app_event_request_id"
+            baseTableName="app_event_dispatch"
+            constraintName="fk_app_event_dispatch_app_event_request"
+            onDelete="CASCADE"
+            referencedColumnNames="id"
+            referencedTableName="app_event_request"/>
+
+        <addUniqueConstraint
+            columnNames="app_event_request_id, type, job_principal_id, workflow_uuid, trigger_name"
+            constraintName="uk_app_event_dispatch_request_workflow_trigger"
+            tableName="app_event_dispatch"/>
+
+        <createIndex indexName="idx_app_event_dispatch_job_id" tableName="app_event_dispatch">
+            <column name="job_id"/>
+        </createIndex>
+
+        <createIndex indexName="idx_app_event_dispatch_start_requested_date" tableName="app_event_dispatch">
+            <column name="start_requested_date"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

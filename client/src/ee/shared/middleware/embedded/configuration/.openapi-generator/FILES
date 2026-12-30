@@ -40,7 +40,6 @@ docs/Connection.md
 docs/ConnectionApi.md
 docs/ConnectionBase.md
 docs/ConnectionTagApi.md
-docs/CreateIntegrationInstanceConfigurationWorkflowJob200Response.md
 docs/CredentialStatus.md
 docs/Environment.md
 docs/Integration.md
@@ -106,7 +105,6 @@ models/ConfigurationUpgradeRequest.ts
 models/ConnectedUserProjectWorkflow.ts
 models/Connection.ts
 models/ConnectionBase.ts
-models/CreateIntegrationInstanceConfigurationWorkflowJob200Response.ts
 models/CredentialStatus.ts
 models/Environment.ts
 models/Integration.ts

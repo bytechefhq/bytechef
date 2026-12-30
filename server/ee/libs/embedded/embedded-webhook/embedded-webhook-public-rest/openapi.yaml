@@ -1,5 +1,5 @@
 ---
-# NOTE: the routes below have NO {externalUserId} path parameter (/app-events, /workflows/{workflowUuid}) and accept
+# NOTE: the routes below have NO {externalUserId} path parameter (/app-events/{eventName}, /workflows/{workflowUuid}) and accept
 # only the connected-user JWT. EmbeddedApiKeyAuthenticationConverter refuses a non-JWT (API key) token on them with 401,
 # because an API-key call resolves its connected user from the first path segment after /v{n}/.
 openapi: "3.0.1"
@@ -14,17 +14,22 @@ tags:
   - name: "request-trigger"
     description: "The Embedded Request Trigger Public API"
 paths:
-  /{externalUserId}/app-events:
+  /{externalUserId}/app-events/{eventName}:
     post:
       description: "Fires an App Event for the connected user identified by external user id, starting every one of their enabled\
-        \ workflows that has an App Event trigger. Returns no body; inspect the runs through the\
-        \ workflow executions endpoints. The request body is read once and delivered to every matching workflow.\
-        \ If one or more workflows could not be started, the others still run and the response is a 500 problem\
-        \ detail whose failedWorkflows property lists the uuids of the workflows that were not started."
-      summary: "Trigger all subscribed workflows"
+        \ workflows that has an App Event trigger with this event selected. The request body is the payload of the\
+        \ event, any JSON value; an empty body counts as an empty object. Returns no body when every one of these\
+        \ workflows has a recorded run, and also when there is none; inspect the runs through the workflow executions\
+        \ endpoints. If one or more workflows could not be started, the others still run and the response is a 500\
+        \ problem detail whose failedWorkflows property lists the workflows that were not started. After a 500, or\
+        \ when no response arrives, repeat the request with the same Idempotency-Key and the same payload: a workflow\
+        \ that this key already started is not started again. If the 500 does not go away, look at the workflows in\
+        \ failedWorkflows. A key is kept for at least 24 hours after its last use by default; after that, the same key\
+        \ starts the workflows again."
+      summary: "Fire an App Event"
       tags:
         - "app-event-trigger"
-      operationId: "executeWorkflows"
+      operationId: "fireAppEvent"
       parameters:
         - name: "externalUserId"
           description: "The external user id."
@@ -32,12 +37,34 @@ paths:
           required: true
           schema:
             type: "string"
+        - name: "eventName"
+          description: "The name of the App Event, case-sensitive."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          description: "Identifies this occurrence of the event, for example by an order id. Send the same key when\
+            \ you repeat a request and a new key for a new occurrence. A key belongs to one connected user, one\
+            \ environment and one event. Using it again with a different payload gives a 409."
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 255
         - name: "X-Environment"
-          description: "The environment."
+          description: "The environment in which the event fires. Without it, the event fires in PRODUCTION."
           in: "header"
           required: false
           schema:
             $ref: '#/components/schemas/Environment'
+      requestBody:
+        description: "The payload of the event."
+        required: false
+        content:
+          application/json:
+            schema: {}
       responses:
         "204":
           description: "Successful operation."
@@ -51,34 +78,57 @@ paths:
           $ref: "#/components/responses/notFound"
         "409":
           $ref: "#/components/responses/conflict"
-        "422":
-          $ref: "#/components/responses/unprocessableEntity"
-        "499":
-          $ref: "#/components/responses/remoteProviderError"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
         "500":
-          $ref: "#/components/responses/internalServerError"
-        "501":
-          $ref: "#/components/responses/notImplemented"
+          $ref: "#/components/responses/appEventDispatchFailure"
       security:
         - bearerAuth: [ ]
-  /app-events:
+  /app-events/{eventName}:
     post:
       description: "Fires an App Event for the connected user, starting every one of their enabled\
-        \ workflows that has an App Event trigger. Returns no body; inspect the runs through the\
-        \ workflow executions endpoints. The request body is read once and delivered to every matching workflow.\
-        \ If one or more workflows could not be started, the others still run and the response is a 500 problem\
-        \ detail whose failedWorkflows property lists the uuids of the workflows that were not started."
-      summary: "Trigger all subscribed workflows"
+        \ workflows that has an App Event trigger with this event selected. The request body is the payload of the\
+        \ event, any JSON value; an empty body counts as an empty object. Returns no body when every one of these\
+        \ workflows has a recorded run, and also when there is none; inspect the runs through the workflow executions\
+        \ endpoints. If one or more workflows could not be started, the others still run and the response is a 500\
+        \ problem detail whose failedWorkflows property lists the workflows that were not started. After a 500, or\
+        \ when no response arrives, repeat the request with the same Idempotency-Key and the same payload: a workflow\
+        \ that this key already started is not started again. If the 500 does not go away, look at the workflows in\
+        \ failedWorkflows. A key is kept for at least 24 hours after its last use by default; after that, the same key\
+        \ starts the workflows again."
+      summary: "Fire an App Event"
       tags:
         - "app-event-trigger"
-      operationId: "executeFrontendWorkflows"
+      operationId: "fireFrontendAppEvent"
       parameters:
+        - name: "eventName"
+          description: "The name of the App Event, case-sensitive."
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "Idempotency-Key"
+          description: "Identifies this occurrence of the event, for example by an order id. Send the same key when\
+            \ you repeat a request and a new key for a new occurrence. A key belongs to one connected user, one\
+            \ environment and one event. Using it again with a different payload gives a 409."
+          in: "header"
+          required: true
+          schema:
+            type: "string"
+            minLength: 1
+            maxLength: 255
         - name: "X-Environment"
-          description: "The environment."
+          description: "The environment in which the event fires. Without it, the event fires in PRODUCTION."
           in: "header"
           required: false
           schema:
             $ref: '#/components/schemas/Environment'
+      requestBody:
+        description: "The payload of the event."
+        required: false
+        content:
+          application/json:
+            schema: {}
       responses:
         "204":
           description: "Successful operation."
@@ -92,14 +142,10 @@ paths:
           $ref: "#/components/responses/notFound"
         "409":
           $ref: "#/components/responses/conflict"
-        "422":
-          $ref: "#/components/responses/unprocessableEntity"
-        "499":
-          $ref: "#/components/responses/remoteProviderError"
+        "415":
+          $ref: "#/components/responses/unsupportedMediaType"
         "500":
-          $ref: "#/components/responses/internalServerError"
-        "501":
-          $ref: "#/components/responses/notImplemented"
+          $ref: "#/components/responses/appEventDispatchFailure"
       security:
         - jwtBearerAuth: [ ]
   /{externalUserId}/workflows/{workflowUuid}:
@@ -214,6 +260,28 @@ components:
       scheme: bearer
       bearerFormat: JWT
   responses:
+    appEventDispatchFailure:
+      description: Some workflows could not be started, or the event could not be processed.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            properties:
+              title:
+                type: string
+              status:
+                type: integer
+              detail:
+                type: string
+              instance:
+                type: string
+              failedWorkflows:
+                description: >-
+                  The workflows that were not started. Each entry is an opaque label, normally the uuid of the workflow.
+                  Missing when the event could not be processed.
+                type: array
+                items:
+                  type: string
     badRequest:
       description: Bad request
       content:
@@ -288,6 +356,15 @@ components:
                 $ref: "#/components/schemas/Errors"
     unprocessableEntity:
       description: Unprocessable entity
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              errors:
+                $ref: "#/components/schemas/Errors"
+    unsupportedMediaType:
+      description: Unsupported media type
       content:
         application/json:
           schema:

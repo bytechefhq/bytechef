@@ -1100,39 +1100,6 @@ paths:
       responses:
         "204":
           description: "Successful operation."
-  /integration-instance-configurations/{id}/workflows/{workflowId}/jobs:
-    post:
-      description: "Create a request for running a new job."
-      summary: "Create a request for running a new job"
-      tags:
-        - "integration-instance-configuration"
-      operationId: "createIntegrationInstanceConfigurationWorkflowJob"
-      parameters:
-        - name: "id"
-          description: "The id of an integration instance configuration."
-          in: "path"
-          required: true
-          schema:
-            type: "integer"
-            format: "int64"
-        - name: "workflowId"
-          description: "The id of the workflow to execute."
-          in: "path"
-          required: true
-          schema:
-            type: "string"
-      responses:
-        "200":
-          description: "The id of a created job."
-          content:
-            application/json:
-              schema:
-                type: "object"
-                properties:
-                  jobId:
-                    description: "The id of an executed job."
-                    type: "integer"
-                    format: "int64"
 #  /integration-instances:
 #    get:
 #      description: "Get integration instances."

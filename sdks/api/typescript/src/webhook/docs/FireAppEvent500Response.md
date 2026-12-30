@@ -1,22 +1,30 @@
 
-# ExecuteWorkflows400Response
+# FireAppEvent500Response
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`errors` | [Array&lt;ErrorsInner&gt;](ErrorsInner.md)
+`title` | string
+`status` | number
+`detail` | string
+`instance` | string
+`failedWorkflows` | Array&lt;string&gt;
 
 ## Example
 
 ```typescript
-import type { ExecuteWorkflows400Response } from ''
+import type { FireAppEvent500Response } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "errors": null,
-} satisfies ExecuteWorkflows400Response
+  "title": null,
+  "status": null,
+  "detail": null,
+  "instance": null,
+  "failedWorkflows": null,
+} satisfies FireAppEvent500Response
 
 console.log(example)
 
@@ -25,7 +33,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as ExecuteWorkflows400Response
+const exampleParsed = JSON.parse(exampleJSON) as FireAppEvent500Response
 console.log(exampleParsed)
 ```
 

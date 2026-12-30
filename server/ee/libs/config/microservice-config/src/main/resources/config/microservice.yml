@@ -461,6 +461,9 @@ bytechef:
   # Edition (CE - Community Edition | EE - Enterprise Edition) default: EE
   edition: EE
   embedded:
+    app-event:
+      # How long a fired App Event's Idempotency-Key is remembered after its last use
+      idempotency-key-retention: 24h
     connected-user-workflow:
       # How long a confirmation token from a workflow summary or the enable and delete tools stays valid
       confirmation-ttl: PT30M

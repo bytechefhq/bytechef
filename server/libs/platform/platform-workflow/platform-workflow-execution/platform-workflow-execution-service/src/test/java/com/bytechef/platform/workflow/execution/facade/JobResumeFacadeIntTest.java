@@ -2031,6 +2031,41 @@ class JobResumeFacadeIntTest {
         }
 
         @Test
+        void testResumeJobStreamingByAPersonKeepsAnApprovalOfARuleOpen() {
+            Responder admin = Responder.byteChef("admin@localhost.com", "admin");
+            long listedJobId = saveSuspendedApprovalJob(
+                Map.of(
+                    MetadataConstants.APPROVAL_REVIEWER_REQUIRED, true, MetadataConstants.RESPONDENT_CONNECTION_IDS,
+                    List.of(10L), MetadataConstants.RESPONDENTS,
+                    List.of(Map.of("place", "BYTECHEF", "id", "admin@localhost.com"))));
+
+            for (long jobId : List.of(saveReviewerRequiredJob(), listedJobId)) {
+                putJobMetadata(jobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+                List<Long> streamedJobIds = new ArrayList<>();
+
+                assertThat(
+                    jobResumeFacade.resumeJobStreaming(
+                        signedToken(jobId), Map.of("approved", true, "approvedBy", "admin"), admin,
+                        streamedJobIds::add))
+                            .isEqualTo(JobResumeOutcome.REVIEWER_REQUIRED);
+                assertThat(streamedJobIds).isEmpty();
+
+                assertStillOpen(jobId);
+
+                assertThat(
+                    jobResumeFacade.resumeJobStreaming(
+                        signedToken(jobId), Map.of("approved", false), admin, streamedJobIds::add))
+                            .isEqualTo(JobResumeOutcome.OK);
+                assertThat(streamedJobIds).containsExactly(jobId);
+
+                assertResumedWithTaskExecution(jobId, Map.of("approved", false, "approvedBy", "admin"));
+
+                applicationEvents.clear();
+            }
+        }
+
+        @Test
         void testResumeApprovalKeepsAnApprovalLinkWithoutAReviewerOpen() {
             long jobId = saveReviewerRequiredJob();
 
@@ -3980,6 +4015,98 @@ class JobResumeFacadeIntTest {
 
         @ParameterizedTest
         @EnumSource(Kind.class)
+        void testStreamingResumeByAListedPersonResumes(Kind kind) {
+            long jobId = saveStreamedRestrictedJob(kind);
+
+            List<Long> streamedJobIds = new ArrayList<>();
+
+            assertThat(
+                jobResumeFacade.resumeJobStreaming(
+                    signedToken(jobId), kind.data, Responder.byteChef("Admin@localhost.com", "admin"),
+                    streamedJobIds::add))
+                        .isEqualTo(JobResumeOutcome.OK);
+            assertThat(streamedJobIds).containsExactly(jobId);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData("admin"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testStreamingResumeByAnotherPersonKeepsTheRequestOpen(Kind kind) {
+            long jobId = saveStreamedRestrictedJob(kind);
+
+            List<Long> streamedJobIds = new ArrayList<>();
+
+            for (Responder responder : List.of(
+                Responder.byteChef("user@localhost.com", "user"), Responder.byteChef("", "admin"))) {
+
+                assertThat(
+                    jobResumeFacade.resumeJobStreaming(
+                        signedToken(jobId), kind.data, responder, streamedJobIds::add))
+                            .isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            }
+
+            assertThat(streamedJobIds).isEmpty();
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testStreamingResumeByAPersonOfAnotherTenantIsRefused(Kind kind) {
+            long jobId = saveStreamedRestrictedJob(kind);
+
+            String signedToken = signedToken(jobId);
+
+            List<Long> streamedJobIds = new ArrayList<>();
+
+            JobResumeOutcome outcome = TenantContext.callWithTenantId(
+                TENANT_ID, () -> jobResumeFacade.resumeJobStreaming(
+                    signedToken, kind.data, Responder.byteChef("admin@localhost.com", "admin"), streamedJobIds::add));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.NOT_ALLOWED);
+            assertThat(streamedJobIds).isEmpty();
+
+            assertStillOpen(jobId);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
+        void testStreamingResumeByAPersonOfAnotherTenantOnARequestWithoutAListRecordsNobody(Kind kind) {
+            long jobId = saveJobWithoutAList(kind);
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+            String signedToken = signedToken(jobId);
+
+            JobResumeOutcome outcome = TenantContext.callWithTenantId(
+                TENANT_ID, () -> jobResumeFacade.resumeJobStreaming(
+                    signedToken, kind.data, Responder.byteChef("admin@localhost.com", "admin"),
+                    streamedJobId -> {}));
+
+            assertThat(outcome).isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, kind.resumeData(null));
+        }
+
+        @Test
+        void testStreamingResumeOfAnApprovalWithAnUnreadableSuspendRecordsNobody() {
+            long jobId = saveJobWithoutAList(Kind.APPROVAL);
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+            putTaskMetadata(jobId, Map.of());
+
+            assertThat(
+                jobResumeFacade.resumeJobStreaming(
+                    signedToken(jobId), Map.of("approved", true), Responder.byteChef("admin@localhost.com", "admin"),
+                    streamedJobId -> {}))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(jobId, Map.of("approved", true));
+        }
+
+        @ParameterizedTest
+        @EnumSource(Kind.class)
         void testNoListBehavesAsBefore(Kind kind) {
             long unnamedJobId = saveJobWithoutAList(kind);
 
@@ -4026,6 +4153,20 @@ class JobResumeFacadeIntTest {
                 .isEqualTo(JobResumeOutcome.OK);
 
             assertResumedWithTaskExecution(streamedJobId, kind.resumeData(null));
+
+            applicationEvents.clear();
+
+            long namedStreamedJobId = saveJobWithoutAList(kind);
+
+            putJobMetadata(namedStreamedJobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+            assertThat(
+                jobResumeFacade.resumeJobStreaming(
+                    signedToken(namedStreamedJobId), kind.data, Responder.byteChef("login@localhost.com", "login"),
+                    jobId -> {}))
+                        .isEqualTo(JobResumeOutcome.OK);
+
+            assertResumedWithTaskExecution(namedStreamedJobId, kind.resumeData("login"));
         }
 
         @Test
@@ -4796,6 +4937,14 @@ class JobResumeFacadeIntTest {
 
         private String signedToken(long jobId) {
             return approvalTokens.toSignedToken(getStoredJobResumeId(jobId), Duration.ofHours(1));
+        }
+
+        private long saveStreamedRestrictedJob(Kind kind) {
+            long jobId = saveRestrictedJob(kind, List.of(ADMIN_ENTRY));
+
+            putJobMetadata(jobId, Map.of(MetadataConstants.STREAMED_EXECUTION, true));
+
+            return jobId;
         }
 
         private void suspendAgain(long jobId, Kind kind, Map<String, Object> continueParameters) {

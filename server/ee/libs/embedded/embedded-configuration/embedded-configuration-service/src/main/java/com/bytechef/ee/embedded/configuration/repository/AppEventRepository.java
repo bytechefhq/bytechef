@@ -8,6 +8,7 @@
 package com.bytechef.ee.embedded.configuration.repository;
 
 import com.bytechef.ee.embedded.configuration.domain.AppEvent;
+import java.util.Optional;
 import org.springframework.data.repository.ListCrudRepository;
 import org.springframework.data.repository.ListPagingAndSortingRepository;
 import org.springframework.stereotype.Repository;
@@ -20,4 +21,6 @@ import org.springframework.stereotype.Repository;
 @Repository
 public interface AppEventRepository
     extends ListPagingAndSortingRepository<AppEvent, Long>, ListCrudRepository<AppEvent, Long> {
+
+    Optional<AppEvent> findByName(String name);
 }

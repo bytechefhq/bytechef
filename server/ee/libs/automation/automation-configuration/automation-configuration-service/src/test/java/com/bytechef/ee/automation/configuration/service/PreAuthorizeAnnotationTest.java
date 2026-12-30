@@ -288,8 +288,6 @@ class PreAuthorizeAnnotationTest {
             "hasEmbeddedScopeInEnvironment('INTEGRATION_INSTANCE_CONFIGURATION_CREATE', "
                 + "#integrationInstanceConfigurationDTO.environment)");
         assertEveryPublicOverloadIsGated(
-            configurationFacade, "createIntegrationInstanceConfigurationWorkflowJob", configurationEdit);
-        assertEveryPublicOverloadIsGated(
             configurationFacade, "deleteIntegrationInstanceConfiguration",
             "hasPermission(#id, " + configurationType + "'INTEGRATION_INSTANCE_CONFIGURATION_DELETE')");
         assertEveryPublicOverloadIsGated(

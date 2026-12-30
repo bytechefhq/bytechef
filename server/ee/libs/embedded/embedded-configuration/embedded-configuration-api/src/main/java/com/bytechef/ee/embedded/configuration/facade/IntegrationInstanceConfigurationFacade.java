@@ -32,8 +32,6 @@ public interface IntegrationInstanceConfigurationFacade {
     long createIntegrationInstanceConfiguration(
         IntegrationInstanceConfigurationDTO integrationInstanceConfigurationDTO);
 
-    long createIntegrationInstanceConfigurationWorkflowJob(Long id, String workflowId);
-
     void deleteIntegrationInstanceConfiguration(long id);
 
     ConfigurationMoveImpactDTO getMoveImpact(long sourceId, long targetId, List<Long> connectedUserIds);

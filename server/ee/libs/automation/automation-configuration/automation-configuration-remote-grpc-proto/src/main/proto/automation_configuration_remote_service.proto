@@ -66,6 +66,7 @@ service ProjectRemoteService {
 
 service ProjectDeploymentRemoteService {
   rpc FetchProjectDeployment(IdRequest) returns (ProjectDeploymentResult);
+  rpc FetchProjectDeploymentByProjectAndEnvironment(ProjectEnvironmentRequest) returns (ProjectDeploymentResult);
   rpc GetOwnedProjectDeploymentIds(OwnedProjectDeploymentIdsRequest) returns (IdsResponse);
   rpc GetProjectDeployment(IdRequest) returns (RemoteProjectDeployment);
   rpc GetProjectDeploymentId(ProjectEnvironmentRequest) returns (IdResponse);

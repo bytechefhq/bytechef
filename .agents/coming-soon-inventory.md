@@ -23,7 +23,7 @@ Two ways something here is hidden, and the tables below mark both:
 
 Both are reversible and neither deletes anything.
 
-**20 whole-page** (9 hidden) · **29 partial** pages (7 with a commented-out section)
+**20 whole-page** (9 hidden) · **28 partial** pages (7 with a commented-out section)
 
 ---
 
@@ -92,7 +92,6 @@ arriving soon was not helping a reader.
 | [`/platform/automation/data/data-tables`](/platform/automation/data/data-tables) | Storage limits | rendered |
 | [`/platform/automation/data/knowledge-base/add-documents`](/platform/automation/data/knowledge-base/add-documents) | Storage limits | rendered |
 | [`/platform/automation/monitor/workflow-executions`](/platform/automation/monitor/workflow-executions) | What the detail view shows; Reading executions programmatically | rendered |
-| [`/platform/embedded/build/app-events`](/platform/embedded/build/app-events) | Firing an App Event from your application | rendered |
 | [`/platform/embedded/build/integrations`](/platform/embedded/build/integrations) | AI Copilot | rendered |
 | [`/platform/embedded/build/workflows`](/platform/embedded/build/workflows) | AI Copilot | rendered |
 | [`/platform/embedded/get-started/quick-start/sample-app`](/platform/embedded/get-started/quick-start/sample-app) | What the sample demonstrates | rendered |

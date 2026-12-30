@@ -135,6 +135,9 @@ public interface JobResumeFacade {
 
     JobResumeOutcome resumeJobStreaming(String id, Map<String, Object> data, LongConsumer jobIdConsumer);
 
+    JobResumeOutcome resumeJobStreaming(
+        String id, Map<String, Object> data, Responder responder, LongConsumer jobIdConsumer);
+
     JobResumeOutcome resumeRestrictedJob(String id, Map<String, Object> data, Responder responder);
 
     record QuestionTextField(int index, String label) {

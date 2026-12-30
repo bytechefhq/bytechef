@@ -1,22 +1,22 @@
 
-# CreateIntegrationInstanceConfigurationWorkflowJob200Response
+# FireAppEvent400Response
 
 
 ## Properties
 
 Name | Type
 ------------ | -------------
-`jobId` | number
+`errors` | [Array&lt;ErrorsInner&gt;](ErrorsInner.md)
 
 ## Example
 
 ```typescript
-import type { CreateIntegrationInstanceConfigurationWorkflowJob200Response } from ''
+import type { FireAppEvent400Response } from ''
 
 // TODO: Update the object below with actual values
 const example = {
-  "jobId": null,
-} satisfies CreateIntegrationInstanceConfigurationWorkflowJob200Response
+  "errors": null,
+} satisfies FireAppEvent400Response
 
 console.log(example)
 
@@ -25,7 +25,7 @@ const exampleJSON: string = JSON.stringify(example)
 console.log(exampleJSON)
 
 // Parse the JSON string back to an object
-const exampleParsed = JSON.parse(exampleJSON) as CreateIntegrationInstanceConfigurationWorkflowJob200Response
+const exampleParsed = JSON.parse(exampleJSON) as FireAppEvent400Response
 console.log(exampleParsed)
 ```
 

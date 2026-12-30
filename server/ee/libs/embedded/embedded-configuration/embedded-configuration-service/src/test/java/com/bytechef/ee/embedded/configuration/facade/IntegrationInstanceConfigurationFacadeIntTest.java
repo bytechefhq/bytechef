@@ -11,6 +11,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -30,6 +33,9 @@ import static org.mockito.Mockito.when;
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.configuration.service.WorkflowService;
+import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.facade.JobFacade;
+import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.automation.configuration.security.AutomationMethodSecurityConfiguration;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
@@ -53,6 +59,7 @@ import com.bytechef.ee.embedded.configuration.dto.ConfigurationMoveImpactDTO;
 import com.bytechef.ee.embedded.configuration.dto.ConfigurationMoveResultDTO;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationInstanceConfigurationConnectedUserDTO;
 import com.bytechef.ee.embedded.configuration.dto.IntegrationInstanceConfigurationDTO;
+import com.bytechef.ee.embedded.configuration.dto.IntegrationInstanceConfigurationWorkflowDTO;
 import com.bytechef.ee.embedded.configuration.exception.IntegrationInstanceConfigurationErrorType;
 import com.bytechef.ee.embedded.configuration.repository.IntegrationInstanceConfigurationRepository;
 import com.bytechef.ee.embedded.configuration.repository.IntegrationInstanceConfigurationWorkflowRepository;
@@ -82,10 +89,13 @@ import com.bytechef.platform.configuration.domain.WorkflowTrigger;
 import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
+import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
+import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -93,6 +103,7 @@ import java.lang.reflect.Method;
 import java.net.URISyntaxException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -115,6 +126,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -295,6 +309,15 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     private IntegrationWorkflowService integrationWorkflowService;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private JobFacade jobFacade;
+
+    @Autowired
+    private JobService jobService;
+
+    @Autowired
     private McpIntegrationInstanceConfigurationService mcpIntegrationInstanceConfigurationService;
 
     @Autowired
@@ -302,6 +325,12 @@ class IntegrationInstanceConfigurationFacadeIntTest {
 
     @Autowired
     private OAuth2Service oAuth2Service;
+
+    @Autowired
+    private PrincipalJobService principalJobService;
+
+    @Autowired
+    private TriggerExecutionService triggerExecutionService;
 
     @Autowired
     private TriggerLifecycleFacade triggerLifecycleFacade;
@@ -315,6 +344,9 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             .thenReturn(new ComponentDefinition("componentName"));
         when(connectionDefinitionService.getConnectionDefinition(anyString(), any()))
             .thenReturn(new ConnectionDefinition(ComponentDsl.connection(), "componentName", "componentTitle", null));
+        when(principalJobService.getJobIds(
+            any(), any(), any(), anyList(), any(), anyList(), anyBoolean(), anyInt()))
+                .thenReturn(Page.empty());
         when(workflowService.getWorkflow(anyString()))
             .thenReturn(new Workflow("{\"tasks\":[]}", Workflow.Format.JSON));
     }
@@ -352,6 +384,113 @@ class IntegrationInstanceConfigurationFacadeIntTest {
                 secondIntegrationInstanceConfigurationId)
                 .getIntegrationVersion())
                     .isEqualTo(1);
+    }
+
+    @Test
+    void testDeleteIntegrationInstanceConfigurationDeletesOnlyTheRunsOfItsOwnInstances() {
+        authenticate(admin());
+
+        Integration integration = createPublishedIntegration();
+
+        long integrationInstanceConfigurationId = createIntegrationInstanceConfiguration(integration.getId());
+
+        InstanceIds instanceIds = createInstancesWithCollidingId(
+            integration.getId(), integrationInstanceConfigurationId);
+
+        when(principalJobService.getJobIds(instanceIds.firstInstanceId(), PlatformType.EMBEDDED))
+            .thenReturn(List.of(101L, 104L));
+        when(principalJobService.getJobIds(instanceIds.secondInstanceId(), PlatformType.EMBEDDED))
+            .thenReturn(List.of(103L));
+        when(principalJobService.getJobIds(instanceIds.otherInstanceId(), PlatformType.EMBEDDED))
+            .thenReturn(List.of(102L));
+
+        integrationInstanceConfigurationFacade.deleteIntegrationInstanceConfiguration(
+            integrationInstanceConfigurationId);
+
+        for (long jobId : List.of(101L, 103L, 104L)) {
+            verify(principalJobService).deletePrincipalJobs(jobId, PlatformType.EMBEDDED);
+            verify(triggerExecutionService).deleteJobTriggerExecution(jobId);
+        }
+
+        InOrder inOrder = inOrder(jobFacade);
+
+        inOrder.verify(jobFacade)
+            .deleteJob(104L);
+        inOrder.verify(jobFacade)
+            .deleteJob(103L);
+        inOrder.verify(jobFacade)
+            .deleteJob(101L);
+
+        verify(principalJobService, never()).deletePrincipalJobs(102L, PlatformType.EMBEDDED);
+        verify(triggerExecutionService, never()).deleteJobTriggerExecution(102L);
+        verify(jobFacade, never()).deleteJob(102L);
+
+        assertThat(integrationInstanceConfigurationRepository.existsById(integrationInstanceConfigurationId)).isFalse();
+        assertThat(integrationInstanceRepository.existsById(instanceIds.firstInstanceId())).isFalse();
+        assertThat(integrationInstanceRepository.existsById(instanceIds.secondInstanceId())).isFalse();
+        assertThat(integrationInstanceRepository.existsById(instanceIds.otherInstanceId())).isTrue();
+    }
+
+    @Test
+    void testLastExecutionDateOfAConfigurationWorkflowComesFromTheRunsOfItsOwnInstances() {
+        authenticate(admin());
+
+        String workflowId = UUID.randomUUID()
+            .toString();
+
+        Integration integration = createPublishedIntegration(workflowId);
+
+        long integrationInstanceConfigurationId = createIntegrationInstanceConfiguration(integration.getId());
+
+        createConfigurationWorkflow(integrationInstanceConfigurationId, workflowId, OLD_CRON_EXPRESSION);
+
+        InstanceIds instanceIds = createInstancesWithCollidingId(
+            integration.getId(), integrationInstanceConfigurationId);
+
+        Instant lastExecutionDate = Instant.parse("2026-12-01T10:00:00Z");
+
+        stubEndedJob(101L, lastExecutionDate);
+        stubEndedJob(102L, Instant.parse("2026-12-02T10:00:00Z"));
+
+        when(principalJobService.fetchLastWorkflowJobId(
+            instanceIds.otherInstanceId(), List.of(workflowId), PlatformType.EMBEDDED))
+                .thenReturn(Optional.of(102L));
+        when(principalJobService.getJobIds(
+            any(), any(), any(),
+            argThat(principalIds -> principalIds != null && principalIds.size() == 2 && principalIds.containsAll(
+                List.of(instanceIds.firstInstanceId(), instanceIds.secondInstanceId()))),
+            eq(PlatformType.EMBEDDED), eq(List.of(workflowId)), eq(false), eq(0)))
+                .thenReturn(new PageImpl<>(List.of(101L)));
+
+        assertThat(getWorkflowLastExecutionDates(integrationInstanceConfigurationId))
+            .containsExactly(lastExecutionDate);
+    }
+
+    @Test
+    void testLastExecutionDateOfAConfigurationWithoutInstancesIsEmpty() {
+        authenticate(admin());
+
+        String workflowId = UUID.randomUUID()
+            .toString();
+
+        Integration integration = createPublishedIntegration(workflowId);
+
+        long integrationInstanceConfigurationId = createIntegrationInstanceConfiguration(integration.getId());
+
+        createConfigurationWorkflow(integrationInstanceConfigurationId, workflowId, OLD_CRON_EXPRESSION);
+
+        Page<Long> unfilteredJobIdsPage = new PageImpl<>(List.of(102L));
+
+        stubEndedJob(102L, Instant.parse("2026-12-02T10:00:00Z"));
+
+        when(principalJobService.fetchLastWorkflowJobId(
+            integrationInstanceConfigurationId, List.of(workflowId), PlatformType.EMBEDDED))
+                .thenReturn(Optional.of(102L));
+        when(principalJobService.getJobIds(
+            any(), any(), any(), eq(List.of()), eq(PlatformType.EMBEDDED), any(), eq(false), eq(0)))
+                .thenReturn(unfilteredJobIdsPage);
+
+        assertThat(getWorkflowLastExecutionDates(integrationInstanceConfigurationId)).containsOnlyNulls();
     }
 
     @Test
@@ -3287,6 +3426,55 @@ class IntegrationInstanceConfigurationFacadeIntTest {
         return integrationInstanceConfigurationWorkflowService.create(integrationInstanceConfigurationWorkflow);
     }
 
+    private long changeIntegrationInstanceId(long integrationInstanceId, long newIntegrationInstanceId) {
+        jdbcTemplate.update(
+            "UPDATE integration_instance SET id = ? WHERE id = ?", newIntegrationInstanceId, integrationInstanceId);
+
+        return newIntegrationInstanceId;
+    }
+
+    private InstanceIds createInstancesWithCollidingId(long integrationId, long integrationInstanceConfigurationId) {
+        long otherIntegrationInstanceConfigurationId = createIntegrationInstanceConfiguration(integrationId);
+
+        long firstInstanceId = createIntegrationInstance(
+            41L, integrationInstanceConfigurationId, integrationInstanceConfigurationId + 1_000_001);
+        long secondInstanceId = createIntegrationInstance(
+            42L, integrationInstanceConfigurationId, integrationInstanceConfigurationId + 1_000_002);
+        long otherInstanceId = createIntegrationInstance(
+            43L, otherIntegrationInstanceConfigurationId, integrationInstanceConfigurationId);
+
+        return new InstanceIds(firstInstanceId, secondInstanceId, otherInstanceId);
+    }
+
+    private long createIntegrationInstance(
+        long connectionId, long integrationInstanceConfigurationId, long integrationInstanceId) {
+
+        IntegrationInstance integrationInstance = integrationInstanceService.create(
+            CONNECTED_USER_ID, connectionId, integrationInstanceConfigurationId);
+
+        return changeIntegrationInstanceId(integrationInstance.getId(), integrationInstanceId);
+    }
+
+    private List<Instant> getWorkflowLastExecutionDates(long integrationInstanceConfigurationId) {
+        IntegrationInstanceConfigurationDTO integrationInstanceConfigurationDTO =
+            integrationInstanceConfigurationFacade.getIntegrationInstanceConfiguration(
+                integrationInstanceConfigurationId);
+
+        return integrationInstanceConfigurationDTO.integrationInstanceConfigurationWorkflows()
+            .stream()
+            .map(IntegrationInstanceConfigurationWorkflowDTO::lastExecutionDate)
+            .toList();
+    }
+
+    private void stubEndedJob(long jobId, Instant endDate) {
+        Job job = new Job(jobId);
+
+        job.setEndDate(endDate);
+        job.setStatus(Job.Status.COMPLETED);
+
+        when(jobService.getJob(jobId)).thenReturn(job);
+    }
+
     private Integration createIntegration() {
         Integration integration = new Integration();
 
@@ -3543,6 +3731,9 @@ class IntegrationInstanceConfigurationFacadeIntTest {
     private static Authentication nonAdmin() {
         return new UsernamePasswordAuthenticationToken(
             "user", "n/a", List.of(new SimpleGrantedAuthority(AuthorityConstants.USER)));
+    }
+
+    private record InstanceIds(long firstInstanceId, long secondInstanceId, long otherInstanceId) {
     }
 
     private record MoveFixture(

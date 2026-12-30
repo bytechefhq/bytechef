@@ -37,6 +37,13 @@ public interface JobFacade {
      */
     long createJob(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback);
 
+    /**
+     * Creates a job like {@link #createJob(JobParametersDTO, LongConsumer)}, but does not start it. It joins the
+     * caller's transaction, and a rollback also deletes the stored context of the job. When the outcome of the commit
+     * is unknown, the context is kept. Call {@link #startCreatedJob(long)} after the transaction is committed.
+     */
+    long createJobWithoutStarting(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback);
+
     void deleteJob(long id);
 
     Job getJob(long id);
@@ -62,6 +69,12 @@ public interface JobFacade {
      * @param data            the resume data, or null
      */
     void resumeClaimedJob(long id, @Nullable Long taskExecutionId, @Nullable Map<String, ?> data);
+
+    /**
+     * Starts a job created with {@link #createJobWithoutStarting(JobParametersDTO, LongConsumer)}. Has no effect when
+     * the job has already left CREATED, so it may be repeated.
+     */
+    void startCreatedJob(long jobId);
 
     void stopJob(long id);
 }

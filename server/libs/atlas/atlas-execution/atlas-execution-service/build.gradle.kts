@@ -20,6 +20,8 @@ dependencies {
     testImplementation(project(":server:libs:atlas:atlas-execution:atlas-execution-repository:atlas-execution-repository-memory"))
     testImplementation(project(":server:libs:config:liquibase-config"))
     testImplementation(project(":server:libs:core:commons:commons-data"))
+    testImplementation(project(":server:libs:core:message:message-broker:message-broker-api"))
+    testImplementation(project(":server:libs:core:message:message-event:message-event-impl"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:test:test-int-support"))
 }
