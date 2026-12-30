@@ -78,7 +78,7 @@ public class CsvFileAppendAction {
         byte[] content = CsvFileWriteUtils.write(rows, csvSchema);
         boolean lineBreakMissing = CsvFileWriteUtils.isLineBreakMissing(fileEntry, context);
 
-        try (OutputStream outputStream = context.file(file -> file.getOutputStream(fileEntry))) {
+        try (OutputStream outputStream = context.file(file -> file.getOutputStream(fileEntry, true))) {
             if (lineBreakMissing) {
                 outputStream.write('\n');
             }

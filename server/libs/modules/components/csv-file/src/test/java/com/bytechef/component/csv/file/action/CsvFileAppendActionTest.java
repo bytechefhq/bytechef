@@ -338,7 +338,7 @@ class CsvFileAppendActionTest {
             () -> append("name,city,age\nAnn,Oslo,30", createRow("name", "Bob"), createRow("country", "Italy")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("no column for the fields [country]")
-                .hasMessageContaining("its columns are [name, city, age]");
+                .hasMessageContaining("columns read from its first line are [name, city, age]");
 
         assertThat(captureStoredContent()).isEmpty();
     }
@@ -348,7 +348,7 @@ class CsvFileAppendActionTest {
         assertThatThrownBy(() -> append("Name,Age\nAnn,30\n", createRow("name", "Bob", "age", 40)))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("no column for the fields [name, age]")
-            .hasMessageContaining("its columns are [Name, Age]");
+            .hasMessageContaining("columns read from its first line are [Name, Age]");
 
         assertThat(captureStoredContent()).isEmpty();
     }
@@ -358,7 +358,9 @@ class CsvFileAppendActionTest {
         assertThatThrownBy(() -> append("existing content", createRow("column_1", 3, "column_2", "C")))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("no column for the fields [column_1, column_2]")
-            .hasMessageContaining("its columns are [existing content]");
+            .hasMessageContaining("columns read from its first line are [existing content]")
+            .hasMessageContaining("needs as many fields as it has columns")
+            .hasMessageNotContaining("Map the fields");
 
         assertThat(captureStoredContent()).isEmpty();
     }
@@ -404,12 +406,18 @@ class CsvFileAppendActionTest {
             when(mockFile.getOutputStream(any(FileEntry.class))).thenReturn(capturedOutputStream);
 
             // Mock getInputStream - return existing content
-            when(mockFile.getInputStream(any(FileEntry.class))).thenAnswer(
-                inputStreamInvocation -> new ByteArrayInputStream(existingBytes));
+            byte[] content = existingBytes == null ? new byte[0] : existingBytes;
 
-            // Mock getContentLength - return existing content length
-            long contentLength = (existingBytes == null || existingBytes.length == 0) ? 0 : existingBytes.length;
-            when(mockFile.getContentLength(any(FileEntry.class))).thenReturn(contentLength);
+            when(mockFile.getInputStream(any(FileEntry.class))).thenAnswer(
+                inputStreamInvocation -> new ByteArrayInputStream(content));
+
+            // Mock getContentLength - return the length of the stored Base64 text, which is longer than the content
+            when(mockFile.getContentLength(any(FileEntry.class))).thenReturn((content.length + 2) / 3 * 4L);
+
+            // Mock getOutputStream - only the appending stream keeps the existing content
+            when(mockFile.getOutputStream(any(FileEntry.class))).thenThrow(
+                new IllegalStateException("The existing content is replaced"));
+            when(mockFile.getOutputStream(any(FileEntry.class), eq(true))).thenReturn(capturedOutputStream);
 
             return function.apply(mockFile);
         });
