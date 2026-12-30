@@ -16,6 +16,7 @@
 
 package com.bytechef.commons.util;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.Authenticator;
@@ -46,11 +47,19 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
     private final Set<String> allowedPrivateHosts;
     private final HttpClient delegate;
+    private final Redirect redirect;
 
     public PrivateAddressGuardedHttpClient(HttpClient.Builder builder, Set<String> allowedPrivateHosts) {
+        this(builder, allowedPrivateHosts, Redirect.NORMAL);
+    }
+
+    public PrivateAddressGuardedHttpClient(
+        HttpClient.Builder builder, Set<String> allowedPrivateHosts, Redirect redirect) {
+
         this.allowedPrivateHosts = Set.copyOf(allowedPrivateHosts);
         this.delegate = builder.followRedirects(Redirect.NEVER)
             .build();
+        this.redirect = redirect;
     }
 
     public static void replaceHttpClient(Object owner, String fieldName, Set<String> allowedPrivateHosts) {
@@ -108,7 +117,7 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
     @Override
     public Redirect followRedirects() {
-        return Redirect.NORMAL;
+        return redirect;
     }
 
     @Override
@@ -136,6 +145,10 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
             if (location.isEmpty()) {
                 return response;
+            }
+
+            if (response.body() instanceof Closeable closeable) {
+                closeable.close();
             }
 
             if (redirectCount >= MAX_REDIRECTS) {
@@ -230,7 +243,11 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
             "%s has no HttpClient field named %s".formatted(type.getName(), fieldName));
     }
 
-    private static <T> Optional<URI> getRedirectLocation(URI uri, HttpResponse<T> response) {
+    private <T> Optional<URI> getRedirectLocation(URI uri, HttpResponse<T> response) {
+        if (redirect == Redirect.NEVER) {
+            return Optional.empty();
+        }
+
         int statusCode = response.statusCode();
 
         if (statusCode != 301 && statusCode != 302 && statusCode != 303 && statusCode != 307 && statusCode != 308) {
@@ -241,7 +258,7 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
         return headers.firstValue("Location")
             .map(location -> uri.resolve(location.strip()))
-            .filter(location -> !isDowngrade(uri, location));
+            .filter(location -> redirect == Redirect.ALWAYS || !isDowngrade(uri, location));
     }
 
     private static boolean isDowngrade(URI uri, URI location) {

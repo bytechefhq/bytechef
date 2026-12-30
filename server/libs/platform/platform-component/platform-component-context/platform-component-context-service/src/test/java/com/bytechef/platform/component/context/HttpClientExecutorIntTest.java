@@ -58,6 +58,7 @@ import com.bytechef.component.definition.Context.Http.Configuration;
 import com.bytechef.component.definition.Context.Http.RequestMethod;
 import com.bytechef.component.definition.Context.Http.Response;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.file.storage.domain.FileEntry;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
@@ -97,6 +98,7 @@ import tools.jackson.dataformat.xml.XmlMapper;
  *
  * @author Ivica Cardic
  */
+@SuppressWarnings("PMD.AvoidUsingHardCodedIP")
 class HttpClientExecutorIntTest {
 
     private static final ConnectionValueMasker MASKER = new ConnectionValueMasker(null);
@@ -144,7 +146,123 @@ class HttpClientExecutorIntTest {
         when(applicationContext.getBean(ConnectionDefinitionService.class))
             .thenReturn(connectionDefinitionService);
 
-        httpClientExecutor = new HttpClientExecutor(applicationContext, tempFileStorage);
+        ApplicationProperties.Component.Http httpProperties = new ApplicationProperties.Component.Http();
+
+        httpProperties.setAllowedPrivateHosts(List.of("localhost"));
+
+        httpClientExecutor = new HttpClientExecutor(applicationContext, httpProperties, tempFileStorage);
+    }
+
+    @Nested
+    @DisplayName("Private Address Guard Tests")
+    class PrivateAddressGuardTests {
+
+        @BeforeEach
+        void beforeEach() {
+            stubFor(get(urlPathEqualTo("/internal"))
+                .willReturn(aResponse()
+                    .withStatus(200)
+                    .withBody("internal")));
+            stubFor(get(urlPathEqualTo("/redirect"))
+                .willReturn(aResponse()
+                    .withStatus(302)
+                    .withHeader("Location", "http://127.0.0.1:" + wireMock.getPort() + "/internal")
+                    .withBody("moved")));
+        }
+
+        @Test
+        @DisplayName("Should reach an allowed private address")
+        void testAllowedPrivateAddressIsReached() throws Exception {
+            Http.Response response = execute(
+                createHttpClientExecutor("127.0.0.1"), "http://127.0.0.1:" + wireMock.getPort() + "/internal",
+                Http.responseType(Http.ResponseType.TEXT));
+
+            assertEquals("internal", response.getBody());
+        }
+
+        @Test
+        @DisplayName("Should refuse a private address by default")
+        void testPrivateAddressIsRefused() {
+            Exception exception = assertThrows(
+                Exception.class,
+                () -> execute(
+                    createHttpClientExecutor(), baseUrl + "/internal", Http.responseType(Http.ResponseType.TEXT)));
+
+            assertTrue(exception.toString()
+                .contains("private or loopback address"), exception.toString());
+            wireMock.verify(0, getRequestedFor(urlPathEqualTo("/internal")));
+        }
+
+        @Test
+        @DisplayName("Should reach an allowed host")
+        void testAllowedHostIsReached() throws Exception {
+            Http.Response response = execute(
+                createHttpClientExecutor("localhost"), baseUrl + "/internal",
+                Http.responseType(Http.ResponseType.TEXT));
+
+            assertEquals("internal", response.getBody());
+        }
+
+        @Test
+        @DisplayName("Should refuse a redirect to a private address")
+        void testRedirectToPrivateAddressIsRefused() {
+            for (Configuration.ConfigurationBuilder configurationBuilder : List.of(
+                Http.responseType(Http.ResponseType.TEXT)
+                    .followRedirect(true),
+                Http.responseType(Http.ResponseType.TEXT)
+                    .followAllRedirects(true))) {
+
+                assertThrows(
+                    Exception.class,
+                    () -> execute(
+                        createHttpClientExecutor("localhost"), baseUrl + "/redirect", configurationBuilder));
+            }
+
+            wireMock.verify(0, getRequestedFor(urlPathEqualTo("/internal")));
+        }
+
+        @Test
+        @DisplayName("Should not follow redirects by default")
+        void testRedirectIsNotFollowedByDefault() throws Exception {
+            Http.Response response = execute(
+                createHttpClientExecutor("localhost", "127.0.0.1"), baseUrl + "/redirect",
+                Http.responseType(Http.ResponseType.TEXT));
+
+            assertEquals(302, response.getStatusCode());
+            wireMock.verify(0, getRequestedFor(urlPathEqualTo("/internal")));
+        }
+
+        @Test
+        @DisplayName("Should refuse a proxy on a private address")
+        void testProxyOnPrivateAddressIsRefused() {
+            Exception exception = assertThrows(
+                Exception.class,
+                () -> execute(
+                    createHttpClientExecutor("localhost"), baseUrl + "/internal",
+                    Http.responseType(Http.ResponseType.TEXT)
+                        .proxy("127.0.0.1:" + wireMock.getPort())));
+
+            assertTrue(exception.toString()
+                .contains("private or loopback address"), exception.toString());
+            wireMock.verify(0, getRequestedFor(urlPathEqualTo("/internal")));
+        }
+
+        private HttpClientExecutor createHttpClientExecutor(String... allowedPrivateHosts) {
+            ApplicationProperties.Component.Http httpProperties = new ApplicationProperties.Component.Http();
+
+            httpProperties.setAllowedPrivateHosts(List.of(allowedPrivateHosts));
+
+            return new HttpClientExecutor(applicationContext, httpProperties, tempFileStorage);
+        }
+
+        private Http.Response execute(
+            HttpClientExecutor httpClientExecutor, String url, Configuration.ConfigurationBuilder configurationBuilder)
+            throws Exception {
+
+            return httpClientExecutor.execute(
+                url, Collections.emptyMap(), Collections.emptyMap(), null, configurationBuilder.build(),
+                RequestMethod.GET, "httpClient", 1, "get", null, actionContext);
+        }
     }
 
     @Nested

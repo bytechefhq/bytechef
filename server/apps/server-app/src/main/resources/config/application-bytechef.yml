@@ -226,6 +226,11 @@ bytechef:
     filesystem:
       # Register the Filesystem component, which reads and writes files on the server
       enabled: false
+    http:
+      # Hosts that component HTTP requests may reach although they resolve to a private or loopback address
+      # (comma-separated host names, "*.corp.local" wildcards or "10.0.0.0/8" ranges). When empty, every private address
+      # is refused, also for redirects and proxies.
+      allowed-private-hosts:
   coordinator:
     # Whether this instance runs the coordinator (orchestrates job and trigger execution)
     enabled: true

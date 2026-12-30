@@ -13,6 +13,9 @@ spring:
     cache-duration: PT1S # 1 second, see the ISO 8601 standard
 
 bytechef:
+  component:
+    http:
+      allowed-private-hosts: localhost,127.0.0.1
   oauth2:
     discovery:
       allowed-private-hosts: localhost,127.0.0.1
