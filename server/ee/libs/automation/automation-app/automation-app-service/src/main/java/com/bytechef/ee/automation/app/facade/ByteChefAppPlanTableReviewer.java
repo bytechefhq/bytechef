@@ -500,6 +500,28 @@ final class ByteChefAppPlanTableReviewer {
             .orElse(HIDDEN_WORKFLOW_NAME);
     }
 
+    Map<String, String> getTableNames(AppInstance appInstance, List<PlannedTable> tables) {
+        DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
+        Map<String, String> tableNames = new LinkedHashMap<>();
+
+        if (dataTableService == null) {
+            return tableNames;
+        }
+
+        for (PlannedTable table : tables) {
+            if (table == null || table.key() == null || table.dataTableId() == null) {
+                continue;
+            }
+
+            dataTableService.fetchDataTableInfo(table.dataTableId(), appInstance.getEnvironmentId())
+                .filter(dataTableInfo -> Objects.equals(
+                    dataTableInfo.workspaceId(), appInstance.getWorkspaceId()))
+                .ifPresent(dataTableInfo -> tableNames.put(table.key(), dataTableInfo.name()));
+        }
+
+        return tableNames;
+    }
+
     String getTableName(AppInstance appInstance, PlannedTable table) {
         DataTableService dataTableService = dataTableServiceProvider.getIfAvailable();
         Long dataTableId = table.dataTableId();

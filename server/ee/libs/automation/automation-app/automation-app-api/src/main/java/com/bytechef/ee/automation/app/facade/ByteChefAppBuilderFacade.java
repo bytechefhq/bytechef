@@ -9,11 +9,13 @@ package com.bytechef.ee.automation.app.facade;
 
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppWorkflowDeploymentDTO;
 import java.util.List;
 import java.util.Map;
+import org.jspecify.annotations.Nullable;
 
 /**
  * @version ee
@@ -29,6 +31,8 @@ public interface ByteChefAppBuilderFacade {
     List<ByteChefAppSummaryDTO> getApps(long workspaceId);
 
     ByteChefAppBuilderStateDTO getState(long appId);
+
+    ByteChefAppPlanNamesDTO getPlanNames(long workspaceId, @Nullable Long appId, ByteChefAppPlanDTO plan);
 
     ByteChefAppPlanReviewDTO reviewChangedPlan(
         long workspaceId, long appId, ByteChefAppPlanDTO plan, String expectedPlanSha256);

@@ -349,9 +349,13 @@ class ByteChefAppPlanChangesTest {
         assertThat(getAgentChanges(List.of(agent), List.of())).containsExactly(
             "The app no longer uses the agent 'name of helper' as 'helper'");
         assertThat(getAgentChanges(List.of(agent), List.of(new PlannedAgent("helper", "other-uuid", null))))
-            .containsExactly("The app no longer uses the agent 'name of helper' as 'helper'");
+            .containsExactly(
+                "The app no longer uses the agent 'name of helper' as 'helper'",
+                "The app can now also use the agent 'name of helper' as 'helper', with everything the agent can do");
         assertThat(getAgentChanges(List.of(agent), List.of(new PlannedAgent("sales", "uuid", null))))
-            .containsExactly("The app no longer uses the agent 'name of helper' as 'helper'");
+            .containsExactly(
+                "The app no longer uses the agent 'name of helper' as 'helper'",
+                "The app can now also use the agent 'name of sales' as 'sales', with everything the agent can do");
     }
 
     @Test
@@ -364,8 +368,12 @@ class ByteChefAppPlanChangesTest {
     }
 
     @Test
-    void testNewAgentIsNoChange() {
-        assertThat(getAgentChanges(List.of(), List.of(new PlannedAgent("helper", "uuid", null)))).isEmpty();
+    void testNewAgentIsNamedUnlessTheAppIsNew() {
+        List<PlannedAgent> agents = List.of(new PlannedAgent("helper", "uuid", null));
+
+        assertThat(getAgentChanges(List.of(), agents)).containsExactly(
+            "The app can now also use the agent 'name of helper' as 'helper', with everything the agent can do");
+        assertThat(getAgentChanges(ByteChefAppCurrentPlan.empty(), agents)).isEmpty();
     }
 
     @Test
@@ -500,6 +508,10 @@ class ByteChefAppPlanChangesTest {
             new ByteChefAppPlanDTO("Requests", null, null, null, null, null, currentAgents), AppNeeds.empty(),
             Map.of(), Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
 
+        return getAgentChanges(currentPlan, agents);
+    }
+
+    private static List<String> getAgentChanges(ByteChefAppCurrentPlan currentPlan, List<PlannedAgent> agents) {
         return ByteChefAppPlanChanges.getChanges(
             currentPlan, new ByteChefAppPlanDTO("Requests", null, null, null, null, null, agents), Map.of(), Map.of(),
             PlannedTable::key, PlannedWorkflow::key, agent -> "name of " + agent.key());

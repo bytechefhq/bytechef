@@ -39,6 +39,8 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO.PlannedAgentName;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlannedAgentReview;
@@ -116,6 +118,23 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
                 Map.of("customer", Map.of("dataTableId", "5", "columns", List.of("name"))))),
         "workflows", List.of(Map.of("key", "notify", "purpose", "Tells the manager")), "agents",
         List.of(Map.of("key", "helper", "workflowUuid", "agent-uuid", "projectDeploymentId", "9")));
+
+    private static final String NAMES_DOCUMENT = """
+        query($workspaceId: ID!, $appId: ID, $plan: Map!) {
+            byteChefAppPlanNames(workspaceId: $workspaceId, appId: $appId, plan: $plan) {
+                appName
+                projectId
+                projectName
+                tableNames
+                workflowNames
+                agents {
+                    key
+                    label
+                    projectName
+                }
+            }
+        }
+        """;
 
     private static final String REVIEW_DOCUMENT = """
         query($workspaceId: ID!, $appId: ID, $plan: Map!, $expectedPlanSha256: String) {
@@ -274,6 +293,35 @@ class ByteChefAppBuilderGraphQlControllerIntTest {
 
         verify(getTarget(byteChefAppBuilderFacade)).reviewChangedPlan(WORKSPACE_A, APP, PLAN, "plan-hash");
         verify(getTarget(byteChefAppBuilderFacade), never()).reviewNewPlan(anyLong(), any());
+    }
+
+    @Test
+    void testPlanNames() {
+        ByteChefAppPlanNamesDTO planNames = new ByteChefAppPlanNamesDTO(
+            "Requests", 7L, "Equipment", Map.of("requests", "equipment_requests"), Map.of("notify", "Notify"),
+            List.of(new PlannedAgentName("helper", "Order helper", "Office")));
+
+        doReturn(planNames).when(getTarget(byteChefAppBuilderFacade))
+            .getPlanNames(anyLong(), any(), any());
+
+        Map<String, Object> data = execute(
+            NAMES_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "appId", APP, "plan", PLAN_INPUT))
+                .path("byteChefAppPlanNames")
+                .entity(MAP_TYPE)
+                .get();
+
+        assertThat(data).containsEntry("appName", "Requests")
+            .containsEntry("projectId", "7")
+            .containsEntry("projectName", "Equipment")
+            .containsEntry("tableNames", Map.of("requests", "equipment_requests"))
+            .containsEntry("workflowNames", Map.of("notify", "Notify"))
+            .containsEntry(
+                "agents", List.of(Map.of("key", "helper", "label", "Order helper", "projectName", "Office")));
+
+        execute(NAMES_DOCUMENT, Map.of("workspaceId", WORKSPACE_A, "plan", PLAN_INPUT));
+
+        verify(getTarget(byteChefAppBuilderFacade)).getPlanNames(WORKSPACE_A, APP, PLAN);
+        verify(getTarget(byteChefAppBuilderFacade)).getPlanNames(WORKSPACE_A, null, PLAN);
     }
 
     @Test

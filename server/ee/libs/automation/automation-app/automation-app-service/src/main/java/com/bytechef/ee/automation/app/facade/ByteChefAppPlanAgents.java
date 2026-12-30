@@ -23,9 +23,11 @@ import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.domain.AppInstance;
 import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
 import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.Source;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO.PlannedAgentName;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlannedAgentReview;
 import com.bytechef.ee.automation.app.exception.AppErrorType;
 import com.bytechef.ee.automation.app.needs.AppNeedRules;
@@ -49,6 +51,8 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import org.apache.commons.lang3.StringUtils;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -62,6 +66,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Component
 @ConditionalOnEEVersion
 class ByteChefAppPlanAgents {
+
+    private static final Logger log = LoggerFactory.getLogger(ByteChefAppPlanAgents.class);
 
     private static final String AGENT = "Agent";
     private static final int MAX_AGENTS = 20;
@@ -116,29 +122,40 @@ class ByteChefAppPlanAgents {
     String getAgentName(
         AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project, PlannedAgent agent) {
 
-        AgentNeed need = getAcceptedNeed(currentPlan, agent.key());
+        AgentNeed need = currentPlan.isUnchangedAgent(agent)
+            ? getAcceptedNeed(currentPlan, agent.key()) : byteChefAppPlanNeeds.toAgentNeed(project, agent);
 
-        Long projectDeploymentId = agent.projectDeploymentId();
-
-        Project agentProject = projectDeploymentId == null
-            ? project : byteChefAppPlanNeeds.fetchDeployedProject(projectDeploymentId);
-
-        Optional<String> label = Optional.empty();
-
-        if (agentProject != null && appProjectAccess.isAgentVisible(agentProject)) {
-            label = projectDeploymentId == null
-                ? fetchDraftWorkflowId(agentProject, need)
-                    .flatMap(workflowService::fetchWorkflow)
-                    .map(Workflow::getLabel)
-                : appAgentResolver
-                    .resolve(
-                        appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, need)
-                    .map(ResolvedAgent::label);
-        }
-
-        return label
+        return fetchLabel(appInstance, getAgentProject(project, agent), agent, need)
             .or(() -> Optional.ofNullable(need.label()))
             .orElse(agent.key());
+    }
+
+    List<PlannedAgentName> getAgentNames(
+        AppInstance appInstance, @Nullable Project project, List<PlannedAgent> agents) {
+
+        List<PlannedAgentName> agentNames = new ArrayList<>();
+
+        for (PlannedAgent agent : agents) {
+            if (agent == null || agent.key() == null || !isUuid(agent.workflowUuid())) {
+                continue;
+            }
+
+            Project agentProject = getAgentProject(project, agent);
+
+            if (agentProject == null ||
+                !Objects.equals(agentProject.getWorkspaceId(), appInstance.getWorkspaceId())) {
+
+                continue;
+            }
+
+            AgentNeed need = byteChefAppPlanNeeds.toAgentNeed(project, agent);
+
+            fetchLabel(appInstance, agentProject, agent, need)
+                .ifPresent(label -> agentNames.add(
+                    new PlannedAgentName(agent.key(), label, agentProject.getName())));
+        }
+
+        return agentNames;
     }
 
     Map<String, List<Confirmed<AgentNeed>>> getAvailableAgents(
@@ -208,7 +225,7 @@ class ByteChefAppPlanAgents {
 
     List<PlannedAgentReview> review(
         App app, AppInstance appInstance, ByteChefAppCurrentPlan currentPlan, @Nullable Project project,
-        ByteChefAppPlanDTO plan, List<String> problems) {
+        ByteChefAppPlanDTO plan, boolean building, List<String> problems) {
 
         ByteChefAppPlanDTO currentPlanDTO = currentPlan.plan();
         List<PlannedAgent> agents = plan.agents();
@@ -257,8 +274,20 @@ class ByteChefAppPlanAgents {
             try {
                 AgentNeed need = checkAgent(app, appInstance, currentPlan, project, agent);
 
-                if (keyValid) {
-                    plannedAgentReviews.add(toPlannedAgentReview(appInstance, project, agent, need));
+                boolean unchanged = currentPlan.isUnchangedAgent(agent);
+
+                if (!keyValid || (building && unchanged)) {
+                    continue;
+                }
+
+                PlannedAgentReview plannedAgentReview = toPlannedAgentReview(appInstance, project, agent, need);
+
+                plannedAgentReviews.add(plannedAgentReview);
+
+                AppAgentAbilitiesDTO abilities = plannedAgentReview.abilities();
+
+                if (!unchanged && abilities.state() != State.AVAILABLE) {
+                    problems.add("%s: what the agent can do could not be read. Try again.".formatted(label));
                 }
             } catch (ConfigurationException configurationException) {
                 ByteChefAppPlanProblems.add(problems, label, configurationException);
@@ -315,6 +344,26 @@ class ByteChefAppPlanAgents {
             .map(ProjectWorkflow::getWorkflowId);
     }
 
+    private Optional<String> fetchLabel(
+        AppInstance appInstance, @Nullable Project agentProject, PlannedAgent agent, AgentNeed need) {
+
+        if (agentProject == null || !appProjectAccess.isAgentVisible(agentProject)) {
+            return Optional.empty();
+        }
+
+        Long projectDeploymentId = agent.projectDeploymentId();
+
+        if (projectDeploymentId == null) {
+            return fetchDraftWorkflowId(agentProject, need)
+                .flatMap(workflowService::fetchWorkflow)
+                .map(Workflow::getLabel);
+        }
+
+        return appAgentResolver
+            .resolve(appInstance.getWorkspaceId(), appInstance.getEnvironment(), projectDeploymentId, need)
+            .map(ResolvedAgent::label);
+    }
+
     private Optional<Project> fetchProject(long workspaceId, UUID projectUuid) {
         try {
             return Optional.of(projectService.getProject(projectUuid))
@@ -330,6 +379,13 @@ class ByteChefAppPlanAgents {
         Map<String, AgentNeed> agentNeeds = acceptedNeeds.agents();
 
         return Objects.requireNonNull(agentNeeds.get(key), "agentNeed");
+    }
+
+    private @Nullable Project getAgentProject(@Nullable Project project, PlannedAgent agent) {
+        Long projectDeploymentId = agent.projectDeploymentId();
+
+        return projectDeploymentId == null
+            ? project : byteChefAppPlanNeeds.fetchDeployedProject(projectDeploymentId);
     }
 
     private static boolean isAgent(ProjectWorkflow projectWorkflow) {
@@ -356,7 +412,7 @@ class ByteChefAppPlanAgents {
         return projectDeploymentId.isPresent();
     }
 
-    private static boolean isUuid(String workflowUuid) {
+    static boolean isUuid(String workflowUuid) {
         return AppNeedNormalizer.parseUuid(workflowUuid)
             .isPresent();
     }
@@ -406,21 +462,29 @@ class ByteChefAppPlanAgents {
         AppInstance appInstance, AgentNeed need, @Nullable Project project, @Nullable Long projectDeploymentId,
         Source otherSource) {
 
-        return readInNestedTransaction(() -> read(appInstance, need, project, projectDeploymentId, otherSource));
+        return readInNestedTransaction(need, () -> read(appInstance, need, project, projectDeploymentId, otherSource));
     }
 
-    private AppAgentAbilitiesDTO readInNestedTransaction(Supplier<AppAgentAbilitiesDTO> abilitiesSupplier) {
-        return nestedTransactionTemplate.execute(transactionStatus -> {
-            transactionStatus.setRollbackOnly();
+    private AppAgentAbilitiesDTO readInNestedTransaction(
+        AgentNeed need, Supplier<AppAgentAbilitiesDTO> abilitiesSupplier) {
 
-            return abilitiesSupplier.get();
-        });
+        try {
+            return nestedTransactionTemplate.execute(transactionStatus -> {
+                transactionStatus.setRollbackOnly();
+
+                return abilitiesSupplier.get();
+            });
+        } catch (RuntimeException runtimeException) {
+            log.warn("Could not read what the agent {} can do", need.workflowUuid(), runtimeException);
+
+            return AppAgentAbilitiesDTO.unreadable(need.label());
+        }
     }
 
     private AppAgentAbilitiesDTO readOtherAgent(
         AppInstance appInstance, AgentNeed need, @Nullable Long projectDeploymentId) {
 
-        return readInNestedTransaction(() -> {
+        return readInNestedTransaction(need, () -> {
             Project project = fetchProject(appInstance.getWorkspaceId(), need.projectUuid())
                 .orElse(null);
 

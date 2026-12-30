@@ -14,6 +14,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededAgent
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppBuilderStateDTO.NeededWorkflow;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPublishSourceDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
@@ -65,6 +66,13 @@ class ByteChefAppBuilderGraphQlController {
     @QueryMapping
     public ByteChefAppBuilderStateResponse byteChefAppBuilderState(@Argument long appId) {
         return toResponse(byteChefAppBuilderFacade.getState(appId));
+    }
+
+    @QueryMapping
+    public ByteChefAppPlanNamesDTO byteChefAppPlanNames(
+        @Argument long workspaceId, @Argument @Nullable Long appId, @Argument Map<String, Object> plan) {
+
+        return byteChefAppBuilderFacade.getPlanNames(workspaceId, appId, ByteChefAppPlans.parse(plan));
     }
 
     @QueryMapping

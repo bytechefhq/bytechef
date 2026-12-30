@@ -9,12 +9,18 @@ package com.bytechef.ee.automation.app.facade;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.automation.configuration.domain.Project;
+import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.ownership.ProjectOwner;
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectCodeWorkflowInfoSupplier;
@@ -27,6 +33,7 @@ import com.bytechef.ee.automation.app.agent.AppAgentAbilitiesReader;
 import com.bytechef.ee.automation.app.agent.AppAgentResolver;
 import com.bytechef.ee.automation.app.domain.App;
 import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO;
+import com.bytechef.ee.automation.app.dto.AppAgentAbilitiesDTO.State;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedAgent;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
@@ -69,6 +76,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -86,12 +94,16 @@ import org.springframework.transaction.support.SimpleTransactionStatus;
 })
 class ByteChefAppPlanReviewerTest {
 
+    private static final String AGENT_UUID = "6f1c2f0e-51f5-4c0e-9a65-0f6d5b1c7a11";
     private static final long DATA_TABLE_ID = 5L;
     private static final long OTHER_DATA_TABLE_ID = 7L;
     private static final long PROJECT_ID = 6L;
     private static final Set<AppDataTableOperation> READ_AND_CREATE = Set.of(
         AppDataTableOperation.READ, AppDataTableOperation.CREATE);
     private static final long WORKSPACE_ID = 1L;
+
+    @Mock
+    private AppAgentAbilitiesReader appAgentAbilitiesReader;
 
     @Mock
     private AppProjectAccess appProjectAccess;
@@ -125,13 +137,15 @@ class ByteChefAppPlanReviewerTest {
     @Mock
     private ProjectService projectService;
 
+    @Mock
+    private ProjectWorkflowService projectWorkflowService;
+
     @BeforeEach
     void beforeEach() {
         ByteChefAppPlanAgents byteChefAppPlanAgents = new ByteChefAppPlanAgents(
-            mock(AppAgentAbilitiesReader.class), mock(AppAgentResolver.class), mock(AppNeedFillings.class),
+            appAgentAbilitiesReader, mock(AppAgentResolver.class), mock(AppNeedFillings.class),
             appProjectAccess, mock(CallableWorkflowChecker.class), platformTransactionManager,
-            mock(ProjectDeploymentService.class), projectService, mock(ProjectWorkflowService.class),
-            mock(WorkflowService.class));
+            mock(ProjectDeploymentService.class), projectService, projectWorkflowService, mock(WorkflowService.class));
 
         byteChefAppPlanReviewer = new ByteChefAppPlanReviewer(
             mock(AppCallableWorkflowResolver.class), mock(AppNeedFillings.class), appProjectAccess,
@@ -247,6 +261,52 @@ class ByteChefAppPlanReviewerTest {
             WORKSPACE_ID, null, ByteChefAppCurrentPlan.empty(), newPlan(agents));
 
         assertThat(review.problems()).containsExactly("The plan can have at most 20 agents");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = State.class, names = "AVAILABLE", mode = EnumSource.Mode.EXCLUDE)
+    void testReviewRefusesANewAgentWhoseToolsWereNotRead(State state) {
+        Project project = whenProjectHasAnAgent();
+
+        when(appAgentAbilitiesReader.read(anyLong(), anyString(), any(), any()))
+            .thenReturn(new AppAgentAbilitiesDTO(state, null, "Order helper", false, false, false, true, List.of()));
+
+        ByteChefAppPlanDTO plan = newPlan(List.of(new PlannedAgent("helper", AGENT_UUID, null)));
+
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, newApp(), ByteChefAppCurrentPlan.empty(), plan);
+
+        assertThat(review.problems()).containsExactly(
+            "Agent 'helper': what the agent can do could not be read. Try again.");
+        assertThat(review.agents()).hasSize(1);
+
+        ByteChefAppPlanReviewDTO unchangedReview = byteChefAppPlanReviewer.review(
+            WORKSPACE_ID, newApp(), newCurrentPlan(project, plan), plan);
+
+        assertThat(unchangedReview.problems()).isEmpty();
+        assertThat(unchangedReview.agents()).hasSize(1);
+    }
+
+    @Test
+    void testReviewForTheBuildReadsOnlyTheToolsOfNewAgents() {
+        Project project = whenProjectHasAnAgent();
+
+        when(appAgentAbilitiesReader.read(anyLong(), anyString(), any(), any()))
+            .thenReturn(AppAgentAbilitiesDTO.unreadable("Order helper"));
+
+        ByteChefAppPlanDTO plan = newPlan(List.of(new PlannedAgent("helper", AGENT_UUID, null)));
+
+        ByteChefAppPlanReviewDTO unchangedReview = byteChefAppPlanReviewer.reviewForBuild(
+            WORKSPACE_ID, newApp(), newCurrentPlan(project, plan), plan);
+
+        assertThat(unchangedReview.problems()).isEmpty();
+        verify(appAgentAbilitiesReader, never()).read(anyLong(), anyString(), any(), any());
+
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.reviewForBuild(
+            WORKSPACE_ID, newApp(), ByteChefAppCurrentPlan.empty(), plan);
+
+        assertThat(review.problems()).hasSize(1);
+        verify(appAgentAbilitiesReader).read(anyLong(), anyString(), any(), any());
     }
 
     @Test
@@ -696,6 +756,25 @@ class ByteChefAppPlanReviewerTest {
             "requests", DATA_TABLE_ID, null, null, columns, operations, ownerColumn, writableColumns, null);
     }
 
+    private static App newApp() {
+        App app = new App();
+
+        app.setId(7L);
+        app.setName("Requests");
+        app.setProjectId(PROJECT_ID);
+        app.setWorkspaceId(WORKSPACE_ID);
+
+        return app;
+    }
+
+    private static ByteChefAppCurrentPlan newCurrentPlan(Project project, ByteChefAppPlanDTO plan) {
+        AgentNeed agentNeed = new AgentNeed(UUID.fromString(project.getUuid()), AGENT_UUID, "Order helper");
+
+        return new ByteChefAppCurrentPlan(
+            plan, new AppNeeds(Map.of(), Map.of(), Map.of(), Map.of(), Map.of("helper", agentNeed)), Map.of(),
+            Map.of(), Map.of(), Set.of(), Set.of(), Map.of());
+    }
+
     private static ByteChefAppPlanDTO newPlan(List<PlannedAgent> agents) {
         return new ByteChefAppPlanDTO("Requests", null, null, null, null, null, agents);
     }
@@ -712,6 +791,30 @@ class ByteChefAppPlanReviewerTest {
         return byteChefAppPlanReviewer.review(
             WORKSPACE_ID, null, currentPlan,
             new ByteChefAppPlanDTO("Requests", null, null, List.of(), List.of(table), List.of()));
+    }
+
+    private Project whenProjectHasAnAgent() {
+        Project project = new Project();
+
+        project.setId(PROJECT_ID);
+        project.setName("Office");
+        project.setUuid(UUID.randomUUID());
+        project.setWorkspaceId(WORKSPACE_ID);
+
+        ProjectWorkflow projectWorkflow = new ProjectWorkflow(
+            PROJECT_ID, project.getLastProjectVersion(), "workflow", UUID.fromString(AGENT_UUID),
+            ProjectWorkflowType.AI_AGENT);
+
+        when(appProjectAccess.isAgentVisible(project)).thenReturn(true);
+        when(appProjectAccess.isProjectAccessible(project)).thenReturn(true);
+        when(platformTransactionManager.getTransaction(any()))
+            .thenAnswer(invocation -> new SimpleTransactionStatus());
+        when(projectService.fetchProject(PROJECT_ID)).thenReturn(Optional.of(project));
+        when(projectService.getProject(any(UUID.class))).thenReturn(project);
+        when(projectWorkflowService.fetchProjectWorkflow(anyLong(), anyInt(), anyString()))
+            .thenReturn(Optional.of(projectWorkflow));
+
+        return project;
     }
 
     private void whenDataTablesHaveFileColumns() {

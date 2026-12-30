@@ -35,6 +35,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -67,7 +68,10 @@ final class ByteChefAppPlanChanges {
         }
 
         addWorkflowChanges(currentPlanDTO.workflows(), plan.workflows(), toWorkflowName, changes);
-        addAgentChanges(currentPlanDTO.agents(), plan.agents(), toAgentName, changes);
+
+        if (currentPlanDTO.name() != null) {
+            addAgentChanges(currentPlanDTO.agents(), plan.agents(), toAgentName, changes);
+        }
 
         return List.copyOf(changes);
     }
@@ -95,6 +99,18 @@ final class ByteChefAppPlanChanges {
                 changes.add(
                     "The app uses the agent '%s' as '%s' through another deployment".formatted(
                         toAgentName.apply(currentAgent), key));
+            }
+        }
+
+        for (PlannedAgent agent : agents) {
+            boolean used = currentAgents.stream()
+                .anyMatch(currentAgent -> Objects.equals(currentAgent.key(), agent.key()) &&
+                    Strings.CI.equals(currentAgent.workflowUuid(), agent.workflowUuid()));
+
+            if (!used) {
+                changes.add(
+                    "The app can now also use the agent '%s' as '%s', with everything the agent can do".formatted(
+                        toAgentName.apply(agent), agent.key()));
             }
         }
     }

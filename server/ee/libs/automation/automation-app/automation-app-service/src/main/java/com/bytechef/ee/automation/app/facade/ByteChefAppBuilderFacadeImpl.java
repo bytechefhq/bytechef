@@ -40,6 +40,7 @@ import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedColumn;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedLinkTarget;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedTable;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanDTO.PlannedWorkflow;
+import com.bytechef.ee.automation.app.dto.ByteChefAppPlanNamesDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO;
 import com.bytechef.ee.automation.app.dto.ByteChefAppPlanReviewDTO.PlanLink;
 import com.bytechef.ee.automation.app.dto.ByteChefAppSummaryDTO;
@@ -289,6 +290,22 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     }
 
     @Override
+    @PreAuthorize("hasWorkspaceScopeInEnvironment(#workspaceId, 'APP_MANAGE', " +
+        "T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
+    @Transactional(readOnly = true)
+    public ByteChefAppPlanNamesDTO getPlanNames(long workspaceId, @Nullable Long appId, ByteChefAppPlanDTO plan) {
+        App app = null;
+
+        if (appId != null) {
+            app = appService.fetchApp(appId)
+                .filter(existingApp -> Objects.equals(existingApp.getWorkspaceId(), workspaceId))
+                .orElse(null);
+        }
+
+        return byteChefAppPlanReviewer.getNames(workspaceId, app, plan);
+    }
+
+    @Override
     @PreAuthorize("@appProjectAccess.checkAppAccess(#appId) and hasResourceScopeInEnvironment(#appId, 'App', " +
         "'APP_MANAGE', T(com.bytechef.platform.configuration.domain.Environment).DEVELOPMENT)")
     public ByteChefAppBuilderStateDTO getState(long appId) {
@@ -388,7 +405,7 @@ public class ByteChefAppBuilderFacadeImpl implements ByteChefAppBuilderFacade {
     private ByteChefAppPlanReviewDTO checkPlan(
         long workspaceId, @Nullable App existingApp, ByteChefAppCurrentPlan currentPlan, ByteChefAppPlanDTO plan) {
 
-        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.review(
+        ByteChefAppPlanReviewDTO review = byteChefAppPlanReviewer.reviewForBuild(
             workspaceId, existingApp, currentPlan, plan);
 
         List<String> problems = review.problems();

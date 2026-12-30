@@ -25,6 +25,7 @@ extend type Query {
     apps(workspaceId: ID!): [App!]!
     appsLeavingDraftCount(projectId: ID!, projectVersion: Int!): Int!
     byteChefAppBuilderState(appId: ID!): ByteChefAppBuilderState!
+    byteChefAppPlanNames(workspaceId: ID!, appId: ID, plan: Map!): ByteChefAppPlanNames!
     byteChefAppPlanReview(
         workspaceId: ID!, appId: ID, plan: Map!, expectedPlanSha256: String
     ): ByteChefAppPlanReview!
@@ -509,6 +510,21 @@ type ByteChefAppPlanReview {
     planDeploymentOpen: Boolean!
     links: [ByteChefAppPlanLink!]!
     agents: [ByteChefAppPlanAgent!]!
+}
+
+type ByteChefAppPlanNames {
+    appName: String
+    projectId: ID
+    projectName: String
+    tableNames: Map!
+    workflowNames: Map!
+    agents: [ByteChefAppPlanAgentName!]!
+}
+
+type ByteChefAppPlanAgentName {
+    key: String!
+    label: String!
+    projectName: String!
 }
 
 type ByteChefAppPlanAgent {
