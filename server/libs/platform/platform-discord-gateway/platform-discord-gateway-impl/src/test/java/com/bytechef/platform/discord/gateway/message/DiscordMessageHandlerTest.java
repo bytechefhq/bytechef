@@ -24,6 +24,7 @@ import static com.bytechef.platform.discord.gateway.message.DiscordMessages.NORM
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.THREAD_CHANNEL;
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.directMessage;
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.guildMessage;
+import static com.bytechef.platform.discord.gateway.message.DiscordMessages.reply;
 import static com.bytechef.platform.discord.gateway.message.DiscordMessages.with;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,10 +44,13 @@ import com.bytechef.platform.component.trigger.WebhookRequest;
 import com.bytechef.platform.component.trigger.WebhookRequest.WebhookBodyImpl;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.discord.gateway.bot.DiscordBotConnection;
+import com.bytechef.platform.discord.gateway.bot.DiscordBotMessageListener;
 import com.bytechef.platform.discord.gateway.client.DiscordGatewayConnection;
 import com.bytechef.platform.discord.gateway.client.DiscordRestClient;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.domain.DiscordTypedMessage;
 import com.bytechef.platform.discord.gateway.exception.DiscordRestException;
+import com.bytechef.platform.discord.gateway.handler.DiscordEventHandler;
 import com.bytechef.platform.webhook.executor.WebhookWorkflowExecutor;
 import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.tenant.TenantContext;
@@ -74,6 +78,7 @@ class DiscordMessageHandlerTest {
     private static final String THREAD_ID = "900";
     private static final String TOKEN = "token-1";
 
+    private DiscordEventHandler discordEventHandler = mock(DiscordEventHandler.class);
     private final DiscordGatewayConnection discordGatewayConnection = mock(DiscordGatewayConnection.class);
     private final DiscordRestClient discordRestClient = mock(DiscordRestClient.class);
     private final AtomicLong nanoTime = new AtomicLong();
@@ -95,8 +100,8 @@ class DiscordMessageHandlerTest {
         when(discordRestClient.createThread(anyString(), anyString(), anyString(), anyString())).thenReturn(THREAD_ID);
 
         discordBotConnection = new DiscordBotConnection(
-            new DiscordBot("tenant1", "bot-1", workflowExecutionId.toString(), 1, null, true), (bot, message) -> {},
-            () -> TOKEN, listener -> discordGatewayConnection);
+            new DiscordBot("tenant1", "bot-1", workflowExecutionId.toString(), 1, null, true),
+            mock(DiscordBotMessageListener.class), () -> TOKEN, listener -> discordGatewayConnection);
     }
 
     @Test
@@ -219,6 +224,7 @@ class DiscordMessageHandlerTest {
         handle(guildMessage(THREAD_CHANNEL, "Two"));
 
         verify(discordRestClient, times(1)).getOwnerId(TOKEN, CHANNEL_ID);
+        verify(discordEventHandler, never()).onMessage(any(), any());
 
         assertNothingStarted();
     }
@@ -228,6 +234,8 @@ class DiscordMessageHandlerTest {
         when(discordRestClient.getOwnerId(TOKEN, CHANNEL_ID)).thenThrow(new DiscordRestException(403, 50001, null));
 
         handle(guildMessage(THREAD_CHANNEL, "One"));
+
+        verify(discordEventHandler, never()).onMessage(any(), any());
 
         assertNothingStarted();
         assertThat(sleeps).isEmpty();
@@ -442,6 +450,290 @@ class DiscordMessageHandlerTest {
         assertThat(tasks).hasSize(1);
     }
 
+    @Test
+    void testAMessageTakenAsAnAnswerStartsNoRun() {
+        when(discordEventHandler.onMessage(any(), any())).thenReturn(true);
+
+        handle(guildMessage(NORMAL_CHANNEL, MENTION + " Graz"));
+
+        verify(discordEventHandler).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Graz", null, false, true));
+        verify(discordRestClient, never()).createThread(anyString(), anyString(), anyString(), anyString());
+
+        assertNothingStarted();
+        assertThat(discordBotConnection.getMessagesInWork()).isZero();
+    }
+
+    @Test
+    void testAMessageInAThreadOfTheBotIsNotOfferedAsAChannelMessage() {
+        when(discordRestClient.getOwnerId(TOKEN, CHANNEL_ID)).thenReturn(BOT_USER_ID);
+        when(discordEventHandler.onMessage(any(), any())).thenReturn(true);
+
+        handle(guildMessage(THREAD_CHANNEL, "Graz"));
+
+        verify(discordEventHandler).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Graz", null, false, false));
+
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAMentionInAThreadWithoutAChannelTypeIsOfferedAsAThreadMessage() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(THREAD_CHANNEL);
+        when(discordEventHandler.onMessage(any(), any())).thenReturn(true);
+
+        handle(guildMessage(null, MENTION + " Graz"));
+        handle(guildMessage(null, MENTION + " Graz"));
+
+        verify(discordEventHandler, times(2)).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Graz", null, false, false));
+        verify(discordRestClient, times(1)).getChannelType(TOKEN, CHANNEL_ID);
+
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAMentionInAThreadWithoutAChannelTypeStartsTheRunInThatThread() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(THREAD_CHANNEL);
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        verify(discordRestClient, never()).createThread(anyString(), anyString(), anyString(), anyString());
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+    }
+
+    @Test
+    void testAMentionInAChannelWithoutAChannelTypeCreatesAThread() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(NORMAL_CHANNEL);
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        verify(discordEventHandler).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Hi", null, false, true));
+
+        assertThat(getConversationIds()).containsExactly(THREAD_ID);
+    }
+
+    @Test
+    void testAMessageWithoutAMentionOrAChannelTypeIsTakenOnlyInAThreadOfTheBot() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenReturn(THREAD_CHANNEL);
+        when(discordRestClient.getChannelType(TOKEN, "501")).thenReturn(NORMAL_CHANNEL);
+        when(discordRestClient.getOwnerId(TOKEN, CHANNEL_ID)).thenReturn(BOT_USER_ID);
+
+        handle(guildMessage(null, "One"));
+        handle(with(guildMessage(null, "Two"), "channel_id", "501"));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+        verify(discordEventHandler, times(1)).onMessage(any(), any());
+    }
+
+    @Test
+    void testAChannelThatCannotBeReadIsHandledAsAChannel() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenThrow(
+            new DiscordRestException(403, 50001, null));
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        assertThat(getConversationIds()).containsExactly(THREAD_ID);
+        assertThat(sleeps).isEmpty();
+    }
+
+    @Test
+    void testAFailedLookupOfTheChannelTypeIsRetried() {
+        when(discordRestClient.getChannelType(TOKEN, CHANNEL_ID)).thenThrow(new DiscordRestException(500, 0, null))
+            .thenReturn(THREAD_CHANNEL);
+
+        handle(guildMessage(null, MENTION + " Hi"));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+        assertThat(sleeps).hasSize(1);
+    }
+
+    @Test
+    void testAMessageThatPassesOnStartsARun() {
+        handle(directMessage("Hi"));
+
+        verify(discordEventHandler).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Hi", null, false, false));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+    }
+
+    @Test
+    void testAMessageThatPassedOnIsNotOfferedAgainWhenTheRunIsTriedAgain() {
+        when(discordEventHandler.onMessage(any(), any())).thenReturn(false, true);
+        when(discordRestClient.createThread(anyString(), anyString(), anyString(), anyString()))
+            .thenThrow(new DiscordRestException(500, 0, null))
+            .thenReturn(THREAD_ID);
+
+        handle(guildMessage(NORMAL_CHANNEL, MENTION + " Hi"));
+
+        verify(discordEventHandler, times(1)).onMessage(any(), any());
+
+        assertThat(getConversationIds()).containsExactly(THREAD_ID);
+    }
+
+    @Test
+    void testAReplyWithoutAPingNeverStartsARun() {
+        handle(reply(NORMAL_CHANNEL, "Graz", BOT_USER_ID));
+
+        verify(discordEventHandler).onMessage(
+            discordBotConnection.getDiscordBot(),
+            new DiscordTypedMessage(CHANNEL_ID, "900", "7", "Ana", "Graz", "800", true, true));
+
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAReplyWithoutAPingInTheThreadOfAPersonIsOnlyOffered() {
+        when(discordRestClient.getOwnerId(anyString(), anyString())).thenReturn("9");
+
+        handle(reply(THREAD_CHANNEL, "Graz", BOT_USER_ID));
+
+        verify(discordEventHandler).onMessage(any(), any());
+
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAMessageWithAFileIsNotOffered() {
+        handle(with(directMessage("Hi"), "attachments", List.of(Map.of("url", "https://cdn.discordapp.com/a.png"))));
+
+        verify(discordEventHandler, never()).onMessage(any(), any());
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+    }
+
+    @Test
+    void testAMessageToASwitchedOffWorkflowIsNotOffered() {
+        when(webhookWorkflowExecutor.isWorkflowDisabled(any())).thenReturn(true);
+
+        handle(directMessage("Hi"));
+
+        verify(discordEventHandler, never()).onMessage(any(), any());
+
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAFailedOfferStartsTheRun() {
+        when(discordEventHandler.onMessage(any(), any())).thenThrow(new IllegalStateException());
+
+        handle(directMessage("Hi"));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+    }
+
+    @Test
+    void testAMessageStartsARunWithoutAnEventHandler() {
+        discordEventHandler = null;
+
+        handle(directMessage("Hi"));
+
+        assertThat(getConversationIds()).containsExactly(CHANNEL_ID);
+    }
+
+    @Test
+    void testAPressIsAnsweredAtItsCallback() {
+        Map<String, Object> interaction = createInteraction();
+
+        when(discordEventHandler.onInteraction(discordBotConnection.getDiscordBot(), interaction))
+            .thenReturn(Map.of("type", 6));
+
+        directDiscordMessageHandler.onInteraction(discordBotConnection, interaction);
+
+        verify(discordRestClient).answerInteraction("i1", "interaction-token", Map.of("type", 6));
+
+        assertThat(discordBotConnection.getMessagesInWork()).isZero();
+        assertNothingStarted();
+    }
+
+    @Test
+    void testAPressDoesNotWaitForAMessageOfTheSameConversation() {
+        DiscordMessageHandler discordMessageHandler = createDiscordMessageHandler(queuedTasks::add);
+
+        discordMessageHandler.onMessage(discordBotConnection, directMessage("Hi"));
+        discordMessageHandler.onInteraction(
+            discordBotConnection,
+            Map.of("channel_id", CHANNEL_ID, "id", "i1", "token", "interaction-token", "type", 3));
+
+        assertThat(queuedTasks).hasSize(2);
+    }
+
+    @Test
+    void testAPressCountsAsWorkUntilItIsAnswered() {
+        DiscordMessageHandler discordMessageHandler = createDiscordMessageHandler(queuedTasks::add);
+
+        discordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+
+        assertThat(discordBotConnection.getMessagesInWork()).isOne();
+
+        runQueuedTasks();
+
+        assertThat(discordBotConnection.getMessagesInWork()).isZero();
+    }
+
+    @Test
+    void testAPressThatNobodyHandlesIsNotAnswered() {
+        when(discordEventHandler.onInteraction(any(), any())).thenReturn(null);
+
+        directDiscordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+
+        discordEventHandler = null;
+
+        directDiscordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+        directDiscordMessageHandler.onInteraction(discordBotConnection, Map.of("type", 3));
+
+        verify(discordRestClient, never()).answerInteraction(any(), any(), any());
+
+        assertThat(discordBotConnection.getMessagesInWork()).isZero();
+    }
+
+    @Test
+    void testAFailingPressIsFinished() {
+        when(discordEventHandler.onInteraction(any(), any())).thenThrow(new IllegalStateException())
+            .thenReturn(Map.of("type", 6));
+        doThrow(new DiscordRestException(404, 10062, null)).when(discordRestClient)
+            .answerInteraction(any(), any(), any());
+
+        directDiscordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+        directDiscordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+
+        verify(discordRestClient).answerInteraction("i1", "interaction-token", Map.of("type", 6));
+
+        assertThat(discordBotConnection.getMessagesInWork()).isZero();
+    }
+
+    @Test
+    void testARejectedPressIsNotCounted() {
+        DiscordMessageHandler discordMessageHandler = createDiscordMessageHandler(task -> {
+            throw new RejectedExecutionException();
+        });
+
+        discordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+
+        assertThat(discordBotConnection.getMessagesInWork()).isZero();
+    }
+
+    @Test
+    void testAPressOnAClosedConnectionIsIgnored() {
+        discordBotConnection.close();
+
+        directDiscordMessageHandler.onInteraction(discordBotConnection, createInteraction());
+
+        verify(discordEventHandler, never()).onInteraction(any(), any());
+    }
+
+    private static Map<String, Object> createInteraction() {
+        return Map.of("id", "i1", "token", "interaction-token", "type", 3);
+    }
+
     private void assertNothingStarted() {
         verify(webhookWorkflowExecutor, never()).executeAsync(any(), any());
     }
@@ -456,8 +748,8 @@ class DiscordMessageHandlerTest {
             .build();
 
         return new DiscordMessageHandler(
-            new DiscordConversationQueue(executor), discordMessageRetry, discordRestClient, jsonMapper,
-            webhookWorkflowExecutor);
+            new DiscordConversationQueue(executor), discordMessageRetry, discordRestClient,
+            () -> discordEventHandler, executor, jsonMapper, webhookWorkflowExecutor);
     }
 
     private List<Object> getConversationIds() {

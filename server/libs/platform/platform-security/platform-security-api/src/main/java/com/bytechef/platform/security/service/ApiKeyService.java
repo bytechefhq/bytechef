@@ -46,6 +46,8 @@ public interface ApiKeyService {
 
     List<ApiKey> getAdminApiKeys();
 
+    List<ApiKey> getUserApiKeys(long userId);
+
     List<ApiKey> getApiKeys(long environmentId, PlatformType type);
 
     ApiKey update(ApiKey apiKey);

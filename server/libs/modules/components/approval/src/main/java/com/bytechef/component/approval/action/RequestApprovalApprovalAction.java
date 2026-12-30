@@ -187,21 +187,24 @@ public class RequestApprovalApprovalAction {
 
         String formUrl = approvalLinks.formUrl();
 
+        Map<String, Object> additionalContinueParameters = new HashMap<>();
+
         if (!actionContextAware.isEditorEnvironment()) {
-            deliverToChannels(
+            List<String> deliveredComponentNames = deliverToChannels(
                 approvalChannels, inputParameters, componentConnections, approvalLinks, expiresAt,
                 respondents.orElse(null), actionContextAware);
+
+            additionalContinueParameters.put(MetadataConstants.DELIVERED_CHANNELS, deliveredComponentNames);
         }
 
-        Map<String, Object> respondentsContinueParameters = respondents
-            .map(
-                respondentList -> Respondents.toContinueParameters(
+        respondents.ifPresent(
+            respondentList -> additionalContinueParameters.putAll(
+                Respondents.toContinueParameters(
                     respondentList, approvalChannels.stream()
                         .map(approvalChannel -> componentConnections.get(approvalChannel.getWorkflowNodeName()))
-                        .toList()))
-            .orElse(Map.of());
+                        .toList())));
 
-        suspend(context, formUrl, expiresAt, respondentsContinueParameters);
+        suspend(context, formUrl, expiresAt, additionalContinueParameters);
 
         return null;
     }
@@ -236,7 +239,7 @@ public class RequestApprovalApprovalAction {
         return clusterElementMap.getClusterElements(APPROVAL_CHANNELS);
     }
 
-    private void deliverToChannels(
+    private List<String> deliverToChannels(
         List<ClusterElement> approvalChannels, Parameters inputParameters,
         Map<String, ComponentConnection> componentConnections, ApprovalLinks approvalLinks, Instant expiresAt,
         @Nullable List<Respondent> respondents, ActionContextAware actionContextAware) {
@@ -317,6 +320,8 @@ public class RequestApprovalApprovalAction {
 
             throw illegalStateException;
         }
+
+        return deliveredComponentNames;
     }
 
     private static boolean isFallback(ClusterElement approvalChannel) {
@@ -346,11 +351,11 @@ public class RequestApprovalApprovalAction {
     }
 
     private static void suspend(
-        ActionContext context, String formUrl, Instant expiresAt, Map<String, Object> respondentsContinueParameters) {
+        ActionContext context, String formUrl, Instant expiresAt, Map<String, Object> additionalContinueParameters) {
 
         Instant raisedAt = Instant.now();
 
-        Map<String, Object> continueParameters = new HashMap<>(respondentsContinueParameters);
+        Map<String, Object> continueParameters = new HashMap<>(additionalContinueParameters);
 
         continueParameters.put(FORM_URL, formUrl);
         continueParameters.put(MetadataConstants.APPROVAL_RAISED_AT, raisedAt.toString());

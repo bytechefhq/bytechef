@@ -21,12 +21,18 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier;
 import com.bytechef.platform.botframework.BotFrameworkTokens;
 import com.bytechef.platform.connection.service.ConnectionService;
+import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotCardUpdater;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotClient;
 import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotInteractivityHandler;
+import com.bytechef.platform.webhook.web.rest.handler.MicrosoftTeamsBotTypedAnswerHandler;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import java.net.http.HttpClient;
 import java.net.http.HttpClient.Redirect;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Executor;
 import org.springframework.beans.factory.ObjectProvider;
@@ -43,20 +49,53 @@ import org.springframework.web.client.RestClient;
 @ConditionalOnCoordinator
 public class MicrosoftTeamsBotInteractivityConfiguration {
 
+    private static final Duration PAUSE_TIME = Duration.ofMillis(500);
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
+    private static final Duration WAIT_TIME = Duration.ofSeconds(10);
+
+    @Bean
+    MicrosoftTeamsBotCardUpdater microsoftTeamsBotCardUpdater(
+        MicrosoftTeamsBotClient microsoftTeamsBotClient,
+        @Qualifier("webhookDeliveryExecutor") Executor webhookDeliveryExecutor) {
+
+        return new MicrosoftTeamsBotCardUpdater(
+            microsoftTeamsBotClient, Clock.systemUTC(), webhookDeliveryExecutor);
+    }
+
+    @Bean
+    MicrosoftTeamsBotClient microsoftTeamsBotClient() {
+        return new MicrosoftTeamsBotClient(BotFrameworkTokens.getInstance(), createRestClient());
+    }
 
     @Bean
     MicrosoftTeamsBotInteractivityHandler microsoftTeamsBotInteractivityHandler(
         ObjectProvider<ApprovalTokens> approvalTokensObjectProvider, ConnectionService connectionService,
         JobResumeFacade jobResumeFacade, JobService jobService,
-        @Qualifier("webhookDeliveryExecutor") Executor webhookDeliveryExecutor) {
+        MicrosoftTeamsBotCardUpdater microsoftTeamsBotCardUpdater) {
 
         ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
 
         return new MicrosoftTeamsBotInteractivityHandler(
-            new ApprovalResolutionLookup(jobService, approvalTokens), approvalTokens, BotFrameworkTokens.getInstance(),
-            BotFrameworkTokenVerifier.getInstance(), connectionService, jobResumeFacade, createRestClient(),
-            webhookDeliveryExecutor);
+            new ApprovalResolutionLookup(jobService, approvalTokens), approvalTokens,
+            BotFrameworkTokenVerifier.getInstance(), microsoftTeamsBotCardUpdater, connectionService, jobResumeFacade);
+    }
+
+    @Bean
+    MicrosoftTeamsBotTypedAnswerHandler microsoftTeamsBotTypedAnswerHandler(
+        ObjectProvider<ApprovalTokens> approvalTokensObjectProvider, ConnectionService connectionService,
+        JobResumeFacade jobResumeFacade, JobService jobService,
+        MicrosoftTeamsBotCardUpdater microsoftTeamsBotCardUpdater, MicrosoftTeamsBotClient microsoftTeamsBotClient,
+        OpenQuestionService openQuestionService,
+        @Qualifier("webhookDeliveryExecutor") Executor webhookDeliveryExecutor) {
+
+        ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
+
+        return new MicrosoftTeamsBotTypedAnswerHandler(
+            BotFrameworkTokenVerifier.getInstance(), microsoftTeamsBotCardUpdater, connectionService,
+            microsoftTeamsBotClient, openQuestionService,
+            new TypedAnswerResolver(
+                new ApprovalResolutionLookup(jobService, approvalTokens), jobResumeFacade, openQuestionService),
+            webhookDeliveryExecutor, WAIT_TIME, PAUSE_TIME);
     }
 
     static RestClient createRestClient() {

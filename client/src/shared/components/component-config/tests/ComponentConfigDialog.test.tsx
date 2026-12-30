@@ -50,8 +50,20 @@ vi.mock('@/pages/platform/workflow-editor/components/properties/Properties', asy
         return <input aria-label="temperature" {...field} />;
     };
 
-    const MockProperties = ({control, properties}: {control: Control; properties: {name: string}[]}) => (
+    const MockProperties = ({
+        control,
+        hideFromAi,
+        properties,
+        toolsMode,
+    }: {
+        control: Control;
+        hideFromAi?: boolean;
+        properties: {name: string}[];
+        toolsMode?: boolean;
+    }) => (
         <div>
+            {toolsMode && !hideFromAi && <span>AI buttons</span>}
+
             {properties.map((property) => (
                 <span key={property.name}>property:{property.name}</span>
             ))}
@@ -192,6 +204,28 @@ describe('ComponentConfigDialog', () => {
 
         expect(screen.getByText('property:model')).toBeInTheDocument();
         expect(screen.getByText('property:temperature')).toBeInTheDocument();
+    });
+
+    it.each([
+        [undefined, 1],
+        [true, 0],
+    ])('offers the AI buttons unless they are hidden, hideFromAi %s', async (hideFromAi, count) => {
+        const user = userEvent.setup({pointerEventsCheck: 0});
+
+        wrap(
+            <ComponentConfigDialog
+                hideFromAi={hideFromAi}
+                onClose={vi.fn()}
+                onSubmit={vi.fn()}
+                open
+                target={TARGET}
+                workspaceId={7}
+            />
+        );
+
+        await user.click(screen.getByRole('tab', {name: 'Properties'}));
+
+        expect(screen.queryAllByText('AI buttons')).toHaveLength(count);
     });
 
     it('withholds an excluded property from the Properties tab', async () => {

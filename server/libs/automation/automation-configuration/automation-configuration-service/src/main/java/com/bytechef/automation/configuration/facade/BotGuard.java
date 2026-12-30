@@ -39,6 +39,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.domain.DiscordBotToken;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -74,7 +75,7 @@ public class BotGuard {
             ProjectDeploymentErrorType.TEAMS_BOT_IN_USE, BotGuard::getMicrosoftTeamsAppId),
         new BotType(
             DiscordBot.COMPONENT_NAME, DiscordBot.COMPONENT_VERSION, DiscordBot.TRIGGER_TYPE, "Discord bot",
-            ProjectDeploymentErrorType.DISCORD_BOT_IN_USE, DiscordBotToken::getBotId));
+            ProjectDeploymentErrorType.DISCORD_BOT_IN_USE, BotGuard::getDiscordBotId));
     private static final String CLIENT_ID = "clientId";
     private static final Logger log = LoggerFactory.getLogger(BotGuard.class);
     private static final Set<ProjectDeploymentOwner> OWNERS_WITHOUT_TRIGGERS = EnumSet.of(
@@ -263,6 +264,12 @@ public class BotGuard {
 
             return List.of();
         }
+    }
+
+    private static @Nullable String getDiscordBotId(Connection connection) {
+        Map<String, ?> parameters = connection.getParameters();
+
+        return DiscordBotToken.getBotId(parameters.get(DiscordBot.TOKEN));
     }
 
     private static @Nullable String getMicrosoftTeamsAppId(Connection connection) {

@@ -21,8 +21,9 @@ import java.util.Map;
 /**
  * @author Ivica Cardic
  */
-@FunctionalInterface
 public interface DiscordBotMessageListener {
+
+    void onInteraction(DiscordBotConnection discordBotConnection, Map<String, ?> interaction);
 
     void onMessage(DiscordBotConnection discordBotConnection, Map<String, ?> message);
 }

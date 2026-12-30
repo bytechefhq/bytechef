@@ -80,6 +80,29 @@ class ApprovalTokensTest {
     }
 
     @Test
+    void testAnExpiredTokenIsReadOnlyForComparison() {
+        JobResumeId jobResumeId = JobResumeId.of("public", 42L);
+
+        String token = approvalTokens.toSignedToken(jobResumeId.toString(), Duration.ofSeconds(10));
+
+        ApprovalTokens later = new ApprovalTokensImpl(
+            Clock.fixed(Instant.parse("2026-06-20T01:00:00Z"), ZoneOffset.UTC), SECRET, List.of(), Duration.ofDays(30),
+            Duration.ofSeconds(60), true);
+
+        assertThat(later.resolveJobResumeId(token)).isEmpty();
+        assertThat(later.resolveJobResumeIdForComparison(token)).contains(jobResumeId);
+        assertThat(later.resolveJobResumeIdForComparison(token + "x")).isEmpty();
+        assertThat(later.resolveJobResumeIdForComparison("garbage")).isEmpty();
+        assertThat(later.resolveJobResumeIdForComparison(jobResumeId.toString())).isEmpty();
+        assertThat(approvalTokens.resolveJobResumeIdForComparison(jobResumeId.toString())).contains(jobResumeId);
+
+        ApprovalTokens withAnotherKey = new ApprovalTokensImpl(
+            clock, SECRET2, List.of(), Duration.ofDays(30), Duration.ofSeconds(60), true);
+
+        assertThat(withAnotherKey.resolveJobResumeIdForComparison(token)).isEmpty();
+    }
+
+    @Test
     void testLegacyOrMalformedNotASignedToken() {
         assertThat(approvalTokens.looksLikeSignedToken(INNER)).isFalse();
         assertThat(approvalTokens.parseSignedToken(INNER)).isEmpty();

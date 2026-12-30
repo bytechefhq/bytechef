@@ -9,6 +9,7 @@ import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
 import {aiChatToolCallStore} from '@/shared/components/ai-chat/stores/useAiChatToolCallStore';
 import {AiHubChatKind, AiHubChatStatus} from '@/shared/middleware/graphql';
+import {type ThreadMessageLike} from '@assistant-ui/react';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, renderHook} from '@testing-library/react';
 import {ReactNode, createElement} from 'react';
@@ -251,6 +252,206 @@ describe('useSwitchChat', () => {
         expect(messages).toHaveLength(2);
         expect(messages.at(-1)).toEqual(newTurn);
         expect(aiHubStore.getState().messagesLoading).toBe(false);
+    });
+
+    describe('when a message was sent while the history was loading', () => {
+        const requestEvents = JSON.stringify([
+            {arguments: '{}', id: 'call-1', kind: 'call', name: 'requestWorkflowApproval'},
+            {
+                id: 'call-1',
+                kind: 'result',
+                name: 'requestWorkflowApproval',
+                response: JSON.stringify({kind: 'approval-request', resumeId: 'token'}),
+            },
+        ]);
+
+        const sentMessages = [
+            {content: 'sent while loading', id: 'new-turn', role: 'user' as const},
+            {content: '', id: 'reply', role: 'assistant' as const},
+            {
+                content: [
+                    {
+                        data: {kind: 'approval-request', resumeId: 'token'},
+                        type: 'data-approval-request' as const,
+                    },
+                ],
+                id: 'card',
+                role: 'assistant' as const,
+            },
+        ];
+
+        const switchAndSend = async ({
+            activeRunId,
+            messages = sentMessages,
+            rows,
+            running,
+        }: {
+            activeRunId: string | null;
+            messages?: ThreadMessageLike[];
+            rows: ChatMessageRowI[];
+            running: boolean;
+        }) => {
+            let resolveMessages: (messages: ChatMessageRowI[]) => void = () => undefined;
+
+            mockGetActiveRunId.mockResolvedValue(activeRunId);
+            mockGetChatMessages.mockReturnValue(
+                new Promise<ChatMessageRowI[]>((resolve) => {
+                    resolveMessages = resolve;
+                })
+            );
+
+            const {result} = renderHook(() => useSwitchChat(), {
+                wrapper: ({children}: {children: ReactNode}) =>
+                    createElement(QueryClientProvider, {client: new QueryClient()}, children),
+            });
+
+            let switchPromise: Promise<boolean> | undefined;
+
+            act(() => {
+                switchPromise = result.current(buildChat());
+            });
+
+            act(() => {
+                aiHubRunStateStore.getState().setChatRunId('thread-target', 'own-run');
+                aiHubRunStateStore.getState().setChatRunning('thread-target', running);
+
+                aiHubStore.setState({messages});
+
+                aiChatToolCallStore.getState().startToolCall('own-call', 'aTask', 1, 'thread-target');
+            });
+
+            await act(async () => {
+                resolveMessages(rows);
+
+                await switchPromise;
+            });
+        };
+
+        it('shows the turn once when the history holds it already', async () => {
+            await switchAndSend({
+                activeRunId: null,
+                rows: [
+                    buildMessage({content: 'earlier question', id: 'earlier'}),
+                    buildMessage({content: 'earlier answer', id: 'earlier-answer', role: 'ASSISTANT'}),
+                    buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'stored reply', id: 'stored-reply', role: 'ASSISTANT'}),
+                ],
+                running: false,
+            });
+
+            const {messages} = aiHubStore.getState();
+
+            expect(messages.map(({id}) => id)).toEqual(['earlier', 'earlier-answer', 'new-turn', 'reply', 'card']);
+            expect(messages.slice(2)).toEqual(sentMessages);
+            expect(aiChatToolCallStore.getState().toolCalls['own-call']?.messageIndex).toBe(3);
+        });
+
+        it('shows a later message of another window after the turn of this page', async () => {
+            await switchAndSend({
+                activeRunId: null,
+                rows: [
+                    buildMessage({content: 'earlier question', id: 'earlier'}),
+                    buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'stored reply', id: 'stored-reply', role: 'ASSISTANT'}),
+                    buildMessage({content: 'sent in another window', id: 'other'}),
+                    buildMessage({content: 'its reply', id: 'other-reply', role: 'ASSISTANT'}),
+                ],
+                running: false,
+            });
+
+            const {messages} = aiHubStore.getState();
+
+            expect(messages.map(({id}) => id)).toEqual([
+                'earlier',
+                'new-turn',
+                'reply',
+                'card',
+                'other',
+                'other-reply',
+            ]);
+            expect(messages.slice(1, 4)).toEqual(sentMessages);
+            expect(aiChatToolCallStore.getState().toolCalls['own-call']?.messageIndex).toBe(2);
+        });
+
+        it('keeps the order of the server between two turns of this page', async () => {
+            const secondTurn = [
+                {content: 'sent second', id: 'second-turn', role: 'user' as const},
+                {content: 'second reply', id: 'second-reply', role: 'assistant' as const},
+            ];
+
+            aiChatToolCallStore.getState().startToolCall('second-call', 'aTask', 4, 'thread-target');
+
+            await switchAndSend({
+                activeRunId: null,
+                messages: [...sentMessages, ...secondTurn],
+                rows: [
+                    buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'sent in another window', id: 'other'}),
+                    buildMessage({content: 'sent second', id: 'second-turn'}),
+                ],
+                running: false,
+            });
+
+            const {messages} = aiHubStore.getState();
+            const {toolCalls} = aiChatToolCallStore.getState();
+
+            expect(messages.map(({id}) => id)).toEqual([
+                'new-turn',
+                'reply',
+                'card',
+                'other',
+                'second-turn',
+                'second-reply',
+            ]);
+            expect(messages[toolCalls['own-call'].messageIndex].id).toBe('reply');
+            expect(messages[toolCalls['second-call'].messageIndex].id).toBe('second-reply');
+        });
+
+        it('shows a turn that the history does not hold yet after all others', async () => {
+            const runningTurn = [
+                {content: 'still running', id: 'running-turn', role: 'user' as const},
+                {content: 'first words', id: 'running-reply', role: 'assistant' as const},
+            ];
+
+            await switchAndSend({
+                activeRunId: 'own-run',
+                messages: [...sentMessages, ...runningTurn],
+                rows: [
+                    buildMessage({content: 'sent while loading', id: 'new-turn', toolEventsJson: requestEvents}),
+                    buildMessage({content: 'sent in another window', id: 'other'}),
+                ],
+                running: true,
+            });
+
+            expect(aiHubStore.getState().messages.map(({id}) => id)).toEqual([
+                'new-turn',
+                'reply',
+                'card',
+                'other',
+                'running-turn',
+                'running-reply',
+            ]);
+        });
+
+        it('does not mark the chat as running again for the turn that this page followed to its end', async () => {
+            await switchAndSend({activeRunId: 'own-run', rows: [], running: false});
+
+            expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(false);
+        });
+
+        it('keeps the run of this page while it goes on', async () => {
+            await switchAndSend({activeRunId: 'earlier-run', rows: [], running: true});
+
+            expect(aiHubRunStateStore.getState().runIdByChat['thread-target']).toBe('own-run');
+            expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(true);
+        });
+
+        it('follows the run of another window that refused the message', async () => {
+            await switchAndSend({activeRunId: 'other-run', rows: [], running: false});
+
+            expect(aiHubRunStateStore.getState().runIdByChat['thread-target']).toBe('other-run');
+            expect(isChatRunning(aiHubRunStateStore.getState(), 'thread-target')).toBe(true);
+        });
     });
 
     it('keeps a tool call started while the history was loading on its assistant message', async () => {
@@ -673,6 +874,31 @@ describe('useSwitchChat', () => {
             expect(findDataPart('data-approval-request')?.data).toMatchObject({approved, resumeId: 'token'});
             expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
             expect(findDataPart('tool-call')).toBeUndefined();
+        });
+
+        it('restores a request that was closed elsewhere with the answer below it', async () => {
+            mockGetChatMessages.mockResolvedValue([
+                buildMessage({
+                    content: 'Send the report',
+                    role: 'USER',
+                    toolEventsJson: JSON.stringify([
+                        ...approvalRequestEvents,
+                        ...toToolEvents('workflow-chat-2', 'decideWorkflowApproval', {
+                            closed: true,
+                            kind: 'approval-decision',
+                            resumeId: 'token',
+                        }),
+                    ]),
+                }),
+                buildMessage({content: 'The report is sent.', role: 'ASSISTANT'}),
+            ]);
+
+            await switchTo(buildChat({kind: AiHubChatKind.WorkflowChat}));
+
+            expect(findDataPart('data-approval-request')?.data).toMatchObject({closed: true, resumeId: 'token'});
+            expect(findDataPart('tool-call')).toBeUndefined();
+            expect(aiHubChatsStore.getState().chatActivity['thread-target']).toBeUndefined();
+            expect(aiHubStore.getState().messages.at(-1)?.content).toBe('The report is sent.');
         });
 
         const SLACK_PICKER = {

@@ -35,7 +35,10 @@ import {
 } from '@/ee/pages/automation/ai-hub/messages/AiHubToolCallRenderer';
 import {parseReferencedResourcesJson} from '@/ee/pages/automation/ai-hub/messages/referencedResources';
 import {AI_HUB_RESOURCES, findResourceKindByArtifactType} from '@/ee/pages/automation/ai-hub/resources/aiHubResources';
-import {aiHubRunStateStore} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
+import {
+    aiHubRunStateStore,
+    isChatRunning,
+} from '@/ee/pages/automation/ai-hub/runtime-providers/stores/useAiHubRunStateStore';
 import {isParsedToolResultValue} from '@/ee/pages/automation/ai-hub/runtime-providers/toolResultValue';
 import {aiHubStore} from '@/ee/pages/automation/ai-hub/stores/useAiHubStore';
 import {useWorkspaceStore} from '@/pages/automation/stores/useWorkspaceStore';
@@ -734,6 +737,105 @@ async function fetchActiveRunId(chatId: number, workspaceId: number): Promise<st
     }
 }
 
+function loadChat(chat: Pick<AiHubChatI, 'id' | 'threadId'>, workspaceId: number, queryClient: QueryClient) {
+    return Promise.all([
+        loadChatTranscript({chatId: chat.id, queryClient, workspaceId}),
+        fetchActiveRunId(chat.id, workspaceId),
+    ]);
+}
+
+function showRunState(threadId: string, loadedMessages: ThreadMessageLike[], activeRunId: string | null) {
+    if (activeRunId) {
+        const aiHubRunState = aiHubRunStateStore.getState();
+
+        aiHubRunState.setChatRunId(threadId, activeRunId);
+        aiHubRunState.setChatRunning(threadId, true);
+    } else if (hasPendingToolApproval(loadedMessages) || hasOpenWorkflowApproval(loadedMessages, Date.now())) {
+        aiHubChatsStore.getState().setActivityState(threadId, 'paused');
+    }
+}
+
+function toTurns(messages: ThreadMessageLike[]): ThreadMessageLike[][] {
+    const turns: ThreadMessageLike[][] = [];
+
+    for (const message of messages) {
+        const currentTurn = turns.at(-1);
+
+        if (message.role === 'user' || currentTurn === undefined) {
+            turns.push([message]);
+        } else {
+            currentTurn.push(message);
+        }
+    }
+
+    return turns;
+}
+
+function mergeShownTurns(loadedMessages: ThreadMessageLike[], shownMessages: ThreadMessageLike[]): ThreadMessageLike[] {
+    const loadedTurns = toTurns(loadedMessages);
+    const loadedTurnIds = new Set(loadedTurns.map(([firstMessage]) => firstMessage.id));
+
+    const shownMessagesByTurnId = new Map<string, ThreadMessageLike[]>();
+    let remainingMessages: ThreadMessageLike[] = [];
+
+    for (const shownTurn of toTurns(shownMessages)) {
+        const {id, role} = shownTurn[0];
+
+        remainingMessages = [...remainingMessages, ...shownTurn];
+
+        if (role === 'user' && id !== undefined && loadedTurnIds.has(id)) {
+            shownMessagesByTurnId.set(id, remainingMessages);
+
+            remainingMessages = [];
+        }
+    }
+
+    const mergedTurns = loadedTurns.map((loadedTurn) => {
+        const {id} = loadedTurn[0];
+
+        return (id !== undefined && shownMessagesByTurnId.get(id)) || loadedTurn;
+    });
+
+    return [...mergedTurns.flat(), ...remainingMessages];
+}
+
+export async function reloadChat(
+    chat: Pick<AiHubChatI, 'id' | 'threadId'>,
+    workspaceId: number,
+    queryClient: QueryClient
+): Promise<boolean> {
+    const shownMessages = aiHubStore.getState().messages;
+
+    try {
+        const [loadedMessages, activeRunId] = await loadChat(chat, workspaceId, queryClient);
+
+        const {chatId, messages} = aiHubStore.getState();
+
+        if (
+            chatId !== chat.threadId ||
+            messages !== shownMessages ||
+            isChatRunning(aiHubRunStateStore.getState(), chat.threadId)
+        ) {
+            return false;
+        }
+
+        aiHubChatsStore.getState().clearActivityState(chat.threadId);
+
+        showRunState(chat.threadId, loadedMessages, activeRunId);
+
+        aiChatToolCallStore.getState().resetForChat(chat.threadId);
+
+        aiHubStore.setState((state) => ({
+            messages: loadedMessages,
+            transcriptGeneration: state.transcriptGeneration + 1,
+        }));
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
 export async function showChat(
     chat: Pick<AiHubChatI, 'id' | 'threadId'>,
     workspaceId: number,
@@ -749,30 +851,33 @@ export async function showChat(
 
     aiHubChatsStore.getState().setCurrentChatId(chat.id);
 
+    const previousRunId = aiHubRunStateStore.getState().runIdByChat[chat.threadId];
+
     onFocused?.();
 
     try {
-        const [loadedMessages, activeRunId] = await Promise.all([
-            loadChatTranscript({chatId: chat.id, queryClient, workspaceId}),
-            fetchActiveRunId(chat.id, workspaceId),
-        ]);
+        const [loadedMessages, activeRunId] = await loadChat(chat, workspaceId, queryClient);
 
         if (aiHubStore.getState().chatId === chat.threadId) {
-            if (activeRunId) {
-                const aiHubRunState = aiHubRunStateStore.getState();
+            const runState = aiHubRunStateStore.getState();
+            const runId = runState.runIdByChat[chat.threadId];
 
-                aiHubRunState.setChatRunId(chat.threadId, activeRunId);
-                aiHubRunState.setChatRunning(chat.threadId, true);
-            } else if (hasPendingToolApproval(loadedMessages) || hasOpenWorkflowApproval(loadedMessages, Date.now())) {
-                aiHubChatsStore.getState().setActivityState(chat.threadId, 'paused');
+            const turnStarted = runId !== previousRunId;
+
+            if (!turnStarted || !isChatRunning(runState, chat.threadId)) {
+                showRunState(chat.threadId, loadedMessages, turnStarted && activeRunId === runId ? null : activeRunId);
             }
 
-            aiHubStore.setState((state) => ({
-                messages: [...loadedMessages, ...state.messages],
-                messagesLoading: false,
-            }));
+            const shownMessages = aiHubStore.getState().messages;
 
-            aiChatToolCallStore.getState().shiftMessageIndexes(chat.threadId, loadedMessages.length);
+            const mergedMessages = mergeShownTurns(loadedMessages, shownMessages);
+
+            aiHubStore.setState({messages: mergedMessages, messagesLoading: false});
+
+            aiChatToolCallStore.getState().moveMessageIndexes(
+                chat.threadId,
+                shownMessages.map((shownMessage) => mergedMessages.indexOf(shownMessage))
+            );
         }
 
         return true;

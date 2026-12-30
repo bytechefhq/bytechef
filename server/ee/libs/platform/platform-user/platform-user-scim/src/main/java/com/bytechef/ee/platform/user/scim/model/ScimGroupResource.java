@@ -7,8 +7,10 @@
 
 package com.bytechef.ee.platform.user.scim.model;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 
 /**
  * SCIM 2.0 Group resource (RFC 7643 Section 4.2).
@@ -17,13 +19,15 @@ import java.util.List;
  *
  * @author Ivica Cardic
  */
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @SuppressFBWarnings("EI")
-public record ScimGroup(
+public record ScimGroupResource(
     List<String> schemas,
-    String id,
+    @Nullable String id,
+    @Nullable String externalId,
     String displayName,
-    List<ScimMember> members,
-    ScimMeta meta) {
+    @Nullable List<ScimMember> members,
+    @Nullable ScimMeta meta) {
 
     public static final String SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group";
 }

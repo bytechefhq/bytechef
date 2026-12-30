@@ -7,25 +7,33 @@
 
 package com.bytechef.ee.platform.user.scim.web.rest;
 
+import com.bytechef.ee.platform.user.domain.ScimGroup;
+import com.bytechef.ee.platform.user.domain.ScimGroupMember;
+import com.bytechef.ee.platform.user.domain.ScimGroupUpdate;
 import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.exception.ScimBadRequestException;
 import com.bytechef.ee.platform.user.scim.facade.ScimGroupFacade;
 import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser;
-import com.bytechef.ee.platform.user.scim.filter.ScimFilterParser.ScimFilter;
-import com.bytechef.ee.platform.user.scim.model.ScimGroup;
+import com.bytechef.ee.platform.user.scim.filter.ScimGroupFilter;
+import com.bytechef.ee.platform.user.scim.model.ScimGroupResource;
 import com.bytechef.ee.platform.user.scim.model.ScimListResponse;
+import com.bytechef.ee.platform.user.scim.model.ScimMember;
 import com.bytechef.ee.platform.user.scim.model.ScimMeta;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
-import com.bytechef.platform.user.domain.Authority;
-import com.bytechef.platform.user.service.AuthorityService;
+import com.bytechef.ee.platform.user.scim.util.ScimGroupIds;
+import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.function.Predicate;
+import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -50,12 +58,13 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnScim
 class ScimGroupController {
 
-    private final AuthorityService authorityService;
+    private static final String GROUP = "Group";
+    private static final String MEMBERS = "members";
+
     private final ScimGroupFacade scimGroupFacade;
 
     @SuppressFBWarnings("EI")
-    ScimGroupController(AuthorityService authorityService, ScimGroupFacade scimGroupFacade) {
-        this.authorityService = authorityService;
+    ScimGroupController(ScimGroupFacade scimGroupFacade) {
         this.scimGroupFacade = scimGroupFacade;
     }
 
@@ -63,92 +72,125 @@ class ScimGroupController {
     ResponseEntity<Object> listGroups(
         @RequestParam(defaultValue = "1") int startIndex,
         @RequestParam(defaultValue = "100") int count,
-        @RequestParam(required = false) String filter) {
+        @RequestParam(required = false) String filter,
+        @RequestParam(required = false) String excludedAttributes) {
 
-        Predicate<Authority> authorityPredicate = authority -> true;
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+        boolean membersIncluded = isMembersIncluded(excludedAttributes);
+        int normalizedStartIndex = ScimPagination.normalizeStartIndex(startIndex);
+        int normalizedCount = ScimPagination.normalizeCount(count);
 
         if (filter != null && !filter.isBlank()) {
-            ScimFilter scimFilter = ScimFilterParser.parse(filter);
+            ScimGroupFilter scimGroupFilter = ScimFilterParser.parseGroupFilter(filter);
 
-            if (scimFilter == null || !"displayName".equalsIgnoreCase(scimFilter.attributeName())) {
+            if (scimGroupFilter == null) {
                 return ScimErrors.invalidFilter(filter);
             }
 
-            String displayName = scimFilter.value();
+            ScimListResponse<ScimGroup> scimGroupListResponse = ScimListResponse.slice(
+                scimGroupFacade.getGroups(identityProviderId, scimGroupFilter), normalizedStartIndex, normalizedCount);
 
-            authorityPredicate = authority -> displayName.equalsIgnoreCase(authority.getName());
+            return ResponseEntity.ok(
+                ScimListResponse.of(
+                    toScimGroupResources(identityProviderId, scimGroupListResponse.resources(), membersIncluded),
+                    scimGroupListResponse.totalResults(), normalizedStartIndex));
         }
 
-        List<Authority> authorities = authorityService.getAuthorities();
+        if (normalizedCount == 0) {
+            return ResponseEntity.ok(
+                ScimListResponse.of(
+                    List.of(), scimGroupFacade.countGroups(identityProviderId), normalizedStartIndex));
+        }
 
-        List<ScimGroup> groups = authorities
-            .stream()
-            .filter(authorityPredicate)
-            .sorted(Comparator.comparing(Authority::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-            .map(this::toScimGroup)
-            .toList();
+        Page<ScimGroup> scimGroupPage = scimGroupFacade.getGroups(
+            identityProviderId, ScimOffsetPageRequest.of(normalizedStartIndex, normalizedCount));
 
         return ResponseEntity.ok(
-            ScimListResponse.slice(
-                groups, ScimPagination.normalizeStartIndex(startIndex), ScimPagination.normalizeCount(count)));
+            ScimListResponse.of(
+                toScimGroupResources(identityProviderId, scimGroupPage.getContent(), membersIncluded),
+                scimGroupPage.getTotalElements(), normalizedStartIndex));
     }
 
     @GetMapping("/{id}")
-    ResponseEntity<Object> getGroup(@PathVariable long id) {
-        Optional<Authority> authority = authorityService.fetchAuthority(id);
+    ResponseEntity<Object> getGroup(
+        @PathVariable String id, @RequestParam(required = false) String excludedAttributes) {
 
-        if (authority.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("Group", String.valueOf(id)));
-        }
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
 
-        return ResponseEntity.ok(toScimGroup(authority.get()));
+        Optional<ScimGroup> scimGroupOptional = ScimGroupIds.parse(id)
+            .flatMap(groupId -> scimGroupFacade.fetchGroup(identityProviderId, groupId));
+
+        return toResponse(identityProviderId, id, scimGroupOptional, isMembersIncluded(excludedAttributes));
     }
 
     @PostMapping
-    ResponseEntity<ScimGroup> createGroup(@RequestBody ScimGroup scimGroup) {
-        ScimGroupFacade.validate(scimGroup);
+    ResponseEntity<Object> createGroup(@RequestBody ScimGroupResource scimGroupResource) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
 
-        Authority createdAuthority = scimGroupFacade.createGroup(scimGroup);
+        ScimGroupFacade.validate(scimGroupResource);
+
+        ScimGroupUpdate scimGroupUpdate = scimGroupFacade.createGroup(identityProviderId, scimGroupResource);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-            .body(toScimGroup(createdAuthority));
+            .body(toScimGroupResource(identityProviderId, scimGroupUpdate.scimGroup(), true));
     }
 
     @PutMapping("/{id}")
-    ResponseEntity<Object> replaceGroup(@PathVariable long id, @RequestBody ScimGroup scimGroup) {
-        ScimGroupFacade.validate(scimGroup);
+    ResponseEntity<Object> replaceGroup(
+        @PathVariable String id, @RequestBody ScimGroupResource scimGroupResource) {
 
-        Optional<Authority> updatedAuthority = scimGroupFacade.replaceGroup(id, scimGroup);
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
 
-        if (updatedAuthority.isEmpty()) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND)
-                .body(notFoundError("Group", String.valueOf(id)));
-        }
+        ScimGroupFacade.validate(scimGroupResource);
 
-        return ResponseEntity.ok(toScimGroup(updatedAuthority.get()));
+        Optional<ScimGroup> scimGroupOptional = ScimGroupIds.parse(id)
+            .flatMap(groupId -> scimGroupFacade.replaceGroup(identityProviderId, groupId, scimGroupResource))
+            .map(ScimGroupUpdate::scimGroup);
+
+        return toResponse(identityProviderId, id, scimGroupOptional, true);
     }
 
-    @SuppressWarnings("PMD.UnusedFormalParameter")
     @PatchMapping("/{id}")
-    ResponseEntity<Object> patchGroup(@PathVariable long id, @RequestBody ScimPatchRequest patchRequest) {
-        return ResponseEntity.status(HttpStatus.NOT_IMPLEMENTED)
-            .body(
-                Map.of(
-                    "schemas", List.of("urn:ietf:params:scim:api:messages:2.0:Error"),
-                    "detail", "PATCH operation is not supported for Group resources",
-                    "status", "501"));
-    }
+    ResponseEntity<Object> patchGroup(@PathVariable String id, @RequestBody ScimPatchRequest patchRequest) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
 
-    @DeleteMapping("/{id}")
-    ResponseEntity<Void> deleteGroup(@PathVariable long id) {
-        if (!scimGroupFacade.deleteGroup(id)) {
-            return ResponseEntity.notFound()
-                .build();
+        ScimGroupFacade.validate(patchRequest);
+
+        Optional<ScimGroupUpdate> scimGroupUpdateOptional = ScimGroupIds.parse(id)
+            .flatMap(groupId -> scimGroupFacade.patchGroup(identityProviderId, groupId, patchRequest));
+
+        if (scimGroupUpdateOptional.isEmpty()) {
+            return ScimErrors.notFound(GROUP, id);
         }
 
         return ResponseEntity.noContent()
             .build();
+    }
+
+    @DeleteMapping("/{id}")
+    ResponseEntity<Object> deleteGroup(@PathVariable String id) {
+        long identityProviderId = ScimClientAuthentication.getCurrentIdentityProviderId();
+
+        boolean deleted = ScimGroupIds.parse(id)
+            .map(groupId -> scimGroupFacade.deleteGroup(identityProviderId, groupId))
+            .orElse(false);
+
+        if (!deleted) {
+            return ScimErrors.notFound(GROUP, id);
+        }
+
+        return ResponseEntity.noContent()
+            .build();
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> handleAuthenticationException() {
+        return ScimErrors.unauthorized();
+    }
+
+    @ExceptionHandler(DuplicateKeyException.class)
+    ResponseEntity<Object> handleConflict() {
+        return ScimErrors.uniqueness("A group with the same displayName already exists");
     }
 
     @ExceptionHandler(ScimBadRequestException.class)
@@ -156,18 +198,84 @@ class ScimGroupController {
         return ScimErrors.badRequest(scimBadRequestException);
     }
 
-    private Map<String, Object> notFoundError(String resourceType, String id) {
-        return Map.of(
-            "schemas", List.of("urn:ietf:params:scim:api:messages:2.0:Error"),
-            "detail", resourceType + " " + id + " not found",
-            "status", "404");
+    private static boolean isMembersIncluded(@Nullable String excludedAttributes) {
+        if (excludedAttributes == null) {
+            return true;
+        }
+
+        for (String excludedAttribute : excludedAttributes.split(",")) {
+            String attributeName = excludedAttribute.strip();
+
+            if (MEMBERS.equalsIgnoreCase(attributeName) ||
+                attributeName.equalsIgnoreCase(ScimGroupResource.SCHEMA + ":" + MEMBERS)) {
+
+                return false;
+            }
+        }
+
+        return true;
     }
 
-    private ScimGroup toScimGroup(Authority authority) {
-        ScimMeta meta = new ScimMeta(
-            "Group", null, null, "/api/scim/v2/Groups/" + authority.getId());
+    private ResponseEntity<Object> toResponse(
+        long identityProviderId, String id, Optional<ScimGroup> scimGroupOptional, boolean membersIncluded) {
 
-        return new ScimGroup(
-            List.of(ScimGroup.SCHEMA), String.valueOf(authority.getId()), authority.getName(), List.of(), meta);
+        if (scimGroupOptional.isEmpty()) {
+            return ScimErrors.notFound(GROUP, id);
+        }
+
+        return ResponseEntity.ok(toScimGroupResource(identityProviderId, scimGroupOptional.get(), membersIncluded));
+    }
+
+    private ScimGroupResource toScimGroupResource(
+        long identityProviderId, ScimGroup scimGroup, boolean membersIncluded) {
+
+        List<ScimGroupResource> scimGroupResources = toScimGroupResources(
+            identityProviderId, List.of(scimGroup), membersIncluded);
+
+        return scimGroupResources.getFirst();
+    }
+
+    private List<ScimGroupResource> toScimGroupResources(
+        long identityProviderId, List<ScimGroup> scimGroups, boolean membersIncluded) {
+
+        if (!membersIncluded) {
+            return scimGroups.stream()
+                .map(scimGroup -> toScimGroupResource(scimGroup, null))
+                .toList();
+        }
+
+        List<Long> ids = scimGroups.stream()
+            .map(ScimGroup::getId)
+            .toList();
+
+        Map<Long, List<ScimMember>> scimMembers = scimGroupFacade.getMembers(identityProviderId, ids)
+            .stream()
+            .collect(
+                Collectors.groupingBy(
+                    ScimGroupMember::scimGroupId,
+                    Collectors.mapping(ScimGroupController::toScimMember, Collectors.toList())));
+
+        return scimGroups.stream()
+            .map(scimGroup -> toScimGroupResource(
+                scimGroup, scimMembers.getOrDefault(scimGroup.getId(), List.of())))
+            .toList();
+    }
+
+    private static ScimGroupResource toScimGroupResource(
+        ScimGroup scimGroup, @Nullable List<ScimMember> scimMembers) {
+
+        String id = ScimGroupIds.toPublicId(scimGroup.getId());
+
+        ScimMeta scimMeta = new ScimMeta(
+            GROUP, Objects.toString(scimGroup.getCreatedDate(), null),
+            Objects.toString(scimGroup.getLastModifiedDate(), null), "/api/scim/v2/Groups/" + id);
+
+        return new ScimGroupResource(
+            List.of(ScimGroupResource.SCHEMA), id, scimGroup.getExternalId(),
+            scimGroup.getDisplayName(), scimMembers, scimMeta);
+    }
+
+    private static ScimMember toScimMember(ScimGroupMember scimGroupMember) {
+        return new ScimMember(String.valueOf(scimGroupMember.userId()), null, null, scimGroupMember.userName());
     }
 }

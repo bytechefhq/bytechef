@@ -19,7 +19,9 @@ package com.bytechef.automation.configuration.repository;
 import com.bytechef.automation.configuration.domain.WorkspaceApiKey;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.jdbc.repository.query.Query;
 import org.springframework.data.repository.ListCrudRepository;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -27,6 +29,9 @@ import org.springframework.stereotype.Repository;
  */
 @Repository
 public interface WorkspaceApiKeyRepository extends ListCrudRepository<WorkspaceApiKey, Long> {
+
+    @Query("SELECT * FROM workspace_api_key WHERE api_key_id IN (SELECT id FROM api_key WHERE user_id = :userId)")
+    List<WorkspaceApiKey> findAllByApiKeyUserId(@Param("userId") long userId);
 
     List<WorkspaceApiKey> findAllByWorkspaceId(long workspaceId);
 

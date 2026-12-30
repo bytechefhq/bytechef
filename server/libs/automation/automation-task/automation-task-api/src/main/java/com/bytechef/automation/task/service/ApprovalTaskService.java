@@ -54,6 +54,8 @@ public interface ApprovalTaskService {
      */
     ApprovalTask resolve(ApprovalTask approvalTask);
 
+    void unassignUserApprovalTasks(long userId);
+
     /**
      * Updates the editable fields of a task; its status may only move between OPEN and IN_PROGRESS.
      *

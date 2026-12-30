@@ -12,6 +12,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.security.web.authentication.LoginUserDetailsLoader;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.tenant.TenantContext;
 import com.bytechef.tenant.service.TenantService;
@@ -37,7 +38,8 @@ import org.springframework.security.core.userdetails.UsernameNotFoundException;
  *
  * @author Ivica Cardic
  */
-public class MultiTenantUserDetailsService implements UserDetailsService, ApplicationContextAware {
+public class MultiTenantUserDetailsService
+    implements UserDetailsService, LoginUserDetailsLoader, ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(MultiTenantUserDetailsService.class);
 
@@ -50,6 +52,13 @@ public class MultiTenantUserDetailsService implements UserDetailsService, Applic
     public MultiTenantUserDetailsService(AuthorityService authorityService, TenantService tenantService) {
         this.authorityService = authorityService;
         this.tenantService = tenantService;
+    }
+
+    @Override
+    public UserDetails loadUserByLogin(String tenantId, String login) {
+        return TenantContext.callWithTenantId(tenantId, () -> getUserService().fetchUserByLogin(login))
+            .map(user -> createSpringSecurityUser(login, user, tenantId))
+            .orElseThrow(() -> new UsernameNotFoundException("User " + login + " was not found in the database"));
     }
 
     @Override

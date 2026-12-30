@@ -3,6 +3,7 @@ import {describe, expect, it} from 'vitest';
 
 import {
     applyWorkflowApprovalDecisions,
+    getUndecidedWorkflowApprovalIds,
     hasOpenWorkflowApproval,
     toApprovalRequestData,
     toApprovalRequestPart,
@@ -53,5 +54,53 @@ describe('an answered form', () => {
 
         expect(hasOpenWorkflowApproval(answeredMessages, 0)).toBe(false);
         expect(answeredMessages[0].content).toMatchObject([{data: {answered: true, requestKind: 'FORM'}}]);
+    });
+});
+
+describe('a request that was closed elsewhere', () => {
+    const toMessages = (...requests: Record<string, unknown>[]) =>
+        requests.map((request) => ({
+            content: [{data: {kind: 'approval-request', ...request}, type: 'data-approval-request'}],
+            role: 'assistant',
+        })) as unknown as ThreadMessageLike[];
+
+    it('reads a closed decision', () => {
+        expect(toWorkflowApprovalDecision({closed: true, resumeId: 'abc123'})).toEqual({
+            closed: true,
+            resumeId: 'abc123',
+        });
+        expect(toWorkflowApprovalDecision({closed: true, closedRun: 'ENDED', resumeId: 'abc123'})).toEqual({
+            closed: true,
+            closedRun: 'ENDED',
+            resumeId: 'abc123',
+        });
+        expect(toWorkflowApprovalDecision({closed: true, closedRun: 'LOST', resumeId: 'abc123'})).toEqual({
+            closed: true,
+            resumeId: 'abc123',
+        });
+        expect(toWorkflowApprovalDecision({closed: false, resumeId: 'abc123'})).toBeNull();
+    });
+
+    it('lists expired and working requests as undecided, closed ones not', () => {
+        const messages = toMessages(
+            {resumeId: 'open'},
+            {expiresAt: '2020-01-01T00:00:00Z', resumeId: 'expired'},
+            {resumeId: 'working', working: true},
+            {closed: true, resumeId: 'closed'},
+            {answered: true, resumeId: 'answered'},
+            {approved: false, resumeId: 'discarded'}
+        );
+
+        expect(getUndecidedWorkflowApprovalIds([...messages, {content: 'Hello', role: 'assistant'}])).toEqual([
+            'open',
+            'expired',
+            'working',
+        ]);
+    });
+
+    it('does not count a closed or working request as open', () => {
+        expect(hasOpenWorkflowApproval(toMessages({closed: true, resumeId: 'abc123'}), 0)).toBe(false);
+        expect(hasOpenWorkflowApproval(toMessages({resumeId: 'abc123', working: true}), 0)).toBe(false);
+        expect(hasOpenWorkflowApproval(toMessages({resumeId: 'abc123'}), 0)).toBe(true);
     });
 });

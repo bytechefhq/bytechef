@@ -30,11 +30,11 @@ import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeams
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.CHANNEL_ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.CONVERSATION_TYPE;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.FROM_AAD_OBJECT_ID;
+import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.FROM_ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.FROM_NAME;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.ID;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.NAME;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.SERVICE_URL;
-import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.TEXT;
 import static com.bytechef.component.microsoft.teams.bot.constant.MicrosoftTeamsBotConstants.TYPE;
 
 import com.bytechef.component.definition.ComponentDsl.ModifiableTriggerDefinition;
@@ -46,6 +46,7 @@ import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.component.definition.TriggerDefinition.WebhookBody;
 import com.bytechef.component.definition.TriggerDefinition.WebhookMethod;
 import com.bytechef.component.definition.TriggerDefinition.WebhookValidateResponse;
+import com.bytechef.platform.botframework.BotFrameworkMessages;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier.Invalid;
 import com.bytechef.platform.botframework.BotFrameworkTokenVerifier.NotEndorsed;
@@ -54,10 +55,7 @@ import com.bytechef.platform.botframework.BotFrameworkTokenVerifier.Verification
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import org.apache.commons.lang3.StringUtils;
-import org.apache.commons.text.StringEscapeUtils;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -67,8 +65,6 @@ import org.slf4j.LoggerFactory;
  */
 public class MicrosoftTeamsBotNewMessageTrigger {
 
-    private static final String BOT_ID_PREFIX = "28:";
-    private static final Pattern MENTION_PATTERN = Pattern.compile("<at\\b[^<>]*>([^<]*)</at>");
     private static final String MESSAGE_ACTIVITY_TYPE = "message";
 
     private static final Logger log = LoggerFactory.getLogger(MicrosoftTeamsBotNewMessageTrigger.class);
@@ -86,6 +82,8 @@ public class MicrosoftTeamsBotNewMessageTrigger {
                         .description("Microsoft Teams address to send replies to."),
                     string(ACTIVITY_ID)
                         .description("ID of the message."),
+                    string(FROM_ID)
+                        .description("Microsoft Teams ID of the user."),
                     string(FROM_AAD_OBJECT_ID)
                         .description("Microsoft Entra object ID of the user; empty when Teams does not send it."),
                     string(FROM_NAME)
@@ -96,6 +94,7 @@ public class MicrosoftTeamsBotNewMessageTrigger {
                         .description("ID of the channel; empty outside a channel."))))
         .agentRequest(
             agentRequest()
+                .personId(FROM_ID)
                 .threadId(SERVICE_URL))
         .webhookRequest(MicrosoftTeamsBotNewMessageTrigger::webhookRequest)
         .webhookValidateWithConnection(
@@ -114,15 +113,12 @@ public class MicrosoftTeamsBotNewMessageTrigger {
 
         Map<?, ?> conversation = getMap(activity, "conversation");
         Map<?, ?> from = getMap(activity, "from");
-        String recipientId = getString(getMap(activity, "recipient"), ID);
 
-        String conversationId = getString(conversation, ID);
-
-        if (!isMessage(activity) || conversationId.isBlank() || !isPerson(from, recipientId)) {
+        if (!BotFrameworkMessages.isPersonMessage(activity)) {
             return List.of();
         }
 
-        String message = getMessage(activity, recipientId);
+        String message = BotFrameworkMessages.getText(activity);
 
         if (message.isEmpty()) {
             return List.of();
@@ -130,11 +126,12 @@ public class MicrosoftTeamsBotNewMessageTrigger {
 
         return List.of(
             Map.of(
-                CONVERSATION_ID, conversationId,
+                CONVERSATION_ID, getString(conversation, ID),
                 MESSAGE, message,
                 ATTACHMENTS, List.of(),
                 SERVICE_URL, getString(activity, SERVICE_URL),
                 ACTIVITY_ID, getString(activity, ID),
+                FROM_ID, getString(from, ID),
                 FROM_AAD_OBJECT_ID, getString(from, "aadObjectId"),
                 FROM_NAME, getString(from, NAME),
                 CONVERSATION_TYPE, getString(conversation, "conversationType"),
@@ -200,64 +197,17 @@ public class MicrosoftTeamsBotNewMessageTrigger {
         return map.get(key) instanceof Map<?, ?> value ? value : Map.of();
     }
 
-    private static String getMessage(Map<?, ?> activity, String recipientId) {
-        String text = getString(activity, TEXT);
-
-        if (activity.get("entities") instanceof List<?> entities) {
-            for (Object entity : entities) {
-                if (entity instanceof Map<?, ?> mention && isMentionOf(mention, recipientId)) {
-                    text = removeMention(text, mention);
-                }
-            }
-        }
-
-        Matcher matcher = MENTION_PATTERN.matcher(text);
-
-        String message = StringEscapeUtils.unescapeHtml4(matcher.replaceAll("$1"));
-
-        return StringUtils.strip(message.replace(' ', ' '));
-    }
-
     private static String getString(Map<?, ?> map, String key) {
         return map.get(key) instanceof String value ? value : "";
-    }
-
-    private static boolean isMentionOf(Map<?, ?> mention, String id) {
-        Map<?, ?> mentioned = getMap(mention, "mentioned");
-
-        return "mention".equals(mention.get(TYPE)) && !id.isEmpty() && id.equals(mentioned.get(ID));
     }
 
     private static boolean isMessage(Map<?, ?> activity) {
         return MESSAGE_ACTIVITY_TYPE.equals(activity.get(TYPE));
     }
 
-    private static boolean isPerson(Map<?, ?> from, String recipientId) {
-        String fromId = getString(from, ID);
-
-        return !fromId.isBlank() && !fromId.equals(recipientId) && !fromId.startsWith(BOT_ID_PREFIX) &&
-            !"bot".equals(from.get("role"));
-    }
-
     private static WebhookValidateResponse reject(WebhookValidateResponse webhookValidateResponse, String reason) {
         log.warn("Rejected a Microsoft Teams webhook call: {}", reason);
 
         return webhookValidateResponse;
-    }
-
-    private static String removeMention(String text, Map<?, ?> mention) {
-        String mentionText = getString(mention, TEXT);
-
-        if (!mentionText.isBlank() && text.contains(mentionText)) {
-            return text.replace(mentionText, "");
-        }
-
-        String name = getString(getMap(mention, "mentioned"), NAME);
-
-        Matcher matcher = MENTION_PATTERN.matcher(text);
-
-        return matcher.replaceAll(
-            matchResult -> name.equals(StringEscapeUtils.unescapeHtml4(matchResult.group(1)))
-                ? "" : Matcher.quoteReplacement(matchResult.group()));
     }
 }

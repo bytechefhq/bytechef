@@ -2,13 +2,14 @@ import Button from '@/components/Button/Button';
 import LazyLoadSVG from '@/components/LazyLoadSVG/LazyLoadSVG';
 import {Select, SelectContent, SelectItem, SelectTrigger, SelectValue} from '@/components/Select/Select';
 import {Label} from '@/components/ui/label';
+import ComponentRuleFieldLabel from '@/ee/pages/settings/automation/ai/rules/components/ComponentRuleFieldLabel';
 import ComponentConfigDialog, {
     type ComponentConfigDialogValuesI,
 } from '@/shared/components/component-config/ComponentConfigDialog';
+import useApprovalChannelDefinitions from '@/shared/hooks/useApprovalChannelDefinitions';
 import {type ComponentRuleApprovalChannelInput} from '@/shared/middleware/graphql';
-import {useGetRootComponentClusterElementDefinitions} from '@/shared/queries/platform/clusterElementDefinitions.queries';
 import {PlusIcon, SettingsIcon, Trash2Icon} from 'lucide-react';
-import {useMemo, useState} from 'react';
+import {useState} from 'react';
 
 const EXCLUDED_COMPONENT_NAMES = ['approvalTask', 'chat'];
 
@@ -29,19 +30,7 @@ const ComponentRuleApprovalChannelsField = ({
     const [selectedChannelKey, setSelectedChannelKey] = useState<string>('');
     const [showAddDialog, setShowAddDialog] = useState<boolean>(false);
 
-    const {data: clusterElementDefinitions} = useGetRootComponentClusterElementDefinitions({
-        clusterElementType: 'approvalChannels',
-        rootComponentName: 'aiAgent',
-        rootComponentVersion: 1,
-    });
-
-    const channelDefinitions = useMemo(
-        () =>
-            (clusterElementDefinitions ?? []).filter(
-                (clusterElementDefinition) => !EXCLUDED_COMPONENT_NAMES.includes(clusterElementDefinition.componentName)
-            ),
-        [clusterElementDefinitions]
-    );
+    const channelDefinitions = useApprovalChannelDefinitions(EXCLUDED_COMPONENT_NAMES);
 
     const findChannelDefinition = (channelKey: string) =>
         channelDefinitions.find(
@@ -49,7 +38,7 @@ const ComponentRuleApprovalChannelsField = ({
         );
 
     const getChannelLabel = (approvalChannel: ComponentRuleApprovalChannelInput) =>
-        findChannelDefinition(toChannelKey(approvalChannel.componentName, approvalChannel.clusterElementName))?.title ||
+        findChannelDefinition(toChannelKey(approvalChannel.componentName, approvalChannel.clusterElementName))?.label ||
         approvalChannel.componentName;
 
     const selectedChannelDefinition = findChannelDefinition(selectedChannelKey);
@@ -93,7 +82,10 @@ const ComponentRuleApprovalChannelsField = ({
     return (
         <fieldset className="flex flex-col gap-2 border-0">
             <div className="flex items-center justify-between">
-                <Label>Approval channels</Label>
+                <ComponentRuleFieldLabel
+                    explanation="Every request is listed under Approval Tasks, where an admin decides it. Channels announce it elsewhere too. The person who started the run cannot approve it when signed in to ByteChef, but a channel does not recognize them."
+                    label="Approval channels"
+                />
 
                 <Button
                     disabled={workspaceId == null}
@@ -158,15 +150,14 @@ const ComponentRuleApprovalChannelsField = ({
             )}
 
             <p className="text-xs text-muted-foreground">
-                Every request is listed under Approval Tasks, where an admin decides it. Add channels to announce it
-                elsewhere too. In Slack, Telegram, Discord and WhatsApp, anyone who can press the buttons of the message
-                can approve, admin or not, so pick a channel only your approvers can see. The person who started the run
-                cannot approve it when signed in to ByteChef, but a channel does not recognize them.
+                Anyone who can press the buttons in Slack, Telegram, Discord, WhatsApp or Microsoft Teams Bot can
+                approve, admin or not. Pick a channel only your approvers can see.
             </p>
 
             {showAddDialog && workspaceId != null && (
                 <ComponentConfigDialog
                     description="Choose a channel, then set the connection and properties it uses."
+                    hideFromAi
                     onClose={closeAddDialog}
                     onSubmit={handleAddSubmit}
                     open
@@ -188,7 +179,7 @@ const ComponentRuleApprovalChannelsField = ({
 
                                         return (
                                             <SelectItem key={channelKey} value={channelKey}>
-                                                {channelDefinition.title || channelDefinition.componentName}
+                                                {channelDefinition.label}
                                             </SelectItem>
                                         );
                                     })}
@@ -204,7 +195,7 @@ const ComponentRuleApprovalChannelsField = ({
                                   componentName: selectedChannelDefinition.componentName,
                                   componentVersion: selectedChannelDefinition.componentVersion,
                                   kind: 'CLUSTER_ELEMENT',
-                                  title: selectedChannelDefinition.title,
+                                  title: selectedChannelDefinition.label,
                               }
                             : null
                     }
@@ -215,6 +206,7 @@ const ComponentRuleApprovalChannelsField = ({
 
             {editingApprovalChannel && workspaceId != null && (
                 <ComponentConfigDialog
+                    hideFromAi
                     initialValues={{
                         connectionId: editingApprovalChannel.connectionId ?? null,
                         parameters: (editingApprovalChannel.parameters ?? {}) as Record<string, unknown>,

@@ -1,6 +1,6 @@
 import Button from '@/components/Button/Button';
 import {Input} from '@/components/Input/Input';
-import {Form, FormControl, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
+import {Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage} from '@/components/ui/form';
 import {useAccountStore} from '@/pages/account/settings/stores/useAccountStore';
 import {useAuthenticationStore} from '@/shared/stores/useAuthenticationStore';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -114,8 +114,17 @@ const AccountProfileDetails = () => {
                                     <FormLabel>Email</FormLabel>
 
                                     <FormControl>
-                                        <Input placeholder="m@example.com" type="email" {...field} />
+                                        <Input
+                                            placeholder="m@example.com"
+                                            readOnly={account.emailManaged}
+                                            type="email"
+                                            {...field}
+                                        />
                                     </FormControl>
+
+                                    {account.emailManaged && (
+                                        <FormDescription>Your identity provider manages this email.</FormDescription>
+                                    )}
 
                                     <FormMessage />
                                 </FormItem>
