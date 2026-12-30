@@ -321,7 +321,7 @@ class SsoMultiTenantSignInIntTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "jane@example.com", "Jane@Example.com", " jane@example.com "
+        "jane@example.com", "Jane@Example.com", " jane@example.com ", "jane", " JANE "
     })
     void testPasswordSignInIsBlockedOnlyInTheTenantThatEnforcesSso(String username) throws Exception {
         createIdentityProvider(FIRST_TENANT_ID, Protocol.OIDC, "example.com", true);
@@ -331,6 +331,7 @@ class SsoMultiTenantSignInIntTest {
 
         signInWithPassword(username).andExpect(status().isForbidden());
         signInWithPassword("john@example.com").andExpect(status().isOk());
+        signInWithPassword("john").andExpect(status().isOk());
         signInWithPassword("unknown@example.com").andExpect(status().isOk());
     }
 

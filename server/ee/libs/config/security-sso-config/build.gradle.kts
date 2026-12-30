@@ -1,4 +1,5 @@
 dependencies {
+    implementation(libs.commons.validator)
     compileOnly("jakarta.servlet:jakarta.servlet-api")
 
     implementation("org.slf4j:slf4j-api")
