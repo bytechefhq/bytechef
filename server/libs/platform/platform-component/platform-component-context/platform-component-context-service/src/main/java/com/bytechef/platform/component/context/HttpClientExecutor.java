@@ -230,7 +230,8 @@ class HttpClientExecutor {
 
             // Cut before masking, so the cost of the patterns does not grow with the size of the body
 
-            description = maskSensitiveText(connectionValueMasker.cut(text, MAX_LOGGED_BODY_LENGTH));
+            description = maskSensitiveText(
+                connectionValueMasker.mask(connectionValueMasker.cut(text, MAX_LOGGED_BODY_LENGTH)));
 
             return text.length() > MAX_LOGGED_BODY_LENGTH ? truncate(description, text.length()) : description;
         }
@@ -561,9 +562,9 @@ class HttpClientExecutor {
      * Renders a request URI for the execution log with the values of credential-like query parameters and of the query
      * parameters of the connection masked. The log entry masks the secrets that the path repeats.
      */
-    private static String describeUri(URI uri, ConnectionValueMasker connectionValueMasker) {
+    static String describeUri(URI uri, ConnectionValueMasker connectionValueMasker) {
         Matcher formPairMatcher = SENSITIVE_FORM_PAIR_PATTERN.matcher(
-            connectionValueMasker.maskQuery(uri.toString()));
+            connectionValueMasker.maskQuery(connectionValueMasker.mask(uri.toString())));
 
         return formPairMatcher.replaceAll("$1" + Matcher.quoteReplacement(ConnectionValueMasker.MASK));
     }
