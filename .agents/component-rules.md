@@ -117,6 +117,29 @@ pins it.
   `ClusterElementToolCallback.TOOL_CONTEXT_THROW_REFUSAL_KEY`, so the refusal is thrown and the approval ends as
   `FAILED`.
 
+### Other elements of a disabled component
+
+`ClusterElementEnabledChecker` runs at the start of every step, resume and code call, inside
+`ActionDefinitionServiceImpl.executePerform` and `executePerformForPolyglot`, and walks the step's elements at every
+depth. The first disabled element throws `ComponentDisabledException`, before anything is opened or sent. It is not in
+`getClusterElement`, so definitions, options and validation go on working in the editor.
+
+| Element type key | What happens when it is disabled |
+|---|---|
+| `model`, `chatMemory`, `rag`, `guardrails`, `checkForViolations`, `sanitizeText`, `vectorStore`, `embedding`, `documentRetriever`, `documentJoiner`, `documentPostProcessor`, `queryAugmenter`, `queryExpander`, `queryTransformer`, `dataSource`, `documentReader`, `documentTransformer`, `source`, `processor`, `destination`, `mcpServers`, `subagent` | The step is refused |
+| `tools` | The tool is not refused here, `executeTool` does that. Elements below an enabled tool are checked, below a disabled one they are not |
+| `approvalChannels`, `typingIndicators` | Skipped; `executeApprovalChannel` counts a disabled channel as a failed delivery |
+| Any other key, a new one included | The step is refused |
+
+- Only the types that the step's action, or the parent element, declares are checked. The editor keeps elements whose
+  slot is gone (a vector store step changed from Load to Search keeps its document reader); they never run, so they are
+  only logged. When the definition is not in the registry, every key is checked.
+- Without a `ComponentVisibilityProvider` (Community Edition, `runtime-job-app`) or without elements the check returns
+  at once. A check that fails stops the step.
+- A judge of an evaluation resolves its model outside a step, so `AiAgentEvalRunExecutor` asks
+  `ClusterElementDefinitionFacade.checkToolEnabled`. A disabled model, a failed check or an old worker without that call
+  gives a FAILED result, never the fallback model.
+
 ## The wrapper is deliberately NOT a `DelegatingToolCallback`
 
 The approval gate's resume branch in `AbstractAiAgentChatAction` rebuilds the callbacks and unwraps them with
