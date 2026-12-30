@@ -182,7 +182,7 @@ class RuleEnforcingToolCallbackTest {
         assertThat(result)
             .contains("\"blocked\":true")
             .contains("Approve tool call")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
 
         verify(actionContext, never()).suspend(any());
         verify(actionContext, never()).getApprovalLinks(any());
@@ -217,7 +217,7 @@ class RuleEnforcingToolCallbackTest {
 
         assertThat(result)
             .contains("\"blocked\":true")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
 
         verify(actionContext, never()).suspend(any());
         verify(actionContext, never()).getApprovalLinks(any());

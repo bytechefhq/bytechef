@@ -885,7 +885,7 @@ class ClusterElementToolCallbacksTest {
     }
 
     @Test
-    void testAnAgentCalledByANestedAgentGetsTheRunOnlyWhenRulesAreEnforced() {
+    void testAnAgentCalledByANestedAgentGetsTheFactsOfTheRun() {
         ActionContext nestedContext = mock(
             ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
         ActionContextAware runContext = mock(ActionContextAware.class);
@@ -893,12 +893,18 @@ class ClusterElementToolCallbacksTest {
         when(((JobContextAware) nestedContext).toActionContext(anyString(), anyInt(), anyString(), isNull()))
             .thenReturn(runContext);
 
-        List<ClusterElementToolCallbacks> currentToolCallbacks = createWithAndWithoutEnforcers();
+        for (ClusterElementToolCallbacks currentToolCallbacks : createWithAndWithoutEnforcers()) {
+            assertThat(getMultipleConnectionsToolContext(currentToolCallbacks, "aiAgent/v1/aiAgent", nestedContext))
+                .isSameAs(runContext);
+        }
+    }
+
+    @Test
+    void testAnAgentWhoseContextDoesNotLeadToARunKeepsItsContextWithoutRules() {
+        ActionContext contextWithoutRun = mock(ActionContext.class);
 
         assertThat(getMultipleConnectionsToolContext(
-            currentToolCallbacks.getFirst(), "aiAgent/v1/aiAgent", nestedContext)).isSameAs(nestedContext);
-        assertThat(getMultipleConnectionsToolContext(
-            currentToolCallbacks.getLast(), "aiAgent/v1/aiAgent", nestedContext)).isSameAs(runContext);
+            clusterElementToolCallbacks, "aiAgent/v1/aiAgent", contextWithoutRun)).isSameAs(contextWithoutRun);
     }
 
     @Test
