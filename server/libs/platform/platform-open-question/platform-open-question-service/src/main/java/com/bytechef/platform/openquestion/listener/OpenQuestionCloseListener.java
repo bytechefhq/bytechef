@@ -19,6 +19,7 @@ package com.bytechef.platform.openquestion.listener;
 import com.bytechef.atlas.coordinator.event.JobStatusApplicationEvent;
 import com.bytechef.atlas.coordinator.event.StopJobEvent;
 import com.bytechef.atlas.execution.domain.Job;
+import com.bytechef.atlas.execution.event.JobDeletedEvent;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
 import com.bytechef.platform.openquestion.service.OpenQuestionService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
@@ -55,6 +56,11 @@ public class OpenQuestionCloseListener {
     public OpenQuestionCloseListener(ApprovalTokens approvalTokens, OpenQuestionService openQuestionService) {
         this.approvalTokens = approvalTokens;
         this.openQuestionService = openQuestionService;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void onJobDeleted(JobDeletedEvent event) {
+        closeJobOpenQuestions(event.jobId());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)

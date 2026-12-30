@@ -428,9 +428,9 @@ class ActionContextTest {
     }
 
     private ActionContextAware createRunContext() {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        when(applicationProperties.getPublicUrl()).thenReturn("https://example.com");
+        applicationProperties.setPublicUrl("https://example.com");
 
         @SuppressWarnings("unchecked")
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
@@ -450,7 +450,7 @@ class ActionContextTest {
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
 
         return new ContextFactoryImpl(
-            mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class),
+            mock(ApplicationContext.class), new ApplicationProperties(), mock(CacheManager.class),
             mock(DataStorage.class), mock(EditorLogFileStorage.class), mock(EditorTempFileStorage.class),
             mock(ApplicationEventPublisher.class), approvalTokensProvider, mock(LogFileStorage.class),
             mock(TempFileStorage.class), mock(Tracer.class), mock(TriggerLogFileStorage.class));
@@ -471,9 +471,9 @@ class ActionContextTest {
     }
 
     private static ContextFactory createContextFactory(ApplicationEventPublisher eventPublisher, String publicUrl) {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        when(applicationProperties.getPublicUrl()).thenReturn(publicUrl);
+        applicationProperties.setPublicUrl(publicUrl);
 
         @SuppressWarnings("unchecked")
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);

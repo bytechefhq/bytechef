@@ -392,9 +392,11 @@ class IntegrationInstanceConfigurationFacadeIntTest {
             integration.getId(), integrationInstanceConfigurationId);
 
         when(principalJobService.getJobIds(instanceIds.firstInstanceId(), PlatformType.EMBEDDED))
-            .thenReturn(List.of(101L, 104L));
+            .thenReturn(List.of(101L, 104L))
+            .thenReturn(List.of());
         when(principalJobService.getJobIds(instanceIds.secondInstanceId(), PlatformType.EMBEDDED))
-            .thenReturn(List.of(103L));
+            .thenReturn(List.of(103L))
+            .thenReturn(List.of());
         when(principalJobService.getJobIds(instanceIds.otherInstanceId(), PlatformType.EMBEDDED))
             .thenReturn(List.of(102L));
 

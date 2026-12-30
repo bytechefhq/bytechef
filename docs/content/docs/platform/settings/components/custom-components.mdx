@@ -179,6 +179,9 @@ body: {content: "a,b\n1,2", contentType: "RAW", mimeType: "text/csv"}
 booleans `followRedirect`, `followAllRedirects`,
 `allowUnauthorizedCerts` and `disableAuthorization`.
 
+Requests to private, loopback and link-local addresses are refused. An administrator can allow specific internal hosts
+with [`BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables#component-configuration).
+
 ```javascript
 const response = context.http({
     url: "https://api.example.com/items",

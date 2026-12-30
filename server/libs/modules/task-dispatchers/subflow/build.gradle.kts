@@ -15,6 +15,7 @@ dependencies {
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:modules:task-dispatchers:graph"))
     testImplementation(project(":server:libs:modules:task-dispatchers:loop"))
+    testImplementation(project(":server:libs:modules:task-dispatchers:on-error"))
     testImplementation(project(":server:libs:modules:task-dispatchers:parallel"))
     testImplementation(project(":server:libs:modules:task-dispatchers:suspend"))
     testImplementation(project(":server:libs:modules:task-dispatchers:terminate"))

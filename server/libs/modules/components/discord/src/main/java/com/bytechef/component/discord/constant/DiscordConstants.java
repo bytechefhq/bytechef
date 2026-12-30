@@ -27,13 +27,17 @@ import com.bytechef.component.discord.util.DiscordUtils;
  */
 public class DiscordConstants {
 
+    public static final String ALLOW_DIRECT_MESSAGES = "allowDirectMessages";
     public static final String CHANNEL_ID = "channelId";
     public static final String CONTENT = "content";
+    public static final String DISCORD = "discord";
     public static final String GUILD_ID = "guildId";
     public static final String LAST_MESSAGE_ID = "lastMessageId";
     public static final String PUBLIC_KEY = "publicKey";
     public static final String RECIPIENT_ID = "recipient_id";
+    public static final String TEXT = "text";
     public static final String TTS = "tts";
+    public static final String TYPING_INDICATOR = "typingIndicator";
 
     public static final ModifiableStringProperty GUILD_ID_PROPERTY = string(GUILD_ID)
         .label("Guild ID")

@@ -149,6 +149,25 @@ public class WebhookWorkflowExecutorTest {
     }
 
     @Test
+    public void testStreamOfARefusedRequestStartsNoRun() {
+        Workflow workflow = new Workflow(
+            "workflow-id",
+            """
+                {"triggers": [{"name": "trigger_1", "type": "discord/v1/newAgentMessage"}], "tasks": []}""",
+            Workflow.Format.JSON);
+
+        when(workflowService.getWorkflow("workflow-id")).thenReturn(workflow);
+        when(webhookWorkflowSyncExecutor.execute(workflowExecutionId, webhookRequest))
+            .thenThrow(new IllegalStateException("Invalid trigger signature."));
+
+        assertThatThrownBy(
+            () -> webhookWorkflowExecutor.stream(workflowExecutionId, webhookRequest, mock(SseStreamBridge.class)))
+                .hasMessage("Invalid trigger signature.");
+
+        verifyNoInteractions(principalJobFacade);
+    }
+
+    @Test
     public void testResumeStreamingRegistersTheBridgeForTheResumedJob() throws Exception {
         AutoCloseable handle = mock(AutoCloseable.class);
         CompletableFuture<Void> completion = new CompletableFuture<>();

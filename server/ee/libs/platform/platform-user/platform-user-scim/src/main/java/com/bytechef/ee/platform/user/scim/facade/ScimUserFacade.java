@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.platform.user.scim.facade;
 
+import com.bytechef.ee.platform.user.scim.annotation.ConditionalOnScim;
 import com.bytechef.ee.platform.user.scim.audit.ScimUserAuditEvents;
 import com.bytechef.ee.platform.user.scim.audit.ScimUserAuditMapper;
 import com.bytechef.ee.platform.user.scim.facade.ScimUserPatchOperations.Attribute;
@@ -15,7 +16,6 @@ import com.bytechef.ee.platform.user.scim.model.ScimEmail;
 import com.bytechef.ee.platform.user.scim.model.ScimName;
 import com.bytechef.ee.platform.user.scim.model.ScimPatchRequest;
 import com.bytechef.ee.platform.user.scim.model.ScimUser;
-import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.user.constant.UserConstants;
 import com.bytechef.platform.user.domain.User;
@@ -34,7 +34,7 @@ import org.springframework.transaction.annotation.Transactional;
  * @author Ivica Cardic
  */
 @Component
-@ConditionalOnEEVersion
+@ConditionalOnScim
 @Transactional
 public class ScimUserFacade {
 
@@ -178,6 +178,13 @@ public class ScimUserFacade {
         }
 
         User user = userOptional.get();
+
+        if (!scimUser.active() && user.getActivationKey() != null) {
+            user.setActivationKey(null);
+
+            userService.save(user);
+        }
+
         AdminUserDTO adminUserDTO = new AdminUserDTO();
 
         adminUserDTO.setId(id);
@@ -196,7 +203,13 @@ public class ScimUserFacade {
         String value = attributeChange.value();
 
         switch (attributeChange.attribute()) {
-            case ACTIVE -> user.setActivated(Boolean.parseBoolean(value));
+            case ACTIVE -> {
+                user.setActivated(Boolean.parseBoolean(value));
+
+                if (!user.isActivated()) {
+                    user.setActivationKey(null);
+                }
+            }
             case EXTERNAL_ID -> user.setExternalId(value);
             case FAMILY_NAME -> user.setLastName(value);
             case GIVEN_NAME -> user.setFirstName(value);

@@ -24,7 +24,7 @@ Open **Embedded → Connected Users**. The table lists the connected users of th
 | **Created Date** | When the connected user record was created. |
 | ⋮ menu | **Details** (opens the user sheet), **Enable** or **Disable**, and **Delete**. |
 
-A disabled user cannot authenticate, so their requests are rejected and they cannot start executions. **Delete** asks for confirmation, then removes the user record and their integration instances, so the workflows they had enabled stop running.
+A disabled user cannot authenticate, so their requests are rejected and they cannot start executions. **Delete** asks for confirmation, then removes the user record and their integration instances with the executions of those instances, so the workflows they had enabled stop running.
 
 ### Filtering users
 
@@ -94,7 +94,7 @@ The sheet header has a ⋮ menu with actions for the user:
 
 - **Edit** - opens the **Edit connected user** dialog (see [Editing a Connected User](#editing-a-connected-user)).
 - **Enable** or **Disable** - toggles the user's active state. A disabled user is marked **Disabled** in the sheet title.
-- **Delete** - asks for confirmation, then removes the connected user and their integration instances.
+- **Delete** - asks for confirmation, then removes the connected user and their integration instances with the executions of those instances.
 
 The sheet stays open when you click outside it. Close it with the close button or the **Escape** key.
 

@@ -173,6 +173,7 @@ dependencies {
     implementation(project(":server:libs:platform:platform-data-table:platform-data-table-service"))
     implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-graphql"))
     implementation(project(":server:libs:automation:automation-knowledge-base:automation-knowledge-base-service"))
+    implementation(project(":server:libs:platform:platform-discord-gateway:platform-discord-gateway-impl"))
     implementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-file-storage:platform-knowledge-base-file-storage-impl"))
     implementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-rest"))
     implementation(project(":server:libs:platform:platform-knowledge-base:platform-knowledge-base-service"))

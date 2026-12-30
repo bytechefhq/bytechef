@@ -50,6 +50,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @EnableScheduling
 public class AsyncConfiguration implements AsyncConfigurer {
 
+    public static final String DISCORD_GATEWAY_EXECUTOR = "discordGatewayExecutor";
     public static final String MESSAGE_EVENT_EXECUTOR = "messageEventExecutor";
     public static final String TASK_EXECUTOR = "taskExecutor";
     public static final String TEST_RUN_EXECUTOR = "testRunExecutor";
@@ -96,6 +97,16 @@ public class AsyncConfiguration implements AsyncConfigurer {
         return createExecutor(
             taskExecutionProperties.getThreadNamePrefix(),
             concurrencyLimit == null ? SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY : concurrencyLimit);
+    }
+
+    @Bean(name = DISCORD_GATEWAY_EXECUTOR)
+    AsyncTaskExecutor discordGatewayExecutor() {
+        SimpleAsyncTaskExecutor executor = createExecutor(
+            "discord-gateway-", SimpleAsyncTaskExecutor.UNBOUNDED_CONCURRENCY);
+
+        executor.setCancelRemainingTasksOnClose(true);
+
+        return executor;
     }
 
     @Bean(name = MESSAGE_EVENT_EXECUTOR)

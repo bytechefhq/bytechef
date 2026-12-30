@@ -102,6 +102,7 @@ class WhatsAppNewIncomingMessageTriggerAgentChannelTest {
         assertEquals("conversationId", agentRequestDefinition.getConversationIdPath());
         assertEquals("message", agentRequestDefinition.getMessagePath());
         assertEquals(Optional.of("attachments"), agentRequestDefinition.getAttachmentsPath());
+        assertEquals(Optional.of("conversationId"), agentRequestDefinition.getPersonIdPath());
         assertTrue(
             agentRequestDefinition.getUnverifiedPathsReason()
                 .isEmpty(),
@@ -243,6 +244,19 @@ class WhatsAppNewIncomingMessageTriggerAgentChannelTest {
                     Map.of("type", "button_reply", "button_reply", Map.of("id", "a:resume", "title", "Approve")))));
 
         assertEquals(List.of(), webhookRequest(getPayload(value)));
+    }
+
+    @Test
+    void testRepliesToQuestionsDoNotFire() {
+        for (String type : List.of("button_reply", "list_reply")) {
+            Map<String, Object> value = Map.of(
+                MESSAGES, List.of(
+                    Map.of(
+                        "from", "385915555555", "type", "interactive", "interactive",
+                        Map.of("type", type, type, Map.of("id", "p0.1:short-id", "title", "Rome")))));
+
+            assertEquals(List.of(), webhookRequest(getPayload(value)));
+        }
     }
 
     @Test

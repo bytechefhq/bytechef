@@ -73,7 +73,7 @@ class ContextFactoryTest {
 
     @BeforeEach
     void beforeEach() {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
         @SuppressWarnings("unchecked")
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
@@ -164,7 +164,7 @@ class ContextFactoryTest {
         ObjectProvider<ApprovalTokens> approvalTokensProvider = mock(ObjectProvider.class);
 
         ContextFactory toolContextFactory = new ContextFactoryImpl(
-            mock(ApplicationContext.class), mock(ApplicationProperties.class), mock(CacheManager.class), dataStorage,
+            mock(ApplicationContext.class), new ApplicationProperties(), mock(CacheManager.class), dataStorage,
             editorLogFileStorage, mock(EditorTempFileStorage.class), mock(ApplicationEventPublisher.class),
             approvalTokensProvider, logFileStorage, mock(TempFileStorage.class), mock(Tracer.class),
             triggerLogFileStorage);
@@ -200,9 +200,9 @@ class ContextFactoryTest {
 
     @Test
     void testApprovalLinksCarryAShortResumeId() {
-        ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+        ApplicationProperties applicationProperties = new ApplicationProperties();
 
-        when(applicationProperties.getPublicUrl()).thenReturn("https://example.com");
+        applicationProperties.setPublicUrl("https://example.com");
 
         ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
 
@@ -237,9 +237,9 @@ class ContextFactoryTest {
 
         @Test
         void testAClusterElementOfAnActionSignsApprovalLinksWithTheConfiguredApprovalTokens() {
-            ApplicationProperties applicationProperties = mock(ApplicationProperties.class);
+            ApplicationProperties applicationProperties = new ApplicationProperties();
 
-            when(applicationProperties.getPublicUrl()).thenReturn("https://example.com");
+            applicationProperties.setPublicUrl("https://example.com");
 
             ApprovalTokens approvalTokens = mock(ApprovalTokens.class);
 

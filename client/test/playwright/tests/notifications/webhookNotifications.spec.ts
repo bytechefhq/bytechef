@@ -40,7 +40,7 @@ async function skipUnlessTheCatcherIsAllowed(page: Page): Promise<void> {
     test.skip(
         !probeResult.success,
         `The server refuses ${requestCatcher.baseUrl} (${probeResult.error}); start it with ` +
-            'bytechef.webhook-delivery.allowed-hosts=127.0.0.1'
+            'bytechef.webhook-delivery.allowed-private-hosts=127.0.0.1'
     );
 }
 

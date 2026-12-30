@@ -28,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.IntConsumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -844,6 +845,7 @@ public interface Context {
             private Duration connectTimeout;
             private boolean disableAuthorization;
             private boolean ignoreResponseCode;
+            private IntConsumer progressListener;
 
             public Configuration() {
             }
@@ -935,6 +937,17 @@ public interface Context {
                 return ignoreResponseCode;
             }
 
+            /**
+             * The listener that receives the progress of a {@link ResponseType#BINARY} download as a percentage between
+             * 0 and 100. It is not called when the server does not send the length of the content.
+             *
+             * @return the listener, or null when the progress is not reported
+             */
+            @Nullable
+            public IntConsumer getProgressListener() {
+                return progressListener;
+            }
+
             public static final class ConfigurationBuilder {
 
                 private boolean allowUnauthorizedCerts;
@@ -947,6 +960,7 @@ public interface Context {
                 private Duration connectTimeout;
                 private boolean disableAuthorization;
                 private boolean ignoreResponseCode;
+                private IntConsumer progressListener;
 
                 private ConfigurationBuilder() {
                 }
@@ -967,6 +981,7 @@ public interface Context {
                         Objects.equals(disableAuthorization, that.disableAuthorization) &&
                         Objects.equals(ignoreResponseCode, that.ignoreResponseCode) &&
                         Objects.equals(filename, that.filename) &&
+                        Objects.equals(progressListener, that.progressListener) &&
                         Objects.equals(proxy, that.proxy) &&
                         Objects.equals(requestTimeout, that.requestTimeout) &&
                         Objects.equals(responseType, that.responseType) &&
@@ -977,7 +992,8 @@ public interface Context {
                 public int hashCode() {
                     return Objects.hash(
                         allowUnauthorizedCerts, connectTimeout, filename, followAllRedirects, followRedirect,
-                        proxy, requestTimeout, responseType, disableAuthorization, ignoreResponseCode);
+                        proxy, requestTimeout, responseType, disableAuthorization, ignoreResponseCode,
+                        progressListener);
                 }
 
                 public ConfigurationBuilder allowUnauthorizedCerts(boolean allowUnauthorizedCerts) {
@@ -1038,6 +1054,11 @@ public interface Context {
                     return this;
                 }
 
+                public ConfigurationBuilder progressListener(IntConsumer progressListener) {
+                    this.progressListener = progressListener;
+                    return this;
+                }
+
                 public Configuration build() {
                     Configuration configuration = new Configuration();
 
@@ -1051,6 +1072,7 @@ public interface Context {
                     configuration.filename = this.filename;
                     configuration.disableAuthorization = this.disableAuthorization;
                     configuration.ignoreResponseCode = this.ignoreResponseCode;
+                    configuration.progressListener = this.progressListener;
 
                     return configuration;
                 }

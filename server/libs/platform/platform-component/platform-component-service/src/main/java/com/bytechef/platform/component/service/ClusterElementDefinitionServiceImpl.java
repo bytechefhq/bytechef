@@ -1227,7 +1227,7 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
         }
     }
 
-    private static String getToolActionName(
+    static String getToolActionName(
         com.bytechef.component.definition.ClusterElementDefinition<?> clusterElementDefinition) {
 
         Object clusterElement = clusterElementDefinition.getElement();

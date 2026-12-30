@@ -128,25 +128,28 @@ Channels that resolve in place let the person respond inside the messenger, with
 |---|---|---|
 | Slack | `<public-url>/slack/interactivity` | **Signing Secret** on the connection. See [the steps](/reference/components/slack_v1#answer-in-slack). |
 | WhatsApp (Meta) | `<public-url>/whatsapp/interactivity` | **App secret** on the connection, and `bytechef.webhook.whatsapp.verify-token` for the verification handshake. See [the steps](/reference/components/whatsapp_v1#answer-in-whatsapp). |
-| Telegram | `<public-url>/telegram/interactivity` | **Webhook Secret Token** on the connection. See [the steps](/reference/components/telegram_v1#answer-in-telegram). |
+| Telegram | `<public-url>/telegram/interactivity` | **Webhook Secret Token** on the connection. Not needed when the bot is the channel of the agent that asks. See [the steps](/reference/components/telegram_v1#answer-in-telegram). |
 | Discord | `<public-url>/discord/interactivity` | **Application Public Key** on the connection, and `bytechef.webhook.discord.public-key` with the same value. See [the steps](/reference/components/discord_v1#answer-in-discord). |
 | Mattermost | `<public-url>/mattermost/interactivity` | None. The callback is unsigned, so `approvedBy` is not set. See [the steps](/reference/components/mattermost_v1#answer-in-mattermost). |
 | Microsoft Teams Bot | `<public-url>/microsoft-teams/interactivity`, or the webhook URL of the agent or workflow that the bot serves | Your own bot. See [Set Up a Microsoft Teams Bot](/platform/automation/build/workflows/human-in-the-loop/microsoft-teams-bot). |
 
 If a WhatsApp number also starts a workflow or an agent, its button replies arrive at that trigger instead of `<public-url>/whatsapp/interactivity`. ByteChef resolves them there too, as long as the approval and the trigger use a connection with the same **App secret**.
 
+If a Telegram bot also starts a workflow or an agent, its button presses arrive at that trigger instead of `<public-url>/telegram/interactivity`. ByteChef resolves them there, as long as the approval and the trigger use the same bot.
+
 #### What people can answer in the message
 
 An approval without form fields gets **Approve** and **Discard** buttons in all of these channels. An approval with form fields always opens the hosted form, except in a chat.
 
-Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead.
+Questions and forms can be answered in Slack, Telegram, Discord and with the Microsoft Teams Bot. The message shows the fields and a button to send the answer. It also has a link to the page, where people can answer instead. In WhatsApp (Meta), a single question of an agent where people choose one option has buttons or a list.
 
-When a Slack message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack). Forms and approvals cannot be answered by typing.
+When a Slack, Telegram or WhatsApp message starts an agent from the Agents page, the person who wrote it can also type the answer to the agent's question. See [Answer a question in Slack](/platform/automation/build/ai-agents#answer-a-question-in-slack), [Answer a question in Telegram](/platform/automation/build/ai-agents#answer-a-question-in-telegram) and [Answer a question in WhatsApp](/platform/automation/build/ai-agents#answer-a-question-in-whatsapp). Forms and approvals cannot be answered by typing.
 
 | Channel | Fields in the message | Only a link to the page when |
 |---|---|---|
 | Slack | **Input**, **Textarea**, **Radio Button** and **Select** | There are more than 47 fields, or a form has a choice with more than 10 options or with an option label longer than 75 characters. Long option labels in a question of an agent are shortened instead. |
 | Telegram | **Radio Button** and **Select** | A form has a text field, there are more than 4 questions, they have more than 98 options together, or the message is longer than 4,096 characters. |
+| WhatsApp (Meta) | One question of an agent that takes one option, as buttons or as a list | It is a form, there is more than one question, the question takes more than one option or has more than 10 options, two options are the same, or the message is longer than 1,024 characters. |
 | Discord | **Radio Button** and **Select** as buttons or menus. **Input** and **Textarea** in a window that opens with **Write an answer**. | There is no choice at all, there are more than 4 choices or more than 5 text fields, a choice has more than 25 options, or the message is longer than 2,000 characters. |
 | Microsoft Teams Bot | **Input**, **Textarea**, **Number**, **Date Picker**, **Radio Button** and **Select** | There are more than 4 questions, or one of [these cases](/reference/components/microsoft-teams-bot_v1#approvals-questions-and-forms) applies. |
 
@@ -159,7 +162,7 @@ The message of a form also has only the link when:
 
 In a message with only the link, people click **Answer** and answer on the page. Every other channel always works this way for questions and forms.
 
-In Telegram, a person who wants to write their own answer to an agent's question uses **Answer on a page**.
+In Telegram, a person who wants to write their own answer to an agent's question uses **Answer on a page**, or types it when a Telegram message started the agent.
 
 In Telegram and Discord, the choices that a person has ticked are kept in the message until they press **Send**. If someone ticks two choices very quickly one after the other, the first one can get lost. Check the marks before you press **Send**.
 

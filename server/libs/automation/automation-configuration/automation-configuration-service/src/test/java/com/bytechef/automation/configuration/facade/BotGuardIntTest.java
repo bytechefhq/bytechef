@@ -67,8 +67,13 @@ import com.bytechef.platform.configuration.facade.ComponentConnectionFacade;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.discord.gateway.domain.DiscordBot;
+import com.bytechef.platform.discord.gateway.domain.DiscordBots;
+import com.bytechef.platform.discord.gateway.event.DiscordBotsChangedEvent;
+import com.bytechef.platform.discord.gateway.facade.DiscordBotFacade;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.tag.repository.TagRepository;
+import com.bytechef.platform.workflow.WorkflowExecutionId;
 import com.bytechef.platform.workflow.execution.facade.TriggerLifecycleFacade;
 import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
@@ -77,6 +82,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -91,6 +98,8 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -101,9 +110,11 @@ import org.springframework.transaction.support.TransactionTemplate;
     properties = {
         "bytechef.workflow.repository.jdbc.enabled=true"
     })
-@Import(PostgreSQLContainerConfiguration.class)
+@Import({
+    BotGuardIntTest.DiscordBotsChangedListener.class, PostgreSQLContainerConfiguration.class
+})
 @ProjectIntTestConfigurationSharedMocks
-public class MicrosoftTeamsBotGuardIntTest {
+public class BotGuardIntTest {
 
     private static final String AGENT_IN_USE_MESSAGE =
         "The Microsoft Teams bot of this connection already serves agent 'A'. One bot serves one agent: register " +
@@ -111,8 +122,14 @@ public class MicrosoftTeamsBotGuardIntTest {
     private static final String ANOTHER_IN_USE_MESSAGE =
         "The Microsoft Teams bot of this connection already serves another agent or workflow. One bot serves one " +
             "workflow or agent: register another bot for this one.";
+    private static final String DISCORD_IN_USE_MESSAGE =
+        "The Discord bot of this connection already serves agent 'A'. One bot serves one agent: register another bot " +
+            "for this agent.";
+    private static final String FIRST_BOT_TOKEN = "MTExMTExMTExMQ.first.secret";
+    private static final String FIRST_BOT_TOKEN_AFTER_A_RESET = "MTExMTExMTExMQ.second.secret";
     private static final String NEW_MESSAGE_TYPE = "microsoftTeamsBot/v1/newMessage";
     private static final String SCHEDULE_TYPE = "schedule/v1/schedule";
+    private static final String SECOND_BOT_TOKEN = "MjIyMjIyMjIyMg.first.secret";
 
     @Autowired
     private CategoryRepository categoryRepository;
@@ -128,6 +145,12 @@ public class MicrosoftTeamsBotGuardIntTest {
 
     @MockitoBean
     private PermissionService permissionService;
+
+    @Autowired
+    private DiscordBotFacade discordBotFacade;
+
+    @Autowired
+    private DiscordBotsChangedListener discordBotsChangedListener;
 
     @Autowired
     private PlatformTransactionManager platformTransactionManager;
@@ -178,6 +201,7 @@ public class MicrosoftTeamsBotGuardIntTest {
     private WorkspaceRepository workspaceRepository;
 
     private final List<Connection> botConnections = new ArrayList<>();
+    private final List<Connection> discordConnections = new ArrayList<>();
     private ProjectDeploymentFacadeHelper projectDeploymentFacadeHelper;
     private Workspace workspace;
 
@@ -210,6 +234,8 @@ public class MicrosoftTeamsBotGuardIntTest {
                     "admin@localhost.com", null, List.of(new SimpleGrantedAuthority(AuthorityConstants.ADMIN))));
 
         botConnections.clear();
+        discordConnections.clear();
+        discordBotsChangedListener.clear();
 
         when(componentConnectionFacade.getComponentConnection(anyString(), anyString(), anyString()))
             .thenAnswer(invocation -> new ComponentConnection(
@@ -218,6 +244,8 @@ public class MicrosoftTeamsBotGuardIntTest {
             .thenReturn(Optional.of(mock(ComponentDefinition.class)));
         when(connectionService.getConnections("microsoftTeamsBot", 1, PlatformType.AUTOMATION))
             .thenAnswer(invocation -> List.copyOf(botConnections));
+        when(connectionService.getConnections("discord", 1, PlatformType.AUTOMATION))
+            .thenAnswer(invocation -> List.copyOf(discordConnections));
         when(permissionService.hasWorkspaceScopeForProject(anyLong(), anyString())).thenReturn(true);
         when(principalJobService.getJobIds(any(), any(), any(), any(), any(), any(), anyBoolean(), anyInt()))
             .thenReturn(Page.empty());
@@ -226,6 +254,102 @@ public class MicrosoftTeamsBotGuardIntTest {
 
         addBotConnection(7, "app-1", Environment.DEVELOPMENT);
         addBotConnection(8, "app-2", Environment.DEVELOPMENT);
+        addDiscordConnection(21, FIRST_BOT_TOKEN, Environment.DEVELOPMENT);
+        addDiscordConnection(22, SECOND_BOT_TOKEN, Environment.DEVELOPMENT);
+    }
+
+    @Test
+    void testSecondAgentOnTheSameDiscordBotIsRefused() {
+        deployDiscordAgent("A", 21);
+
+        assertDiscordRefused(() -> deployDiscordAgent("B", 21));
+        assertThatCode(() -> deployDiscordAgent("B", 22)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testAnotherConnectionWithTheTokenOfTheSameDiscordBotIsRefused() {
+        addDiscordConnection(23, FIRST_BOT_TOKEN_AFTER_A_RESET, Environment.DEVELOPMENT);
+
+        deployDiscordAgent("A", 21);
+
+        assertDiscordRefused(() -> deployDiscordAgent("B", 23));
+    }
+
+    @Test
+    void testTheSameDiscordBotInAnotherEnvironmentIsRefused() {
+        addDiscordConnection(23, FIRST_BOT_TOKEN, Environment.PRODUCTION);
+
+        Deployment deployment = deployDiscordAgent("A", 21);
+
+        assertDiscordRefused(
+            () -> createDeployment(
+                deployment.projectId(), 1, connections(DiscordBot.TRIGGER_TYPE, 23), Environment.PRODUCTION, true));
+    }
+
+    @Test
+    void testDiscordAndTeamsBotsNeverClash() {
+        addBotConnection(9, "1111111111", Environment.DEVELOPMENT);
+
+        deployDiscordAgent("A", 21);
+
+        assertThatCode(() -> deployAgent("B", 9)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void testAPublishedDiscordAgentIsListedUntilItIsDisabled() {
+        Deployment deployment = deployDiscordAgent("A", 21);
+
+        assertDiscordRefused(() -> deployDiscordAgent("B", 21));
+
+        ProjectWorkflow projectWorkflow = projectWorkflowRepository
+            .findAllByProjectIdAndProjectVersion(deployment.projectId(), 1)
+            .getFirst();
+
+        String workflowExecutionId = WorkflowExecutionId.of(
+            PlatformType.AUTOMATION, deployment.id(), projectWorkflow.getUuidAsString(), "trigger_1")
+            .toString();
+
+        assertThat(discordBotFacade.getDiscordBots())
+            .isEqualTo(
+                new DiscordBots(
+                    List.of(new DiscordBot("public", "1111111111", workflowExecutionId, 21, null, true)), Set.of()));
+
+        projectDeploymentFacade.enableProjectDeployment(deployment.id(), false);
+
+        assertThat(discordBotFacade.getDiscordBots()).isEqualTo(new DiscordBots(List.of(), Set.of()));
+    }
+
+    @Test
+    void testChangingADiscordAgentPublishesTheEvent() {
+        Deployment deployment = deployDiscordAgent("A", 21);
+
+        assertThat(discordBotsChangedListener.getAndClearCount()).isPositive();
+
+        updateDeployment(deployment, 1, true, connections(DiscordBot.TRIGGER_TYPE, 22));
+
+        assertThat(discordBotsChangedListener.getAndClearCount()).isPositive();
+
+        projectDeploymentFacade.enableProjectDeployment(deployment.id(), false);
+
+        assertThat(discordBotsChangedListener.getAndClearCount()).isPositive();
+    }
+
+    @Test
+    void testOtherTriggersAndRolledBackChangesPublishNoEvent() {
+        deployAgent("A", 7);
+
+        Deployment deployment = deploy(
+            "B", ProjectWorkflowType.AI_AGENT, DiscordBot.TRIGGER_TYPE, 21, Environment.DEVELOPMENT, false);
+
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        transactionTemplate.executeWithoutResult(transactionStatus -> {
+            projectDeploymentFacade.enableProjectDeployment(deployment.id(), true);
+
+            transactionStatus.setRollbackOnly();
+        });
+
+        assertThat(discordBotsChangedListener.getAndClearCount()).isZero();
     }
 
     @Test
@@ -614,6 +738,10 @@ public class MicrosoftTeamsBotGuardIntTest {
         botConnections.add(addConnection(connectionId, "microsoftTeamsBot", parameters, environment));
     }
 
+    private void addDiscordConnection(long connectionId, String token, Environment environment) {
+        discordConnections.add(addConnection(connectionId, "discord", Map.of("token", token), environment));
+    }
+
     private Connection addConnection(
         long connectionId, String componentName, Map<String, String> parameters, Environment environment) {
 
@@ -638,6 +766,18 @@ public class MicrosoftTeamsBotGuardIntTest {
 
                 assertThat(configurationException.getErrorKey())
                     .isEqualTo(ProjectDeploymentErrorType.TEAMS_BOT_IN_USE.getErrorKey());
+            });
+    }
+
+    private static void assertDiscordRefused(ThrowingCallable throwingCallable) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage(DISCORD_IN_USE_MESSAGE)
+            .satisfies(throwable -> {
+                ConfigurationException configurationException = (ConfigurationException) throwable;
+
+                assertThat(configurationException.getErrorKey())
+                    .isEqualTo(ProjectDeploymentErrorType.DISCORD_BOT_IN_USE.getErrorKey());
             });
     }
 
@@ -709,6 +849,11 @@ public class MicrosoftTeamsBotGuardIntTest {
     private Deployment deployAgent(String label, long connectionId) {
         return deploy(
             label, ProjectWorkflowType.AI_AGENT, NEW_MESSAGE_TYPE, connectionId, Environment.DEVELOPMENT, true);
+    }
+
+    private Deployment deployDiscordAgent(String label, long connectionId) {
+        return deploy(
+            label, ProjectWorkflowType.AI_AGENT, DiscordBot.TRIGGER_TYPE, connectionId, Environment.DEVELOPMENT, true);
     }
 
     private Deployment deployWorkflow(String label, long connectionId) {
@@ -787,5 +932,23 @@ public class MicrosoftTeamsBotGuardIntTest {
 
     private record Deployment(
         long id, long projectId, List<ProjectDeploymentWorkflowConnection> connections) {
+    }
+
+    static class DiscordBotsChangedListener {
+
+        private final AtomicInteger count = new AtomicInteger();
+
+        void clear() {
+            count.set(0);
+        }
+
+        int getAndClearCount() {
+            return count.getAndSet(0);
+        }
+
+        @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+        public void onDiscordBotsChangedEvent(DiscordBotsChangedEvent discordBotsChangedEvent) {
+            count.incrementAndGet();
+        }
     }
 }

@@ -42,8 +42,7 @@ import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.service.ConnectionService;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.openquestion.domain.OpenQuestion;
-import com.bytechef.platform.openquestion.service.OpenQuestionService;
-import com.bytechef.platform.webhook.web.rest.handler.SlackTypedAnswerHandler.Result;
+import com.bytechef.platform.webhook.web.rest.handler.TypedAnswerResolver.Result;
 import com.bytechef.platform.workflow.execution.facade.ApprovalInputException;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade.JobResumeOutcome;
@@ -52,12 +51,10 @@ import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -1137,116 +1134,5 @@ class SlackTypedAnswerHandlerTest {
         event.remove(name);
 
         return event;
-    }
-
-    static class InMemoryOpenQuestionService implements OpenQuestionService {
-
-        private final List<OpenQuestion> openQuestions = new ArrayList<>();
-
-        synchronized void add(OpenQuestion openQuestion) {
-            openQuestions.add(openQuestion);
-        }
-
-        synchronized OpenQuestion get(long id) {
-            return openQuestions.stream()
-                .filter(openQuestion -> openQuestion.getId() == id)
-                .findFirst()
-                .orElseThrow();
-        }
-
-        @Override
-        public OpenQuestion create(OpenQuestion openQuestion) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public synchronized List<OpenQuestion> getConversationOpenQuestions(
-            String componentName, String conversationId) {
-
-            return openQuestions.stream()
-                .filter(openQuestion -> componentName.equals(openQuestion.getComponentName()))
-                .filter(openQuestion -> conversationId.equals(openQuestion.getConversationId()))
-                .filter(InMemoryOpenQuestionService::isFound)
-                .map(InMemoryOpenQuestionService::copy)
-                .toList();
-        }
-
-        @Override
-        public List<OpenQuestion> getJobOpenQuestions(long jobId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public synchronized ClaimResult claim(long id, String answerMessageId) {
-            OpenQuestion openQuestion = get(id);
-
-            if (answerMessageId.equals(openQuestion.getAnswerMessageId())) {
-                return ClaimResult.ALREADY_CLAIMED_BY_THIS_MESSAGE;
-            }
-
-            if (openQuestion.isClosed() || openQuestion.getAnswerMessageId() != null) {
-                return ClaimResult.REFUSED;
-            }
-
-            ReflectionTestUtils.setField(openQuestion, "answerMessageId", answerMessageId);
-
-            return ClaimResult.CLAIMED;
-        }
-
-        @Override
-        public synchronized void release(long id, String answerMessageId) {
-            OpenQuestion openQuestion = get(id);
-
-            if (!openQuestion.isClosed() && Objects.equals(openQuestion.getAnswerMessageId(), answerMessageId)) {
-                ReflectionTestUtils.setField(openQuestion, "answerMessageId", null);
-            }
-        }
-
-        @Override
-        public synchronized void close(long id, @Nullable String answerMessageId) {
-            OpenQuestion openQuestion = get(id);
-
-            if (answerMessageId != null || !openQuestion.isClosed()) {
-                closed(openQuestion, answerMessageId);
-            }
-        }
-
-        @Override
-        public void closeKeepingAnswerMessage(long id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public synchronized void confirmSent(long id, String messageId) {
-            OpenQuestion openQuestion = get(id);
-
-            openQuestion.setMessageId(messageId);
-        }
-
-        @Override
-        public void delete(long id) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void closeJobOpenQuestions(long jobId) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
-        public void deleteExpiredBefore(Instant instant) {
-            throw new UnsupportedOperationException();
-        }
-
-        private static OpenQuestion copy(OpenQuestion openQuestion) {
-            return JsonUtils.read(JsonUtils.write(openQuestion), OpenQuestion.class);
-        }
-
-        private static boolean isFound(OpenQuestion openQuestion) {
-            Instant expiresAt = openQuestion.getExpiresAt();
-
-            return openQuestion.getAnswerMessageId() != null ||
-                !openQuestion.isClosed() && expiresAt.isAfter(Instant.now());
-        }
     }
 }

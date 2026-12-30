@@ -33,6 +33,7 @@ import com.bytechef.evaluator.Evaluator;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.AgentSubflowLink;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -97,6 +98,31 @@ class SubflowJobStatusEventListenerTest {
                 .jobId(PARENT_JOB_ID)
                 .status(TaskExecution.Status.CANCELLED)
                 .build());
+
+        subflowJobStatusEventListener.onApplicationEvent(new JobStatusApplicationEvent(CHILD_JOB_ID, status));
+
+        verifyNoInteractions(eventPublisher);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Job.Status.class, names = {
+        "CANCELLED", "COMPLETED", "FAILED", "STOPPED"
+    })
+    void testDoesNotTellTheCallerThatFailed(Job.Status status) {
+        mockChildJob(Map.of());
+
+        when(taskExecutionService.getTaskExecution(PARENT_TASK_EXECUTION_ID)).thenReturn(
+            TaskExecution.builder()
+                .id(PARENT_TASK_EXECUTION_ID)
+                .jobId(PARENT_JOB_ID)
+                .status(TaskExecution.Status.STARTED)
+                .build());
+
+        Job parentJob = new Job(PARENT_JOB_ID);
+
+        parentJob.setStatus(Job.Status.FAILED);
+
+        when(jobService.fetchJob(PARENT_JOB_ID)).thenReturn(Optional.of(parentJob));
 
         subflowJobStatusEventListener.onApplicationEvent(new JobStatusApplicationEvent(CHILD_JOB_ID, status));
 

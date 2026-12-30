@@ -339,7 +339,7 @@ class TriggerSubscriptionFacadeTest {
 
         ApplicationProperties.WebhookDelivery webhookDelivery = applicationProperties.getWebhookDelivery();
 
-        webhookDelivery.setAllowedHosts(List.of("localhost"));
+        webhookDelivery.setAllowedPrivateHosts(List.of("localhost"));
 
         triggerSubscriptionFacade = createTriggerSubscriptionFacade(applicationProperties);
 

@@ -45,7 +45,7 @@ public class EmbeddedSecurityIntTestConfiguration {
 
         applicationProperties.getOauth2()
             .getDiscovery()
-            .setAllowedHosts(List.of("login.example.test"));
+            .setAllowedPrivateHosts(List.of("login.example.test"));
 
         return applicationProperties;
     }

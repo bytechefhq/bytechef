@@ -105,7 +105,7 @@ public class WebhookDeliveryService {
             requireAtLeastOne(
                 webhookDeliveryProperties.getConcurrencyLimit(), "bytechef.webhook-delivery.concurrency-limit"),
             true);
-        Set<String> allowedHosts = Set.copyOf(webhookDeliveryProperties.getAllowedHosts());
+        Set<String> allowedHosts = Set.copyOf(webhookDeliveryProperties.getAllowedPrivateHosts());
 
         this.urlValidator = url -> UrlValidatorUtils.validate(url, allowedHosts);
         this.maxPendingDeliveries = requireAtLeastOne(
@@ -435,7 +435,7 @@ public class WebhookDeliveryService {
             }
 
             throw new UrlNotAllowedException("its URL is not allowed (" + describe(urlValidationException) +
-                "). Internal hosts can be allowed with the bytechef.webhook-delivery.allowed-hosts property");
+                "). Internal hosts can be allowed with the bytechef.webhook-delivery.allowed-private-hosts property");
         }
     }
 

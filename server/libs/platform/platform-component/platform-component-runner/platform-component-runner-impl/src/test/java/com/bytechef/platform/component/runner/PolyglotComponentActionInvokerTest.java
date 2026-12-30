@@ -29,14 +29,21 @@ import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.component.ComponentConnection;
+import com.bytechef.platform.component.ComponentDefinitionRegistry;
+import com.bytechef.platform.component.context.ContextFactory;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.service.ActionDefinitionService;
+import com.bytechef.platform.component.service.ActionDefinitionServiceImpl;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
+import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -46,6 +53,7 @@ import org.springframework.util.StringUtils;
 /**
  * @author Ivica Cardic
  */
+@ExtendWith(ObjectMapperSetupExtension.class)
 class PolyglotComponentActionInvokerTest {
 
     private static final ComponentConnection SLACK_CONNECTION = new ComponentConnection(
@@ -110,6 +118,29 @@ class PolyglotComponentActionInvokerTest {
                         Map.of(
                             "name", "draw", "type", "openAi/v1/createImage", "parameters",
                             Map.of("toolName", "draw"))))));
+    }
+
+    @Test
+    void testInvokeAnAgentWithADisabledModelIsRefused() {
+        ApplicationContext applicationContext = mock(ApplicationContext.class);
+        ComponentDefinitionRegistry componentDefinitionRegistry = mock(ComponentDefinitionRegistry.class);
+
+        ActionDefinitionService actionDefinitionService = new ActionDefinitionServiceImpl(
+            componentDefinitionRegistry, mock(ContextFactory.class),
+            List.of(componentName -> !componentName.equals("openAi")));
+
+        when(applicationContext.getBean(ActionDefinitionService.class)).thenReturn(actionDefinitionService);
+        when(componentCatalog.getComponentDefinition("aiAgent")).thenReturn(new ComponentDefinition("aiAgent"));
+        when(componentDefinitionRegistry.fetchComponentDefinition(any(), anyInt())).thenReturn(Optional.empty());
+
+        PolyglotComponentActionInvoker componentActionInvoker = new PolyglotComponentActionInvoker(
+            applicationContext, Map.of(), ScriptCaller.WORKFLOW, mock(JobContextAware.class), componentCatalog);
+
+        assertThatThrownBy(
+            () -> componentActionInvoker.invoke(
+                "aiAgent", "chat", Map.of(), null, Map.of("model", Map.of("type", "openAi/v1/model"))))
+                    .isInstanceOf(ComponentDisabledException.class)
+                    .hasMessageContaining("uses the component 'openAi', which is disabled by an administrator.");
     }
 
     @Test

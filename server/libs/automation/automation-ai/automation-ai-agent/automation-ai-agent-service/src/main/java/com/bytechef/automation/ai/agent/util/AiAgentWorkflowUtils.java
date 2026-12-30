@@ -106,6 +106,7 @@ import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TOOL_PA
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.TYPING_INDICATOR_NODE_SUFFIX;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.VAR_SET_TYPE;
 import static com.bytechef.automation.ai.agent.constant.AiAgentConstants.WORKFLOW_COMPONENT;
+import static com.bytechef.component.definition.approval.ApprovalChannelFunction.ANSWERED_THROUGH_TRIGGER;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.FALLBACK;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_PERSON_ID;
 import static com.bytechef.component.definition.approval.ApprovalChannelFunction.QUESTION_THREAD_ID;
@@ -496,6 +497,10 @@ public final class AiAgentWorkflowUtils {
 
         if (threadIdPath != null && replyThreadIdProperty != null && propertyNames.contains(replyThreadIdProperty)) {
             parameters.put(replyThreadIdProperty, nodeExpression(channelNode.nodeName(), threadIdPath));
+        }
+
+        if (propertyNames.contains(ANSWERED_THROUGH_TRIGGER)) {
+            parameters.put(ANSWERED_THROUGH_TRIGGER, true);
         }
 
         Map<String, ?> channelParameters = channelNode.channel()
