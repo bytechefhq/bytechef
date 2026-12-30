@@ -433,7 +433,7 @@ public class AppDraftApi {
 
   /**
    * Set the needs of an app
-   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID.
+   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID. Needs without agents keep the agents the app has, and keptAgents of the answer names them. An empty agents object removes them.
    * @param id The id of an app. (required)
    * @param appNeedsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -446,7 +446,7 @@ public class AppDraftApi {
 
   /**
    * Set the needs of an app
-   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID.
+   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID. Needs without agents keep the agents the app has, and keptAgents of the answer names them. An empty agents object removes them.
    * @param id The id of an app. (required)
    * @param appNeedsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -461,7 +461,7 @@ public class AppDraftApi {
 
   /**
    * Set the needs of an app
-   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID.
+   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID. Needs without agents keep the agents the app has, and keptAgents of the answer names them. An empty agents object removes them.
    * @param id The id of an app. (required)
    * @param appNeedsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)
@@ -474,7 +474,7 @@ public class AppDraftApi {
 
   /**
    * Set the needs of an app
-   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID.
+   * Replace the needs of an app&#39;s draft. With accept true they are accepted at once, otherwise they wait until a person accepts them. Until then a project publish leaves out an app that was never accepted, and answers 409 APP_DRAFT_NOT_ACCEPTED for an app that changed since it was accepted, unless its content key is acknowledged. Needs APP_MANAGE in DEVELOPMENT. Allowed only in DEVELOPMENT: in STAGING and PRODUCTION it answers 403 APP_OPERATION_DEVELOPMENT_ONLY. Needs that are not valid answer 400 APP_NEEDS_INVALID. Needs without agents keep the agents the app has, and keptAgents of the answer names them. An empty agents object removes them.
    * @param id The id of an app. (required)
    * @param appNeedsUpdateModel  (required)
    * @param xEnvironment The environment of the request, the one the API key authenticated in. Defaults to PRODUCTION. An app instance of another environment is not found. (optional)

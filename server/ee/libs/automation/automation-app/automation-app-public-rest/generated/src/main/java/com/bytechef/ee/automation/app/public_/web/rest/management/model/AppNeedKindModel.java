@@ -20,8 +20,10 @@ import com.fasterxml.jackson.annotation.JsonValue;
  * Gets or Sets AppNeedKind
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-22T04:43:41.076771+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-30T12:21:43.703992+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum AppNeedKindModel {
+  
+  AGENT("AGENT"),
   
   API_COLLECTION("API_COLLECTION"),
   

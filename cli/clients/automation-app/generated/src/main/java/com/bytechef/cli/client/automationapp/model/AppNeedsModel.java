@@ -16,6 +16,7 @@ package com.bytechef.cli.client.automationapp.model;
 import java.util.Objects;
 import java.util.Map;
 import java.util.HashMap;
+import com.bytechef.cli.client.automationapp.model.AppAgentNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppApiCollectionNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppConnectionNeedModel;
 import com.bytechef.cli.client.automationapp.model.AppTableNeedModel;
@@ -38,7 +39,8 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
   AppNeedsModel.JSON_PROPERTY_WORKFLOWS,
   AppNeedsModel.JSON_PROPERTY_TABLES,
   AppNeedsModel.JSON_PROPERTY_CONNECTIONS,
-  AppNeedsModel.JSON_PROPERTY_API_COLLECTIONS
+  AppNeedsModel.JSON_PROPERTY_API_COLLECTIONS,
+  AppNeedsModel.JSON_PROPERTY_AGENTS
 })
 @jakarta.annotation.Generated(value = "org.openapitools.codegen.languages.JavaClientCodegen", comments = "Generator version: 7.27.0")
 public class AppNeedsModel {
@@ -57,6 +59,10 @@ public class AppNeedsModel {
   public static final String JSON_PROPERTY_API_COLLECTIONS = "apiCollections";
   @jakarta.annotation.Nullable
   private Map<String, AppApiCollectionNeedModel> apiCollections = new HashMap<>();
+
+  public static final String JSON_PROPERTY_AGENTS = "agents";
+  @jakarta.annotation.Nullable
+  private Map<String, AppAgentNeedModel> agents;
 
   public AppNeedsModel() { 
   }
@@ -189,6 +195,38 @@ public class AppNeedsModel {
   }
 
 
+  public AppNeedsModel agents(@jakarta.annotation.Nullable Map<String, AppAgentNeedModel> agents) {
+    this.agents = agents;
+    return this;
+  }
+
+  public AppNeedsModel putAgentsItem(String key, AppAgentNeedModel agentsItem) {
+    if (this.agents == null) {
+      this.agents = new HashMap<>();
+    }
+    this.agents.put(key, agentsItem);
+    return this;
+  }
+
+  /**
+   * Absent or null keeps the app&#39;s agents. An empty object removes them.
+   * @return agents
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_AGENTS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public Map<String, AppAgentNeedModel> getAgents() {
+    return agents;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_AGENTS, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setAgents(@jakarta.annotation.Nullable Map<String, AppAgentNeedModel> agents) {
+    this.agents = agents;
+  }
+
+
   /**
    * Return true if this AppNeeds object is equal to o.
    */
@@ -204,12 +242,13 @@ public class AppNeedsModel {
     return Objects.equals(this.workflows, appNeeds.workflows) &&
         Objects.equals(this.tables, appNeeds.tables) &&
         Objects.equals(this.connections, appNeeds.connections) &&
-        Objects.equals(this.apiCollections, appNeeds.apiCollections);
+        Objects.equals(this.apiCollections, appNeeds.apiCollections) &&
+        Objects.equals(this.agents, appNeeds.agents);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(workflows, tables, connections, apiCollections);
+    return Objects.hash(workflows, tables, connections, apiCollections, agents);
   }
 
   @Override
@@ -220,6 +259,7 @@ public class AppNeedsModel {
     sb.append("    tables: ").append(toIndentedString(tables)).append("\n");
     sb.append("    connections: ").append(toIndentedString(connections)).append("\n");
     sb.append("    apiCollections: ").append(toIndentedString(apiCollections)).append("\n");
+    sb.append("    agents: ").append(toIndentedString(agents)).append("\n");
     sb.append("}");
     return sb.toString();
   }

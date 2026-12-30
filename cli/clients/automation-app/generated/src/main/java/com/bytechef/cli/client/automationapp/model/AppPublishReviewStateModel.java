@@ -35,7 +35,9 @@ public enum AppPublishReviewStateModel {
   
   SOURCE_UNREAD("SOURCE_UNREAD"),
   
-  WORKFLOW_MISSING("WORKFLOW_MISSING");
+  WORKFLOW_MISSING("WORKFLOW_MISSING"),
+  
+  AGENT_MISSING("AGENT_MISSING");
 
   private String value;
 

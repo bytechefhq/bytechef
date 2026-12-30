@@ -27,6 +27,8 @@ import com.fasterxml.jackson.annotation.JsonValue;
  */
 public enum AppNeedKindModel {
   
+  AGENT("AGENT"),
+  
   API_COLLECTION("API_COLLECTION"),
   
   CONNECTION("CONNECTION"),
