@@ -17,17 +17,19 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * HIDDEN means that the caller may not see what the agent can do, UNAVAILABLE that it is deleted, switched off or not published.
+ * HIDDEN means that the caller may not see what the agent can do, UNAVAILABLE that it is deleted, switched off or not published, UNREADABLE that its definition could not be read.
  */
 
-@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-30T12:21:43.703992+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
+@Generated(value = "org.openapitools.codegen.languages.SpringCodegen", date = "2026-12-30T14:32:47.119349+01:00[Europe/Zagreb]", comments = "Generator version: 7.27.0")
 public enum AppAgentStateModel {
   
   AVAILABLE("AVAILABLE"),
   
   HIDDEN("HIDDEN"),
   
-  UNAVAILABLE("UNAVAILABLE");
+  UNAVAILABLE("UNAVAILABLE"),
+  
+  UNREADABLE("UNREADABLE");
 
   private final String value;
 

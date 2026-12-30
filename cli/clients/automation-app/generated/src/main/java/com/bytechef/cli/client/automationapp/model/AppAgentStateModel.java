@@ -23,7 +23,7 @@ import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonValue;
 
 /**
- * HIDDEN means that the caller may not see what the agent can do, UNAVAILABLE that it is deleted, switched off or not published.
+ * HIDDEN means that the caller may not see what the agent can do, UNAVAILABLE that it is deleted, switched off or not published, UNREADABLE that its definition could not be read.
  */
 public enum AppAgentStateModel {
   
@@ -31,7 +31,9 @@ public enum AppAgentStateModel {
   
   HIDDEN("HIDDEN"),
   
-  UNAVAILABLE("UNAVAILABLE");
+  UNAVAILABLE("UNAVAILABLE"),
+  
+  UNREADABLE("UNREADABLE");
 
   private String value;
 
