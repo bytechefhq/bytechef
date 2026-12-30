@@ -29,6 +29,7 @@ import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
 import com.bytechef.platform.user.exception.InvalidPasswordException;
+import com.bytechef.platform.user.exception.LastActiveAdminException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
 import com.bytechef.platform.user.exception.TotpLockedException;
 import com.bytechef.platform.user.exception.UserDeactivatedException;
@@ -293,6 +294,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Optional<User> deactivate(long id) {
+        checkAnotherActiveAdminRemains(id);
+
         return userRepository.findLockedById(id)
             .map(user -> {
                 user.setActivated(false);
@@ -315,6 +318,8 @@ public class UserServiceImpl implements UserService {
         userRepository.findStoredByLogin(login)
             .ifPresent(user -> {
                 long userId = Objects.requireNonNull(user.getId());
+
+                checkAnotherActiveAdminRemains(userId);
 
                 persistentTokenRepository.deleteAllByUserId(userId);
                 userRepository.deleteById(userId);
@@ -612,6 +617,9 @@ public class UserServiceImpl implements UserService {
             .map(user -> {
                 this.clearUserCaches(user);
 
+                boolean activated = user.isActivated();
+                List<Long> authorityIds = user.getAuthorityIds();
+
                 String login = userDTO.getLogin();
 
                 user.setLogin(login.toLowerCase());
@@ -645,6 +653,10 @@ public class UserServiceImpl implements UserService {
                             .filter(Optional::isPresent)
                             .map(Optional::get)
                             .collect(Collectors.toSet()));
+                }
+
+                if (isActivationOrAuthorityLost(activated, authorityIds, user)) {
+                    checkAnotherActiveAdminRemains(user);
                 }
 
                 user = userRepository.save(user);
@@ -728,6 +740,10 @@ public class UserServiceImpl implements UserService {
             userRepository.findById(id)
                 .ifPresent(storedUser -> {
                     clearUserCaches(storedUser);
+
+                    if (isActivationOrAuthorityLost(storedUser.isActivated(), storedUser.getAuthorityIds(), user)) {
+                        checkAnotherActiveAdminRemains(user);
+                    }
 
                     if (storedUser.isActivated() && !user.isActivated()) {
                         user.setActivationKey(null);
@@ -855,6 +871,29 @@ public class UserServiceImpl implements UserService {
         user.setActivationKey(null);
     }
 
+    private void checkAnotherActiveAdminRemains(User user) {
+        List<Long> authorityIds = user.getAuthorityIds();
+
+        boolean activeAdmin = user.isActivated() && authorityRepository.findByName(AuthorityConstants.ADMIN)
+            .map(Authority::getId)
+            .filter(authorityIds::contains)
+            .isPresent();
+
+        if (!activeAdmin) {
+            checkAnotherActiveAdminRemains(Objects.requireNonNull(user.getId()));
+        }
+    }
+
+    private void checkAnotherActiveAdminRemains(long userId) {
+        userRepository.lockActiveUserIdsByAuthorityName(AuthorityConstants.ADMIN);
+
+        List<Long> activeAdminIds = userRepository.findActiveUserIdsByAuthorityName(AuthorityConstants.ADMIN);
+
+        if (activeAdminIds.equals(List.of(userId))) {
+            throw new LastActiveAdminException();
+        }
+    }
+
     private void clearUserCaches(User user) {
         evictUser(UserRepository.USERS_BY_LOGIN_CACHE, user.getLogin());
 
@@ -880,6 +919,11 @@ public class UserServiceImpl implements UserService {
                 cache.evict(tenantKey);
             }
         });
+    }
+
+    private static boolean isActivationOrAuthorityLost(boolean activated, List<Long> authorityIds, User user) {
+        return (activated && !user.isActivated()) || !user.getAuthorityIds()
+            .containsAll(authorityIds);
     }
 
     private boolean isTotpLockoutEnabled() {
