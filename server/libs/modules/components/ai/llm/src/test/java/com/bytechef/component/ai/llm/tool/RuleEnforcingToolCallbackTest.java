@@ -30,15 +30,18 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
 
 import com.bytechef.component.ai.llm.util.ToolApprovalRequestUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.exception.ErrorType;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
 import com.bytechef.platform.ai.tool.ToolSuspension;
@@ -48,6 +51,7 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
+import com.bytechef.platform.component.definition.JobContextAware;
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer;
@@ -55,6 +59,7 @@ import com.bytechef.platform.component.rule.ComponentRuleEnforcer.Decision;
 import com.bytechef.platform.component.rule.ComponentRuleEnforcer.ToolCall;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
 import com.bytechef.platform.component.util.ComponentRuleEnforcerUtils;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.configuration.domain.ClusterElement;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
@@ -72,6 +77,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.DefaultToolDefinition;
+import org.springframework.ai.tool.execution.ToolExecutionException;
 import org.springframework.ai.tool.metadata.ToolMetadata;
 
 /**
@@ -79,6 +85,9 @@ import org.springframework.ai.tool.metadata.ToolMetadata;
  */
 @ExtendWith(ObjectMapperSetupExtension.class)
 class RuleEnforcingToolCallbackTest {
+
+    private static final String DISABLED_MESSAGE =
+        "Component 'slack' is disabled by an administrator and cannot be executed.";
 
     private static final ApprovalLinks APPROVAL_LINKS = new ApprovalLinks(
         "https://example.com", "abc123", "https://example.com/job/resume/abc123", "https://example.com/resume/abc123",
@@ -173,12 +182,76 @@ class RuleEnforcingToolCallbackTest {
         assertThat(result)
             .contains("\"blocked\":true")
             .contains("Approve tool call")
-            .contains("subagent cannot pause for an approval");
+            .contains("an agent that another agent calls cannot pause for an approval");
 
         verify(actionContext, never()).suspend(any());
         verify(actionContext, never()).getApprovalLinks(any());
         verify(delegate, never()).call(anyString(), any());
         verify(componentRuleEnforcer, never()).recordAfterCall(any(), any());
+    }
+
+    @Test
+    void testADisabledToolIsRefusedBeforeAnyRuleIsEvaluated() {
+        doThrow(new ComponentDisabledException(
+            DISABLED_MESSAGE, mock(ErrorType.class)))
+                .when(clusterElementDefinitionService)
+                .checkToolEnabled("slack", 1, "sendMessage");
+
+        RuleEnforcingToolCallback toolCallback = createToolCallback();
+
+        assertThatThrownBy(() -> toolCallback.call("{}", null))
+            .isInstanceOf(ToolExecutionException.class)
+            .hasMessage(DISABLED_MESSAGE);
+
+        verifyNoInteractions(componentRuleEnforcer);
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testRequireApprovalInANestedContextBlocksWithoutSuspendingTheRun() {
+        when(actionContext.getSuspend()).thenReturn(new ActionContext.Suspend(Map.of(), null));
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+
+        String result = createToolCallback(createNestedContext(actionContext)).call("{}", null);
+
+        assertThat(result)
+            .contains("\"blocked\":true")
+            .contains("an agent that another agent calls cannot pause for an approval");
+
+        verify(actionContext, never()).suspend(any());
+        verify(actionContext, never()).getApprovalLinks(any());
+        verify(delegate, never()).call(anyString(), any());
+    }
+
+    @Test
+    void testTheToolCallOfANestedContextCarriesTheFactsOfTheRun() {
+        when(actionContext.getJobId()).thenReturn(11L);
+        when(actionContext.getJobPrincipalId()).thenReturn(5L);
+        when(actionContext.getPlatformType()).thenReturn(PlatformType.AUTOMATION);
+        when(actionContext.getTaskExecutionId()).thenReturn(7L);
+        when(actionContext.getWorkflowId()).thenReturn("workflow-1");
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(new Decision.Allow());
+
+        createToolCallback(createNestedContext(actionContext)).call("{}", null);
+
+        ToolCall toolCall = captureToolCall();
+
+        assertThat(toolCall.jobId()).isEqualTo(11L);
+        assertThat(toolCall.taskExecutionId()).isEqualTo(7L);
+        assertThat(toolCall.jobPrincipalId()).isEqualTo(5L);
+        assertThat(toolCall.platformType()).isEqualTo(PlatformType.AUTOMATION);
+        assertThat(toolCall.workflowId()).isEqualTo("workflow-1");
+    }
+
+    @Test
+    void testAContextThatDoesNotLeadToTheRunIsRefused() {
+        assertThatThrownBy(() -> createToolCallback(mock(ActionContext.class)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("sendMessage");
+        assertThatThrownBy(() -> createToolCallback(createNestedContext(mock(ActionContext.class))))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("sendMessage");
     }
 
     @Test
@@ -373,6 +446,31 @@ class RuleEnforcingToolCallbackTest {
         verify(clusterElementDefinitionService, never()).executeApprovalChannel(
             eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
         verify(actionContext, never()).suspend(any());
+    }
+
+    @Test
+    void testRequireApprovalNeverRunsTheToolWhenApprovalTasksAreDisabled() {
+        String message = "Component 'approvalTask' is disabled by an administrator and cannot be executed.";
+        ComponentDisabledException componentDisabledException = new ComponentDisabledException(
+            message, mock(ErrorType.class));
+
+        when(actionContext.getApprovalLinks(any())).thenReturn(APPROVAL_LINKS);
+        when(componentRuleEnforcer.enforceBeforeCall(any())).thenReturn(requireApproval(List.of(7L)));
+        when(
+            clusterElementDefinitionService.executeApprovalChannel(
+                eq("approvalTask"), anyInt(), anyString(), anyMap(), anyString(), any(), any()))
+                    .thenThrow(componentDisabledException);
+
+        RuleEnforcingToolCallback toolCallback = createToolCallback();
+
+        assertThatExceptionOfType(ToolSuspensionException.class)
+            .isThrownBy(() -> toolCallback.call("{}", null))
+            .withMessageContaining(message);
+
+        verify(clusterElementDefinitionService, never()).executeApprovalChannel(
+            eq("slack"), anyInt(), anyString(), anyMap(), anyString(), any(), any());
+        verify(actionContext, never()).suspend(any());
+        verify(delegate, never()).call(anyString(), any());
     }
 
     @Test
@@ -682,6 +780,22 @@ class RuleEnforcingToolCallbackTest {
         return new Decision.RequireApproval(
             ruleIds, "Approve tool call", "because the rule says so", now.plusSeconds(3600), List.of(),
             List.of(SLACK_APPROVAL_CHANNEL), 42L, "jane");
+    }
+
+    private static ActionContext createNestedContext(ActionContext runContext) {
+        ActionContext nestedContext = mock(
+            ActionContext.class, withSettings().extraInterfaces(JobContextAware.class));
+
+        when(((JobContextAware) nestedContext).toActionContext("slack", 1, "sendMessage", null))
+            .thenReturn(runContext);
+
+        return nestedContext;
+    }
+
+    private RuleEnforcingToolCallback createToolCallback(ActionContext context) {
+        return new RuleEnforcingToolCallback(
+            delegate, CLUSTER_ELEMENT, List.of(componentRuleEnforcer), 3L, context,
+            clusterElementDefinitionService, true, inputParameters -> inputParameters);
     }
 
     private RuleEnforcingToolCallback createToolCallback() {

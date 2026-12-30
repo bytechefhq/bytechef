@@ -22,9 +22,9 @@ import com.bytechef.config.ApplicationProperties;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.scim.web.filter.ScimBearerTokenAuthenticationFilter;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
-import com.bytechef.platform.security.web.config.AuthorizeHttpRequestContributor;
 import com.bytechef.platform.security.web.config.SecurityConfigurerContributor;
 import com.bytechef.platform.security.web.config.SpaWebFilterContributor;
+import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.config.RememberMeKey;
 import com.bytechef.security.config.SecurityConfiguration;
 import com.bytechef.tenant.TenantContext;
@@ -124,6 +124,9 @@ class ScimSecurityConfigurationIntTest {
     @MockitoBean
     private TenantService tenantService;
 
+    @MockitoBean
+    private UserService userService;
+
     @BeforeEach
     void beforeEach() {
         IdentityProvider identityProvider = new IdentityProvider();
@@ -131,6 +134,7 @@ class ScimSecurityConfigurationIntTest {
         identityProvider.setId(5L);
         identityProvider.setName("Okta");
 
+        when(userService.isUserActivated("admin@localhost.com")).thenReturn(true);
         when(tenantService.getTenantIds()).thenReturn(List.of(TenantContext.DEFAULT_TENANT_ID, TENANT_ID));
         when(identityProviderService.fetchByScimApiKey(SCIM_API_KEY))
             .thenAnswer(invocation -> TENANT_ID.equals(TenantContext.getCurrentTenantId())
@@ -147,16 +151,7 @@ class ScimSecurityConfigurationIntTest {
         applicationContextRunner
             .withPropertyValues(ENABLING_PROPERTIES)
             .run(context -> {
-                assertThat(context).hasSingleBean(AuthorizeHttpRequestContributor.class);
                 assertThat(context).hasSingleBean(SecurityConfigurerContributor.class);
-
-                AuthorizeHttpRequestContributor authorizeHttpRequestContributor =
-                    context.getBean(AuthorizeHttpRequestContributor.class);
-
-                assertThat(authorizeHttpRequestContributor.getApiPermitAllRequestMatcherPaths())
-                    .containsExactly("/api/scim/v2/**");
-                assertThat(authorizeHttpRequestContributor.getPermitAllRequestMatcherPaths()).isEmpty();
-                assertThat(authorizeHttpRequestContributor.getFrameablePermitAllRequestMatcherPaths()).isEmpty();
             });
 
         for (String missingProperty : ENABLING_PROPERTIES) {
@@ -167,7 +162,6 @@ class ScimSecurityConfigurationIntTest {
             applicationContextRunner
                 .withPropertyValues(propertyValues)
                 .run(context -> {
-                    assertThat(context).doesNotHaveBean(AuthorizeHttpRequestContributor.class);
                     assertThat(context).doesNotHaveBean(SecurityConfigurerContributor.class);
                 });
         }

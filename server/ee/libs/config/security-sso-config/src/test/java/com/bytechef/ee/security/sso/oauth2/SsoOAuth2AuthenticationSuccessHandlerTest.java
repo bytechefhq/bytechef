@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
 import com.bytechef.security.web.oauth2.CustomOAuth2User;
@@ -62,8 +63,9 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
         when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
         when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> fetchTenantUser());
+        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
 
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
+        handler().onAuthenticationSuccess(request, response, oidcAuthentication(TENANT_LOGIN));
 
         assertThat(request.getSession()
             .getAttribute(TenantConstants.CURRENT_TENANT_ID)).isEqualTo(TENANT_ID);
@@ -83,8 +85,9 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
 
         when(tenantService.isMultiTenantEnabled()).thenReturn(true);
         when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID, "000004"));
+        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
 
-        handler().onAuthenticationSuccess(request, response, oidcAuthentication());
+        handler().onAuthenticationSuccess(request, response, oidcAuthentication(TENANT_LOGIN));
 
         assertThat(session.isInvalid()).isTrue();
         assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
@@ -98,15 +101,33 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
         when(tenantService.isMultiTenantEnabled()).thenReturn(false);
         when(tenantService.getTenantIdsByUserEmail(anyString())).thenThrow(new UnsupportedOperationException());
         when(tenantService.getTenantIdsByUserLogin(anyString())).thenThrow(new UnsupportedOperationException());
-        when(userService.fetchUserByEmail(EMAIL)).thenReturn(Optional.of(createUser()));
+        when(userService.fetchUserByLogin(TENANT_LOGIN)).thenReturn(Optional.of(createUser()));
 
-        CustomOAuth2User customOAuth2User = new CustomOAuth2User(EMAIL, List.of(), Map.of("email", EMAIL));
+        CustomOAuth2User customOAuth2User = new CustomOAuth2User(TENANT_LOGIN, List.of(), Map.of("email", EMAIL));
 
         handler().onAuthenticationSuccess(
             request, response, new TestingAuthenticationToken(customOAuth2User, null, List.of()));
 
         assertThat(response.getRedirectedUrl()).isEqualTo("/oauth2/redirect");
         assertThat(captureRememberMePrincipal().getUsername()).isEqualTo(TENANT_LOGIN);
+    }
+
+    @Test
+    void testTenantUserWithAnotherLoginIsRejected() throws IOException {
+        User signedInUser = createUser();
+
+        signedInUser.setLogin("other");
+
+        when(tenantService.isMultiTenantEnabled()).thenReturn(true);
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> fetchTenantUser());
+        when(userService.fetchUserByLogin("other")).thenReturn(Optional.of(signedInUser));
+
+        handler().onAuthenticationSuccess(request, response, oidcAuthentication("other"));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/login?error=oauth2");
+
+        verify(rememberMeServices, never()).loginSuccess(any(), any(), any());
     }
 
     private TenantUser captureRememberMePrincipal() {
@@ -140,15 +161,16 @@ class SsoOAuth2AuthenticationSuccessHandlerTest {
     }
 
     private SsoOAuth2AuthenticationSuccessHandler handler() {
-        return new SsoOAuth2AuthenticationSuccessHandler(rememberMeServices, tenantService, userService);
+        return new SsoOAuth2AuthenticationSuccessHandler(
+            mock(AuthorityService.class), rememberMeServices, tenantService, userService);
     }
 
-    private static Authentication oidcAuthentication() {
+    private static Authentication oidcAuthentication(String login) {
         OidcUser oidcUser = mock(OidcUser.class);
 
         when(oidcUser.getClaims()).thenReturn(Map.of(StandardClaimNames.EMAIL, EMAIL));
 
-        CustomOidcUser customOidcUser = new CustomOidcUser("public-login", List.of(), oidcUser);
+        CustomOidcUser customOidcUser = new CustomOidcUser(login, List.of(), oidcUser);
 
         return new TestingAuthenticationToken(customOidcUser, null, List.of());
     }

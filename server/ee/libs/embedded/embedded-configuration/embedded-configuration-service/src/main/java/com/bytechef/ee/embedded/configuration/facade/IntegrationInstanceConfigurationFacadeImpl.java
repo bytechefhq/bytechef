@@ -9,8 +9,6 @@ package com.bytechef.ee.embedded.configuration.facade;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.service.WorkflowService;
-import com.bytechef.atlas.execution.dto.JobParametersDTO;
-import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
@@ -64,13 +62,9 @@ import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.exception.ConnectionErrorType;
 import com.bytechef.platform.connection.service.ConnectionService;
-import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.oauth2.service.OAuth2Service;
 import com.bytechef.platform.tag.domain.Tag;
 import com.bytechef.platform.tag.service.TagService;
-import com.bytechef.platform.workflow.execution.facade.PrincipalJobFacade;
-import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
-import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -123,13 +117,11 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
     private final ConnectionService connectionService;
     private final EmbeddedPermissionEvaluator embeddedPermissionEvaluator;
     private final EnvironmentService environmentService;
-    private final PrincipalJobFacade principalJobFacade;
-    private final PrincipalJobService principalJobService;
-    private final JobFacade jobFacade;
     private final IntegrationInstanceConfigurationDTOAssembler integrationInstanceConfigurationDTOAssembler;
     private final IntegrationInstanceConfigurationService integrationInstanceConfigurationService;
     private final IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService;
     private final IntegrationInstanceFacade integrationInstanceFacade;
+    private final IntegrationInstanceJobCleanup integrationInstanceJobCleanup;
     private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationInstanceWorkflowService integrationInstanceWorkflowService;
     private final IntegrationService integrationService;
@@ -139,7 +131,6 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
     private final OAuth2Service oAuth2Service;
     private final TagService tagService;
     private final TransactionTemplate requiresNewTransactionTemplate;
-    private final TriggerExecutionService triggerExecutionService;
     private final ComponentConnectionFacade componentConnectionFacade;
     private final WorkflowService workflowService;
 
@@ -148,18 +139,17 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         ComponentDefinitionService componentDefinitionService, ConnectedUserService connectedUserService,
         ConnectionService connectionService, EmbeddedPermissionEvaluator embeddedPermissionEvaluator,
         EnvironmentService environmentService, PlatformTransactionManager platformTransactionManager,
-        PrincipalJobFacade principalJobFacade,
-        PrincipalJobService principalJobService, JobFacade jobFacade,
         IntegrationInstanceConfigurationDTOAssembler integrationInstanceConfigurationDTOAssembler,
         IntegrationInstanceConfigurationService integrationInstanceConfigurationService,
         IntegrationInstanceConfigurationWorkflowService integrationInstanceConfigurationWorkflowService,
-        IntegrationInstanceFacade integrationInstanceFacade, IntegrationInstanceService integrationInstanceService,
+        IntegrationInstanceFacade integrationInstanceFacade,
+        IntegrationInstanceJobCleanup integrationInstanceJobCleanup,
+        IntegrationInstanceService integrationInstanceService,
         IntegrationInstanceWorkflowService integrationInstanceWorkflowService, IntegrationService integrationService,
         IntegrationWorkflowService integrationWorkflowService,
         McpIntegrationInstanceConfigurationService mcpIntegrationInstanceConfigurationService,
         McpIntegrationInstanceRowFacade mcpIntegrationInstanceRowFacade, OAuth2Service oAuth2Service,
-        TagService tagService,
-        TriggerExecutionService triggerExecutionService, ComponentConnectionFacade componentConnectionFacade,
+        TagService tagService, ComponentConnectionFacade componentConnectionFacade,
         WorkflowService workflowService) {
 
         this.componentDefinitionService = componentDefinitionService;
@@ -167,13 +157,11 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         this.connectionService = connectionService;
         this.embeddedPermissionEvaluator = embeddedPermissionEvaluator;
         this.environmentService = environmentService;
-        this.principalJobFacade = principalJobFacade;
-        this.principalJobService = principalJobService;
-        this.jobFacade = jobFacade;
         this.integrationInstanceConfigurationDTOAssembler = integrationInstanceConfigurationDTOAssembler;
         this.integrationInstanceConfigurationService = integrationInstanceConfigurationService;
         this.integrationInstanceConfigurationWorkflowService = integrationInstanceConfigurationWorkflowService;
         this.integrationInstanceFacade = integrationInstanceFacade;
+        this.integrationInstanceJobCleanup = integrationInstanceJobCleanup;
         this.integrationInstanceService = integrationInstanceService;
         this.integrationInstanceWorkflowService = integrationInstanceWorkflowService;
         this.integrationService = integrationService;
@@ -182,7 +170,6 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         this.mcpIntegrationInstanceRowFacade = mcpIntegrationInstanceRowFacade;
         this.oAuth2Service = oAuth2Service;
         this.tagService = tagService;
-        this.triggerExecutionService = triggerExecutionService;
         this.componentConnectionFacade = componentConnectionFacade;
         this.workflowService = workflowService;
 
@@ -342,23 +329,6 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
     }
 
     @Override
-    @Audited(event = IntegrationAuditEvents.INTEGRATION_INSTANCE_CONFIGURATION_WORKFLOW_RUN, data = {
-        @AuditData(key = "integrationInstanceConfigurationId", value = "#id"),
-        @AuditData(key = "workflowId", value = "#workflowId"),
-        @AuditData(key = "jobId", value = "#result")
-    })
-    @Transactional(propagation = Propagation.NEVER)
-    @PreAuthorize("isTenantAdmin()")
-    public long createIntegrationInstanceConfigurationWorkflowJob(Long id, String workflowId) {
-        IntegrationInstanceConfigurationWorkflow integrationInstanceConfigurationWorkflow =
-            integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflow(id, workflowId);
-
-        return principalJobFacade.createJob(
-            new JobParametersDTO(workflowId, integrationInstanceConfigurationWorkflow.getInputs()), id,
-            PlatformType.EMBEDDED);
-    }
-
-    @Override
     @Audited(event = IntegrationAuditEvents.INTEGRATION_INSTANCE_CONFIGURATION_DELETED, data = {
         @AuditData(key = "integrationInstanceConfigurationId", value = "#id")
     })
@@ -374,24 +344,10 @@ public class IntegrationInstanceConfigurationFacadeImpl implements IntegrationIn
         List<IntegrationInstanceConfigurationWorkflow> integrationInstanceConfigurationWorkflows =
             integrationInstanceConfigurationWorkflowService.getIntegrationInstanceConfigurationWorkflows(id);
 
-        List<Long> jobIds = principalJobService.getJobIds(id, PlatformType.EMBEDDED);
-
-        for (long jobId : jobIds) {
-            triggerExecutionService.deleteJobTriggerExecution(jobId);
-
-            principalJobService.deletePrincipalJobs(jobId, PlatformType.EMBEDDED);
-        }
-
-        List<Long> orderedJobIds = jobIds.stream()
-            .distinct()
-            .sorted(Comparator.reverseOrder())
-            .toList();
-
-        for (long jobId : orderedJobIds) {
-            jobFacade.deleteJob(jobId);
-        }
-
         List<IntegrationInstance> integrationInstances = integrationInstanceService.getIntegrationInstances(id);
+
+        integrationInstanceJobCleanup.deleteJobs(
+            CollectionUtils.map(integrationInstances, IntegrationInstance::getId));
 
         for (IntegrationInstance integrationInstance : integrationInstances) {
             integrationInstanceFacade.deleteIntegrationInstance(integrationInstance.getId());

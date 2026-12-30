@@ -46,7 +46,7 @@ The dialog is titled **Add Identity Provider** (or **Edit Identity Provider**) a
 | **Metadata URI** | SAML | IdP metadata URL used to auto-configure endpoints and certificates. |
 | **Signing Certificate (optional)** | SAML | PEM certificate, when the metadata does not carry one. |
 | **NameID Format (optional)** | SAML | Email Address, Unspecified, Persistent, Transient, or **Default (from metadata)**. |
-| **Email Domains** | Both | Domains that route users to this provider at login, added and removed as chips. |
+| **Email Domains** | Both | Domains that route users to this provider at login, added and removed as chips. Only users whose email address is in one of these domains can sign in through the provider, so a provider without domains lets nobody in. |
 | **Default Role** | Both | `ROLE_USER` or `ROLE_ADMIN`, granted to users created through this provider. |
 
 Four checkboxes control behavior:
@@ -67,7 +67,7 @@ Identity providers configured here are used for signing in to ByteChef. MCP serv
 ## What gets federated
 
 - **Authentication** - the IdP performs the login, and ByteChef trusts the SAML assertion or OIDC ID token.
-- **Identity attributes** - email and display name.
+- **Identity attributes** - email and display name. The IdP must send an email address: a SAML response without one, or an OIDC token whose `email_verified` claim is `false`, is refused.
 - **Provisioning** - with **Auto-provision users on first SSO login**, accounts are created at first sign-in. Multi-tenant deployments also expose SCIM 2.0 endpoints under `/api/scim/v2` (`Users`, `Groups`), authenticated with the identity provider's SCIM API key as a bearer token. The dialog does not expose this key. SCIM groups map to organization authorities, not to workspace roles.
 
 ## What does not get federated
@@ -76,7 +76,7 @@ Service credentials that workflows use (API keys, OAuth tokens, and basic-auth s
 
 ## Migrating from local accounts
 
-Existing local accounts are matched by email. After SSO works for your users, select **Enforce SSO** on the provider to block password login for its email domains.
+Existing local accounts are matched by email. A deactivated account cannot sign in through an identity provider or through social login until an administrator activates it again, and its open sessions, "remember me" tokens and API keys stop working. See [When access ends](/platform/settings/users#when-access-ends). After SSO works for your users, select **Enforce SSO** on the provider to block password login for its email domains.
 
 ---
 

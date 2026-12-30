@@ -55,7 +55,9 @@ class IntegrationTaskDispatcherPreSendProcessorIntTest {
     private static final long CONFIGURATION_CONNECTION_ID = 77L;
     private static final long CONNECTED_USER_CONNECTION_ID = 88L;
     private static final long CONNECTED_USER_ID = 5L;
+    private static final long CRM_CONNECTION_ID = 99L;
     private static final long DECOY_CONNECTION_ID = 66L;
+    private static final long HUBSPOT_CONNECTION_ID = 55L;
     private static final String INTEGRATION_COMPONENT_NAME = "hubspot";
     private static final long JOB_ID = 1L;
     private static final String WORKFLOW_ID = "workflow1";
@@ -97,7 +99,11 @@ class IntegrationTaskDispatcherPreSendProcessorIntTest {
                 integrationInstanceConfiguration, WORKFLOW_ID,
                 List.of(
                     new IntegrationInstanceConfigurationWorkflowConnection(
-                        CONFIGURATION_CONNECTION_ID, "slack", "slack_1")));
+                        CONFIGURATION_CONNECTION_ID, "slack", "slack_1"),
+                    new IntegrationInstanceConfigurationWorkflowConnection(
+                        HUBSPOT_CONNECTION_ID, "hubspot_2", "hubspot_2"),
+                    new IntegrationInstanceConfigurationWorkflowConnection(
+                        CRM_CONNECTION_ID, "crm", "syncContacts")));
 
         integrationInstance = embeddedIntegrationFixtures.createIntegrationInstance(
             integrationInstanceConfiguration, CONNECTED_USER_ID, CONNECTED_USER_CONNECTION_ID);
@@ -147,6 +153,30 @@ class IntegrationTaskDispatcherPreSendProcessorIntTest {
 
         assertThat(result.getMetadata()
             .get(MetadataConstants.CONNECTION_IDS)).isEqualTo(Map.of("crm", CONNECTED_USER_CONNECTION_ID));
+    }
+
+    @Test
+    void processPrefersConnectedUserConnectionOverConfigurationConnectionOfIntegrationComponentTask() {
+        TaskExecution taskExecution = stubEmbeddedJobTask("hubspot_2", "hubspot/v1/createContact");
+
+        TaskExecution result = processor.process(taskExecution);
+
+        assertThat(result.getMetadata()
+            .get(MetadataConstants.CONNECTION_IDS)).isEqualTo(Map.of("hubspot_2", CONNECTED_USER_CONNECTION_ID));
+    }
+
+    @Test
+    void processPrefersConfigurationConnectionOverConnectedUserConnectionOfDeclaredConnection() {
+        TaskExecution taskExecution = stubEmbeddedJobTask(
+            "syncContacts", "codeWorkflow/v1/perform",
+            Map.of(
+                "connections",
+                Map.of("crm", Map.of("componentName", INTEGRATION_COMPONENT_NAME, "componentVersion", 1))));
+
+        TaskExecution result = processor.process(taskExecution);
+
+        assertThat(result.getMetadata()
+            .get(MetadataConstants.CONNECTION_IDS)).isEqualTo(Map.of("crm", CRM_CONNECTION_ID));
     }
 
     private TaskExecution stubEmbeddedJobTask(String taskName, String taskType) {

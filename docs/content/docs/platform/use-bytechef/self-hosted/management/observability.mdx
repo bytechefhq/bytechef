@@ -157,6 +157,9 @@ Observability also exposes the Spring Boot Actuator surface. Health probes are s
   The shipped configuration exposes a fixed list of web endpoints - `configprops`, `env`, `health`, `info`, `logfile`, `loggers`, `prometheus`, `threaddump`, `caches`, `liquibase` - and the health, info and prometheus ones are reachable without credentials. In production, put the whole management surface behind your ingress or network policy so only your platform team and probes can reach it.
 </Callout>
 
+In a distributed Enterprise deployment, the apps expose only `health`, `info` and `metrics`. To use another endpoint,
+add it to `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`.
+
 ## Quick start: local collector
 
 To see traces, logs, and metrics end-to-end on a laptop:

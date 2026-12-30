@@ -1,0 +1,13 @@
+---
+label: "Fails while a called workflow waits"
+tasks:
+- name: "parallel"
+  type: "parallel/v1"
+  parameters:
+    tasks:
+    - name: "callChild"
+      type: "subflow/v1"
+      parameters:
+        workflowUuid: "subflow-resumable-child"
+    - name: "fail"
+      type: "fail/v1"

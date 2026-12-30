@@ -34,6 +34,16 @@ import {
     WorkflowExecutionToJSON,
 } from '../models/WorkflowExecution.js';
 import {
+    type WorkflowExecutionRestartProblem,
+    WorkflowExecutionRestartProblemFromJSON,
+    WorkflowExecutionRestartProblemToJSON,
+} from '../models/WorkflowExecutionRestartProblem.js';
+import {
+    type WorkflowExecutionSource,
+    WorkflowExecutionSourceFromJSON,
+    WorkflowExecutionSourceToJSON,
+} from '../models/WorkflowExecutionSource.js';
+import {
     type WorkflowExecutionStatus,
     WorkflowExecutionStatusFromJSON,
     WorkflowExecutionStatusToJSON,
@@ -48,6 +58,10 @@ export interface GetWorkflowExecutionRequest {
      * The id of a workflow execution.
      */
     id: number;
+    /**
+     * The environment.
+     */
+    xEnvironment?: Environment;
 }
 
 export interface GetWorkflowExecutionsPageRequest {
@@ -72,13 +86,32 @@ export interface GetWorkflowExecutionsPageRequest {
      */
     endDate?: Date;
     /**
-     * The id of an integration instance configuration.
+     * The id of an integration instance configuration. Matches no automation execution.
      */
     integrationInstanceConfigurationId?: number;
     /**
      * The number of the page to return.
      */
     pageNumber?: number;
+    /**
+     * Which executions to return: the ones of the connected user's integration instances (INTEGRATION, the default) or of their automations (AUTOMATION).
+     */
+    source?: WorkflowExecutionSource;
+}
+
+export interface RestartWorkflowExecutionRequest {
+    /**
+     * The external user id.
+     */
+    externalUserId: string;
+    /**
+     * The id of a workflow execution.
+     */
+    id: number;
+    /**
+     * The environment.
+     */
+    xEnvironment?: Environment;
 }
 
 /**
@@ -108,6 +141,10 @@ export class WorkflowExecutionApi extends runtime.BaseAPI {
 
         const headerParameters: runtime.HTTPHeaders = {};
 
+        if (requestParameters['xEnvironment'] != null) {
+            headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
+        }
+
 
         let urlPath = `/{externalUserId}/workflow-executions/{id}`;
         urlPath = urlPath.replace('{externalUserId}', encodeURIComponent(String(requestParameters['externalUserId'])));
@@ -122,7 +159,7 @@ export class WorkflowExecutionApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user\'s own integration instances are returned.
+     * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user\'s integration instances and of their automations.
      * Get a workflow execution by id
      */
     async getWorkflowExecutionRaw(requestParameters: GetWorkflowExecutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<WorkflowExecution>> {
@@ -133,7 +170,7 @@ export class WorkflowExecutionApi extends runtime.BaseAPI {
     }
 
     /**
-     * Get a workflow execution by id, including its inputs, outputs, error and task executions. Only executions of the connected user\'s own integration instances are returned.
+     * Get a workflow execution by id, including its inputs, outputs, error and task executions. Covers the executions of the connected user\'s integration instances and of their automations.
      * Get a workflow execution by id
      */
     async getWorkflowExecution(requestParameters: GetWorkflowExecutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<WorkflowExecution> {
@@ -174,6 +211,10 @@ export class WorkflowExecutionApi extends runtime.BaseAPI {
             queryParameters['pageNumber'] = requestParameters['pageNumber'];
         }
 
+        if (requestParameters['source'] != null) {
+            queryParameters['source'] = requestParameters['source'];
+        }
+
         const headerParameters: runtime.HTTPHeaders = {};
 
         if (requestParameters['xEnvironment'] != null) {
@@ -210,6 +251,72 @@ export class WorkflowExecutionApi extends runtime.BaseAPI {
     async getWorkflowExecutionsPage(requestParameters: GetWorkflowExecutionsPageRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<Page> {
         const response = await this.getWorkflowExecutionsPageRaw(requestParameters, initOverrides);
         return await response.value();
+    }
+
+    /**
+     * Creates request options for restartWorkflowExecution without sending the request
+     */
+    async restartWorkflowExecutionRequestOpts(requestParameters: RestartWorkflowExecutionRequest): Promise<runtime.RequestOpts> {
+        if (requestParameters['externalUserId'] == null) {
+            throw new runtime.RequiredError(
+                'externalUserId',
+                'Required parameter "externalUserId" was null or undefined when calling restartWorkflowExecution().'
+            );
+        }
+
+        if (requestParameters['id'] == null) {
+            throw new runtime.RequiredError(
+                'id',
+                'Required parameter "id" was null or undefined when calling restartWorkflowExecution().'
+            );
+        }
+
+        const queryParameters: any = {};
+
+        const headerParameters: runtime.HTTPHeaders = {};
+
+        if (requestParameters['xEnvironment'] != null) {
+            headerParameters['X-Environment'] = String(requestParameters['xEnvironment']);
+        }
+
+        if (this.configuration && this.configuration.accessToken) {
+            const token = this.configuration.accessToken;
+            const tokenString = await token("bearerAuth", []);
+
+            if (tokenString) {
+                headerParameters["Authorization"] = `Bearer ${tokenString}`;
+            }
+        }
+
+        let urlPath = `/{externalUserId}/workflow-executions/{id}/restart`;
+        urlPath = urlPath.replace('{externalUserId}', encodeURIComponent(String(requestParameters['externalUserId'])));
+        urlPath = urlPath.replace('{id}', encodeURIComponent(String(requestParameters['id'])));
+
+        return {
+            path: urlPath,
+            method: 'POST',
+            headers: headerParameters,
+            query: queryParameters,
+        };
+    }
+
+    /**
+     * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+     * Restart a failed workflow execution
+     */
+    async restartWorkflowExecutionRaw(requestParameters: RestartWorkflowExecutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<runtime.ApiResponse<void>> {
+        const requestOptions = await this.restartWorkflowExecutionRequestOpts(requestParameters);
+        const response = await this.request(requestOptions, initOverrides);
+
+        return new runtime.VoidApiResponse(response);
+    }
+
+    /**
+     * Restarts a failed workflow execution of the connected user. The same execution continues with the same id, trigger input and completed outputs, and keeps its original workflow version. The failed task runs again and can repeat a write that had already succeeded at the provider. A restart sets a new startDate and clears the error, so the execution can move in a list filtered by date. Only a call authenticated with an API key can restart an execution.
+     * Restart a failed workflow execution
+     */
+    async restartWorkflowExecution(requestParameters: RestartWorkflowExecutionRequest, initOverrides?: RequestInit | runtime.InitOverrideFunction): Promise<void> {
+        await this.restartWorkflowExecutionRaw(requestParameters, initOverrides);
     }
 
 }

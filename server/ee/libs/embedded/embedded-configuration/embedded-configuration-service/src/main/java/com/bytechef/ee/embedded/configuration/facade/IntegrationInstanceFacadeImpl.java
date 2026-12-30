@@ -94,6 +94,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
     private final IntegrationInstanceConnectionCleanup integrationInstanceConnectionCleanup;
     private final IntegrationInstanceCredentialsUpdater integrationInstanceCredentialsUpdater;
     private final IntegrationInstanceDataStorageCleanup integrationInstanceDataStorageCleanup;
+    private final IntegrationInstanceJobCleanup integrationInstanceJobCleanup;
     private final IntegrationInstanceWorkflowService integrationInstanceWorkflowService;
     private final IntegrationInstanceService integrationInstanceService;
     private final IntegrationService integrationService;
@@ -117,6 +118,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         IntegrationInstanceConnectionCleanup integrationInstanceConnectionCleanup,
         IntegrationInstanceCredentialsUpdater integrationInstanceCredentialsUpdater,
         IntegrationInstanceDataStorageCleanup integrationInstanceDataStorageCleanup,
+        IntegrationInstanceJobCleanup integrationInstanceJobCleanup,
         IntegrationInstanceWorkflowService integrationInstanceWorkflowService,
         IntegrationInstanceService integrationInstanceService, IntegrationService integrationService,
         IntegrationWorkflowService integrationWorkflowService, JobService jobService,
@@ -136,6 +138,7 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         this.integrationInstanceConnectionCleanup = integrationInstanceConnectionCleanup;
         this.integrationInstanceCredentialsUpdater = integrationInstanceCredentialsUpdater;
         this.integrationInstanceDataStorageCleanup = integrationInstanceDataStorageCleanup;
+        this.integrationInstanceJobCleanup = integrationInstanceJobCleanup;
         this.integrationInstanceWorkflowService = integrationInstanceWorkflowService;
         this.integrationInstanceService = integrationInstanceService;
         this.integrationService = integrationService;
@@ -163,6 +166,8 @@ public class IntegrationInstanceFacadeImpl implements IntegrationInstanceFacade 
         if (integrationInstance.isEnabled()) {
             enableIntegrationInstanceWorkflowTriggers(integrationInstanceId, false);
         }
+
+        integrationInstanceJobCleanup.deleteJobs(List.of(integrationInstanceId));
 
         integrationInstanceDataStorageCleanup.deleteAfterCommit(integrationInstanceId);
 

@@ -38,6 +38,7 @@ dependencies {
     testImplementation(project(":server:libs:modules:components:microsoft:microsoft-teams-bot"))
     testImplementation(project(":server:libs:modules:components:slack"))
     testImplementation(project(":server:libs:modules:components:telegram"))
+    testImplementation(project(":server:libs:modules:components:whatsapp"))
     testImplementation(project(":server:libs:modules:task-dispatchers:branch"))
     testImplementation(project(":server:libs:platform:platform-workflow:platform-workflow-task-dispatcher:platform-workflow-task-dispatcher-test-int-support"))
     testImplementation(project(":server:libs:automation:automation-configuration:automation-configuration-service"))

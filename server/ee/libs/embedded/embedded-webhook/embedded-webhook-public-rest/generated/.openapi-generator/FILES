@@ -6,5 +6,6 @@ src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/RequestTriggerAp
 src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/model/EnvironmentModel.java
 src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/model/ErrorsInnerMetaModel.java
 src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/model/ErrorsInnerModel.java
-src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/model/ExecuteWorkflows400ResponseModel.java
+src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/model/FireAppEvent400ResponseModel.java
+src/main/java/com/bytechef/ee/embedded/webhook/public_/web/rest/model/FireAppEvent500ResponseModel.java
 src/main/java/org/openapitools/configuration/EnumConverterConfiguration.java

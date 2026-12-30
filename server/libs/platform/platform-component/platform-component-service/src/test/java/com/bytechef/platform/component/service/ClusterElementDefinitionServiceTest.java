@@ -17,12 +17,14 @@
 package com.bytechef.platform.component.service;
 
 import static com.bytechef.component.definition.ComponentDsl.action;
+import static com.bytechef.component.definition.ComponentDsl.component;
 import static com.bytechef.component.definition.ComponentDsl.option;
 import static com.bytechef.component.definition.ComponentDsl.string;
 import static com.bytechef.component.definition.ComponentDsl.tool;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,11 +48,13 @@ import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ClusterElementDefinition.ClusterElementType;
 import com.bytechef.component.definition.ClusterElementDefinition.OptionsFunction;
 import com.bytechef.component.definition.ComponentDefinition;
+import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableActionDefinition;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.component.definition.ai.agent.ToolFunction;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.component.exception.ProviderException;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.exception.ExecutionException;
 import com.bytechef.platform.ai.usage.AiUsageContext;
 import com.bytechef.platform.ai.usage.AiUsageContextHolder;
@@ -77,6 +81,9 @@ import com.bytechef.platform.component.definition.datastream.ClusterElementResol
 import com.bytechef.platform.component.domain.ClusterElementDefinition;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.domain.ValueProperty;
+import com.bytechef.platform.component.exception.AgentToolOnlyException;
+import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.constant.PlatformType;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -85,6 +92,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -961,6 +969,45 @@ class ClusterElementDefinitionServiceTest {
     }
 
     @Test
+    void testGetClusterElementOfATypeReturnsTheElementOfThatTypeWhenAnotherOneHasTheSameName() {
+        Object processor = new Object();
+        ClusterElementType processorType = new ClusterElementType("PROCESSOR", "processor", "Processor");
+        ToolFunction toolFunction = (inputParameters, connectionParameters, context) -> null;
+        ComponentDefinition componentDefinition = component(COMPONENT_NAME)
+            .clusterElements(
+                ComponentDsl.<ToolFunction>clusterElement("javaScript")
+                    .type(ToolFunction.TOOLS)
+                    .object(() -> toolFunction),
+                ComponentDsl.<Object>clusterElement("javaScript")
+                    .type(processorType)
+                    .object(() -> processor));
+
+        ApplicationProperties.Component component = new ApplicationProperties.Component();
+
+        component.setRegistry(new ApplicationProperties.Component.Registry());
+
+        ApplicationProperties applicationProperties = new ApplicationProperties();
+
+        applicationProperties.setComponent(component);
+
+        clusterElementDefinitionService = new ClusterElementDefinitionServiceImpl(
+            new ComponentDefinitionRegistry(
+                applicationProperties, List.of(() -> componentDefinition), List::of, List.of()),
+            contextFactory, List.of(), mock());
+
+        Object untypedElement = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "javaScript");
+        Object toolElement = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "javaScript", ToolFunction.TOOLS);
+        Object processorElement = clusterElementDefinitionService.getClusterElement(
+            COMPONENT_NAME, COMPONENT_VERSION, "javaScript", processorType);
+
+        assertSame(toolFunction, untypedElement);
+        assertSame(toolFunction, toolElement);
+        assertSame(processor, processorElement);
+    }
+
+    @Test
     void testGetClusterElementDefinitionsOfAComponentReturnsEveryType() {
         ComponentDefinition componentDefinition = createComponentDefinitionForMatch(
             List.of(
@@ -979,6 +1026,12 @@ class ClusterElementDefinitionServiceTest {
             .toList();
 
         assertEquals(List.of("vectorStore", "search"), clusterElementNames);
+    }
+
+    @Test
+    void testExecuteToolWithoutAnAgentSaysThatTheToolIsOnlyForAgents() {
+        assertExecuteToolIsOnlyForAgents(mock(MultipleConnectionsToolFunction.class));
+        assertExecuteToolIsOnlyForAgents(mock(MultipleConnectionsToolCallbackProviderFunction.class));
     }
 
     @Test
@@ -1056,9 +1109,112 @@ class ClusterElementDefinitionServiceTest {
         assertEquals(0, counterCount(meterRegistry, "bytechef_question_request"));
     }
 
-    @SuppressWarnings("unchecked")
+    @Test
+    void testExecuteApprovalChannelOfADisabledComponentSendsNothing() {
+        assertChannelRefused(
+            componentName -> false, actionName -> true,
+            "Component '" + COMPONENT_NAME + "' is disabled by an administrator and cannot be executed.",
+            ComponentDisabledException.class);
+    }
+
+    @Test
+    void testExecuteApprovalChannelOfADisabledElementSendsNothing() {
+        assertChannelRefused(
+            componentName -> true, actionName -> !"slackApproval".equals(actionName),
+            "Action 'slackApproval' of component '" + COMPONENT_NAME +
+                "' is disabled by an administrator and cannot be executed.",
+            ComponentDisabledException.class);
+    }
+
+    @Test
+    void testExecuteApprovalChannelWhoseCheckFailsSendsNothingAndHidesTheCause() {
+        IllegalStateException exception = assertChannelRefused(
+            componentName -> {
+                throw new IllegalStateException("ERROR: relation component_policy does not exist");
+            }, actionName -> true,
+            "The request was not sent because ByteChef could not check whether an administrator disabled the " +
+                "channel. Try again later.",
+            IllegalStateException.class);
+
+        assertNull(exception.getCause());
+    }
+
+    @Test
+    void testExecuteApprovalChannelOfAnEnabledComponentIsSentWhenAnotherActionIsDisabled() throws Exception {
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            meterRegistry, approvalChannelFunction,
+            List.of(createVisibilityProvider(componentName -> true, actionName -> !"sendMessage".equals(actionName))));
+
+        service.executeApprovalChannel(
+            COMPONENT_NAME, COMPONENT_VERSION, "slackApproval", Map.of(), "https://example.com/form", null,
+            mock(ActionContextAware.class, RETURNS_DEEP_STUBS));
+
+        verify(approvalChannelFunction).apply(any(), any(), any(), any());
+
+        assertEquals(1, counterCount(meterRegistry, "bytechef_approval_request"));
+    }
+
+    private <T extends RuntimeException> T assertChannelRefused(
+        Predicate<String> componentVisible, Predicate<String> actionVisible, String message,
+        Class<T> exceptionClass) {
+
+        SimpleMeterRegistry meterRegistry = new SimpleMeterRegistry();
+        ApprovalChannelFunction approvalChannelFunction = mock(ApprovalChannelFunction.class);
+
+        ClusterElementDefinitionServiceImpl service = createApprovalChannelService(
+            meterRegistry, approvalChannelFunction,
+            List.of(createVisibilityProvider(componentVisible, actionVisible)));
+
+        T exception = assertThrows(
+            exceptionClass,
+            () -> service.executeApprovalChannel(
+                COMPONENT_NAME, COMPONENT_VERSION, "slackApproval", Map.of(), "https://example.com/form", null,
+                mock(ActionContextAware.class, RETURNS_DEEP_STUBS)));
+
+        assertEquals(message, exception.getMessage());
+        assertEquals(1, counterCount(meterRegistry, "bytechef_approval_delivery_failure"));
+        assertEquals(0, counterCount(meterRegistry, "bytechef_approval_request"));
+
+        verifyNoInteractions(approvalChannelFunction);
+
+        return exception;
+    }
+
+    private static ComponentVisibilityProvider createVisibilityProvider(
+        Predicate<String> componentVisible, Predicate<String> actionVisible) {
+
+        return new ComponentVisibilityProvider() {
+
+            @Override
+            public boolean isVisible(String componentName) {
+                return componentVisible.test(componentName);
+            }
+
+            @Override
+            public boolean isActionVisible(String componentName, String actionName) {
+                return actionVisible.test(actionName);
+            }
+
+            @Override
+            public boolean isTriggerVisible(String componentName, String triggerName) {
+                return true;
+            }
+        };
+    }
+
     private ClusterElementDefinitionServiceImpl createApprovalChannelService(
         SimpleMeterRegistry meterRegistry, ApprovalChannelFunction approvalChannelFunction) {
+
+        return createApprovalChannelService(meterRegistry, approvalChannelFunction, List.of());
+    }
+
+    @SuppressWarnings("unchecked")
+    private ClusterElementDefinitionServiceImpl createApprovalChannelService(
+        SimpleMeterRegistry meterRegistry, ApprovalChannelFunction approvalChannelFunction,
+        List<ComponentVisibilityProvider> componentVisibilityProviders) {
 
         ObjectProvider<MeterRegistry> meterRegistryObjectProvider = mock(ObjectProvider.class);
 
@@ -1077,7 +1233,7 @@ class ClusterElementDefinitionServiceTest {
             .thenReturn(componentDefinition);
 
         return new ClusterElementDefinitionServiceImpl(
-            componentDefinitionRegistry, contextFactory, List.of(), meterRegistryObjectProvider);
+            componentDefinitionRegistry, contextFactory, componentVisibilityProviders, meterRegistryObjectProvider);
     }
 
     private static int counterCount(SimpleMeterRegistry meterRegistry, String metricName) {
@@ -1211,6 +1367,21 @@ class ClusterElementDefinitionServiceTest {
                 throw closeFailure;
             }
         }
+    }
+
+    private void assertExecuteToolIsOnlyForAgents(Object element) {
+        mockClusterElement(element);
+
+        AgentToolOnlyException exception = assertThrows(
+            AgentToolOnlyException.class,
+            () -> clusterElementDefinitionService.executeTool(
+                COMPONENT_NAME, COMPONENT_VERSION, MCP_TOOLS, Map.of("name", "John"), null, 1L, null, false));
+
+        assertEquals(
+            "The tool 'mcpTools' of the component 'testComponent' works only as a tool of an AI agent in a workflow. " +
+                "It cannot be called from here.",
+            exception.getMessage());
+        assertEquals(Map.of("name", "John"), exception.getInputParameters());
     }
 
     private void mockClusterElement(Object element) {

@@ -11,7 +11,12 @@ import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestCo
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.LOOKUP_TOOL;
 import static com.bytechef.ee.platform.component.remote.client.config.GrpcTestComponentHandler.MCP_TOOLS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.Authorization;
 import com.bytechef.component.definition.Authorization.AuthorizationType;
@@ -22,6 +27,8 @@ import com.bytechef.ee.platform.component.remote.client.config.ComponentWorkerFa
 import com.bytechef.platform.component.definition.ai.agent.McpRemoteTool;
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import com.bytechef.platform.connection.domain.Connection;
 import com.bytechef.platform.connection.repository.ConnectionRepository;
 import com.bytechef.platform.connection.service.ConnectionService;
@@ -31,6 +38,7 @@ import io.grpc.StatusRuntimeException;
 import java.io.IOException;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.ThrowableAssert;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -195,5 +203,67 @@ class RemoteClusterElementDefinitionFacadeClientIntTest {
                 COMPONENT_NAME, 1, LOOKUP_TOOL, Map.of(), null))
                     .isInstanceOf(StatusRuntimeException.class)
                     .hasMessageContaining("does not provide MCP tools");
+    }
+
+    @Test
+    void testCheckToolEnabledPassesForAnEnabledTool() {
+        assertThatCode(
+            () -> remoteClusterElementDefinitionFacadeClient.checkToolEnabled(COMPONENT_NAME, 1, LOOKUP_TOOL))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void testADisabledComponentIsReportedWithItsMessage() throws IOException {
+        restartWorker(false, true);
+
+        String message = "Component '%s' is disabled by an administrator and cannot be executed.".formatted(
+            COMPONENT_NAME);
+
+        assertDisabled(
+            message,
+            () -> remoteClusterElementDefinitionFacadeClient.checkToolEnabled(COMPONENT_NAME, 1, LOOKUP_TOOL));
+        assertDisabled(
+            message,
+            () -> remoteClusterElementDefinitionFacadeClient.executeTool(
+                COMPONENT_NAME, 1, LOOKUP_TOOL, Map.of("query", "customers"), null, 0L, PlatformType.AUTOMATION));
+        assertDisabled(
+            message,
+            () -> remoteClusterElementDefinitionFacadeClient.listMcpTools(
+                COMPONENT_NAME, 1, MCP_TOOLS, Map.of("scope", "docs"), null));
+        assertDisabled(
+            message,
+            () -> remoteClusterElementDefinitionFacadeClient.callMcpTool(
+                COMPONENT_NAME, 1, MCP_TOOLS, Map.of("scope", "docs"), null, "docs-search", Map.of()));
+    }
+
+    @Test
+    void testADisabledActionIsReportedWithItsMessage() throws IOException {
+        restartWorker(true, false);
+
+        assertDisabled(
+            "Action '%s' of component '%s' is disabled by an administrator and cannot be executed.".formatted(
+                LOOKUP_TOOL, COMPONENT_NAME),
+            () -> remoteClusterElementDefinitionFacadeClient.checkToolEnabled(COMPONENT_NAME, 1, LOOKUP_TOOL));
+    }
+
+    private static void assertDisabled(String message, ThrowableAssert.ThrowingCallable throwingCallable) {
+        assertThatThrownBy(throwingCallable)
+            .isInstanceOf(ComponentDisabledException.class)
+            .hasMessage(message);
+    }
+
+    private void restartWorker(boolean componentVisible, boolean actionVisible) throws IOException {
+        componentWorker.close();
+
+        ComponentVisibilityProvider componentVisibilityProvider = mock(ComponentVisibilityProvider.class);
+
+        when(componentVisibilityProvider.isVisible(COMPONENT_NAME)).thenReturn(componentVisible);
+        when(componentVisibilityProvider.isActionVisible(eq(COMPONENT_NAME), anyString())).thenReturn(actionVisible);
+
+        componentWorker = componentWorkerFactory.start("worker-1", List.of(componentVisibilityProvider));
+
+        remoteClusterElementDefinitionFacadeClient = new RemoteClusterElementDefinitionFacadeClient(
+            applicationProperties, ComponentWorker.grpcChannels(componentWorker),
+            ComponentWorker.discoveryClient(componentWorker), objectMapper);
     }
 }

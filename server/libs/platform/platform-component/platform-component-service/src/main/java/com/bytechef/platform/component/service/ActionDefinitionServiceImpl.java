@@ -97,6 +97,7 @@ import org.springframework.stereotype.Service;
 @Service("actionDefinitionService")
 public class ActionDefinitionServiceImpl implements ActionDefinitionService {
 
+    private final ClusterElementEnabledChecker clusterElementEnabledChecker;
     private final ComponentDefinitionRegistry componentDefinitionRegistry;
     private final ContextFactory contextFactory;
     private final List<ComponentVisibilityProvider> componentVisibilityProviders;
@@ -106,6 +107,8 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         @Lazy ComponentDefinitionRegistry componentDefinitionRegistry, ContextFactory contextFactory,
         List<ComponentVisibilityProvider> componentVisibilityProviders) {
 
+        this.clusterElementEnabledChecker = new ClusterElementEnabledChecker(
+            componentDefinitionRegistry, componentVisibilityProviders);
         this.componentDefinitionRegistry = componentDefinitionRegistry;
         this.contextFactory = contextFactory;
         this.componentVisibilityProviders = componentVisibilityProviders;
@@ -351,6 +354,9 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         checkComponentVisible(componentName);
         checkActionVisible(componentName, actionName);
 
+        clusterElementEnabledChecker.checkClusterElementsEnabled(
+            componentName, componentVersion, actionName, extensions);
+
         com.bytechef.component.definition.ActionDefinition actionDefinition = componentDefinitionRegistry
             .getActionDefinition(componentName, componentVersion, actionName);
 
@@ -448,6 +454,9 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
 
         checkComponentVisible(componentName);
         checkActionVisible(componentName, actionName);
+
+        clusterElementEnabledChecker.checkClusterElementsEnabled(
+            componentName, componentVersion, actionName, extensions);
 
         BasePerformFunction basePerformFunction = componentDefinitionRegistry
             .getActionDefinition(componentName, componentVersion, actionName)

@@ -20,6 +20,7 @@ import static com.bytechef.component.csv.file.constant.CsvFileConstants.CSV_MAPP
 import static com.bytechef.component.csv.file.constant.CsvFileConstants.FILE_ENTRY;
 import static com.bytechef.component.definition.ComponentDsl.fileEntry;
 
+import com.bytechef.component.csv.file.util.CsvFileWriteUtils;
 import com.bytechef.component.definition.ClusterElementContext;
 import com.bytechef.component.definition.ComponentDsl;
 import com.bytechef.component.definition.ComponentDsl.ModifiableClusterElementDefinition;
@@ -31,15 +32,15 @@ import com.bytechef.component.definition.datastream.FieldDefinition;
 import com.bytechef.component.definition.datastream.ItemWriter;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.databind.SequenceWriter;
-import java.io.BufferedReader;
+import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedWriter;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Ivica Cardic
@@ -59,26 +60,26 @@ public class CsvFileItemWriter implements ItemWriter {
                     .required(true));
 
     private BufferedWriter bufferedWriter;
-    boolean headerWritten;
+    private CsvSchema csvSchema;
+    private List<String> headerNames;
+    private boolean lineBreakMissing;
     private SequenceWriter sequenceWriter;
 
     @Override
-    @SuppressWarnings("PMD.EmptyCatchBlock")
     public void close() {
-        if (bufferedWriter != null) {
-            try {
-                bufferedWriter.close();
-            } catch (Exception e) {
-                // Ignore
-            }
+        if (bufferedWriter == null) {
+            return;
         }
 
-        if (sequenceWriter != null) {
-            try {
-                sequenceWriter.close();
-            } catch (Exception e) {
-                // Ignore
-            }
+        BufferedWriter openBufferedWriter = bufferedWriter;
+
+        bufferedWriter = null;
+        sequenceWriter = null;
+
+        try {
+            openBufferedWriter.close();
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to save the CSV file", e);
         }
     }
 
@@ -89,32 +90,41 @@ public class CsvFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
+        csvSchema = null;
+        headerNames = CsvFileWriteUtils.getHeaderNames(fileEntry, context);
+        lineBreakMissing = CsvFileWriteUtils.isLineBreakMissing(fileEntry, context);
+        sequenceWriter = null;
+
         bufferedWriter = new BufferedWriter(
             new OutputStreamWriter(
-                context.file(file -> file.getOutputStream(fileEntry)),
+                context.file(file -> file.getOutputStream(fileEntry, true)),
                 StandardCharsets.UTF_8));
-
-        headerWritten = context.file(file -> file.getContentLength(fileEntry)) > 0;
-
-        ObjectWriter writer = CSV_MAPPER.writer();
-
-        try {
-            sequenceWriter = writer.writeValues(bufferedWriter);
-        } catch (IOException e) {
-            throw new RuntimeException(e);
-        }
     }
 
     @Override
     public void write(List<? extends Map<String, Object>> items) throws Exception {
         for (Map<String, ?> row : items) {
-            if (!headerWritten) {
-                headerWritten = true;
-
-                sequenceWriter.write(row.keySet());
+            if (row.isEmpty()) {
+                continue;
             }
 
-            sequenceWriter.write(row.values());
+            if (csvSchema == null) {
+                csvSchema = CsvFileWriteUtils.getCsvSchema(row.keySet(), headerNames);
+            }
+
+            checkFieldNames(row.keySet());
+
+            if (sequenceWriter == null) {
+                if (lineBreakMissing) {
+                    bufferedWriter.write("\n");
+                }
+
+                ObjectWriter writer = CSV_MAPPER.writer(csvSchema);
+
+                sequenceWriter = writer.writeValues(bufferedWriter);
+            }
+
+            sequenceWriter.write(row);
         }
     }
 
@@ -124,29 +134,23 @@ public class CsvFileItemWriter implements ItemWriter {
 
         FileEntry fileEntry = inputParameters.getRequiredFileEntry(FILE_ENTRY);
 
-        if (context.file(file -> file.getContentLength(fileEntry)) == 0) {
-            return List.of();
-        }
+        List<String> headerNames = CsvFileWriteUtils.getHeaderNames(fileEntry, context);
 
-        try (BufferedReader reader = new BufferedReader(
-            new InputStreamReader(
-                context.file(file -> file.getInputStream(fileEntry)),
-                StandardCharsets.UTF_8))) {
+        return headerNames.stream()
+            .map(headerName -> new FieldDefinition(headerName, headerName, String.class))
+            .toList();
+    }
 
-            String headerLine = reader.readLine();
+    private void checkFieldNames(Set<String> fieldNames) {
+        List<String> unknownFieldNames = fieldNames.stream()
+            .filter(fieldName -> csvSchema.column(fieldName) == null)
+            .toList();
 
-            if (headerLine == null || headerLine.isEmpty()) {
-                return List.of();
-            }
-
-            String[] headers = headerLine.split(",", -1);
-
-            return Arrays.stream(headers)
-                .map(header -> new FieldDefinition(header.strip(), header.strip(), String.class))
-                .toList();
-
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to read CSV headers", e);
+        if (!unknownFieldNames.isEmpty()) {
+            throw new IllegalArgumentException(
+                ("The CSV file has no column for the fields %s of a row, its columns are %s. Map the fields to these " +
+                    "columns, or write to a file whose header has a column for every field.")
+                        .formatted(unknownFieldNames, csvSchema.getColumnNames()));
         }
     }
 }

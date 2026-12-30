@@ -30,6 +30,8 @@ public interface ApprovalChannelFunction {
     ClusterElementType APPROVAL_CHANNELS =
         new ClusterElementType("APPROVAL_CHANNELS", "approvalChannels", "Channels", true, false);
 
+    String ANSWERED_THROUGH_TRIGGER = "answeredThroughTrigger";
+
     String EXPIRES_AT = "expiresAt";
 
     String FALLBACK = "fallback";

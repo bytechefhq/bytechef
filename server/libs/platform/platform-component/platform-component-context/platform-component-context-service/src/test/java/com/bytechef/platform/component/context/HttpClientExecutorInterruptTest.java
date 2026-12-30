@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.bytechef.component.definition.Context.Http;
+import com.bytechef.config.ApplicationProperties;
 import com.bytechef.platform.file.storage.TempFileStorage;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -65,9 +66,14 @@ class HttpClientExecutorInterruptTest {
     void setUp() throws IOException {
         tempFileStorage = Mockito.mock(TempFileStorage.class);
 
+        ApplicationProperties.Component.Http httpProperties = new ApplicationProperties.Component.Http();
+
+        httpProperties.setAllowedPrivateHosts(List.of("127.0.0.0/8", "::1/128"));
+
         contextImpl = new ContextImpl(
             "testComponent", 1, "testAction", null, false,
-            new HttpClientExecutor(Mockito.mock(ApplicationContext.class), tempFileStorage), tempFileStorage);
+            new HttpClientExecutor(Mockito.mock(ApplicationContext.class), httpProperties, tempFileStorage),
+            tempFileStorage);
 
         httpServer = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
 

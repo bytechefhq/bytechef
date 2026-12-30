@@ -38,7 +38,29 @@ the `ClusterElementToolCallbacks` it builds, and `build()` wraps every callback 
 
 - the agent's own TOOLS (`AbstractAiAgentChatAction`, chat and streaming chat),
 - tools nested in the approval gate (`AiAgentUtilsApprovalToolGate`),
-- a subagent's tools (`AiAgentUtilsTaskTool`).
+- a subagent's tools (`AiAgentUtilsTaskTool`),
+- the tools of a nested agent, an `aiAgent` element used as a tool of another agent, at any depth.
+
+**Nested agents: the facts of the run, not its powers.** `AiAgentChatTool` gives a nested agent a context that
+deliberately is not `ActionContextAware`, so its tools cannot suspend, raise an approval or publish events. That
+context is still `JobContextAware`, and its `toActionContext` leads to `ActionContextAware.withoutRunControl()`: a
+context with the facts of the run (job, task execution, principal, platform, workflow, environment, editor run) whose
+`suspend` and `approval` throw, whose resume and approval links are null and whose events go nowhere. Every context
+derived from it has the same limits. Use it wherever a nested agent or its tools need the run; never hand them the full
+context, because a script of a skill, for example, could then leave a suspend on the run that nothing answers.
+
+`RuleEnforcingToolCallback` reads the facts of the `ToolCall` from that context. A nested context makes the callback
+non-suspendable whatever `suspendable` says: a `REQUIRE_APPROVAL` rule returns the same denial as for a subagent,
+before the tool runs. A context that is not connected to a run at all throws when the callback is built. That check is
+about the context, not about its values: a run without a principal and without a workflow is legitimate (an Embedded
+action run through the API, or the test of a single script tool in the editor), and only the rules of the whole tenant
+apply to it.
+
+For deeper nesting, `ClusterElementToolCallbacks` hands this context to `AiAgentToolFacade` for the `aiAgent` element,
+in both editions, with or without rules. Without it the facade builds a context without any facts: the rules of a
+workspace would not apply two levels down, and the agent there would lose its log, its Auto Memory and its own
+workspace. All other tools of a nested agent keep the nested context. `AiAgentChatToolTest` pins one to three levels,
+`RuleEnforcingToolCallbackIntTest` one and two.
 
 Two more paths execute a component tool directly through `ClusterElementDefinitionFacade` instead of building
 callbacks, and each takes the same `List<ComponentRuleEnforcer>`:
@@ -69,6 +91,56 @@ records it as `BLOCKED` with empty `ruleIds`. `RuleEnforcingToolCallback` also t
 `RuntimeException` into a denial. The AFTER phase stays best-effort: the tool has already run, so a failure there
 is only logged.
 
+## A disabled component is checked before any rule
+
+A component policy (Settings → Components → Component Visibility) wins over every rule. `RuleEnforcingToolCallback`
+checks it first through `ToolEnabledUtils`, so no rule is evaluated, no approval is raised and nothing is audited for
+a disabled tool; the model gets the documented message as the tool's result. The gate
+(`ApprovalGateToolCallback`), the AI Hub gate (`AiHubApprovalGateToolCallback`) and the AI Hub tool
+(`ClusterElementToolCallback`) check it first too. A check that fails for another reason refuses the tool.
+The same holds for the tools of a nested agent: a disabled tool is refused with that message and never as a denied
+approval. A disabled gate is not opened there, so it does not keep the nested agent from starting. `AiAgentChatToolTest`
+pins it.
+
+- `RuleEnforcingToolCallback` is the only check for the single tools of a provider (`mcpClient`, `aiAgentUtils`), because
+  they never reach `ClusterElementDefinitionService.executeTool`. This relies on `platform-component-rule-enforcer` and
+  `platform-component-policy-visibility` being in the same apps (server-app and worker-app). An app that gets only the
+  second one would run a provider's tools unchecked when it is disabled during a run.
+- A disabled provider is not opened, so its tools lose their names. For calls made before the policy, the suspension
+  stores which element each tool came from (`AgentToolSuspension.toolWorkflowNodeNames`), and
+  `ClusterElementToolCallbacks.fetchDisabledToolCallback` answers under the old name after a resume.
+- The workspace MCP server is the exception: `AutomationMcpToolFacade` evaluates the rules first, and the service
+  refuses the call afterwards.
+- `TenantContext.callWithTenantId` wraps every exception in a `RuntimeException`. Catch `ComponentDisabledException`
+  inside the callable, as `AutomationMcpToolFacade.listRemoteTools` does, or it is taken for an ordinary failure.
+- The AI Hub tool returns its refusal as text. When it runs after an approval, `AiHubToolApprovalFacadeImpl` sets
+  `ClusterElementToolCallback.TOOL_CONTEXT_THROW_REFUSAL_KEY`, so the refusal is thrown and the approval ends as
+  `FAILED`.
+
+### Other elements of a disabled component
+
+`ClusterElementEnabledChecker` runs at the start of every step, resume and code call, inside
+`ActionDefinitionServiceImpl.executePerform` and `executePerformForPolyglot`, and walks the step's elements at every
+depth. The first disabled element throws `ComponentDisabledException`, before anything is opened or sent. It is not in
+`getClusterElement`, so definitions, options and validation go on working in the editor.
+
+| Element type key | What happens when it is disabled |
+|---|---|
+| `model`, `chatMemory`, `rag`, `guardrails`, `checkForViolations`, `sanitizeText`, `vectorStore`, `embedding`, `documentRetriever`, `documentJoiner`, `documentPostProcessor`, `queryAugmenter`, `queryExpander`, `queryTransformer`, `dataSource`, `documentReader`, `documentTransformer`, `source`, `processor`, `destination`, `mcpServers`, `subagent` | The step is refused |
+| `tools` | The tool is not refused here, `executeTool` does that. Elements below an enabled tool are checked, below a disabled one they are not |
+| `approvalChannels`, `typingIndicators` | Skipped; `executeApprovalChannel` counts a disabled channel as a failed delivery |
+| Any other key that the action or parent element declares, a new one included, and every key when no types are known | The step is refused |
+
+- Only the types that the step's action, or the parent element, declares are checked. The editor keeps elements whose
+  slot is gone (a vector store step changed from Load to Search keeps its document reader); they never run, so they are
+  only logged. When no types are known (the definition is not in the registry, or the component is no
+  `ClusterRootComponentDefinition`), every key is checked.
+- Without a `ComponentVisibilityProvider` (Community Edition, `runtime-job-app`) or without elements the check returns
+  at once. A check that fails stops the step.
+- A judge of an evaluation resolves its model outside a step, so `AiAgentEvalRunExecutor` asks
+  `ClusterElementDefinitionFacade.checkToolEnabled`. A disabled model, a failed check or an old worker without that call
+  gives a FAILED result, never the fallback model.
+
 ## The wrapper is deliberately NOT a `DelegatingToolCallback`
 
 The approval gate's resume branch in `AbstractAiAgentChatAction` rebuilds the callbacks and unwraps them with
@@ -91,6 +163,7 @@ the agent can explain and replan.
 `REQUIRE_APPROVAL` reuses the gate's suspend flow through `ToolApprovalRequestUtils.raise(...)`, the helper
 `ApprovalGateToolCallback` now delegates to as well, so both share the suspend flow. For a rule:
 
+- For a tool of a subagent or a nested agent it returns a denial, in the editor too, because neither can pause.
 - In the editor environment it returns `EDITOR_ENVIRONMENT_RESULT` and does not suspend.
 - Delivery goes to the rule's own channels plus the Approval Tasks inbox, never to the agent node's
   `APPROVAL_CHANNELS` or the chat. See "The approval route".
@@ -107,13 +180,14 @@ approval (and its own audit event) instead of being satisfied by the gate review
 `approvedBy` is what stops a loop: the enforcer raises `REQUIRE_APPROVAL` only when `approvedBy` is null.
 
 **A rule approval needs an identified reviewer.** The chat card, the hosted form, plain resume links, an approval
-answered inside an MCP client and Mattermost all resume anonymously, so the person who triggered the call could approve
-their own call there. A rule's suspend therefore carries `MetadataConstants.APPROVAL_REVIEWER_REQUIRED` in its continue
-parameters. `JobResumeFacadeImpl` answers an approval of such a suspend that names no reviewer with
-`REVIEWER_REQUIRED` and consumes nothing, so the request stays open. Over HTTP that is a 403 with a problem detail; the
-form, the chat card, the messengers and the MCP result say the request is still open and where to approve it. The MCP
-and A2A servers do not offer the form for such a request at all: their result points to Approval Tasks. Discarding
-needs no reviewer. An approval that no rule raised never carries the flag, so it still resumes anonymously.
+answered inside an MCP client and Mattermost resume anonymously, or with a person who does not count as a reviewer, so
+the person who triggered the call could approve their own call there. A rule's suspend therefore carries
+`MetadataConstants.APPROVAL_REVIEWER_REQUIRED` in its continue parameters. `JobResumeFacadeImpl` answers an approval of
+such a suspend that names no reviewer with `REVIEWER_REQUIRED` and consumes nothing, so the request stays open. Over
+HTTP that is a 403 with a problem detail; the form, the chat card, the messengers and the MCP result say the request is
+still open and where to approve it. The MCP and A2A servers do not offer the form for such a request at all: their
+result points to Approval Tasks. Discarding needs no reviewer. An approval that no rule raised never carries the flag,
+so it still resumes anonymously.
 
 `AbstractAiAgentChatAction` keeps a second check on resume. A rule approval that reaches it with no `approvedBy` counts
 as rejected: the tool does not run and `COMPONENT_RULE_APPROVAL_DECIDED` records `decision = REJECTED` with
@@ -124,10 +198,11 @@ to a rule chooses its approvers by choosing who can see it. Slack, Telegram, Dis
 Teams Bot messages carry in-place Approve and Discard buttons when their interactivity callback is configured: a secret
 on the Slack, Telegram or WhatsApp connection, for Discord the application public key on the connection and the same key
 in `bytechef.webhook.discord.public-key`, and for Teams the bot's messaging endpoint. Those presses are verified and
-name the presser by the channel's own handle (WhatsApp uses the profile name, which its owner picks). Without that
-setup the buttons open the hosted form, which is anonymous. This holds only for a request without a Who Can Answer
-list, and a rule's approval never has one. A list on a gate, step or tool restricts that request only: it neither
-replaces a rule nor satisfies a rule's reviewer (`resumeRestrictedJob` never does).
+name the presser by the channel's own handle (WhatsApp uses the profile name, which its owner picks). Without that setup
+the buttons open the hosted form, which is anonymous. This holds only for a request without a Who Can Answer list, and a
+rule's approval never has one. A list on a gate, step or tool restricts that request only: it neither replaces a rule
+nor satisfies a rule's reviewer. `resumeRestrictedJob` never does, and neither does a streamed resume with a person,
+which the workflow chats of AI Hub use: self-approval is not checked before those resumes.
 
 **The person who started the run cannot approve it.** The enforcer puts the triggering user in the suspend payload
 under `ToolSuspendConstants.RULE_TRIGGERED_BY`. On resume, an approval whose `approvedBy` equals that login (ignoring

@@ -28,7 +28,11 @@ import org.springframework.test.web.servlet.client.MockMvcWebTestClient;
  */
 @AutoConfigureMockMvc(addFilters = false)
 @ContextConfiguration(classes = ScimRestTestConfiguration.class)
-@WebMvcTest(controllers = ScimServiceProviderConfigController.class, properties = "bytechef.edition=ee")
+@WebMvcTest(
+    controllers = ScimServiceProviderConfigController.class,
+    properties = {
+        "bytechef.edition=ee", "bytechef.security.sso.enabled=true", "bytechef.tenant.mode=multi"
+    })
 class ScimServiceProviderConfigControllerIntTest {
 
     private static final String GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group";

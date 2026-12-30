@@ -32,8 +32,16 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.ss.usermodel.Sheet;
+import org.apache.poi.ss.usermodel.Workbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.assertj.core.api.AbstractStringAssert;
 import org.assertj.core.api.Assertions;
 import org.assertj.core.util.Files;
@@ -48,9 +56,9 @@ import org.skyscreamer.jsonassert.JSONAssert;
 /**
  * @author Ivica Cardic
  */
-@Disabled
 public class XlsxFileWriteActionTest {
 
+    @Disabled
     @Test
     public void testPerformWriteXLSX() throws IOException, JSONException {
         ActionContext context = Mockito.mock(ActionContext.class);
@@ -79,6 +87,54 @@ public class XlsxFileWriteActionTest {
             .isEqualTo("file.xlsx");
     }
 
+    @Test
+    public void testPerformWithSameFields() throws IOException {
+        List<List<Object>> cells = perform(
+            createRow("name", "Ann", "age", 30, "active", true), createRow("name", "Bob", "age", 40, "active", false));
+
+        Assertions.assertThat(cells)
+            .containsExactly(
+                List.of("name", "age", "active"), List.of("Ann", 30.0, true), List.of("Bob", 40.0, false));
+    }
+
+    @Test
+    public void testPerformWithDifferentFields() throws IOException {
+        List<List<Object>> cells = perform(
+            createRow("name", "Ann", "city", "Oslo"), createRow("city", "Rome", "age", 30),
+            createRow("age", 40, "name", "Cid"));
+
+        Assertions.assertThat(cells)
+            .containsExactly(
+                List.of("name", "city", "age"), Arrays.asList("Ann", "Oslo", null), Arrays.asList(null, "Rome", 30.0),
+                Arrays.asList("Cid", null, 40.0));
+    }
+
+    @Test
+    public void testPerformWithNullValue() throws IOException {
+        List<List<Object>> cells = perform(createRow("name", null, "age", 30), createRow("name", "Bob", "age", null));
+
+        Assertions.assertThat(cells)
+            .containsExactly(List.of("name", "age"), Arrays.asList(null, 30.0), Arrays.asList("Bob", null));
+    }
+
+    @Test
+    public void testPerformWithEmptyFirstRow() throws IOException {
+        List<List<Object>> cells = perform(createRow(), createRow("name", "Ann"));
+
+        Assertions.assertThat(cells)
+            .containsExactly(List.of("name"), Arrays.asList((Object) null), List.of("Ann"));
+    }
+
+    private static Map<String, ?> createRow(Object... namesAndValues) {
+        Map<String, Object> row = new LinkedHashMap<>();
+
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            row.put((String) namesAndValues[i], namesAndValues[i + 1]);
+        }
+
+        return row;
+    }
+
     private File getFile(String filename) {
         return new File(XlsxFileComponentHandlerTest.class
             .getClassLoader()
@@ -96,6 +152,75 @@ public class XlsxFileWriteActionTest {
             .thenReturn("Sheet");
 
         return parameters;
+    }
+
+    @SafeVarargs
+    @SuppressWarnings({
+        "rawtypes", "unchecked"
+    })
+    private static List<List<Object>> perform(Map<String, ?>... rows) throws IOException {
+        ActionContext context = Mockito.mock(ActionContext.class);
+        Context.File file = Mockito.mock(Context.File.class);
+        Parameters parameters = Mockito.mock(Parameters.class);
+        List<InputStream> inputStreams = new ArrayList<>();
+
+        Mockito.when(context.file(Mockito.any()))
+            .thenAnswer(invocation -> {
+                Context.ContextFunction<Context.File, ?> function = invocation.getArgument(0);
+
+                return function.apply(file);
+            });
+        Mockito.when(file.storeContent(Mockito.eq("rows.xlsx"), Mockito.any(InputStream.class)))
+            .thenAnswer(invocation -> {
+                inputStreams.add(invocation.getArgument(1));
+
+                return null;
+            });
+        Mockito.when(parameters.getString(Mockito.eq(FILENAME), Mockito.anyString()))
+            .thenReturn("rows.xlsx");
+        Mockito.when(parameters.getList(ROWS, List.of()))
+            .thenReturn((List) Arrays.asList(rows));
+        Mockito.when(parameters.getString(SHEET_NAME, "Sheet"))
+            .thenReturn("People");
+
+        XlsxFileWriteAction.perform(parameters, parameters, context);
+
+        return readCells(inputStreams.getFirst());
+    }
+
+    private static List<List<Object>> readCells(InputStream inputStream) throws IOException {
+        List<List<Object>> cells = new ArrayList<>();
+
+        try (Workbook workbook = new XSSFWorkbook(inputStream)) {
+            Sheet sheet = workbook.getSheet("People");
+
+            Row headerRow = sheet.getRow(0);
+
+            for (int i = 0; i <= sheet.getLastRowNum(); i++) {
+                Row row = sheet.getRow(i);
+                List<Object> values = new ArrayList<>();
+
+                for (int j = 0; j < headerRow.getLastCellNum(); j++) {
+                    values.add(readCell(row.getCell(j, Row.MissingCellPolicy.CREATE_NULL_AS_BLANK)));
+                }
+
+                Assertions.assertThat((int) row.getLastCellNum())
+                    .isEqualTo(headerRow.getLastCellNum());
+
+                cells.add(values);
+            }
+        }
+
+        return cells;
+    }
+
+    private static Object readCell(Cell cell) {
+        return switch (cell.getCellType()) {
+            case BLANK -> null;
+            case BOOLEAN -> cell.getBooleanCellValue();
+            case NUMERIC -> cell.getNumericCellValue();
+            default -> cell.getStringCellValue();
+        };
     }
 
     private static List<Map<String, ?>> read(InputStream inputStream, Context context) throws IOException {

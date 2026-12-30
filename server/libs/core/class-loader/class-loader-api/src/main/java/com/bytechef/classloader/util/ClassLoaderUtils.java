@@ -36,4 +36,18 @@ public class ClassLoaderUtils {
             currentThread.setContextClassLoader(previousClassloader);
         }
     }
+
+    public static void runWithClassLoader(ClassLoader classLoader, Runnable runnable) {
+        Thread currentThread = Thread.currentThread();
+
+        ClassLoader previousClassLoader = currentThread.getContextClassLoader();
+
+        currentThread.setContextClassLoader(classLoader);
+
+        try {
+            runnable.run();
+        } finally {
+            currentThread.setContextClassLoader(previousClassLoader);
+        }
+    }
 }

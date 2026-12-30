@@ -86,6 +86,20 @@ class RemoteAppEventServiceClientIntTest {
         assertThat(remoteAppEvent.getSchema()).isEqualTo(SCHEMA);
     }
 
+    @Test
+    void testFetchAppEventMatchesTheNameExactly() {
+        AppEvent appEvent = createAppEvent("order.created");
+
+        createAppEvent("order.cancelled");
+
+        assertThat(remoteAppEventServiceClient.fetchAppEvent("order.created"))
+            .get()
+            .extracting(AppEvent::getId)
+            .isEqualTo(appEvent.getId());
+        assertThat(remoteAppEventServiceClient.fetchAppEvent("Order.created")).isEmpty();
+        assertThat(remoteAppEventServiceClient.fetchAppEvent("order")).isEmpty();
+    }
+
     private AppEvent createAppEvent(String name) {
         AppEvent appEvent = new AppEvent();
 

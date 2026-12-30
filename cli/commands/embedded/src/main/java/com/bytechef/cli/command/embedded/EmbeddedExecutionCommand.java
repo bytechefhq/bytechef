@@ -62,7 +62,7 @@ public class EmbeddedExecutionCommand {
                         externalUserId, null,
                         status == null ? null : WorkflowExecutionStatusModel.fromValue(status),
                         CliArgs.parseDateTime(startDate), CliArgs.parseDateTime(endDate),
-                        integrationInstanceConfigurationId, page),
+                        integrationInstanceConfigurationId, page, null),
                 output);
         } catch (ApiException exception) {
             throw EmbeddedExecutionClientFactory.toCliException(exception);
@@ -83,7 +83,7 @@ public class EmbeddedExecutionCommand {
         try {
             new OutputRenderer(System.out).renderJson(
                 EmbeddedExecutionClientFactory.workflowExecutionApi(config)
-                    .getWorkflowExecution(externalUserId, id));
+                    .getWorkflowExecution(externalUserId, id, null));
         } catch (ApiException exception) {
             throw EmbeddedExecutionClientFactory.toCliException(exception);
         }

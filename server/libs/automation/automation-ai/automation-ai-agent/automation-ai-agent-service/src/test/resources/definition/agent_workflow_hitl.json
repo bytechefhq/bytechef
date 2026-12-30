@@ -146,7 +146,8 @@
             "name": "telegram_1_approvalGate",
             "type": "telegram/v1/telegram",
             "parameters": {
-              "chat_id": "${telegram_1.message.chat.id}"
+              "chat_id": "${telegram_1.message.chat.id}",
+              "answeredThroughTrigger": true
             },
             "connections": {
               "telegram_1_approvalGate": {
@@ -163,7 +164,26 @@
       }, {
         "name": "aiAgentUtils_2",
         "type": "aiAgentUtils/v1/askUserQuestionTool",
-        "parameters": { }
+        "parameters": { },
+        "clusterElements": {
+          "approvalChannels": [ {
+            "name": "telegram_1_question",
+            "type": "telegram/v1/telegram",
+            "parameters": {
+              "chat_id": "${telegram_1.message.chat.id}",
+              "answeredThroughTrigger": true,
+              "questionTriggerName": "telegram_1",
+              "questionConversationId": "${telegram_1.message.chat.id}",
+              "questionPersonId": "${telegram_1.message.from.id}"
+            },
+            "connections": {
+              "telegram_1_question": {
+                "componentName": "telegram",
+                "componentVersion": 1
+              }
+            }
+          } ]
+        }
       }, {
         "name": "aiAgentUtils_3",
         "type": "aiAgentUtils/v1/autoMemoryTool",

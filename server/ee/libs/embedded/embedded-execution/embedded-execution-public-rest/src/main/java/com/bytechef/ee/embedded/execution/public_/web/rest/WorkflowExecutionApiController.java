@@ -13,6 +13,8 @@ import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
 import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.domain.TaskExecution;
 import com.bytechef.ee.embedded.configuration.domain.Integration;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentication;
+import com.bytechef.ee.embedded.connected.user.security.ConnectedUserAuthentications;
 import com.bytechef.ee.embedded.execution.public_.web.rest.converter.CaseInsensitiveEnumPropertyEditorSupport;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.EnvironmentModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.ExecutionErrorModel;
@@ -20,14 +22,18 @@ import com.bytechef.ee.embedded.execution.public_.web.rest.model.IntegrationRefe
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.TaskExecutionModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionBasicModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionModel;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionRestartProblemModel.ReasonEnum;
+import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionSourceModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowExecutionStatusModel;
 import com.bytechef.ee.embedded.execution.public_.web.rest.model.WorkflowReferenceModel;
+import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO;
+import com.bytechef.ee.embedded.workflow.execution.dto.EmbeddedWorkflowExecutionDTO.Source;
 import com.bytechef.ee.embedded.workflow.execution.dto.WorkflowExecutionDTO;
-import com.bytechef.ee.embedded.workflow.execution.facade.IntegrationWorkflowExecutionFacade;
+import com.bytechef.ee.embedded.workflow.execution.exception.WorkflowExecutionRestartException;
+import com.bytechef.ee.embedded.workflow.execution.exception.WorkflowExecutionRestartException.Reason;
+import com.bytechef.ee.embedded.workflow.execution.facade.EmbeddedWorkflowExecutionFacade;
 import com.bytechef.error.ExecutionError;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
-import com.bytechef.platform.configuration.domain.Environment;
-import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.security.util.SecurityUtils;
 import com.bytechef.platform.security.web.authentication.AbstractApiKeyAuthenticationToken;
 import com.bytechef.platform.workflow.execution.dto.JobDTO;
@@ -38,12 +44,17 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.bind.annotation.InitBinder;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -60,15 +71,11 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnEEVersion
 public class WorkflowExecutionApiController implements WorkflowExecutionApi {
 
-    private final EnvironmentService environmentService;
-    private final IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade;
+    private final EmbeddedWorkflowExecutionFacade embeddedWorkflowExecutionFacade;
 
     @SuppressFBWarnings("EI")
-    public WorkflowExecutionApiController(
-        EnvironmentService environmentService, IntegrationWorkflowExecutionFacade integrationWorkflowExecutionFacade) {
-
-        this.environmentService = environmentService;
-        this.integrationWorkflowExecutionFacade = integrationWorkflowExecutionFacade;
+    public WorkflowExecutionApiController(EmbeddedWorkflowExecutionFacade embeddedWorkflowExecutionFacade) {
+        this.embeddedWorkflowExecutionFacade = embeddedWorkflowExecutionFacade;
     }
 
     @Override
@@ -78,27 +85,55 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
     public ResponseEntity<Page> getWorkflowExecutionsPage(
         String externalUserId, @Nullable EnvironmentModel xEnvironment, @Nullable WorkflowExecutionStatusModel status,
         @Nullable OffsetDateTime startDate, @Nullable OffsetDateTime endDate,
-        @Nullable Long integrationInstanceConfigurationId, Integer pageNumber) {
+        @Nullable Long integrationInstanceConfigurationId, Integer pageNumber, WorkflowExecutionSourceModel source) {
 
         SecurityUtils.checkCurrentUserLogin(externalUserId);
 
-        Page<WorkflowExecutionDTO> workflowExecutionsPage =
-            integrationWorkflowExecutionFacade.getConnectedUserWorkflowExecutions(
-                externalUserId, getEnvironmentId(xEnvironment),
+        AbstractApiKeyAuthenticationToken authenticationToken = getAuthenticationToken();
+
+        Page<EmbeddedWorkflowExecutionDTO> workflowExecutionsPage =
+            embeddedWorkflowExecutionFacade.getConnectedUserWorkflowExecutions(
+                externalUserId, authenticationToken.getEnvironmentId(), Source.valueOf(source.name()),
                 status == null ? null : Job.Status.valueOf(status.name()), toInstant(startDate), toInstant(endDate),
                 integrationInstanceConfigurationId, pageNumber == null ? 0 : pageNumber);
 
-        return ResponseEntity.ok(workflowExecutionsPage.map(this::toWorkflowExecutionBasicModel));
+        return ResponseEntity.ok(
+            workflowExecutionsPage.map(WorkflowExecutionApiController::toWorkflowExecutionBasicModel));
     }
 
     @Override
-    public ResponseEntity<WorkflowExecutionModel> getWorkflowExecution(String externalUserId, Long id) {
+    public ResponseEntity<WorkflowExecutionModel> getWorkflowExecution(
+        String externalUserId, Long id, @Nullable EnvironmentModel xEnvironment) {
+
         SecurityUtils.checkCurrentUserLogin(externalUserId);
+
+        AbstractApiKeyAuthenticationToken authenticationToken = getAuthenticationToken();
 
         return ResponseEntity.ok(
             toWorkflowExecutionModel(
-                integrationWorkflowExecutionFacade.getConnectedUserWorkflowExecution(
-                    externalUserId, getEnvironmentId(null), id)));
+                embeddedWorkflowExecutionFacade.getConnectedUserWorkflowExecution(
+                    externalUserId, authenticationToken.getEnvironmentId(), id)));
+    }
+
+    @Override
+    public ResponseEntity<Void> restartWorkflowExecution(
+        String externalUserId, Long id, @Nullable EnvironmentModel xEnvironment) {
+
+        SecurityUtils.checkCurrentUserLogin(externalUserId);
+
+        AbstractApiKeyAuthenticationToken authenticationToken = getAuthenticationToken();
+
+        long apiKeyId = getApiKeyId(authenticationToken);
+
+        try {
+            embeddedWorkflowExecutionFacade.restartConnectedUserWorkflowExecution(
+                externalUserId, authenticationToken.getEnvironmentId(), id, apiKeyId);
+        } catch (WorkflowExecutionRestartException exception) {
+            throw createRestartFailureException(exception);
+        }
+
+        return ResponseEntity.accepted()
+            .build();
     }
 
     @InitBinder
@@ -106,27 +141,88 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
         dataBinder.registerCustomEditor(EnvironmentModel.class, new CaseInsensitiveEnumPropertyEditorSupport());
     }
 
-    private long getEnvironmentId(@Nullable EnvironmentModel xEnvironment) {
-        SecurityContext securityContext = SecurityContextHolder.getContext();
+    private static ErrorResponseException createRestartFailureException(WorkflowExecutionRestartException exception) {
+        Reason reason = exception.getReason();
 
-        Authentication authentication = securityContext.getAuthentication();
+        HttpStatus status = reason == Reason.PAYMENT_REQUIRED ? HttpStatus.PAYMENT_REQUIRED : HttpStatus.CONFLICT;
 
-        if (authentication instanceof AbstractApiKeyAuthenticationToken apiKeyAuthenticationToken) {
-            return apiKeyAuthenticationToken.getEnvironmentId();
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(status, getRestartFailureDetail(reason));
+
+        problemDetail.setTitle("Workflow execution restart failed");
+
+        if (reason != Reason.PAYMENT_REQUIRED) {
+            problemDetail.setProperty("reason", ReasonEnum.valueOf(reason.name()));
         }
 
-        Environment environment = environmentService.getEnvironment(xEnvironment == null ? null : xEnvironment.name());
-
-        return environment.ordinal();
+        return new ErrorResponseException(status, problemDetail, exception);
     }
 
-    private WorkflowExecutionBasicModel toWorkflowExecutionBasicModel(WorkflowExecutionDTO workflowExecutionDTO) {
-        JobDTO job = workflowExecutionDTO.job();
+    /**
+     * Only the host backend may restart a run, so a connected user's own token is refused.
+     */
+    private static long getApiKeyId(AbstractApiKeyAuthenticationToken authenticationToken) {
+        Optional<ConnectedUserAuthentication> connectedUserAuthentication = ConnectedUserAuthentications.fetchCurrent();
+
+        boolean apiKeyAuthenticated = connectedUserAuthentication
+            .map(ConnectedUserAuthentication::apiKeyAuthenticated)
+            .orElse(false);
+
+        Long apiKeyId = authenticationToken.getApiKeyId();
+
+        if (!apiKeyAuthenticated || apiKeyId == null) {
+            throw new AccessDeniedException("Access is denied");
+        }
+
+        return apiKeyId;
+    }
+
+    /**
+     * The token carries the environment the caller was authenticated for. The authentication layer reads it from the
+     * {@code X-Environment} header, so the header parameters of the endpoints are not read again.
+     */
+    private static AbstractApiKeyAuthenticationToken getAuthenticationToken() {
+        SecurityContext securityContext = SecurityContextHolder.getContext();
+
+        if (securityContext.getAuthentication() instanceof AbstractApiKeyAuthenticationToken authenticationToken) {
+            return authenticationToken;
+        }
+
+        throw new AccessDeniedException("Access is denied");
+    }
+
+    private static String getRestartFailureDetail(Reason reason) {
+        return switch (reason) {
+            case CONNECTION_INVALID ->
+                "A connection of the workflow no longer exists or its credentials are invalid. If it is the user's " +
+                    "own connection, have the user reconnect. If it is set on the instance configuration or the " +
+                    "project deployment, fix it there. Then send the request again.";
+            case INSTANCE_DISABLED ->
+                "The integration instance, its configuration or the project deployment is disabled.";
+            case NOT_FAILED ->
+                "Only a failed workflow execution can be restarted, and this one is not failed. It may already have " +
+                    "been restarted.";
+            case PAYMENT_REQUIRED ->
+                "Billing refused the restart. The workflow execution stays failed and can be restarted after payment.";
+            case SUBFLOW_EXECUTION ->
+                "The workflow execution was started by another workflow execution and cannot be restarted on its own.";
+            case WORKFLOW_DISABLED -> "The workflow is disabled.";
+            case WORKFLOW_VERSION_UNAVAILABLE ->
+                "The workflow version of this workflow execution is no longer deployed.";
+        };
+    }
+
+    private static WorkflowExecutionBasicModel toWorkflowExecutionBasicModel(
+        EmbeddedWorkflowExecutionDTO embeddedWorkflowExecutionDTO) {
+
+        WorkflowExecutionView workflowExecution = WorkflowExecutionView.of(embeddedWorkflowExecutionDTO);
+
+        JobDTO job = workflowExecution.job();
 
         WorkflowExecutionBasicModel workflowExecutionBasicModel = new WorkflowExecutionBasicModel()
-            .id(workflowExecutionDTO.id())
-            .integration(toIntegrationReferenceModel(workflowExecutionDTO))
-            .workflow(toWorkflowReferenceModel(workflowExecutionDTO));
+            .id(workflowExecution.id())
+            .source(toWorkflowExecutionSourceModel(workflowExecution.source()))
+            .integration(toIntegrationReferenceModel(workflowExecution.integration()))
+            .workflow(toWorkflowReferenceModel(workflowExecution.workflow()));
 
         if (job != null) {
             workflowExecutionBasicModel
@@ -140,13 +236,18 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
     }
 
     @SuppressWarnings("unchecked")
-    private WorkflowExecutionModel toWorkflowExecutionModel(WorkflowExecutionDTO workflowExecutionDTO) {
-        JobDTO job = workflowExecutionDTO.job();
+    private static WorkflowExecutionModel toWorkflowExecutionModel(
+        EmbeddedWorkflowExecutionDTO embeddedWorkflowExecutionDTO) {
+
+        WorkflowExecutionView workflowExecution = WorkflowExecutionView.of(embeddedWorkflowExecutionDTO);
+
+        JobDTO job = workflowExecution.job();
 
         WorkflowExecutionModel workflowExecutionModel = new WorkflowExecutionModel()
-            .id(workflowExecutionDTO.id())
-            .integration(toIntegrationReferenceModel(workflowExecutionDTO))
-            .workflow(toWorkflowReferenceModel(workflowExecutionDTO));
+            .id(workflowExecution.id())
+            .source(toWorkflowExecutionSourceModel(workflowExecution.source()))
+            .integration(toIntegrationReferenceModel(workflowExecution.integration()))
+            .workflow(toWorkflowReferenceModel(workflowExecution.workflow()));
 
         if (job != null) {
             workflowExecutionModel
@@ -162,7 +263,7 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
             if (taskExecutionDTOs != null) {
                 workflowExecutionModel.taskExecutions(
                     taskExecutionDTOs.stream()
-                        .map(this::toTaskExecutionModel)
+                        .map(WorkflowExecutionApiController::toTaskExecutionModel)
                         .toList());
             }
         }
@@ -171,7 +272,7 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
     }
 
     @SuppressWarnings("unchecked")
-    private TaskExecutionModel toTaskExecutionModel(TaskExecutionDTO taskExecutionDTO) {
+    private static TaskExecutionModel toTaskExecutionModel(TaskExecutionDTO taskExecutionDTO) {
         TaskExecutionModel taskExecutionModel = new TaskExecutionModel()
             .id(taskExecutionDTO.id() == null ? null : String.valueOf(taskExecutionDTO.id()))
             .title(taskExecutionDTO.title())
@@ -197,11 +298,7 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
         return taskExecutionModel;
     }
 
-    private @Nullable IntegrationReferenceModel toIntegrationReferenceModel(
-        WorkflowExecutionDTO workflowExecutionDTO) {
-
-        Integration integration = workflowExecutionDTO.integration();
-
+    private static @Nullable IntegrationReferenceModel toIntegrationReferenceModel(@Nullable Integration integration) {
         if (integration == null) {
             return null;
         }
@@ -211,9 +308,7 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
             .componentName(integration.getComponentName());
     }
 
-    private @Nullable WorkflowReferenceModel toWorkflowReferenceModel(WorkflowExecutionDTO workflowExecutionDTO) {
-        Workflow workflow = workflowExecutionDTO.workflow();
-
+    private static @Nullable WorkflowReferenceModel toWorkflowReferenceModel(@Nullable Workflow workflow) {
         if (workflow == null) {
             return null;
         }
@@ -231,6 +326,10 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
             .stackTrace(executionError.getStackTrace());
     }
 
+    private static WorkflowExecutionSourceModel toWorkflowExecutionSourceModel(Source source) {
+        return WorkflowExecutionSourceModel.valueOf(source.name());
+    }
+
     private static @Nullable WorkflowExecutionStatusModel toWorkflowExecutionStatusModel(Job.@Nullable Status status) {
         return status == null ? null : WorkflowExecutionStatusModel.valueOf(status.name());
     }
@@ -241,5 +340,35 @@ public class WorkflowExecutionApiController implements WorkflowExecutionApi {
 
     private static @Nullable OffsetDateTime toOffsetDateTime(@Nullable Instant instant) {
         return instant == null ? null : instant.atOffset(ZoneOffset.UTC);
+    }
+
+    /**
+     * The fields the integration run and the automation run have in common, so both are mapped the same way.
+     */
+    private record WorkflowExecutionView(
+        long id, Source source, @Nullable JobDTO job, @Nullable Workflow workflow, @Nullable Integration integration) {
+
+        static WorkflowExecutionView of(EmbeddedWorkflowExecutionDTO embeddedWorkflowExecutionDTO) {
+            Source source = embeddedWorkflowExecutionDTO.source();
+
+            return switch (source) {
+                case AUTOMATION -> {
+                    com.bytechef.automation.workflow.execution.dto.WorkflowExecutionDTO workflowExecutionDTO =
+                        Objects.requireNonNull(embeddedWorkflowExecutionDTO.automationExecution());
+
+                    yield new WorkflowExecutionView(
+                        workflowExecutionDTO.id(), source, workflowExecutionDTO.job(), workflowExecutionDTO.workflow(),
+                        null);
+                }
+                case INTEGRATION -> {
+                    WorkflowExecutionDTO workflowExecutionDTO = Objects.requireNonNull(
+                        embeddedWorkflowExecutionDTO.integrationWorkflowExecution());
+
+                    yield new WorkflowExecutionView(
+                        workflowExecutionDTO.id(), source, workflowExecutionDTO.job(), workflowExecutionDTO.workflow(),
+                        workflowExecutionDTO.integration());
+                }
+            };
+        }
     }
 }

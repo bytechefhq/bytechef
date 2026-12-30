@@ -84,7 +84,9 @@ public class SingleTenantUserDetailsService implements UserDetailsService, Appli
     private org.springframework.security.core.userdetails.User createSpringSecurityUser(
         String lowercaseLogin, User user) {
 
-        if (!user.isActivated()) {
+        UserService currentUserService = getUserService();
+
+        if (!currentUserService.isUserActivated(user.getLogin())) {
             throw new UserNotActivatedException("User " + lowercaseLogin + " was not activated");
         }
 

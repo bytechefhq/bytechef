@@ -234,7 +234,8 @@ public final class ToolApprovalRequestUtils {
                     "deliver the approval request for tool '" + request.toolName() + "'."
                 : Respondents.NOBODY_REACHED_TEXT;
 
-            throw new IllegalStateException(message, deliveryResult.lastException());
+            throw new IllegalStateException(
+                deliveryResult.describeFailure(message), deliveryResult.lastException());
         }
     }
 }

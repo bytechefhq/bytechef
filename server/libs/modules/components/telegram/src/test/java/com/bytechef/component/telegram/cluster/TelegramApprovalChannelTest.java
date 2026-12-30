@@ -28,6 +28,7 @@ import com.bytechef.component.definition.Context.Http;
 import com.bytechef.component.definition.Context.Http.Body;
 import com.bytechef.component.definition.TypeReference;
 import com.bytechef.component.definition.approval.ApprovalChannelFunction;
+import com.bytechef.component.definition.approval.ApprovalChannelFunction.DeliveryReceipt;
 import com.bytechef.component.test.definition.MockParametersFactory;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -57,19 +58,24 @@ class TelegramApprovalChannelTest {
     private final ArgumentCaptor<Body> bodyArgumentCaptor = ArgumentCaptor.forClass(Body.class);
     private final ClusterElementContext context = mock(ClusterElementContext.class);
 
+    private String chatId = "7";
     private String formUrl = FORM_URL;
+    private Object result;
+    private String personId;
     private List<String> respondentPlaces;
+    private Map<String, ?> response = Map.of();
+    private boolean answeredThroughTrigger;
 
     @BeforeEach
     void setUp() {
         Http.Executor executor = mock(Http.Executor.class);
-        Http.Response response = mock(Http.Response.class);
+        Http.Response httpResponse = mock(Http.Response.class);
 
         when(context.http(any())).thenReturn(executor);
         when(executor.body(bodyArgumentCaptor.capture())).thenReturn(executor);
         when(executor.configuration(any())).thenReturn(executor);
-        when(executor.execute()).thenReturn(response);
-        when(response.getBody(any(TypeReference.class))).thenReturn(Map.of());
+        when(executor.execute()).thenReturn(httpResponse);
+        when(httpResponse.getBody(any(TypeReference.class))).thenAnswer(invocation -> this.response);
     }
 
     @Test
@@ -335,6 +341,136 @@ class TelegramApprovalChannelTest {
         return content.get("link_preview_options");
     }
 
+    @Test
+    void testAnApprovalOfAnAgentBotHasItsButtonsWithoutASecret() throws Exception {
+        answeredThroughTrigger = true;
+
+        perform("short-1", "Send the report", null, List.of(), null);
+
+        assertThat(buttons()).extracting(button -> button.get("callback_data"))
+            .containsExactly("short-1:a", "short-1:d");
+        assertThat(text()).contains(FORM_URL)
+            .doesNotContain("type your answer");
+    }
+
+    @Test
+    void testAQuestionOfAnAgentBotHasButtonsAndAReceipt() throws Exception {
+        givenAgentQuestion("7");
+
+        perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+        assertThat(buttonTexts()).contains("Answer on a page");
+        assertThat(buttons().getFirst()).containsEntry("callback_data", "p0.0:short-1");
+        assertThat(text()).endsWith("You can also type your answer here.");
+        assertThat(result).isEqualTo(new DeliveryReceipt("7", null, "42"));
+    }
+
+    @Test
+    void testAQuestionInAGroupAsksForAReply() throws Exception {
+        givenAgentQuestion("-1001234567890");
+
+        perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+        assertThat(text()).endsWith("You can also type your answer: reply to this message.");
+        assertThat(result).isEqualTo(new DeliveryReceipt("-1001234567890", null, "42"));
+
+        chatId = "@team";
+
+        perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+        assertThat(text()).endsWith("You can also type your answer: reply to this message.");
+        assertThat(result).isEqualTo(new DeliveryReceipt("-1001234567890", null, "42"));
+    }
+
+    @Test
+    void testAQuestionWithOnlyAPageLinkCanBeAnsweredByTyping() throws Exception {
+        givenAgentQuestion("7");
+
+        perform("short-1", "Pick one", "QUESTION", ONE_INPUT, null);
+
+        assertThat(buttonTexts()).containsExactly("Answer");
+        assertThat(text()).endsWith("You can also type your answer here.");
+        assertThat(result).isEqualTo(new DeliveryReceipt("7", null, "42"));
+
+        formUrl = null;
+
+        perform("short-1", "Pick one", "QUESTION", ONE_INPUT, null);
+
+        assertThat(text()).endsWith("You can also type your answer here.");
+        assertThat(result).isEqualTo(new DeliveryReceipt("7", null, "42"));
+    }
+
+    @Test
+    void testARestrictedQuestionOfAnAgentBotNeedsNoSecret() throws Exception {
+        givenAgentQuestion("7");
+
+        respondentPlaces = List.of("TELEGRAM");
+
+        for (List<Map<String, Object>> inputs : List.of(CHOICE_INPUT, ONE_INPUT)) {
+            perform("short-1", "Pick one", "QUESTION", inputs, null);
+
+            assertThat(text()).endsWith("You can also type your answer here.");
+            assertThat(result).isEqualTo(new DeliveryReceipt("7", null, "42"));
+        }
+
+        formUrl = null;
+
+        perform("short-1", "Pick one", "QUESTION", ONE_INPUT, null);
+
+        assertThat(result).isEqualTo(new DeliveryReceipt("7", null, "42"));
+    }
+
+    @Test
+    void testNoHintAndNoReceiptWhenATypedAnswerIsNotExpected() throws Exception {
+        givenAgentQuestion("7");
+
+        perform("short-1", "Pick one", "FORM", CHOICE_INPUT, null);
+        assertNoTypedAnswer();
+
+        perform("short-1", "Send the report", null, List.of(), null);
+        assertNoTypedAnswer();
+
+        respondentPlaces = List.of("BYTECHEF");
+
+        perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+        assertNoTypedAnswer();
+
+        respondentPlaces = null;
+        personId = " ";
+
+        perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+        assertNoTypedAnswer();
+    }
+
+    @Test
+    void testNoReceiptWhenTelegramDoesNotNameTheMessage() throws Exception {
+        givenAgentQuestion("7");
+
+        for (Map<String, Object> incompleteResponse : List.<Map<String, Object>>of(
+            Map.of(), Map.of("result", Map.of("chat", Map.of("id", 7))),
+            Map.of("result", Map.of("message_id", 42)))) {
+
+            response = incompleteResponse;
+
+            perform("short-1", "Pick one", "QUESTION", CHOICE_INPUT, null);
+
+            assertThat(result).isEqualTo(incompleteResponse);
+        }
+    }
+
+    private void assertNoTypedAnswer() {
+        assertThat(text()).doesNotContain("type your answer");
+        assertThat(result).isEqualTo(response);
+    }
+
+    private void givenAgentQuestion(String chatId) {
+        this.answeredThroughTrigger = true;
+        this.chatId = chatId;
+        this.personId = "7";
+        this.response = Map.of(
+            "ok", true, "result", Map.of("message_id", 42, "chat", Map.of("id", Long.parseLong(chatId))));
+    }
+
     private void perform(String shortResumeId) throws Exception {
         perform(shortResumeId, "Send the report");
     }
@@ -377,7 +513,17 @@ class TelegramApprovalChannelTest {
             inputParameters.put(ApprovalChannelFunction.RESPONDENT_PLACES, respondentPlaces);
         }
 
-        approvalChannelFunction.apply(
+        inputParameters.put("chat_id", chatId);
+
+        if (answeredThroughTrigger) {
+            inputParameters.put(ApprovalChannelFunction.ANSWERED_THROUGH_TRIGGER, true);
+        }
+
+        if (personId != null) {
+            inputParameters.put(ApprovalChannelFunction.QUESTION_PERSON_ID, personId);
+        }
+
+        result = approvalChannelFunction.apply(
             MockParametersFactory.create(inputParameters),
             MockParametersFactory.create(
                 webhookSecretToken == null ? Map.of() : Map.of("webhookSecretToken", webhookSecretToken)),

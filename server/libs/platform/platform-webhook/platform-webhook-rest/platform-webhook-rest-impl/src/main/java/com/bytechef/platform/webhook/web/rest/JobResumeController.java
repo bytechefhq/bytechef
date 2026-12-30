@@ -171,7 +171,7 @@ public class JobResumeController {
 
         try {
             outcome = suspendedJobResumer.resumeStreaming(
-                id, data == null ? Map.of() : data, bridge, registrationReference::set);
+                id, data == null ? Map.of() : data, null, bridge, registrationReference::set);
         } catch (ApprovalInputException approvalInputException) {
             return invalidApprovalInput(approvalInputException);
         }

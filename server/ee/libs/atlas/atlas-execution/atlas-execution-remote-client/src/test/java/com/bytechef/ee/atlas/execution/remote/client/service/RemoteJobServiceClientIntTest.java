@@ -9,6 +9,9 @@ package com.bytechef.ee.atlas.execution.remote.client.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
 
 import com.bytechef.atlas.configuration.domain.WorkflowTask;
 import com.bytechef.atlas.execution.domain.Job;
@@ -72,19 +75,22 @@ class RemoteJobServiceClientIntTest {
     @Autowired
     private TaskExecutionService taskExecutionService;
 
+    private JobService delegatingJobService;
     private ManagedChannel managedChannel;
     private RemoteJobServiceClient remoteJobServiceClient;
     private Server server;
 
     @BeforeEach
     void beforeEach() throws IOException {
+        delegatingJobService = mock(JobService.class, delegatesTo(jobService));
+
         String name = InProcessServerBuilder.generateName();
 
         server = InProcessServerBuilder.forName(name)
             .directExecutor()
             .addService(
                 ServerInterceptors.intercept(
-                    new JobRemoteServiceGrpcServer(jobService, new AtlasExecutionProtoMapper(objectMapper)),
+                    new JobRemoteServiceGrpcServer(delegatingJobService, new AtlasExecutionProtoMapper(objectMapper)),
                     new GrpcExceptionHandlerInterceptor(new GrpcRemoteExceptionHandler())))
             .build()
             .start();
@@ -204,12 +210,14 @@ class RemoteJobServiceClientIntTest {
     void testSetStatusToStartedAndStopped() {
         long jobId = saveJob("workflow-1", Job.Status.CREATED);
 
-        Job startedJob = remoteJobServiceClient.setStatusToStarted(jobId);
+        Job startedJob = remoteJobServiceClient.setStatusToStarted(jobId)
+            .orElseThrow();
 
         assertThat(startedJob.getStatus()).isEqualTo(Job.Status.STARTED);
         assertThat(startedJob.getStartDate()).isNotNull();
         assertThat(jobService.getJob(jobId)
             .getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(remoteJobServiceClient.setStatusToStarted(jobId)).isEmpty();
 
         Job stoppedJob = remoteJobServiceClient.setStatusToStopped(jobId);
 
@@ -234,6 +242,17 @@ class RemoteJobServiceClientIntTest {
             .isEqualTo(Status.Code.INVALID_ARGUMENT);
         assertThat(jobService.getJob(jobId)
             .getStatus()).isEqualTo(Job.Status.COMPLETED);
+    }
+
+    @Test
+    void testSetStatusToStoppedOfAConcurrentlyUpdatedJobThrowsAnOptimisticLockingFailure() {
+        long jobId = saveJob("workflow-1", Job.Status.STARTED);
+
+        doThrow(new OptimisticLockingFailureException("Updated concurrently")).when(delegatingJobService)
+            .setStatusToStopped(jobId);
+
+        assertThatThrownBy(() -> remoteJobServiceClient.setStatusToStopped(jobId))
+            .isInstanceOf(OptimisticLockingFailureException.class);
     }
 
     @Test

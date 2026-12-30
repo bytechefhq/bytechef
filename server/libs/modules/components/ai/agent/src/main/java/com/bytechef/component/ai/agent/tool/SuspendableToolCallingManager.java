@@ -46,6 +46,7 @@ import org.springframework.ai.model.tool.ToolCallLimitExceededException;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 /**
@@ -121,7 +122,9 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
 
         AgentToolSuspensionStorage.put(
             continueParameters,
-            new AgentToolSuspension(ConversationState.from(conversation), getPendingToolCalls(conversation, suspend)),
+            new AgentToolSuspension(
+                ConversationState.from(conversation), getPendingToolCalls(conversation, suspend),
+                getToolWorkflowNodeNames(prompt, conversation)),
             actionContext);
 
         actionContext.suspend(new ActionContext.Suspend(continueParameters, suspend.expiresAt()));
@@ -130,6 +133,42 @@ public final class SuspendableToolCallingManager implements ToolCallingManager {
             .conversationHistory(withEmptiedLastToolResponse(conversation))
             .returnDirect(true)
             .build();
+    }
+
+    private static Map<String, String> getToolWorkflowNodeNames(Prompt prompt, List<Message> conversation) {
+        if (!(prompt.getOptions() instanceof ToolCallingChatOptions toolCallingChatOptions)) {
+            return Map.of();
+        }
+
+        List<ToolCallback> toolCallbacks = toolCallingChatOptions.getToolCallbacks();
+
+        if (toolCallbacks == null) {
+            return Map.of();
+        }
+
+        Set<String> calledToolNames = new HashSet<>();
+
+        for (Message message : conversation) {
+            if (message instanceof AssistantMessage assistantMessage) {
+                for (AssistantMessage.ToolCall toolCall : assistantMessage.getToolCalls()) {
+                    calledToolNames.add(toolCall.name());
+                }
+            }
+        }
+
+        Map<String, String> toolWorkflowNodeNames = new HashMap<>();
+
+        for (ToolCallback toolCallback : toolCallbacks) {
+            ToolDefinition toolDefinition = toolCallback.getToolDefinition();
+
+            if (toolCallback instanceof WorkflowNodeToolCallback workflowNodeToolCallback &&
+                calledToolNames.contains(toolDefinition.name())) {
+
+                toolWorkflowNodeNames.put(toolDefinition.name(), workflowNodeToolCallback.getWorkflowNodeName());
+            }
+        }
+
+        return toolWorkflowNodeNames;
     }
 
     private List<PendingToolCall> getPendingToolCalls(List<Message> conversation, ActionContext.Suspend suspend) {

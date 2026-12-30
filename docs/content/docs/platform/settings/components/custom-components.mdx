@@ -11,7 +11,8 @@ properties, output schema, connection type and triggers.
 
 <Callout title="Availability">
     Custom components are an Enterprise Edition feature. **Settings → Custom Components** is open to the `ADMIN` and
-    `USER` authorities. Creating, importing, editing the source of and publishing a component require `ADMIN`.
+    `USER` authorities. Viewing the actions and triggers of a component, and creating, importing, editing the source of
+    and publishing one, require `ADMIN`.
     [API Connectors](/platform/settings/components/api-connectors) is a separate tab for admins.
 </Callout>
 
@@ -53,7 +54,7 @@ The language comes from the file extension.
 | Java | jar | `.jar` | No, upload only | No |
 
 JavaScript and Python components run in the GraalVM polyglot sandbox. Java components run in the server JVM behind an
-isolating class loader. An administrator can turn off Java uploads; see [Restricting Java uploads](#restricting-java-uploads).
+isolating class loader. Java uploads are off by default and an administrator can turn them on; see [Restricting Java uploads](#restricting-java-uploads).
 
 Ruby (`.rb`) is recognized by the language detection but uploads are rejected with `LANGUAGE_NOT_SUPPORTED`. Any other
 extension is rejected as an unsupported language.
@@ -177,6 +178,9 @@ body: {content: "a,b\n1,2", contentType: "RAW", mimeType: "text/csv"}
 `configuration` takes `timeoutMillis` (a number), `responseType` (`JSON`, `TEXT`, `XML` or `BINARY`), and the
 booleans `followRedirect`, `followAllRedirects`,
 `allowUnauthorizedCerts` and `disableAuthorization`.
+
+Requests to private, loopback and link-local addresses are refused. An administrator can allow specific internal hosts
+with [`BYTECHEF_COMPONENT_HTTP_ALLOWED_PRIVATE_HOSTS`](/platform/use-bytechef/self-hosted/configuration/environment-variables#component-configuration).
 
 ```javascript
 const response = context.http({
@@ -981,8 +985,8 @@ is a script component, clicking its row opens the source editor, so you can cont
 title and the name, a version badge (`v1`), a language badge (`JAVASCRIPT`, `PYTHON`, `JAVA`), a **Draft** or
 **Published** badge, an enable/disable switch, the last modified time, and a **⋮** menu with **Delete**.
 
-- The chevron at the start of every row expands it to show the component's actions and triggers, read-only, on an
-  **Actions** and a **Triggers** tab. The definition is loaded from the stored component when you expand the row; if a
+- For admins, the chevron at the start of every row expands it to show the component's actions and triggers, read-only,
+  on an **Actions** and a **Triggers** tab. The definition is loaded from the stored component when you expand the row; if a
   JavaScript or Python draft's source cannot be loaded, the row says so instead.
 - Clicking the title of a **JavaScript or Python** row opens its [source editor](#the-source-editor). Hovering such a
   row underlines the title.
@@ -1138,18 +1142,21 @@ key, and is meant for the ByteChef client, not for scripts.
 
 ## Restricting Java uploads
 
-A Java custom component is arbitrary bytecode running in the server JVM. To accept only sandboxed script components,
-turn Java uploads off:
+A Java custom component is arbitrary bytecode running in the server JVM. Java uploads are off by default, so only
+sandboxed script components are accepted; enable them only on a trusted single-tenant installation:
 
 | Property | Environment variable | Default |
 |---|---|---|
-| `bytechef.component.custom-component.java.enabled` | `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | `true` |
+| `bytechef.component.custom-component.java.enabled` | `BYTECHEF_COMPONENT_CUSTOM_COMPONENT_JAVA_ENABLED` | `false` |
 
-With `false`:
+With the default `false`:
 
 - Uploading a `.jar`, through the import dialog or the API, fails with `JAVA_CUSTOM_COMPONENT_UPLOAD_DISABLED`.
 - The import dialog accepts only `.js` and `.py` files.
-- JavaScript and Python components, and Java components uploaded before the switch, keep working.
+- Java components that are already stored are not loaded. They disappear from the component catalog, workflows that use
+  them fail at that step, and opening their actions and triggers fails with `JAVA_CUSTOM_COMPONENT_DISABLED`. They are
+  not deleted: they work again after the switch is turned on and the server is restarted.
+- JavaScript and Python components keep working.
 
 Code workflows have their own switch, `bytechef.workflow.code-workflow.java.enabled`. See
 [Environment Variables](/platform/use-bytechef/self-hosted/configuration/environment-variables#component-configuration).
