@@ -517,12 +517,14 @@ none.
 
 An app that runs in ByteChef can show a chat with one of its agents, beside the app or on the whole page. Choose the agent
 first, then ask the assistant in the chat of AI Hub, for example *Show a chat with the order helper on the left*. ByteChef
-draws the chat, not the app: the app can't read the messages, write one or press a button in the chat. When an answer
-ends, the app can load its tables again, so that it shows what the agent changed.
+draws the chat, not the app: the app can't read the messages, send one or press a button in the chat. It can only suggest
+first messages, which a person sends or changes. When an answer ends, the app can load its tables again, so that it shows
+what the agent changed.
 
 A person sees their last conversation with the agent when they open the app again, also while an answer is still running.
-**Stop answer** ends the running answer. **New chat** starts an empty conversation, and the earlier one is no longer shown.
-In a narrow window the page shows the app or the chat, and a button above switches between them.
+**Stop answer** ends the running answer. **New chat** starts an empty conversation. When its first message is sent, the
+earlier conversation is no longer shown. In a narrow window the page shows the app or the chat, and a button above switches
+between them.
 
 - **An agent without memory** doesn't know the earlier messages of the conversation. The empty chat says so. Add
   [memory](/platform/automation/build/ai-agents) to the agent when people should be able to ask further questions.
