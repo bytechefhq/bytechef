@@ -9,9 +9,12 @@ spring:
       enabled: true
 
 bytechef:
+  component:
+    http:
+      allowed-private-hosts: localhost,127.0.0.1
   oauth2:
     discovery:
-      allowed-hosts: localhost,127.0.0.1
+      allowed-private-hosts: localhost,127.0.0.1
   remote:
     grpc:
       plaintext: true

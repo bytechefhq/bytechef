@@ -38,6 +38,9 @@ The Actuator endpoints that expose sensitive data (`/actuator/env`, `/actuator/c
 - `BYTECHEF_SECURITY_SYSTEM_USERNAME` (default `system_admin`)
 - `BYTECHEF_SECURITY_SYSTEM_PASSWORD`
 
+In a distributed Enterprise deployment, the apps expose only `health`, `info` and `metrics`. To use another endpoint,
+add it to `MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE`.
+
 Send them as HTTP Basic credentials. For example, to raise the log level of ByteChef's own packages at runtime
 without a restart:
 

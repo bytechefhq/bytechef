@@ -16,6 +16,7 @@
 
 package com.bytechef.commons.util;
 
+import java.io.Closeable;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.net.Authenticator;
@@ -27,7 +28,7 @@ import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
-import java.util.Objects;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -41,16 +42,25 @@ import javax.net.ssl.SSLParameters;
  */
 public class PrivateAddressGuardedHttpClient extends HttpClient {
 
-    private static final String AUTHORIZATION = "Authorization";
     private static final int MAX_REDIRECTS = 5;
+    private static final Set<String> ORIGIN_BOUND_HEADERS = Set.of(
+        "authorization", "cookie", "host", "origin", "referer");
 
     private final Set<String> allowedPrivateHosts;
     private final HttpClient delegate;
+    private final Redirect redirect;
 
     public PrivateAddressGuardedHttpClient(HttpClient.Builder builder, Set<String> allowedPrivateHosts) {
+        this(builder, allowedPrivateHosts, Redirect.NORMAL);
+    }
+
+    public PrivateAddressGuardedHttpClient(
+        HttpClient.Builder builder, Set<String> allowedPrivateHosts, Redirect redirect) {
+
         this.allowedPrivateHosts = Set.copyOf(allowedPrivateHosts);
         this.delegate = builder.followRedirects(Redirect.NEVER)
             .build();
+        this.redirect = redirect;
     }
 
     public static void replaceHttpClient(Object owner, String fieldName, Set<String> allowedPrivateHosts) {
@@ -108,7 +118,7 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
     @Override
     public Redirect followRedirects() {
-        return Redirect.NORMAL;
+        return redirect;
     }
 
     @Override
@@ -132,14 +142,26 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
             HttpResponse<T> response = delegate.send(currentRequest, responseBodyHandler);
 
-            Optional<URI> location = getRedirectLocation(currentRequest.uri(), response);
+            Optional<URI> location;
+
+            try {
+                location = getRedirectLocation(currentRequest.uri(), response);
+            } catch (IllegalArgumentException illegalArgumentException) {
+                closeBody(response);
+
+                throw new IOException("Invalid redirect location", illegalArgumentException);
+            }
 
             if (location.isEmpty()) {
                 return response;
             }
 
+            closeBody(response);
+
             if (redirectCount >= MAX_REDIRECTS) {
-                throw new IOException("Too many redirects for " + request.uri());
+                URI uri = request.uri();
+
+                throw new IOException("Too many redirects for the host '" + uri.getHost() + "'");
             }
 
             currentRequest = createRedirectRequest(currentRequest, response.statusCode(), location.get());
@@ -198,17 +220,20 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
         return delegate.version();
     }
 
-    private static HttpRequest createRedirectRequest(HttpRequest request, int statusCode, URI location) {
-        URI uri = request.uri();
+    private static void closeBody(HttpResponse<?> response) throws IOException {
+        if (response.body() instanceof Closeable closeable) {
+            closeable.close();
+        }
+    }
 
-        boolean sameOrigin = Objects.equals(uri.getScheme(), location.getScheme()) &&
-            Objects.equals(uri.getRawAuthority(), location.getRawAuthority());
+    private static HttpRequest createRedirectRequest(HttpRequest request, int statusCode, URI location) {
+        boolean sameOrigin = isSameOrigin(request.uri(), location);
 
         HttpRequest.Builder builder = HttpRequest.newBuilder(
-            request, (name, value) -> sameOrigin || !AUTHORIZATION.equalsIgnoreCase(name))
+            request, (name, value) -> sameOrigin || !ORIGIN_BOUND_HEADERS.contains(name.toLowerCase(Locale.ROOT)))
             .uri(location);
 
-        if (statusCode == 303 || ((statusCode == 301 || statusCode == 302) && !"GET".equals(request.method()))) {
+        if (statusCode == 303 || ((statusCode == 301 || statusCode == 302) && "POST".equals(request.method()))) {
             builder.GET();
         }
 
@@ -230,7 +255,19 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
             "%s has no HttpClient field named %s".formatted(type.getName(), fieldName));
     }
 
-    private static <T> Optional<URI> getRedirectLocation(URI uri, HttpResponse<T> response) {
+    private static int getEffectivePort(URI uri) {
+        if (uri.getPort() != -1) {
+            return uri.getPort();
+        }
+
+        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
+    private <T> Optional<URI> getRedirectLocation(URI uri, HttpResponse<T> response) {
+        if (redirect == Redirect.NEVER) {
+            return Optional.empty();
+        }
+
         int statusCode = response.statusCode();
 
         if (statusCode != 301 && statusCode != 302 && statusCode != 303 && statusCode != 307 && statusCode != 308) {
@@ -241,11 +278,19 @@ public class PrivateAddressGuardedHttpClient extends HttpClient {
 
         return headers.firstValue("Location")
             .map(location -> uri.resolve(location.strip()))
-            .filter(location -> !isDowngrade(uri, location));
+            .filter(location -> redirect == Redirect.ALWAYS || !isDowngrade(uri, location));
     }
 
     private static boolean isDowngrade(URI uri, URI location) {
         return "https".equalsIgnoreCase(uri.getScheme()) && "http".equalsIgnoreCase(location.getScheme());
+    }
+
+    static boolean isSameOrigin(URI uri, URI location) {
+        String scheme = uri.getScheme();
+        String host = uri.getHost();
+
+        return scheme != null && host != null && scheme.equalsIgnoreCase(location.getScheme()) &&
+            host.equalsIgnoreCase(location.getHost()) && getEffectivePort(uri) == getEffectivePort(location);
     }
 
     private void validate(URI uri) throws IOException {

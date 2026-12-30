@@ -42,11 +42,6 @@ public class IdentityProviderGraphQlController {
 
     @MutationMapping(name = "createIdentityProvider")
     public IdentityProviderDTO createIdentityProvider(@Argument IdentityProviderInput input) {
-        if (input.clientSecret() == null || input.clientSecret()
-            .isEmpty()) {
-            throw new IllegalArgumentException("clientSecret is required when creating an identity provider");
-        }
-
         IdentityProvider identityProvider = toIdentityProvider(input);
 
         return toDTO(identityProviderFacade.create(identityProvider));

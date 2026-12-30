@@ -19,6 +19,7 @@ package com.bytechef.commons.util;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -45,6 +46,8 @@ import org.junit.jupiter.api.Test;
 class PrivateAddressGuardedHttpClientTest {
 
     private final List<String> requestedPaths = new CopyOnWriteArrayList<>();
+    private final List<String> requestedMethods = new CopyOnWriteArrayList<>();
+    private final List<Headers> requestedHeaders = new CopyOnWriteArrayList<>();
 
     private HttpServer httpServer;
     private int port;
@@ -65,6 +68,22 @@ class PrivateAddressGuardedHttpClientTest {
             "/to-allowed-host", httpExchange -> respond(httpExchange, 302, "/public", ""));
         httpServer.createContext(
             "/loop", httpExchange -> respond(httpExchange, 302, "/loop", ""));
+
+        httpServer.createContext(
+            "/to-invalid-location", httpExchange -> respond(httpExchange, 302, "http://[invalid", "moved"));
+
+        for (int statusCode : List.of(301, 302, 303, 307, 308)) {
+            httpServer.createContext(
+                "/status-" + statusCode, httpExchange -> respond(httpExchange, statusCode, "/public", ""));
+        }
+
+        httpServer.createContext(
+            "/to-other-origin",
+            httpExchange -> respond(httpExchange, 302, "http://127.0.0.1:" + port + "/public", ""));
+
+        httpServer.createContext(
+            "/to-same-host-in-upper-case",
+            httpExchange -> respond(httpExchange, 302, "HTTP://LOCALHOST:" + port + "/public", ""));
 
         httpServer.start();
     }
@@ -106,6 +125,30 @@ class PrivateAddressGuardedHttpClientTest {
     }
 
     @Test
+    void testSendDoesNotFollowARedirectWhenRedirectsAreOff() throws Exception {
+        HttpClient httpClient = new PrivateAddressGuardedHttpClient(
+            HttpClient.newBuilder(), Set.of("localhost"), HttpClient.Redirect.NEVER);
+
+        HttpResponse<String> response = get(httpClient, url("/to-allowed-host"));
+
+        assertThat(response.statusCode()).isEqualTo(302);
+        assertThat(httpClient.followRedirects()).isEqualTo(HttpClient.Redirect.NEVER);
+        assertThat(requestedPaths).containsExactly("/to-allowed-host");
+    }
+
+    @Test
+    void testSendRefusesARedirectToAPrivateAddressWhenAllRedirectsAreFollowed() {
+        HttpClient httpClient = new PrivateAddressGuardedHttpClient(
+            HttpClient.newBuilder(), Set.of("localhost"), HttpClient.Redirect.ALWAYS);
+
+        assertThatThrownBy(() -> get(httpClient, url("/to-loopback-address")))
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("private or loopback address");
+
+        assertThat(requestedPaths).containsExactly("/to-loopback-address");
+    }
+
+    @Test
     void testSendAsyncRefusesARedirectToAPrivateAddress() {
         HttpClient httpClient = createHttpClient(Set.of("localhost"));
 
@@ -127,6 +170,97 @@ class PrivateAddressGuardedHttpClientTest {
         assertThatThrownBy(() -> get(httpClient, url("/loop")))
             .isInstanceOf(IOException.class)
             .hasMessageContaining("Too many redirects");
+    }
+
+    @Test
+    void testTooManyRedirectsDoesNotRevealTheUrl() {
+        HttpClient httpClient = createHttpClient(Set.of("localhost"));
+
+        assertThatThrownBy(() -> get(httpClient, url("/loop?api_key=secret")))
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("localhost")
+            .hasMessageNotContaining("secret");
+    }
+
+    @Test
+    void testSendFailsForAnInvalidRedirectLocation() {
+        HttpClient httpClient = createHttpClient(Set.of("localhost"));
+
+        assertThatThrownBy(() -> get(httpClient, url("/to-invalid-location")))
+            .isInstanceOf(IOException.class)
+            .hasMessageContaining("Invalid redirect location");
+    }
+
+    @Test
+    void testRedirectKeepsTheMethodLikeTheJdkClient() throws Exception {
+        for (int statusCode : List.of(301, 302, 303, 307, 308)) {
+            for (String method : List.of("GET", "POST", "PUT", "PATCH", "DELETE")) {
+                String url = url("/status-" + statusCode);
+
+                List<String> expectedMethods = sendAndGetMethods(
+                    HttpClient.newBuilder()
+                        .followRedirects(HttpClient.Redirect.NORMAL)
+                        .build(),
+                    method, url);
+
+                List<String> methods = sendAndGetMethods(createHttpClient(Set.of("localhost")), method, url);
+
+                assertThat(methods).as("%s after %s", method, statusCode)
+                    .hasSize(2)
+                    .isEqualTo(expectedMethods);
+            }
+        }
+    }
+
+    @Test
+    void testRedirectToAnotherOriginDropsTheOriginBoundHeaders() throws Exception {
+        HttpClient httpClient = createHttpClient(Set.of("localhost", "127.0.0.1"));
+
+        httpClient.send(createRequestWithHeaders("/to-other-origin"), HttpResponse.BodyHandlers.ofString());
+
+        Headers headers = requestedHeaders.getLast();
+
+        assertThat(headers).doesNotContainKeys("Authorization", "Cookie", "Origin", "Referer");
+        assertThat(headers.getFirst("X-Custom")).isEqualTo("kept");
+    }
+
+    @Test
+    void testRedirectWithinAnOriginKeepsTheHeaders() throws Exception {
+        HttpClient httpClient = createHttpClient(Set.of("localhost"));
+
+        httpClient.send(createRequestWithHeaders("/to-allowed-host"), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(requestedHeaders.getLast()).containsKeys("Authorization", "Cookie", "Origin", "Referer");
+    }
+
+    @Test
+    void testRedirectToTheSameHostInUpperCaseKeepsTheHeaders() throws Exception {
+        HttpClient httpClient = createHttpClient(Set.of("localhost"));
+
+        httpClient.send(
+            createRequestWithHeaders("/to-same-host-in-upper-case"), HttpResponse.BodyHandlers.ofString());
+
+        assertThat(requestedPaths).containsExactly("/to-same-host-in-upper-case", "/public");
+        assertThat(requestedHeaders.getLast()).containsKeys("Authorization", "Cookie", "Origin", "Referer");
+    }
+
+    @Test
+    void testSameOriginIgnoresLetterCaseAndTheDefaultPort() {
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com:443/file")).isTrue();
+        assertThat(isSameOrigin("http://api.example.com:80/file", "http://api.example.com/other")).isTrue();
+        assertThat(isSameOrigin("https://api.example.com/file", "HTTPS://API.Example.com/file")).isTrue();
+    }
+
+    @Test
+    void testAnotherSchemeHostOrPortIsAnotherOrigin() {
+        assertThat(isSameOrigin("http://api.example.com/file", "https://api.example.com/file")).isFalse();
+        assertThat(isSameOrigin("http://api.example.com:443/file", "https://api.example.com/file")).isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com:8443/file")).isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://example.com/file")).isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com.attacker.test/file"))
+            .isFalse();
+        assertThat(isSameOrigin("https://api.example.com/file", "https://api.example.com@attacker.test/file"))
+            .isFalse();
     }
 
     @Test
@@ -153,6 +287,32 @@ class PrivateAddressGuardedHttpClientTest {
         return new PrivateAddressGuardedHttpClient(HttpClient.newBuilder(), allowedPrivateHosts);
     }
 
+    private static boolean isSameOrigin(String url, String location) {
+        return PrivateAddressGuardedHttpClient.isSameOrigin(URI.create(url), URI.create(location));
+    }
+
+    private HttpRequest createRequestWithHeaders(String path) {
+        return HttpRequest.newBuilder(URI.create(url(path)))
+            .header("Authorization", "Bearer token")
+            .header("Cookie", "session=1")
+            .header("Origin", "http://localhost")
+            .header("Referer", "http://localhost/page")
+            .header("X-Custom", "kept")
+            .build();
+    }
+
+    private List<String> sendAndGetMethods(HttpClient httpClient, String method, String url) throws Exception {
+        requestedMethods.clear();
+
+        httpClient.send(
+            HttpRequest.newBuilder(URI.create(url))
+                .method(method, HttpRequest.BodyPublishers.ofString("body"))
+                .build(),
+            HttpResponse.BodyHandlers.ofString());
+
+        return List.copyOf(requestedMethods);
+    }
+
     private static HttpResponse<String> get(HttpClient httpClient, String url)
         throws IOException, InterruptedException {
 
@@ -168,6 +328,8 @@ class PrivateAddressGuardedHttpClientTest {
         URI requestUri = httpExchange.getRequestURI();
 
         requestedPaths.add(requestUri.getPath());
+        requestedMethods.add(httpExchange.getRequestMethod());
+        requestedHeaders.add(httpExchange.getRequestHeaders());
 
         if (location != null) {
             httpExchange.getResponseHeaders()

@@ -111,6 +111,14 @@ public final class AiHubApprovalGateToolCallback implements DelegatingToolCallba
             return delegate.call(toolInput, toolContext);
         }
 
+        if (clusterElementToolCallback != null) {
+            Optional<String> refusalOptional = clusterElementToolCallback.fetchRefusal();
+
+            if (refusalOptional.isPresent()) {
+                return refusalOptional.get();
+            }
+        }
+
         Optional<AiHubChat> chatOptional = aiHubChatService.findNotDeletedByThreadId(threadId);
 
         if (chatOptional.isEmpty()) {

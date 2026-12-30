@@ -8,7 +8,6 @@
 package com.bytechef.ee.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
@@ -35,7 +34,7 @@ class WebhookSessionIntTest {
 
     @Test
     void testUnauthenticatedRequestIsRejected() throws Exception {
-        mockMvc.perform(get("/api/embedded/v1/app-events"))
+        mockMvc.perform(post("/api/embedded/v1/app-events/order.placed"))
             .andExpect(result -> assertThat(result.getResponse()
                 .getStatus()).isEqualTo(401));
     }

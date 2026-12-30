@@ -126,8 +126,10 @@ public abstract class LocalAgent implements Agent {
             parameters.getForwardedProps()
         );
 
+        ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+
         CompletableFuture
-            .runAsync(() -> this.run(input, subscriber))
+            .runAsync(() -> runWithClassLoader(classLoader, input, subscriber))
             .whenComplete((unused, throwable) -> {
                 if (throwable == null) {
                     future.complete(null);
@@ -198,6 +200,20 @@ public abstract class LocalAgent implements Agent {
             case TOOL_CALL_ARGS -> subscriber.onToolCallArgsEvent((ToolCallArgsEvent) event);
             case TOOL_CALL_RESULT -> subscriber.onToolCallResultEvent((ToolCallResultEvent) event);
             case TOOL_CALL_END -> subscriber.onToolCallEndEvent((ToolCallEndEvent) event);
+        }
+    }
+
+    private void runWithClassLoader(ClassLoader classLoader, RunAgentInput input, AgentSubscriber subscriber) {
+        Thread thread = Thread.currentThread();
+
+        ClassLoader previousClassLoader = thread.getContextClassLoader();
+
+        thread.setContextClassLoader(classLoader);
+
+        try {
+            this.run(input, subscriber);
+        } finally {
+            thread.setContextClassLoader(previousClassLoader);
         }
     }
 

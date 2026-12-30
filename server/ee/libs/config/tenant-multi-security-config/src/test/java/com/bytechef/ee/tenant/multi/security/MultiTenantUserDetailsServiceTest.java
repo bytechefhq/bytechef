@@ -15,6 +15,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.platform.security.exception.UserNotActivatedException;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
@@ -26,6 +27,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationContext;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -54,6 +57,24 @@ class MultiTenantUserDetailsServiceTest {
         when(applicationContext.getBean(UserService.class)).thenReturn(userService);
 
         multiTenantUserDetailsService.setApplicationContext(applicationContext);
+
+        when(userService.isUserActivated(LOGIN)).thenAnswer(
+            invocation -> TENANT_ID.equals(TenantContext.getCurrentTenantId()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        EMAIL, LOGIN
+    })
+    void testDeactivatedUserIsRefusedWhenTheLoadedUserIsOutdated(String name) {
+        when(tenantService.getTenantIdsByUserEmail(EMAIL)).thenReturn(List.of(TENANT_ID));
+        when(tenantService.getTenantIdsByUserLogin(LOGIN)).thenReturn(List.of(TENANT_ID));
+        when(userService.fetchUserByEmail(EMAIL)).thenAnswer(invocation -> createUser());
+        when(userService.fetchUserByLogin(LOGIN)).thenAnswer(invocation -> createUser());
+        when(userService.isUserActivated(LOGIN)).thenReturn(false);
+
+        assertThatThrownBy(() -> multiTenantUserDetailsService.loadUserByUsername(name))
+            .isInstanceOf(UserNotActivatedException.class);
     }
 
     @Test

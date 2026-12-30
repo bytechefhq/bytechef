@@ -88,6 +88,11 @@ public class ComponentRegistryConfiguration {
 
         ApplicationProperties.Component component = new ApplicationProperties.Component();
 
+        ApplicationProperties.Component.Http http = new ApplicationProperties.Component.Http();
+
+        http.setAllowedPrivateHosts(List.of("localhost"));
+
+        component.setHttp(http);
         component.setRegistry(new ApplicationProperties.Component.Registry());
 
         applicationProperties.setComponent(component);

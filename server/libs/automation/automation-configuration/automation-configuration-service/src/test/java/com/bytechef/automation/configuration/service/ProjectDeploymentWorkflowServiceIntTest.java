@@ -177,6 +177,91 @@ class ProjectDeploymentWorkflowServiceIntTest {
     }
 
     @Test
+    void testFetchDeployedProjectDeploymentWorkflowReturnsTheExactRow() {
+        UUID workflowUuid = UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, "workflow-v1", workflowUuid));
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 2, "workflow-v2", workflowUuid));
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(projectDeployment, "workflow-v1", Map.of()));
+
+        projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(projectDeployment, "workflow-v2", Map.of()));
+        projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(otherProjectDeployment, "workflow-v1", Map.of()));
+
+        assertThat(
+            projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(
+                projectDeployment.getId(), "workflow-v1"))
+                    .contains(projectDeploymentWorkflow);
+    }
+
+    @Test
+    void testFetchDeployedProjectDeploymentWorkflowFallsBackToTheRowOfALaterVersion() {
+        UUID workflowUuid = UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, "workflow-v1", workflowUuid));
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 2, "workflow-v2", workflowUuid));
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(projectDeployment, "workflow-v2", Map.of()));
+
+        projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(otherProjectDeployment, "workflow-v2", Map.of()));
+
+        assertThat(
+            projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(
+                projectDeployment.getId(), "workflow-v1"))
+                    .contains(projectDeploymentWorkflow);
+    }
+
+    @Test
+    void testFetchDeployedProjectDeploymentWorkflowReturnsADisabledRow() {
+        UUID workflowUuid = UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, "workflow-v1", workflowUuid));
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 2, "workflow-v2", workflowUuid));
+
+        ProjectDeploymentWorkflow disabledProjectDeploymentWorkflow = newProjectDeploymentWorkflow(
+            projectDeployment, "workflow-v2", Map.of());
+
+        disabledProjectDeploymentWorkflow.setEnabled(false);
+
+        ProjectDeploymentWorkflow projectDeploymentWorkflow = projectDeploymentWorkflowRepository.save(
+            disabledProjectDeploymentWorkflow);
+
+        for (String workflowId : List.of("workflow-v1", "workflow-v2")) {
+            assertThat(
+                projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(
+                    projectDeployment.getId(), workflowId))
+                        .contains(projectDeploymentWorkflow);
+        }
+    }
+
+    @Test
+    void testFetchDeployedProjectDeploymentWorkflowIsEmptyWhenTheWorkflowIsNotDeployed() {
+        UUID workflowUuid = UUID.randomUUID();
+
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 1, "workflow-v1", workflowUuid));
+        projectWorkflowRepository.save(new ProjectWorkflow(project.getId(), 2, "workflow-v2", workflowUuid));
+
+        projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(projectDeployment, "workflow-v1", Map.of()));
+        projectDeploymentWorkflowRepository.save(
+            newProjectDeploymentWorkflow(otherProjectDeployment, "workflow-v2", Map.of()));
+
+        assertThat(
+            projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(
+                projectDeployment.getId(), "workflow-v2"))
+                    .isEmpty();
+        assertThat(
+            projectDeploymentWorkflowService.fetchDeployedProjectDeploymentWorkflow(
+                projectDeployment.getId(), "missing"))
+                    .isEmpty();
+    }
+
+    @Test
     void testGetProjectDeploymentWorkflows() {
         ProjectDeploymentWorkflow projectDeploymentWorkflow1 = projectDeploymentWorkflowRepository.save(
             newProjectDeploymentWorkflow(projectDeployment, "workflow-1", Map.of()));

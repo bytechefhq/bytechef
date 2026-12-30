@@ -521,6 +521,34 @@ class AiAgentTestFacadeIntTest {
     }
 
     @Test
+    void testPlaygroundRunShowsWhichElementAnAdministratorDisabled() throws Exception {
+        String workflowId = createWorkflow(
+            """
+                {
+                    "tasks": [
+                        {
+                            "name": "aiAgent1",
+                            "type": "testComponent/v1/disabledModel",
+                            "parameters": {},
+                            "clusterElements": {
+                                "model": {"name": "model_1", "type": "disabledComponent/v1/model", "parameters": {}}
+                            }
+                        }
+                    ]
+                }
+                """);
+
+        PlaygroundRun playgroundRun = startPlaygroundRun(workflowId, MESSAGE);
+
+        assertThat(getFinishedJob(playgroundRun).status()).isEqualTo(Job.Status.FAILED);
+        assertThat(playgroundRun.events)
+            .filteredOn(event -> "task_failed".equals(event.get("event")))
+            .singleElement()
+            .asString()
+            .contains("'model_1'", "which is disabled by an administrator");
+    }
+
+    @Test
     void testStartAiAgentTestThrowsWhenWorkflowTaskNotFound() {
         String workflowId = createWorkflow("{\"tasks\": []}");
 

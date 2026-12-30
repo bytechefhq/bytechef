@@ -17,21 +17,14 @@
 package com.bytechef.platform.webhook.web.rest;
 
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
-import com.bytechef.atlas.execution.service.JobService;
-import com.bytechef.platform.connection.service.ConnectionService;
-import com.bytechef.platform.webhook.web.rest.handler.ApprovalResolutionLookup;
 import com.bytechef.platform.webhook.web.rest.handler.TelegramInteractivityHandler;
-import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
-import com.bytechef.platform.workflow.execution.token.ApprovalTokens;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.client.RestClient;
 
 /**
  * @author Ivica Cardic
@@ -42,18 +35,9 @@ public class TelegramInteractivityController {
 
     private final TelegramInteractivityHandler telegramInteractivityHandler;
 
-    @SuppressFBWarnings({
-        "CT_CONSTRUCTOR_THROW", "EI"
-    })
-    public TelegramInteractivityController(
-        ConnectionService connectionService, JobResumeFacade jobResumeFacade, JobService jobService,
-        ObjectProvider<ApprovalTokens> approvalTokensObjectProvider) {
-
-        ApprovalTokens approvalTokens = approvalTokensObjectProvider.getIfAvailable();
-
-        this.telegramInteractivityHandler = new TelegramInteractivityHandler(
-            new ApprovalResolutionLookup(jobService, approvalTokens), connectionService, jobResumeFacade,
-            approvalTokens, RestClient.create());
+    @SuppressFBWarnings("EI")
+    public TelegramInteractivityController(TelegramInteractivityHandler telegramInteractivityHandler) {
+        this.telegramInteractivityHandler = telegramInteractivityHandler;
     }
 
     @SuppressFBWarnings(

@@ -74,7 +74,7 @@ class ItemStreamProcessorDelegateTest {
 
     @Test
     void testProcessPassesItemThroughWhenProcessorResolvesToNull() throws Exception {
-        when(clusterElementDefinitionService.getClusterElement("script", 1, "javaScript")).thenReturn(null);
+        when(clusterElementDefinitionService.getClusterElement("script", 1, "javaScript", PROCESSOR)).thenReturn(null);
 
         itemStreamProcessorDelegate.beforeStep(stepExecution);
 
@@ -86,7 +86,8 @@ class ItemStreamProcessorDelegateTest {
     void testProcessDelegatesToResolvedProcessor() throws Exception {
         ItemProcessor<Object, Object> itemProcessor = mock(ItemProcessor.class);
 
-        when(clusterElementDefinitionService.getClusterElement("script", 1, "javaScript")).thenReturn(itemProcessor);
+        when(clusterElementDefinitionService.getClusterElement("script", 1, "javaScript", PROCESSOR))
+            .thenReturn(itemProcessor);
         when(itemProcessor.process(eq(Map.of("name", "john")), any(), any(), any()))
             .thenReturn(Map.of("name", "JOHN"));
 

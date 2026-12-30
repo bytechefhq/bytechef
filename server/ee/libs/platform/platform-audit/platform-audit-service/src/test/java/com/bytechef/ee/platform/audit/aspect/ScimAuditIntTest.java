@@ -71,9 +71,13 @@ import org.springframework.web.servlet.config.annotation.EnableWebMvc;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = {
-    AuditIntTestConfiguration.class, ScimAuditIntTest.Config.class
-})
+@SpringBootTest(
+    classes = {
+        AuditIntTestConfiguration.class, ScimAuditIntTest.Config.class
+    },
+    properties = {
+        "bytechef.security.sso.enabled=true", "bytechef.tenant.mode=multi"
+    })
 @ActiveProfiles("testint")
 @Import(PostgreSQLContainerConfiguration.class)
 public class ScimAuditIntTest {

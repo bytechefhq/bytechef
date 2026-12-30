@@ -12,6 +12,9 @@ import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
+import java.util.NoSuchElementException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Primary;
@@ -38,6 +41,10 @@ import org.springframework.stereotype.Component;
 public class DynamicClientRegistrationRepository implements ClientRegistrationRepository {
 
     public static final String SSO_PREFIX = "sso-";
+
+    private static final Logger log = LoggerFactory.getLogger(DynamicClientRegistrationRepository.class);
+
+    private static final String OIDC_TYPE = "OIDC";
 
     private final IdentityProviderService identityProviderService;
     private final InMemoryClientRegistrationRepository staticRegistrations;
@@ -67,11 +74,27 @@ public class DynamicClientRegistrationRepository implements ClientRegistrationRe
     }
 
     private ClientRegistration buildDynamicRegistration(String registrationId) {
-        long identityProviderId = Long.parseLong(registrationId.substring(SSO_PREFIX.length()));
+        long identityProviderId;
 
-        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+        try {
+            identityProviderId = Long.parseLong(registrationId.substring(SSO_PREFIX.length()));
+        } catch (NumberFormatException numberFormatException) {
+            log.debug("Invalid OIDC registration ID format: {}", registrationId);
 
-        if (!identityProvider.isEnabled()) {
+            return null;
+        }
+
+        IdentityProvider identityProvider;
+
+        try {
+            identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+        } catch (NoSuchElementException noSuchElementException) {
+            log.debug("Identity provider not found for ID: {}", identityProviderId);
+
+            return null;
+        }
+
+        if (!identityProvider.isEnabled() || !OIDC_TYPE.equals(identityProvider.getType())) {
             return null;
         }
 

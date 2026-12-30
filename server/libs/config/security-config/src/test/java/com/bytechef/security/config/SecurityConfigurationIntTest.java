@@ -20,19 +20,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.context.NestedTestConfiguration.EnclosingConfiguration.OVERRIDE;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.forwardedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.platform.security.constant.AuthorityConstants;
+import com.bytechef.platform.security.exception.UserNotActivatedException;
 import com.bytechef.platform.security.web.authentication.CredentialAuthenticationSuccessEvent;
 import com.bytechef.platform.security.web.authentication.CredentialType;
 import com.bytechef.platform.security.web.authentication.TenantWebAuthenticationDetails;
@@ -52,6 +57,7 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -91,6 +97,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -106,6 +113,7 @@ import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -142,6 +150,9 @@ class SecurityConfigurationIntTest {
         @MockitoBean
         private RememberMeServices rememberMeServices;
 
+        @MockitoBean
+        private UserService userService;
+
         @ParameterizedTest
         @ValueSource(strings = {
             "/automation-hub.html", "/integration-marketplace.html", "/workflow-builder.html"
@@ -160,6 +171,14 @@ class SecurityConfigurationIntTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string("X-Frame-Options", "DENY"))
                 .andExpect(header().doesNotExist("Content-Security-Policy"));
+        }
+
+        @Test
+        void testSignedInSessionIsNotLookedUpForAPage() throws Exception {
+            mockMvc.perform(get("/index.html").session(createSession("jane", "ROLE_USER")))
+                .andExpect(status().isOk());
+
+            verifyNoInteractions(userService);
         }
 
         @TestConfiguration
@@ -481,6 +500,7 @@ class SecurityConfigurationIntTest {
             when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
             when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
             when(userService.getUser(1L)).thenReturn(user);
+            when(userService.isUserActivated("jane")).thenReturn(true);
             when(userDetailsService.loadUserByUsername("jane"))
                 .thenReturn(
                     new org.springframework.security.core.userdetails.User(
@@ -522,6 +542,7 @@ class SecurityConfigurationIntTest {
             when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
             when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
             when(userService.getUser(1L)).thenReturn(user);
+            when(userService.isUserActivated("jane")).thenReturn(true);
             when(userDetailsService.loadUserByUsername("jane"))
                 .thenReturn(
                     new org.springframework.security.core.userdetails.User(
@@ -550,6 +571,90 @@ class SecurityConfigurationIntTest {
                 .isNotBlank()
                 .isNotEqualTo("previous-token");
             assertThat(lastCsrfCookie.getMaxAge()).isNotZero();
+        }
+
+        @Test
+        void testRememberMeSessionEndsWhenTheUserIsDeactivated() throws Exception {
+            mockRememberMeUser();
+
+            when(userDetailsService.loadUserByUsername("jane"))
+                .thenReturn(
+                    new org.springframework.security.core.userdetails.User(
+                        "jane", "", List.of(new SimpleGrantedAuthority("ROLE_USER"))));
+            when(userService.isUserActivated("jane")).thenReturn(true);
+
+            MockHttpSession session = new MockHttpSession();
+
+            mockMvc.perform(
+                get("/api/remember-me-probe")
+                    .cookie(new Cookie("remember-me", encodeCookie(SERIES, TOKEN_VALUE, "")))
+                    .session(session))
+                .andExpect(status().isOk());
+            mockMvc.perform(get("/api/remember-me-probe").session(session))
+                .andExpect(status().isOk());
+
+            when(userService.isUserActivated("jane")).thenReturn(false);
+
+            mockMvc.perform(get("/api/remember-me-probe").session(session))
+                .andExpect(status().isUnauthorized());
+
+            assertThat(session.isInvalid()).isTrue();
+        }
+
+        @Test
+        void testRememberMeCookieOfADeactivatedUserIsRefused() throws Exception {
+            mockRememberMeUser();
+
+            when(userDetailsService.loadUserByUsername("jane"))
+                .thenThrow(new UserNotActivatedException("User jane was not activated"));
+
+            MvcResult mvcResult = mockMvc.perform(
+                get("/api/remember-me-probe")
+                    .cookie(new Cookie("remember-me", encodeCookie(SERIES, TOKEN_VALUE, ""))))
+                .andExpect(status().isUnauthorized())
+                .andReturn();
+
+            MockHttpServletResponse response = mvcResult.getResponse();
+
+            Cookie lastRememberMeCookie = Arrays.stream(response.getCookies())
+                .filter(cookie -> Objects.equals(cookie.getName(), "remember-me"))
+                .toList()
+                .getLast();
+
+            assertThat(lastRememberMeCookie.getMaxAge()).isZero();
+        }
+
+        @Test
+        void testStreamIsLookedUpOnce() throws Exception {
+            when(userService.isUserActivated("jane")).thenReturn(true);
+
+            MvcResult mvcResult = mockMvc.perform(
+                get("/api/stream-probe").session(createSession("jane", "ROLE_USER")))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+            mockMvc.perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk());
+
+            verify(userService).isUserActivated("jane");
+        }
+
+        private void mockRememberMeUser() {
+            User user = new User();
+
+            user.setId(1L);
+            user.setLogin("jane");
+
+            PersistentToken persistentToken = new PersistentToken();
+
+            persistentToken.setSeries(SERIES);
+            persistentToken.setTokenDate(LocalDate.now());
+            persistentToken.setTokenValue(TOKEN_VALUE);
+            persistentToken.setUser(user);
+
+            when(persistentTokenService.fetchPersistentToken(SERIES)).thenReturn(Optional.of(persistentToken));
+            when(persistentTokenService.refresh(persistentToken)).thenReturn(true);
+            when(userService.getUser(1L)).thenReturn(user);
         }
 
         private static String encodeCookie(String... cookieTokens) {
@@ -604,6 +709,16 @@ class SecurityConfigurationIntTest {
                 @GetMapping("/api/remember-me-probe")
                 String rememberMeProbe() {
                     return "ok";
+                }
+
+                @GetMapping("/api/stream-probe")
+                SseEmitter streamProbe() throws IOException {
+                    SseEmitter sseEmitter = new SseEmitter();
+
+                    sseEmitter.send("ok");
+                    sseEmitter.complete();
+
+                    return sseEmitter;
                 }
             }
         }
@@ -675,11 +790,19 @@ class SecurityConfigurationIntTest {
 
             MockHttpServletRequest loginRequest = loginResult.getRequest();
 
+            MockHttpSession session = (MockHttpSession) Objects.requireNonNull(loginRequest.getSession(false));
+
+            mockMvc.perform(get("/api/two-factor-probe").session(session))
+                .andExpect(status().isForbidden());
+
+            assertThat(session.isInvalid()).isFalse();
+            verify(userService, never()).isUserActivated(LOGIN);
+
             mockMvc.perform(
                 post("/api/mfa/verify")
                     .servletPath("/api/mfa/verify")
                     .with(csrf())
-                    .session((MockHttpSession) Objects.requireNonNull(loginRequest.getSession(false)))
+                    .session(session)
                     .content("{\"code\":\"" + CODE + "\"}"))
                 .andExpect(status().isOk())
                 .andExpect(cookie().exists("remember-me"));
@@ -771,6 +894,9 @@ class SecurityConfigurationIntTest {
         @MockitoBean
         private RememberMeServices rememberMeServices;
 
+        @MockitoBean
+        private UserService userService;
+
         @Test
         void testSystemUserPublishesCredentialAuthenticationSuccessEventInsteadOfLogin() throws Exception {
             applicationEventRecorder.clear();
@@ -806,6 +932,17 @@ class SecurityConfigurationIntTest {
 
                     assertThat(authentication.getName()).isEqualTo(SYSTEM_USERNAME);
                 });
+        }
+
+        @Test
+        void testSystemUserIsNotLookedUp() throws Exception {
+            mockMvc.perform(get("/actuator/probe").with(httpBasic(SYSTEM_USERNAME, SYSTEM_PASSWORD)))
+                .andExpect(status().isOk());
+            mockMvc.perform(
+                get("/api/system-probe").session(createSession(SYSTEM_USERNAME, AuthorityConstants.SYSTEM_ADMIN)))
+                .andExpect(status().isOk());
+
+            verifyNoInteractions(userService);
         }
 
         @TestConfiguration
@@ -850,8 +987,25 @@ class SecurityConfigurationIntTest {
                 String actuatorProbe() {
                     return "ok";
                 }
+
+                @GetMapping("/api/system-probe")
+                String systemProbe() {
+                    return "ok";
+                }
             }
         }
+    }
+
+    private static MockHttpSession createSession(String login, String authority) {
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute(
+            HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+            new SecurityContextImpl(
+                UsernamePasswordAuthenticationToken.authenticated(
+                    login, null, List.of(new SimpleGrantedAuthority(authority)))));
+
+        return session;
     }
 
     static class ApplicationEventRecorder implements ApplicationListener<ApplicationEvent> {
@@ -916,9 +1070,8 @@ class SecurityConfigurationIntTest {
         @MockitoBean
         private PasswordEncoder passwordEncoder;
 
-        @Test
-        void testContextStartsWithoutUserServices() {
-        }
+        @MockitoBean
+        private UserService userService;
 
         @Test
         void testLoginEndpointIsNotServed() throws Exception {
@@ -938,8 +1091,37 @@ class SecurityConfigurationIntTest {
 
         @Test
         void testSessionAuthenticationIsHonored() throws Exception {
+            when(userService.isUserActivated("admin")).thenReturn(true);
+
             mockMvc.perform(get("/api/ping").with(user("admin")))
                 .andExpect(status().isOk());
+
+            when(userService.isUserActivated("admin")).thenReturn(false);
+
+            mockMvc.perform(get("/api/ping").with(user("admin")))
+                .andExpect(status().isUnauthorized());
+        }
+    }
+
+    @Nested
+    @NestedTestConfiguration(OVERRIDE)
+    @AutoConfigureMockMvc
+    @EnableConfigurationProperties(ApplicationProperties.class)
+    @SpringBootTest(
+        classes = {
+            SecurityConfiguration.class, ApplicationProperties.class, RememberMeKey.class, LoginConfiguration.class
+        })
+    @TestPropertySource(properties = "bytechef.security.login.enabled=false")
+    class LoginDisabledWithoutUserServices {
+
+        @MockitoBean(name = "corsConfigurationSource")
+        private CorsConfigurationSource corsConfigurationSource;
+
+        @MockitoBean
+        private PasswordEncoder passwordEncoder;
+
+        @Test
+        void testContextStartsWithoutUserServices() {
         }
     }
 

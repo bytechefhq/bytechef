@@ -39,6 +39,7 @@ public final class TestAgentChannels {
     public static final String WORKFLOW_CALL_OUTPUT_SCHEMA =
         "{\"type\":\"object\",\"properties\":{\"message\":{\"type\":\"string\"}},\"required\":[\"message\"]}";
 
+    public static final String DISCORD = "discord";
     public static final String SLACK = "slack";
     public static final String TELEGRAM = "telegram";
     public static final String WHATSAPP = "whatsapp";
@@ -98,6 +99,16 @@ public final class TestAgentChannels {
                 null));
 
         resolvedAgentChannels.put(
+            DISCORD,
+            new ResolvedAgentChannel(
+                DISCORD, "Discord", null, "path:assets/discord.svg", "discord/v1/newAgentMessage",
+                "discord/v1/sendAgentReply", true, Map.of(), Map.of("allowDirectMessages", true),
+                Set.of("guildId", "allowDirectMessages"), Set.of("channelId", "text"),
+                new Binding("conversationId", "message", "attachments", "text", "channelId", null, Map.of(), Map.of(),
+                    null, null, null, null),
+                new ApprovalDelivery(DISCORD, DISCORD, true, Set.of("guildId", "channelId")), null));
+
+        resolvedAgentChannels.put(
             SLACK,
             new ResolvedAgentChannel(
                 SLACK, "Slack", null, "path:assets/slack.svg", "slack/v1/newMessage",
@@ -115,8 +126,10 @@ public final class TestAgentChannels {
                 "telegram/v1/sendMessage", true, Map.of(), Map.of(), Set.of(), Set.of("chat_id", "text"),
                 new Binding(
                     "message.chat.id", "message.text", null, "text", "chat_id", null, Map.of(), Map.of(), null, null,
-                    null, null),
-                new ApprovalDelivery(TELEGRAM, TELEGRAM, true, Set.of("chat_id")), null));
+                    null, "message.from.id"),
+                new ApprovalDelivery(
+                    TELEGRAM, TELEGRAM, true, Set.of("chat_id", "questionPersonId", "answeredThroughTrigger")),
+                null));
 
         resolvedAgentChannels.put(
             WHATSAPP,

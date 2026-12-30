@@ -31,6 +31,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ActionContextAware.ApprovalLinks;
 import com.bytechef.platform.component.definition.Respondents;
 import com.bytechef.platform.component.service.ClusterElementDefinitionService;
+import com.bytechef.platform.component.visibility.exception.ComponentDisabledException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -38,6 +39,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -95,6 +98,7 @@ public final class ApprovalChannelDeliveryUtils {
         ClusterElementDefinitionService clusterElementDefinitionService, ActionContextAware actionContext) {
 
         List<DeliveredChannel> deliveredChannels = new ArrayList<>();
+        List<String> disabledMessages = new ArrayList<>();
         Exception lastException = null;
 
         List<ApprovalChannel> orderedChannels = channels.stream()
@@ -112,6 +116,14 @@ public final class ApprovalChannelDeliveryUtils {
 
                 deliveredChannels.add(new DeliveredChannel(channel, deliveryReceipt));
                 deliveredCount++;
+            } catch (ComponentDisabledException componentDisabledException) {
+                lastException = componentDisabledException;
+
+                disabledMessages.add(componentDisabledException.getMessage());
+
+                log.warn(
+                    "Approval channel {}/{} was skipped: {}", channel.componentName(), channel.clusterElementName(),
+                    componentDisabledException.getMessage());
             } catch (Exception exception) {
                 lastException = exception;
 
@@ -121,7 +133,7 @@ public final class ApprovalChannelDeliveryUtils {
             }
         }
 
-        return new DeliveryResult(deliveredCount, deliveredChannels, lastException);
+        return new DeliveryResult(deliveredCount, deliveredChannels, disabledMessages, lastException);
     }
 
     public record DeliveredChannel(ApprovalChannel approvalChannel, @Nullable DeliveryReceipt deliveryReceipt) {
@@ -129,13 +141,20 @@ public final class ApprovalChannelDeliveryUtils {
 
     @SuppressFBWarnings("EI")
     public record DeliveryResult(
-        int deliveredCount, List<DeliveredChannel> deliveredChannels, @Nullable Exception lastException) {
+        int deliveredCount, List<DeliveredChannel> deliveredChannels, List<String> disabledMessages,
+        @Nullable Exception lastException) {
 
         public List<String> deliveredComponentNames() {
             return deliveredChannels.stream()
                 .map(DeliveredChannel::approvalChannel)
                 .map(ApprovalChannel::componentName)
                 .toList();
+        }
+
+        public String describeFailure(String message) {
+            return Stream.concat(Stream.of(message), disabledMessages.stream())
+                .distinct()
+                .collect(Collectors.joining(" "));
         }
     }
 }

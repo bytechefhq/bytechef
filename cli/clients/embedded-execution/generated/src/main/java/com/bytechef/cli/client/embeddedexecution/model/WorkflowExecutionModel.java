@@ -19,6 +19,7 @@ import java.util.HashMap;
 import com.bytechef.cli.client.embeddedexecution.model.ExecutionErrorModel;
 import com.bytechef.cli.client.embeddedexecution.model.IntegrationReferenceModel;
 import com.bytechef.cli.client.embeddedexecution.model.TaskExecutionModel;
+import com.bytechef.cli.client.embeddedexecution.model.WorkflowExecutionSourceModel;
 import com.bytechef.cli.client.embeddedexecution.model.WorkflowExecutionStatusModel;
 import com.bytechef.cli.client.embeddedexecution.model.WorkflowReferenceModel;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -40,6 +41,7 @@ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
  */
 @JsonPropertyOrder({
   WorkflowExecutionModel.JSON_PROPERTY_ID,
+  WorkflowExecutionModel.JSON_PROPERTY_SOURCE,
   WorkflowExecutionModel.JSON_PROPERTY_STATUS,
   WorkflowExecutionModel.JSON_PROPERTY_START_DATE,
   WorkflowExecutionModel.JSON_PROPERTY_END_DATE,
@@ -55,6 +57,10 @@ public class WorkflowExecutionModel {
   public static final String JSON_PROPERTY_ID = "id";
   @jakarta.annotation.Nonnull
   private Long id;
+
+  public static final String JSON_PROPERTY_SOURCE = "source";
+  @jakarta.annotation.Nullable
+  private WorkflowExecutionSourceModel source;
 
   public static final String JSON_PROPERTY_STATUS = "status";
   @jakarta.annotation.Nullable
@@ -115,6 +121,30 @@ public class WorkflowExecutionModel {
   }
 
 
+
+
+  public WorkflowExecutionModel source(@jakarta.annotation.Nullable WorkflowExecutionSourceModel source) {
+    this.source = source;
+    return this;
+  }
+
+  /**
+   * Get source
+   * @return source
+   */
+  @jakarta.annotation.Nullable
+  @JsonProperty(value = JSON_PROPERTY_SOURCE, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public WorkflowExecutionSourceModel getSource() {
+    return source;
+  }
+
+
+  @JsonProperty(value = JSON_PROPERTY_SOURCE, required = false)
+  @JsonInclude(value = JsonInclude.Include.USE_DEFAULTS)
+  public void setSource(@jakarta.annotation.Nullable WorkflowExecutionSourceModel source) {
+    this.source = source;
+  }
 
 
   public WorkflowExecutionModel status(@jakarta.annotation.Nullable WorkflowExecutionStatusModel status) {
@@ -370,6 +400,7 @@ public class WorkflowExecutionModel {
     }
     WorkflowExecutionModel workflowExecution = (WorkflowExecutionModel) o;
     return Objects.equals(this.id, workflowExecution.id) &&
+        Objects.equals(this.source, workflowExecution.source) &&
         Objects.equals(this.status, workflowExecution.status) &&
         Objects.equals(this.startDate, workflowExecution.startDate) &&
         Objects.equals(this.endDate, workflowExecution.endDate) &&
@@ -383,7 +414,7 @@ public class WorkflowExecutionModel {
 
   @Override
   public int hashCode() {
-    return Objects.hash(id, status, startDate, endDate, error, inputs, outputs, integration, workflow, taskExecutions);
+    return Objects.hash(id, source, status, startDate, endDate, error, inputs, outputs, integration, workflow, taskExecutions);
   }
 
   @Override
@@ -391,6 +422,7 @@ public class WorkflowExecutionModel {
     StringBuilder sb = new StringBuilder();
     sb.append("class WorkflowExecutionModel {\n");
     sb.append("    id: ").append(toIndentedString(id)).append("\n");
+    sb.append("    source: ").append(toIndentedString(source)).append("\n");
     sb.append("    status: ").append(toIndentedString(status)).append("\n");
     sb.append("    startDate: ").append(toIndentedString(startDate)).append("\n");
     sb.append("    endDate: ").append(toIndentedString(endDate)).append("\n");

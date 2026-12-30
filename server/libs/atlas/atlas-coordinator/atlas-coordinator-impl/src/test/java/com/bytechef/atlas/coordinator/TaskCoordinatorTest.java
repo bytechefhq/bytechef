@@ -16,6 +16,7 @@
 
 package com.bytechef.atlas.coordinator;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.Mockito.doThrow;
@@ -23,7 +24,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.bytechef.atlas.configuration.domain.Task;
+import com.bytechef.atlas.coordinator.event.StartJobEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionCompleteEvent;
 import com.bytechef.atlas.coordinator.event.TaskExecutionErrorEvent;
 import com.bytechef.atlas.coordinator.job.JobExecutor;
@@ -36,6 +42,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
@@ -74,6 +81,38 @@ class TaskCoordinatorTest {
         createTaskCoordinator().onTaskExecutionCompleteEvent(new TaskExecutionCompleteEvent(taskExecution));
 
         verify(eventPublisher).publishEvent(isA(TaskExecutionErrorEvent.class));
+    }
+
+    @Test
+    void testIgnoredStartEventIsLoggedWithTheStatusOfTheJob() {
+        Job job = new Job();
+
+        job.setId(JOB_ID);
+        job.setStatus(Job.Status.CANCELLED);
+
+        when(jobService.setStatusToStarted(JOB_ID)).thenReturn(Optional.empty());
+        when(jobService.fetchJob(JOB_ID)).thenReturn(Optional.of(job));
+
+        Logger logger = (Logger) LoggerFactory.getLogger(TaskCoordinator.class);
+        ListAppender<ILoggingEvent> listAppender = new ListAppender<>();
+
+        listAppender.start();
+        logger.addAppender(listAppender);
+
+        try {
+            createTaskCoordinator().onStartJobEvent(new StartJobEvent(JOB_ID));
+        } finally {
+            logger.detachAppender(listAppender);
+        }
+
+        assertThat(listAppender.list)
+            .singleElement()
+            .satisfies(loggingEvent -> {
+                assertThat(loggingEvent.getLevel()).isEqualTo(Level.INFO);
+                assertThat(loggingEvent.getFormattedMessage())
+                    .contains(String.valueOf(JOB_ID))
+                    .contains("CANCELLED");
+            });
     }
 
     @SuppressWarnings("unchecked")

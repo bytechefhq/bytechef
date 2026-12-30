@@ -11,6 +11,7 @@ service UserRemoteService {
   rpc FetchUserByEmail(FetchUserByEmailRequest) returns (FetchUserResponse);
   rpc FetchUserById(FetchUserByIdRequest) returns (FetchUserResponse);
   rpc FetchUserByLogin(FetchUserByLoginRequest) returns (FetchUserResponse);
+  rpc IsUserActivated(IsUserActivatedRequest) returns (IsUserActivatedResponse);
 }
 
 service AuthorityRemoteService {
@@ -54,6 +55,14 @@ message FetchUserByLoginRequest {
 
 message FetchUserResponse {
   optional RemoteUser user = 1;
+}
+
+message IsUserActivatedRequest {
+  string login = 1;
+}
+
+message IsUserActivatedResponse {
+  bool activated = 1;
 }
 
 message FetchAuthorityRequest {

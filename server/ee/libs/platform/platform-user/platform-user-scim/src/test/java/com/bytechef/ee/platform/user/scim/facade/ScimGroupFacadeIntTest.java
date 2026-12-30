@@ -30,7 +30,11 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * @author Ivica Cardic
  */
-@SpringBootTest(classes = ScimIntTestConfiguration.class)
+@SpringBootTest(
+    classes = ScimIntTestConfiguration.class,
+    properties = {
+        "bytechef.security.sso.enabled=true", "bytechef.tenant.mode=multi"
+    })
 @Transactional
 class ScimGroupFacadeIntTest {
 

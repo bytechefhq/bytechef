@@ -14,6 +14,7 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.platform.discord.gateway.facade.DiscordBotFacade;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.ChildJobPrincipalFactory;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowAiAgentDataSource;
 import com.bytechef.platform.workflow.task.dispatcher.subflow.SubflowDataSource;
@@ -44,6 +45,11 @@ public class AutomationConfigurationGrpcServerConfiguration {
 
         return new ChildJobPrincipalFactoryRemoteServiceGrpcServer(
             childJobPrincipalFactory, automationConfigurationProtoMapper);
+    }
+
+    @Bean
+    DiscordBotRemoteServiceGrpcServer discordBotRemoteServiceGrpcServer(DiscordBotFacade discordBotFacade) {
+        return new DiscordBotRemoteServiceGrpcServer(discordBotFacade);
     }
 
     @Bean
