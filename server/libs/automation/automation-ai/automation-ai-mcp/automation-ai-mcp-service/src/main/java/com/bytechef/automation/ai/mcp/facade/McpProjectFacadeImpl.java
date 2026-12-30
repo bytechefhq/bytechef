@@ -402,6 +402,21 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
             selectedWorkflowIds);
     }
 
+    @Override
+    @PreAuthorize("hasPermission(#mcpProjectId, 'McpProject', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public McpProject getMcpProject(long mcpProjectId) {
+        return mcpProjectService.fetchMcpProject(mcpProjectId)
+            .orElseThrow(() -> new IllegalArgumentException("McpProject not found: " + mcpProjectId));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<McpProject> getMcpServerMcpProjects(long mcpServerId) {
+        return mcpProjectService.getMcpServerMcpProjects(mcpServerId);
+    }
+
     private void storeToolParameters(McpProjectWorkflow mcpProjectWorkflow, @Nullable Map<String, ?> parameters) {
         if (parameters != null) {
             mcpProjectWorkflowService.updateParameters(

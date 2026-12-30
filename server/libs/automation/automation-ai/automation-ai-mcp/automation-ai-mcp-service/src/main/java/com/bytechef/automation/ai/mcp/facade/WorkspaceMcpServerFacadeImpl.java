@@ -104,6 +104,13 @@ public class WorkspaceMcpServerFacadeImpl implements WorkspaceMcpServerFacade {
 
     @Override
     @Transactional(readOnly = true)
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
+    public McpServer getWorkspaceMcpServer(long mcpServerId) {
+        return mcpServerService.getMcpServer(mcpServerId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'MCP_VIEW')")
     public List<Tag> getWorkspaceMcpServerTags(Long workspaceId) {
         List<Long> tagIds = workspaceMcpServerService.getWorkspaceMcpServers(workspaceId)

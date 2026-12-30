@@ -16,11 +16,14 @@
 
 package com.bytechef.automation.ai.a2a.tool;
 
+import com.bytechef.automation.ai.a2a.domain.A2aProject;
 import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
 import com.bytechef.automation.ai.a2a.tool.A2aServerToolSupport.A2aServerSummary;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -53,12 +56,17 @@ public class UpdateA2aServerToolCallback extends AbstractA2aServerToolCallback {
         }""";
 
     private final A2aServerFacade a2aServerFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public UpdateA2aServerToolCallback(A2aServerFacade a2aServerFacade, A2aServerToolSupport a2aServerToolSupport) {
+    public UpdateA2aServerToolCallback(
+        A2aServerFacade a2aServerFacade, A2aServerToolSupport a2aServerToolSupport,
+        ProjectDeploymentFacade projectDeploymentFacade) {
+
         super(TOOL_NAME, DESCRIPTION, INPUT_SCHEMA, a2aServerToolSupport);
 
         this.a2aServerFacade = a2aServerFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
     }
 
     @Override
@@ -79,9 +87,20 @@ public class UpdateA2aServerToolCallback extends AbstractA2aServerToolCallback {
                 "Supply at least one of name, description, enabled or authenticationRequired to update");
         }
 
-        a2aServerToolSupport.getWorkspaceA2aServer(workspaceId, a2aServerId);
+        A2aServer a2aServer = a2aServerToolSupport.getWorkspaceA2aServer(workspaceId, a2aServerId);
 
-        A2aServer a2aServer = a2aServerFacade.updateA2aServer(
+        if (Boolean.TRUE.equals(input.enabled())) {
+            for (A2aProject a2aProject : a2aServerToolSupport.getA2aProjects(a2aServerId)) {
+                Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    a2aProject.getProjectDeploymentId(), a2aServer.getEnvironment());
+
+                if (approvalLockReasonOptional.isPresent()) {
+                    throw new IllegalArgumentException(approvalLockReasonOptional.get());
+                }
+            }
+        }
+
+        a2aServer = a2aServerFacade.updateA2aServer(
             a2aServerId, name, input.description(), input.enabled(), input.authenticationRequired());
 
         return A2aServerToolSupport.toA2aServerSummary(a2aServer);

@@ -22,6 +22,7 @@ import static org.mockito.Mockito.mock;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.tool.ToolCallback;
@@ -32,7 +33,8 @@ import org.springframework.ai.tool.ToolCallback;
 final class McpServerToolCallbacksFactoryTest {
 
     private final McpServerToolCallbacksFactory factory = new McpServerToolCallbacksFactory(
-        mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
+        mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class),
+        mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class));
 
     @Test
     void readListContainsListMcpServersAndListMcpProjectWorkflows() {

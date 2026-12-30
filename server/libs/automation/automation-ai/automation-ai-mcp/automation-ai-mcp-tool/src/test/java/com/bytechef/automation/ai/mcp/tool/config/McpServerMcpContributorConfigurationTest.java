@@ -27,6 +27,7 @@ import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
 import com.bytechef.automation.configuration.domain.Workspace;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.WorkspaceFacade;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.HashSet;
@@ -124,7 +125,8 @@ class McpServerMcpContributorConfigurationTest {
         @SuppressWarnings("unchecked")
         private McpServerToolCallbackContributor getContributor() {
             McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
-                mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), workspaceMcpServerFacade);
+                mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class),
+                mock(ProjectDeploymentFacade.class), workspaceMcpServerFacade);
 
             ObjectProvider<McpServerToolCallbacksFactory> provider = mock(ObjectProvider.class);
 

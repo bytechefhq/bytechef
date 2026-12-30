@@ -19,9 +19,13 @@ package com.bytechef.automation.ai.mcp.tool;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.mcp.domain.McpProject;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
+import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
+import com.bytechef.platform.mcp.domain.McpServer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -55,10 +59,17 @@ public class CloneMcpProjectToolCallback implements ToolCallback {
             }""";
 
     private final McpProjectFacade mcpProjectFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
+    private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public CloneMcpProjectToolCallback(McpProjectFacade mcpProjectFacade) {
+    public CloneMcpProjectToolCallback(
+        McpProjectFacade mcpProjectFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+
         this.mcpProjectFacade = mcpProjectFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
+        this.workspaceMcpServerFacade = workspaceMcpServerFacade;
     }
 
     @Override
@@ -98,6 +109,16 @@ public class CloneMcpProjectToolCallback implements ToolCallback {
                 targetMcpServerId = Long.parseLong(targetMcpServerIdString);
             } catch (NumberFormatException exception) {
                 return toolError("Invalid targetMcpServerId — must be a numeric id");
+            }
+
+            McpProject mcpProject = mcpProjectFacade.getMcpProject(mcpProjectId);
+            McpServer targetMcpServer = workspaceMcpServerFacade.getWorkspaceMcpServer(targetMcpServerId);
+
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                mcpProject.getProjectDeploymentId(), targetMcpServer.getEnvironment());
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return toolError(approvalLockReasonOptional.get());
             }
 
             McpProject clone = mcpProjectFacade.cloneMcpProject(mcpProjectId, targetMcpServerId);

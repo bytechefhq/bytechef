@@ -119,34 +119,14 @@ public class UpdateProjectDeploymentToolCallback implements ToolCallback {
                 return toolError("Project deployment " + projectDeploymentId + " not found");
             }
 
-            ProjectDeploymentDTO updated = ProjectDeploymentDTO.builder()
-                .createdBy(existing.createdBy())
-                .createdDate(existing.createdDate())
-                .description(descriptionSupplied ? input.description() : existing.description())
-                .enabled(existing.enabled())
-                .environment(existing.environment())
-                .id(existing.id())
-                .name(nameSupplied ? name : existing.name())
-                .lastModifiedBy(existing.lastModifiedBy())
-                .lastModifiedDate(existing.lastModifiedDate())
-                .project(existing.project())
-                .projectId(existing.projectId())
-                .projectVersion(existing.projectVersion())
-                .projectDeploymentWorkflows(existing.projectDeploymentWorkflows())
-                .tags(existing.tags())
-                .version(existing.version())
-                .build();
+            String updatedName = nameSupplied ? name : existing.name();
+            String updatedDescription = descriptionSupplied ? input.description() : existing.description();
 
-            try {
-                projectDeploymentFacade.updateProjectDeployment(updated);
-            } catch (NoSuchElementException exception) {
-                return toolError(
-                    "Project deployment " + projectDeploymentId
-                        + " could not be updated — one of its workflows no longer exists");
-            }
+            projectDeploymentFacade.updateProjectDeploymentDetails(
+                projectDeploymentId, updatedName, updatedDescription);
 
             return writeResult(
-                new UpdateProjectDeploymentOutput(projectDeploymentId, updated.name(), updated.description()));
+                new UpdateProjectDeploymentOutput(projectDeploymentId, updatedName, updatedDescription));
         } catch (JacksonException exception) {
             return ToolErrors.invalidInput(exception);
         } catch (IllegalArgumentException | com.bytechef.exception.ConfigurationException exception) {

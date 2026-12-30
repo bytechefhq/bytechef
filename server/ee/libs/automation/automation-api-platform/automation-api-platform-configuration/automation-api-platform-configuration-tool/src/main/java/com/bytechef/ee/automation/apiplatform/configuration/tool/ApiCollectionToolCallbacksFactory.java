@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.apiplatform.configuration.tool;
 
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
@@ -23,15 +24,17 @@ import org.springframework.ai.tool.ToolCallback;
 public class ApiCollectionToolCallbacksFactory {
 
     private final ApiCollectionFacade apiCollectionFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
     private final ProjectFacade projectFacade;
     private final ProjectWorkflowFacade projectWorkflowFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public ApiCollectionToolCallbacksFactory(
-        ApiCollectionFacade apiCollectionFacade, ProjectFacade projectFacade,
-        ProjectWorkflowFacade projectWorkflowFacade) {
+        ApiCollectionFacade apiCollectionFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectFacade projectFacade, ProjectWorkflowFacade projectWorkflowFacade) {
 
         this.apiCollectionFacade = apiCollectionFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
         this.projectFacade = projectFacade;
         this.projectWorkflowFacade = projectWorkflowFacade;
     }
@@ -48,7 +51,8 @@ public class ApiCollectionToolCallbacksFactory {
     public List<ToolCallback> writeToolCallbacks() {
         List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
 
-        toolCallbacks.add(new CreateApiCollectionToolCallback(apiCollectionFacade, projectFacade));
+        toolCallbacks.add(
+            new CreateApiCollectionToolCallback(apiCollectionFacade, projectDeploymentFacade, projectFacade));
 
         return toolCallbacks;
     }

@@ -29,6 +29,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
@@ -48,6 +49,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -107,6 +109,52 @@ class PromoteWorkflowToolCallbackTest {
         String result = callback.call(ENABLE_INPUT);
 
         assertThat(result).contains("\"projectDeploymentId\":99");
+    }
+
+    @Test
+    void testRefusesANewDeploymentThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentDependencyPromoter dependencyPromoter = mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, Environment.PRODUCTION, 3))
+            .thenReturn(Optional.of("Locked"));
+
+        PromoteWorkflowToolCallback promotingCallback = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, dependencyPromoter);
+
+        assertThat(promotingCallback.call(ENABLE_INPUT)).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).deployProject(anyLong(), anyInt(), any(), any(), any(), any());
+        verifyNoInteractions(dependencyPromoter);
+    }
+
+    @Test
+    void testRefusesAnUpgradeThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentDependencyPromoter dependencyPromoter = mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentFacade.resolveProjectDeploymentLineage(42L, null, Environment.PRODUCTION))
+            .thenReturn(new ProjectDeploymentLineage(LINEAGE_UUID, 77L));
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, 77L, 3)).thenReturn(Optional.of("Locked"));
+
+        PromoteWorkflowToolCallback promotingCallback = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, dependencyPromoter);
+
+        assertThat(promotingCallback.call(ENABLE_INPUT)).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).changeProjectDeploymentVersion(anyLong(), anyInt());
+        verifyNoInteractions(dependencyPromoter);
+    }
+
+    @Test
+    void testRefusesToEnableAnExistingDeploymentThatLoosensTheApprovalsOfAnAgent() {
+        stubLinkedTarget(3, false);
+
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, Environment.PRODUCTION, 3))
+            .thenReturn(Optional.of("Locked"));
+
+        assertThat(callback.call(ENABLE_INPUT)).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).changeProjectDeploymentVersion(anyLong(), anyInt());
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
     }
 
     @Test

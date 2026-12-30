@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.dto.ProjectWorkflowDTO;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.commons.util.JsonUtils;
@@ -61,6 +62,22 @@ class WorkflowViewerShaperTest {
         when(projectWorkflowFacade.getProjectWorkflow("abc")).thenReturn(projectWorkflowDTO);
 
         assertDefinition(newShaper(projectWorkflowFacade).shape(OUTLINE_RESULT));
+    }
+
+    @Test
+    void testShapeHidesTheRespondentsOfAnAgentWorkflow() {
+        ProjectWorkflowDTO projectWorkflowDTO = mock(ProjectWorkflowDTO.class);
+
+        when(projectWorkflowDTO.getDefinition()).thenReturn("""
+            {"tasks": [{"name": "aiAgent_1", "clusterElements": {"tools": [
+                {"name": "approval_1", "type": "approval/v1/requestApproval", "parameters": {
+                    "respondents": [{"place": "BYTECHEF", "id": "ana@example.com"}]}}]}}]}""");
+        when(projectWorkflowDTO.getProjectWorkflowType()).thenReturn(ProjectWorkflowType.AI_AGENT);
+        when(projectWorkflowFacade.getProjectWorkflow("abc")).thenReturn(projectWorkflowDTO);
+
+        assertThat(JsonUtils.write(newShaper(projectWorkflowFacade).shape(OUTLINE_RESULT)))
+            .contains("approval_1")
+            .doesNotContain("respondents", "ana@example.com");
     }
 
     @Test

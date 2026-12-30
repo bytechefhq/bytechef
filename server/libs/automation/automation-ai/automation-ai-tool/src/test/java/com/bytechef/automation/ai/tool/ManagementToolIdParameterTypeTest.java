@@ -183,11 +183,18 @@ class ManagementToolIdParameterTypeTest {
             Arguments.of(
                 new UpdateProjectDeploymentWorkflowToolCallback(projectDeploymentFacade),
                 List.of("projectDeploymentId")),
-            Arguments.of(new CreateMcpProjectToolCallback(mcpProjectFacade), List.of("mcpServerId", "projectId")),
             Arguments.of(
-                new CloneMcpProjectToolCallback(mcpProjectFacade), List.of("mcpProjectId", "targetMcpServerId")),
+                new CreateMcpProjectToolCallback(
+                    mcpProjectFacade, mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class)),
+                List.of("mcpServerId", "projectId")),
             Arguments.of(
-                new UpdateMcpServerToolCallback(mock(WorkspaceMcpServerFacade.class)), List.of("mcpServerId")),
+                new CloneMcpProjectToolCallback(
+                    mcpProjectFacade, mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class)),
+                List.of("mcpProjectId", "targetMcpServerId")),
+            Arguments.of(
+                new UpdateMcpServerToolCallback(
+                    mcpProjectFacade, mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class)),
+                List.of("mcpServerId")),
             Arguments.of(
                 new AddKnowledgeBaseDocumentToolCallback(knowledgeBaseDocumentFacade, workspaceKnowledgeBaseFacade),
                 List.of("knowledgeBaseId")),

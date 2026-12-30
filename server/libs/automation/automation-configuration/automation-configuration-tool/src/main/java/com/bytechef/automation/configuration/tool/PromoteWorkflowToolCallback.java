@@ -34,6 +34,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -201,6 +202,24 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             Long targetProjectDeploymentId = projectDeploymentLineage.targetProjectDeploymentId();
 
+            Optional<String> approvalLockReasonOptional = Optional.empty();
+
+            if (targetProjectDeploymentId != null) {
+                approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    projectId, targetProjectDeploymentId.longValue(), input.projectVersion());
+            }
+
+            if (approvalLockReasonOptional.isEmpty() &&
+                startsNewVersion(targetProjectDeploymentId, Boolean.TRUE.equals(input.enable()))) {
+
+                approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    projectId, targetEnvironment, input.projectVersion());
+            }
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return toolError(approvalLockReasonOptional.get());
+            }
+
             PromotedDependencies promotedDependencies;
 
             try {
@@ -240,6 +259,21 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         }
     }
 
+    private boolean startsNewVersion(@Nullable Long targetProjectDeploymentId, boolean enable) {
+        if (targetProjectDeploymentId == null) {
+            return true;
+        }
+
+        if (!enable) {
+            return false;
+        }
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+            targetProjectDeploymentId);
+
+        return !projectDeployment.enabled();
+    }
+
     private PromotedDependencies promoteDependencies(
         long projectId, int projectVersion, Environment targetEnvironment) {
 
@@ -264,7 +298,7 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             addedWorkflowOutputs = addedWorkflows.stream()
                 .map(addedWorkflow -> AddedWorkflowOutputs.enable(
-                    projectDeploymentFacade, projectDeploymentId, addedWorkflow))
+                    projectDeploymentFacade::enableProjectDeploymentWorkflow, projectDeploymentId, addedWorkflow))
                 .toList();
         }
 

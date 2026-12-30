@@ -24,6 +24,7 @@ import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -133,6 +134,15 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
                     "Project deployment " + projectDeploymentId + " has no enabled workflow, so nothing would run. " +
                         "Call getProjectDeployment to see what is missing, then set it and switch on a workflow with " +
                         "updateProjectDeploymentWorkflow.");
+            }
+
+            if (input.enabled()) {
+                Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    projectDeploymentId, projectDeployment.environment());
+
+                if (approvalLockReasonOptional.isPresent()) {
+                    return toolError(approvalLockReasonOptional.get());
+                }
             }
 
             try {

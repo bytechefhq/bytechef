@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.automation.apiplatform.configuration.tool.config;
 
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
@@ -27,12 +28,13 @@ public class ApiCollectionToolCallbacksFactoryConfiguration {
 
     @Bean
     @ConditionalOnBean({
-        ApiCollectionFacade.class, ProjectFacade.class, ProjectWorkflowFacade.class
+        ApiCollectionFacade.class, ProjectDeploymentFacade.class, ProjectFacade.class, ProjectWorkflowFacade.class
     })
     ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory(
-        ApiCollectionFacade apiCollectionFacade, ProjectFacade projectFacade,
-        ProjectWorkflowFacade projectWorkflowFacade) {
+        ApiCollectionFacade apiCollectionFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        ProjectFacade projectFacade, ProjectWorkflowFacade projectWorkflowFacade) {
 
-        return new ApiCollectionToolCallbacksFactory(apiCollectionFacade, projectFacade, projectWorkflowFacade);
+        return new ApiCollectionToolCallbacksFactory(
+            apiCollectionFacade, projectDeploymentFacade, projectFacade, projectWorkflowFacade);
     }
 }

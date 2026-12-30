@@ -16,11 +16,15 @@
 
 package com.bytechef.automation.ai.a2a.tool;
 
+import com.bytechef.automation.ai.a2a.domain.A2aProject;
 import com.bytechef.automation.ai.a2a.domain.A2aProjectWorkflow;
+import com.bytechef.automation.ai.a2a.domain.A2aServer;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectWorkflowFacade;
 import com.bytechef.automation.ai.a2a.tool.A2aServerToolSupport.A2aSkillSummary;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -55,14 +59,17 @@ public class UpdateA2aSkillToolCallback extends AbstractA2aServerToolCallback {
         }""";
 
     private final A2aProjectWorkflowFacade a2aProjectWorkflowFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public UpdateA2aSkillToolCallback(
-        A2aProjectWorkflowFacade a2aProjectWorkflowFacade, A2aServerToolSupport a2aServerToolSupport) {
+        A2aProjectWorkflowFacade a2aProjectWorkflowFacade, A2aServerToolSupport a2aServerToolSupport,
+        ProjectDeploymentFacade projectDeploymentFacade) {
 
         super(TOOL_NAME, DESCRIPTION, INPUT_SCHEMA, a2aServerToolSupport);
 
         this.a2aProjectWorkflowFacade = a2aProjectWorkflowFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
     }
 
     @Override
@@ -82,6 +89,19 @@ public class UpdateA2aSkillToolCallback extends AbstractA2aServerToolCallback {
 
         A2aProjectWorkflow a2aProjectWorkflow = a2aServerToolSupport.getWorkspaceA2aProjectWorkflow(
             workspaceId, a2aServerId, a2aProjectWorkflowId);
+
+        if (Boolean.TRUE.equals(enabled)) {
+            A2aServer a2aServer = a2aServerToolSupport.getWorkspaceA2aServer(workspaceId, a2aServerId);
+            A2aProject a2aProject = a2aServerToolSupport.getWorkspaceA2aProject(
+                workspaceId, a2aServerId, a2aProjectWorkflow.getA2aProjectId());
+
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                a2aProject.getProjectDeploymentId(), a2aServer.getEnvironment());
+
+            if (approvalLockReasonOptional.isPresent()) {
+                throw new IllegalArgumentException(approvalLockReasonOptional.get());
+            }
+        }
 
         if (enabled != null) {
             a2aProjectWorkflow = a2aProjectWorkflowFacade.updateA2aProjectWorkflowEnabled(

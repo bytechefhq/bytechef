@@ -39,6 +39,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -95,6 +96,23 @@ class CreateProjectDeploymentToolCallbackTest {
                 "{\"workflow\":\"Daily report\",\"enabled\":true,\"missing\":[]}," +
                 "{\"workflow\":\"Support agent\",\"enabled\":false," +
                 "\"missing\":[\"slack connection of slack_1\"]}]}");
+    }
+
+    @Test
+    void testRefusesAVersionThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentFacade facade = mock(ProjectDeploymentFacade.class);
+
+        when(facade.fetchAgentApprovalLockReason(42L, Environment.STAGING, 3))
+            .thenReturn(Optional.of("Locked"));
+
+        CreateProjectDeploymentToolCallback callback = new CreateProjectDeploymentToolCallback(
+            facade, mock(ProjectFacade.class));
+
+        String result = callback.call("{\"projectId\":42,\"projectVersion\":3,\"environment\":\"STAGING\"}");
+
+        assertThat(result).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(facade, never()).deployProject(anyLong(), anyInt(), any(), any(), any());
     }
 
     @Test

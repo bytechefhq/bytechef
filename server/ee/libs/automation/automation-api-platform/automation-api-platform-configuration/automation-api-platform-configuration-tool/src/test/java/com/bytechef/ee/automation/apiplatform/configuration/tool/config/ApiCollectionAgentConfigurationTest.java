@@ -13,6 +13,7 @@ import static org.mockito.Mockito.mock;
 import com.agui.core.exception.AGUIException;
 import com.bytechef.ai.agent.OverrideChatClientResolver;
 import com.bytechef.ai.copilot.agent.SliceSpringAIAgent;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectFacade;
 import com.bytechef.automation.configuration.facade.ProjectWorkflowFacade;
 import com.bytechef.ee.automation.apiplatform.configuration.facade.ApiCollectionFacade;
@@ -42,8 +43,8 @@ final class ApiCollectionAgentConfigurationTest {
     private final SecurityContextRehydrator securityContextRehydrator = mock(SecurityContextRehydrator.class);
 
     private final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
-        new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class), mock(ProjectFacade.class),
-            mock(ProjectWorkflowFacade.class));
+        new ApiCollectionToolCallbacksFactory(mock(ApiCollectionFacade.class),
+            mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowFacade.class));
 
     @Test
     void testAskAgentUsesReadToolsAndBuildAgentUsesWriteTools() throws AGUIException {
