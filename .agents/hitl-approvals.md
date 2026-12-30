@@ -227,7 +227,8 @@ Tasks inbox section). Load-bearing pieces:
     for the runs it holds; `AgentBatchFailureListener` does it for an agent that waits on its tools' workflows. The
     children end as STOPPED and their approvals and questions close. `SubflowJobStatusEventListener` passes nothing to a
     caller that FAILED, so its status, error and end date stay. An error handled by an Error Handler step or a retry
-    publishes no FAILED status, so nothing is stopped.
+    publishes no FAILED status, so nothing is stopped: a workflow that the abandoned branch called stays open and can
+    still be answered.
   - A synchronous run that reaches its time limit ends as FAILED with "did not finish within"; `JobSyncExecutor` then
     cancels its unfinished steps and stops the runs it called. An editor test run ends as STOPPED instead
     (`awaitJobStoppingOnTimeout`).
