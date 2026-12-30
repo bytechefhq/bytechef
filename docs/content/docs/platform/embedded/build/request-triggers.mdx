@@ -113,9 +113,11 @@ curl -X POST "https://your-bytechef-host.example.com/api/embedded/v1/$EXTERNAL_U
   -d '{"orderId": "1234"}'
 ```
 
-- A repeat gets the same answer as the first request and does not start the workflow again, also when the
-  first run failed. To run the workflow again, send a new key.
-- The body is not compared. A request with a used key starts nothing, even with a different body.
+- A repeat gets the same answer as the first request and does not start the workflow again. If the first run
+  failed, the repeat [continues it from the failed step](/platform/automation/build/workflows/repeated-deliveries#when-the-first-run-failed).
+  To start a new run, send a new key.
+- The body is not compared. A request with a used key starts no new run, even with a different body, and a
+  failed run continues with the body of the first request.
 - A key counts for one workflow of one connected user in one environment.
 - ByteChef remembers a key for 7 days by default. On a self-hosted server, change the time with
   [`BYTECHEF_WEBHOOK_DELIVERY_ID_RETENTION`](/platform/use-bytechef/self-hosted/configuration/environment-variables#webhook-configuration).

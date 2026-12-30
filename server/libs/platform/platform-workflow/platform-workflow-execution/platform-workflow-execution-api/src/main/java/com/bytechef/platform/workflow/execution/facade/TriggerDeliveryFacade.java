@@ -30,4 +30,6 @@ public interface TriggerDeliveryFacade {
     boolean failTriggerExecution(TriggerExecution triggerExecution, String deliveryId);
 
     OptionalLong fetchTriggerExecutionId(WorkflowExecutionId workflowExecutionId, String deliveryId);
+
+    boolean hasFailedJobs(WorkflowExecutionId workflowExecutionId, String deliveryId);
 }

@@ -36,6 +36,7 @@ import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
 import com.bytechef.file.storage.domain.FileEntry;
+import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.constant.JobInputConstants;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.file.storage.TriggerFileStorage;
@@ -49,7 +50,9 @@ import com.bytechef.platform.workflow.execution.service.TriggerDeliveryService;
 import com.bytechef.platform.workflow.execution.service.TriggerExecutionService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.util.PostgreSQLLockUtils;
+import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -635,6 +638,69 @@ class TriggerDeliveryFacadeIntTest {
     }
 
     @Test
+    void testRepeatedDeliveryRestartsItsFailedRunEachTimeItFailed() {
+        TriggerExecution triggerExecution = fixture.createTriggerExecution(WORKFLOW_EXECUTION_ID, OUTPUT);
+
+        triggerDeliveryFacade.createJobs(triggerExecution, DELIVERY_ID);
+
+        long jobId = getOnlyJobId();
+
+        failJob(jobId, Map.of(MetadataConstants.RESTARTED_BY, "jane@example.com"));
+
+        assertThat(triggerDeliveryFacade.hasFailedJobs(WORKFLOW_EXECUTION_ID, DELIVERY_ID)).isTrue();
+        assertThat(triggerDeliveryFacade.createJobs(triggerExecution, DELIVERY_ID)).isFalse();
+        assertThat(fixture.getRecordedRestartJobIds()).isEmpty();
+
+        TriggerExecution repeatedTriggerExecution = fixture.createTriggerExecution(WORKFLOW_EXECUTION_ID, OUTPUT);
+
+        assertThat(triggerDeliveryFacade.createJobs(repeatedTriggerExecution, DELIVERY_ID)).isFalse();
+
+        Job restartedJob = jobService.getJob(getOnlyJobId());
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isEqualTo("jane@example.com");
+        assertThat(fixture.getRecordedRestartJobIds()).containsExactly(jobId);
+        assertThat(triggerDeliveryFacade.hasFailedJobs(WORKFLOW_EXECUTION_ID, DELIVERY_ID)).isFalse();
+        assertCompleted(repeatedTriggerExecution, List.of());
+
+        failJob(jobId, Map.of());
+
+        assertThat(
+            triggerDeliveryFacade.createJobs(
+                fixture.createMessage(repeatedTriggerExecution, OUTPUT), DELIVERY_ID)).isFalse();
+        assertThat(fixture.getRecordedRestartJobIds()).containsExactly(jobId);
+
+        assertThat(createJobs(WORKFLOW_EXECUTION_ID, DELIVERY_ID, OUTPUT)).isFalse();
+        assertThat(fixture.getRecordedRestartJobIds()).containsExactly(jobId, jobId);
+    }
+
+    @RepeatedTest(5)
+    void testRepeatedDeliveriesAtTheSameTimeRestartOneFailedRunOnce() throws Exception {
+        createJobs(WORKFLOW_EXECUTION_ID, DELIVERY_ID, THREE_ITEMS);
+
+        List<Long> jobIds = fixture.getJobIds();
+
+        long failedJobId = jobIds.get(1);
+
+        failJob(failedJobId, Map.of());
+
+        List<TriggerExecution> triggerExecutions = new ArrayList<>();
+
+        for (int index = 0; index < 4; index++) {
+            triggerExecutions.add(fixture.createTriggerExecution(WORKFLOW_EXECUTION_ID, THREE_ITEMS));
+        }
+
+        assertThat(fixture.createJobsConcurrently(triggerExecutions, DELIVERY_ID)).containsOnly(false);
+
+        assertThat(fixture.getJobIds()).isEqualTo(jobIds);
+        assertThat(fixture.getRecordedRestartJobIds()).containsExactly(failedJobId);
+
+        for (TriggerExecution triggerExecution : triggerExecutions) {
+            assertCompleted(triggerExecution, List.of());
+        }
+    }
+
+    @Test
     void testDeletedRun() {
         TriggerExecution triggerExecution = fixture.createTriggerExecution(WORKFLOW_EXECUTION_ID, OUTPUT);
 
@@ -690,6 +756,24 @@ class TriggerDeliveryFacadeIntTest {
         failedTriggerExecution.setStatus(TriggerExecution.Status.FAILED);
 
         return failedTriggerExecution;
+    }
+
+    private void failJob(long jobId, Map<String, Object> metadata) {
+        Job job = jobService.getJob(jobId);
+
+        Map<String, Object> jobMetadata = new HashMap<>(job.getMetadata());
+
+        jobMetadata.putAll(metadata);
+
+        job.setMetadata(jobMetadata);
+
+        if (job.getStartDate() == null) {
+            job.setStartDate(Instant.parse("2026-01-01T10:00:00Z"));
+        }
+
+        job.setStatus(Job.Status.FAILED);
+
+        jobService.update(job);
     }
 
     private boolean createJobs(WorkflowExecutionId workflowExecutionId, String deliveryId, Object output) {

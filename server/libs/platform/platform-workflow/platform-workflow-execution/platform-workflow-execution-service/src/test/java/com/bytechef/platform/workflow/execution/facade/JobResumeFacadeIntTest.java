@@ -359,6 +359,26 @@ class JobResumeFacadeIntTest {
     }
 
     @Test
+    void testRestartFailedJobKeepingRestarter() {
+        long jobId = saveFailedJob();
+
+        putJobMetadata(jobId, Map.of(MetadataConstants.RESTARTED_BY, "jane@example.com"));
+
+        Instant failedStartDate = getStoredStartDate(jobId);
+
+        jobResumeFacade.restartFailedJobKeepingRestarter(jobId, failedStartDate);
+
+        Job restartedJob = jobService.getJob(jobId);
+
+        assertThat(restartedJob.getStatus()).isEqualTo(Job.Status.STARTED);
+        assertThat(restartedJob.getMetadata(MetadataConstants.RESTARTED_BY)).isEqualTo("jane@example.com");
+        assertThat(deliveredResumeJobEventRecorder.getJobIds()).containsExactly(jobId);
+
+        assertThatThrownBy(() -> jobResumeFacade.restartFailedJobKeepingRestarter(jobId, failedStartDate))
+            .isInstanceOf(JobRestartRejectedException.class);
+    }
+
+    @Test
     void testRestartFailedJobStartsAJobThatFailedBeforeItGotAStartDate() {
         long jobId = saveJob(Job.Status.FAILED, false, null);
 

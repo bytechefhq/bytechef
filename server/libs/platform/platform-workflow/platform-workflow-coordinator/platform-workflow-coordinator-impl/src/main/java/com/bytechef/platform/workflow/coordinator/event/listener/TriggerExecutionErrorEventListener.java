@@ -115,6 +115,14 @@ public class TriggerExecutionErrorEventListener implements ErrorEventListener {
                 "Trigger id={}: The runs were created, an error reported afterwards is ignored: message={}",
                 triggerExecutionId, error.getMessage());
         } else {
+            if (hasFailedJobs(triggerExecution, deliveryId)) {
+                log.warn(
+                    "Trigger id={}: The failed runs of trigger id={} are not restarted, because the trigger failed for "
+                        +
+                        "the repeated delivery: message={}",
+                    triggerExecutionId, createdTriggerExecutionId, error.getMessage());
+            }
+
             log.debug(
                 "Trigger id={} failed, but trigger id={} created the runs of the same delivery: message={}",
                 triggerExecutionId, createdTriggerExecutionId, error.getMessage());
@@ -123,5 +131,17 @@ public class TriggerExecutionErrorEventListener implements ErrorEventListener {
         }
 
         return true;
+    }
+
+    private boolean hasFailedJobs(TriggerExecution triggerExecution, String deliveryId) {
+        try {
+            return triggerDeliveryFacade.hasFailedJobs(triggerExecution.getWorkflowExecutionId(), deliveryId);
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Trigger id={}: Failed to check whether a run of its delivery failed", triggerExecution.getId(),
+                exception);
+
+            return false;
+        }
     }
 }

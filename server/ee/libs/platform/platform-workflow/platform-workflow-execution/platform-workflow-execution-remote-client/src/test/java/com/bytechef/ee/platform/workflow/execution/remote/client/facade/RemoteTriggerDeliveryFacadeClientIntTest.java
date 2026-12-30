@@ -20,6 +20,7 @@ import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.atlas.configuration.repository.jdbc.JdbcWorkflowRepository;
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.event.StartJobEvent;
+import com.bytechef.atlas.execution.domain.Job;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcContextRepository;
 import com.bytechef.atlas.execution.repository.jdbc.JdbcJobRepository;
 import com.bytechef.atlas.execution.service.JobService;
@@ -285,6 +286,28 @@ class RemoteTriggerDeliveryFacadeClientIntTest {
             .isEqualTo(OptionalLong.of(Objects.requireNonNull(triggerExecution.getId())));
         assertThat(remoteTriggerDeliveryFacadeClient.fetchTriggerExecutionId(WORKFLOW_EXECUTION_ID, "delivery-2"))
             .isEmpty();
+    }
+
+    @Test
+    void testHasFailedJobs() {
+        TriggerExecution triggerExecution = createTriggerExecution(Map.of("id", 1), false);
+
+        remoteTriggerDeliveryFacadeClient.createJobs(triggerExecution, DELIVERY_ID);
+
+        assertThat(remoteTriggerDeliveryFacadeClient.hasFailedJobs(WORKFLOW_EXECUTION_ID, DELIVERY_ID)).isFalse();
+
+        TriggerExecution storedTriggerExecution = getStoredTriggerExecution(triggerExecution);
+
+        List<Long> jobIds = storedTriggerExecution.getJobIds();
+
+        Job job = jobService.getJob(jobIds.getFirst());
+
+        job.setStatus(Job.Status.FAILED);
+
+        jobService.update(job);
+
+        assertThat(remoteTriggerDeliveryFacadeClient.hasFailedJobs(WORKFLOW_EXECUTION_ID, DELIVERY_ID)).isTrue();
+        assertThat(remoteTriggerDeliveryFacadeClient.hasFailedJobs(WORKFLOW_EXECUTION_ID, "delivery-2")).isFalse();
     }
 
     @Test

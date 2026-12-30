@@ -88,6 +88,7 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.After;
 import org.aspectj.lang.annotation.Aspect;
@@ -252,6 +253,70 @@ class WebhookRedeliveryIntTest {
             .containsExactly(TriggerExecution.Status.COMPLETED, TriggerExecution.Status.COMPLETED);
         assertThat(countTriggerExecutionOutputs(workflowExecutionId)).isEqualTo(1);
         assertThat(redeliveryComponentHandler.getRecordedValues()).containsExactly("order-1");
+    }
+
+    @Test
+    void testRepeatedRequestContinuesAFailedRun() throws Exception {
+        assertRepeatedRequestContinuesAFailedRun(deployProject());
+    }
+
+    @Test
+    void testRepeatedRequestContinuesAFailedRunOfAConnectedUser() throws Exception {
+        IntegrationSubscriber integrationSubscriber = createIntegrationSubscriber();
+
+        assertRepeatedRequestContinuesAFailedRun(integrationSubscriber.workflowExecutionId());
+    }
+
+    @Test
+    void testRepeatedRequestDoesNotContinueAFailedRunOfAWorkflowTheConnectedUserTurnedOff() throws Exception {
+        redeliveryComponentHandler.setConfirmFailing(true);
+
+        IntegrationSubscriber integrationSubscriber = createIntegrationSubscriber();
+
+        WorkflowExecutionId workflowExecutionId = integrationSubscriber.workflowExecutionId();
+
+        sendRequest(workflowExecutionId, "delivery-1");
+
+        awaitHandled(workflowExecutionId, 1);
+
+        redeliveryComponentHandler.setConfirmFailing(false);
+
+        integrationInstanceWorkflowService.updateEnabled(
+            integrationSubscriber.integrationInstanceWorkflowId(), false);
+
+        assertThat(sendRequest(workflowExecutionId, "delivery-1")).isEqualTo(200);
+
+        awaitHandled(workflowExecutionId, 2);
+
+        assertThat(getTriggerExecutionStatuses(workflowExecutionId))
+            .containsExactly(TriggerExecution.Status.COMPLETED, TriggerExecution.Status.COMPLETED);
+        assertThat(getJobStatuses(workflowExecutionId)).containsExactly(Job.Status.FAILED);
+        assertThat(redeliveryComponentHandler.getConfirmCount()).isEqualTo(1);
+    }
+
+    @Test
+    void testRepeatedRequestThatTheTriggerRefusesLeavesTheRunFailed() throws Exception {
+        redeliveryComponentHandler.setConfirmFailing(true);
+
+        WorkflowExecutionId workflowExecutionId = deployProject();
+
+        sendRequest(workflowExecutionId, "delivery-1");
+
+        awaitHandled(workflowExecutionId, 1);
+
+        redeliveryComponentHandler.setConfirmFailing(false);
+        redeliveryComponentHandler.setTriggerFunction(body -> {
+            throw new IllegalStateException("The signature is not valid");
+        });
+
+        sendRequest(workflowExecutionId, "delivery-1");
+
+        awaitHandled(workflowExecutionId, 2);
+
+        assertThat(getTriggerExecutionStatuses(workflowExecutionId))
+            .containsExactly(TriggerExecution.Status.COMPLETED, TriggerExecution.Status.FAILED);
+        assertThat(getJobStatuses(workflowExecutionId)).containsExactly(Job.Status.FAILED);
+        assertThat(redeliveryComponentHandler.getConfirmCount()).isEqualTo(1);
     }
 
     @Test
@@ -487,6 +552,28 @@ class WebhookRedeliveryIntTest {
         assertThat(idsAfter).containsExactlyInAnyOrderElementsOf(expectedIds);
     }
 
+    private void assertRepeatedRequestContinuesAFailedRun(WorkflowExecutionId workflowExecutionId) throws Exception {
+        redeliveryComponentHandler.setConfirmFailing(true);
+
+        assertThat(sendRequest(workflowExecutionId, "delivery-1")).isEqualTo(200);
+
+        awaitHandled(workflowExecutionId, 1);
+
+        assertThat(getJobStatuses(workflowExecutionId)).containsExactly(Job.Status.FAILED);
+
+        redeliveryComponentHandler.setConfirmFailing(false);
+
+        assertThat(sendRequest(workflowExecutionId, "delivery-1")).isEqualTo(200);
+
+        awaitHandled(workflowExecutionId, 2);
+
+        assertThat(getJobStatuses(workflowExecutionId)).containsExactly(Job.Status.COMPLETED);
+        assertThat(getTriggerExecutionStatuses(workflowExecutionId))
+            .containsExactly(TriggerExecution.Status.COMPLETED, TriggerExecution.Status.COMPLETED);
+        assertThat(redeliveryComponentHandler.getConfirmCount()).isEqualTo(2);
+        assertThat(redeliveryComponentHandler.getRecordedValues()).containsExactly("order-1");
+    }
+
     private void assertDeliveriesGoWithThePurge(WorkflowExecutionId workflowExecutionId) {
         TriggerDeliveryJob unlockedTriggerDeliveryJob = AopTestUtils.getUltimateTargetObject(triggerDeliveryJob);
 
@@ -598,7 +685,7 @@ class WebhookRedeliveryIntTest {
         integrationInstanceWorkflowService.updateEnabled(integrationInstanceWorkflow.getId(), true);
 
         return new IntegrationSubscriber(
-            integrationInstanceConfigurationId,
+            integrationInstanceConfigurationId, integrationInstanceWorkflow.getId(),
             WorkflowExecutionId.of(
                 PlatformType.EMBEDDED, integrationInstanceId, workflowUuid.toString(), TRIGGER_NAME));
     }
@@ -736,11 +823,13 @@ class WebhookRedeliveryIntTest {
                 List.of(
                     Map.of(
                         "name", "record_1", "type", "redelivery/v1/record", "parameters",
-                        Map.of("value", "=" + TRIGGER_NAME + "." + recordedProperty)))));
+                        Map.of("value", "=" + TRIGGER_NAME + "." + recordedProperty)),
+                    Map.of("name", "confirm_1", "type", "redelivery/v1/confirm", "parameters", Map.of()))));
     }
 
     private record IntegrationSubscriber(
-        long integrationInstanceConfigurationId, WorkflowExecutionId workflowExecutionId) {
+        long integrationInstanceConfigurationId, long integrationInstanceWorkflowId,
+        WorkflowExecutionId workflowExecutionId) {
     }
 
     @FunctionalInterface
@@ -795,6 +884,8 @@ class WebhookRedeliveryIntTest {
     static class RedeliveryComponentHandler implements ComponentHandler {
 
         private final ComponentDefinition componentDefinition;
+        private final AtomicInteger confirmCount = new AtomicInteger();
+        private volatile boolean confirmFailing;
         private final List<String> recordedValues = new CopyOnWriteArrayList<>();
         private volatile TriggerFunction triggerFunction = body -> body;
 
@@ -818,6 +909,18 @@ class WebhookRedeliveryIntTest {
                                 inputParameters, connectionParameters, headers, parameters, body, method,
                                 webhookEnableOutputParameters, context) -> triggerFunction.apply(body.getContent())))
                 .actions(
+                    action("confirm")
+                        .title("Confirm")
+                        .perform(
+                            (ActionDefinition.PerformFunction) (inputParameters, connectionParameters, context) -> {
+                                confirmCount.incrementAndGet();
+
+                                if (confirmFailing) {
+                                    throw new IllegalStateException("The service is not available");
+                                }
+
+                                return null;
+                            }),
                     action("record")
                         .title("Record")
                         .properties(string("value"))
@@ -834,14 +937,25 @@ class WebhookRedeliveryIntTest {
             return componentDefinition;
         }
 
+        int getConfirmCount() {
+            return confirmCount.get();
+        }
+
         List<String> getRecordedValues() {
             return List.copyOf(recordedValues);
         }
 
         void reset() {
+            confirmCount.set(0);
             recordedValues.clear();
 
+            confirmFailing = false;
+
             triggerFunction = body -> body;
+        }
+
+        void setConfirmFailing(boolean confirmFailing) {
+            this.confirmFailing = confirmFailing;
         }
 
         void setTriggerFunction(TriggerFunction triggerFunction) {

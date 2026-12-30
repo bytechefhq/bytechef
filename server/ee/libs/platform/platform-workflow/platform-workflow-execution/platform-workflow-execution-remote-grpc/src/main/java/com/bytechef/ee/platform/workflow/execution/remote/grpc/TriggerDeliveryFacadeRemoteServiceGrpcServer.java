@@ -71,6 +71,14 @@ public class TriggerDeliveryFacadeRemoteServiceGrpcServer
         responseObserver.onCompleted();
     }
 
+    @Override
+    public void hasFailedJobs(TriggerDeliveryRequest request, StreamObserver<BoolResponse> responseObserver) {
+        boolean failedJobs = triggerDeliveryFacade.hasFailedJobs(
+            WorkflowExecutionId.parse(request.getWorkflowExecutionId()), request.getDeliveryId());
+
+        reply(failedJobs, responseObserver);
+    }
+
     private static void reply(boolean value, StreamObserver<BoolResponse> responseObserver) {
         responseObserver.onNext(
             BoolResponse.newBuilder()
