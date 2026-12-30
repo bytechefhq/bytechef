@@ -38,6 +38,7 @@ import com.fasterxml.jackson.dataformat.csv.CsvSchema;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
@@ -64,10 +65,12 @@ public class CsvFileItemWriter implements ItemWriter {
                     .required(true));
 
     private static final char BYTE_ORDER_MARK = '\uFEFF';
+    private static final int FILE_END_LENGTH = 4;
 
     private BufferedWriter bufferedWriter;
     private CsvSchema csvSchema;
     private List<String> headerNames;
+    private boolean lineBreakMissing;
     private SequenceWriter sequenceWriter;
 
     @Override
@@ -99,6 +102,7 @@ public class CsvFileItemWriter implements ItemWriter {
 
         csvSchema = null;
         headerNames = getHeaderNames(fileEntry, context);
+        lineBreakMissing = isLineBreakMissing(fileEntry, context);
         sequenceWriter = null;
 
         bufferedWriter = new BufferedWriter(
@@ -114,15 +118,21 @@ public class CsvFileItemWriter implements ItemWriter {
                 continue;
             }
 
-            if (sequenceWriter == null) {
+            if (csvSchema == null) {
                 csvSchema = getCsvSchema(row.keySet());
+            }
+
+            checkFieldNames(row.keySet());
+
+            if (sequenceWriter == null) {
+                if (lineBreakMissing) {
+                    bufferedWriter.write("\n");
+                }
 
                 ObjectWriter writer = CSV_MAPPER.writer(csvSchema);
 
                 sequenceWriter = writer.writeValues(bufferedWriter);
             }
-
-            checkFieldNames(row.keySet());
 
             sequenceWriter.write(row);
         }
@@ -204,6 +214,25 @@ public class CsvFileItemWriter implements ItemWriter {
             }
         } catch (IOException e) {
             throw new RuntimeException("Failed to read CSV headers", e);
+        }
+    }
+
+    private static boolean isLineBreakMissing(FileEntry fileEntry, Context context) {
+        long contentLength = context.file(file -> file.getContentLength(fileEntry));
+
+        if (contentLength == 0) {
+            return false;
+        }
+
+        try (InputStream inputStream = context.file(file -> file.getInputStream(fileEntry))) {
+            inputStream.skipNBytes(Math.max(0, contentLength - FILE_END_LENGTH));
+
+            String fileEnd = new String(inputStream.readAllBytes(), StandardCharsets.UTF_8);
+
+            return !fileEnd.endsWith("\n") && !fileEnd.endsWith("\r") &&
+                !fileEnd.equals(String.valueOf(BYTE_ORDER_MARK));
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read the end of the CSV file", e);
         }
     }
 }
