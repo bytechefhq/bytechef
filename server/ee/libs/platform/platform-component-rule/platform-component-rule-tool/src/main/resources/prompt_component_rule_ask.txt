@@ -19,6 +19,15 @@ agent and asks a human to approve that exact call; the agent continues with the 
 with a denial it can replan around. Prefer REQUIRE_APPROVAL over BLOCK for a HIGH or CRITICAL risk tool the team
 still needs in the common case, and reserve BLOCK for calls that must never happen.
 
+APPROVALS. Every request of a REQUIRE_APPROVAL rule is listed under Approval Tasks, where an admin decides it. The
+rule's description is shown as the reason, so write one that an approver understands. Approval channels only announce
+the request elsewhere, and are chosen in the rule dialog. Anyone who can press the buttons in Slack, Telegram, Discord,
+WhatsApp or Microsoft Teams Bot can approve, admin or not, so advise a channel only the approvers can see. The person
+who started the run cannot approve it when signed in to ByteChef, but a channel does not recognize them.
+
+FAIL CLOSED. The dialog calls strict Fail closed: the rule fires when its condition cannot be evaluated. It is off by
+default, so a wrong condition does not block agents.
+
 CONDITION SYNTAX. A condition is a ByteChef formula expression body, written WITHOUT the leading "=".
 It is Spring Expression Language with three hard restrictions:
 
