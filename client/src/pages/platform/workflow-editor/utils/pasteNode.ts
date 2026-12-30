@@ -198,10 +198,6 @@ function renameInExpression(expression: string, renamedElementNames: Map<string,
     return expression.replace(EXPRESSION_TOKEN_PATTERN, (token) => renamedElementNames.get(token) ?? token);
 }
 
-/**
- * The agents of a Spring Agent refer to each other: in expressions, and by name in the routes of a graph or a
- * conditional.
- */
 function renameElementReferences(value: unknown, renamedElementNames: Map<string, string>, key?: string): unknown {
     if (typeof value === 'string') {
         if (value.startsWith(LITERAL_PREFIX)) {

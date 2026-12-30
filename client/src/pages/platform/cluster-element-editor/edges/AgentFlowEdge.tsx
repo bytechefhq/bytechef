@@ -7,7 +7,6 @@ import {AgentFlowEdgeDataI} from '../utils/createAgentFlowEdges';
 import getAgentFlowPath, {AgentFlowBoxI} from '../utils/getAgentFlowPath';
 import AgentTransitionPopover from './AgentTransitionPopover';
 
-// The condition of a branch stands beside the arrow that leads to the agent
 const BRANCH_LABEL_OFFSET = {x: 10, y: 15};
 
 const LABEL_Z_INDEX_OFFSET = 10;

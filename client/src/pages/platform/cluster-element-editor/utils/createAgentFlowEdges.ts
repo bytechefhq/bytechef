@@ -12,18 +12,14 @@ const AGENT_FLOW_EDGE_Z_INDEX = 5;
 export interface AgentTransitionI {
     clusterRootId: string;
     graphName: string;
-    /** The position in the list of transitions of the graph. */
     index: number;
     transition: GraphTransitionType;
 }
 
 export interface AgentFlowEdgeDataI {
-    /** The edge has no line of its own, only a label on its target. */
     labelOnly?: boolean;
     label?: string;
-    /** How far the edge reaches: 1 leads to the next agent, 0 or less leads back. */
     span: number;
-    /** Only the lines of a graph have one: they can be selected, changed and deleted. */
     transition?: AgentTransitionI;
 }
 
@@ -111,7 +107,6 @@ function createGroupEdges(
 
             const {from, to} = transition;
 
-            // Deleting a transition moves the ones after it, so the position can't identify the selected line
             const baseId = `${groupName}-agent-transition-${from}-${to}`;
             const transitionCount = transitionCounts.get(baseId) ?? 0;
 
@@ -160,10 +155,6 @@ function createGroupEdges(
     return edges;
 }
 
-/**
- * Creates the lines that show in which order the agents of a Spring Agent run. The container itself runs its agents one
- * after the other.
- */
 export default function createAgentFlowEdges({
     clusterElements,
     groupName,
@@ -217,9 +208,6 @@ function getGroupEntryAgentNames(
     return memberNames.slice(0, 1);
 }
 
-/**
- * Returns the agents that a group, or the container, can start with.
- */
 export function getEntryAgentNames({
     clusterElements,
     parameters,
@@ -239,9 +227,6 @@ export function getEntryAgentNames({
     ];
 }
 
-/**
- * Returns the Spring Agents that are a tool of another agent, at any depth.
- */
 export function getSpringAgentTools(clusterElements: ClusterElementsType | undefined): ClusterElementItemType[] {
     return Object.values(clusterElements ?? {})
         .flatMap(toClusterElementItems)
@@ -254,11 +239,6 @@ export function getSpringAgentTools(clusterElements: ClusterElementsType | undef
         });
 }
 
-/**
- * Turns the lines from a group to its agents into the direction of the run: the line to an agent that the group starts
- * with gets an arrow, and the line to an agent that follows another one is hidden. The layout still needs the hidden
- * lines. An agent that nothing leads to keeps its plain line, which shows that it never runs.
- */
 export function withAgentFlow(edges: Edge[], agentFlowEdges: Edge[], entryAgentNames: string[]): Edge[] {
     const entryNames = new Set(entryAgentNames);
 
@@ -270,7 +250,6 @@ export function withAgentFlow(edges: Edge[], agentFlowEdges: Edge[], entryAgentN
 
     const agentColorStyle = {stroke: GRAPH_TRANSITION_EDGE_COLOR, strokeWidth: 2};
 
-    // The line to the button that adds an agent lies on top of the line to the first agent
     const entrySourceHandles = new Set(
         edges.filter((edge) => entryNames.has(edge.target)).map((edge) => `${edge.source}/${edge.sourceHandle}`)
     );

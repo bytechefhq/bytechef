@@ -2,7 +2,6 @@ import {GRAPH_TRANSITION_EDGE_COLOR, GRAPH_TRANSITION_EDGE_DANGLING_COLOR} from 
 import {NodeDataType} from '@/shared/types';
 import {InternalNode, Node, ViewportPortal, getSmoothStepPath, useConnection} from '@xyflow/react';
 
-// The line crosses other nodes on its way and has to stay visible above them
 const CONNECTION_LINE_Z_INDEX = 2000;
 
 export function getGraphConnectionDragGraphId(fromNode: InternalNode | Node | null | undefined): string | undefined {

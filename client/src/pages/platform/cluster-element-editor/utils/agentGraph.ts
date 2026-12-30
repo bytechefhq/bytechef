@@ -9,9 +9,6 @@ export function isAgentGraph(componentName: string, elementName: string): boolea
     return componentName === SPRING_AGENT_COMPONENT_NAME && elementName === 'graph';
 }
 
-/**
- * Removes what a graph or a conditional says about an agent that is deleted. Any other element is returned as it is.
- */
 export function removeAgentFromGroup(element: ClusterElementItemType, agentName: string): ClusterElementItemType {
     const [componentName] = element.type.split('/');
 
@@ -36,10 +33,6 @@ export function removeAgentFromGroup(element: ClusterElementItemType, agentName:
     return {...element, parameters};
 }
 
-/**
- * Changes the transitions of the graph with the given name, at any depth. The same object is returned if nothing
- * changes.
- */
 export function updateGraphTransitions(
     clusterElements: ClusterElementsType,
     graphName: string,

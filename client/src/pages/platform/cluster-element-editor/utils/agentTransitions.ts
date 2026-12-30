@@ -17,10 +17,6 @@ export interface AgentConnectionI {
     to: string;
 }
 
-/**
- * A line can be drawn only between two agents of the same graph. An agent that leads to itself has to be set in the
- * panel, because a short drag would otherwise create one by accident.
- */
 export function resolveAgentConnection(connection: Connection | Edge, nodes: Node[]): AgentConnectionI | undefined {
     const {source, sourceHandle, target, targetHandle} = connection;
 

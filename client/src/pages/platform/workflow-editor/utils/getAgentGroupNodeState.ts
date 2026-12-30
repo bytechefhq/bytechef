@@ -6,9 +6,6 @@ import {ClusterElementItemType, ClusterElementsType} from '@/shared/types';
 
 import {type WorkflowTestNodeStateI} from '../stores/useWorkflowEditorStore';
 
-/**
- * The server reports the runs of agents, not of the groups around them, so a group shows what its agents do.
- */
 export default function getAgentGroupNodeState(
     clusterElements: ClusterElementsType | undefined,
     workflowTestNodeStates: Record<string, WorkflowTestNodeStateI>

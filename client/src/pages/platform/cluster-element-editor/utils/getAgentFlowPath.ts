@@ -22,17 +22,11 @@ const BOW_BASE = 44;
 const BOW_MAX = 120;
 const BOW_STEP = 16;
 
-// A cubic curve whose control points are one bow away reaches three quarters of the bow in its middle.
 const CURVE_REACH = 0.75;
 
-// The lines to the elements meet a card in the middle of its top edge, so the arcs stay to the side of it.
 const ARC_SOURCE_RATIO = 0.75;
 const ARC_TARGET_RATIO = 0.25;
 
-/**
- * A line to the agent beside it is straight. A line that has a label, passes other agents or leads back is an arc above
- * the agents.
- */
 export default function getAgentFlowPath({hasLabel, source, span, target}: GetAgentFlowPathProps): AgentFlowPathI {
     const sourceRight = source.x + source.width;
     const isBeside = target.x >= sourceRight;

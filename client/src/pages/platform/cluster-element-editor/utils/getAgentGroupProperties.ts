@@ -5,10 +5,6 @@ import {getClusterElementByName, toClusterElementItems} from './clusterElementsU
 
 const AGENT_NAME_PROPERTIES = new Set(['from', 'startNode', 'to']);
 
-/**
- * The fields of a graph or a conditional that hold the name of one of its agents, as a list of these agents. The server
- * defines them as texts, because it does not know the agents.
- */
 export default function getAgentGroupProperties(
     properties: PropertyAllType[] | undefined,
     currentNode: NodeDataType | undefined,

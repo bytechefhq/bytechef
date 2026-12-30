@@ -6,10 +6,6 @@ import {twMerge} from 'tailwind-merge';
 import styles from '../../workflow-editor/nodes/NodeTypes.module.css';
 import {AGENT_TRANSITION_SOURCE_HANDLE_SUFFIX, AGENT_TRANSITION_TARGET_HANDLE_SUFFIX} from '../utils/agentTransitions';
 
-/**
- * A transition is drawn from the dot at the side of an agent. It can be dropped anywhere on another agent, so the
- * target covers the whole agent, but only while a line is being drawn.
- */
 const AgentTransitionHandles = ({nodeId}: {nodeId: string}) => {
     const isDrawing = useConnection((connection) => connection.inProgress);
 

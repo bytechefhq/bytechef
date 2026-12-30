@@ -131,7 +131,6 @@ export default function useClusterElementNodes(
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [clusterElementsSignature]);
 
-    // Conditions and transitions are parameters, which the signature above leaves out
     const agentFlowSignature = useMemo(
         () =>
             JSON.stringify(

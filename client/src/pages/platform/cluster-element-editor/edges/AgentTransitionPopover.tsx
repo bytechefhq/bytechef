@@ -20,7 +20,6 @@ export default function AgentTransitionPopover({agentTransition, onClose}: Agent
 
     const [conditionText, setConditionText] = useState(toConditionLabel(transition.condition));
 
-    // The save takes a moment, so a second change is compared with what was saved last and not with the property
     const savedConditionRef = useRef(transition.condition);
 
     const {updateWorkflowMutation} = useWorkflowEditor();

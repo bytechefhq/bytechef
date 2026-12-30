@@ -21,7 +21,6 @@ export default function useCalledClusterElementEdgeStyle(
               ?.status
         : undefined;
 
-    // The line that leads to the first agent of a group keeps the color of the direction
     if (style?.stroke === GRAPH_TRANSITION_EDGE_COLOR) {
         return {className: 'fill-none stroke-2', style};
     }
