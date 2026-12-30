@@ -1,0 +1,168 @@
+<?xml version="1.0" encoding="utf-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="20261231000001-1" author="Ivica Cardic">
+        <createTable tableName="app_conversation">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="public_id" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="app_instance_id" type="BIGINT"/>
+            <column name="user_id" type="BIGINT"/>
+            <column name="agent_key" type="VARCHAR(64)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="agent_workflow_uuid" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="memory_id" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="memory_key" type="VARCHAR(255)"/>
+            <column name="memory_version" type="INT"/>
+            <column name="running_message_id" type="BIGINT"/>
+            <column name="last_message_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="deletion_start_date" type="TIMESTAMP"/>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="last_modified_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="version" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_conversation" columnNames="public_id"
+            constraintName="uk_app_conversation_public_id"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_conversation"
+            baseColumnNames="app_instance_id"
+            constraintName="fk_app_conversation_app_instance"
+            referencedTableName="app_instance"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+        <addForeignKeyConstraint
+            baseTableName="app_conversation"
+            baseColumnNames="user_id"
+            constraintName="fk_app_conversation_user"
+            referencedTableName="user"
+            referencedColumnNames="id"
+            onDelete="SET NULL"/>
+
+        <createIndex tableName="app_conversation" indexName="idx_app_conversation_latest">
+            <column name="user_id"/>
+            <column name="app_instance_id"/>
+            <column name="agent_key"/>
+            <column name="agent_workflow_uuid"/>
+            <column name="last_message_date"/>
+        </createIndex>
+        <createIndex tableName="app_conversation" indexName="idx_app_conversation_app_instance">
+            <column name="app_instance_id"/>
+        </createIndex>
+        <createIndex tableName="app_conversation" indexName="idx_app_conversation_last_message_date">
+            <column name="last_message_date"/>
+        </createIndex>
+
+        <createTable tableName="app_conversation_message">
+            <column name="id" type="BIGINT" autoIncrement="true" startWith="1050">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="public_id" type="VARCHAR(36)">
+                <constraints nullable="false"/>
+            </column>
+            <column name="conversation_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="role" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="state" type="INT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="end_reason" type="INT"/>
+            <column name="text" type="TEXT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="client_message_id" type="VARCHAR(36)"/>
+            <column name="job_id" type="BIGINT"/>
+            <column name="heartbeat_date" type="TIMESTAMP"/>
+            <column name="created_date" type="TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+            <column name="finished_date" type="TIMESTAMP"/>
+        </createTable>
+
+        <addUniqueConstraint tableName="app_conversation_message" columnNames="public_id"
+            constraintName="uk_app_conversation_message_public_id"/>
+        <addUniqueConstraint tableName="app_conversation_message" columnNames="conversation_id, client_message_id"
+            constraintName="uk_app_conversation_message_client_message_id"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_conversation_message"
+            baseColumnNames="conversation_id"
+            constraintName="fk_app_conversation_message_conversation"
+            referencedTableName="app_conversation"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <createIndex tableName="app_conversation_message" indexName="idx_app_conversation_message_conversation">
+            <column name="conversation_id"/>
+            <column name="id"/>
+        </createIndex>
+        <createIndex tableName="app_conversation_message" indexName="idx_app_conversation_message_state">
+            <column name="state"/>
+            <column name="created_date"/>
+        </createIndex>
+        <createIndex tableName="app_conversation_message" indexName="idx_app_conversation_message_job">
+            <column name="job_id"/>
+        </createIndex>
+
+        <createTable tableName="app_chat_usage">
+            <column name="user_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="app_instance_id" type="BIGINT">
+                <constraints nullable="false"/>
+            </column>
+            <column name="usage_date" type="DATE">
+                <constraints nullable="false"/>
+            </column>
+            <column name="message_count" type="INT" defaultValueNumeric="0">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+
+        <addPrimaryKey tableName="app_chat_usage" columnNames="user_id, app_instance_id, usage_date"
+            constraintName="pk_app_chat_usage"/>
+
+        <addForeignKeyConstraint
+            baseTableName="app_chat_usage"
+            baseColumnNames="app_instance_id"
+            constraintName="fk_app_chat_usage_app_instance"
+            referencedTableName="app_instance"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+        <addForeignKeyConstraint
+            baseTableName="app_chat_usage"
+            baseColumnNames="user_id"
+            constraintName="fk_app_chat_usage_user"
+            referencedTableName="user"
+            referencedColumnNames="id"
+            onDelete="CASCADE"/>
+
+        <createIndex tableName="app_chat_usage" indexName="idx_app_chat_usage_app_instance_usage_date">
+            <column name="app_instance_id"/>
+            <column name="usage_date"/>
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>
