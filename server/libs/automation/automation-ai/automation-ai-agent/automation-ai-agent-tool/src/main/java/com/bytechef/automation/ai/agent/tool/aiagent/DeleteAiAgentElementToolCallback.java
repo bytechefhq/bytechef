@@ -17,6 +17,7 @@
 package com.bytechef.automation.ai.agent.tool.aiagent;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.ai.agent.domain.AiAgentElement;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.AbstractException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -39,7 +40,9 @@ public class DeleteAiAgentElementToolCallback implements ToolCallback {
         """
             Delete an element from an AI Agent: pass the element id from the agent's getAiAgent elements list, not
             the agent's own id. Removing the MODEL element will prevent the agent from being published until a new one is added. Always
-            confirm with the user before calling.""";
+            confirm with the user before calling. When getAiAgent returns whoCanAnswerRestricted true, the
+            approval gate, the approval tool, a tool with requiresApproval and an MCP server that asks first
+            cannot be deleted here: a person does that on the agent's Settings and Tools on the Agents page.""";
 
     private static final String INPUT_SCHEMA = """
         {
@@ -79,6 +82,15 @@ public class DeleteAiAgentElementToolCallback implements ToolCallback {
 
             if (input.elementId() == null) {
                 return toolError("elementId is required");
+            }
+
+            AiAgentElement element = aiAgentFacade.getAgentElement(input.elementId());
+
+            String approvalLockError = AiAgentElementChecks.approvalLockDeleteError(
+                aiAgentFacade.getAgent(element.getAgentId()), element);
+
+            if (approvalLockError != null) {
+                return toolError(approvalLockError);
             }
 
             aiAgentFacade.deleteAgentElement(input.elementId());

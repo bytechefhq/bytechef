@@ -22,6 +22,7 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import java.util.Map;
@@ -63,6 +64,17 @@ class UpdateAiAgentToolCallbackTest {
 
         verify(aiAgentFacade).updateAgent(1L, null, null, "Be brief");
         verify(aiAgentFacade, never()).updateAgentSettings(anyLong(), any());
+    }
+
+    @Test
+    void testRespondentsInTheSettingsAreRefusedBeforeAnythingIsSaved() {
+        JsonNode result = jsonMapper.readTree(
+            callback().call("{\"id\": 1, \"title\": \"Support\", \"settings\": {\"respondents\": null}}"));
+
+        assertThat(result.get("error")
+            .asString()).isEqualTo("Who can answer is set by a person on the Agents page.");
+
+        verifyNoInteractions(aiAgentFacade);
     }
 
     @Test
