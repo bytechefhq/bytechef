@@ -514,7 +514,8 @@ bytechef:
     code-workflow:
       java:
         # Lets Java (jar) code workflows be uploaded; they run on the server JVM with full host access and no sandbox.
-        # Disabled by default; enable it only if you trust every workflow author with the server.
+        # While disabled, stored ones are not loaded either. Disabled by default; enable it only if you trust every
+        # workflow author with the server.
         enabled: false
     config:
       # Property-name prefixes the config() workflow expression function may read (comma-separated); empty denies every
