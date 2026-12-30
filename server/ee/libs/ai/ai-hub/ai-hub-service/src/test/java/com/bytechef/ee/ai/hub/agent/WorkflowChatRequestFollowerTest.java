@@ -260,6 +260,26 @@ class WorkflowChatRequestFollowerTest {
     }
 
     @Test
+    void testAProgressReplyFromBeforeTheRequestIsNotItsAnswer() {
+        givenRequest(firstJobResumeId);
+        givenJob(job(Job.Status.COMPLETED, Map.of()));
+
+        TaskExecution progressTaskExecution = taskExecution(
+            1L, "chat/v1/responseToRequest", Map.of("body", Map.of("message", "Working on it")));
+
+        Instant endDate = progressTaskExecution.getEndDate();
+
+        progressTaskExecution.putMetadata(MetadataConstants.WEBHOOK_RESPONSE, true);
+        progressTaskExecution.setEndDate(endDate.minusSeconds(60));
+
+        givenTaskExecutions(progressTaskExecution, taskExecution(2L, "aiAgent/v1/streamChat", "Streamed text"));
+
+        follow();
+
+        assertThat(getTexts()).containsExactly("Streamed text");
+    }
+
+    @Test
     void testAFinishedRunWithoutAReplyStepStoresTheStreamedText() {
         givenRequest(firstJobResumeId);
         givenJob(job(Job.Status.COMPLETED, Map.of()));
