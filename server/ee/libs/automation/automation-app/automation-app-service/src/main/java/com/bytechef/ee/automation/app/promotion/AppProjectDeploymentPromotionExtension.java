@@ -25,7 +25,6 @@ import com.bytechef.ee.automation.app.needs.AppNeedRules;
 import com.bytechef.ee.automation.app.needs.AppNeeds;
 import com.bytechef.ee.automation.app.needs.AppNeeds.LinkNeed;
 import com.bytechef.ee.automation.app.needs.AppNeeds.TableNeed;
-import com.bytechef.ee.automation.app.needs.AppNeeds.WorkflowNeed;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds;
 import com.bytechef.ee.automation.app.needs.ConfirmedNeeds.Confirmed;
 import com.bytechef.ee.automation.app.security.AppInstanceClients;
@@ -77,6 +76,7 @@ import org.springframework.stereotype.Component;
 @ConditionalOnEEVersion
 public class AppProjectDeploymentPromotionExtension implements ProjectDeploymentPromotionExtension {
 
+    private static final String AGENT = "agent";
     private static final String API_COLLECTION = "API collection";
     private static final String APP = "App";
     private static final String CONNECTION = "connection";
@@ -300,7 +300,14 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
             needStates, WORKFLOW, needs.workflows(), targetNeeds.workflows(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.workflows(),
             (need, confirmedNeeds) -> AppNeedRules.match(need, confirmedNeeds, appProjectUuid),
-            (need, sourceFilling) -> suggestDeployment(sourceFilling, needContext), tableVisitors);
+            (need, sourceFilling) -> suggestDeployment(need.projectUuid(), sourceFilling.fillingId(), needContext),
+            tableVisitors);
+        addNeedStates(
+            needStates, AGENT, needs.agents(), targetNeeds.agents(), AppNeedRules::isWithin,
+            sourceConfirmedNeeds.agents(),
+            (need, confirmedNeeds) -> AppNeedRules.match(need, confirmedNeeds, appProjectUuid),
+            (need, sourceFilling) -> suggestDeployment(need.projectUuid(), sourceFilling.fillingId(), needContext),
+            tableVisitors);
         addNeedStates(
             needStates, TABLE, needs.tables(), targetNeeds.tables(), AppNeedRules::isWithin,
             sourceConfirmedNeeds.tables(), AppNeedRules::match,
@@ -332,11 +339,10 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
         return projectDeployment.getProjectVersion();
     }
 
-    private @Nullable String suggestDeployment(Confirmed<WorkflowNeed> sourceFilling, NeedContext needContext) {
-        WorkflowNeed need = sourceFilling.need();
-        Long sourceProjectDeploymentId = sourceFilling.fillingId();
+    private @Nullable String suggestDeployment(
+        UUID projectUuid, @Nullable Long sourceProjectDeploymentId, NeedContext needContext) {
 
-        if (Objects.equals(need.projectUuid(), needContext.appProjectUuid()) || sourceProjectDeploymentId == null) {
+        if (Objects.equals(projectUuid, needContext.appProjectUuid()) || sourceProjectDeploymentId == null) {
             return null;
         }
 
@@ -456,6 +462,7 @@ public class AppProjectDeploymentPromotionExtension implements ProjectDeployment
     static String hashConfirmedNeeds(ConfirmedNeeds confirmedNeeds) {
         List<String> lines = new ArrayList<>();
 
+        addLines(lines, AGENT, confirmedNeeds.agents(), AppNeedRules::hash);
         addLines(lines, API_COLLECTION, confirmedNeeds.apiCollections(), AppNeedRules::hash);
         addLines(lines, CONNECTION, confirmedNeeds.connections(), AppNeedRules::hash);
         addLines(lines, TABLE, confirmedNeeds.tables(), AppNeedRules::hash);
