@@ -65,6 +65,7 @@ import org.slf4j.helpers.MessageFormatter;
  */
 class ContextImpl implements Context, LogEntryBufferAware {
 
+    private final ConnectionValueMasker connectionValueMasker;
     private final Converter converter;
     private final Encoder encoder;
     private final Escaper escaper;
@@ -96,6 +97,7 @@ class ContextImpl implements Context, LogEntryBufferAware {
         @Nullable LogFileStorageWriter logFileStorageWriter, boolean bufferLogEntries,
         @Nullable Long triggerExecutionId) {
 
+        this.connectionValueMasker = new ConnectionValueMasker(componentConnection);
         this.converter = new ConverterImpl();
         this.editorEnvironment = editorEnvironment;
         this.encoder = new EncoderImpl();
@@ -105,8 +107,8 @@ class ContextImpl implements Context, LogEntryBufferAware {
             componentName, componentVersion, componentOperationName, componentConnection, this, httpClientExecutor);
         this.json = new JsonImpl();
         this.log = new LogImpl(
-            componentName, componentOperationName, logFileStorageWriter, jobId, taskExecutionId, bufferLogEntries,
-            triggerExecutionId);
+            componentName, componentOperationName, connectionValueMasker, logFileStorageWriter, jobId, taskExecutionId,
+            bufferLogEntries, triggerExecutionId);
         this.mimeType = new MimeTypeImpl();
         this.outputSchema = new OutputSchemaImpl();
         this.xml = new XmlImpl();
@@ -210,6 +212,10 @@ class ContextImpl implements Context, LogEntryBufferAware {
         } catch (Exception e) {
             throw new RuntimeException(e.getMessage(), e);
         }
+    }
+
+    ConnectionValueMasker getConnectionValueMasker() {
+        return connectionValueMasker;
     }
 
     private record HttpImpl(
@@ -683,6 +689,7 @@ class ContextImpl implements Context, LogEntryBufferAware {
         private boolean buffering;
         private final String componentName;
         private final @Nullable String componentOperationName;
+        private final ConnectionValueMasker connectionValueMasker;
         private final @Nullable Long jobId;
         private final @Nullable LogFileStorageWriter logFileStorageWriter;
         private final long taskExecutionId;
@@ -691,12 +698,13 @@ class ContextImpl implements Context, LogEntryBufferAware {
 
         public LogImpl(
             String componentName, @Nullable String componentOperationName,
-            @Nullable LogFileStorageWriter logFileStorageWriter, @Nullable Long jobId, long taskExecutionId,
-            boolean buffering, @Nullable Long triggerExecutionId) {
+            ConnectionValueMasker connectionValueMasker, @Nullable LogFileStorageWriter logFileStorageWriter,
+            @Nullable Long jobId, long taskExecutionId, boolean buffering, @Nullable Long triggerExecutionId) {
 
             this.buffering = buffering;
             this.componentName = componentName;
             this.componentOperationName = componentOperationName;
+            this.connectionValueMasker = connectionValueMasker;
             this.jobId = jobId;
             this.logFileStorageWriter = logFileStorageWriter;
             this.taskExecutionId = taskExecutionId;
@@ -844,7 +852,7 @@ class ContextImpl implements Context, LogEntryBufferAware {
                 builder.exception(exception);
             }
 
-            LogEntry logEntry = builder.build();
+            LogEntry logEntry = maskConnectionValues(builder.build());
 
             List<LogEntry> logEntriesToStore = null;
 
@@ -865,6 +873,18 @@ class ContextImpl implements Context, LogEntryBufferAware {
             if (logEntriesToStore != null) {
                 storeLogEntries(logFileStorageWriter, logEntriesToStore);
             }
+        }
+
+        private LogEntry maskConnectionValues(LogEntry logEntry) {
+            return new LogEntry(
+                logEntry.timestamp(), logEntry.level(), logEntry.componentName(), logEntry.componentOperationName(),
+                logEntry.taskExecutionId(), logEntry.triggerExecutionId(), maskText(logEntry.message()),
+                logEntry.exceptionType(), maskText(logEntry.exceptionMessage()), maskText(logEntry.stackTrace()),
+                logEntry.clusterElementCallId(), logEntry.clusterElementWorkflowNodeName());
+        }
+
+        private @Nullable String maskText(@Nullable String text) {
+            return text == null ? null : connectionValueMasker.mask(text);
         }
 
         private void storeLogEntries(LogFileStorageWriter logFileStorageWriter, List<LogEntry> logEntriesToStore) {
