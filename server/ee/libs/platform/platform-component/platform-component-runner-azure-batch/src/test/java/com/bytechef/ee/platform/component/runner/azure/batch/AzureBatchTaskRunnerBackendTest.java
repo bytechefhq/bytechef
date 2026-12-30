@@ -27,6 +27,7 @@ import com.bytechef.platform.component.runner.remote.RemoteJobHandle;
 import com.bytechef.platform.component.runner.remote.RemoteLogSink;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -119,6 +120,17 @@ class AzureBatchTaskRunnerBackendTest {
         assertThat(exit.exitCode()).isEqualTo(3);
         assertThat(logSink.stdout.toString()).isEqualTo("first line\nsecond");
         assertThat(logSink.stderr.toString()).isEqualTo("warning");
+    }
+
+    @Test
+    void testAnOutageDoesNotEndTheWait() throws Exception {
+        operations.blobs.put(OUTPUT, new byte[0]);
+        operations.pollFailures.addAll(List.of(new IOException("reset"), new AzureServiceException("busy", 503)));
+        operations.taskSnapshots.add(task("completed", 0, null));
+
+        assertThat(backend.await(handle(), deadline(), deadline(), new CollectingSink(), context())
+            .exitCode()).isZero();
+        assertThat(operations.pollFailures).isEmpty();
     }
 
     @Test

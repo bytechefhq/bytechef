@@ -9,6 +9,9 @@ package com.bytechef.ee.platform.component.runner.google.cloud;
 
 import com.google.api.services.batch.v1.model.Job;
 import com.google.api.services.batch.v1.model.Task;
+import com.google.api.services.compute.model.Instance;
+import com.google.api.services.compute.model.Metadata;
+import com.google.api.services.compute.model.Operation;
 import com.google.api.services.run.v2.model.GoogleCloudRunV2Execution;
 import com.google.api.services.run.v2.model.GoogleCloudRunV2Job;
 import com.google.api.services.run.v2.model.GoogleCloudRunV2Task;
@@ -76,6 +79,33 @@ public interface GoogleCloudOperations extends AutoCloseable {
     void cancelRunExecution(String name) throws IOException;
 
     void deleteRunJob(String name) throws IOException;
+
+    Operation insertInstance(String projectId, String zone, Instance instance) throws IOException;
+
+    Operation getZoneOperation(String projectId, String zone, String name) throws IOException;
+
+    @Nullable
+    Instance getInstance(String projectId, String zone, String name) throws IOException;
+
+    List<Instance> listInstances(String projectId, String zone, String filter) throws IOException;
+
+    Operation setInstanceMetadata(String projectId, String zone, String name, Metadata metadata) throws IOException;
+
+    Operation startInstance(String projectId, String zone, String name) throws IOException;
+
+    /**
+     * Restarts a running instance at once, as if by its reset button.
+     */
+    Operation resetInstance(String projectId, String zone, String name) throws IOException;
+
+    void stopInstance(String projectId, String zone, String name) throws IOException;
+
+    void deleteInstance(String projectId, String zone, String name) throws IOException;
+
+    /**
+     * What an instance wrote to its first serial port, or an empty text when it does not exist.
+     */
+    String readSerialPort(String projectId, String zone, String name) throws IOException;
 
     @Override
     void close();

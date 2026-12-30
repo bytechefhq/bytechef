@@ -198,10 +198,12 @@ public class RemoteTaskRunner implements TaskRunner {
 
         workingDirectory.writeSourceFile(sourceFileName, source);
 
+        String remoteWorkingDirectory = backend.getRemoteWorkingDirectory(
+            resolvedKey.key(), request.runnerParameters());
+
         RemoteJobSpec spec = new RemoteJobSpec(
             resolvedKey.key(), languageId, sourceFileName, resolveInterpreter(request),
-            environment(request, backend.getRemoteWorkingDirectory(), connectionsFileWritten),
-            backend.getRemoteWorkingDirectory(),
+            environment(request, remoteWorkingDirectory, connectionsFileWritten), remoteWorkingDirectory,
             settings.pullPolicy(), request.runnerParameters());
 
         Optional<RemoteJobHandle> found = resume ? backend.find(resolvedKey.key(), context) : Optional.empty();
@@ -407,7 +409,7 @@ public class RemoteTaskRunner implements TaskRunner {
         return new ResolvedKey(new RemoteJobKey(randomKeySupplier.get(), null), false);
     }
 
-    private static List<String> resolveInterpreter(TaskRunnerRequest request) {
+    private List<String> resolveInterpreter(TaskRunnerRequest request) {
         List<String> entrypoint = request.runnerParameters()
             .getList(ENTRYPOINT, String.class, List.of());
 
@@ -417,7 +419,8 @@ public class RemoteTaskRunner implements TaskRunner {
 
         ExternalLanguage externalLanguage = ExternalLanguage.of(request.languageId());
 
-        return externalLanguage.getContainerInterpreter();
+        return backend.isContainerized()
+            ? externalLanguage.getContainerInterpreter() : externalLanguage.getInterpreter();
     }
 
     private static void checkInputSize(Path path, long maxTransferBytes, String type) throws IOException {

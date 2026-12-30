@@ -13,6 +13,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.google.api.client.http.HttpResponseException;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.api.services.batch.v1.model.Job;
+import com.google.api.services.compute.model.Instance;
 import com.google.auth.oauth2.AccessToken;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.sun.net.httpserver.HttpExchange;
@@ -169,6 +170,40 @@ class ApiGoogleCloudOperationsTest {
             request -> assertThat(request).startsWith("POST /v2/" + name + ":run"),
             request -> assertThat(request).startsWith("GET /v2/" + name + "/executions/e/tasks"),
             request -> assertThat(request).startsWith("DELETE /v2/" + name));
+    }
+
+    @Test
+    void testComputeEngineCalls() throws IOException {
+        answers.add(new Answer(200, "{\"name\": \"o\", \"status\": \"RUNNING\"}"));
+        answers.add(new Answer(200, "{\"name\": \"o\", \"status\": \"DONE\"}"));
+        answers.add(new Answer(200, "{\"items\": [{\"name\": \"m-1\"}]}"));
+        answers.add(new Answer(404, "{}"));
+        answers.add(new Answer(200, "{\"contents\": \"booting\"}"));
+        answers.add(new Answer(404, "{}"));
+
+        String zone = "europe-west1-b";
+
+        assertThat(operations.insertInstance("acme-project", zone, new Instance().setName("m-1"))
+            .getStatus()).isEqualTo("RUNNING");
+        assertThat(operations.getZoneOperation("acme-project", zone, "o")
+            .getStatus()).isEqualTo("DONE");
+        assertThat(operations.listInstances("acme-project", zone, "labels.bytechef-key=k"))
+            .extracting(Instance::getName)
+            .containsExactly("m-1");
+        assertThat(operations.getInstance("acme-project", zone, "m-2")).isNull();
+        assertThat(operations.readSerialPort("acme-project", zone, "m-1")).isEqualTo("booting");
+
+        operations.deleteInstance("acme-project", zone, "m-1");
+
+        String path = "/compute/v1/projects/acme-project/zones/europe-west1-b/";
+
+        assertThat(requests).satisfiesExactly(
+            request -> assertThat(request).isEqualTo("POST " + path + "instances {\"name\":\"m-1\"}"),
+            request -> assertThat(request).startsWith("GET " + path + "operations/o"),
+            request -> assertThat(request).startsWith("GET " + path + "instances?filter=labels.bytechef-key%3Dk"),
+            request -> assertThat(request).startsWith("GET " + path + "instances/m-2"),
+            request -> assertThat(request).startsWith("GET " + path + "instances/m-1/serialPort"),
+            request -> assertThat(request).startsWith("DELETE " + path + "instances/m-1"));
     }
 
     @Test

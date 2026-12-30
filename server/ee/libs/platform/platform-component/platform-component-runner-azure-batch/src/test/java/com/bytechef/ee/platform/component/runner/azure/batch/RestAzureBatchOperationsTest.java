@@ -59,7 +59,7 @@ class RestAzureBatchOperationsTest {
         operations = new RestAzureBatchOperations(
             new AzureConnectionSettings(
                 endpoint, AzureTestSupport.key("batch-key"), "acmestorage", AzureTestSupport.key("storage-key"),
-                endpoint),
+                endpoint, "", "", "", ""),
             Clock.fixed(Instant.parse("2026-01-02T03:04:05Z"), ZoneOffset.UTC), Duration.ofMillis(1));
     }
 

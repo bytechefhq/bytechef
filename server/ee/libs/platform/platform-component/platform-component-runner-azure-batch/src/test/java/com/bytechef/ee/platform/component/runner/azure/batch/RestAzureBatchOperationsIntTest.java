@@ -70,7 +70,7 @@ class RestAzureBatchOperationsIntTest {
         String endpoint = "http://%s:%d/acmestorage".formatted(azurite.getHost(), azurite.getMappedPort(10000));
 
         connectionSettings = new AzureConnectionSettings(
-            "http://localhost", ACCOUNT_KEY, "acmestorage", ACCOUNT_KEY, endpoint);
+            "http://localhost", ACCOUNT_KEY, "acmestorage", ACCOUNT_KEY, endpoint, "", "", "", "");
 
         createContainer(endpoint);
     }

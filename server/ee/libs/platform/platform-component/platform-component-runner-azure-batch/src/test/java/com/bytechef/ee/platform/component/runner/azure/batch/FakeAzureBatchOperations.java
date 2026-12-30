@@ -39,6 +39,7 @@ class FakeAzureBatchOperations implements AzureBatchOperations {
     final Map<String, Map<String, ?>> createdJobs = new LinkedHashMap<>();
     final Map<String, Map<String, ?>> createdTasks = new LinkedHashMap<>();
     int openCount;
+    final Deque<IOException> pollFailures = new ArrayDeque<>();
     final Map<String, BatchTask> tasks = new HashMap<>();
     final Deque<BatchTask> taskSnapshots = new ArrayDeque<>();
     final List<Duration> validities = new ArrayList<>();
@@ -114,7 +115,13 @@ class FakeAzureBatchOperations implements AzureBatchOperations {
     }
 
     @Override
-    public @Nullable BatchTask getTask(String jobId, String taskId) {
+    public @Nullable BatchTask getTask(String jobId, String taskId) throws IOException {
+        IOException exception = pollFailures.poll();
+
+        if (exception != null) {
+            throw exception;
+        }
+
         if (taskSnapshots.isEmpty()) {
             return tasks.get(jobId);
         }

@@ -1,6 +1,7 @@
 dependencies {
     implementation("org.slf4j:slf4j-api")
     implementation("org.springframework:spring-context")
+    implementation(project(":server:ee:libs:platform:platform-component:platform-component-runner-virtual-machine"))
     implementation(project(":server:libs:core:commons:commons-util"))
     implementation(project(":server:libs:platform:platform-api"))
     implementation(project(":server:libs:platform:platform-component:platform-component-runner:platform-component-runner-api"))

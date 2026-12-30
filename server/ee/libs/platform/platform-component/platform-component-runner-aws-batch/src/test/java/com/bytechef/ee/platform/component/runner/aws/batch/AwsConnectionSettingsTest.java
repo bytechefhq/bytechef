@@ -82,16 +82,16 @@ class AwsConnectionSettingsTest {
                 "accessKeyId", "a", "secretAccessKey", "s", "region", "eu-west-1", "roleArn",
                 "arn:aws:iam::123456789012:role/bytechef"));
 
-        withRole.validateBudget(Duration.ofHours(11)
+        withRole.validateBudget("aws-batch", Duration.ofHours(11)
             .plusMinutes(50));
 
-        assertThatThrownBy(() -> withRole.validateBudget(Duration.ofHours(11)
+        assertThatThrownBy(() -> withRole.validateBudget("aws-batch", Duration.ofHours(11)
             .plusMinutes(51)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("12 hours");
 
         settings(Map.of("accessKeyId", "a", "secretAccessKey", "s", "region", "eu-west-1"))
-            .validateBudget(Duration.ofHours(48));
+            .validateBudget("aws-batch", Duration.ofHours(48));
     }
 
     @Test

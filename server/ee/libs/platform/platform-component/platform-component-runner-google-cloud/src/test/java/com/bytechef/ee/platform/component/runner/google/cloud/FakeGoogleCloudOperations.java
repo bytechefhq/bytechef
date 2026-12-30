@@ -9,6 +9,9 @@ package com.bytechef.ee.platform.component.runner.google.cloud;
 
 import com.google.api.services.batch.v1.model.Job;
 import com.google.api.services.batch.v1.model.Task;
+import com.google.api.services.compute.model.Instance;
+import com.google.api.services.compute.model.Metadata;
+import com.google.api.services.compute.model.Operation;
 import com.google.api.services.run.v2.model.GoogleCloudRunV2Execution;
 import com.google.api.services.run.v2.model.GoogleCloudRunV2Job;
 import com.google.api.services.run.v2.model.GoogleCloudRunV2Task;
@@ -42,6 +45,8 @@ public class FakeGoogleCloudOperations implements GoogleCloudOperations {
     public final Deque<GoogleCloudRunV2Execution> executionSnapshots = new ArrayDeque<>();
     public @Nullable IOException failCreate;
     public final Deque<IOException> pollFailures = new ArrayDeque<>();
+    public final Map<String, Instance> instances = new LinkedHashMap<>();
+    public final Deque<Operation> instanceOperations = new ArrayDeque<>();
     public final List<String> logFilters = new ArrayList<>();
     public final List<String> logLines = new ArrayList<>();
     public final Map<String, byte[]> objects = new HashMap<>();
@@ -197,6 +202,81 @@ public class FakeGoogleCloudOperations implements GoogleCloudOperations {
     @Override
     public void deleteRunJob(String name) {
         calls.add("deleteRunJob " + name);
+    }
+
+    @Override
+    public Operation insertInstance(String projectId, String zone, Instance instance) throws IOException {
+        calls.add("insertInstance " + projectId + " " + zone + " " + instance.getName());
+
+        if (failCreate != null) {
+            throw failCreate;
+        }
+
+        instances.put(instance.getName(), instance);
+
+        return done();
+    }
+
+    @Override
+    public Operation getZoneOperation(String projectId, String zone, String name) {
+        return instanceOperations.remove();
+    }
+
+    @Override
+    public @Nullable Instance getInstance(String projectId, String zone, String name) {
+        return instances.get(name);
+    }
+
+    @Override
+    public List<Instance> listInstances(String projectId, String zone, String filter) {
+        calls.add("listInstances " + filter);
+
+        return List.copyOf(instances.values());
+    }
+
+    @Override
+    public Operation setInstanceMetadata(String projectId, String zone, String name, Metadata metadata) {
+        calls.add("setInstanceMetadata " + name);
+
+        instances.get(name)
+            .setMetadata(metadata);
+
+        return done();
+    }
+
+    @Override
+    public Operation startInstance(String projectId, String zone, String name) {
+        calls.add("startInstance " + name);
+
+        return done();
+    }
+
+    @Override
+    public Operation resetInstance(String projectId, String zone, String name) {
+        calls.add("resetInstance " + name);
+
+        return done();
+    }
+
+    @Override
+    public void stopInstance(String projectId, String zone, String name) {
+        calls.add("stopInstance " + name);
+    }
+
+    @Override
+    public void deleteInstance(String projectId, String zone, String name) {
+        calls.add("deleteInstance " + name);
+
+        instances.remove(name);
+    }
+
+    @Override
+    public String readSerialPort(String projectId, String zone, String name) {
+        return "the console of " + name;
+    }
+
+    private Operation done() {
+        return instanceOperations.isEmpty() ? new Operation().setStatus("DONE") : instanceOperations.remove();
     }
 
     private void failPoll() throws IOException {

@@ -18,6 +18,7 @@ import com.bytechef.platform.component.runner.TaskRunnerConnection;
 import com.bytechef.platform.component.runner.TaskRunnerRequest;
 import com.bytechef.platform.component.runner.remote.CleanupMode;
 import com.bytechef.platform.component.runner.remote.Deadline;
+import com.bytechef.platform.component.runner.remote.RemoteCallRetry;
 import com.bytechef.platform.component.runner.remote.RemoteJobContext;
 import com.bytechef.platform.component.runner.remote.RemoteJobExit;
 import com.bytechef.platform.component.runner.remote.RemoteJobHandle;
@@ -104,7 +105,7 @@ public class AzureBatchTaskRunnerBackend implements RemoteTaskRunnerBackend {
 
     @Override
     public void validate(TaskRunnerRequest request, RemoteJobContext context) {
-        connectionSettings(context).validate();
+        connectionSettings(context).validateBatch();
 
         AzureBatchRunnerSettings.of(request.languageId(), request.runnerParameters());
         AzureBatchRunnerSettings.completionCheckInterval(request.runnerParameters());
@@ -211,12 +212,16 @@ public class AzureBatchTaskRunnerBackend implements RemoteTaskRunnerBackend {
         Duration pollInterval = pollInterval(context.runnerParameters());
         String jobId = handle.id();
 
+        RemoteCallRetry remoteCallRetry = new RemoteCallRetry(
+            pollInterval, completionDeadline, AzureHttpClient::isTransient);
+
         TaskFile stdout = new TaskFile(jobId, "stdout.txt", logSink::appendStdout);
         TaskFile stderr = new TaskFile(jobId, "stderr.txt", logSink::appendStderr);
 
         try (AzureBatchOperations operations = operations(context)) {
             while (true) {
-                BatchTask task = operations.getTask(jobId, AzureBatchJobFactory.TASK_ID);
+                BatchTask task = remoteCallRetry.call(
+                    () -> operations.getTask(jobId, AzureBatchJobFactory.TASK_ID));
 
                 if (task == null) {
                     throw new IllegalStateException("The azure-batch job %s disappeared".formatted(jobId));

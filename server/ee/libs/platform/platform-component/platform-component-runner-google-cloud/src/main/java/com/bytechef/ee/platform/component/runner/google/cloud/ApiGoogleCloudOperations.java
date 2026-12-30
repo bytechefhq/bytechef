@@ -26,6 +26,12 @@ import com.google.api.services.batch.v1.model.Job;
 import com.google.api.services.batch.v1.model.ListJobsResponse;
 import com.google.api.services.batch.v1.model.ListTasksResponse;
 import com.google.api.services.batch.v1.model.Task;
+import com.google.api.services.compute.Compute;
+import com.google.api.services.compute.model.Instance;
+import com.google.api.services.compute.model.InstanceList;
+import com.google.api.services.compute.model.Metadata;
+import com.google.api.services.compute.model.Operation;
+import com.google.api.services.compute.model.SerialPortOutput;
 import com.google.api.services.logging.v2.Logging;
 import com.google.api.services.logging.v2.model.ListLogEntriesRequest;
 import com.google.api.services.logging.v2.model.ListLogEntriesResponse;
@@ -72,6 +78,7 @@ final class ApiGoogleCloudOperations implements GoogleCloudOperations {
 
     private final Batch batch;
     private final CloudRun cloudRun;
+    private final Compute compute;
     private final Logging logging;
     private final Storage storage;
     private final HttpTransport httpTransport;
@@ -104,6 +111,8 @@ final class ApiGoogleCloudOperations implements GoogleCloudOperations {
         CloudRun.Builder cloudRunBuilder = new CloudRun.Builder(httpTransport, jsonFactory, requestInitializer)
             .setApplicationName(APPLICATION_NAME)
             .setRootUrl("https://" + region + "-run.googleapis.com/");
+        Compute.Builder computeBuilder = new Compute.Builder(httpTransport, jsonFactory, requestInitializer)
+            .setApplicationName(APPLICATION_NAME);
         Logging.Builder loggingBuilder = new Logging.Builder(httpTransport, jsonFactory, requestInitializer)
             .setApplicationName(APPLICATION_NAME);
         Storage.Builder storageBuilder = new Storage.Builder(httpTransport, jsonFactory, requestInitializer)
@@ -112,6 +121,7 @@ final class ApiGoogleCloudOperations implements GoogleCloudOperations {
         if (rootUrl != null) {
             batchBuilder.setRootUrl(rootUrl);
             cloudRunBuilder.setRootUrl(rootUrl);
+            computeBuilder.setRootUrl(rootUrl);
             loggingBuilder.setRootUrl(rootUrl);
             storageBuilder.setRootUrl(rootUrl);
         }
@@ -119,6 +129,7 @@ final class ApiGoogleCloudOperations implements GoogleCloudOperations {
         this.httpTransport = httpTransport;
         this.batch = batchBuilder.build();
         this.cloudRun = cloudRunBuilder.build();
+        this.compute = computeBuilder.build();
         this.logging = loggingBuilder.build();
         this.storage = storageBuilder.build();
         this.urlSigner = new GoogleCloudStorageUrlSigner(serviceAccountSigner, Clock.systemUTC());
@@ -374,6 +385,95 @@ final class ApiGoogleCloudOperations implements GoogleCloudOperations {
             .jobs()
             .delete(name)
             .execute());
+    }
+
+    @Override
+    public Operation insertInstance(String projectId, String zone, Instance instance) throws IOException {
+        return compute.instances()
+            .insert(projectId, zone, instance)
+            .execute();
+    }
+
+    @Override
+    public Operation getZoneOperation(String projectId, String zone, String name) throws IOException {
+        return compute.zoneOperations()
+            .get(projectId, zone, name)
+            .execute();
+    }
+
+    @Override
+    public @Nullable Instance getInstance(String projectId, String zone, String name) throws IOException {
+        return orNull(() -> compute.instances()
+            .get(projectId, zone, name)
+            .execute());
+    }
+
+    @Override
+    public List<Instance> listInstances(String projectId, String zone, String filter) throws IOException {
+        List<Instance> instances = new ArrayList<>();
+        String pageToken = null;
+
+        do {
+            InstanceList instanceList = compute.instances()
+                .list(projectId, zone)
+                .setFilter(filter)
+                .setMaxResults((long) PAGE_SIZE)
+                .setPageToken(pageToken)
+                .execute();
+
+            addAll(instances, instanceList.getItems());
+
+            pageToken = instanceList.getNextPageToken();
+        } while (hasNext(pageToken));
+
+        return instances;
+    }
+
+    @Override
+    public Operation setInstanceMetadata(String projectId, String zone, String name, Metadata metadata)
+        throws IOException {
+
+        return compute.instances()
+            .setMetadata(projectId, zone, name, metadata)
+            .execute();
+    }
+
+    @Override
+    public Operation startInstance(String projectId, String zone, String name) throws IOException {
+        return compute.instances()
+            .start(projectId, zone, name)
+            .execute();
+    }
+
+    @Override
+    public Operation resetInstance(String projectId, String zone, String name) throws IOException {
+        return compute.instances()
+            .reset(projectId, zone, name)
+            .execute();
+    }
+
+    @Override
+    public void stopInstance(String projectId, String zone, String name) throws IOException {
+        orNull(() -> compute.instances()
+            .stop(projectId, zone, name)
+            .execute());
+    }
+
+    @Override
+    public void deleteInstance(String projectId, String zone, String name) throws IOException {
+        orNull(() -> compute.instances()
+            .delete(projectId, zone, name)
+            .execute());
+    }
+
+    @Override
+    public String readSerialPort(String projectId, String zone, String name) throws IOException {
+        SerialPortOutput serialPortOutput = orNull(() -> compute.instances()
+            .getSerialPortOutput(projectId, zone, name)
+            .execute());
+
+        return serialPortOutput == null || serialPortOutput.getContents() == null
+            ? "" : serialPortOutput.getContents();
     }
 
     @Override

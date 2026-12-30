@@ -36,7 +36,7 @@ public final class GoogleCloudErrors {
      * The status and Google's own message, which says what is missing: an API to enable, a permission or an image. The
      * full exception text also holds the request URL, so it is not used.
      */
-    static String describe(HttpResponseException exception) {
+    public static String describe(HttpResponseException exception) {
         String message = null;
 
         if (exception instanceof GoogleJsonResponseException googleJsonResponseException) {
