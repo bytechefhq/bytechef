@@ -365,8 +365,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   `needs list` shows the draft: its needs, whether they are accepted and its commit. Both commands need `APP_MANAGE` in
   DEVELOPMENT.
 
-  The file has up to four groups, each keyed by the key the app's code uses. An app that runs on its own host may use all
-  four: `workflows`, `connections`, `apiCollections` and `tables` (below):
+  The file has up to five groups, each keyed by the key the app's code uses. An app that runs on its own host may use all
+  five: `workflows`, `agents`, `connections`, `apiCollections` and `tables` (below):
 
   ```json
   {
@@ -374,6 +374,12 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
       "onboard": {
         "projectUuid": "0f7c1c5e-3d0b-4a53-9a0e-6f0f5b0c2d11",
         "workflowUuid": "5b1f7a52-8a0d-4a0e-b1a4-2f8f7f3f9c22"
+      }
+    },
+    "agents": {
+      "helper": {
+        "projectUuid": "0f7c1c5e-3d0b-4a53-9a0e-6f0f5b0c2d11",
+        "workflowUuid": "9c2d4e60-51b7-4f0e-8a53-1d7e6b2f4c18"
       }
     },
     "connections": {
@@ -398,7 +404,11 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   of a workflow need are optional JSON objects. `endpoints` names the endpoints the app may call, and none when it is
   empty. A connection need takes `proxyEnabled` and `proxyAllowedMethods` too.
 
-  An app that runs in ByteChef uses only `workflows` and `tables`. A table need names its columns with their types and the
+  `agents` names the AI agents the app uses, by the project and the workflow of the agent. Everyone who can open the app
+  can use the agent's tools through it. The app cannot show a chat yet. A file without `agents` keeps the app's agents,
+  and the command names them; an empty `agents` object removes them.
+
+  An app that runs in ByteChef uses only `workflows`, `agents` and `tables`. A table need names its columns with their types and the
   operations; the app reads, filters and sorts only by the named columns and `id`:
 
   ```json
@@ -427,14 +437,16 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   nowhere else. For every other file, a `.jar` included, it saves nothing and prints the `commit set` command to run
   first. The commit stays set when the publish is refused afterwards, and the message says so.
 - `preview set` fills the preview's accepted needs (a key without an accepted need is refused), by key:
-  `--table key=dataTableId`, `--connection key=connectionId`, `--api-collection key=apiCollectionId` and `--deployment key=projectDeploymentId` for a workflow of another
-  project, each a comma-separated list or a repeated option. A key that is listed twice is refused. Choices not passed stay
-  as they are. Workflows of the app's own project take no choice: `--workflow-deployment <id>` names the DEVELOPMENT deployment of that project the preview calls them in, and
+  `--table key=dataTableId`, `--connection key=connectionId`, `--api-collection key=apiCollectionId`,
+  `--deployment key=projectDeploymentId` for a workflow of another project and `--agent-deployment
+  key=projectDeploymentId` for an agent of another project, each a comma-separated list or a repeated option. A key that
+  is listed twice is refused. Choices not passed stay as they are. Workflows and agents of the app's own project take no
+  choice: `--workflow-deployment <id>` names the DEVELOPMENT deployment of that project the preview calls them in, and
   `--sign-in NONE|OPTIONAL|REQUIRED` sets the preview's sign-in mode. When the choices were saved and the sign-in mode
   was not, the message says so.
 - `confirm --project-deployment <id> --version <project version>` confirms the app's needs in that deployment for that
-  version, filling each with `--table`, `--connection`, `--api-collection` and `--deployment` as in `preview set`. It
-  needs `APP_MANAGE` there. The app stays off until a person switches it on, on the **Apps** tab of the deployment; no
+  version, filling each with `--table`, `--connection`, `--api-collection`, `--deployment` and `--agent-deployment` as in
+  `preview set`. It needs `APP_MANAGE` there. The app stays off until a person switches it on, on the **Apps** tab of the deployment; no
   command does that. For an app that runs on its own host it then prints a warning on standard error for each data table
   that whoever the app lets in can reach, for each linked table whose entries people can search to choose one, and for
   each table that needs sign-in while the app's sign-in is `NONE`. A table the live version uses is described by what
@@ -445,8 +457,8 @@ bytechef automation app release cancel --app-id 42 --project-deployment 15 --env
   `instance update` and `instance deployment-settings` use the linked instance when it belongs to a deployment, or else
   the app's only deployed instance in the profile's environment and workspace. They never address the preview.
 - `project publish --allow-outdated-content` and `--allow-missing-workflows` read the project's publish review, print
-  each app that changed since it was accepted, or that needs a workflow the version does not have, and acknowledge
-  exactly those apps. A changed app is published as it was last accepted: the changes made since are left out. Without
+  each app that changed since it was accepted, or that needs a workflow or an agent the version does not have, and
+  acknowledge exactly those apps. A changed app is published as it was last accepted: the changes made since are left out. Without
   them such an app stops the publish with a conflict. `project deploy` takes `--allow-outdated-content` too, with
   `--project-id` naming the project when the CLI cannot find it by its name. An app that was never accepted does not stop
   the publish: it is left out of the version, and the command names it. An app whose source the AI Hub assistant wrote and

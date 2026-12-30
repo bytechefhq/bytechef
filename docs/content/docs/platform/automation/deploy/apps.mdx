@@ -5,15 +5,16 @@ ee: true
 ---
 
 An app is a web application, often built by a coding agent, that reaches third-party systems only through ByteChef. The
-app never holds a credential. ByteChef runs the actions, tools, API endpoints and workflows the app needs.
+app never holds a credential. ByteChef runs the actions, tools, API endpoints, workflows and agents the app needs.
 
 An app belongs to a **project**. It ships with the project's versions and runs wherever the project is deployed:
 
-- **The draft** is the app's current state in Development. It holds the app's **needs**: the workflows, data tables,
-  connections and API collections its code calls, each under a key. It also holds the git commit of the app's code, or
-  the source of an app that runs in ByteChef. Publishing the project writes a version of the app from the accepted draft.
-- **The preview** is the app's instance in Development. It fills each need with a workflow deployment, data table,
-  connection or API collection of Development, so the app can be built and tried before it is published.
+- **The draft** is the app's current state in Development. It holds the app's **needs**: the workflows, agents, data
+  tables, connections and API collections the app uses, each under a key. It also holds the git commit of the app's code,
+  or the source of an app that runs in ByteChef. Publishing the project writes a version of the app from the accepted
+  draft.
+- **The preview** is the app's instance in Development. It fills each need with a workflow or agent deployment, data
+  table, connection or API collection of Development, so the app can be built and tried before it is published.
 - **Every deployment of the project** has its own instance of the app, with its own sign-in mode and filled needs. An
   app that runs on its own host also has its own URL, secret key and hosting there.
 
@@ -31,12 +32,13 @@ You choose **Where it runs** when you create the app, and it cannot be changed l
 
 | Choice | What it means | What the app can need |
 |---|---|---|
-| **Runs on its own host** | You host the app yourself. It calls ByteChef with the secret key of its instance. | Workflows, data tables, connections and API collections |
-| **Runs in ByteChef** | ByteChef serves the app and runs its source. It has no key, no URL to set and no releases. | Workflows and data tables |
+| **Runs on its own host** | You host the app yourself. It calls ByteChef with the secret key of its instance. | Workflows, agents, data tables, connections and API collections |
+| **Runs in ByteChef** | ByteChef serves the app and runs its source. It has no key, no URL to set and no releases. | Workflows, agents and data tables |
 
 The host of an app that runs on its own host is set later, for each project deployment. See
 [Set up the provider once](#set-up-the-provider-once). When such an app uses data tables, read
-[who sees the rows](#data-tables-of-an-app-on-its-own-host) first.
+[who sees the rows](#data-tables-of-an-app-on-its-own-host) first. When an app uses an agent, read
+[who can use its tools](#agents-that-an-app-uses) first.
 
 ## Who can do what
 
@@ -50,7 +52,7 @@ A member holds four scopes through their workspace role in an environment:
 | `APP_MANAGE` | Admin | Creating, editing and deleting apps, accepting needs, the preview, confirming and withdrawing needs in a deployment, address and sign-in, configuration, deployment settings, sharing and keys |
 
 A role applies to one environment, so the same member can manage an app in Development and only view it in Production.
-Creating an app needs `APP_MANAGE` in Development. Suspending or activating one needs it in every environment. A coding
+Creating an app needs `APP_MANAGE` in Development. Adding an agent to an app also needs `AGENT_VIEW`. Suspending or activating one needs it in every environment. A coding
 agent acts with the rights of the user who owns its API key.
 
 The draft, the needs, the preview and the activity on the app page are shown only to members with `APP_MANAGE` in
@@ -65,7 +67,9 @@ Development. Everyone else sees the published versions there.
 ## Build an app in AI Hub
 
 You can describe an app in the [AI Hub](/platform/automation/build/hub) chat, and the assistant builds it with you. It
-builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows.
+builds apps that **run in ByteChef**: pages with forms and lists that work with your data tables and workflows. The
+assistant can't add an [agent](#agents-that-an-app-uses) to an app yet. A person adds it on the app's page, and the
+assistant keeps it when it changes the app.
 
 A workspace **Admin** in Development can do all of this. With a custom role you need these scopes in Development. Every
 step needs the first two rows, and the other rows add to them:
@@ -429,12 +433,73 @@ The needs of the app's draft, one per key:
   [Files in an app that ByteChef runs](#files-in-an-app-that-bytechef-runs) and
   [Files in an app on its own host](#files-in-an-app-on-its-own-host).
 - A **workflow** need names the Call-workflow workflow the app starts.
+- An **agent** need names the [AI agent](/platform/automation/build/ai-agents) the app uses. See
+  [Agents that an app uses](#agents-that-an-app-uses).
 
 **Save and accept needs** saves the needs and accepts them in one step.
 
 - **Administrator:** edits and accepts the needs.
 - **Agent:** sets them with `bytechef automation app needs set`, and reads them with `bytechef automation app needs list`.
   Both need `APP_MANAGE`. The needs stay unaccepted unless the agent passes `--accept`.
+
+### Agents that an app uses
+
+An app can use the AI agents of its own project and of other projects. Click **Add agent** in the app's needs and choose
+one. An app that already uses an agent as a workflow keeps working, but agents are not offered under workflows any more.
+
+**The app cannot show a chat yet.** For now you can choose the agents of an app, confirm them and see what they can do.
+
+**Everyone who can open the app can use the agent's tools through it.** They need no rights on the agent, its tools or
+its connections. Everyone reaches the same data: the agent doesn't limit what it reads to the person who uses the app. So
+read the list of tools before you add an agent.
+
+- **Who may add an agent.** You need `APP_MANAGE` in Development, access to the agent's project and `AGENT_VIEW` in it.
+- **Where the list is.** What the agent can do is shown below the agent in the needs, in the preview, when you confirm
+  the needs and in the panel of the deployed app. You see it with `AGENT_VIEW` in the agent's project. Without it you
+  see only the agent's name.
+- **Later changes count at once.** When somebody adds a tool to the agent and deploys it, the app has that tool without
+  asking you again. The list always shows the current tools.
+
+The list says what holds a tool back:
+
+| Text | Meaning |
+|---|---|
+| **asks first** | A person must approve every call. |
+| **may ask first** | Some calls need an approval. It depends on the condition of an agent rule, or on the permission that a tool of an MCP server has. |
+| **blocked**, **may be blocked** | An agent rule blocks every call, or the calls that its condition fits. |
+
+For an MCP server the list names the server and not its tools. An agent that the agent calls is listed with its own
+tools.
+
+In an app, an agent keeps no notes between conversations and can't change skills. See
+[Workflows that an app runs](#workflows-that-an-app-runs).
+
+**Own project or another one.** An agent of the app's own project needs no deployment to choose: it runs in the
+deployment that the app belongs to, in the version that is deployed there. For an agent of another project you choose the
+deployment that runs it, in the preview and in each deployment of the app.
+
+**When the agent goes away.** Deleting an agent or a workflow does not warn that an app uses it. The app's settings and
+the check before publishing show it afterwards. The app keeps the need until you take it out, and you can't save the
+needs before you do.
+
+A [code project](/platform/automation/build/workflows/code-workflows) brings no agents when it is exported or duplicated. An app in
+such a project can use agents of other projects.
+
+- **Agent:** `needs set --file` takes `agents`, keyed by the key the app uses:
+
+  ```json
+  {
+    "agents": {
+      "helper": {
+        "projectUuid": "0f7c1c5e-3d0b-4a53-9a0e-6f0f5b0c2d11",
+        "workflowUuid": "9c2d4e60-51b7-4f0e-8a53-1d7e6b2f4c18"
+      }
+    }
+  }
+  ```
+
+  A file without `agents` keeps the app's agents, and the command names them. An empty `agents` object removes them. The
+  same holds for the management API.
 
 ### Preview
 
@@ -462,6 +527,9 @@ The preview has no address and no deployment settings: users sign in to it throu
 
 - **Agent:** `bytechef automation app preview set` fills the needs by key and sets the sign-in, and
   `bytechef automation app key rotate --preview --env-file .env.local` writes a new key without printing it.
+  `--agent-deployment <key>=<project deployment id>` chooses the deployment for an agent of another project.
+
+In the preview the tools of an agent act for real: a message is sent and a row is changed.
 
 ### Versions and Activity
 
@@ -635,7 +703,7 @@ Publishing the project reviews its apps first:
 | It was never accepted | It is left out of the version. The publish goes on, and the review names the app. |
 | Its draft changed since it was accepted | The publish stops until you select **Publish with the last accepted version**. The later changes are left out. |
 | The AI Hub assistant wrote its source and nobody has read it | The publish stops until a person with `APP_MANAGE` in Development reads the source and selects **I have read this source**. Publishing from Git or with an API key cannot confirm this. |
-| It needs a workflow the version does not have | The publish stops until you select **Publish anyway**. Its calls to that workflow fail. |
+| It needs a workflow or an agent the version does not have | The publish stops until you select **Publish anyway**. Its calls to that workflow or agent fail. |
 
 To publish the changes of a changed app, accept its draft first. The review also warns when an app's needs were accepted
 after its source, because the last accepted version may not fit together then.
@@ -649,7 +717,7 @@ are saved, nothing is published, and a warning names the app.
   `bytechef automation app commit set --sha <full hash> --ref <branch>`, or with `--app-commit <full hash>` and
   `--app-ref <branch>` on `bytechef automation project publish`. A release on Vercel needs the ref. Without one, the ref
   stored on the draft is kept. `--allow-outdated-content` and `--allow-missing-workflows` on the publish list each
-  affected app and acknowledge exactly those.
+  affected app and acknowledge exactly those. The second one covers missing agents too.
 
 ## Apps in a project deployment
 
@@ -662,7 +730,8 @@ for the next step (**Set up** or **Retry**), an icon that opens the app, and a s
 An app runs in a deployment only after a person confirmed its needs for the deployed version and switched it on:
 
 1. Click **Set up** on the app's row. It is shown while a need is missing.
-2. Choose what fills each need in the deployment's environment, and click **Confirm**. This needs `APP_MANAGE`.
+2. Choose what fills each need in the deployment's environment, and click **Confirm**. This needs `APP_MANAGE`. A
+   workflow or an agent of the app's own project needs no choice, but you still confirm it once.
 3. Turn on the switch on the row. This needs `APP_DEPLOY`. The switch stays disabled until every need is confirmed.
 4. Turn on the deployment too, if it is off.
 
@@ -670,8 +739,8 @@ A new deployment in Development starts with the choices of the preview.
 
 When you move the deployment to another version, the dialog checks the apps that are switched on. You cannot save while one
 of them has a need the new version added or widened and nobody confirmed. Click **Confirm needs** in the dialog to confirm
-it. The dialog also warns, without stopping you, when an app is not in the new version, or when a workflow an app calls is
-missing, switched off or takes a different input.
+it. The dialog also warns, without stopping you, when an app is not in the new version, when a workflow an app calls is
+missing, switched off or takes a different input, or when an agent an app uses is missing or switched off.
 
 The agent's equivalent of confirming is
 `bytechef automation app confirm --app-id <id> --project-deployment <id> --version <version>`. There is no command for the
@@ -680,17 +749,17 @@ switch.
 ### Workflows that an app runs
 
 A workflow that an app starts differs from the same workflow started in another way. It makes no difference whether the
-app calls the workflow directly or through an API collection:
+app calls the workflow directly or through an API collection. An agent that an app uses follows the same rules:
 
-- **No memory.** An agent in the workflow can't read or write
+- **No notes.** An agent can't read or write
   [Auto Memory](/platform/automation/build/workflows/ai/agent/agent-utils#auto-memory).
 - **No changes of skills.** The workflow and its agents can use skills but can't create, change or delete them.
 - **Approvals of agent rules.** The person who used the app can't approve a call that an agent rule holds back in that
   run. Another person has to. When nobody is signed in to an app on its own host, ByteChef doesn't know who started the
   run and can't apply this.
 
-The first two also hold for the workflows and agents that the workflow calls. If ByteChef can't read the run, there is no
-memory and skills can't be changed.
+The first two also hold for the workflows and agents that the workflow or agent calls. If ByteChef can't read the run,
+there are no notes and skills can't be changed.
 
 <Callout title="Apps that exist already">
     If a workflow of your app used Auto Memory or changed skills, it no longer does when the app runs it. Started by a
