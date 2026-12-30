@@ -149,6 +149,11 @@ public class CustomComponentFacadeImpl implements CustomComponentFacade {
     public CustomComponentDefinitionRecord getCustomComponentDefinition(Long id) {
         CustomComponent customComponent = customComponentService.getCustomComponent(id);
 
+        if (!javaEnabled && customComponent.getLanguage() == Language.JAVA) {
+            throw new ConfigurationException(
+                "Java custom components are disabled", CustomComponentErrorType.JAVA_CUSTOM_COMPONENT_DISABLED);
+        }
+
         URL componentUrl = customComponentFileStorage.getCustomComponentFileURL(customComponent.getComponent());
 
         ComponentDefinition componentDefinition = ComponentHandlerLoader.loadComponentDefinition(

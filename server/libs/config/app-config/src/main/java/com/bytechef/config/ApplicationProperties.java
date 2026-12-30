@@ -4411,9 +4411,9 @@ public class ApplicationProperties implements InitializingBean {
             public static class Java {
 
                 /**
-                 * Whether uploading of Java (jar) custom components is enabled. When disabled, Java custom component
-                 * upload requests are rejected while other languages and previously uploaded Java custom components
-                 * keep working.
+                 * Whether Java (jar) custom components are enabled. When disabled, Java custom component upload
+                 * requests are rejected and stored Java custom components are not loaded, while other languages keep
+                 * working.
                  */
                 private boolean enabled;
 
