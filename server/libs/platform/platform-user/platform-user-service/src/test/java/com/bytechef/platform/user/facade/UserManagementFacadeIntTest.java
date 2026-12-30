@@ -31,6 +31,7 @@ import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
+import com.bytechef.platform.user.exception.SelfDeletionException;
 import com.bytechef.platform.user.facade.UserManagementFacade.UserWithAuthorities;
 import com.bytechef.platform.user.facade.UserManagementFacade.UsersWithAuthorities;
 import com.bytechef.platform.user.repository.AuthorityRepository;
@@ -270,6 +271,19 @@ class UserManagementFacadeIntTest {
     }
 
     @Test
+    void testDeleteUserRefusesTheCurrentUser() {
+        User currentUser = saveUser(
+            "test-" + AuthorityConstants.ADMIN, "self@example.com", AuthorityConstants.ADMIN);
+
+        saveUser("other-admin", "other-admin@example.com", AuthorityConstants.ADMIN);
+
+        assertThatThrownBy(() -> userManagementFacade.deleteUser(currentUser.getLogin()))
+            .isInstanceOf(SelfDeletionException.class);
+
+        assertThat(userRepository.findByLogin(currentUser.getLogin())).isPresent();
+    }
+
+    @Test
     void testUpdateUserRoleKeepsAUserDeactivatedOnAnotherNodeDeactivated() {
         User user = saveUser("demoted", "demoted@example.com");
 
@@ -307,7 +321,11 @@ class UserManagementFacadeIntTest {
     }
 
     private User saveUser(String login, String email) {
-        Authority userAuthority = authorityRepository.findByName(AuthorityConstants.USER)
+        return saveUser(login, email, AuthorityConstants.USER);
+    }
+
+    private User saveUser(String login, String email, String authorityName) {
+        Authority userAuthority = authorityRepository.findByName(authorityName)
             .orElseThrow();
 
         User user = new User();

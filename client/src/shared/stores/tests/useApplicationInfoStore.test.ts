@@ -45,6 +45,29 @@ describe('applicationInfoStore', () => {
     });
 
     describe('getApplicationInfo', () => {
+        it('reads whether the organization can be deleted and for how long its data is kept', async () => {
+            mockActuatorInfo({
+                ...ACTUATOR_INFO,
+                tenant: {deletion: {enabled: 'true', gracePeriodSeconds: '1209600'}},
+            });
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().tenant).toEqual({
+                deletion: {enabled: true, gracePeriodSeconds: 1209600},
+            });
+        });
+
+        it('does not offer the deletion of the organization when the server says nothing about it', async () => {
+            mockActuatorInfo(ACTUATOR_INFO);
+
+            await applicationInfoStore.getState().getApplicationInfo();
+
+            expect(applicationInfoStore.getState().tenant).toEqual({
+                deletion: {enabled: false, gracePeriodSeconds: 0},
+            });
+        });
+
         it('maps the docs URLs from the actuator info', async () => {
             mockActuatorInfo({
                 ...ACTUATOR_INFO,

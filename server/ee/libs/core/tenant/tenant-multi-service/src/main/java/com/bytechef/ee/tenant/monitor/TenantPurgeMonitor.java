@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -37,6 +38,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnCoordinator
 @ConditionalOnEEVersion
+@ConditionalOnBooleanProperty("bytechef.tenant.deletion.enabled")
 @ConditionalOnMultiTenant
 public class TenantPurgeMonitor {
 

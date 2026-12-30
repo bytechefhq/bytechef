@@ -7119,9 +7119,29 @@ public class ApplicationProperties implements InitializingBean {
         }
 
         /**
+         * Deletion of a tenant by its administrator
+         */
+        private Deletion deletion = new Deletion();
+
+        /**
          * Tenancy mode
          */
         private Mode mode;
+
+        public Deletion getDeletion() {
+            return deletion;
+        }
+
+        public void setDeletion(Deletion deletion) {
+            this.deletion = deletion;
+        }
+
+        /**
+         * Returns whether an administrator can delete the tenant on this installation.
+         */
+        public boolean isDeletionAvailable() {
+            return mode == Mode.MULTI && deletion.isEnabled() && deletion.getGracePeriod() != null;
+        }
 
         public Mode getMode() {
             return mode;
@@ -7129,6 +7149,45 @@ public class ApplicationProperties implements InitializingBean {
 
         public void setMode(Mode mode) {
             this.mode = mode;
+        }
+
+        /**
+         * Deletion of a tenant by its administrator.
+         */
+        public static class Deletion {
+
+            /**
+             * Whether a tenant can be deleted. The application that enables it must contain everything that holds data
+             * of a tenant, because the purge runs inside it.
+             */
+            private boolean enabled;
+
+            /**
+             * Period between the request to delete a tenant, which stops it at once, and the purge of its data. A
+             * number without a unit is a number of days.
+             */
+            @DurationUnit(ChronoUnit.DAYS)
+            private Duration gracePeriod;
+
+            public boolean isEnabled() {
+                return enabled;
+            }
+
+            public void setEnabled(boolean enabled) {
+                this.enabled = enabled;
+            }
+
+            public Duration getGracePeriod() {
+                return gracePeriod;
+            }
+
+            public void setGracePeriod(Duration gracePeriod) {
+                if (gracePeriod != null && gracePeriod.isNegative()) {
+                    throw new IllegalArgumentException("The grace period of a tenant deletion cannot be negative");
+                }
+
+                this.gracePeriod = gracePeriod;
+            }
         }
     }
 
