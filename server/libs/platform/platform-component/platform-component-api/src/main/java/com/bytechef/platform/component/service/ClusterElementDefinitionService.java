@@ -124,6 +124,9 @@ public interface ClusterElementDefinitionService extends OperationDefinitionServ
 
     <T> T getClusterElement(String componentName, int componentVersion, String clusterElementName);
 
+    <T> T getClusterElement(
+        String componentName, int componentVersion, String clusterElementName, ClusterElementType clusterElementType);
+
     ClusterElementDefinition getClusterElementDefinition(String componentName, String clusterElementName);
 
     ClusterElementDefinition getClusterElementDefinition(

@@ -492,12 +492,29 @@ public class ClusterElementDefinitionServiceImpl implements ClusterElementDefini
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public <T> T getClusterElement(String componentName, int componentVersion, String clusterElementName) {
         ComponentClusterElementDefinitionResult result = getComponentClusterElementDefinition(
             componentName, componentVersion, clusterElementName);
 
-        Object clusterElement = result.clusterElementDefinition.getElement();
+        return getClusterElement(componentName, result.clusterElementDefinition);
+    }
+
+    @Override
+    public <T> T getClusterElement(
+        String componentName, int componentVersion, String clusterElementName, ClusterElementType clusterElementType) {
+
+        return getClusterElement(
+            componentName,
+            componentDefinitionRegistry.getClusterElementDefinition(
+                componentName, componentVersion, clusterElementName, clusterElementType));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T getClusterElement(
+        String componentName,
+        com.bytechef.component.definition.ClusterElementDefinition<?> clusterElementDefinition) {
+
+        Object clusterElement = clusterElementDefinition.getElement();
 
         if (clusterElement instanceof ModelFunction modelFunction) {
             return (T) toAiUsageRecordingModelFunction(componentName, modelFunction);
