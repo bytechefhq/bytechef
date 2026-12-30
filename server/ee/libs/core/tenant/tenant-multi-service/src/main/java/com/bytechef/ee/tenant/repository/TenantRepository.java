@@ -8,6 +8,7 @@
 package com.bytechef.ee.tenant.repository;
 
 import com.bytechef.ee.tenant.util.TenantUtils;
+import com.bytechef.platform.user.util.UserIdentifierUtils;
 import com.bytechef.tenant.TenantIdValidator;
 import com.bytechef.tenant.constant.TenantConstants;
 import com.bytechef.tenant.domain.Tenant;
@@ -127,46 +128,26 @@ public class TenantRepository {
         return tenants;
     }
 
+    /**
+     * Includes the tenants pending deletion, because their emails stay taken until the purge.
+     */
+    public List<String> findTenantIdsBySimilarUserEmail(String email) {
+        return getTenantIds(findUsersBySimilarEmail(email, findTenantIdsIncludingPendingDeletion()));
+    }
+
+    /**
+     * Includes the tenants pending deletion, because their logins stay taken until the purge.
+     */
+    public List<String> findTenantIdsBySimilarUserLogin(String login) {
+        return getTenantIds(findUsersBySimilarLogin(login, findTenantIdsIncludingPendingDeletion()));
+    }
+
     public List<String> findTenantIdsByUserEmail(String email) {
-        return findTenantIdsByUserEmail(email, findTenantIds());
-    }
-
-    public List<String> findTenantIdsByUserEmailIncludingPendingDeletion(String email) {
-        return findTenantIdsByUserEmail(email, findTenantIdsIncludingPendingDeletion());
-    }
-
-    private List<String> findTenantIdsByUserEmail(String email, List<String> tenantIds) {
-        List<String[]> rows = findTenantIdsByQueryWithParam(
-            "user",
-            tenantId -> "SELECT '%s' FROM %s.user u WHERE UPPER(u.email) = UPPER(?)".formatted(
-                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
-            email,
-            1, tenantIds);
-
-        return rows.stream()
-            .map(row -> row[0])
-            .collect(Collectors.toList());
+        return getTenantIds(filterSameIdentifier(findUsersBySimilarEmail(email, findTenantIds()), email));
     }
 
     public List<String> findTenantIdsByUserLogin(String login) {
-        return findTenantIdsByUserLogin(login, findTenantIds());
-    }
-
-    public List<String> findTenantIdsByUserLoginIncludingPendingDeletion(String login) {
-        return findTenantIdsByUserLogin(login, findTenantIdsIncludingPendingDeletion());
-    }
-
-    private List<String> findTenantIdsByUserLogin(String login, List<String> tenantIds) {
-        List<String[]> rows = findTenantIdsByQueryWithParam(
-            "user",
-            tenantId -> "SELECT '%s' FROM %s.user u WHERE UPPER(u.login) = UPPER(?)".formatted(
-                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
-            login,
-            1, tenantIds);
-
-        return rows.stream()
-            .map(row -> row[0])
-            .collect(Collectors.toList());
+        return getTenantIds(filterSameIdentifier(findUsersBySimilarLogin(login, findTenantIds()), login));
     }
 
     public List<Tenant> findTenants() {
@@ -403,6 +384,44 @@ public class TenantRepository {
         }
 
         return rows;
+    }
+
+    private static List<String[]> filterSameIdentifier(List<String[]> rows, String identifier) {
+        return rows.stream()
+            .filter(row -> UserIdentifierUtils.isSame(row[1], identifier))
+            .toList();
+    }
+
+    private List<String[]> findUsersBySimilarEmail(String email, List<String> tenantIds) {
+        if (email == null) {
+            return List.of();
+        }
+
+        return findTenantIdsByQueryWithParam(
+            "user",
+            tenantId -> "SELECT '%s', u.email FROM %s.user u WHERE UPPER(u.email) = UPPER(?)".formatted(
+                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
+            UserIdentifierUtils.normalize(email),
+            2, tenantIds);
+    }
+
+    private List<String[]> findUsersBySimilarLogin(String login, List<String> tenantIds) {
+        if (login == null) {
+            return List.of();
+        }
+
+        return findTenantIdsByQueryWithParam(
+            "user",
+            tenantId -> "SELECT '%s', u.login FROM %s.user u WHERE UPPER(u.login) = UPPER(?)".formatted(
+                tenantId, TenantUtils.getDatabaseSchema(tenantId)),
+            UserIdentifierUtils.normalize(login),
+            2, tenantIds);
+    }
+
+    private static List<String> getTenantIds(List<String[]> rows) {
+        return rows.stream()
+            .map(row -> row[0])
+            .collect(Collectors.toList());
     }
 
     private List<String> findTenantIdsWithTable(String tableName, List<String> tenantIds) {

@@ -101,6 +101,23 @@ class WorkflowChatHistoryTest {
     }
 
     @Test
+    void testAStoredRequestKeepsWhetherTheOthersWereAsked() {
+        for (boolean respondentsAsked : List.of(true, false)) {
+            Map<String, Object> approvalRequest = new HashMap<>(approvalRequest(RESUME_ID));
+
+            approvalRequest.put("respondentsAsked", respondentsAsked);
+
+            workflowChatHistory.appendRequest(THREAD_ID, "request-" + respondentsAsked, approvalRequest, JOB_ID);
+
+            assertThat(lastToolResult()).containsEntry("respondentsAsked", respondentsAsked);
+        }
+
+        workflowChatHistory.appendRequest(THREAD_ID, RESUME_ID, approvalRequest(RESUME_ID), JOB_ID);
+
+        assertThat(lastToolResult()).doesNotContainKey("respondentsAsked");
+    }
+
+    @Test
     void testAnExpiredRequestIsStillOpen() {
         Map<String, Object> approvalRequest = new HashMap<>(approvalRequest(RESUME_ID));
 

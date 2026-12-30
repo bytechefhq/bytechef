@@ -23,6 +23,7 @@ import static com.bytechef.component.definition.ComponentDsl.agentChannel;
 import static com.bytechef.component.definition.ComponentDsl.component;
 
 import com.bytechef.atlas.execution.service.JobService;
+import com.bytechef.automation.task.facade.ApprovalTaskFacade;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.chat.action.ChatResponseToRequestAction;
 import com.bytechef.component.chat.cluster.ChatApprovalChannel;
@@ -40,7 +41,9 @@ public class ChatComponentHandler implements ComponentHandler {
 
     private final ComponentDefinition componentDefinition;
 
-    public ChatComponentHandler(MessageBroker messageBroker, JobService jobService) {
+    public ChatComponentHandler(
+        ApprovalTaskFacade approvalTaskFacade, JobService jobService, MessageBroker messageBroker) {
+
         this.componentDefinition = component(CHAT)
             .title("Chat")
             .description("Actions and triggers for using with the chat widget.")
@@ -48,7 +51,7 @@ public class ChatComponentHandler implements ComponentHandler {
             .categories(ComponentCategory.HELPERS)
             .triggers(ChatNewRequestTrigger.TRIGGER_DEFINITION)
             .actions(ChatResponseToRequestAction.ACTION_DEFINITION)
-            .clusterElements(ChatApprovalChannel.of(messageBroker, jobService))
+            .clusterElements(ChatApprovalChannel.of(approvalTaskFacade, jobService, messageBroker))
             .agentChannels(
                 agentChannel(
                     CHAT, ChatNewRequestTrigger.TRIGGER_DEFINITION, ChatResponseToRequestAction.ACTION_DEFINITION)

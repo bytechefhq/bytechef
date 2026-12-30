@@ -31,6 +31,7 @@ import com.bytechef.ee.platform.user.scim.model.ScimUser;
 import com.bytechef.ee.platform.user.scim.web.authentication.ScimClientAuthentication;
 import com.bytechef.ee.platform.user.scim.web.rest.config.ScimRestTestConfiguration;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LastActiveAdminException;
 import java.time.Instant;
@@ -875,6 +876,40 @@ class ScimUserControllerIntTest {
             .expectBody()
             .jsonPath("$.detail")
             .isEqualTo("User 42 not found");
+    }
+
+    @Test
+    void testCreateAndReplaceUserReturnAUniquenessErrorWhenTheEmailIsTaken() {
+        when(scimUserFacade.createUser(eq(IDENTITY_PROVIDER_ID), any(ScimUser.class)))
+            .thenThrow(new EmailAlreadyUsedException());
+        when(scimUserFacade.fetchUser(IDENTITY_PROVIDER_ID, USER_ID))
+            .thenReturn(Optional.of(createUser(USER_ID, "john.doe@example.com", "john@example.com", true)));
+        when(scimUserFacade.replaceUser(eq(IDENTITY_PROVIDER_ID), eq(USER_ID), any(ScimUser.class)))
+            .thenThrow(new EmailAlreadyUsedException());
+
+        webTestClient
+            .post()
+            .uri(USERS_PATH)
+            .contentType(SCIM_JSON)
+            .bodyValue("{\"userName\": \"jane.doe@example.com\", \"active\": true}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody()
+            .jsonPath("$.scimType")
+            .isEqualTo("uniqueness");
+
+        webTestClient
+            .put()
+            .uri(USER_PATH)
+            .contentType(SCIM_JSON)
+            .bodyValue("{\"userName\": \"jane.doe@example.com\", \"active\": true}")
+            .exchange()
+            .expectStatus()
+            .isEqualTo(409)
+            .expectBody()
+            .jsonPath("$.scimType")
+            .isEqualTo("uniqueness");
     }
 
     @Test

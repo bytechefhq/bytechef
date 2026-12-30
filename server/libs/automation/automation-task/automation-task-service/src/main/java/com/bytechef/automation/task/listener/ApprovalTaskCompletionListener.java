@@ -30,8 +30,8 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * Marks the {@link ApprovalTask} keyed on a resumed job's identifier as {@link ApprovalTask.Status#COMPLETED}. Runs
- * after the resume transaction commits so the job state transition is durable before the task status flips. A missing
+ * Marks every {@link ApprovalTask} of a resumed job's identifier as {@link ApprovalTask.Status#COMPLETED}. Runs after
+ * the resume transaction commits so the job state transition is durable before the task status flips. A missing
  * approval task is a normal outcome — not every resumed job has a backing approval-task row — and is silently ignored.
  *
  * @author Ivica Cardic
@@ -52,44 +52,52 @@ public class ApprovalTaskCompletionListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onJobResumed(JobResumedEvent event) {
-        Optional<ApprovalTask> approvalTaskOptional = approvalTaskService
-            .fetchApprovalTaskByJobResumeId(event.jobResumeId())
-            .or(() -> fetchUnresolvedApprovalTaskWithTheSameJobResumeId(event.jobResumeId()));
+        String token = event.jobResumeId();
 
-        if (approvalTaskOptional.isEmpty()) {
-            return;
-        }
-
-        ApprovalTask approvalTask = approvalTaskOptional.get();
-
-        if (approvalTask.isResolved()) {
-            return;
-        }
-
-        approvalTask.complete();
-
-        approvalTaskService.resolve(approvalTask);
-
-        if (log.isDebugEnabled()) {
-            log.debug("Marked approval task id={} as COMPLETED after job resume", approvalTask.getId());
-        }
-    }
-
-    private Optional<ApprovalTask> fetchUnresolvedApprovalTaskWithTheSameJobResumeId(String token) {
-        Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeId(token);
+        Optional<JobResumeId> jobResumeIdOptional = approvalTokens.resolveJobResumeIdForComparison(token);
 
         if (jobResumeIdOptional.isEmpty()) {
-            return Optional.empty();
+            log.warn("Could not read the resume id of a resumed job, its approval tasks stay open");
+
+            return;
         }
 
         JobResumeId jobResumeId = jobResumeIdOptional.get();
 
-        return approvalTaskService.getUnresolvedApprovalTasks()
-            .stream()
-            .filter(approvalTask -> approvalTask.getJobResumeId() != null)
-            .filter(approvalTask -> approvalTokens.resolveJobResumeId(approvalTask.getJobResumeId())
-                .filter(jobResumeId::equals)
-                .isPresent())
-            .findFirst();
+        for (ApprovalTask approvalTask : approvalTaskService.getUnresolvedApprovalTasks(jobResumeId.getJobId())) {
+            if (!isAnswered(approvalTask, token, jobResumeId)) {
+                continue;
+            }
+
+            approvalTask.complete();
+
+            try {
+                approvalTaskService.resolve(approvalTask);
+
+                if (log.isDebugEnabled()) {
+                    log.debug("Marked approval task id={} as COMPLETED after job resume", approvalTask.getId());
+                }
+            } catch (RuntimeException runtimeException) {
+                log.warn(
+                    "Could not complete approval task {} after its job was resumed", approvalTask.getId(),
+                    runtimeException);
+            }
+        }
+    }
+
+    private boolean isAnswered(ApprovalTask approvalTask, String token, JobResumeId jobResumeId) {
+        String approvalTaskToken = approvalTask.getJobResumeId();
+
+        if (approvalTaskToken == null) {
+            return false;
+        }
+
+        if (approvalTaskToken.equals(token)) {
+            return true;
+        }
+
+        return approvalTokens.resolveJobResumeId(approvalTaskToken)
+            .filter(jobResumeId::equals)
+            .isPresent();
     }
 }

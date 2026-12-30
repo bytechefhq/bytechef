@@ -26,9 +26,11 @@ import com.bytechef.atlas.execution.service.JobServiceImpl;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.execution.service.TaskExecutionServiceImpl;
 import com.bytechef.automation.configuration.domain.ProjectDeployment;
+import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.task.domain.ApprovalTask;
 import com.bytechef.automation.task.domain.PendingApproval;
+import com.bytechef.automation.task.domain.RespondentApprovalTasks;
 import com.bytechef.automation.task.facade.ApprovalTaskFacadeImpl;
 import com.bytechef.automation.task.listener.ApprovalTaskCompletionListener;
 import com.bytechef.automation.task.listener.ApprovalTaskExpiryListener;
@@ -56,6 +58,7 @@ import com.bytechef.liquibase.config.LiquibaseConfiguration;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.constant.PlatformType;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.platform.workflow.execution.JobResumeId;
 import com.bytechef.platform.workflow.execution.accessor.JobPrincipalAccessorRegistry;
@@ -90,6 +93,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -149,6 +153,7 @@ class RemoteApprovalTaskFacadeClientIntTest {
     private TransactionOperations transactionOperations;
 
     private final ProjectDeploymentService projectDeploymentService = mock(ProjectDeploymentService.class);
+    private final UserService userService = mock(UserService.class);
 
     private ManagedChannel managedChannel;
     private RemoteApprovalTaskEventListener remoteApprovalTaskEventListener;
@@ -162,10 +167,13 @@ class RemoteApprovalTaskFacadeClientIntTest {
         jdbcTemplate.update("DELETE FROM task_execution");
         jdbcTemplate.update("DELETE FROM job");
 
+        insertUser(21L);
+
         ApprovalTaskFacadeImpl approvalTaskFacade = new ApprovalTaskFacadeImpl(
             mock(ApprovalTaskRuleApprovalResolver.class), approvalTaskService, approvalTokens,
-            new JobPrincipalAccessorRegistry(List.of()), mock(JobResumeFacade.class), jobService, principalJobService,
-            projectDeploymentService, PUBLIC_URL, taskExecutionService, mock(UserService.class),
+            new JobPrincipalAccessorRegistry(List.of()), mock(JobResumeFacade.class), jobService,
+            mock(PermissionService.class), principalJobService, projectDeploymentService, PUBLIC_URL,
+            taskExecutionService, userService,
             mock(WorkflowService.class));
 
         String name = InProcessServerBuilder.generateName();
@@ -283,6 +291,70 @@ class RemoteApprovalTaskFacadeClientIntTest {
             .extracting(PendingApproval::jobId)
             .containsExactly(developmentJobId);
         assertThat(remoteApprovalTaskFacadeClient.getPendingApprovals(Environment.PRODUCTION.ordinal())).isEmpty();
+    }
+
+    @Test
+    void testCreateRespondentApprovalTasksCreatesThemOnTheServer() {
+        long jobId = saveJob(Job.Status.STARTED, Map.of(MetadataConstants.STARTED_BY, "ana@example.com"));
+
+        principalJobService.create(jobId, 7L, PlatformType.AUTOMATION);
+
+        ProjectDeployment projectDeployment = new ProjectDeployment();
+
+        projectDeployment.setEnvironment(Environment.PRODUCTION);
+
+        when(projectDeploymentService.getProjectDeployment(7L)).thenReturn(projectDeployment);
+
+        User user = new User();
+
+        user.setActivated(true);
+        user.setEmail("ana@example.com");
+        user.setId(21L);
+
+        when(userService.fetchUserByLogin("ana@example.com")).thenReturn(Optional.of(user));
+        when(userService.fetchUserByEmail("ana@example.com")).thenReturn(Optional.of(user));
+
+        String token = approvalTokens.toSignedToken(jobResumeId(jobId), Duration.ofHours(1));
+
+        assertThat(
+            remoteApprovalTaskFacadeClient.createRespondentApprovalTasks(
+                approvalTask(token), List.of("bob@example.com", "ana@example.com"), true))
+                    .isEqualTo(RespondentApprovalTasks.NOT_NEEDED);
+        assertThat(approvalTaskService.countApprovalTasks()).isZero();
+
+        assertThat(
+            remoteApprovalTaskFacadeClient.createRespondentApprovalTasks(
+                approvalTask(token), List.of("bob@example.com", "ana@example.com"), false))
+                    .isEqualTo(RespondentApprovalTasks.CREATED);
+        assertThat(approvalTaskService.getApprovalTasks()).singleElement()
+            .satisfies(approvalTask -> {
+                assertThat(approvalTask.getAssigneeId()).isEqualTo(21L);
+                assertThat(approvalTask.getEnvironment()).isEqualTo(Environment.PRODUCTION);
+                assertThat(approvalTask.getJobResumeId()).isEqualTo(token);
+                assertThat(approvalTask.getName()).isEqualTo("Approve the order");
+            });
+    }
+
+    @Test
+    void testCreateRespondentApprovalTasksPassesAnInvalidTokenOn() {
+        assertThatThrownBy(
+            () -> remoteApprovalTaskFacadeClient.createRespondentApprovalTasks(
+                approvalTask("forged"), List.of("ana@example.com"), true))
+                    .isInstanceOf(IllegalArgumentException.class);
+
+        assertThat(approvalTaskService.countApprovalTasks()).isZero();
+    }
+
+    private void insertUser(long id) {
+        jdbcTemplate.update(
+            """
+                INSERT INTO "user"
+                    (id, login, password_hash, email, activated, uuid, created_by, created_date, last_modified_by,
+                     last_modified_date)
+                VALUES (?, ?, 'n/a', ?, true, gen_random_uuid(), 'test', now(), 'test', now())
+                ON CONFLICT (id) DO NOTHING
+                """,
+            id, "user-" + id, "user-" + id + "@example.com");
     }
 
     private long saveJob(Job.Status status, Map<String, Object> metadata) {
