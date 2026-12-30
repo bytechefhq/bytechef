@@ -10,6 +10,8 @@ package com.bytechef.ee.security.sso.oauth2;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.util.SsoEmailPolicy;
+import com.bytechef.ee.platform.user.util.SsoRegistration;
+import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.Authority;
@@ -22,6 +24,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -34,7 +37,7 @@ import org.springframework.stereotype.Service;
 
 /**
  * Enterprise OIDC user service for SSO login: like the CE {@code SocialOidcUserService}, but for a per-tenant external
- * identity provider (registration id {@code sso-{id}}) it reads that provider's {@code autoProvision} and
+ * identity provider (see {@link SsoRegistration}) it reads that provider's {@code autoProvision} and
  * {@code defaultAuthority} from the {@code IdentityProvider} record instead of using the social-login defaults.
  *
  * @version ee
@@ -48,7 +51,6 @@ public class CustomOidcUserService extends OidcUserService {
 
     private static final String EMAIL_NOT_ACCEPTED_ERROR_CODE = "email_not_accepted";
     private static final String SIGN_IN_FAILED_ERROR_CODE = "sign_in_failed";
-    private static final String SSO_PREFIX = "sso-";
 
     private final AuthorityService authorityService;
     private final IdentityProviderService identityProviderService;
@@ -56,7 +58,8 @@ public class CustomOidcUserService extends OidcUserService {
 
     @SuppressFBWarnings("EI")
     public CustomOidcUserService(
-        AuthorityService authorityService, IdentityProviderService identityProviderService, UserService userService) {
+        AuthorityService authorityService, IdentityProviderService identityProviderService,
+        UserService userService) {
 
         this.authorityService = authorityService;
         this.identityProviderService = identityProviderService;
@@ -84,37 +87,7 @@ public class CustomOidcUserService extends OidcUserService {
         }
     }
 
-    private OidcUser resolveUser(OidcUser oidcUser, String registrationId) {
-        String authProvider = registrationId.toUpperCase(Locale.ROOT);
-        String email = registrationId.startsWith(SSO_PREFIX)
-            ? SocialUserResolver.getEmailUnlessUnverified(oidcUser.getClaims())
-            : SocialUserResolver.getVerifiedEmail(oidcUser.getClaims());
-
-        boolean autoProvision = false;
-        String defaultAuthority = AuthorityConstants.USER;
-        Long identityProviderId = null;
-
-        if (registrationId.startsWith(SSO_PREFIX)) {
-            identityProviderId = Long.valueOf(registrationId.substring(SSO_PREFIX.length()));
-
-            IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
-
-            if (!SsoEmailPolicy.isAccepted(identityProvider, email)) {
-                SocialUserResolver.logRefusedUnverifiedEmail(registrationId, oidcUser.getClaims());
-
-                throw new OAuth2AuthenticationException(
-                    new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE),
-                    "The email is not verified or outside the domains of identity provider " + identityProviderId);
-            }
-
-            autoProvision = identityProvider.isAutoProvision();
-            defaultAuthority = identityProvider.getDefaultAuthority();
-        }
-
-        User user = SocialUserResolver.resolveUser(
-            userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(), authProvider,
-            oidcUser.getSubject(), autoProvision, defaultAuthority, identityProviderId);
-
+    private OidcUser createOidcUser(OidcUser oidcUser, @Nullable String email, User user) {
         List<SimpleGrantedAuthority> grantedAuthorities = user.getAuthorityIds()
             .stream()
             .map(authorityService::fetchAuthority)
@@ -124,5 +97,52 @@ public class CustomOidcUserService extends OidcUserService {
             .toList();
 
         return new CustomOidcUser(user.getLogin(), grantedAuthorities, oidcUser, email != null);
+    }
+
+    private OidcUser resolveSocialUser(OidcUser oidcUser, String registrationId) {
+        String email = SocialUserResolver.getVerifiedEmail(oidcUser.getClaims());
+
+        User user = SocialUserResolver.resolveUser(
+            userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(),
+            registrationId.toUpperCase(Locale.ROOT), oidcUser.getSubject(), false, AuthorityConstants.USER, null);
+
+        return createOidcUser(oidcUser, email, user);
+    }
+
+    private OidcUser resolveSsoUser(
+        OidcUser oidcUser, String registrationId, SsoRegistration ssoRegistration) {
+
+        String email = SocialUserResolver.getEmailUnlessUnverified(oidcUser.getClaims());
+        long identityProviderId = ssoRegistration.identityProviderId();
+
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(identityProviderId);
+
+        if (!SsoEmailPolicy.isAccepted(identityProvider, email)) {
+            SocialUserResolver.logRefusedUnverifiedEmail(registrationId, oidcUser.getClaims());
+
+            throw new OAuth2AuthenticationException(
+                new OAuth2Error(EMAIL_NOT_ACCEPTED_ERROR_CODE),
+                "The email is not verified or outside the domains of identity provider " + identityProviderId);
+        }
+
+        User user = SocialUserResolver.resolveUser(
+            userService, email, oidcUser.getGivenName(), oidcUser.getFamilyName(), oidcUser.getPicture(),
+            ssoRegistration.getAuthProvider(), oidcUser.getSubject(), identityProvider.isAutoProvision(),
+            identityProvider.getDefaultAuthority(), identityProviderId);
+
+        return createOidcUser(oidcUser, email, user);
+    }
+
+    private OidcUser resolveUser(OidcUser oidcUser, String registrationId) {
+        Optional<SsoRegistration> ssoRegistrationOptional = SsoRegistration.parse(registrationId);
+
+        if (ssoRegistrationOptional.isEmpty()) {
+            return resolveSocialUser(oidcUser, registrationId);
+        }
+
+        SsoRegistration ssoRegistration = ssoRegistrationOptional.get();
+
+        return SsoTenants.callInTenant(
+            ssoRegistration.tenantId(), () -> resolveSsoUser(oidcUser, registrationId, ssoRegistration));
     }
 }

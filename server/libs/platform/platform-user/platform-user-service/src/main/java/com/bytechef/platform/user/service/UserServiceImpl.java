@@ -27,6 +27,8 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.event.UserDeletingEvent;
+import com.bytechef.platform.user.exception.AccountErrorType;
+import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.InvalidEmailException;
@@ -40,6 +42,8 @@ import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
 import com.bytechef.platform.user.util.UserIdentifierUtils;
+import com.bytechef.tenant.TenantContext;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.code.DefaultCodeVerifier;
@@ -95,6 +99,7 @@ public class UserServiceImpl implements UserService {
     private final PasswordEncoder passwordEncoder;
     private final PersistentTokenRepository persistentTokenRepository;
     private final TransactionTemplate suspendingTransactionTemplate;
+    private final TenantService tenantService;
     private final SecretGenerator totpSecretGenerator = new DefaultSecretGenerator();
     private final DefaultCodeVerifier totpCodeVerifier;
     private final UserRepository userRepository;
@@ -106,7 +111,7 @@ public class UserServiceImpl implements UserService {
         ApplicationEventPublisher applicationEventPublisher, ApplicationProperties applicationProperties,
         AuthorityRepository authorityRepository, CacheManager cacheManager, PasswordEncoder passwordEncoder,
         PersistentTokenRepository persistentTokenRepository, PlatformTransactionManager transactionManager,
-        UserRepository userRepository) {
+        TenantService tenantService, UserRepository userRepository) {
 
         this.applicationEventPublisher = applicationEventPublisher;
         this.authorityRepository = authorityRepository;
@@ -114,6 +119,7 @@ public class UserServiceImpl implements UserService {
         this.twoFactorAuthentication = getTwoFactorAuthentication(applicationProperties);
         this.passwordEncoder = passwordEncoder;
         this.persistentTokenRepository = persistentTokenRepository;
+        this.tenantService = tenantService;
         this.userRepository = userRepository;
 
         suspendingTransactionTemplate = new TransactionTemplate(transactionManager);
@@ -471,6 +477,10 @@ public class UserServiceImpl implements UserService {
         String email, String firstName, String lastName, String imageUrl, String authProvider, String providerId,
         boolean autoProvision, String defaultAuthority, @Nullable Long identityProviderId) {
 
+        if (identityProviderId != null && email != null) {
+            reserveIdentity(email);
+        }
+
         Optional<User> existingUser = userRepository.findLockedByAuthProviderAndProviderId(authProvider, providerId);
 
         if (existingUser.isPresent()) {
@@ -810,6 +820,12 @@ public class UserServiceImpl implements UserService {
         SecurityUtils.fetchCurrentUserLogin()
             .flatMap(userRepository::findStoredByLogin)
             .ifPresent(user -> {
+                if (user.getIdentityProviderId() != null && !UserIdentifierUtils.isSame(email, user.getEmail())) {
+                    throw new AccountResourceException(
+                        "The email is managed by the identity provider",
+                        AccountErrorType.EMAIL_MANAGED_BY_IDENTITY_PROVIDER);
+                }
+
                 clearUserCaches(user);
 
                 user.setFirstName(firstName);
@@ -866,6 +882,26 @@ public class UserServiceImpl implements UserService {
         }
 
         return userRepository.findAllByEmailIgnoreCaseOrderById(UserIdentifierUtils.normalize(email));
+    }
+
+    @Override
+    public void reserveIdentity(String identity) {
+        if (!tenantService.isMultiTenantEnabled()) {
+            return;
+        }
+
+        tenantService.lockUserIdentity(identity);
+
+        String currentTenantId = TenantContext.getCurrentTenantId();
+
+        List<String> tenantIds = tenantService.getTenantIdsByUserIdentityIncludingPendingDeletion(identity);
+
+        boolean usedInAnotherTenant = tenantIds.stream()
+            .anyMatch(tenantId -> !tenantId.equals(currentTenantId));
+
+        if (usedInAnotherTenant) {
+            throw new IdentityProviderConflictException();
+        }
     }
 
     @Override

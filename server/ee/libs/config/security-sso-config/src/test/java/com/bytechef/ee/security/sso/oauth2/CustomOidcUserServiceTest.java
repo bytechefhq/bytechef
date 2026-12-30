@@ -24,9 +24,13 @@ import com.bytechef.ee.platform.user.domain.IdentityProviderDomain;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.platform.security.constant.AuthorityConstants;
 import com.bytechef.platform.user.domain.User;
+import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
+import com.bytechef.tenant.TenantContext;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -139,6 +143,43 @@ class CustomOidcUserServiceTest {
         mockIdentityProvider(false);
 
         assertThatThrownBy(() -> customOidcUserService.loadUser(createOidcUserRequest("sso-1", null)))
+            .isInstanceOf(OAuth2AuthenticationException.class);
+    }
+
+    @Test
+    void testSsoSignInRunsInTheTenantOfTheIdentityProvider() {
+        mockUnknownEmail();
+        mockIdentityProvider(true);
+
+        List<String> tenantIds = new ArrayList<>();
+
+        IdentityProvider identityProvider = identityProviderService.getIdentityProvider(1L);
+
+        when(identityProviderService.getIdentityProvider(1L)).thenAnswer(invocation -> {
+            tenantIds.add(TenantContext.getCurrentTenantId());
+
+            return identityProvider;
+        });
+
+        customOidcUserService.loadUser(createOidcUserRequest("sso-000003-1", null));
+
+        assertThat(tenantIds).containsExactly("000003");
+        assertThat(TenantContext.getCurrentTenantId()).isEqualTo(TenantContext.DEFAULT_TENANT_ID);
+
+        verify(userService).findOrCreateSocialUser(
+            EMAIL, "Some", "One", "https://example.com/avatar.png", "SSO-1", "subject", true, AuthorityConstants.USER,
+            1L);
+    }
+
+    @Test
+    void testSsoSignInWithTheEmailOrLoginOfAnotherTenantIsRefused() {
+        mockUnknownEmail();
+        mockIdentityProvider(true);
+
+        when(userService.findOrCreateSocialUser(any(), any(), any(), any(), any(), any(), anyBoolean(), any(), any()))
+            .thenThrow(new IdentityProviderConflictException());
+
+        assertThatThrownBy(() -> customOidcUserService.loadUser(createOidcUserRequest("sso-000003-1", null)))
             .isInstanceOf(OAuth2AuthenticationException.class);
     }
 

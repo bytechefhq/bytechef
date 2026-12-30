@@ -33,6 +33,7 @@ import com.bytechef.platform.user.domain.PersistentToken;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.dto.AdminUserDTO;
 import com.bytechef.platform.user.event.UserDeletingEvent;
+import com.bytechef.platform.user.exception.AccountResourceException;
 import com.bytechef.platform.user.exception.EmailAlreadyUsedException;
 import com.bytechef.platform.user.exception.IdentityProviderConflictException;
 import com.bytechef.platform.user.exception.LoginAlreadyUsedException;
@@ -41,6 +42,7 @@ import com.bytechef.platform.user.exception.UserDeactivatedException;
 import com.bytechef.platform.user.repository.AuthorityRepository;
 import com.bytechef.platform.user.repository.PersistentTokenRepository;
 import com.bytechef.platform.user.repository.UserRepository;
+import com.bytechef.tenant.service.TenantService;
 import com.bytechef.tenant.util.TenantCacheKeyUtils;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.exceptions.CodeGenerationException;
@@ -150,6 +152,9 @@ class UserServiceIntTest {
 
     @Autowired
     private PersistentTokenService persistentTokenService;
+
+    @Autowired
+    private TenantService tenantService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -1395,7 +1400,7 @@ class UserServiceIntTest {
 
         UserService unlimitedUserService = new UserServiceImpl(
             applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository);
+            persistentTokenRepository, transactionManager, tenantService, userRepository);
 
         for (int attempt = 0; attempt < 5; attempt++) {
             assertThat(unlimitedUserService.verifyTotpCode(DEFAULT_LOGIN, INVALID_TOTP_CODE)).isFalse();
@@ -1427,7 +1432,7 @@ class UserServiceIntTest {
 
         assertThatThrownBy(() -> new UserServiceImpl(
             applicationEventPublisher, applicationProperties, authorityRepository, cacheManager, passwordEncoder,
-            persistentTokenRepository, transactionManager, userRepository))
+            persistentTokenRepository, transactionManager, tenantService, userRepository))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("lockout-duration");
     }
@@ -1708,6 +1713,7 @@ class UserServiceIntTest {
         "null, new@example.com", "5, johndoe"
     })
     void testUpdateOfTheAccountKeepsTheLoginOfABoundUser(Long identityProviderId, String expectedLogin) {
+        user.setEmail("john@example.com");
         user.setIdentityProviderId(identityProviderId);
         user.setLogin("johndoe");
 
@@ -1721,8 +1727,10 @@ class UserServiceIntTest {
 
         SecurityContextHolder.setContext(securityContext);
 
+        String email = identityProviderId == null ? "new@example.com" : "John@Example.com";
+
         try {
-            userService.update("Jane", "Smith", "new@example.com", "en", null);
+            userService.update("Jane", "Smith", email, "en", null);
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -1731,6 +1739,31 @@ class UserServiceIntTest {
             assertThat(storedUser.getFirstName()).isEqualTo("Jane");
             assertThat(storedUser.getLogin()).isEqualTo(expectedLogin);
         });
+    }
+
+    @Test
+    void testUpdateOfTheAccountRefusesAnotherEmailOfABoundUser() {
+        user.setIdentityProviderId(5L);
+
+        long userId = Objects.requireNonNull(userRepository.save(user)
+            .getId());
+
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+
+        securityContext.setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(user.getLogin(), null, List.of()));
+
+        SecurityContextHolder.setContext(securityContext);
+
+        try {
+            assertThatThrownBy(() -> userService.update("Jane", "Smith", "new@example.com", "en", null))
+                .isInstanceOf(AccountResourceException.class);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
+
+        assertThat(userRepository.findById(userId)).hasValueSatisfying(
+            storedUser -> assertThat(storedUser.getEmail()).isEqualTo(DEFAULT_EMAIL));
     }
 
     @Test
