@@ -450,6 +450,7 @@ describe('ComponentRuleDialog', () => {
                     clusterElementName: 'smsApprovalChannel',
                     componentName: 'twilio',
                     componentVersion: 1,
+                    connectionId: '9',
                     parameters: {},
                 },
             ],
