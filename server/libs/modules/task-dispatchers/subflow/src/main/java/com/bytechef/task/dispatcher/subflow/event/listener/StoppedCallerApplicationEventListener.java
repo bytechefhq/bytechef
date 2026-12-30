@@ -27,6 +27,7 @@ import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.platform.workflow.execution.facade.JobResumeFacade;
 import com.bytechef.platform.workflow.execution.facade.SubflowJobStopper;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -74,28 +75,43 @@ public class StoppedCallerApplicationEventListener implements ApplicationEventLi
     }
 
     private void stopCalledJobs(long callerJobId) {
-        for (long childJobId : jobService.getChildJobIds(callerJobId)) {
-            stopIfCallerStopped(childJobId);
+        List<Long> childJobIds = jobService.getChildJobIds(callerJobId);
+
+        if (childJobIds.isEmpty()) {
+            return;
+        }
+
+        Optional<Job> callerJobOptional = jobService.fetchJob(callerJobId);
+
+        if (callerJobOptional.isEmpty()) {
+            return;
+        }
+
+        Job callerJob = callerJobOptional.get();
+
+        if (callerJob.getStatus() == Job.Status.FAILED) {
+            return;
+        }
+
+        for (long childJobId : childJobIds) {
+            Optional<Job> childJobOptional = jobService.fetchJob(childJobId);
+
+            if (childJobOptional.isPresent() && isUnfinished(childJobOptional.get()) &&
+                (isStopped(callerJob) || isCallCancelled(childJobOptional.get()))) {
+
+                subflowJobStopper.stop(callerJobId, childJobId);
+            }
         }
     }
 
     private void stopIfCallerStopped(long childJobId) {
         Optional<Job> childJobOptional = jobService.fetchJob(childJobId);
 
-        if (childJobOptional.isEmpty()) {
+        if (childJobOptional.isEmpty() || !isUnfinished(childJobOptional.get())) {
             return;
         }
 
-        Job childJob = childJobOptional.get();
-
-        Long parentTaskExecutionId = childJob.getParentTaskExecutionId();
-
-        if (parentTaskExecutionId == null) {
-            return;
-        }
-
-        Optional<TaskExecution> parentTaskExecutionOptional = taskExecutionService.fetchTaskExecution(
-            parentTaskExecutionId);
+        Optional<TaskExecution> parentTaskExecutionOptional = fetchParentTaskExecution(childJobOptional.get());
 
         if (parentTaskExecutionOptional.isEmpty()) {
             return;
@@ -111,19 +127,46 @@ public class StoppedCallerApplicationEventListener implements ApplicationEventLi
 
         Optional<Job> callerJobOptional = jobService.fetchJob(callerJobId);
 
-        if (callerJobOptional.isPresent() && isCallStopped(callerJobOptional.get(), parentTaskExecution)) {
+        if (callerJobOptional.isEmpty()) {
+            return;
+        }
+
+        Job callerJob = callerJobOptional.get();
+
+        if (isStopped(callerJob) ||
+            (callerJob.getStatus() != Job.Status.FAILED && isCancelled(parentTaskExecution))) {
+
             subflowJobStopper.stop(callerJobId, childJobId);
         }
     }
 
-    private static boolean isCallStopped(Job callerJob, TaskExecution parentTaskExecution) {
-        Job.Status callerJobStatus = callerJob.getStatus();
+    private Optional<TaskExecution> fetchParentTaskExecution(Job childJob) {
+        Long parentTaskExecutionId = childJob.getParentTaskExecutionId();
 
-        if (callerJobStatus == Job.Status.STOPPED) {
-            return true;
+        if (parentTaskExecutionId == null) {
+            return Optional.empty();
         }
 
-        return callerJobStatus != Job.Status.FAILED &&
-            parentTaskExecution.getStatus() == TaskExecution.Status.CANCELLED;
+        return taskExecutionService.fetchTaskExecution(parentTaskExecutionId);
+    }
+
+    private boolean isCallCancelled(Job childJob) {
+        return fetchParentTaskExecution(childJob)
+            .filter(StoppedCallerApplicationEventListener::isCancelled)
+            .isPresent();
+    }
+
+    private static boolean isCancelled(TaskExecution taskExecution) {
+        return taskExecution.getStatus() == TaskExecution.Status.CANCELLED;
+    }
+
+    private static boolean isStopped(Job job) {
+        return job.getStatus() == Job.Status.STOPPED;
+    }
+
+    private static boolean isUnfinished(Job job) {
+        Job.Status status = job.getStatus();
+
+        return status == Job.Status.CREATED || status == Job.Status.STARTED || status == Job.Status.WAITING;
     }
 }
