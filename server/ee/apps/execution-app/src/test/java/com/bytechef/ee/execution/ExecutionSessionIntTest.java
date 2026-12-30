@@ -10,28 +10,32 @@ package com.bytechef.ee.execution;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.bytechef.automation.configuration.service.PermissionService;
 import com.bytechef.commons.util.EncodingUtils;
+import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.config.testcontainers.RedisContainerConfiguration;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.Cookie;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.FactorGrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextImpl;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.saml2.provider.service.authentication.DefaultSaml2AuthenticatedPrincipal;
 import org.springframework.security.saml2.provider.service.authentication.Saml2AssertionAuthentication;
 import org.springframework.security.saml2.provider.service.authentication.Saml2ResponseAssertion;
@@ -120,6 +124,60 @@ class ExecutionSessionIntTest {
         }
     }
 
+    @Test
+    void testApprovalFormTakesThePersonOfAFormLoginSession() throws Exception {
+        stubActivatedAccount();
+
+        String sessionId = saveSession(sessionRepository, formLoginSecurityContext());
+
+        assertThat(approvalFormAnswerStatus(sessionId)).isNotIn(401, 403);
+    }
+
+    @Test
+    void testApprovalFormDoesNotTakeThePersonOfASamlSession() throws Exception {
+        stubActivatedAccount();
+
+        String sessionId = saveSession(sessionRepository, samlLoginSecurityContext());
+
+        assertThat(approvalFormAnswerStatus(sessionId)).isEqualTo(401);
+    }
+
+    @Test
+    void testApprovalFormAnswerWithoutASessionIsRefused() throws Exception {
+        assertThat(anonymousStatus(approvalFormAnswer())).isEqualTo(401);
+    }
+
+    private static MockHttpServletRequestBuilder approvalFormAnswer(Cookie... cookies) {
+        Cookie[] requestCookies = Arrays.copyOf(cookies, cookies.length + 1);
+
+        requestCookies[cookies.length] = new Cookie("XSRF-TOKEN", "csrf-token");
+
+        return post("/api/platform/internal/approval-form/abc/responses")
+            .cookie(requestCookies)
+            .header("X-XSRF-TOKEN", "csrf-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"approved\": true}");
+    }
+
+    private int approvalFormAnswerStatus(String sessionId) throws Exception {
+        return mockMvc.perform(
+            approvalFormAnswer(new Cookie("SESSION", EncodingUtils.base64EncodeToString(sessionId))))
+            .andReturn()
+            .getResponse()
+            .getStatus();
+    }
+
+    private void stubActivatedAccount() {
+        User user = new User();
+
+        user.setActivated(true);
+        user.setEmail("admin@localhost.com");
+        user.setLogin("admin@localhost.com");
+
+        when(userService.fetchUserByLogin("admin@localhost.com")).thenReturn(Optional.of(user));
+        when(userService.fetchUserByEmail("admin@localhost.com")).thenReturn(Optional.of(user));
+    }
+
     private int anonymousStatus(MockHttpServletRequestBuilder requestBuilder) throws Exception {
         try {
             return mockMvc.perform(requestBuilder)
@@ -136,7 +194,9 @@ class ExecutionSessionIntTest {
 
         return new SecurityContextImpl(
             UsernamePasswordAuthenticationToken.authenticated(
-                new User("admin@localhost.com", "", authorities), null, authorities));
+                new org.springframework.security.core.userdetails.User(
+                    "admin@localhost.com", "", authorities),
+                null, authorities));
     }
 
     @SuppressWarnings("deprecation")

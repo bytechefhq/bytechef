@@ -72,5 +72,9 @@ public interface McpProjectFacade {
         long mcpProjectId, List<String> selectedWorkflowIds, List<WorkflowConfigurationDTO> workflowConfigurations,
         List<WorkflowToolParametersDTO> toolParameters);
 
-    McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId);
+    McpProject getMcpProject(long mcpProjectId);
+
+    List<McpProject> getMcpServerMcpProjects(long mcpServerId);
+
+    McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId, int projectVersion);
 }

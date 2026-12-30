@@ -94,6 +94,10 @@ public class A2aServerToolSupport {
                     ". Check the id with getA2aServer."));
     }
 
+    public List<A2aProject> getA2aProjects(long a2aServerId) {
+        return a2aProjectFacade.getA2aServerA2aProjects(a2aServerId);
+    }
+
     public A2aProjectWorkflow getWorkspaceA2aProjectWorkflow(
         long workspaceId, long a2aServerId, long a2aProjectWorkflowId) {
 

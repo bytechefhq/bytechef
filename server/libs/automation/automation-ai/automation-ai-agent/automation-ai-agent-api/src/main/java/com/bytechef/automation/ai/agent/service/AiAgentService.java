@@ -50,4 +50,6 @@ public interface AiAgentService {
     List<AiAgent> getSubAgentReferencingAgents(long referencedAgentId);
 
     AiAgent update(AiAgent agent);
+
+    AiAgent updateRespondents(AiAgent agent, int previousRespondentCount, int respondentCount);
 }

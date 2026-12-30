@@ -28,6 +28,7 @@ import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -80,7 +81,7 @@ class McpServerAgentToolCallbackContributorConfigurationTest {
         when(provider.getIfAvailable()).thenReturn(
             new McpServerToolCallbacksFactory(
                 mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class),
-                mock(WorkspaceMcpServerFacade.class)));
+                mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class)));
 
         AgentToolCallbackContributor contributor = new McpServerAgentToolCallbackContributorConfiguration()
             .mcpServerAgentToolCallbackContributor(provider);

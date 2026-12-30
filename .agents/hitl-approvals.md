@@ -293,6 +293,52 @@ Tasks inbox section). Load-bearing pieces:
   nothing and tells the model the questions were not delivered. An old link of the same step can open a later request of
   that step. A new place in `Respondents.placeOf` also needs a line in `CHANNEL_PLACES` of the client's
   `useRespondentChannels.ts`; without it the editor always offers the place and never warns about a missing channel.
+- **Who Can Answer of an agent on the Agents page.** The list is kept in the agent's settings map under `respondents`,
+  in the format of the workflow property. `AiAgentWorkflowUtils` writes it into the gate and the Request Approval tool,
+  and then the Approval Task channel runs without its fallback mark, so that each listed person gets a task for every
+  request. The question tool never gets the list.
+  - While the Approval Task component is disabled, that channel fails. The other channels still ask, and the chat channel
+    still creates the tasks when the person who chats is not on the list, because it calls `ApprovalTaskFacade` itself.
+    When no channel is left, the run fails. Publishing does not check this, because an administrator can change it at
+    any time; `AgentApprovalSettings` shows it instead, when the component definitions lack `approvalTask`.
+  - `AiAgentFacadeImpl.saveSettings` is the only way to write agent settings: the page's mutation, settings changes,
+    import, update from a file or Git, duplicate and restore all use it. It checks the list and, when it changed, calls
+    the audited `AiAgentService.updateRespondents`, which records the number of people before and after, no emails.
+    `updateAgentSettings` refuses a map with the key and keeps the saved list.
+  - `updateAgentRespondents` takes the list the change was based on and refuses the change (`RESPONDENTS_CHANGED`) when
+    the saved list differs, so an old page cannot put a removed person back. Two saves at the same moment end the same
+    way: the optimistic lock error of the second one becomes `RESPONDENTS_CHANGED`.
+  - A saved value that cannot be read never means anyone: the gate and the Request Approval tool get an empty list, which
+    fails the request, publishing is refused, and the page shows it as `UNREADABLE` and can save it again.
+  - The page takes only `BYTECHEF` entries. An entry of another place from a file is kept and enforced, and the page can
+    only remove it. `validateForPublish` refuses a list on which nobody could answer.
+  - `getAiAgent`, `getWorkflow` and the MCP workflow viewer leave the list out, and Copilot writes no description of a
+    generated workflow. Keep emails out of new tools, logs and error texts too.
+  - The agent tools cannot loosen approvals on an agent with a list (`AiAgentElementChecks.approvalLockDeleteError` and
+    `approvalLockUpdateError`): no deleting of a switch, a gated tool or an MCP server that asks, no dropping of
+    `requiresApproval`, and only stricter permissions for an MCP server. This guards against a mistake of the model or a
+    planted instruction, not against a person. A new write tool fails `AiAgentToolCallbacksFactoryTest` until it is
+    sorted into one of the test's groups.
+  - The tools that choose the version of a deployment, or switch one on, ask
+    `ProjectDeploymentFacade.fetchAgentApprovalLockReason` first. It compares the agent workflows of the chosen version
+    (`AgentApprovalUtils.isLoosened`) and refuses a version without a list, with a person who is not on the compared
+    list, or with fewer approvals. A new, cloned or switched on deployment, and a version change of an enabled one, is
+    compared with the newest published version and with the versions of all deployments of the project in that
+    environment, the disabled ones too; one looser comparison is enough to refuse. A version change of a disabled
+    deployment is compared only with its own version, because switching it on is checked again.
+  - A tool that switches on or clones a stored version passes on the version it checked. Before any trigger starts,
+    `ProjectDeploymentService.confirmProjectVersion` compares it and saves the deployment under its version field; a
+    clone compares it with its source. A deployment that was changed since the check is refused (`DEPLOYMENT_CHANGED`).
+  - `ClassDependencyTest` fails for a tool that calls one of the methods in `DEPLOYED_VERSION_METHODS` without asking;
+    add a new such method there. A tool that only renames a deployment calls `updateProjectDeploymentDetails`, which
+    cannot take a version. `AddedWorkflowOutputs` gets the enabling method from the tool that calls it, so the test finds
+    that call in the tool, which has checked the version.
+  - These ways stay open to a model: adding the same tool again without approval, attaching a sub-agent that has it, an
+    MCP server that offers the same action, deploying an agent that is in none of the compared versions, and deleting the
+    stricter deployment first, because a deleted deployment is no longer compared.
+  - `ApprovalFormApiControllerIntTest` and `ExecutionSessionIntTest` show which sign-ins can answer: on execution-app a
+    session from the form login can, a SAML session counts as signed out. A whole approval on a distributed deployment
+    has still not been tried.
 - **Expired approvals FAIL the run, with the reason stored on the job error.** There are three paths:
   - A resume after expiry fails the run and answers `GONE` (410), `bytechef_approval_expired{source=resume}`.
   - The suspend timer → `JobResumeFacade.resumeExpiredJob` → `failExpiredApproval` (`source=timer`). Non-approval
@@ -512,9 +558,10 @@ question. Telegram, WhatsApp, Discord and the Microsoft Teams Bot do this too, s
 - **It is not `approval_task`.** That table has no conversation, thread, message, person or connection, is the inbox
   that users see, and lives in another app.
 - **Who can answer by typing.** Without a Who Can Answer list, only the person whose message started the run. With a
-  list, the row has no person and the list decides. The Agents page has no such list, and in the workflow editor the
-  Slack channel has no `questionPersonId`, so a workflow's own Slack channel takes no typed answers. The button and the
-  page are open to everyone who sees the message, unless there is a list.
+  list, the row has no person and the list decides. The list on the Agents page is for approvals only and never
+  reaches the question tool, and in the workflow editor the Slack channel has no `questionPersonId`, so a workflow's
+  own Slack channel takes no typed answers. The button and the page are open to everyone who sees the message, unless
+  there is a list.
 - **The answer.** `JobResumeFacade.resumeJobWithReply` takes one text for all questions. With one question, a reply
   equal to an option label (ignoring case and outer spaces) selects that option, and any other text is the answer. With
   several, the agent gets `{reply, questions}`. Both get `answeredBy`. It refuses approvals and forms. The public form

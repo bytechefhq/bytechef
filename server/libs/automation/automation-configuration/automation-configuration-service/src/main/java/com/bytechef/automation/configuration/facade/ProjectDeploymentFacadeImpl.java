@@ -32,6 +32,7 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowCon
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectVersion.Status;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowDTO;
 import com.bytechef.automation.configuration.dto.ProjectDeploymentWorkflowSettingsDTO;
@@ -46,6 +47,7 @@ import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowSe
 import com.bytechef.automation.configuration.service.ProjectOwnershipService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.automation.configuration.util.AgentApprovalUtils;
 import com.bytechef.commons.util.CollectionUtils;
 import com.bytechef.component.definition.TriggerDefinition.TriggerType;
 import com.bytechef.config.ApplicationProperties;
@@ -559,6 +561,18 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeploymentService.updateEnabled(projectDeploymentId, enable);
     }
 
+    @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_ENABLED_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
+        @AuditData(key = "enabled", value = "true")
+    })
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
+    public void enableProjectDeployment(long projectDeploymentId, int projectVersion) {
+        projectDeploymentService.confirmProjectVersion(projectDeploymentId, projectVersion);
+
+        enableProjectDeployment(projectDeploymentId, true);
+    }
+
     // Same reasoning as enableProjectDeployment, one level down: enabling reaches enableWorkflowTriggers and disabling
     // also calls stopRunningJobs, which kills the started jobs of this one workflow. The row acted on is looked up from
     // (projectDeploymentId, workflowId), so the id the guard keys on is the id the write is selected by.
@@ -584,6 +598,19 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         doEnableProjectDeploymentWorkflow(projectDeploymentId, workflowId, enable, !wasEnabled);
 
         projectDeploymentWorkflowService.updateEnabled(projectDeploymentWorkflow.getId(), enable);
+    }
+
+    @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_WORKFLOW_ENABLED_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#projectDeploymentId"),
+        @AuditData(key = "workflowId", value = "#workflowId"),
+        @AuditData(key = "enabled", value = "true")
+    })
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
+    public void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, int projectVersion) {
+        projectDeploymentService.confirmProjectVersion(projectDeploymentId, projectVersion);
+
+        enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
     }
 
     // Needs its own annotation: it reaches the overload above by self-invocation, which does not cross the proxy, so
@@ -900,6 +927,21 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
             projectWorkflowService.getProjectWorkflows(projectDeployment.getProjectId()));
     }
 
+    @Override
+    @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
+        @AuditData(key = "projectDeploymentId", value = "#id"),
+        @AuditData(key = "name", value = "#name")
+    })
+    @PreAuthorize("hasPermission(#id, 'ProjectDeployment', 'DEPLOYMENT_EDIT')")
+    public void updateProjectDeploymentDetails(long id, String name, @Nullable String description) {
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(id);
+
+        projectDeployment.setDescription(description);
+        projectDeployment.setName(name);
+
+        projectDeploymentService.update(projectDeployment);
+    }
+
     // The tag-only ProjectDeploymentServiceImpl.update(long, List) overload carries no guard — only
     // update(ProjectDeployment) does — so this was reachable by any authenticated caller.
     @Override
@@ -908,13 +950,127 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         projectDeploymentService.update(id, CollectionUtils.map(checkTags(tags), Tag::getId));
     }
 
-    // Repoints a deployed workflow's connections and inputs, and ProjectDeploymentWorkflowServiceImpl.update carries no
-    // guard. Keyed on the row's own id, because that is what the write selects by — update() looks the row up by
-    // getId() and neither reads nor copies the argument's projectDeploymentId. Keying on projectDeploymentId instead
-    // would check a deployment the write never touches: the REST path
-    // /project-deployments/{id}/project-deployment-workflows/{projectDeploymentWorkflowId} supplies the two
-    // independently, so a member who is editor in Development and viewer in Production could satisfy a
-    // projectDeploymentId-keyed check against Development while repointing a Production row.
+    @Override
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public Optional<String> fetchAgentApprovalLockReason(long projectDeploymentId, Environment environment) {
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
+
+        return getEnvironmentApprovalLockReason(
+            projectDeployment.getProjectId(), environment, projectDeployment.getProjectVersion());
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#projectId, 'Project', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public Optional<String> fetchAgentApprovalLockReason(
+        long projectId, Environment environment, int projectVersion) {
+
+        return getEnvironmentApprovalLockReason(projectId, environment, projectVersion);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#projectDeploymentId, 'ProjectDeployment', 'WORKFLOW_VIEW')")
+    @Transactional(readOnly = true)
+    public Optional<String> fetchAgentApprovalLockReason(
+        long projectId, long projectDeploymentId, int projectVersion) {
+
+        ProjectDeployment projectDeployment = getProjectDeployment(projectId, projectDeploymentId);
+
+        int deployedVersion = projectDeployment.getProjectVersion();
+
+        if (deployedVersion == projectVersion) {
+            return Optional.empty();
+        }
+
+        if (projectDeployment.isEnabled()) {
+            return getEnvironmentApprovalLockReason(projectId, projectDeployment.getEnvironment(), projectVersion);
+        }
+
+        return getApprovalLockReason(projectId, Set.of(deployedVersion), projectVersion);
+    }
+
+    private Optional<String> getEnvironmentApprovalLockReason(
+        long projectId, Environment environment, int projectVersion) {
+
+        Set<Integer> comparedVersions = new HashSet<>();
+
+        Integer lastPublishedVersion = getLastPublishedVersion(projectId);
+
+        if (lastPublishedVersion != null) {
+            comparedVersions.add(lastPublishedVersion);
+        }
+
+        for (ProjectDeployment projectDeployment : projectDeploymentService.getAllProjectDeployments(projectId)) {
+            if (projectDeployment.getEnvironment() == environment) {
+                comparedVersions.add(projectDeployment.getProjectVersion());
+            }
+        }
+
+        return getApprovalLockReason(projectId, comparedVersions, projectVersion);
+    }
+
+    private Optional<String> getApprovalLockReason(long projectId, Set<Integer> comparedVersions, int projectVersion) {
+        Map<String, String> definitions = getAgentDefinitions(projectId, projectVersion);
+
+        for (int comparedVersion : comparedVersions) {
+            if (comparedVersion != projectVersion &&
+                isLoosened(getAgentDefinitions(projectId, comparedVersion), definitions)) {
+
+                return Optional.of(
+                    "An agent in this project limits who can answer its approvals, and version " + projectVersion +
+                        " limits less, so a person has to make this change in ByteChef.");
+            }
+        }
+
+        return Optional.empty();
+    }
+
+    private static boolean isLoosened(Map<String, String> definitions, Map<String, String> newDefinitions) {
+        for (Map.Entry<String, String> entry : definitions.entrySet()) {
+            String newDefinition = newDefinitions.get(entry.getKey());
+
+            if (newDefinition != null && AgentApprovalUtils.isLoosened(entry.getValue(), newDefinition)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private @Nullable Integer getLastPublishedVersion(long projectId) {
+        Project project = projectService.getProject(projectId);
+
+        ProjectVersion lastPublishedProjectVersion = project.getLastPublishedProjectVersion();
+
+        return lastPublishedProjectVersion == null ? null : lastPublishedProjectVersion.getVersion();
+    }
+
+    private ProjectDeployment getProjectDeployment(long projectId, long projectDeploymentId) {
+        ProjectDeployment projectDeployment = projectDeploymentService.getProjectDeployment(projectDeploymentId);
+
+        if (!Objects.equals(projectDeployment.getProjectId(), projectId)) {
+            throw new IllegalArgumentException(
+                "Project deployment id=%s does not belong to project id=%s".formatted(projectDeploymentId, projectId));
+        }
+
+        return projectDeployment;
+    }
+
+    private Map<String, String> getAgentDefinitions(long projectId, int projectVersion) {
+        Map<String, String> definitions = new HashMap<>();
+
+        for (ProjectWorkflow projectWorkflow : projectWorkflowService.getProjectWorkflows(projectId, projectVersion)) {
+            if (projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT) {
+                Workflow workflow = workflowService.getWorkflow(projectWorkflow.getWorkflowId());
+
+                definitions.put(projectWorkflow.getUuidAsString(), workflow.getDefinition());
+            }
+        }
+
+        return definitions;
+    }
+
     @Override
     @PreAuthorize("hasPermission(#projectId, 'Project', 'DEPLOYMENT_PUSH')")
     @Transactional(readOnly = true)
@@ -1011,6 +1167,13 @@ public class ProjectDeploymentFacadeImpl implements ProjectDeploymentFacade {
         }
     }
 
+    // Repoints a deployed workflow's connections and inputs, and ProjectDeploymentWorkflowServiceImpl.update carries no
+    // guard. Keyed on the row's own id, because that is what the write selects by — update() looks the row up by
+    // getId() and neither reads nor copies the argument's projectDeploymentId. Keying on projectDeploymentId instead
+    // would check a deployment the write never touches: the REST path
+    // /project-deployments/{id}/project-deployment-workflows/{projectDeploymentWorkflowId} supplies the two
+    // independently, so a member who is editor in Development and viewer in Production could satisfy a
+    // projectDeploymentId-keyed check against Development while repointing a Production row.
     @Override
     @Audited(event = ProjectDeploymentAuditEvents.DEPLOYMENT_UPDATED, data = {
         @AuditData(key = "projectDeploymentId", value = "#projectDeploymentWorkflow.projectDeploymentId"),

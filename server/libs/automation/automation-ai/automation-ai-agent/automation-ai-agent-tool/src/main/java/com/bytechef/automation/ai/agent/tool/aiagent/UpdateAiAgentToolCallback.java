@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.agent.tool.aiagent;
 import com.bytechef.ai.agent.tool.ToolErrors;
 import com.bytechef.automation.ai.agent.facade.AiAgentFacade;
 import com.bytechef.exception.AbstractException;
+import com.bytechef.platform.component.definition.Respondents;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -49,7 +50,8 @@ public class UpdateAiAgentToolCallback implements ToolCallback {
         webSearchConnectionId set to publish, or NATIVE, the model provider's own search, which takes no
         connection and works only on a provider that supports it (anthropic). Example: {"streamResponse":
         false, "builtInTools": {"webSearch": true, "webSearchProvider": "FIRECRAWL", "webSearchConnectionId":
-        42}}.""";
+        42}}. Who can answer the agent's approvals is not part of the settings: a person sets it on the
+        agent's Settings tab on the Agents page.""";
 
     private static final String INPUT_SCHEMA =
         """
@@ -106,12 +108,18 @@ public class UpdateAiAgentToolCallback implements ToolCallback {
                 return toolError("Supply title, description, instructions or settings");
             }
 
+            Map<String, Object> settings = input.settings();
+
+            if (settings != null && settings.containsKey(Respondents.RESPONDENTS)) {
+                return toolError("Who can answer is set by a person on the Agents page.");
+            }
+
             if (agentFieldsGiven) {
                 aiAgentFacade.updateAgent(input.id(), input.title(), input.description(), input.instructions());
             }
 
-            if (input.settings() != null) {
-                aiAgentFacade.updateAgentSettings(input.id(), input.settings());
+            if (settings != null) {
+                aiAgentFacade.updateAgentSettings(input.id(), settings);
             }
 
             return writeResult(Map.of("updated", true, "id", input.id()));

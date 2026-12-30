@@ -79,7 +79,61 @@ until you press **Set permissions per tool** in its settings. For an MCP Client 
   ask a person mid-conversation. Approval requests reach people over the agent's own channels. An agent with a
   schedule also lists them under **Approval Tasks**, where an administrator decides them, because a scheduled run has
   no conversation to ask in. Any other agent lists a request there only when none of its channels can deliver it, for
-  example when a workflow without a chat calls the agent.
+  example when a workflow without a chat calls the agent. With a **Who can answer approvals** list, each
+  listed person also gets every request under **Approval Tasks**, and only the listed people can answer it. ByteChef
+  sends no email about a task.
+- **Who can answer approvals** limits who can approve or discard what the agent asks for. The field appears when the
+  agent can ask for approval. See [Choose who can answer approvals](#choose-who-can-answer-approvals).
+
+### Choose who can answer approvals
+
+By default, anyone who gets an approval request can answer it. To allow only certain people, choose **Add person** under
+**Who can answer approvals** on the **Settings** tab, and enter the email of their ByteChef account. The name is
+optional and only helps you recognize the person. A list has at most 50 people. If you remove the last person, anyone
+can answer again.
+
+- **People answer signed in to ByteChef,** on the card in an AI Hub chat, on the approval page or under
+  **Approval Tasks**. In Slack, Telegram and the other channels the message has a link to the page instead of buttons.
+  Anyone else reads that they can't answer, and the request stays open. In an AI Hub chat, a person who is not on the
+  list sees a card without buttons that says [someone else has to
+  approve](/platform/automation/build/hub/workflow-chats/advanced#requests-for-someone-else).
+- **List only emails that belong to an account.** Users can change their own email to any address that no account uses,
+  so an unused address on the list can be taken by somebody else. The page marks an email that no active account uses.
+- **Publishing needs one person who can answer.** When nobody on the list can answer, the page says so and the project of
+  the agent can't be published.
+- **Approval Tasks needs the Approval Task component.** If an administrator
+  [disabled](/platform/settings/components/component-visibility#channels-for-approvals-and-questions) it, requests go
+  out only over the agent's channels. Listed people then find a request under **Approval Tasks** only when it comes from
+  a chat, and not when the person who chats is on the list. When no channel can ask, for example in a scheduled run of
+  an agent without another channel, the run fails and the tool does not run. The agent can still be published.
+- **Two people can edit the list.** If someone else changed the list after you opened the page, your change is not saved.
+  The page says so and shows the current list. Text you typed on a person who was changed or removed in the meantime
+  stays in its own row, marked as not saved, until you choose **Add again** or remove the row.
+- **Changing the list needs the right to edit the agent.** Other members of the workspace can only read it.
+- **A list that can't be read lets nobody answer.** The page shows the people it can still read. Your next change there,
+  or saving the list, removes the entries that can't be read.
+- **The list covers approvals, not questions.** The agent's own questions can still be answered by anyone who gets them.
+  An agent rule that asks for approval has its own request, which an administrator decides.
+- **People who sign in only through a SAML identity provider can't answer.**
+- **Answering on a distributed Enterprise Edition deployment has not been tried yet.** Try a whole approval there
+  before you rely on a list.
+- **Each agent uses its own list.** The list of an agent does not apply to the sub-agents it calls.
+- **A test does not use the list.** When you test the agent, you answer its approvals yourself, and an approved tool runs
+  for real.
+- **Exports contain the emails.** So do the files of a project in Git and shared project templates, so everyone who can
+  open one of them can read the emails. An imported agent keeps its list, so check the list after an import.
+- **AI builders can't change the list.** The AI Hub assistant, Copilot and MCP clients can't set or remove it, and they
+  can't switch approval off on an agent that has one. A person does that on the agent's page. They also can't deploy a
+  project version in which an agent has no list, a person who is not on the deployed list, or fewer approvals. When they
+  create a deployment, switch one on, or change the version of one that is switched on, the newest published version and
+  every deployment of the project in the same environment count, also those that are switched off. When they change the
+  version of a deployment that is switched off, only the version it has now counts. A person can still make such a
+  change in ByteChef.
+- **A deployment that an AI builder switches off may need a person to switch it on again.** Switching it on is checked
+  like a new deployment, so the AI builder can be refused.
+- **Check what an AI builder asks to delete.** After a deployment is deleted, its list no longer counts for a new one.
+- **A change reaches deployed agents after you publish and deploy it.** Requests that already wait keep the list they
+  were sent with.
 
 ## Answer a question in Slack
 

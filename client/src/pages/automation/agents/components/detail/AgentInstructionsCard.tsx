@@ -1,4 +1,5 @@
 import AgentSection from '@/pages/automation/agents/components/detail/AgentSection';
+import getAgentMutationScope from '@/pages/automation/agents/utils/getAgentMutationScope';
 import invalidateAgentQueries from '@/pages/automation/agents/utils/invalidateAgentQueries';
 import MarkdownEditor from '@/shared/components/markdown-editor/MarkdownEditor';
 import {useUpdateAiAgentMutation} from '@/shared/middleware/graphql';
@@ -32,6 +33,7 @@ const AgentInstructionsCard = ({agentId, externalChangeRevision, instructions}: 
             toast.error(error instanceof Error ? error.message : 'Failed to save instructions.');
         },
         onSuccess: () => invalidateAgentQueries(queryClient),
+        scope: getAgentMutationScope(agentId),
     });
 
     const handleBlur = (markdown: string) => {

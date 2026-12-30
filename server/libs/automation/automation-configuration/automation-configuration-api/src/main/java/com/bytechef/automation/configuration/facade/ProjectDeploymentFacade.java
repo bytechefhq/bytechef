@@ -61,12 +61,22 @@ public interface ProjectDeploymentFacade {
 
     void enableProjectDeployment(long id, boolean enable);
 
+    void enableProjectDeployment(long id, int projectVersion);
+
     void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, boolean enable);
+
+    void enableProjectDeploymentWorkflow(long projectDeploymentId, String workflowId, int projectVersion);
 
     void enableProjectDeploymentWorkflow(long projectId, String workflowId, boolean enable, Environment environment);
 
     Set<Long> getOwnedProjectDeploymentIds(
         Collection<Long> projectDeploymentIds, ProjectDeploymentOwner projectDeploymentOwner);
+
+    Optional<String> fetchAgentApprovalLockReason(long projectDeploymentId, Environment environment);
+
+    Optional<String> fetchAgentApprovalLockReason(long projectId, Environment environment, int projectVersion);
+
+    Optional<String> fetchAgentApprovalLockReason(long projectId, long projectDeploymentId, int projectVersion);
 
     ProjectDeploymentDTO getProjectDeployment(long id);
 
@@ -100,6 +110,8 @@ public interface ProjectDeploymentFacade {
     void updateProjectDeployment(
         ProjectDeployment projectDeployment, List<ProjectDeploymentWorkflow> projectDeploymentWorkflows,
         List<Tag> tags);
+
+    void updateProjectDeploymentDetails(long id, String name, @Nullable String description);
 
     void updateProjectDeploymentTags(long id, List<Tag> tags);
 

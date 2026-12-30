@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.a2a.tool;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectFacade;
 import com.bytechef.automation.ai.a2a.facade.A2aProjectWorkflowFacade;
 import com.bytechef.automation.ai.a2a.facade.A2aServerFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,16 +34,19 @@ public class A2aServerToolCallbacksFactory {
     private final A2aProjectWorkflowFacade a2aProjectWorkflowFacade;
     private final A2aServerFacade a2aServerFacade;
     private final A2aServerToolSupport a2aServerToolSupport;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public A2aServerToolCallbacksFactory(
         A2aProjectFacade a2aProjectFacade, A2aProjectWorkflowFacade a2aProjectWorkflowFacade,
-        A2aServerFacade a2aServerFacade, A2aServerToolSupport a2aServerToolSupport) {
+        A2aServerFacade a2aServerFacade, A2aServerToolSupport a2aServerToolSupport,
+        ProjectDeploymentFacade projectDeploymentFacade) {
 
         this.a2aProjectFacade = a2aProjectFacade;
         this.a2aProjectWorkflowFacade = a2aProjectWorkflowFacade;
         this.a2aServerFacade = a2aServerFacade;
         this.a2aServerToolSupport = a2aServerToolSupport;
+        this.projectDeploymentFacade = projectDeploymentFacade;
     }
 
     public List<ToolCallback> readToolCallbacks() {
@@ -59,11 +63,15 @@ public class A2aServerToolCallbacksFactory {
     public List<ToolCallback> writeToolCallbacks() {
         List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
 
-        toolCallbacks.add(new UpdateA2aServerToolCallback(a2aServerFacade, a2aServerToolSupport));
-        toolCallbacks.add(new CreateA2aProjectToolCallback(a2aProjectFacade, a2aServerToolSupport));
-        toolCallbacks.add(new UpdateA2aProjectToolCallback(a2aProjectFacade, a2aServerToolSupport));
+        toolCallbacks.add(
+            new UpdateA2aServerToolCallback(a2aServerFacade, a2aServerToolSupport, projectDeploymentFacade));
+        toolCallbacks.add(
+            new CreateA2aProjectToolCallback(a2aProjectFacade, a2aServerToolSupport, projectDeploymentFacade));
+        toolCallbacks.add(
+            new UpdateA2aProjectToolCallback(a2aProjectFacade, a2aServerToolSupport, projectDeploymentFacade));
         toolCallbacks.add(new DeleteA2aProjectToolCallback(a2aProjectFacade, a2aServerToolSupport));
-        toolCallbacks.add(new UpdateA2aSkillToolCallback(a2aProjectWorkflowFacade, a2aServerToolSupport));
+        toolCallbacks.add(
+            new UpdateA2aSkillToolCallback(a2aProjectWorkflowFacade, a2aServerToolSupport, projectDeploymentFacade));
 
         return toolCallbacks;
     }

@@ -151,6 +151,13 @@ public class CreateProjectDeploymentToolCallback implements ToolCallback {
                 return toolError(workspaceError);
             }
 
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                projectId, environment, input.projectVersion());
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return toolError(approvalLockReasonOptional.get());
+            }
+
             DeployedProject deployedProject = projectDeploymentFacade.deployProject(
                 projectId, input.projectVersion(), environment, input.name(), input.description());
 

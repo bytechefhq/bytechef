@@ -19,8 +19,10 @@ package com.bytechef.automation.ai.agent.dto;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
 import com.bytechef.automation.ai.agent.domain.AiAgentElement;
+import com.bytechef.platform.component.definition.Respondents;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jspecify.annotations.Nullable;
@@ -36,7 +38,17 @@ public record AiAgentDTO(
     boolean unpublishedChanges,
     int lastPublishedVersion, @Nullable Instant publishedDate) {
 
+    public boolean hasRespondents() {
+        Map<String, ?> settings = agent.getSettings();
+
+        return settings.containsKey(Respondents.RESPONDENTS);
+    }
+
     public Map<String, ?> settings() {
-        return agent.getSettings();
+        Map<String, Object> settings = new LinkedHashMap<>(agent.getSettings());
+
+        settings.remove(Respondents.RESPONDENTS);
+
+        return settings;
     }
 }

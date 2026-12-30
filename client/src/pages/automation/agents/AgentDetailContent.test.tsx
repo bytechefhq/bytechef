@@ -1,13 +1,23 @@
 import {useAgentExternalChangeStore} from '@/pages/automation/agents/stores/useAgentExternalChangeStore';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {act, render, screen} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {ReactNode, useState} from 'react';
 import {beforeEach, describe, expect, it, vi} from 'vitest';
 
 import AgentDetailContent from './AgentDetailContent';
 
 const hoisted = vi.hoisted(() => ({
-    agentRef: {current: {channels: [], elements: [], id: 'agent-1', instructions: 'Be terse.', settings: null}},
+    agentRef: {
+        current: {
+            channels: [],
+            elements: [],
+            id: 'agent-1',
+            instructions: 'Be terse.',
+            respondentsProblem: 'UNREADABLE',
+            settings: null,
+        },
+    },
 }));
 
 vi.mock('@/shared/middleware/graphql', () => ({
@@ -35,7 +45,19 @@ vi.mock('@/pages/automation/agents/components/detail/AgentModelCard', () => ({
 vi.mock('@/pages/automation/agents/components/detail/AgentChannelsCard', () => ({default: () => null}));
 vi.mock('@/pages/automation/agents/components/detail/AgentKnowledgeBaseCard', () => ({default: () => null}));
 vi.mock('@/pages/automation/agents/components/detail/AgentScheduleCard', () => ({default: () => null}));
-vi.mock('@/pages/automation/agents/components/detail/AgentSettingsCard', () => ({default: () => null}));
+vi.mock('@/pages/automation/agents/components/detail/AgentSettingsCard', () => ({
+    default: function MockAgentSettingsCard({
+        externalChangeRevision,
+        respondentsProblem,
+    }: {
+        externalChangeRevision: number;
+        respondentsProblem?: string;
+    }) {
+        const [mountedRevision] = useState(externalChangeRevision);
+
+        return <p>{`Settings from ${mountedRevision} at revision ${externalChangeRevision} ${respondentsProblem}`}</p>;
+    },
+}));
 vi.mock('@/pages/automation/agents/components/detail/AgentSkillsCard', () => ({default: () => null}));
 vi.mock('@/pages/automation/agents/components/detail/AgentSubAgentsCard', () => ({default: () => null}));
 vi.mock('@/pages/automation/agents/components/detail/AgentToolsCard', () => ({default: () => null}));
@@ -85,5 +107,19 @@ describe('AgentDetailContent', () => {
         });
 
         expect(screen.getByText('Instructions Be verbose. at revision 1')).toBeInTheDocument();
+    });
+
+    it('hands the external change revision to the settings instead of remounting them', async () => {
+        const user = userEvent.setup();
+
+        render(wrap(<AgentDetailContent agentId="agent-1" />));
+
+        await user.click(screen.getByRole('tab', {name: 'Settings'}));
+
+        act(() => {
+            useAgentExternalChangeStore.getState().bumpRevision();
+        });
+
+        expect(screen.getByText('Settings from 0 at revision 1 UNREADABLE')).toBeInTheDocument();
     });
 });

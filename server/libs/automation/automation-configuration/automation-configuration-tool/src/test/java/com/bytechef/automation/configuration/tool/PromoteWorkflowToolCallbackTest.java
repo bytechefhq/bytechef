@@ -21,7 +21,6 @@ import static com.bytechef.automation.configuration.tool.DeleteProjectDeployment
 import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.toolContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
@@ -29,6 +28,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
@@ -48,6 +48,7 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.platform.security.web.mcp.TestMcpApiKeyAuthentications;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,12 +111,58 @@ class PromoteWorkflowToolCallbackTest {
     }
 
     @Test
+    void testRefusesANewDeploymentThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentDependencyPromoter dependencyPromoter = mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, Environment.PRODUCTION, 3))
+            .thenReturn(Optional.of("Locked"));
+
+        PromoteWorkflowToolCallback promotingCallback = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, dependencyPromoter);
+
+        assertThat(promotingCallback.call(ENABLE_INPUT)).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).deployProject(anyLong(), anyInt(), any(), any(), any(), any());
+        verifyNoInteractions(dependencyPromoter);
+    }
+
+    @Test
+    void testRefusesAnUpgradeThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentDependencyPromoter dependencyPromoter = mock(ProjectDeploymentDependencyPromoter.class);
+
+        when(projectDeploymentFacade.resolveProjectDeploymentLineage(42L, null, Environment.PRODUCTION))
+            .thenReturn(new ProjectDeploymentLineage(LINEAGE_UUID, 77L));
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, 77L, 3)).thenReturn(Optional.of("Locked"));
+
+        PromoteWorkflowToolCallback promotingCallback = new PromoteWorkflowToolCallback(
+            projectDeploymentFacade, projectFacade, dependencyPromoter);
+
+        assertThat(promotingCallback.call(ENABLE_INPUT)).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).changeProjectDeploymentVersion(anyLong(), anyInt());
+        verifyNoInteractions(dependencyPromoter);
+    }
+
+    @Test
+    void testRefusesToEnableAnExistingDeploymentThatLoosensTheApprovalsOfAnAgent() {
+        stubLinkedTarget(3, false);
+
+        when(projectDeploymentFacade.fetchAgentApprovalLockReason(42L, Environment.PRODUCTION, 3))
+            .thenReturn(Optional.of("Locked"));
+
+        assertThat(callback.call(ENABLE_INPUT)).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(projectDeploymentFacade, never()).changeProjectDeploymentVersion(anyLong(), anyInt());
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyInt());
+    }
+
+    @Test
     void testEnablesADeploymentWithAReadyWorkflow() {
         stubDeployProject(DeployedWorkflow.of("Daily report", List.of()));
 
         String result = callback.call(ENABLE_INPUT);
 
-        verify(projectDeploymentFacade).enableProjectDeployment(99L, true);
+        verify(projectDeploymentFacade).enableProjectDeployment(99L, 3);
 
         assertThat(result).isEqualTo(
             "{\"projectDeploymentId\":99,\"projectId\":42,\"projectVersion\":3,\"environment\":\"PRODUCTION\"," +
@@ -129,7 +176,7 @@ class PromoteWorkflowToolCallbackTest {
 
         String result = callback.call(ENABLE_INPUT);
 
-        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyInt());
 
         assertThat(result)
             .contains("\"environment\":\"PRODUCTION\",\"upgraded\":false,\"enabled\":false")
@@ -146,7 +193,7 @@ class PromoteWorkflowToolCallbackTest {
         String result = callback.call(
             "{\"projectId\":42,\"projectVersion\":3,\"targetEnvironment\":\"PRODUCTION\"" + enable + "}");
 
-        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyInt());
 
         assertThat(result).contains("\"environment\":\"PRODUCTION\",\"upgraded\":false,\"enabled\":false");
     }
@@ -157,7 +204,7 @@ class PromoteWorkflowToolCallbackTest {
 
         doThrow(new IllegalArgumentException("Webhook rejected by GitHub"))
             .when(projectDeploymentFacade)
-            .enableProjectDeployment(99L, true);
+            .enableProjectDeployment(99L, 3);
 
         String result = callback.call(ENABLE_INPUT);
 
@@ -173,7 +220,7 @@ class PromoteWorkflowToolCallbackTest {
 
         doThrow(new ProviderException(401, "Bad credentials"))
             .when(projectDeploymentFacade)
-            .enableProjectDeployment(99L, true);
+            .enableProjectDeployment(99L, 3);
 
         String result = callback.call(ENABLE_INPUT);
 
@@ -190,7 +237,7 @@ class PromoteWorkflowToolCallbackTest {
             new ExecutionException(
                 new ProviderException(422, "Webhook limit reached"), ProjectDeploymentErrorType.PROJECT_NOT_PUBLISHED))
                     .when(projectDeploymentFacade)
-                    .enableProjectDeployment(99L, true);
+                    .enableProjectDeployment(99L, 3);
 
         String result = callback.call(ENABLE_INPUT);
 
@@ -254,8 +301,8 @@ class PromoteWorkflowToolCallbackTest {
 
         verify(projectDeploymentFacade, never()).deployProject(
             anyLong(), anyInt(), any(), any(), any(), any());
-        verify(projectDeploymentFacade).enableProjectDeploymentWorkflow(77L, "workflow-2", true);
-        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyBoolean());
+        verify(projectDeploymentFacade).enableProjectDeploymentWorkflow(77L, "workflow-2", 3);
+        verify(projectDeploymentFacade, never()).enableProjectDeployment(anyLong(), anyInt());
 
         assertThat(result).isEqualTo(
             "{\"projectDeploymentId\":77,\"projectId\":42,\"projectVersion\":3,\"environment\":\"PRODUCTION\"," +
@@ -350,7 +397,7 @@ class PromoteWorkflowToolCallbackTest {
 
         String result = callback.call(ENABLE_INPUT);
 
-        verify(projectDeploymentFacade).enableProjectDeployment(77L, true);
+        verify(projectDeploymentFacade).enableProjectDeployment(77L, 3);
 
         assertThat(result).contains("\"upgraded\":true,\"enabled\":true");
     }

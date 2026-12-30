@@ -155,6 +155,7 @@ class AuditDataContractTest {
         Map.entry("ApiCollectionPromotionContributor.promote", RECORDED_BY_CALLER),
         Map.entry("ApiConnectorFacadeImpl.generateSpecification", SUGGESTION),
         Map.entry("ApprovalTaskFacadeImpl.createApprovalTask", RUNTIME_APPROVAL),
+        Map.entry("ApprovalTaskFacadeImpl.createRespondentApprovalTasks", RUNTIME_APPROVAL),
         Map.entry("AssetFileFacadeImpl.downloadContent", "read-only download"),
         Map.entry("AssetFileFacadeImpl.updateDescription", "file description edit"),
         Map.entry("AssetFileFacadeImpl.updateTags", TAGS),

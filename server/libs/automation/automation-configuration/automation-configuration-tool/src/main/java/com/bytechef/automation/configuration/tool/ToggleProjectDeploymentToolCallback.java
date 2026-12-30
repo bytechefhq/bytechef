@@ -24,6 +24,7 @@ import com.bytechef.commons.util.JsonUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -135,8 +136,22 @@ public class ToggleProjectDeploymentToolCallback implements ToolCallback {
                         "updateProjectDeploymentWorkflow.");
             }
 
+            if (input.enabled()) {
+                Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    projectDeployment.projectId(), projectDeployment.environment(), projectDeployment.projectVersion());
+
+                if (approvalLockReasonOptional.isPresent()) {
+                    return toolError(approvalLockReasonOptional.get());
+                }
+            }
+
             try {
-                projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, input.enabled());
+                if (input.enabled()) {
+                    projectDeploymentFacade.enableProjectDeployment(
+                        projectDeploymentId, projectDeployment.projectVersion());
+                } else {
+                    projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, false);
+                }
             } catch (RuntimeException exception) {
                 log.warn("Unable to change the enabled state of project deployment id={}", projectDeploymentId,
                     exception);

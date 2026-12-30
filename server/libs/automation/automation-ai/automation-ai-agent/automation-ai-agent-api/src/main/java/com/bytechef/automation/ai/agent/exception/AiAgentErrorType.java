@@ -80,6 +80,12 @@ public class AiAgentErrorType extends AbstractErrorType {
 
     public static final AiAgentErrorType QUESTION_CHANNEL_INVALID = new AiAgentErrorType(130);
 
+    public static final AiAgentErrorType RESPONDENTS_INVALID = new AiAgentErrorType(131);
+
+    public static final AiAgentErrorType NO_RESPONDENT_CAN_ANSWER = new AiAgentErrorType(132);
+
+    public static final AiAgentErrorType RESPONDENTS_CHANGED = new AiAgentErrorType(133);
+
     public AiAgentErrorType(int errorKey) {
         super(AiAgentFacade.class, errorKey);
     }

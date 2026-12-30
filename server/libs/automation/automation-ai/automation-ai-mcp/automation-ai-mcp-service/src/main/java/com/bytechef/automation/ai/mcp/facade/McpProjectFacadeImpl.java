@@ -34,11 +34,13 @@ import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflow;
 import com.bytechef.automation.configuration.domain.ProjectDeploymentWorkflowConnection;
 import com.bytechef.automation.configuration.domain.ProjectVersion;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.exception.ProjectDeploymentErrorType;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.service.ProjectDeploymentService;
 import com.bytechef.automation.configuration.service.ProjectDeploymentWorkflowService;
 import com.bytechef.automation.configuration.service.ProjectService;
 import com.bytechef.automation.configuration.service.ProjectWorkflowService;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
 import com.bytechef.platform.configuration.domain.ComponentConnection;
@@ -361,7 +363,7 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
     })
     @PreAuthorize("hasPermission(#mcpProjectId, 'McpProject', 'MCP_EDIT') and " +
         "hasPermission(#targetMcpServerId, 'McpServer', 'MCP_EDIT')")
-    public McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId) {
+    public McpProject cloneMcpProject(long mcpProjectId, long targetMcpServerId, int projectVersion) {
         McpProject source = mcpProjectService.fetchMcpProject(mcpProjectId)
             .orElseThrow(() -> new IllegalArgumentException("McpProject not found: " + mcpProjectId));
 
@@ -373,6 +375,12 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
         }
 
         ProjectDeployment sourceDeployment = projectDeploymentService.getProjectDeployment(sourceProjectDeploymentId);
+
+        if (sourceDeployment.getProjectVersion() != projectVersion) {
+            throw new ConfigurationException(
+                "Project deployment %d was changed in the meantime. Try again.".formatted(sourceProjectDeploymentId),
+                ProjectDeploymentErrorType.DEPLOYMENT_CHANGED);
+        }
 
         List<McpProjectWorkflow> sourceMcpProjectWorkflows =
             mcpProjectWorkflowService.getMcpProjectMcpProjectWorkflows(mcpProjectId);
@@ -398,8 +406,22 @@ public class McpProjectFacadeImpl implements McpProjectFacade {
         }
 
         return createMcpProject(
-            targetMcpServerId, sourceDeployment.getProjectId(), sourceDeployment.getProjectVersion(),
-            selectedWorkflowIds);
+            targetMcpServerId, sourceDeployment.getProjectId(), projectVersion, selectedWorkflowIds);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpProjectId, 'McpProject', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public McpProject getMcpProject(long mcpProjectId) {
+        return mcpProjectService.fetchMcpProject(mcpProjectId)
+            .orElseThrow(() -> new IllegalArgumentException("McpProject not found: " + mcpProjectId));
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#mcpServerId, 'McpServer', 'MCP_VIEW')")
+    @Transactional(readOnly = true)
+    public List<McpProject> getMcpServerMcpProjects(long mcpServerId) {
+        return mcpProjectService.getMcpServerMcpProjects(mcpServerId);
     }
 
     private void storeToolParameters(McpProjectWorkflow mcpProjectWorkflow, @Nullable Map<String, ?> parameters) {

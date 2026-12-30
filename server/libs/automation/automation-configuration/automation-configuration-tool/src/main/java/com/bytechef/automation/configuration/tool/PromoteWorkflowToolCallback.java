@@ -34,6 +34,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -201,6 +202,24 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             Long targetProjectDeploymentId = projectDeploymentLineage.targetProjectDeploymentId();
 
+            Optional<String> approvalLockReasonOptional = Optional.empty();
+
+            if (targetProjectDeploymentId != null) {
+                approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    projectId, targetProjectDeploymentId.longValue(), input.projectVersion());
+            }
+
+            if (approvalLockReasonOptional.isEmpty() &&
+                startsNewVersion(targetProjectDeploymentId, Boolean.TRUE.equals(input.enable()))) {
+
+                approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    projectId, targetEnvironment, input.projectVersion());
+            }
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return toolError(approvalLockReasonOptional.get());
+            }
+
             PromotedDependencies promotedDependencies;
 
             try {
@@ -224,7 +243,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             boolean enable = Boolean.TRUE.equals(input.enable()) && deployedWorkflows.stream()
                 .anyMatch(DeployedWorkflow::enabled);
-            String enableError = enable ? enableProjectDeployment(deployedProjectDeploymentId) : null;
+            String enableError =
+                enable ? enableProjectDeployment(deployedProjectDeploymentId, input.projectVersion()) : null;
 
             return writeResult(
                 new PromoteWorkflowOutput(
@@ -238,6 +258,21 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(PromoteWorkflowToolCallback.class, TOOL_NAME, exception);
         }
+    }
+
+    private boolean startsNewVersion(@Nullable Long targetProjectDeploymentId, boolean enable) {
+        if (targetProjectDeploymentId == null) {
+            return true;
+        }
+
+        if (!enable) {
+            return false;
+        }
+
+        ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(
+            targetProjectDeploymentId);
+
+        return !projectDeployment.enabled();
     }
 
     private PromotedDependencies promoteDependencies(
@@ -264,7 +299,8 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
 
             addedWorkflowOutputs = addedWorkflows.stream()
                 .map(addedWorkflow -> AddedWorkflowOutputs.enable(
-                    projectDeploymentFacade, projectDeploymentId, addedWorkflow))
+                    projectDeploymentFacade::enableProjectDeploymentWorkflow, projectDeploymentId,
+                    input.projectVersion(), addedWorkflow))
                 .toList();
         }
 
@@ -272,7 +308,7 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
         String enableError = null;
 
         if (!enabled && Boolean.TRUE.equals(input.enable())) {
-            enableError = enableProjectDeployment(projectDeploymentId);
+            enableError = enableProjectDeployment(projectDeploymentId, input.projectVersion());
             enabled = enableError == null;
         }
 
@@ -283,9 +319,9 @@ public class PromoteWorkflowToolCallback implements ToolCallback {
                 promotedDependencies.warnings()));
     }
 
-    private @Nullable String enableProjectDeployment(long projectDeploymentId) {
+    private @Nullable String enableProjectDeployment(long projectDeploymentId, int projectVersion) {
         try {
-            projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, true);
+            projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, projectVersion);
 
             return null;
         } catch (RuntimeException exception) {

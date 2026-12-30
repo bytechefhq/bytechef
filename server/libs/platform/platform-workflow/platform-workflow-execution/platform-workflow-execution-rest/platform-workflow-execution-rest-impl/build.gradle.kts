@@ -64,6 +64,7 @@ dependencies {
     testImplementation(project(":server:libs:atlas:atlas-file-storage:atlas-file-storage-api"))
     testImplementation("org.springframework.security:spring-security-core")
     testImplementation("org.springframework.security:spring-security-oauth2-client")
+    testImplementation("org.springframework.security:spring-security-saml2-service-provider")
     testImplementation(project(":server:libs:core:rest:rest-impl"))
     testImplementation(project(":server:libs:core:tenant:tenant-api"))
     testImplementation(project(":server:libs:platform:platform-security-web:platform-security-web-api"))

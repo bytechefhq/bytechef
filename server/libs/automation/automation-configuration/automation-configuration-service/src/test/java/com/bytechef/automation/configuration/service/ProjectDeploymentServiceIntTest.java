@@ -17,6 +17,8 @@
 package com.bytechef.automation.configuration.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.bytechef.automation.configuration.config.ProjectIntTestConfiguration;
 import com.bytechef.automation.configuration.config.ProjectIntTestConfigurationSharedMocks;
@@ -28,17 +30,28 @@ import com.bytechef.automation.configuration.ownership.ProjectDeploymentOwner;
 import com.bytechef.automation.configuration.repository.ProjectDeploymentRepository;
 import com.bytechef.automation.configuration.repository.ProjectRepository;
 import com.bytechef.automation.configuration.repository.WorkspaceRepository;
+import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.category.domain.Category;
 import com.bytechef.platform.category.repository.CategoryRepository;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * @author Ivica Cardic
@@ -62,6 +75,12 @@ public class ProjectDeploymentServiceIntTest {
 
     @Autowired
     private TestOwnerContributors testOwnerContributors;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager platformTransactionManager;
 
     @Autowired
     private WorkspaceRepository workspaceRepository;
@@ -105,6 +124,71 @@ public class ProjectDeploymentServiceIntTest {
             List.of(plainDeployment.getId(), mcpServerDeployment.getId(), embeddedDeployment.getId())))
                 .hasSize(3)
                 .noneMatch(ProjectDeployment::isEnabled);
+    }
+
+    @Test
+    public void testConfirmProjectVersionAcceptsTheDeployedVersion() {
+        ProjectDeployment projectDeployment = saveEnabledDeployment("deployed");
+
+        projectDeploymentService.confirmProjectVersion(projectDeployment.getId(), 1);
+
+        ProjectDeployment confirmedProjectDeployment = projectDeploymentService.getProjectDeployment(
+            projectDeployment.getId());
+
+        assertThat(confirmedProjectDeployment.isEnabled()).isTrue();
+        assertThat(confirmedProjectDeployment.getProjectVersion()).isEqualTo(1);
+        assertThat(confirmedProjectDeployment.getVersion()).isGreaterThan(projectDeployment.getVersion());
+    }
+
+    @Test
+    public void testConfirmProjectVersionRejectsAnotherVersion() {
+        ProjectDeployment projectDeployment = saveEnabledDeployment("deployed");
+
+        long projectDeploymentId = projectDeployment.getId();
+
+        assertThatThrownBy(() -> projectDeploymentService.confirmProjectVersion(projectDeploymentId, 2))
+            .isInstanceOf(ConfigurationException.class)
+            .hasMessage("Project deployment %d was changed in the meantime. Try again.", projectDeploymentId);
+    }
+
+    @Test
+    public void testConfirmProjectVersionRejectsAVersionChangeThatIsSavedAtTheSameTime() throws Exception {
+        ProjectDeployment projectDeployment = saveEnabledDeployment("deployed");
+
+        long projectDeploymentId = projectDeployment.getId();
+        TransactionTemplate transactionTemplate = new TransactionTemplate(platformTransactionManager);
+
+        try (ExecutorService executorService = Executors.newSingleThreadExecutor()) {
+            Future<?> confirmation = transactionTemplate.execute(transactionStatus -> {
+                projectDeployment.setProjectVersion(2);
+
+                projectDeploymentService.update(projectDeployment);
+
+                Future<?> waitingConfirmation = executorService.submit(
+                    () -> projectDeploymentService.confirmProjectVersion(projectDeploymentId, 1));
+
+                await().atMost(Duration.ofSeconds(30))
+                    .until(() -> hasWaitingUpdate() || waitingConfirmation.isDone());
+
+                assertThat(waitingConfirmation.isDone()).isFalse();
+
+                return waitingConfirmation;
+            });
+
+            assertThatThrownBy(() -> confirmation.get(30, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .cause()
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessage("Project deployment %d was changed in the meantime. Try again.", projectDeploymentId)
+                .hasCauseInstanceOf(OptimisticLockingFailureException.class);
+        }
+    }
+
+    private boolean hasWaitingUpdate() {
+        Integer waitingCount = jdbcTemplate.queryForObject(
+            "SELECT COUNT(*) FROM pg_locks WHERE NOT granted", Integer.class);
+
+        return waitingCount != null && waitingCount > 0;
     }
 
     private ProjectDeployment saveEnabledDeployment(String name) {

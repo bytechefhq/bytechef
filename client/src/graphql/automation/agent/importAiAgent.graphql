@@ -1,5 +1,6 @@
 mutation importAiAgent($workspaceId: ID!, $json: String!, $projectId: ID) {
     importAiAgent(workspaceId: $workspaceId, json: $json, projectId: $projectId) {
+        hasRespondents
         id
         projectId
         title

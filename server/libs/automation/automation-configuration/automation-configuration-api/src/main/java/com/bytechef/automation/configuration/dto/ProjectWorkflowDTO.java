@@ -18,6 +18,7 @@ package com.bytechef.automation.configuration.dto;
 
 import com.bytechef.atlas.configuration.domain.Workflow;
 import com.bytechef.automation.configuration.domain.ProjectWorkflow;
+import com.bytechef.automation.configuration.domain.ProjectWorkflowType;
 import com.bytechef.platform.configuration.dto.WorkflowDTO;
 import java.util.List;
 import java.util.Objects;
@@ -29,6 +30,7 @@ public final class ProjectWorkflowDTO extends WorkflowDTO {
 
     private final int projectVersion;
     private final long projectWorkflowId;
+    private final ProjectWorkflowType projectWorkflowType;
     private final boolean sseStreamResponse;
     private final String workflowUuid;
 
@@ -41,6 +43,7 @@ public final class ProjectWorkflowDTO extends WorkflowDTO {
 
         this.projectVersion = projectWorkflow.getProjectVersion();
         this.projectWorkflowId = projectWorkflow.getId();
+        this.projectWorkflowType = projectWorkflow.getType();
         this.sseStreamResponse = sseStreamResponse;
         this.workflowUuid = projectWorkflow.getUuidAsString();
     }
@@ -57,6 +60,7 @@ public final class ProjectWorkflowDTO extends WorkflowDTO {
 
         this.projectVersion = projectWorkflow.getProjectVersion();
         this.projectWorkflowId = projectWorkflow.getId();
+        this.projectWorkflowType = projectWorkflow.getType();
         this.sseStreamResponse = sseStreamResponse;
         this.workflowUuid = projectWorkflow.getUuidAsString();
     }
@@ -67,6 +71,10 @@ public final class ProjectWorkflowDTO extends WorkflowDTO {
 
     public long getProjectWorkflowId() {
         return projectWorkflowId;
+    }
+
+    public ProjectWorkflowType getProjectWorkflowType() {
+        return projectWorkflowType;
     }
 
     public boolean isSseStreamResponse() {
@@ -92,12 +100,13 @@ public final class ProjectWorkflowDTO extends WorkflowDTO {
         }
 
         return projectVersion == that.projectVersion && projectWorkflowId == that.projectWorkflowId &&
-            sseStreamResponse == that.sseStreamResponse && Objects.equals(workflowUuid, that.workflowUuid);
+            projectWorkflowType == that.projectWorkflowType && sseStreamResponse == that.sseStreamResponse
+            && Objects.equals(workflowUuid, that.workflowUuid);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(super.hashCode(), projectWorkflowId, sseStreamResponse, workflowUuid);
+        return Objects.hash(super.hashCode(), projectWorkflowId, projectWorkflowType, sseStreamResponse, workflowUuid);
     }
 
     @Override
@@ -106,6 +115,7 @@ public final class ProjectWorkflowDTO extends WorkflowDTO {
             "projectWorkflowId=" + projectWorkflowId +
             ", workflowUuid='" + workflowUuid + '\'' +
             ", projectVersion=" + projectVersion +
+            ", projectWorkflowType=" + projectWorkflowType +
             ", sseStreamResponse=" + sseStreamResponse +
             "} " + super.toString();
     }

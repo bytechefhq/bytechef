@@ -1575,6 +1575,176 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testApprovalLockComparesWithTheDeployedOrTheNewestPublishedVersion() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        long projectId = projectDTO.id();
+
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.STAGING, 1)).isEmpty();
+
+        addAgentWorkflow(projectId);
+
+        projectFacade.publishProject(projectId, "Without a list", false);
+
+        long firstProjectDeploymentId = createAgentDeployment(projectId, 1, Environment.DEVELOPMENT);
+
+        publishAgentWithList(projectId, 2);
+
+        long secondProjectDeploymentId = createAgentDeployment(projectId, 2, Environment.STAGING);
+
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.PRODUCTION, 1))
+            .contains(
+                "An agent in this project limits who can answer its approvals, and version 1 limits less, so a " +
+                    "person has to make this change in ByteChef.");
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, secondProjectDeploymentId, 1))
+            .isPresent();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, firstProjectDeploymentId, 1))
+            .isEmpty();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, firstProjectDeploymentId, 2))
+            .isEmpty();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.PRODUCTION, 2))
+            .isEmpty();
+    }
+
+    @Test
+    public void testApprovalLockComparesANewDeploymentWithTheDeploymentsOfItsEnvironment() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        long projectId = projectDTO.id();
+
+        addAgentWorkflow(projectId);
+        publishAgentWithList(projectId, 1);
+
+        createAgentDeployment(projectId, 1, Environment.PRODUCTION);
+
+        updateAgentWorkflow(projectId, 2, "{}");
+
+        projectFacade.publishProject(projectId, "The list is gone", false);
+
+        long secondProjectDeploymentId = createAgentDeployment(projectId, 2, Environment.PRODUCTION);
+        long developmentProjectDeploymentId = createAgentDeployment(projectId, 2, Environment.DEVELOPMENT);
+
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.PRODUCTION, 2))
+            .isPresent();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.DEVELOPMENT, 2))
+            .isEmpty();
+        assertThat(
+            projectDeploymentFacade.fetchAgentApprovalLockReason(secondProjectDeploymentId, Environment.PRODUCTION))
+                .isPresent();
+        assertThat(
+            projectDeploymentFacade.fetchAgentApprovalLockReason(
+                developmentProjectDeploymentId, Environment.DEVELOPMENT))
+                    .isEmpty();
+        assertThat(
+            projectDeploymentFacade.fetchAgentApprovalLockReason(
+                developmentProjectDeploymentId, Environment.PRODUCTION))
+                    .isPresent();
+    }
+
+    @Test
+    public void testApprovalLockFindsAnAgentThatIsMissingFromTheNewestVersion() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        long projectId = projectDTO.id();
+
+        addAgentWorkflow(projectId);
+
+        projectFacade.publishProject(projectId, "Without a list", false);
+
+        publishAgentWithList(projectId, 2);
+
+        createAgentDeployment(projectId, 2, Environment.PRODUCTION);
+
+        projectWorkflowService.delete(projectId, 3, getAgentWorkflowId(projectId, 3));
+
+        projectFacade.publishProject(projectId, "Without the agent", false);
+
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.PRODUCTION, 1))
+            .isPresent();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, Environment.PRODUCTION, 3))
+            .isEmpty();
+    }
+
+    @Test
+    public void testApprovalLockComparesAVersionChangeOfAnEnabledDeploymentWithItsEnvironment() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        long projectId = projectDTO.id();
+
+        projectFacade.publishProject(projectId, "Before the agent", false);
+
+        addAgentWorkflow(projectId, 2);
+        publishAgentWithList(projectId, 2);
+
+        createAgentDeployment(projectId, 2, Environment.PRODUCTION);
+
+        updateAgentWorkflow(projectId, 3, "{}");
+
+        projectFacade.publishProject(projectId, "The list is gone", false);
+
+        long disabledProjectDeploymentId = createAgentDeployment(projectId, 1, Environment.PRODUCTION);
+        long enabledProjectDeploymentId = createAgentDeployment(projectId, 1, Environment.PRODUCTION);
+        long developmentProjectDeploymentId = createAgentDeployment(projectId, 1, Environment.DEVELOPMENT);
+        long loosenedProjectDeploymentId = createAgentDeployment(projectId, 3, Environment.PRODUCTION);
+
+        projectDeploymentFacade.enableProjectDeployment(enabledProjectDeploymentId, true);
+        projectDeploymentFacade.enableProjectDeployment(developmentProjectDeploymentId, true);
+        projectDeploymentFacade.enableProjectDeployment(loosenedProjectDeploymentId, true);
+
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, enabledProjectDeploymentId, 3))
+            .isPresent();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, enabledProjectDeploymentId, 2))
+            .isEmpty();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, developmentProjectDeploymentId, 3))
+            .isEmpty();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, loosenedProjectDeploymentId, 3))
+            .isEmpty();
+        assertThat(projectDeploymentFacade.fetchAgentApprovalLockReason(projectId, disabledProjectDeploymentId, 3))
+            .isEmpty();
+        assertThat(
+            projectDeploymentFacade.fetchAgentApprovalLockReason(disabledProjectDeploymentId, Environment.PRODUCTION))
+                .isEmpty();
+    }
+
+    @Test
+    public void testUpdateProjectDeploymentDetailsKeepsTheVersion() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        long projectId = projectDTO.id();
+
+        addAgentWorkflow(projectId);
+
+        projectFacade.publishProject(projectId, "First", false);
+        projectFacade.publishProject(projectId, "Second", false);
+
+        long projectDeploymentId = createAgentDeployment(projectId, 1, Environment.PRODUCTION);
+
+        projectDeploymentFacade.updateProjectDeploymentDetails(projectDeploymentId, "New name", "New description");
+
+        ProjectDeploymentDTO projectDeploymentDTO = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+        assertThat(projectDeploymentDTO.name()).isEqualTo("New name");
+        assertThat(projectDeploymentDTO.description()).isEqualTo("New description");
+        assertThat(projectDeploymentDTO.projectVersion()).isEqualTo(1);
+        assertThat(projectDeploymentDTO.environment()).isEqualTo(Environment.PRODUCTION);
+    }
+
+    @Test
+    public void testApprovalLockRejectsADeploymentOfAnotherProject() {
+        ProjectWorkflow projectWorkflow = publishScheduleProjectWorkflow(1230L, Environment.DEVELOPMENT);
+
+        DeployedProject deployedProject = projectDeploymentFacade.deployProject(
+            projectWorkflow.getProjectId(), 1, Environment.DEVELOPMENT, null, null);
+
+        ProjectDTO otherProjectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.fetchAgentApprovalLockReason(
+                otherProjectDTO.id(), deployedProject.projectDeploymentId(), 1))
+                    .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     public void testDeployProjectReportsComponentsThatAreNotAvailable() {
         ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
 
@@ -2050,6 +2220,53 @@ public class ProjectDeploymentFacadeIntTest {
     }
 
     @Test
+    public void testEnablingRejectsAVersionThatWasNotChecked() {
+        ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
+
+        addCronWorkflow(projectDTO, "First", "[]");
+
+        projectFacade.publishProject(projectDTO.id(), "First version", false);
+        projectFacade.publishProject(projectDTO.id(), "Second version", false);
+
+        long projectDeploymentId = projectDeploymentFacade
+            .deployProject(projectDTO.id(), 1, Environment.DEVELOPMENT, null, null)
+            .projectDeploymentId();
+
+        projectDeploymentFacade.changeProjectDeploymentVersion(projectDeploymentId, 2);
+
+        String workflowId = getOnlyProjectDeploymentWorkflow(projectDeploymentId).getWorkflowId();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, false);
+
+        assertThatThrownBy(
+            () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, 1))
+                .hasMessageContaining("was changed in the meantime. Try again.");
+        assertThat(getOnlyProjectDeploymentWorkflow(projectDeploymentId).isEnabled()).isFalse();
+
+        projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, 2);
+
+        assertThat(getOnlyProjectDeploymentWorkflow(projectDeploymentId).isEnabled()).isTrue();
+        assertThatThrownBy(() -> projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, 1))
+            .hasMessageContaining("was changed in the meantime. Try again.");
+        assertThat(projectDeploymentFacade.getProjectDeployment(projectDeploymentId)
+            .enabled()).isFalse();
+
+        verify(triggerLifecycleFacade, never()).executeTriggerEnable(
+            any(), any(), any(), any(), any(), any(), anyLong());
+
+        projectDeploymentFacade.enableProjectDeployment(projectDeploymentId, 2);
+
+        assertThat(projectDeploymentFacade.getProjectDeployment(projectDeploymentId)
+            .enabled()).isTrue();
+        verify(triggerLifecycleFacade).executeTriggerEnable(any(), any(), any(), any(), any(), any(), anyLong());
+    }
+
+    private ProjectDeploymentWorkflow getOnlyProjectDeploymentWorkflow(long projectDeploymentId) {
+        return projectDeploymentWorkflowRepository.findAllByProjectDeploymentId(projectDeploymentId)
+            .getFirst();
+    }
+
+    @Test
     public void testEnableProjectDeploymentDisablesWhatItEnabledWhenALaterWorkflowFails() {
         ProjectDTO projectDTO = projectDeploymentFacadeHelper.createProject(workspace.getId());
 
@@ -2172,6 +2389,74 @@ public class ProjectDeploymentFacadeIntTest {
         addCronWorkflow(projectDTO, "Workflow caller", subflowTasks(calledWorkflowUuid));
 
         return addCronWorkflow(projectDTO, "Agent caller", agentCallTasks("agent-uuid"));
+    }
+
+    private void addAgentWorkflow(long projectId) {
+        addAgentWorkflow(projectId, 1);
+    }
+
+    private void addAgentWorkflow(long projectId, int projectVersion) {
+        Workflow workflow = workflowService.create(
+            agentDefinition("{}"), Workflow.Format.JSON, Workflow.SourceType.JDBC);
+
+        projectWorkflowService.addWorkflow(projectId, projectVersion, workflow.getId(), ProjectWorkflowType.AI_AGENT);
+    }
+
+    private long createAgentDeployment(long projectId, int projectVersion, Environment environment) {
+        return projectDeploymentFacade.createProjectDeployment(
+            ProjectDeploymentDTO.builder()
+                .projectId(projectId)
+                .name("Version " + projectVersion + " " + environment)
+                .environment(environment)
+                .projectVersion(projectVersion)
+                .projectDeploymentWorkflows(List.of())
+                .build());
+    }
+
+    private String getAgentWorkflowId(long projectId, int projectVersion) {
+        return projectWorkflowService.getProjectWorkflows(projectId, projectVersion)
+            .stream()
+            .filter(projectWorkflow -> projectWorkflow.getType() == ProjectWorkflowType.AI_AGENT)
+            .map(ProjectWorkflow::getWorkflowId)
+            .findFirst()
+            .orElseThrow();
+    }
+
+    private void publishAgentWithList(long projectId, int projectVersion) {
+        updateAgentWorkflow(
+            projectId, projectVersion, "{\"respondents\": [{\"place\": \"BYTECHEF\", \"id\": \"ana@example.com\"}]}");
+
+        projectFacade.publishProject(projectId, "With a list", false);
+    }
+
+    private void updateAgentWorkflow(long projectId, int projectVersion, String parameters) {
+        updateWorkflowDefinition(getAgentWorkflowId(projectId, projectVersion), agentDefinition(parameters));
+    }
+
+    private static String agentDefinition(String parameters) {
+        return """
+            {
+                "label": "Support agent",
+                "triggers": [
+                    {"label": "Schedule", "name": "trigger_1", "type": "schedule/v1/schedule"}
+                ],
+                "tasks": [
+                    {
+                        "name": "aiAgent_1", "type": "aiAgent/v1/chat", "parameters": {},
+                        "clusterElements": {
+                            "tools": [
+                                {"name": "approval_1", "type": "approval/v1/requestApproval", "parameters": PARAMETERS}
+                            ]
+                        }
+                    }
+                ]
+            }""".replace("PARAMETERS", parameters);
+    }
+
+    private void updateWorkflowDefinition(String workflowId, String definition) {
+        Workflow workflow = workflowService.getWorkflow(workflowId);
+
+        workflowService.update(workflowId, definition, workflow.getVersion());
     }
 
     private DeployedProject deployInDevelopment(ProjectDTO projectDTO) {
@@ -4121,7 +4406,7 @@ public class ProjectDeploymentFacadeIntTest {
 
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "createProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "enableProjectDeploymentWorkflow"))
-                .isEqualTo(2);
+                .isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "updateProjectDeployment")).isEqualTo(3);
             assertThat(countOverloads(ProjectDeploymentFacadeImpl.class, "deployProject")).isEqualTo(2);
         }
@@ -4145,6 +4430,12 @@ public class ProjectDeploymentFacadeIntTest {
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
                 () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, true));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.enableProjectDeployment(PROJECT_DEPLOYMENT_ID, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.enableProjectDeploymentWorkflow(PROJECT_DEPLOYMENT_ID, WORKFLOW_ID, 1));
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_CREATE",
                 () -> projectDeploymentFacade.changeProjectDeploymentVersion(PROJECT_DEPLOYMENT_ID, 2));
@@ -4187,6 +4478,27 @@ public class ProjectDeploymentFacadeIntTest {
             assertRequiresScope(
                 PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_VIEW",
                 () -> projectDeploymentFacade.getProjectDeploymentWorkflowSettings(PROJECT_DEPLOYMENT_ID));
+        }
+
+        @Test
+        void testReadingTheApprovalLockChecksWorkflowView() {
+            assertRequiresScope(
+                PROJECT_ID, "Project", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.fetchAgentApprovalLockReason(PROJECT_ID, Environment.PRODUCTION, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.fetchAgentApprovalLockReason(PROJECT_ID, PROJECT_DEPLOYMENT_ID, 1));
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "WORKFLOW_VIEW",
+                () -> projectDeploymentFacade.fetchAgentApprovalLockReason(
+                    PROJECT_DEPLOYMENT_ID, Environment.PRODUCTION));
+        }
+
+        @Test
+        void testUpdatingTheDetailsChecksDeploymentEdit() {
+            assertRequiresScope(
+                PROJECT_DEPLOYMENT_ID, "ProjectDeployment", "DEPLOYMENT_EDIT",
+                () -> projectDeploymentFacade.updateProjectDeploymentDetails(PROJECT_DEPLOYMENT_ID, "Name", null));
         }
 
         @Test

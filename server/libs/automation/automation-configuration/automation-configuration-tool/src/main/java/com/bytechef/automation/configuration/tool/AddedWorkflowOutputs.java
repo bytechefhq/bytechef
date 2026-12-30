@@ -16,7 +16,6 @@
 
 package com.bytechef.automation.configuration.tool;
 
-import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade.AddedWorkflow;
 import com.bytechef.automation.configuration.tool.RollbackProjectDeploymentToolCallback.AddedWorkflowOutput;
 import java.util.List;
@@ -34,7 +33,7 @@ final class AddedWorkflowOutputs {
     }
 
     static AddedWorkflowOutput enable(
-        ProjectDeploymentFacade projectDeploymentFacade, long projectDeploymentId, AddedWorkflow addedWorkflow) {
+        WorkflowEnabler workflowEnabler, long projectDeploymentId, int projectVersion, AddedWorkflow addedWorkflow) {
 
         String workflowId = addedWorkflow.workflowId();
         List<String> missing = addedWorkflow.missing();
@@ -44,7 +43,7 @@ final class AddedWorkflowOutputs {
         }
 
         try {
-            projectDeploymentFacade.enableProjectDeploymentWorkflow(projectDeploymentId, workflowId, true);
+            workflowEnabler.enable(projectDeploymentId, workflowId, projectVersion);
 
             return new AddedWorkflowOutput(workflowId, addedWorkflow.workflow(), true, missing, null);
         } catch (RuntimeException exception) {
@@ -55,5 +54,11 @@ final class AddedWorkflowOutputs {
             return new AddedWorkflowOutput(
                 workflowId, addedWorkflow.workflow(), false, missing, EnableFailures.getReason(exception));
         }
+    }
+
+    @FunctionalInterface
+    interface WorkflowEnabler {
+
+        void enable(long projectDeploymentId, String workflowId, int projectVersion);
     }
 }

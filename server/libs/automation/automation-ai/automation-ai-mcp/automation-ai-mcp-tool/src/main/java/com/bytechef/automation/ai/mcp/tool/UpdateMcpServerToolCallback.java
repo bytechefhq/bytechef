@@ -17,11 +17,18 @@
 package com.bytechef.automation.ai.mcp.tool;
 
 import com.bytechef.ai.agent.tool.ToolErrors;
+import com.bytechef.automation.ai.mcp.domain.McpProject;
+import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.dto.ProjectDeploymentDTO;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.commons.util.JsonUtils;
 import com.bytechef.platform.mcp.domain.McpServer;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.tool.ToolCallback;
@@ -53,10 +60,17 @@ public class UpdateMcpServerToolCallback implements ToolCallback {
                 "required": ["mcpServerId"]
             }""";
 
+    private final McpProjectFacade mcpProjectFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
     private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
-    public UpdateMcpServerToolCallback(WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+    public UpdateMcpServerToolCallback(
+        McpProjectFacade mcpProjectFacade, ProjectDeploymentFacade projectDeploymentFacade,
+        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+
+        this.mcpProjectFacade = mcpProjectFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
     }
 
@@ -105,8 +119,19 @@ public class UpdateMcpServerToolCallback implements ToolCallback {
             McpServer updated;
 
             try {
+                Map<Long, Integer> projectVersions = new HashMap<>();
+
+                if (Boolean.TRUE.equals(input.enabled())) {
+                    Optional<String> approvalLockReasonOptional = fetchApprovalLockReason(
+                        mcpServerId, projectVersions);
+
+                    if (approvalLockReasonOptional.isPresent()) {
+                        return toolError(approvalLockReasonOptional.get());
+                    }
+                }
+
                 updated = workspaceMcpServerFacade.updateWorkspaceMcpServer(
-                    mcpServerId, nameSupplied ? name : null, input.enabled());
+                    mcpServerId, nameSupplied ? name : null, input.enabled(), projectVersions);
             } catch (NoSuchElementException exception) {
                 return toolError("MCP server " + mcpServerId + " not found. Check the id with listMcpServers.");
             }
@@ -120,6 +145,29 @@ public class UpdateMcpServerToolCallback implements ToolCallback {
         } catch (RuntimeException exception) {
             return ToolErrors.runtimeFailure(UpdateMcpServerToolCallback.class, TOOL_NAME, exception);
         }
+    }
+
+    private Optional<String> fetchApprovalLockReason(long mcpServerId, Map<Long, Integer> projectVersions) {
+        McpServer mcpServer = workspaceMcpServerFacade.getWorkspaceMcpServer(mcpServerId);
+
+        for (McpProject mcpProject : mcpProjectFacade.getMcpServerMcpProjects(mcpServerId)) {
+            Long projectDeploymentId = mcpProject.getProjectDeploymentId();
+
+            ProjectDeploymentDTO projectDeployment = projectDeploymentFacade.getProjectDeployment(projectDeploymentId);
+
+            int projectVersion = projectDeployment.projectVersion();
+
+            projectVersions.put(projectDeploymentId, projectVersion);
+
+            Optional<String> approvalLockReasonOptional = projectDeploymentFacade.fetchAgentApprovalLockReason(
+                projectDeployment.projectId(), mcpServer.getEnvironment(), projectVersion);
+
+            if (approvalLockReasonOptional.isPresent()) {
+                return approvalLockReasonOptional;
+            }
+        }
+
+        return Optional.empty();
     }
 
     private String toolError(String message) {

@@ -88,7 +88,7 @@ beforeEach(() => {
 
 describe('AgentSettingsCard', () => {
     it('renders the documented defaults when settings is empty (webSearch off, the rest on)', () => {
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         expect(screen.getByRole('switch', {name: 'Ask user question'})).toBeChecked();
         expect(screen.getByRole('switch', {name: 'Auto memory'})).toBeChecked();
@@ -103,6 +103,7 @@ describe('AgentSettingsCard', () => {
                 agentId="agent-1"
                 channels={[]}
                 elements={[]}
+                respondents={[]}
                 settings={{builtInTools: {askUserQuestion: false, webSearch: true, webSearchConnectionId: 42}}}
             />
         );
@@ -115,7 +116,7 @@ describe('AgentSettingsCard', () => {
     it('sends the complete builtInTools map when a switch is toggled off', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         await user.click(screen.getByRole('switch', {name: 'Skill management'}));
 
@@ -137,13 +138,23 @@ describe('AgentSettingsCard', () => {
     });
 
     it('renders stream response on by default and off when the stored setting says so', () => {
-        const {unmount} = wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        const {unmount} = wrap(
+            <AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />
+        );
 
         expect(screen.getByRole('switch', {name: 'Stream response'})).toBeChecked();
 
         unmount();
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{streamResponse: false}} />);
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                respondents={[]}
+                settings={{streamResponse: false}}
+            />
+        );
 
         expect(screen.getByRole('switch', {name: 'Stream response'})).not.toBeChecked();
     });
@@ -151,7 +162,7 @@ describe('AgentSettingsCard', () => {
     it('sends builtInTools alongside streamResponse when stream response is toggled off', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         await user.click(screen.getByRole('switch', {name: 'Stream response'}));
 
@@ -175,7 +186,15 @@ describe('AgentSettingsCard', () => {
     it('preserves an explicit streamResponse when a built-in tool is toggled', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{streamResponse: false}} />);
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                respondents={[]}
+                settings={{streamResponse: false}}
+            />
+        );
 
         await user.click(screen.getByRole('switch', {name: 'Auto memory'}));
 
@@ -199,7 +218,7 @@ describe('AgentSettingsCard', () => {
     it('reveals a Brave connection select when web search is turned on, and drops the id when turned off', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         expect(screen.queryByLabelText('Brave connection')).not.toBeInTheDocument();
 
@@ -231,6 +250,7 @@ describe('AgentSettingsCard', () => {
                 agentId="agent-1"
                 channels={[]}
                 elements={[]}
+                respondents={[]}
                 settings={{builtInTools: {webSearch: true, webSearchConnectionId: 42}}}
             />
         );
@@ -271,6 +291,7 @@ describe('AgentSettingsCard', () => {
                 agentId="agent-1"
                 channels={[]}
                 elements={[]}
+                respondents={[]}
                 settings={{builtInTools: {webSearch: true, webSearchProvider: 'NATIVE'}}}
             />
         );
@@ -290,6 +311,7 @@ describe('AgentSettingsCard', () => {
                 agentId="agent-1"
                 channels={[]}
                 elements={[{id: '1', kind: 'MODEL', parameters: {model: 'gpt-4o', provider: 'openai'}}] as never}
+                respondents={[]}
                 settings={{builtInTools: {webSearch: true, webSearchProvider: 'NATIVE'}}}
             />
         );
@@ -300,7 +322,7 @@ describe('AgentSettingsCard', () => {
     it('leaves the settings-map switches enabled while the settings mutation is in flight', () => {
         mutationPendingState.isSettingsPending = true;
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         expect(screen.getByRole('switch', {name: 'Ask user question'})).toBeEnabled();
         expect(screen.getByRole('switch', {name: 'Auto memory'})).toBeEnabled();
@@ -309,7 +331,7 @@ describe('AgentSettingsCard', () => {
     });
 
     it('fires the add-element mutation with kind CHAT_MEMORY when chat memory is switched on', async () => {
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         await userEvent.click(screen.getByRole('switch', {name: 'Chat memory'}));
 
@@ -332,6 +354,7 @@ describe('AgentSettingsCard', () => {
                         referenceId: null,
                     },
                 ]}
+                respondents={[]}
                 settings={null}
             />
         );
@@ -343,7 +366,7 @@ describe('AgentSettingsCard', () => {
     });
 
     it('renders thinking off by default and keeps the reasoning effort select hidden', () => {
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         expect(screen.getByRole('switch', {name: 'Thinking'})).not.toBeChecked();
         expect(screen.queryByLabelText('Reasoning effort')).not.toBeInTheDocument();
@@ -352,7 +375,7 @@ describe('AgentSettingsCard', () => {
     it('sends thinking and reveals the reasoning effort select when thinking is turned on', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         await user.click(screen.getByRole('switch', {name: 'Thinking'}));
 
@@ -377,7 +400,15 @@ describe('AgentSettingsCard', () => {
     it('sends the chosen reasoning effort', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{thinking: true}} />);
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                respondents={[]}
+                settings={{thinking: true}}
+            />
+        );
 
         await user.click(screen.getByLabelText('Reasoning effort'));
         await user.click(await screen.findByRole('option', {name: 'High'}));
@@ -393,6 +424,7 @@ describe('AgentSettingsCard', () => {
                 agentId="agent-1"
                 channels={[]}
                 elements={[]}
+                respondents={[]}
                 settings={{reasoningEffort: 'ludicrous', thinking: true}}
             />
         );
@@ -415,6 +447,7 @@ describe('AgentSettingsCard', () => {
                         referenceId: null,
                     },
                 ]}
+                respondents={[]}
                 settings={{thinking: true}}
             />
         );
@@ -437,6 +470,7 @@ describe('AgentSettingsCard', () => {
                         referenceId: null,
                     },
                 ]}
+                respondents={[]}
                 settings={{thinking: true}}
             />
         );
@@ -447,7 +481,7 @@ describe('AgentSettingsCard', () => {
     it('omits maxToolCalls from the payload while it is unset', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         await user.click(screen.getByRole('switch', {name: 'Auto memory'}));
 
@@ -459,7 +493,15 @@ describe('AgentSettingsCard', () => {
     it('commits max tool calls on blur, and clears it back to the default when emptied', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{maxToolCalls: 30}} />);
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                respondents={[]}
+                settings={{maxToolCalls: 30}}
+            />
+        );
 
         const input = screen.getByLabelText('Max tool calls');
 
@@ -484,7 +526,7 @@ describe('AgentSettingsCard', () => {
     it('does not commit while max tool calls is being typed', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         await user.type(screen.getByLabelText('Max tool calls'), '150');
 
@@ -494,7 +536,15 @@ describe('AgentSettingsCard', () => {
     it('preserves an explicit maxToolCalls when a built-in tool is toggled', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{maxToolCalls: 30}} />);
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                respondents={[]}
+                settings={{maxToolCalls: 30}}
+            />
+        );
 
         await user.click(screen.getByRole('switch', {name: 'Auto memory'}));
 
@@ -506,7 +556,15 @@ describe('AgentSettingsCard', () => {
     it('does not commit max tool calls when the value on blur is unchanged', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={{maxToolCalls: 30}} />);
+        wrap(
+            <AgentSettingsCard
+                agentId="agent-1"
+                channels={[]}
+                elements={[]}
+                respondents={[]}
+                settings={{maxToolCalls: 30}}
+            />
+        );
 
         await user.click(screen.getByLabelText('Max tool calls'));
         await user.tab();
@@ -529,6 +587,7 @@ describe('AgentSettingsCard', () => {
                 agentId="agent-1"
                 channels={[]}
                 elements={[]}
+                respondents={[]}
                 settings={{builtInTools: {webSearch: true, webSearchConnectionId: 42}}}
             />
         );
@@ -555,7 +614,7 @@ describe('AgentSettingsCard', () => {
     });
 
     it('refreshes the agent after a settings or memory change', () => {
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         mutationOptions.settings.onSuccess();
         mutationOptions.add.onSuccess();
@@ -565,7 +624,7 @@ describe('AgentSettingsCard', () => {
     });
 
     it('reports failed settings and memory changes', () => {
-        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} settings={null} />);
+        wrap(<AgentSettingsCard agentId="agent-1" channels={[]} elements={[]} respondents={[]} settings={null} />);
 
         mutationOptions.settings.onError(new Error('Settings rejected'));
         mutationOptions.settings.onError('boom');

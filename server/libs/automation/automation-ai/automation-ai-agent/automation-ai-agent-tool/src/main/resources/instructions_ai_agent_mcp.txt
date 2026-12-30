@@ -6,4 +6,5 @@ deleteAiAgentChannel take the elementId or channelId from getAiAgent. searchAiAg
 componentName, componentVersion and actionName of a TOOL element, with the requiredInputs to decide: set
 a value the user gave in parameters.parameters, list an input the agent's model should choose on every
 call in parameters.modelFilledInputs, and ask the user for any other. searchAiAgentReferences finds the
-referenceId of a skill or knowledge base. An agent's MODEL element needs a connectionId
+referenceId of a skill or knowledge base. When getAiAgent returns whoCanAnswerRestricted true, these tools
+refuse to loosen the agent's approvals: a person does that on the Agents page. An agent's MODEL element needs a connectionId

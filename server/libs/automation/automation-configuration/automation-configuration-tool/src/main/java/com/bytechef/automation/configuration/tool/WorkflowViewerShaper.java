@@ -71,7 +71,7 @@ public class WorkflowViewerShaper {
         try {
             ProjectWorkflowDTO projectWorkflowDTO = projectWorkflowFacade.getProjectWorkflow(workflowId);
 
-            return projectWorkflowDTO.getDefinition();
+            return AgentWorkflowDefinitionUtils.getDefinitionWithoutRespondents(projectWorkflowDTO);
         } catch (RuntimeException exception) {
             log.warn("Could not load the definition of workflow {} for the workflow viewer", workflowId, exception);
 

@@ -19,6 +19,7 @@ package com.bytechef.automation.ai.mcp.tool;
 import com.bytechef.automation.ai.mcp.facade.McpProjectFacade;
 import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,15 +32,17 @@ public class McpServerToolCallbacksFactory {
 
     private final McpProjectFacade mcpProjectFacade;
     private final McpProjectWorkflowFacade mcpProjectWorkflowFacade;
+    private final ProjectDeploymentFacade projectDeploymentFacade;
     private final WorkspaceMcpServerFacade workspaceMcpServerFacade;
 
     @SuppressFBWarnings("EI_EXPOSE_REP2")
     public McpServerToolCallbacksFactory(
         McpProjectFacade mcpProjectFacade, McpProjectWorkflowFacade mcpProjectWorkflowFacade,
-        WorkspaceMcpServerFacade workspaceMcpServerFacade) {
+        ProjectDeploymentFacade projectDeploymentFacade, WorkspaceMcpServerFacade workspaceMcpServerFacade) {
 
         this.mcpProjectFacade = mcpProjectFacade;
         this.mcpProjectWorkflowFacade = mcpProjectWorkflowFacade;
+        this.projectDeploymentFacade = projectDeploymentFacade;
         this.workspaceMcpServerFacade = workspaceMcpServerFacade;
     }
 
@@ -59,9 +62,12 @@ public class McpServerToolCallbacksFactory {
         List<ToolCallback> toolCallbacks = new ArrayList<>(readToolCallbacks());
 
         toolCallbacks.add(new CreateMcpServerToolCallback(workspaceMcpServerFacade));
-        toolCallbacks.add(new UpdateMcpServerToolCallback(workspaceMcpServerFacade));
-        toolCallbacks.add(new CreateMcpProjectToolCallback(mcpProjectFacade));
-        toolCallbacks.add(new CloneMcpProjectToolCallback(mcpProjectFacade));
+        toolCallbacks.add(
+            new UpdateMcpServerToolCallback(mcpProjectFacade, projectDeploymentFacade, workspaceMcpServerFacade));
+        toolCallbacks.add(
+            new CreateMcpProjectToolCallback(mcpProjectFacade, projectDeploymentFacade, workspaceMcpServerFacade));
+        toolCallbacks.add(
+            new CloneMcpProjectToolCallback(mcpProjectFacade, projectDeploymentFacade, workspaceMcpServerFacade));
         toolCallbacks.add(new UpdateMcpProjectWorkflowParametersToolCallback(mcpProjectWorkflowFacade));
 
         return toolCallbacks;

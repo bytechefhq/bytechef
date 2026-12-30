@@ -33,7 +33,6 @@ import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -46,7 +45,7 @@ class UpdateProjectDeploymentToolCallbackTest {
     private final JsonMapper jsonMapper = new JsonMapper();
 
     @Test
-    void testUpdateNameKeepsEnabledEnvironmentVersion() throws Exception {
+    void testUpdatesTheNameAndKeepsTheDescription() throws Exception {
         ProjectDeploymentFacade facade = workspaceFacade(11L);
 
         ProjectDeployment domain = new ProjectDeployment();
@@ -76,18 +75,8 @@ class UpdateProjectDeploymentToolCallbackTest {
         assertThat(node.get("description")
             .asText()).isEqualTo("Keep me");
 
-        ArgumentCaptor<ProjectDeploymentDTO> captor = ArgumentCaptor.forClass(ProjectDeploymentDTO.class);
-
-        verify(facade).updateProjectDeployment(captor.capture());
-
-        ProjectDeploymentDTO sent = captor.getValue();
-
-        assertThat(sent.name()).isEqualTo("New name");
-        assertThat(sent.description()).isEqualTo("Keep me");
-        assertThat(sent.enabled()).isTrue();
-        assertThat(sent.environment()).isEqualTo(Environment.PRODUCTION);
-        assertThat(sent.projectVersion()).isEqualTo(3);
-        assertThat(sent.version()).isEqualTo(2);
+        verify(facade).updateProjectDeploymentDetails(11L, "New name", "Keep me");
+        verify(facade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
     }
 
     @Test
@@ -104,7 +93,7 @@ class UpdateProjectDeploymentToolCallbackTest {
         assertThat(node.get("error")
             .asText()).contains("name or description");
 
-        verify(facade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(facade, never()).updateProjectDeploymentDetails(anyLong(), any(), any());
     }
 
     @Test
@@ -121,7 +110,7 @@ class UpdateProjectDeploymentToolCallbackTest {
             .asText()).contains("12", "not found in the current workspace");
 
         verify(facade, never()).getProjectDeployment(anyLong());
-        verify(facade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(facade, never()).updateProjectDeploymentDetails(anyLong(), any(), any());
     }
 
     @Test
@@ -138,6 +127,6 @@ class UpdateProjectDeploymentToolCallbackTest {
             .asText()).contains("Workspace context unavailable");
 
         verify(facade, never()).getProjectDeployment(anyLong());
-        verify(facade, never()).updateProjectDeployment(any(ProjectDeploymentDTO.class));
+        verify(facade, never()).updateProjectDeploymentDetails(anyLong(), any(), any());
     }
 }

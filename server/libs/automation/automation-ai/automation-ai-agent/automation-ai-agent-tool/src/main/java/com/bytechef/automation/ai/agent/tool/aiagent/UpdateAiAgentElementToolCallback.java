@@ -51,7 +51,10 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
             readOnlyToolsPermission, writeToolsPermission or toolPermissions ("allow", "ask" or "block")
             in parameters.parameters, with "toolFilterType": "permissions", and pass knownReadOnlyTools
             back unchanged, because without it every tool counts as a write tool. Changing a TOOL to a
-            component without a connection removes its connection. Returns the inputs the agent's LLM will
+            component without a connection removes its connection. When getAiAgent returns
+            whoCanAnswerRestricted true, requiresApproval cannot be removed, and an MCP server in the
+            "permissions" mode keeps its connection and can only get stricter permissions; a person makes any
+            other change on the Agents page. Returns the inputs the agent's LLM will
             fill (inputsTheModelFills) for new TOOL parameters.""";
 
     private static final String INPUT_SCHEMA = """
@@ -96,14 +99,21 @@ public class UpdateAiAgentElementToolCallback implements ToolCallback {
                 return toolError("elementId is required");
             }
 
-            if (input.parameters() != null) {
-                AiAgentElement element = aiAgentFacade.getAgentElement(input.elementId());
+            AiAgentElement element = aiAgentFacade.getAgentElement(input.elementId());
 
+            if (input.parameters() != null) {
                 String parametersError = AiAgentElementChecks.parametersError(element.getKind(), input.parameters());
 
                 if (parametersError != null) {
                     return toolError(parametersError);
                 }
+            }
+
+            String approvalLockError = AiAgentElementChecks.approvalLockUpdateError(
+                aiAgentFacade.getAgent(element.getAgentId()), element, input.parameters(), input.connectionId());
+
+            if (approvalLockError != null) {
+                return toolError(approvalLockError);
             }
 
             aiAgentFacade.updateAgentElement(input.elementId(), input.parameters(), input.connectionId());

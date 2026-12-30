@@ -25,6 +25,7 @@ import com.bytechef.automation.ai.agent.audit.AiAgentAuditEvents;
 import com.bytechef.automation.ai.agent.channel.AgentChannelResolver;
 import com.bytechef.automation.ai.agent.channel.AiAgentChannelType;
 import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel;
+import com.bytechef.automation.ai.agent.channel.ResolvedAgentChannel.ApprovalDelivery;
 import com.bytechef.automation.ai.agent.constant.AiAgentConstants;
 import com.bytechef.automation.ai.agent.domain.AiAgent;
 import com.bytechef.automation.ai.agent.domain.AiAgentChannel;
@@ -34,6 +35,8 @@ import com.bytechef.automation.ai.agent.dto.AiAgentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO.AiAgentDeploymentTriggerDTO;
 import com.bytechef.automation.ai.agent.dto.AiAgentDeploymentDTO.AiAgentDeploymentWorkflowDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentDTO;
+import com.bytechef.automation.ai.agent.dto.AiAgentRespondentsProblem;
 import com.bytechef.automation.ai.agent.dto.AiAgentVersionDTO;
 import com.bytechef.automation.ai.agent.dto.ChatAgentDTO;
 import com.bytechef.automation.ai.agent.exception.AiAgentErrorType;
@@ -72,6 +75,9 @@ import com.bytechef.component.definition.approval.ApprovalChannelFunction;
 import com.bytechef.exception.ConfigurationException;
 import com.bytechef.platform.audit.AuditData;
 import com.bytechef.platform.audit.Audited;
+import com.bytechef.platform.component.definition.Respondents;
+import com.bytechef.platform.component.definition.Respondents.Place;
+import com.bytechef.platform.component.definition.Respondents.Respondent;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermission;
 import com.bytechef.platform.component.definition.ai.agent.McpToolPermissions;
 import com.bytechef.platform.component.definition.ai.agent.ModelFunction;
@@ -105,6 +111,7 @@ import com.bytechef.platform.workflow.execution.service.PrincipalJobService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -129,6 +136,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -515,6 +523,50 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     }
 
     @Override
+    @PreAuthorize("hasPermission(#id, 'AiAgent', 'AGENT_VIEW')")
+    @Transactional(readOnly = true)
+    public Optional<AiAgentRespondentsProblem> fetchAgentRespondentsProblem(long id) {
+        AiAgent agent = agentService.getAgent(id);
+
+        Optional<List<Respondent>> respondentsOptional = fetchReadableRespondents(agent.getSettings());
+
+        if (respondentsOptional.isEmpty()) {
+            return Optional.of(AiAgentRespondentsProblem.UNREADABLE);
+        }
+
+        if (canSomebodyAnswer(agent, respondentsOptional.get())) {
+            return Optional.empty();
+        }
+
+        return Optional.of(AiAgentRespondentsProblem.NOBODY_CAN_ANSWER);
+    }
+
+    @Override
+    @PreAuthorize("hasPermission(#id, 'AiAgent', 'AGENT_VIEW')")
+    @Transactional(readOnly = true)
+    public List<AiAgentRespondentDTO> getAgentRespondents(long id) {
+        AiAgent agent = agentService.getAgent(id);
+
+        List<Respondent> respondents = AiAgentSettingsUtils.getReadableRespondents(agent.getSettings());
+
+        return respondents.stream()
+            .map(this::toAgentRespondentDTO)
+            .toList();
+    }
+
+    private AiAgentRespondentDTO toAgentRespondentDTO(Respondent respondent) {
+        Boolean activeAccount = respondent.place() == Place.BYTECHEF ? hasActiveAccount(respondent) : null;
+
+        return new AiAgentRespondentDTO(respondent.place(), respondent.id(), respondent.name(), activeAccount);
+    }
+
+    private boolean hasActiveAccount(Respondent respondent) {
+        return userService.fetchUserByEmail(respondent.id())
+            .filter(User::isActivated)
+            .isPresent();
+    }
+
+    @Override
     @PreAuthorize("hasPermission(#workspaceId, 'Workspace', 'AGENT_VIEW')")
     @Transactional(isolation = Isolation.REPEATABLE_READ, readOnly = true)
     public List<AiAgentDTO> getAgents(long workspaceId) {
@@ -666,6 +718,7 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateExportedChannels(title, exportedChannels);
         validateExportedModels(exportedElements, List.of());
+        validateRespondents(exportedMap(exportedAgent.get(EXPORT_SETTINGS)));
 
         String exportedName = exportedString(exportedAgent, EXPORT_NAME);
 
@@ -676,9 +729,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         AiAgent agent = agentDTO.agent();
 
         agent.setInstructions(exportedString(exportedAgent, EXPORT_INSTRUCTIONS));
-        agent.setSettings(withWebSearchConnectionId(exportedMap(exportedAgent.get(EXPORT_SETTINGS)), null));
 
-        agentService.update(agent);
+        saveSettings(agent, withWebSearchConnectionId(exportedMap(exportedAgent.get(EXPORT_SETTINGS)), null));
 
         long agentId = agent.getId();
 
@@ -781,9 +833,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
             AiAgent copiedAgent = copiedAgentDTO.agent();
 
             copiedAgent.setInstructions(sourceAgent.getInstructions());
-            copiedAgent.setSettings(new HashMap<>(sourceAgent.getSettings()));
 
-            copiedAgents.put(sourceAgent.getId(), agentService.update(copiedAgent));
+            copiedAgents.put(sourceAgent.getId(), saveSettings(copiedAgent, sourceAgent.getSettings()));
         }
 
         for (AiAgent sourceAgent : sourceAgents) {
@@ -880,18 +931,19 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
 
         validateExportedChannels(title, exportedChannels);
         validateExportedModels(exportedElements, agentElementService.getByAgentId(id));
+        validateRespondents(exportedMap(exportedAgent.get(EXPORT_SETTINGS)));
 
         AiAgent agent = agentService.getAgent(id);
 
         agent.setTitle(title);
         agent.setDescription(exportedString(exportedAgent, EXPORT_DESCRIPTION));
         agent.setInstructions(exportedString(exportedAgent, EXPORT_INSTRUCTIONS));
-        agent.setSettings(
+
+        AiAgent updatedAgent = saveSettings(
+            agent,
             withWebSearchConnectionId(
                 exportedMap(exportedAgent.get(EXPORT_SETTINGS)),
                 AiAgentSettingsUtils.getWebSearchConnectionId(agent.getSettings())));
-
-        AiAgent updatedAgent = agentService.update(agent);
 
         applyExportedChannels(id, exportedChannels);
         applyExportedElements(id, exportedElements);
@@ -1357,17 +1409,162 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
     })
     @PreAuthorize("hasPermission(#id, 'AiAgent', 'AGENT_EDIT')")
     public void updateAgentSettings(long id, Map<String, Object> settings) {
+        if (settings != null && settings.containsKey(Respondents.RESPONDENTS)) {
+            throw new ConfigurationException(
+                "Who Can Answer is changed on its own, not together with the other settings.",
+                AiAgentErrorType.RESPONDENTS_INVALID);
+        }
+
         AiAgent agent = agentService.getAgent(id);
 
         if (settings != null) {
             validateConnectionInAgentWorkspace(agent, AiAgentSettingsUtils.getWebSearchConnectionId(settings));
         }
 
-        agent.setSettings(settings == null ? Map.of() : settings);
+        Map<String, ?> savedSettings = agent.getSettings();
+        Map<String, Object> updatedSettings = new LinkedHashMap<>(settings == null ? Map.of() : settings);
 
-        AiAgent updatedAgent = agentService.update(agent);
+        if (savedSettings.containsKey(Respondents.RESPONDENTS)) {
+            updatedSettings.put(Respondents.RESPONDENTS, savedSettings.get(Respondents.RESPONDENTS));
+        }
+
+        AiAgent updatedAgent = saveSettings(agent, updatedSettings);
 
         regenerateAndSaveWorkflow(updatedAgent);
+    }
+
+    @Override
+    @Audited(event = AiAgentAuditEvents.AI_AGENT_UPDATED, data = {
+        @AuditData(key = "aiAgentId", value = "#id")
+    })
+    @PreAuthorize("hasPermission(#id, 'AiAgent', 'AGENT_EDIT')")
+    public void updateAgentRespondents(
+        long id, List<Respondent> baseRespondents, List<Respondent> respondents) {
+
+        AiAgent agent = agentService.getAgent(id);
+
+        List<Respondent> savedRespondents = AiAgentSettingsUtils.getReadableRespondents(agent.getSettings());
+
+        if (!isSameList(baseRespondents, savedRespondents)) {
+            throw createRespondentsChangedException();
+        }
+
+        for (Respondent respondent : respondents) {
+            if (respondent.place() != Place.BYTECHEF && !containsPerson(savedRespondents, respondent)) {
+                throw new ConfigurationException(
+                    "Who Can Answer takes only ByteChef accounts here.", AiAgentErrorType.RESPONDENTS_INVALID);
+            }
+        }
+
+        Map<String, Object> updatedSettings = withRespondents(agent.getSettings(), respondents);
+
+        validateRespondents(updatedSettings);
+
+        AiAgent updatedAgent;
+
+        try {
+            updatedAgent = saveSettings(agent, updatedSettings);
+        } catch (OptimisticLockingFailureException exception) {
+            log.debug("The agent id={} was saved by another request in the meantime", id, exception);
+
+            throw createRespondentsChangedException();
+        }
+
+        regenerateAndSaveWorkflow(updatedAgent);
+    }
+
+    private static ConfigurationException createRespondentsChangedException() {
+        return new ConfigurationException(
+            "The Who Can Answer list was changed in the meantime. Check the current list and make your change again.",
+            AiAgentErrorType.RESPONDENTS_CHANGED);
+    }
+
+    private AiAgent saveSettings(AiAgent agent, Map<String, ?> settings) {
+        Map<String, ?> previousSettings = agent.getSettings();
+
+        Map<String, ?> updatedSettings = fetchReadableRespondents(settings)
+            .<Map<String, ?>>map(respondents -> withRespondents(settings, respondents))
+            .orElse(settings);
+
+        agent.setSettings(updatedSettings);
+
+        if (hasSameRespondents(previousSettings, updatedSettings)) {
+            return agentService.update(agent);
+        }
+
+        return agentService.updateRespondents(
+            agent, countRespondents(previousSettings), countRespondents(updatedSettings));
+    }
+
+    private static boolean hasSameRespondents(Map<String, ?> settings, Map<String, ?> otherSettings) {
+        Optional<List<Respondent>> respondentsOptional = fetchReadableRespondents(settings);
+
+        if (respondentsOptional.isPresent()) {
+            return respondentsOptional.equals(fetchReadableRespondents(otherSettings));
+        }
+
+        return otherSettings.containsKey(Respondents.RESPONDENTS) &&
+            Objects.equals(settings.get(Respondents.RESPONDENTS), otherSettings.get(Respondents.RESPONDENTS));
+    }
+
+    private static int countRespondents(Map<String, ?> settings) {
+        return settings.get(Respondents.RESPONDENTS) instanceof Collection<?> entries ? entries.size() : 0;
+    }
+
+    private static boolean isSameList(List<Respondent> respondents, List<Respondent> otherRespondents) {
+        if (respondents.size() != otherRespondents.size()) {
+            return false;
+        }
+
+        for (int i = 0; i < respondents.size(); i++) {
+            Respondent respondent = respondents.get(i);
+            Respondent otherRespondent = otherRespondents.get(i);
+
+            String name = StringUtils.trimToNull(respondent.name());
+            String otherName = StringUtils.trimToNull(otherRespondent.name());
+
+            if (respondent.place() != otherRespondent.place() ||
+                !Objects.equals(respondent.id(), otherRespondent.id()) || !Objects.equals(name, otherName)) {
+
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static boolean containsPerson(List<Respondent> respondents, Respondent respondent) {
+        return respondents.stream()
+            .anyMatch(curRespondent -> curRespondent.place() == respondent.place() &&
+                Objects.equals(curRespondent.id(), respondent.id()));
+    }
+
+    private static Optional<List<Respondent>> fetchReadableRespondents(Map<String, ?> settings) {
+        try {
+            Optional<List<Respondent>> respondentsOptional = AiAgentSettingsUtils.getRespondents(settings);
+
+            return Optional.of(respondentsOptional.orElse(List.of()));
+        } catch (ConfigurationException configurationException) {
+            return Optional.empty();
+        }
+    }
+
+    private static void validateRespondents(Map<String, ?> settings) {
+        AiAgentSettingsUtils.getRespondents(settings);
+    }
+
+    private static Map<String, Object> withRespondents(Map<String, ?> settings, List<Respondent> respondents) {
+        Map<String, Object> updatedSettings = new LinkedHashMap<>(settings);
+
+        if (respondents.isEmpty()) {
+            updatedSettings.remove(Respondents.RESPONDENTS);
+        } else {
+            Map<String, Object> parameters = Respondents.toContinueParameters(respondents, List.of());
+
+            updatedSettings.put(Respondents.RESPONDENTS, parameters.get(Respondents.RESPONDENTS));
+        }
+
+        return updatedSettings;
     }
 
     @Override
@@ -1781,9 +1978,8 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         agent.setTitle(Objects.requireNonNull(exportedString(snapshot, EXPORT_TITLE), "title"));
         agent.setDescription(exportedString(snapshot, EXPORT_DESCRIPTION));
         agent.setInstructions(exportedString(snapshot, EXPORT_INSTRUCTIONS));
-        agent.setSettings(exportedMap(snapshot.get(EXPORT_SETTINGS)));
 
-        return agentService.update(agent);
+        return saveSettings(agent, exportedMap(snapshot.get(EXPORT_SETTINGS)));
     }
 
     private AiAgent recreateAgent(Project project, UUID projectWorkflowUuid, Map<String, ?> snapshot) {
@@ -2022,6 +2218,51 @@ public class AiAgentFacadeImpl implements AiAgentFacade {
         if (AiAgentSettingsUtils.isThinkingEnabled(settings)) {
             validateThinkingSupported(agent, elements);
         }
+
+        validateRespondentsForPublish(agent);
+    }
+
+    private void validateRespondentsForPublish(AiAgent agent) {
+        List<Respondent> respondents = AiAgentSettingsUtils.getRespondents(agent.getSettings())
+            .orElse(List.of());
+
+        if (!canSomebodyAnswer(agent, respondents)) {
+            throw new ConfigurationException(
+                "Agent '%s' has nobody on its Who Can Answer list who can answer. Add the email of an active ByteChef account."
+                    .formatted(getAgentLabel(agent)),
+                AiAgentErrorType.NO_RESPONDENT_CAN_ANSWER);
+        }
+    }
+
+    private boolean canSomebodyAnswer(AiAgent agent, List<Respondent> respondents) {
+        if (respondents.isEmpty()) {
+            return true;
+        }
+
+        List<Respondent> otherPlaceRespondents = new ArrayList<>();
+
+        for (Respondent respondent : respondents) {
+            if (respondent.place() != Place.BYTECHEF) {
+                otherPlaceRespondents.add(respondent);
+            } else if (hasActiveAccount(respondent)) {
+                return true;
+            }
+        }
+
+        return Respondents.canAnswerAfterDelivery(otherPlaceRespondents, getApprovalComponentNames(agent));
+    }
+
+    private List<String> getApprovalComponentNames(AiAgent agent) {
+        List<String> componentNames = new ArrayList<>();
+
+        for (AiAgentChannel channel : agentChannelService.getByAgentId(agent.getId())) {
+            agentChannelResolver.resolve(channel.getChannelType())
+                .map(ResolvedAgentChannel::approvalDelivery)
+                .map(ApprovalDelivery::componentName)
+                .ifPresent(componentNames::add);
+        }
+
+        return componentNames;
     }
 
     private void validateNativeWebSearchSupported(AiAgent agent, List<AiAgentElement> elements) {

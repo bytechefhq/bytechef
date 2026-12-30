@@ -19,7 +19,6 @@ package com.bytechef.automation.configuration.tool;
 import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.toolContext;
 import static com.bytechef.automation.configuration.tool.DeleteProjectDeploymentToolCallbackTest.workspaceFacade;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -36,6 +35,7 @@ import com.bytechef.component.exception.ProviderException;
 import com.bytechef.platform.configuration.domain.Environment;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import tools.jackson.databind.JsonNode;
@@ -65,7 +65,7 @@ class RollbackProjectDeploymentToolCallbackTest {
             .isEmpty()).isTrue();
 
         verify(facade).changeProjectDeploymentVersion(7L, 2);
-        verify(facade, never()).enableProjectDeploymentWorkflow(anyLong(), anyString(), anyBoolean());
+        verify(facade, never()).enableProjectDeploymentWorkflow(anyLong(), anyString(), anyInt());
     }
 
     @Test
@@ -89,8 +89,8 @@ class RollbackProjectDeploymentToolCallbackTest {
                     }
                 ]"""));
 
-        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", true);
-        verify(facade, never()).enableProjectDeploymentWorkflow(7L, "unfinished", true);
+        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", 4);
+        verify(facade, never()).enableProjectDeploymentWorkflow(7L, "unfinished", 4);
     }
 
     @Test
@@ -102,7 +102,7 @@ class RollbackProjectDeploymentToolCallbackTest {
                 new AddedWorkflow("rejected", "Rejected", List.of()), new AddedWorkflow("ready", "Ready", List.of())));
         doThrow(new ProviderException("Webhook limit reached"))
             .when(facade)
-            .enableProjectDeploymentWorkflow(7L, "rejected", true);
+            .enableProjectDeploymentWorkflow(7L, "rejected", 4);
 
         JsonNode node = changeVersion(facade, 4);
 
@@ -117,7 +117,20 @@ class RollbackProjectDeploymentToolCallbackTest {
         assertThat(rejectedWorkflow.get("enableError")
             .asText()).isEqualTo("Webhook limit reached");
 
-        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", true);
+        verify(facade).enableProjectDeploymentWorkflow(7L, "ready", 4);
+    }
+
+    @Test
+    void testRefusesAVersionThatLoosensTheApprovalsOfAnAgent() {
+        ProjectDeploymentFacade facade = deploymentFacade();
+
+        when(facade.fetchAgentApprovalLockReason(42L, 7L, 2)).thenReturn(Optional.of("Locked"));
+
+        JsonNode node = changeVersion(facade, 2);
+
+        assertThat(node.toString()).isEqualTo("{\"error\":\"Locked\"}");
+
+        verify(facade, never()).changeProjectDeploymentVersion(anyLong(), anyInt());
     }
 
     private static ProjectDeploymentFacade deploymentFacade() {

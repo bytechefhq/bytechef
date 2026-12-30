@@ -28,6 +28,7 @@ import com.bytechef.automation.ai.mcp.facade.McpProjectWorkflowFacade;
 import com.bytechef.automation.ai.mcp.facade.WorkspaceMcpServerFacade;
 import com.bytechef.automation.ai.mcp.tool.McpServerToolCallbacksFactory;
 import com.bytechef.automation.ai.mcp.tool.agent.McpServerSpringAIAgent;
+import com.bytechef.automation.configuration.facade.ProjectDeploymentFacade;
 import com.bytechef.platform.ai.tool.SecurityContextRehydrator;
 import java.io.IOException;
 import java.io.InputStream;
@@ -78,7 +79,8 @@ class McpServerAgentConfigurationTest {
     @Test
     void testMcpServerAskAgentToolsAreReadOnly() {
         McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
-            mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
+            mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class),
+            mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class));
 
         List<ToolCallback> toolCallbacks = mcpServerAgentConfiguration.mcpServerAskToolCallbacks(
             mock(SecurityContextRehydrator.class), mcpServerToolCallbacksFactory);

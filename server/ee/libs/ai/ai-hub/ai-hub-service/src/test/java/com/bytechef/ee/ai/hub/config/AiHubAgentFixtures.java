@@ -158,7 +158,8 @@ public final class AiHubAgentFixtures {
     public final ProjectCodeWorkflowFacade projectCodeWorkflowFacade = mock(ProjectCodeWorkflowFacade.class);
     public final ApiCollectionToolCallbacksFactory apiCollectionToolCallbacksFactory =
         new ApiCollectionToolCallbacksFactory(
-            mock(ApiCollectionFacade.class), mock(ProjectFacade.class), mock(ProjectWorkflowFacade.class));
+            mock(ApiCollectionFacade.class), mock(ProjectDeploymentFacade.class), mock(ProjectFacade.class),
+            mock(ProjectWorkflowFacade.class));
     public final AiAgentEvalToolCallbacksFactory aiAgentEvalToolCallbacksFactory =
         new AiAgentEvalToolCallbacksFactory(mock(AiAgentEvalFacade.class));
     public final ApiConnectorToolCallbacksFactory apiConnectorToolCallbacksFactory =
@@ -173,7 +174,8 @@ public final class AiHubAgentFixtures {
         mock(ClusterElementDefinitionService.class), mock(ComponentDefinitionService.class),
         mock(DataSyncFacade.class), mock(TriggerScheduler.class));
     public final McpServerToolCallbacksFactory mcpServerToolCallbacksFactory = new McpServerToolCallbacksFactory(
-        mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class), mock(WorkspaceMcpServerFacade.class));
+        mock(McpProjectFacade.class), mock(McpProjectWorkflowFacade.class),
+        mock(ProjectDeploymentFacade.class), mock(WorkspaceMcpServerFacade.class));
     public final DataTableToolCallbacksFactory dataTableToolCallbacksFactory = new DataTableToolCallbacksFactory(
         mock(WorkspaceDataTableFacade.class));
     public final KnowledgeBaseToolCallbacksFactory knowledgeBaseToolCallbacksFactory =
