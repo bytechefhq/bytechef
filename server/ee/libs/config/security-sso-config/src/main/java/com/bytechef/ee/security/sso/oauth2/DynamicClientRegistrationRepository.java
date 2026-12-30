@@ -10,7 +10,7 @@ package com.bytechef.ee.security.sso.oauth2;
 import com.bytechef.ee.platform.user.domain.IdentityProvider;
 import com.bytechef.ee.platform.user.service.IdentityProviderService;
 import com.bytechef.ee.platform.user.util.SsoRegistration;
-import com.bytechef.ee.security.sso.SsoTenants;
+import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.platform.annotation.ConditionalOnEEVersion;
 import com.bytechef.tenant.service.TenantService;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;

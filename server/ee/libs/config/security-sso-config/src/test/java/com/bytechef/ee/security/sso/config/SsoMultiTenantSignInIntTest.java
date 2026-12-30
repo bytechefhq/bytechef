@@ -301,6 +301,7 @@ class SsoMultiTenantSignInIntTest {
                     protocol.signInPath + protocol.registrationIdPrefix + SECOND_TENANT_ID + "-" +
                         identityProviderId));
 
+        discover(" Jane@Example.com ").andExpect(jsonPath("$.redirectUrl").isNotEmpty());
         discover("unknown@example.com").andExpect(jsonPath("$.redirectUrl").isEmpty());
 
         saveUser(FIRST_TENANT_ID, "jane", "jane@example.com");
@@ -482,7 +483,8 @@ class SsoMultiTenantSignInIntTest {
 
     @ComponentScan(
         basePackages = {
-            "com.bytechef.ee.platform.user.service", "com.bytechef.ee.security.sso",
+            "com.bytechef.ee.platform.user.facade", "com.bytechef.ee.platform.user.service",
+            "com.bytechef.ee.security.sso",
             "com.bytechef.ee.tenant.repository",
             "com.bytechef.ee.tenant.service", "com.bytechef.encryption", "com.bytechef.platform.user.callback",
             "com.bytechef.platform.user.service", "com.bytechef.security.config", "com.bytechef.security.web.oauth2"

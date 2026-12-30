@@ -7,6 +7,7 @@
 
 package com.bytechef.ee.security.sso;
 
+import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.platform.user.domain.Authority;
 import com.bytechef.platform.user.domain.User;
 import com.bytechef.platform.user.service.AuthorityService;

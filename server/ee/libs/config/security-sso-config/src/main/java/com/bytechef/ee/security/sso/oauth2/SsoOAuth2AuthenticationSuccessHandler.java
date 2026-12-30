@@ -8,9 +8,9 @@
 package com.bytechef.ee.security.sso.oauth2;
 
 import com.bytechef.ee.platform.user.util.SsoRegistration;
+import com.bytechef.ee.platform.user.util.SsoTenants;
 import com.bytechef.ee.security.sso.SsoSecurityContextUtils;
 import com.bytechef.ee.security.sso.SsoTenantUserResolver;
-import com.bytechef.ee.security.sso.SsoTenants;
 import com.bytechef.platform.user.service.AuthorityService;
 import com.bytechef.platform.user.service.UserService;
 import com.bytechef.security.web.authentication.TenantUser;
