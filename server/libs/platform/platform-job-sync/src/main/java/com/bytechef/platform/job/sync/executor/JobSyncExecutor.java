@@ -657,6 +657,12 @@ public class JobSyncExecutor {
             taskCoordinator.onApplicationEvent((ApplicationEvent) event);
         }
 
+        if (event instanceof JobStatusApplicationEvent jobStatusEvent &&
+            jobStatusEvent.getStatus() == Job.Status.FAILED) {
+
+            stopWorkflowsCalledByFailedJob(jobStatusEvent.getJobId());
+        }
+
         if (subflowSuspended) {
             return;
         }
@@ -951,7 +957,8 @@ public class JobSyncExecutor {
                 .isEmpty();
         }
 
-        return callerJobOptional.filter(callerJob -> callerJob.getStatus() == Job.Status.STOPPED)
+        return callerJobOptional.map(Job::getStatus)
+            .filter(status -> status == Job.Status.STOPPED || status == Job.Status.FAILED)
             .isPresent();
     }
 
@@ -1087,6 +1094,25 @@ public class JobSyncExecutor {
             }
 
             stopUnfinishedJob(childJobId);
+        }
+    }
+
+    private void stopFailedJob(long jobId) {
+        try {
+            unfinishedTaskExecutionCanceller.cancel(jobId);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Failed to cancel the unfinished steps of failed job {}", jobId, runtimeException);
+        }
+
+        stopWorkflowsCalledByFailedJob(jobId);
+    }
+
+    private void stopWorkflowsCalledByFailedJob(long jobId) {
+        try {
+            jobService.fetchJob(jobId)
+                .ifPresent(this::stopCalledWorkflows);
+        } catch (RuntimeException runtimeException) {
+            log.warn("Failed to stop the workflows called by failed job {}", jobId, runtimeException);
         }
     }
 
@@ -1571,13 +1597,15 @@ public class JobSyncExecutor {
             try {
                 jobService.update(job);
 
-                return;
+                break;
             } catch (OptimisticLockingFailureException optimisticLockingFailureException) {
                 if (attempt == MAX_FAIL_UNFINISHED_JOB_ATTEMPTS) {
                     throw optimisticLockingFailureException;
                 }
             }
         }
+
+        stopFailedJob(jobId);
     }
 
     private static boolean isTerminal(Job job) {
@@ -1631,6 +1659,8 @@ public class JobSyncExecutor {
         }
 
         failJob(jobService.getJob(jobId), "Job %d failed: %s".formatted(jobId, getMessage(jobFailure)));
+
+        stopFailedJob(jobId);
 
         jobFailures.invalidate(getKey(jobId));
 
