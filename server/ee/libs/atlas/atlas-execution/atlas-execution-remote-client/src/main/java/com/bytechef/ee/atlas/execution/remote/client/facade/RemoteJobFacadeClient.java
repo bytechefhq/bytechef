@@ -12,11 +12,13 @@ import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.ee.atlas.execution.remote.grpc.AtlasExecutionProtoMapper;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.Int64ListResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobFacadeRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ResumeApprovalRequest;
 import com.bytechef.ee.remote.grpc.GrpcChannels;
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
+import java.util.List;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
@@ -81,6 +83,13 @@ public class RemoteJobFacadeClient implements JobFacade {
 
             throw statusRuntimeException;
         }
+    }
+
+    @Override
+    public List<Long> getEarlierJobIds(long id) {
+        Int64ListResponse int64ListResponse = getStub().getEarlierJobIds(toIdRequest(id));
+
+        return List.copyOf(int64ListResponse.getValuesList());
     }
 
     @Override

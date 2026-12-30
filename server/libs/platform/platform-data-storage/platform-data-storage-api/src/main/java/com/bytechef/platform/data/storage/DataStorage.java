@@ -18,8 +18,10 @@ package com.bytechef.platform.data.storage;
 
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -43,6 +45,10 @@ public interface DataStorage {
 
     <T> Map<String, T> getAll(
         String componentName, DataStorageScope scope, String scopeId, long environmentId, PlatformType type);
+
+    default Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+        throw new UnsupportedOperationException();
+    }
 
     void put(
         String componentName, DataStorageScope scope, String scopeId, String key, Object value, long environmentId,

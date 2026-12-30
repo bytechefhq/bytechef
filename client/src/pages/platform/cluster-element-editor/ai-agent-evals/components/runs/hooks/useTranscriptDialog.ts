@@ -1,7 +1,13 @@
 import {useAiAgentEvalResultTranscriptQuery} from '@/shared/middleware/graphql';
 import {useMemo} from 'react';
 
+interface TranscriptAgentReplyI {
+    agentName: string;
+    reply: string;
+}
+
 interface TranscriptMessageI {
+    agentReplies?: TranscriptAgentReplyI[];
     content: string;
     role: string;
     toolCalls?: TranscriptToolCallI[];
@@ -9,6 +15,7 @@ interface TranscriptMessageI {
 }
 
 interface TranscriptToolCallI {
+    agentName?: string;
     input?: string;
     output?: string;
     toolName: string;
@@ -86,4 +93,4 @@ export default function useTranscriptDialog(resultId: string) {
     };
 }
 
-export type {GroupedTurnI, TranscriptDataI, TranscriptMessageI, TranscriptToolCallI};
+export type {GroupedTurnI, TranscriptAgentReplyI, TranscriptDataI, TranscriptMessageI, TranscriptToolCallI};

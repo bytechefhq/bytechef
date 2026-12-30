@@ -487,10 +487,8 @@ public class ComponentTools {
                         outputPropertiesJson = ToolUtils.generateOutputPropertiesJson(outputResponse.outputSchema());
                     }
 
-                    Map<String, String> clusterElementTypeKeys = componentDefinition.getClusterElementTypes()
-                        .stream()
-                        .collect(Collectors.toMap(ClusterElementType::key,
-                            (clusterElementType) -> clusterElementType.multipleElements() ? "array" : "object"));
+                    Map<String, String> clusterElementTypeKeys = getClusterElementTypeKeys(
+                        componentDefinition, componentDefinition.getActionClusterElementTypes(), actionName);
 
                     return new ActionDetailedInfo(
                         action.getName(), action.getTitle(), action.getDescription(), componentDefinition.getName(),
@@ -615,10 +613,9 @@ public class ComponentTools {
 
                     Map<String, String> clusterElementTypeKeys = null;
                     if (componentDefinition.isClusterElement()) {
-                        clusterElementTypeKeys = componentDefinition.getClusterElementTypes()
-                            .stream()
-                            .collect(Collectors.toMap(ClusterElementType::key,
-                                (clusterElementType) -> clusterElementType.multipleElements() ? "array" : "object"));
+                        clusterElementTypeKeys = getClusterElementTypeKeys(
+                            componentDefinition, componentDefinition.getClusterElementClusterElementTypes(),
+                            clusterElementName);
                     }
 
                     return new ActionDetailedInfo(
@@ -925,6 +922,24 @@ public class ComponentTools {
 
             throw new ExecutionException(FAILED_TO_GET_PROPERTIES, e, ComponentErrorType.GET_PROPERTIES);
         }
+    }
+
+    private static Map<String, String> getClusterElementTypeKeys(
+        ComponentDefinition componentDefinition, @Nullable Map<String, List<String>> operationClusterElementTypes,
+        String operationName) {
+
+        List<String> namesOrKeys = operationClusterElementTypes == null
+            ? null : operationClusterElementTypes.get(operationName);
+
+        return componentDefinition.getClusterElementTypes()
+            .stream()
+            .filter(
+                clusterElementType -> namesOrKeys == null || namesOrKeys.contains(clusterElementType.name()) ||
+                    namesOrKeys.contains(clusterElementType.key()))
+            .collect(
+                Collectors.toMap(
+                    ClusterElementType::key,
+                    clusterElementType -> clusterElementType.multipleElements() ? "array" : "object"));
     }
 
     private static void checkClusterElementType(

@@ -26,8 +26,10 @@ import com.bytechef.platform.data.storage.annotation.ConditionalOnDataStoragePro
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.file.storage.facade.FileDataStorageFacade;
 import com.bytechef.platform.data.storage.file.storage.facade.FileDataStorageFacadeImpl;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -83,6 +85,13 @@ public class FileDataStorageConfiguration {
             PlatformType type) {
 
             return fileDataStorageFacade.getAll(componentName, scope, scopeId, environmentId, type);
+        }
+
+        @Override
+        public Set<String> getScopeIds(
+            DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+
+            return fileDataStorageFacade.getScopeIds(scope, type);
         }
 
         @Override

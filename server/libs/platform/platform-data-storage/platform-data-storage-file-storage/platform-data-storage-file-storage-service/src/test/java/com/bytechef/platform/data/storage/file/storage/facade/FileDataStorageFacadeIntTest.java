@@ -25,10 +25,12 @@ import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.file.storage.config.FileDataStorageIntTestConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -128,6 +130,26 @@ public class FileDataStorageFacadeIntTest {
             "listed", DataStorageScope.WORKFLOW, "scopeId2", 1, PlatformType.AUTOMATION);
 
         Assertions.assertEquals(Map.of("first_key", "value1"), values);
+    }
+
+    @Test
+    public void testGetScopeIdsReturnsTheScopesThatHaveAValue() {
+        dataStorage.put(
+            "test", DataStorageScope.CURRENT_EXECUTION, "11", "key1", "value", 0, PlatformType.EMBEDDED);
+        dataStorage.put(
+            "test", DataStorageScope.CURRENT_EXECUTION, "12", "key1", "value", 1, PlatformType.EMBEDDED);
+        dataStorage.put(
+            "test", DataStorageScope.PRINCIPAL, "13", "key1", "value", 0, PlatformType.EMBEDDED);
+
+        Assertions.assertEquals(
+            Set.of("11", "12"),
+            dataStorage.getScopeIds(DataStorageScope.CURRENT_EXECUTION, PlatformType.EMBEDDED, Instant.now()));
+
+        dataStorage.deleteScopeData(DataStorageScope.CURRENT_EXECUTION, "11", PlatformType.EMBEDDED);
+
+        Assertions.assertEquals(
+            Set.of("12"),
+            dataStorage.getScopeIds(DataStorageScope.CURRENT_EXECUTION, PlatformType.EMBEDDED, Instant.now()));
     }
 
     @Test

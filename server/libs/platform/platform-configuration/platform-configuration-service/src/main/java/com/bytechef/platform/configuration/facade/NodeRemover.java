@@ -47,6 +47,7 @@ final class NodeRemover {
     private static final String BRANCHES = "branches";
     private static final String NODES = "nodes";
     private static final String PARAMETERS = "parameters";
+    private static final String SPRING_AGENT = "springAgent";
     private static final String START_NODE = "startNode";
     private static final String TRANSITIONS = "transitions";
 
@@ -101,6 +102,14 @@ final class NodeRemover {
             }
         } else {
             removeFromContainer(workflowNodeLocation);
+
+            if (isOfType(ownerJsonNode, SPRING_AGENT) &&
+                ownerJsonNode.path(PARAMETERS) instanceof ObjectNode parametersObjectNode) {
+
+                removeStartNode(parametersObjectNode, nodeName);
+                removeRoutes(parametersObjectNode, BRANCHES, nodeName);
+                removeTransitions(parametersObjectNode, nodeName);
+            }
         }
 
         return ownerName;
@@ -405,14 +414,18 @@ final class NodeRemover {
     }
 
     private static void removeTransitions(ObjectNode parametersObjectNode, String nodeName) {
-        if (parametersObjectNode.path(TRANSITIONS) instanceof ArrayNode transitionsArrayNode) {
-            for (int index = transitionsArrayNode.size() - 1; index >= 0; index--) {
-                JsonNode transitionJsonNode = transitionsArrayNode.get(index);
+        removeRoutes(parametersObjectNode, TRANSITIONS, nodeName);
+    }
 
-                if (nodeName.equals(getText(transitionJsonNode, "from")) ||
-                    nodeName.equals(getText(transitionJsonNode, "to"))) {
+    private static void removeRoutes(ObjectNode parametersObjectNode, String parameterName, String nodeName) {
+        if (parametersObjectNode.path(parameterName) instanceof ArrayNode routesArrayNode) {
+            for (int index = routesArrayNode.size() - 1; index >= 0; index--) {
+                JsonNode routeJsonNode = routesArrayNode.get(index);
 
-                    transitionsArrayNode.remove(index);
+                if (nodeName.equals(getText(routeJsonNode, "from")) ||
+                    nodeName.equals(getText(routeJsonNode, "to"))) {
+
+                    routesArrayNode.remove(index);
                 }
             }
         }

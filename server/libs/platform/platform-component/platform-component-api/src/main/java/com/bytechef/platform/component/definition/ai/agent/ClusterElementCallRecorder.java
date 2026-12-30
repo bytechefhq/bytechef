@@ -116,9 +116,16 @@ public final class ClusterElementCallRecorder {
 
         ClusterElementCallRef ref = new ClusterElementCallRef(String.valueOf(UUID.randomUUID()), workflowNodeName);
 
-        record(jobId, taskExecutionId, Type.STARTED, ref, componentName, toolName, parentId, input, null, null, false);
+        callStarted(jobId, taskExecutionId, ref, componentName, toolName, parentId, input);
 
         return ref;
+    }
+
+    public void callStarted(
+        long jobId, long taskExecutionId, ClusterElementCallRef ref, String componentName, @Nullable String toolName,
+        @Nullable String parentId, @Nullable String input) {
+
+        record(jobId, taskExecutionId, Type.STARTED, ref, componentName, toolName, parentId, input, null, null, false);
     }
 
     public void callCompleted(long jobId, long taskExecutionId, ClusterElementCallRef ref, @Nullable String output) {
@@ -130,9 +137,9 @@ public final class ClusterElementCallRecorder {
     }
 
     /**
-     * Forgets a started call whose tool did not run; listeners are not notified.
+     * Forgets a started call that did not run or was not needed in the end.
      */
-    public void callDiscarded(long taskExecutionId, ClusterElementCallRef ref) {
+    public void callDiscarded(long jobId, long taskExecutionId, ClusterElementCallRef ref) {
         TaskExecutionCalls taskExecutionCalls = callsByTaskExecution.getIfPresent(
             TenantCacheKeyUtils.getKey(taskExecutionId));
 
@@ -141,7 +148,14 @@ public final class ClusterElementCallRecorder {
         }
 
         synchronized (taskExecutionCalls) {
-            taskExecutionCalls.discard(ref);
+            ClusterElementCallRecord callRecord = taskExecutionCalls.discard(ref);
+
+            if (callRecord != null) {
+                notifyListeners(
+                    new ClusterElementCallEvent(
+                        jobId, taskExecutionId, Type.DISCARDED, taskExecutionCalls.calls.get(ref.workflowNodeName()),
+                        callRecord));
+            }
         }
     }
 
@@ -344,9 +358,11 @@ public final class ClusterElementCallRecorder {
         private final Set<Throwable> claimedFailures = Collections.newSetFromMap(new IdentityHashMap<>());
         private final SequencedMap<String, ClusterElementCallRef> suspendedRefs = new LinkedHashMap<>();
 
-        private void discard(ClusterElementCallRef ref) {
-            if (records.remove(ref.id()) == null) {
-                return;
+        private @Nullable ClusterElementCallRecord discard(ClusterElementCallRef ref) {
+            ClusterElementCallRecord discardedRecord = records.remove(ref.id());
+
+            if (discardedRecord == null) {
+                return null;
             }
 
             String workflowNodeName = ref.workflowNodeName();
@@ -362,7 +378,7 @@ public final class ClusterElementCallRecorder {
             ClusterElementCall call = calls.get(workflowNodeName);
 
             if (call == null || call.status() != Status.STARTED || inFlightCount > 0) {
-                return;
+                return discardedRecord;
             }
 
             Collection<ClusterElementCallRecord> recordValues = records.values();
@@ -378,6 +394,8 @@ public final class ClusterElementCallRecorder {
             } else {
                 calls.remove(workflowNodeName);
             }
+
+            return discardedRecord;
         }
 
         private void suspend(String suspendedToolResult, ClusterElementCallRef ref) {
@@ -426,6 +444,7 @@ public final class ClusterElementCallRecorder {
                 case DENIED -> new ClusterElementCallRecord(
                     ref.id(), null, ref.workflowNodeName(), null, null, ClusterElementCallRecord.Status.DENIED, null,
                     now, null, ClusterElementCallRecord.cap(output), null);
+                case DISCARDED -> throw new IllegalArgumentException("Not a transition: " + type);
                 case BLOCKED, REDACTED, WITHHELD -> new ClusterElementCallRecord(
                     ref.id(), parentId, ref.workflowNodeName(), componentName, toolName,
                     ClusterElementCallRecord.Status.valueOf(type.name()), now, now, null,
@@ -470,6 +489,7 @@ public final class ClusterElementCallRecorder {
                 case COMPLETED -> new ClusterElementCall(
                     workflowNodeName, inFlightCount > 0 ? Status.STARTED : Status.COMPLETED, now, now, null);
                 case FAILED -> new ClusterElementCall(workflowNodeName, Status.FAILED, now, now, error);
+                case DISCARDED -> throw new IllegalArgumentException("Not a transition: " + type);
                 case BLOCKED, REDACTED, WITHHELD, DENIED -> new ClusterElementCall(
                     workflowNodeName, Status.valueOf(type.name()), now, now, error);
             };

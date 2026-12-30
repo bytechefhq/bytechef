@@ -18,11 +18,14 @@ package com.bytechef.platform.coordinator.config;
 
 import com.bytechef.atlas.configuration.service.WorkflowService;
 import com.bytechef.atlas.coordinator.annotation.ConditionalOnCoordinator;
+import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
+import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.service.JobService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.cache.SharedCaches;
 import com.bytechef.config.ApplicationProperties;
+import com.bytechef.config.ApplicationProperties.Workflow.Execution.DataCleanup;
 import com.bytechef.message.broker.MessageBroker;
 import com.bytechef.platform.configuration.service.EnvironmentService;
 import com.bytechef.platform.coordinator.event.listener.ExecutionDataJobCompletionListener;
@@ -35,8 +38,11 @@ import com.bytechef.platform.coordinator.event.listener.WebhookJobStatusApplicat
 import com.bytechef.platform.coordinator.event.listener.WebhookTaskStartedApplicationEventListener;
 import com.bytechef.platform.coordinator.metrics.JobExecutionCounter;
 import com.bytechef.platform.coordinator.monitor.ApprovalExpiryMonitor;
+import com.bytechef.platform.coordinator.monitor.ExecutionDataMonitor;
+import com.bytechef.platform.coordinator.monitor.LostTaskMonitor;
 import com.bytechef.platform.coordinator.notification.NotificationHandlerContexts;
 import com.bytechef.platform.coordinator.notification.NotificationThrottle;
+import com.bytechef.platform.coordinator.task.dispatcher.TaskPathTaskDispatcherPreSendProcessor;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.notification.delivery.WebhookDeliveryService;
 import com.bytechef.platform.notification.handler.NotificationHandlerRegistry;
@@ -161,6 +167,39 @@ public class PlatformCoordinatorConfiguration {
         return new ApprovalExpiryMonitor(
             eventPublisher, jobService, meterRegistryObjectProvider, taskExecutionService,
             taskStateServiceObjectProvider.getIfAvailable(), tenantService, jobResumeFacade);
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+        name = "bytechef.workflow.execution.lost-task.enabled", havingValue = "true", matchIfMissing = true)
+    LostTaskMonitor lostTaskMonitor(
+        ApplicationEventPublisher eventPublisher, TaskExecutionService taskExecutionService,
+        TaskHeartbeatApplicationEventListener taskHeartbeatApplicationEventListener, TenantService tenantService) {
+
+        return new LostTaskMonitor(
+            eventPublisher, taskExecutionService, taskHeartbeatApplicationEventListener, tenantService);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "bytechef.workflow.execution.data-cleanup.enabled", havingValue = "true")
+    ExecutionDataMonitor executionDataMonitor(
+        ApplicationProperties applicationProperties, ObjectProvider<DataStorage> dataStorageObjectProvider,
+        TenantService tenantService) {
+
+        DataCleanup dataCleanup = applicationProperties.getWorkflow()
+            .getExecution()
+            .getDataCleanup();
+
+        return new ExecutionDataMonitor(
+            dataStorageObjectProvider.getIfAvailable(), jobService, Duration.ofDays(dataCleanup.getRetentionDays()),
+            tenantService);
+    }
+
+    @Bean
+    TaskPathTaskDispatcherPreSendProcessor taskPathTaskDispatcherPreSendProcessor(
+        JobFacade jobFacade, TaskExecutionService taskExecutionService) {
+
+        return new TaskPathTaskDispatcherPreSendProcessor(jobFacade, taskExecutionService);
     }
 
     @Bean

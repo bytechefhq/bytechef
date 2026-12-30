@@ -71,6 +71,7 @@ import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.OptionsDataSourceAware;
 import com.bytechef.platform.component.domain.Property;
 import com.bytechef.platform.component.exception.ActionDefinitionErrorType;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.component.visibility.ComponentVisibilityProvider;
 import com.bytechef.platform.configuration.context.EnvironmentContext;
 import com.bytechef.platform.configuration.domain.Environment;
@@ -277,7 +278,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
             taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
-            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, false);
+            editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, false, null);
     }
 
     @Override
@@ -290,7 +291,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         Map<String, ?> inputParameters, @ConnectionParam Map<String, ComponentConnection> componentConnections,
         Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
         @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
-        @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable TaskKey taskKey) {
 
         Environment previousEnvironment = EnvironmentContext.fetchCurrentEnvironment();
 
@@ -307,7 +308,8 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                 () -> doExecutePerform(
                     componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                     taskExecutionId, workflowId, inputParameters, componentConnections, extensions, environmentId,
-                    editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, pausableTestRun));
+                    editorEnvironment, type, continueParameters, resumeData, suspendExpiresAt, pausableTestRun,
+                    taskKey));
         } finally {
             if (environmentId != null) {
                 if (previousEnvironment == null) {
@@ -349,7 +351,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
         Map<String, ?> inputParameters, Map<String, ComponentConnection> componentConnections,
         Map<String, ?> extensions, @Nullable Long environmentId, boolean editorEnvironment, PlatformType type,
         @Nullable Map<String, ?> continueParameters, @Nullable Map<String, ?> resumeData,
-        @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+        @Nullable Instant suspendExpiresAt, boolean pausableTestRun, @Nullable TaskKey taskKey) {
 
         checkComponentVisible(componentName);
         checkActionVisible(componentName, actionName);
@@ -377,7 +379,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, firstComponentConnection, environmentId, type,
-                        editorEnvironment, pausableTestRun);
+                        editorEnvironment, pausableTestRun, taskKey);
 
                     result = executeSingleConnectionPerform(
                         performFunction, inputParameters, firstComponentConnection, actionContext);
@@ -385,7 +387,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, null, environmentId, type, editorEnvironment,
-                        pausableTestRun);
+                        pausableTestRun, taskKey);
 
                     if (basePerformFunction instanceof MultipleConnectionsPerformFunction performFunction) {
                         result = executeMultipleConnectionsPerform(
@@ -412,7 +414,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, firstComponentConnection, environmentId, type,
-                        editorEnvironment, pausableTestRun);
+                        editorEnvironment, pausableTestRun, taskKey);
 
                     result = executeSingleConnectionResumePerform(
                         actionDefinition, resumePerformFunction, inputParameters, continueParameters, resumeData,
@@ -421,7 +423,7 @@ public class ActionDefinitionServiceImpl implements ActionDefinitionService {
                     actionContext = contextFactory.createActionContext(
                         componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,
                         taskExecutionId, workflowId, null, environmentId, type, editorEnvironment,
-                        pausableTestRun);
+                        pausableTestRun, taskKey);
 
                     result = executeMultipleConnectionsResumePerform(
                         actionDefinition, resumePerformFunction, inputParameters, componentConnections, extensions,

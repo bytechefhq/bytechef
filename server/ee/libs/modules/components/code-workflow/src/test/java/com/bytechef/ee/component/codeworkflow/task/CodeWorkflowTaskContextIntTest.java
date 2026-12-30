@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.bytechef.automation.project.ProjectHandler;
 import com.bytechef.component.ComponentHandler;
 import com.bytechef.component.ai.agent.AiAgentComponentHandler;
+import com.bytechef.component.ai.agent.spring.SpringAgentComponentHandler;
 import com.bytechef.component.ai.llm.facade.AiAgentToolFacade;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ComponentDefinition;
@@ -46,8 +47,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
-import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
@@ -88,9 +89,22 @@ class CodeWorkflowTaskContextIntTest {
                                         {messages: [{role: 'system', content: 'planner'}, {role: 'user', content: input.topic}]},
                                         null, {model: {type: 'testModel/v1/model', connection: 'cheap'}});
 
-                                    return context.component.aiAgent.chat(
-                                        {systemPrompt: 'editor', userPrompt: 'Edit ' + outline}, null,
-                                        {model: {type: 'testModel/v1/model', connection: 'good'}});
+                                    return context.component.springAgent.run({userPrompt: outline}, null, {
+                                        agents: [
+                                            {
+                                                type: 'springAgent/v1/agent',
+                                                name: 'writer',
+                                                parameters: {systemPrompt: 'writer', userPrompt: 'Write ' + outline},
+                                                clusterElements: {model: {type: 'testModel/v1/model', connection: 'cheap'}}
+                                            },
+                                            {
+                                                type: 'springAgent/v1/agent',
+                                                name: 'editor',
+                                                parameters: {systemPrompt: 'editor', userPrompt: 'Edit ${writer}'},
+                                                clusterElements: {model: {type: 'testModel/v1/model', connection: 'good'}}
+                                            }
+                                        ]
+                                    });
                                 }
                             }
                         ]
@@ -122,8 +136,8 @@ class CodeWorkflowTaskContextIntTest {
     }
 
     @Test
-    void testATaskCallsTwoAiAgents() throws Exception {
-        assertThat(performTask()).isEqualTo("good editor(Edit cheap planner(autumn))");
+    void testATaskCallsAnAiAgentAndASpringAgent() throws Exception {
+        assertThat(performTask()).isEqualTo("good editor(Edit cheap writer(Write cheap planner(autumn)))");
     }
 
     @Test
@@ -174,13 +188,15 @@ class CodeWorkflowTaskContextIntTest {
     private static ChatModel createChatModel(String token) {
         return prompt -> {
             SystemMessage systemMessage = prompt.getSystemMessage();
-            UserMessage userMessage = prompt.getUserMessage();
+            List<Message> messages = prompt.getInstructions();
+
+            Message lastMessage = messages.getLast();
 
             return new ChatResponse(
                 List.of(
                     new Generation(
                         new AssistantMessage(
-                            "%s %s(%s)".formatted(token, systemMessage.getText(), userMessage.getText())))));
+                            "%s %s(%s)".formatted(token, systemMessage.getText(), lastMessage.getText())))));
         };
     }
 
@@ -205,6 +221,15 @@ class CodeWorkflowTaskContextIntTest {
         @Bean
         Evaluator evaluator() {
             return SpelEvaluator.create();
+        }
+
+        @Bean("springAgent_v1_ComponentHandler")
+        SpringAgentComponentHandler springAgentComponentHandler(
+            AiAgentToolFacade aiAgentToolFacade, ClusterElementDefinitionService clusterElementDefinitionService,
+            ToolCallingManager toolCallingManager, Evaluator evaluator) {
+
+            return new SpringAgentComponentHandler(
+                aiAgentToolFacade, clusterElementDefinitionService, _ -> toolCallingManager, List.of(), evaluator);
         }
 
         @Bean

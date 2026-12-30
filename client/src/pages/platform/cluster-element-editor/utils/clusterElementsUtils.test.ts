@@ -1,4 +1,9 @@
-import {ROOT_CLUSTER_HANDLE_STEP, ROOT_CLUSTER_MIN_HANDLE_SPACING, ROOT_CLUSTER_WIDTH} from '@/shared/constants';
+import {
+    AGENT_GROUP_WIDTH,
+    ROOT_CLUSTER_HANDLE_STEP,
+    ROOT_CLUSTER_MIN_HANDLE_SPACING,
+    ROOT_CLUSTER_WIDTH,
+} from '@/shared/constants';
 import {ComponentDefinition, WorkflowTask} from '@/shared/middleware/platform/configuration';
 import {ClusterElementsType} from '@/shared/types';
 import {describe, expect, it} from 'vitest';
@@ -6,6 +11,7 @@ import {describe, expect, it} from 'vitest';
 import {
     addElementToClusterRoot,
     calculateNodeWidth,
+    calculateParentNodeWidth,
     convertNameToCamelCase,
     convertNameToSnakeCase,
     extractClusterElementIcons,
@@ -19,6 +25,12 @@ import {
 describe('calculateNodeWidth', () => {
     it('should return base width for 1 handle', () => {
         expect(calculateNodeWidth(1)).toBe(ROOT_CLUSTER_WIDTH);
+    });
+
+    it('should be narrower for a group of agents', () => {
+        expect(calculateNodeWidth(1, 'agents')).toBe(AGENT_GROUP_WIDTH);
+        expect(calculateNodeWidth(1, 'rag')).toBe(ROOT_CLUSTER_WIDTH);
+        expect(calculateNodeWidth(4, 'agents')).toBe(calculateNodeWidth(4));
     });
 
     it('should return base width for 3 handles', () => {
@@ -48,6 +60,15 @@ describe('calculateNodeWidth', () => {
 
     it('should return base width for 0 or falsy handle count', () => {
         expect(calculateNodeWidth(0)).toBe(ROOT_CLUSTER_WIDTH);
+    });
+});
+
+describe('calculateParentNodeWidth', () => {
+    it('should be narrower for an agent step only', () => {
+        expect(calculateParentNodeWidth(1, 'agents')).toBe(AGENT_GROUP_WIDTH);
+        expect(calculateParentNodeWidth(1, 'guardrails')).toBe(AGENT_GROUP_WIDTH);
+        expect(calculateParentNodeWidth(1, 'tools')).toBe(ROOT_CLUSTER_WIDTH);
+        expect(calculateParentNodeWidth(4, 'guardrails')).toBe(calculateNodeWidth(4));
     });
 });
 

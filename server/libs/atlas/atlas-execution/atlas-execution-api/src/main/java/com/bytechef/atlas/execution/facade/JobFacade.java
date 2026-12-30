@@ -17,6 +17,7 @@
 package com.bytechef.atlas.execution.facade;
 
 import com.bytechef.atlas.execution.dto.JobParametersDTO;
+import java.util.List;
 import java.util.Map;
 import java.util.function.LongConsumer;
 import org.jspecify.annotations.Nullable;
@@ -43,6 +44,8 @@ public interface JobFacade {
     long createJobWithoutStarting(JobParametersDTO jobParametersDTO, LongConsumer jobCreatedCallback);
 
     void deleteJob(long id);
+
+    List<Long> getEarlierJobIds(long id);
 
     @Deprecated
     void resumeApproval(long jobId, String uuid, boolean approved);

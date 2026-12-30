@@ -1,4 +1,5 @@
 import useWorkflowDataStore from '@/pages/platform/workflow-editor/stores/useWorkflowDataStore';
+import {GRAPH_TRANSITION_EDGE_COLOR} from '@/shared/constants';
 import {render, screen} from '@testing-library/react';
 import {EdgeProps, Node, Position} from '@xyflow/react';
 import {CSSProperties} from 'react';
@@ -36,7 +37,7 @@ const TOOL_NODE: Node = {
     type: 'workflow',
 };
 
-function renderEdge() {
+function renderEdge(stroke = '#d1d5db') {
     return render(
         <ClusterElementEdge
             {...({
@@ -45,7 +46,7 @@ function renderEdge() {
                 sourcePosition: Position.Bottom,
                 sourceX: 0,
                 sourceY: 0,
-                style: {fill: 'none', stroke: '#d1d5db', strokeWidth: 2},
+                style: {fill: 'none', stroke, strokeWidth: 2},
                 target: 'httpClient_1',
                 targetPosition: Position.Top,
                 targetX: 0,
@@ -85,6 +86,17 @@ describe('ClusterElementEdge', () => {
         renderEdge();
 
         expect(screen.getByTestId('cluster-element-edge')).toHaveClass(className);
+    });
+
+    it('keeps the color of a direction line during a run', () => {
+        testNodeStatesState.value = {httpClient_1: {status: 'COMPLETED'}};
+
+        renderEdge(GRAPH_TRANSITION_EDGE_COLOR);
+
+        const edge = screen.getByTestId('cluster-element-edge');
+
+        expect(edge).not.toHaveClass('stroke-green-500');
+        expect(edge.style.stroke).not.toBe('');
     });
 
     it('keeps the grey wire of an element that was not called', () => {

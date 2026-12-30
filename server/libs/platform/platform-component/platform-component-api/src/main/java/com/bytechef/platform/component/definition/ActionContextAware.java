@@ -22,7 +22,10 @@ import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.constant.PlatformType;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -34,6 +37,8 @@ import org.jspecify.annotations.Nullable;
  * @author Ivica Cardic
  */
 public interface ActionContextAware extends ActionContext, JobContextAware {
+
+    String TASK_PATH_PREFIX = "path:";
 
     Duration DEFAULT_APPROVAL_EXPIRY = Duration.ofDays(60);
 
@@ -68,6 +73,22 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
         return this;
     }
 
+    default @Nullable String getTaskKey() {
+        return null;
+    }
+
+    default List<Long> getEarlierJobIds() {
+        return List.of();
+    }
+
+    default <T> Optional<T> fetchEarlierJobData(long earlierJobId, String key) {
+        return Optional.empty();
+    }
+
+    default int getToolDepth() {
+        return 0;
+    }
+
     /**
      * Fails when the context has no control over the run, see {@link #withoutRunControl()}. An action that waits calls
      * it before it asks for its links, so that the error names the reason.
@@ -93,6 +114,18 @@ public interface ActionContextAware extends ActionContext, JobContextAware {
      */
     @Nullable
     Suspend getSuspend();
+
+    default boolean mustDeferSuspend() {
+        return false;
+    }
+
+    default boolean isSuspendDeferred() {
+        return false;
+    }
+
+    default ActionContextAware createMemberContext(BooleanSupplier suspendReservation) {
+        throw new UnsupportedOperationException("This context cannot be shared by several agents");
+    }
 
     /**
      * Retrieves the job resume ID string that was generated during suspend processing.

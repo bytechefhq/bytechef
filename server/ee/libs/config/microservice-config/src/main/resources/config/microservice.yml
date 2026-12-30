@@ -682,6 +682,11 @@ bytechef:
         max-parallel-agent-subflows: 10
       approval-expiry:
         enabled: true
+      data-cleanup:
+        enabled: true
+        retention-days: 30
+      lost-task:
+        enabled: true
     output-storage:
       # Output storage provider for workflow output data (AWS(EE) | FILESYSTEM | JDBC) default: JDBC
       provider: JDBC

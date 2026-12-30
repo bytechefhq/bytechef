@@ -86,9 +86,8 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         ActionDefinitionService actionDefinitionService = applicationContext.getBean(ActionDefinitionService.class);
 
-        CodeCallSuspension.checkClusterElements(clusterElements);
-
         ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
+            new WorkflowNodeType(componentDefinition.getName(), componentDefinition.getVersion(), actionName),
             clusterElements, componentConnections, this::getClusterElementComponentConnection);
 
         Map<String, ComponentConnection> callComponentConnections = composedClusterElements.connections();
@@ -106,8 +105,9 @@ class PolyglotComponentActionInvoker implements ComponentActionInvoker {
 
         JobContextAware callContextAware = getCallContextAware();
 
-        ActionContext newActionContext = callContextAware.toActionContext(
-            componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection);
+        ActionContext newActionContext = CodeCallSuspension.rejectSuspend(
+            callContextAware.toActionContext(
+                componentDefinition.getName(), componentDefinition.getVersion(), actionName, componentConnection));
 
         Object result = actionDefinitionService.executePerformForPolyglot(
             componentDefinition.getName(), componentDefinition.getVersion(), actionName, (Map) input,

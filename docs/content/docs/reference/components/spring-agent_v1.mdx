@@ -1,0 +1,103 @@
+---
+title: "Spring Agent"
+description: "Runs one or more agents as a single task. Agents can be arranged as a sequence, in parallel, by condition, in a loop or as a graph."
+---
+
+
+Categories: Artificial Intelligence
+
+
+Type: springAgent/v1
+
+<hr />
+
+
+
+
+## Actions
+
+
+### Run
+Name: run
+
+`Runs the agents one after the other and returns the output of the last one.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| userPrompt | Prompt | STRING | What the agents work on. The first agent gets it as its input. | true |
+| attachments | Attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Text files and images that belong to the prompt. Agents that share the conversation get them. Images need a model that supports them. | false |
+| maxAgentRuns | Maximum Agent Runs | INTEGER | The run fails when its agents have run this many times in total. It stops a graph that never ends. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Run",
+  "name" : "run",
+  "parameters" : {
+    "userPrompt" : "",
+    "attachments" : [ {
+      "extension" : "",
+      "mimeType" : "",
+      "name" : "",
+      "url" : ""
+    } ],
+    "maxAgentRuns" : 1
+  },
+  "type" : "springAgent/v1/run"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+
+
+
+### Run (stream)
+Name: streamRun
+
+`Runs the agents one after the other and streams the output of the last one while it is written.`
+
+#### Properties
+
+|      Name       |      Label     |     Type     |     Description     | Required |
+|:---------------:|:--------------:|:------------:|:-------------------:|:--------:|
+| userPrompt | Prompt | STRING | What the agents work on. The first agent gets it as its input. | true |
+| attachments | Attachments | ARRAY <details> <summary> Items </summary> [FILE_ENTRY] </details> | Text files and images that belong to the prompt. Agents that share the conversation get them. Images need a model that supports them. | false |
+| maxAgentRuns | Maximum Agent Runs | INTEGER | The run fails when its agents have run this many times in total. It stops a graph that never ends. | false |
+
+#### Example JSON Structure
+```json
+{
+  "label" : "Run (stream)",
+  "name" : "streamRun",
+  "parameters" : {
+    "userPrompt" : "",
+    "attachments" : [ {
+      "extension" : "",
+      "mimeType" : "",
+      "name" : "",
+      "url" : ""
+    } ],
+    "maxAgentRuns" : 1
+  },
+  "type" : "springAgent/v1/streamRun"
+}
+```
+
+#### Output
+
+The output for this action is dynamic and may vary depending on the input parameters. To determine the exact structure of the output, you need to execute the action.
+
+
+
+
+
+
+
+

@@ -214,7 +214,7 @@ class ActionDefinitionServiceVisibilityTest {
         when(
             contextFactory.createActionContext(
                 any(), anyInt(), any(), any(), any(), any(), any(), any(), any(), any(), any(), anyBoolean(),
-                anyBoolean()))
+                anyBoolean(), any()))
                     .thenReturn(mock(ActionContext.class));
 
         ActionDefinitionServiceImpl service = new ActionDefinitionServiceImpl(

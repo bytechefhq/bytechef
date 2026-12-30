@@ -24,6 +24,7 @@ import com.bytechef.platform.component.definition.ActionContextAware;
 import com.bytechef.platform.component.definition.ClusterElementContextAware;
 import com.bytechef.platform.component.definition.datastream.ClusterElementResolverFunction;
 import com.bytechef.platform.component.log.LogFileStorageWriter;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.data.storage.DataStorage;
 import com.bytechef.platform.file.storage.TempFileStorage;
@@ -62,6 +63,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
     private final boolean runControlDisabled;
     private final @Nullable ActionContextAware suspendTarget;
     private final long taskExecutionId;
+    private final @Nullable TaskKey taskKey;
     private final TempFileStorage tempFileStorage;
     private final @Nullable PlatformType type;
     private final @Nullable String workflowId;
@@ -94,6 +96,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
         this.runControlDisabled = builder.runControlDisabled;
         this.suspendTarget = builder.suspendTarget;
         this.taskExecutionId = builder.taskExecutionId;
+        this.taskKey = builder.taskKey;
         this.tempFileStorage = builder.tempFileStorage;
         this.type = builder.type;
         this.workflowId = builder.workflowId;
@@ -136,6 +139,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
             .runControlDisabled(runControlDisabled)
             .suspendTarget(suspendTarget)
             .taskExecutionId(taskExecutionId)
+            .taskKey(taskKey)
             .type(type)
             .workflowId(workflowId)
             .build();
@@ -185,6 +189,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
                 .runControlDisabled(runControlDisabled)
                 .suspendTarget(suspendTarget)
                 .taskExecutionId(taskExecutionId)
+                .taskKey(taskKey)
                 .type(type)
                 .workflowId(workflowId)
                 .build();
@@ -367,6 +372,7 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
         private boolean runControlDisabled;
         private @Nullable ActionContextAware suspendTarget;
         private long taskExecutionId;
+        private @Nullable TaskKey taskKey;
         private final TempFileStorage tempFileStorage;
         private @Nullable PlatformType type;
         private @Nullable String workflowId;
@@ -455,6 +461,12 @@ class ClusterElementContextImpl extends ContextImpl implements ClusterElementCon
 
         Builder taskExecutionId(long taskExecutionId) {
             this.taskExecutionId = taskExecutionId;
+
+            return this;
+        }
+
+        Builder taskKey(@Nullable TaskKey taskKey) {
+            this.taskKey = taskKey;
 
             return this;
         }

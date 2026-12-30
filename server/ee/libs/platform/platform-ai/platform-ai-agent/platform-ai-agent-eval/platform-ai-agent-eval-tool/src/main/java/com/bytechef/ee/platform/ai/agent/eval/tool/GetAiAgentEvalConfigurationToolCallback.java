@@ -22,20 +22,21 @@ public class GetAiAgentEvalConfigurationToolCallback
 
     static final String TOOL_NAME = "getAiAgentEvalConfiguration";
 
-    private static final String DESCRIPTION = """
-        Read everything about the evaluations of one AI Agent step: the agent itself (its parameters, its model,
-        and its tools with the toolName a tool simulation or TOOL_USAGE judge must use; a toolsProvider element names
-        its tools only at run time, as the toolCalls of a run transcript show), the agent-level judges that apply to
-        every scenario, and every test with its scenarios, scenario judges and tool simulations. Read-only.
-        Call it before you suggest, create or change scenarios or judges.""";
+    private static final String DESCRIPTION =
+        """
+            Read everything about the evaluations of one AI Agent or Spring Agent step: the agent itself (its parameters, its model,
+            and its tools with the toolName a tool simulation or TOOL_USAGE judge must use; a toolsProvider element names
+            its tools only at run time, as the toolCalls of a run transcript show), the agent-level judges that apply to
+            every scenario, and every test with its scenarios, scenario judges and tool simulations. Read-only.
+            Call it before you suggest, create or change scenarios or judges.""";
 
     private static final String INPUT_SCHEMA =
         """
             {
                 "type": "object",
                 "properties": {
-                    "workflowId": {"type": "string", "description": "The id of the workflow that contains the AI Agent"},
-                    "workflowNodeName": {"type": "string", "description": "The name of the AI Agent step in the workflow, for example aiAgent_1"}
+                    "workflowId": {"type": "string", "description": "The id of the workflow that contains the agent step"},
+                    "workflowNodeName": {"type": "string", "description": "The name of the AI Agent or Spring Agent step in the workflow, for example aiAgent_1 or springAgent_1"}
                 },
                 "required": ["workflowId", "workflowNodeName"]
             }""";

@@ -21,5 +21,11 @@ package com.bytechef.atlas.coordinator.constant;
  */
 public class MetadataConstants {
 
+    public static final String EARLIER_JOB_IDS = "__earlierJobIds";
+
+    public static final String LOST_TASK = "__lostTask";
+
     public static final String RESUME_DATA = "__resumeData";
+
+    public static final String TASK_PATH = "__taskPath";
 }

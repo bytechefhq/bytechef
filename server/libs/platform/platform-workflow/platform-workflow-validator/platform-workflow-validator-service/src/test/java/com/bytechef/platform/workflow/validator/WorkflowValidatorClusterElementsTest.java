@@ -929,4 +929,65 @@ class WorkflowValidatorClusterElementsTest {
             "[aiAgent_1] Property 'trigger_1.message' might not exist in the output of 'component/v1/trigger1'",
             warnings.toString());
     }
+
+    @Test
+    void validateWorkflowTasksAgentRefersToAgentInSameTask() {
+        assertEquals("", validateSpringAgent("springAgent/v1/run", "${triage.category} ${route}"));
+    }
+
+    @Test
+    void validateWorkflowTasksAgentRefersToUnknownName() {
+        assertEquals(
+            "[springAgent_1] Task 'missing' doesn't exist.",
+            validateSpringAgent("springAgent/v1/run", "${missing}"));
+    }
+
+    @Test
+    void validateWorkflowTasksOnlySpringAgentHasMembers() {
+        assertEquals(
+            "[springAgent_1] Task 'route' doesn't exist.", validateSpringAgent("aiAgent/v1/chat", "${route}"));
+    }
+
+    private static String validateSpringAgent(String type, String userPrompt) {
+        JsonNode taskJsonNode = JsonUtils.readTree("""
+            {
+                "label": "Agents",
+                "name": "springAgent_1",
+                "type": "TASK_TYPE",
+                "parameters": {},
+                "clusterElements": {
+                    "agents": [
+                        {"label": "Triage", "name": "triage", "type": "springAgent/v1/agent", "parameters": {}},
+                        {
+                            "label": "Route",
+                            "name": "route",
+                            "type": "springAgent/v1/sequence",
+                            "parameters": {},
+                            "clusterElements": {
+                                "agents": [
+                                    {
+                                        "label": "Reply",
+                                        "name": "reply",
+                                        "type": "springAgent/v1/agent",
+                                        "parameters": {"userPrompt": "USER_PROMPT"}
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            }
+            """.replace("TASK_TYPE", type)
+            .replace("USER_PROMPT", userPrompt));
+        StringBuilder errors = new StringBuilder();
+
+        WorkflowValidator.validateWorkflowTasks(
+            List.of(taskJsonNode),
+            Map.of(
+                "springAgent/v1/agent",
+                List.of(new PropertyInfo("userPrompt", "STRING", null, false, true, null, null))),
+            Map.of(), new HashMap<>(), errors, new StringBuilder());
+
+        return errors.toString();
+    }
 }

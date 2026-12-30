@@ -94,7 +94,7 @@ public final class ToolApprovalRequestUtils {
             return EDITOR_ENVIRONMENT_RESULT.formatted(request.toolName());
         }
 
-        if (ToolSuspension.isSubflowBatch(actionContext.getSuspend())) {
+        if (ToolSuspension.mustDefer(actionContext)) {
             return ToolSuspension.deferredToolResult();
         }
 

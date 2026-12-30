@@ -17,11 +17,8 @@
 package com.bytechef.platform.ai.code;
 
 import com.bytechef.component.definition.ActionContext;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.definition.ActionContextAware;
-import java.util.Collection;
-import java.util.Map;
-import java.util.regex.Pattern;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Code that called an action cannot be continued later, so a pause in that action would be lost silently.
@@ -30,10 +27,6 @@ import org.jspecify.annotations.Nullable;
  */
 public final class CodeCallSuspension {
 
-    private static final String APPROVAL_TOOL_GATE = "/approvalToolGate";
-    private static final Pattern APPROVAL_TOOL_PATTERN = Pattern.compile("approval/v\\d+/requestApproval");
-    private static final String CLUSTER_ELEMENTS = "clusterElements";
-    private static final String TYPE = "type";
     private static final String MESSAGE =
         "A component that is called from code cannot pause the run, so it cannot wait for an approval, an answer, a " +
             "sub-workflow or a point in time. Use a workflow step for it instead.";
@@ -41,23 +34,14 @@ public final class CodeCallSuspension {
     private CodeCallSuspension() {
     }
 
-    public static void checkClusterElements(@Nullable Object clusterElements) {
-        if (clusterElements instanceof Collection<?> collection) {
-            collection.forEach(CodeCallSuspension::checkClusterElements);
-        } else if (clusterElements instanceof Map<?, ?> map) {
-            if (map.get(TYPE) instanceof String type) {
-                if (type.endsWith(APPROVAL_TOOL_GATE) || APPROVAL_TOOL_PATTERN.matcher(type)
-                    .matches()) {
-
-                    throw new IllegalStateException(MESSAGE);
-                }
-
-                checkClusterElements(map.get(CLUSTER_ELEMENTS));
-            } else {
-                map.values()
-                    .forEach(CodeCallSuspension::checkClusterElements);
-            }
+    public static ActionContext rejectSuspend(ActionContext actionContext) {
+        if (actionContext instanceof ActionContextAware actionContextAware) {
+            return actionContextAware.createMemberContext(() -> {
+                throw new ToolSuspensionException(MESSAGE, new IllegalStateException(MESSAGE));
+            });
         }
+
+        return actionContext;
     }
 
     public static void checkNotSuspended(ActionContext actionContext) {

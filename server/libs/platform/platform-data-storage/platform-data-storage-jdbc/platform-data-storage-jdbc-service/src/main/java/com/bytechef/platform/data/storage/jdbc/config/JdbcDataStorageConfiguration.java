@@ -26,8 +26,10 @@ import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageServiceImpl;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageUpdates;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -78,6 +80,13 @@ public class JdbcDataStorageConfiguration {
             PlatformType type) {
 
             return jdbcDataStorageService.getAll(componentName, scope, scopeId, environmentId, type);
+        }
+
+        @Override
+        public Set<String> getScopeIds(
+            DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+
+            return jdbcDataStorageService.getScopeIds(scope, type, lastModifiedDateBefore);
         }
 
         @Override

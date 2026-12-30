@@ -19,6 +19,7 @@ package com.bytechef.platform.ai.code;
 import static com.bytechef.component.definition.ai.agent.BaseToolFunction.TOOLS;
 
 import com.bytechef.atlas.configuration.constant.WorkflowConstants;
+import com.bytechef.atlas.configuration.domain.MemberExpressions;
 import com.bytechef.platform.component.ComponentConnection;
 import com.bytechef.platform.configuration.constant.WorkflowExtConstants;
 import com.bytechef.platform.definition.WorkflowNodeType;
@@ -37,6 +38,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Connections are found by element name, so names must be unique in the whole tree. Keys are visited in alphabetical
  * order so that the same call always generates the same names.
+ *
+ * <p>
+ * An agent of a Spring Agent can refer to the output of another one, such as {@code ${writer}}, as on the canvas.
  *
  * @author Ivica Cardic
  */
@@ -61,7 +65,8 @@ public final class ClusterElementComposer {
     }
 
     public static ComposedClusterElements compose(
-        @Nullable Map<String, ?> clusterElements, Map<String, ? extends ComponentConnection> componentConnections,
+        WorkflowNodeType actionType, @Nullable Map<String, ?> clusterElements,
+        Map<String, ? extends ComponentConnection> componentConnections,
         Function<String, @Nullable ComponentConnection> defaultConnectionFunction) {
 
         ClusterElementComposer clusterElementComposer = new ClusterElementComposer(
@@ -73,8 +78,9 @@ public final class ClusterElementComposer {
 
         clusterElementComposer.reserveNames(clusterElements);
 
-        Map<String, ?> extensions = Map.of(
-            WorkflowExtConstants.CLUSTER_ELEMENTS, clusterElementComposer.toClusterElements(clusterElements));
+        Map<String, ?> extensions = MemberExpressions.keep(
+            "%s/v%s/%s".formatted(actionType.name(), actionType.version(), actionType.operation()),
+            Map.of(WorkflowExtConstants.CLUSTER_ELEMENTS, clusterElementComposer.toClusterElements(clusterElements)));
 
         return new ComposedClusterElements(extensions, clusterElementComposer.connections);
     }

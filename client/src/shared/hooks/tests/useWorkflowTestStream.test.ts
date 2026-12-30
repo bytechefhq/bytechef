@@ -8,6 +8,7 @@ import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {useWorkflowTestStream} from '../useWorkflowTestStream';
 
+const mockRemoveWorkflowTestClusterElementCallRecord = vi.fn();
 const mockRemoveWorkflowTestNodeState = vi.fn();
 const mockResetWorkflowTestNodeStates = vi.fn();
 const mockSetWorkflowIsRunning = vi.fn();
@@ -31,6 +32,7 @@ let mockWorkflowTestNodeStates: Record<string, WorkflowTestNodeStateI> = {};
 
 vi.mock('@/pages/platform/workflow-editor/stores/useWorkflowEditorStore', () => {
     const getStoreState = () => ({
+        removeWorkflowTestClusterElementCallRecord: mockRemoveWorkflowTestClusterElementCallRecord,
         removeWorkflowTestNodeState: mockRemoveWorkflowTestNodeState,
         resetWorkflowTestNodeStates: mockResetWorkflowTestNodeStates,
         setWorkflowIsRunning: mockSetWorkflowIsRunning,
@@ -1296,6 +1298,31 @@ describe('useWorkflowTestStream', () => {
             status,
         });
         expect(mockWorkflowTestClusterElementCallRecords['10'][0]).toMatchObject({id: 'a', status});
+    });
+
+    it('forgets a call that was not needed', () => {
+        renderHook(() => useWorkflowTestStream({workflowId: 'workflow-123'}));
+
+        const eventHandlers = (useSSE as any).mock.lastCall[1].eventHandlers;
+
+        act(() => {
+            eventHandlers.cluster_element_discarded({callId: 'a', name: 'writer', taskExecutionId: '10'});
+        });
+
+        expect(mockRemoveWorkflowTestNodeState).toHaveBeenCalledExactlyOnceWith('writer');
+        expect(mockRemoveWorkflowTestClusterElementCallRecord).toHaveBeenCalledExactlyOnceWith('10', 'a');
+
+        act(() => {
+            eventHandlers.cluster_element_discarded({
+                callId: 'b',
+                name: 'writer',
+                status: 'STARTED',
+                taskExecutionId: '10',
+            });
+        });
+
+        expect(mockRemoveWorkflowTestNodeState).toHaveBeenCalledTimes(1);
+        expect(mockSetWorkflowTestNodeState).toHaveBeenCalledWith('writer', {clusterElement: true, status: 'RUNNING'});
     });
 
     describe('of a pausable run', () => {

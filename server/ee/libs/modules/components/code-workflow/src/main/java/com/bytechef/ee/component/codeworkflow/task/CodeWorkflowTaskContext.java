@@ -18,6 +18,7 @@ import com.bytechef.platform.component.domain.ComponentDefinition;
 import com.bytechef.platform.component.polyglot.ComponentActionInvoker;
 import com.bytechef.platform.component.service.ActionDefinitionService;
 import com.bytechef.platform.component.service.ComponentDefinitionService;
+import com.bytechef.platform.definition.WorkflowNodeType;
 import com.bytechef.workflow.definition.TaskContext;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.Map;
@@ -86,9 +87,8 @@ public class CodeWorkflowTaskContext implements TaskContext, ComponentActionInvo
             }
         }
 
-        CodeCallSuspension.checkClusterElements(clusterElements);
-
         ClusterElementComposer.ComposedClusterElements composedClusterElements = ClusterElementComposer.compose(
+            new WorkflowNodeType(componentDefinition.getName(), componentDefinition.getVersion(), actionName),
             clusterElements, componentConnections, componentConnections::get);
 
         ActionContext invokedActionContext = toInvokedActionContext(
@@ -111,7 +111,8 @@ public class CodeWorkflowTaskContext implements TaskContext, ComponentActionInvo
         @Nullable ComponentConnection componentConnection) {
 
         if (actionContext instanceof JobContextAware jobContextAware) {
-            return jobContextAware.toActionContext(componentName, componentVersion, actionName, componentConnection);
+            return CodeCallSuspension.rejectSuspend(
+                jobContextAware.toActionContext(componentName, componentVersion, actionName, componentConnection));
         }
 
         return actionContext;

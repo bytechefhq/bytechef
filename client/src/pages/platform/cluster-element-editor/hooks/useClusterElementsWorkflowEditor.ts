@@ -8,6 +8,7 @@ import {useWorkflowEditor} from '../../workflow-editor/providers/workflowEditorP
 import useWorkflowDataStore from '../../workflow-editor/stores/useWorkflowDataStore';
 import clearAllClusterElementPositions from '../../workflow-editor/utils/clearAllClusterElementPositions';
 import saveClusterElementNodesPosition from '../../workflow-editor/utils/saveClusterElementNodesPosition';
+import AgentFlowEdge from '../edges/AgentFlowEdge';
 import ClusterElementEdge from '../edges/ClusterElementEdge';
 import LabeledClusterElementsEdge from '../edges/LabeledClusterElementsEdge';
 import useClusterElementsLayout from '../hooks/useClusterElementsLayout';
@@ -89,6 +90,7 @@ const useClusterElementsWorkflowEditor = () => {
     };
 
     const clusterElementsEdgeTypes = {
+        agentFlow: AgentFlowEdge,
         clusterElement: ClusterElementEdge,
         labeledClusterElementsEdge: LabeledClusterElementsEdge,
     };
@@ -129,6 +131,7 @@ const useClusterElementsWorkflowEditor = () => {
         handleNodesChange,
         handleResetLayout,
         nodes,
+        updateWorkflowMutation,
     };
 };
 

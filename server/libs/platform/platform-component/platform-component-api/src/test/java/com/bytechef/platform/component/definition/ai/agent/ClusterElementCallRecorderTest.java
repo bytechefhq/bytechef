@@ -33,6 +33,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
@@ -136,7 +137,7 @@ class ClusterElementCallRecorderTest {
 
     @Test
     void testDiscardedCallLeavesNoTrace() {
-        recorder.callDiscarded(10, start(recorder, null));
+        recorder.callDiscarded(1, 10, start(recorder, null));
 
         ClusterElementCallDrain drain = recorder.drain(10);
 
@@ -149,7 +150,7 @@ class ClusterElementCallRecorderTest {
     @Test
     void testDiscardedCallKeepsAFailedNode() {
         recorder.callFailed(1, 10, start(recorder, null), "boom");
-        recorder.callDiscarded(10, start(recorder, null));
+        recorder.callDiscarded(1, 10, start(recorder, null));
 
         ClusterElementCallDrain drain = recorder.drain(10);
 
@@ -164,13 +165,43 @@ class ClusterElementCallRecorderTest {
     void testDiscardedCallKeepsAnotherInFlightCall() {
         ClusterElementCallRef inFlight = start(recorder, null);
 
-        recorder.callDiscarded(10, start(recorder, null));
+        recorder.callDiscarded(1, 10, start(recorder, null));
         recorder.callCompleted(1, 10, inFlight, null);
 
         assertEquals(Status.COMPLETED, recorder.drain(10)
             .calls()
             .get("httpClient_1")
             .status());
+    }
+
+    @Test
+    void testListenerHearsOfADiscardedCall() throws Exception {
+        List<ClusterElementCallEvent> events = new CopyOnWriteArrayList<>();
+
+        ClusterElementCallRef completed = start(recorder, null);
+        ClusterElementCallRef discarded = start(recorder, null);
+
+        try (AutoCloseable _ = recorder.addListener(1, events::add)) {
+            recorder.callDiscarded(1, 10, discarded);
+            recorder.callDiscarded(1, 10, discarded);
+            recorder.callDiscarded(1, 10, completed);
+        }
+
+        assertEquals(2, events.size());
+
+        ClusterElementCallEvent firstEvent = events.getFirst();
+
+        assertEquals(ClusterElementCallEvent.Type.DISCARDED, firstEvent.type());
+        assertEquals(
+            discarded.id(), firstEvent.record()
+                .id());
+
+        ClusterElementCall remainingCall = Objects.requireNonNull(firstEvent.call());
+
+        assertEquals(Status.STARTED, remainingCall.status());
+        assertNull(
+            events.getLast()
+                .call());
     }
 
     @Test
@@ -298,10 +329,11 @@ class ClusterElementCallRecorderTest {
         recorder.callCompleted(1, 10, third, null);
 
         for (ClusterElementCallEvent event : events) {
+            ClusterElementCall call = Objects.requireNonNull(event.call());
+
             assertEquals(event.type()
                 .name(),
-                event.call()
-                    .status()
+                call.status()
                     .name());
         }
 

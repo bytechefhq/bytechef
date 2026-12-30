@@ -17,6 +17,7 @@
 package com.bytechef.atlas.execution.service;
 
 import com.bytechef.atlas.execution.domain.TaskExecution;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +29,8 @@ import java.util.function.Consumer;
 public interface TaskExecutionService {
 
     boolean cancelIfUnfinished(long id);
+
+    List<TaskExecution> claimLostTaskExecutions(Instant heartbeatDateBefore);
 
     boolean completeIfNotCancelled(long id);
 
@@ -75,6 +78,10 @@ public interface TaskExecutionService {
 
     List<TaskExecution> getTaskExecutions(List<Long> ids);
 
+    List<Long> getEarlierTaskExecutionIds(long id, List<Long> jobIds);
+
+    String getTaskPath(long id);
+
     TaskExecution getTaskExecutionForUpdate(long id);
 
     List<TaskExecution> getJobTaskExecutions(long jobId);
@@ -84,6 +91,9 @@ public interface TaskExecutionService {
     List<TaskExecution> getJobUnfinishedTaskExecutions(long jobId);
 
     List<TaskExecution> getParentTaskExecutions(long parentId);
+
+    void saveHeartbeats(
+        List<Long> runningTaskExecutionIds, List<Long> finishedTaskExecutionIds, Instant heartbeatDate);
 
     TaskExecution update(TaskExecution taskExecution);
 

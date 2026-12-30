@@ -16,16 +16,11 @@
 
 package com.bytechef.component.ai.agent.tool;
 
-import com.bytechef.commons.util.ConvertUtils;
 import com.bytechef.component.definition.ActionContext;
-import com.bytechef.component.definition.ActionContext.Data.Scope;
 import com.bytechef.component.definition.Parameters;
 import com.bytechef.platform.component.definition.ActionContextAware;
 import java.util.Map;
-import java.util.Optional;
 import org.jspecify.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 /**
  * @author Ivica Cardic
@@ -36,7 +31,9 @@ public final class AgentToolSuspensionStorage {
 
     private static final String DATA_STORAGE_KEY_PREFIX = "__AGENT_TOOL_SUSPENSION_";
 
-    private static final Logger log = LoggerFactory.getLogger(AgentToolSuspensionStorage.class);
+    private static final PausedAgentStorage<AgentToolSuspension> PAUSED_AGENT_STORAGE = new PausedAgentStorage<>(
+        AgentToolSuspension.class, AgentToolSuspension.CONTINUE_PARAMETER_KEY, DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY,
+        DATA_STORAGE_KEY_PREFIX);
 
     private AgentToolSuspensionStorage() {
     }
@@ -45,68 +42,18 @@ public final class AgentToolSuspensionStorage {
         Map<String, Object> continueParameters, AgentToolSuspension agentToolSuspension,
         ActionContextAware actionContextAware) {
 
-        continueParameters.remove(AgentToolSuspension.CONTINUE_PARAMETER_KEY);
-        continueParameters.remove(DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY);
-
-        String dataStorageKey = getDataStorageKey(actionContextAware);
-
-        if (dataStorageKey != null && store(actionContextAware, dataStorageKey, agentToolSuspension)) {
-            continueParameters.put(DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY, dataStorageKey);
-        } else {
-            continueParameters.put(AgentToolSuspension.CONTINUE_PARAMETER_KEY, agentToolSuspension);
-        }
+        PAUSED_AGENT_STORAGE.put(continueParameters, agentToolSuspension, actionContextAware);
     }
 
     public static @Nullable AgentToolSuspension fetch(Parameters continueParameters, ActionContext context) {
-        String dataStorageKey = continueParameters.getString(DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY);
+        return PAUSED_AGENT_STORAGE.fetch(continueParameters, context);
+    }
 
-        if (dataStorageKey == null) {
-            return continueParameters.get(AgentToolSuspension.CONTINUE_PARAMETER_KEY, AgentToolSuspension.class);
-        }
-
-        Optional<Object> storedValueOptional =
-            context.data(data -> data.fetch(Scope.CURRENT_EXECUTION, dataStorageKey));
-
-        return storedValueOptional
-            .map(storedValue -> ConvertUtils.convertValue(storedValue, AgentToolSuspension.class))
-            .orElse(null);
+    static void remove(Map<String, Object> continueParameters) {
+        PAUSED_AGENT_STORAGE.remove(continueParameters);
     }
 
     public static boolean isStored(Map<String, ?> continueParameters) {
-        return continueParameters.containsKey(AgentToolSuspension.CONTINUE_PARAMETER_KEY) ||
-            continueParameters.containsKey(DATA_STORAGE_KEY_CONTINUE_PARAMETER_KEY);
-    }
-
-    private static @Nullable String getDataStorageKey(ActionContextAware actionContextAware) {
-        Long taskExecutionId = actionContextAware.getTaskExecutionId();
-
-        if (actionContextAware.isEditorEnvironment() || actionContextAware.getJobId() == null ||
-            taskExecutionId == null || actionContextAware.getEnvironmentId() == null ||
-            actionContextAware.getPlatformType() == null) {
-
-            return null;
-        }
-
-        return DATA_STORAGE_KEY_PREFIX + taskExecutionId;
-    }
-
-    private static boolean store(
-        ActionContextAware actionContextAware, String dataStorageKey, AgentToolSuspension agentToolSuspension) {
-
-        Map<?, ?> value = ConvertUtils.convertValue(agentToolSuspension, Map.class);
-
-        return actionContextAware.data(data -> {
-            try {
-                data.put(Scope.CURRENT_EXECUTION, dataStorageKey, value);
-
-                return true;
-            } catch (IllegalArgumentException exception) {
-                log.warn(
-                    "The agent conversation could not be stored in Data Storage, so it is kept in the suspend",
-                    exception);
-
-                return false;
-            }
-        });
+        return PAUSED_AGENT_STORAGE.isStored(continueParameters);
     }
 }

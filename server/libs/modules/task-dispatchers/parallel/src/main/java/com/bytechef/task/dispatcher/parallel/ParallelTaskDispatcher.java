@@ -34,6 +34,7 @@ import com.bytechef.atlas.execution.service.CounterService;
 import com.bytechef.atlas.execution.service.TaskExecutionService;
 import com.bytechef.atlas.file.storage.TaskFileStorage;
 import com.bytechef.commons.util.MapUtils;
+import com.bytechef.evaluator.Evaluator;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.time.Instant;
 import java.util.List;
@@ -55,6 +56,7 @@ public class ParallelTaskDispatcher extends ErrorHandlingTaskDispatcher implemen
 
     private final ContextService contextService;
     private final CounterService counterService;
+    private final Evaluator evaluator;
     private final ApplicationEventPublisher eventPublisher;
     private final TaskDispatcher<? super Task> taskDispatcher;
     private final TaskExecutionService taskExecutionService;
@@ -62,14 +64,15 @@ public class ParallelTaskDispatcher extends ErrorHandlingTaskDispatcher implemen
 
     @SuppressFBWarnings("EI")
     public ParallelTaskDispatcher(
-        ContextService contextService, CounterService counterService, ApplicationEventPublisher eventPublisher,
-        TaskDispatcher<? super Task> taskDispatcher, TaskExecutionService taskExecutionService,
-        TaskFileStorage taskFileStorage) {
+        ContextService contextService, CounterService counterService, Evaluator evaluator,
+        ApplicationEventPublisher eventPublisher, TaskDispatcher<? super Task> taskDispatcher,
+        TaskExecutionService taskExecutionService, TaskFileStorage taskFileStorage) {
 
         super(eventPublisher);
 
         this.contextService = contextService;
         this.counterService = counterService;
+        this.evaluator = evaluator;
         this.eventPublisher = eventPublisher;
         this.taskDispatcher = taskDispatcher;
         this.taskExecutionService = taskExecutionService;
@@ -110,11 +113,13 @@ public class ParallelTaskDispatcher extends ErrorHandlingTaskDispatcher implemen
                     .workflowTask(workflowTask)
                     .build();
 
-                parallelTaskExecution = taskExecutionService.create(parallelTaskExecution);
-
                 Map<String, ?> context = taskFileStorage.readContextValue(
                     contextService.peek(
                         Validate.notNull(taskExecution.getId(), "id"), Context.Classname.TASK_EXECUTION));
+
+                parallelTaskExecution.evaluate(context, evaluator);
+
+                parallelTaskExecution = taskExecutionService.create(parallelTaskExecution);
 
                 contextService.push(
                     Validate.notNull(parallelTaskExecution.getId(), "id"), Context.Classname.TASK_EXECUTION,

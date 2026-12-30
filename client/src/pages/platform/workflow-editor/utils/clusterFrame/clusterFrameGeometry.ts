@@ -94,7 +94,9 @@ export function getClusterMemberSize(memberNode: Node): {height: number; width: 
     if (memberNodeData?.clusterElementTypesCount) {
         return {
             height: NODE_HEIGHT,
-            width: calculateNodeWidth(memberNodeData.clusterElementTypesCount) || ROOT_CLUSTER_WIDTH,
+            width:
+                calculateNodeWidth(memberNodeData.clusterElementTypesCount, memberNodeData.clusterElementType) ||
+                ROOT_CLUSTER_WIDTH,
         };
     }
 

@@ -9,6 +9,8 @@ package com.bytechef.ee.platform.data.storage.db.remote.client.service;
 
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageEntryVersion;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageKeyRequest;
+import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeIdsRequest;
+import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeIdsResponse;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DataStorageScopeRequest;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.DeleteScopeDataRequest;
 import com.bytechef.ee.platform.data.storage.jdbc.remote.grpc.proto.FetchDataStorageValueResponse;
@@ -27,8 +29,12 @@ import com.bytechef.platform.data.storage.domain.DataStorageScope;
 import com.bytechef.platform.data.storage.jdbc.domain.DataEntryVersion;
 import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.service.JdbcDataStorageService;
+import com.google.protobuf.Timestamp;
+import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
 
@@ -135,6 +141,23 @@ public class RemoteJdbcDataStorageServiceClient implements JdbcDataStorageServic
         JsonValue jsonValue = getStub().getAll(builder.build());
 
         return (Map<String, T>) jsonBytes.readMap(jsonValue.getValue());
+    }
+
+    @Override
+    public Set<String> getScopeIds(DataStorageScope scope, PlatformType type, Instant lastModifiedDateBefore) {
+        DataStorageScopeIdsRequest dataStorageScopeIdsRequest = DataStorageScopeIdsRequest.newBuilder()
+            .setScope(scope.name())
+            .setType(type.name())
+            .setLastModifiedDateBefore(
+                Timestamp.newBuilder()
+                    .setSeconds(lastModifiedDateBefore.getEpochSecond())
+                    .setNanos(lastModifiedDateBefore.getNano())
+                    .build())
+            .build();
+
+        DataStorageScopeIdsResponse dataStorageScopeIdsResponse = getStub().getScopeIds(dataStorageScopeIdsRequest);
+
+        return new LinkedHashSet<>(dataStorageScopeIdsResponse.getScopeIdsList());
     }
 
     @Override

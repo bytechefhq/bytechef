@@ -41,6 +41,12 @@ public interface TaskExecutionRepository {
     long countByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
         long parentId, int taskNumber, Instant createdDate, long id);
 
+    long countFirstAttemptsByParentIdAndTaskNumberAndCreatedDateBeforeOrEqual(
+        long parentId, int taskNumber, Instant createdDate, long id);
+
+    default void clearHeartbeatDate(List<Long> ids) {
+    }
+
     void deleteById(long id);
 
     /**
@@ -105,6 +111,10 @@ public interface TaskExecutionRepository {
 
     List<Long> findAllIdsByParentIdOrderByCreatedDate(long parentId);
 
+    default List<Long> findAllUnfinishedIdsByHeartbeatDateBefore(Instant heartbeatDateBefore) {
+        return List.of();
+    }
+
     /**
      * Find a single {@link TaskExecution} instance by its id.
      *
@@ -137,5 +147,12 @@ public interface TaskExecutionRepository {
      * @param id the id of the task execution
      */
     default void unlockForUpdate(long id) {
+    }
+
+    default void updateHeartbeatDate(List<Long> ids, Instant heartbeatDate) {
+    }
+
+    default int updateHeartbeatDateIfBefore(long id, Instant heartbeatDate, Instant heartbeatDateBefore) {
+        return 0;
     }
 }

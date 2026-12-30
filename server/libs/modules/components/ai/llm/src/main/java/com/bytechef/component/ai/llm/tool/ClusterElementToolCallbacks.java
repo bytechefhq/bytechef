@@ -116,7 +116,8 @@ public class ClusterElementToolCallbacks {
         }
 
         toolCallbacks = toolCallbacks.stream()
-            .map(ClusterElementToolCallbacks::toStopAwareToolCallback)
+            .map(toolCallback -> toStopAwareToolCallback(
+                toolCallback, suspendable && context instanceof ActionContextAware))
             .toList();
 
         if (componentRuleEnforcers.isEmpty()) {
@@ -303,14 +304,14 @@ public class ClusterElementToolCallbacks {
         }
     }
 
-    private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback) {
+    private static ToolCallback toStopAwareToolCallback(ToolCallback toolCallback, boolean suspendable) {
         ToolCallback unwrapped = DelegatingToolCallback.unwrap(toolCallback);
 
         if (unwrapped instanceof StopAwareToolCallback || unwrapped instanceof RuleEnforcingToolCallback) {
             return toolCallback;
         }
 
-        return new StopAwareToolCallback(toolCallback);
+        return new StopAwareToolCallback(toolCallback, suspendable);
     }
 
     private static void closeQuietly(AutoCloseable autoCloseable, ActionContext context) {

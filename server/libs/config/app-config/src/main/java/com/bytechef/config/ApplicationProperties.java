@@ -7552,6 +7552,10 @@ public class ApplicationProperties implements InitializingBean {
 
             private ApprovalExpiry approvalExpiry = new ApprovalExpiry();
 
+            private DataCleanup dataCleanup = new DataCleanup();
+
+            private LostTask lostTask = new LostTask();
+
             public Agent getAgent() {
                 return agent;
             }
@@ -7560,12 +7564,28 @@ public class ApplicationProperties implements InitializingBean {
                 return approvalExpiry;
             }
 
+            public DataCleanup getDataCleanup() {
+                return dataCleanup;
+            }
+
+            public LostTask getLostTask() {
+                return lostTask;
+            }
+
             public void setAgent(Agent agent) {
                 this.agent = agent;
             }
 
             public void setApprovalExpiry(ApprovalExpiry approvalExpiry) {
                 this.approvalExpiry = approvalExpiry;
+            }
+
+            public void setDataCleanup(DataCleanup dataCleanup) {
+                this.dataCleanup = dataCleanup;
+            }
+
+            public void setLostTask(LostTask lostTask) {
+                this.lostTask = lostTask;
             }
 
             /**
@@ -7602,6 +7622,42 @@ public class ApplicationProperties implements InitializingBean {
             }
 
             public static class ApprovalExpiry {
+
+                private boolean enabled;
+
+                public boolean isEnabled() {
+                    return enabled;
+                }
+
+                public void setEnabled(boolean enabled) {
+                    this.enabled = enabled;
+                }
+            }
+
+            public static class DataCleanup {
+
+                private boolean enabled;
+
+                private int retentionDays;
+
+                public boolean isEnabled() {
+                    return enabled;
+                }
+
+                public int getRetentionDays() {
+                    return retentionDays;
+                }
+
+                public void setEnabled(boolean enabled) {
+                    this.enabled = enabled;
+                }
+
+                public void setRetentionDays(int retentionDays) {
+                    this.retentionDays = retentionDays;
+                }
+            }
+
+            public static class LostTask {
 
                 private boolean enabled;
 

@@ -43,7 +43,9 @@ whether it is published and its deployments.
 Workflows:
 - listWorkflows, searchWorkflows - find workflows and resolve a name to its ids.
 - getWorkflow - a workflow's definition. Use it to explain what a workflow does, trace how data
-  flows between its tasks, or spot a misconfiguration.
+  flows between its tasks, or spot a misconfiguration. A springAgent task holds several agents
+  that run as one step, in sequence, in parallel, by condition, in a loop or as a graph. Its
+  agents and groups are cluster elements under "agents", nested to any depth.
 
 Deployments: listProjectDeployments (catalog) says which project versions are deployed to which
 environment and whether each is enabled; getProjectDeployment (catalog) says which connections and

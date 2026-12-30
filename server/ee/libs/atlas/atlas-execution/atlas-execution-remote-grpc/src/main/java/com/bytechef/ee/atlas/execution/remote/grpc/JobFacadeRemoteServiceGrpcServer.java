@@ -10,6 +10,7 @@ package com.bytechef.ee.atlas.execution.remote.grpc;
 import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdRequest;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.IdResponse;
+import com.bytechef.ee.atlas.execution.remote.grpc.proto.Int64ListResponse;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.JobFacadeRemoteServiceGrpc;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.RemoteJobParameters;
 import com.bytechef.ee.atlas.execution.remote.grpc.proto.ResumeApprovalRequest;
@@ -48,6 +49,15 @@ public class JobFacadeRemoteServiceGrpcServer extends JobFacadeRemoteServiceGrpc
         jobFacade.deleteJob(request.getId());
 
         responseObserver.onNext(Empty.getDefaultInstance());
+        responseObserver.onCompleted();
+    }
+
+    @Override
+    public void getEarlierJobIds(IdRequest request, StreamObserver<Int64ListResponse> responseObserver) {
+        responseObserver.onNext(
+            Int64ListResponse.newBuilder()
+                .addAllValues(jobFacade.getEarlierJobIds(request.getId()))
+                .build());
         responseObserver.onCompleted();
     }
 

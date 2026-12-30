@@ -31,6 +31,7 @@ import io.grpc.Server;
 import io.grpc.inprocess.InProcessChannelBuilder;
 import io.grpc.inprocess.InProcessServerBuilder;
 import java.io.IOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -237,6 +238,23 @@ class RemoteJdbcDataStorageServiceClientIntTest {
         assertThat(remoteJdbcDataStorageServiceClient.getAll(
             "github", DataStorageScope.ACCOUNT, "account-1", ENVIRONMENT_ID, PlatformType.EMBEDDED))
                 .isEmpty();
+    }
+
+    @Test
+    void testGetScopeIdsReturnsTheScopesWithAnOldValue() {
+        jdbcDataStorageService.put(
+            "github", DataStorageScope.CURRENT_EXECUTION, "5", "key", ENVIRONMENT_ID, PlatformType.AUTOMATION,
+            "value");
+
+        Instant now = Instant.now();
+
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.plusSeconds(60)))
+                    .containsExactly("5");
+        assertThat(
+            remoteJdbcDataStorageServiceClient.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.minusSeconds(60))).isEmpty();
     }
 
     @Test

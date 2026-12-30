@@ -22,6 +22,7 @@ import com.bytechef.component.ai.llm.util.ToolEnabledUtils;
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.platform.ai.constant.ToolSuspendConstants;
 import com.bytechef.platform.ai.tool.AiAgentToolContext;
+import com.bytechef.platform.ai.tool.ToolSuspension;
 import com.bytechef.platform.component.ApprovalChannel;
 import com.bytechef.platform.component.constant.MetadataConstants;
 import com.bytechef.platform.component.definition.ActionContextAware;
@@ -152,6 +153,10 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
 
         ToolCall toolCall = toToolCall(toolInput, toolContext);
 
+        if (AgentToolPause.isResumed()) {
+            return callDelegate(toolInput, toolContext, toolCall);
+        }
+
         Decision decision = ComponentRuleEnforcerUtils.enforceBeforeCall(componentRuleEnforcers, toolCall);
 
         if (decision instanceof Decision.Block block) {
@@ -183,7 +188,17 @@ public final class RuleEnforcingToolCallback implements ToolCallback {
                     suspendableContext));
         }
 
+        return callDelegate(toolInput, toolContext, toolCall);
+    }
+
+    private String callDelegate(String toolInput, @Nullable ToolContext toolContext, ToolCall toolCall) {
         String result = delegate.call(toolInput, toolContext);
+
+        if (ToolSuspension.isDeferredToolResult(result) ||
+            ToolSuspension.isSuspendedToolResult(result, runContext.getSuspend())) {
+
+            return result;
+        }
 
         ComponentRuleEnforcerUtils.recordAfterCall(componentRuleEnforcers, toolCall, parseResult(result));
 

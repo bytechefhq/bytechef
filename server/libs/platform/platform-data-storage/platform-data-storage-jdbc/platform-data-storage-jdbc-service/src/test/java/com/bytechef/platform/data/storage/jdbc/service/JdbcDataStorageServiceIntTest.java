@@ -29,6 +29,7 @@ import com.bytechef.platform.data.storage.jdbc.domain.VersionedValue;
 import com.bytechef.platform.data.storage.jdbc.repository.DataStorageRepository;
 import com.bytechef.test.config.testcontainers.PostgreSQLContainerConfiguration;
 import com.bytechef.test.extension.ObjectMapperSetupExtension;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -126,6 +127,31 @@ class JdbcDataStorageServiceIntTest {
 
         assertThat(fetchPrincipalValue("5", ENVIRONMENT_ID, PlatformType.AUTOMATION)).contains("automation");
         assertThat(fetchPrincipalValue("5", ENVIRONMENT_ID, PlatformType.EMBEDDED)).contains("embedded");
+    }
+
+    @Test
+    void testGetScopeIdsReturnsTheScopesWithAnOldValueOnce() {
+        for (String key : List.of("first", "second")) {
+            dataStorage.put(
+                COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "5", key, "value", ENVIRONMENT_ID,
+                PlatformType.AUTOMATION);
+        }
+
+        dataStorage.put(
+            COMPONENT_NAME, DataStorageScope.CURRENT_EXECUTION, "6", "key", "value", ENVIRONMENT_ID,
+            PlatformType.EMBEDDED);
+        dataStorage.put(
+            COMPONENT_NAME, DataStorageScope.PRINCIPAL, "7", "key", "value", ENVIRONMENT_ID, PlatformType.AUTOMATION);
+
+        Instant now = Instant.now();
+
+        assertThat(
+            dataStorage.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.plusSeconds(60)))
+                    .containsExactly("5");
+        assertThat(
+            dataStorage.getScopeIds(
+                DataStorageScope.CURRENT_EXECUTION, PlatformType.AUTOMATION, now.minusSeconds(60))).isEmpty();
     }
 
     @Test

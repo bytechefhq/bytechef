@@ -942,7 +942,8 @@ class SubflowJobStatusEventListenerIntTest {
                         contextService, SpelEvaluator.create(), eventPublisher, taskDispatcherChain,
                         taskExecutionService, taskFileStorage),
                     new ParallelTaskDispatcher(
-                        contextService, counterService, eventPublisher, taskDispatcherChain, taskExecutionService,
+                        contextService, counterService, SpelEvaluator.create(), eventPublisher, taskDispatcherChain,
+                        taskExecutionService,
                         taskFileStorage),
                     new TerminateTaskDispatcher(eventPublisher, taskExecutionService),
                     new SubflowTaskDispatcher(childJobPrincipalFactory, jobService, subflowResolver),

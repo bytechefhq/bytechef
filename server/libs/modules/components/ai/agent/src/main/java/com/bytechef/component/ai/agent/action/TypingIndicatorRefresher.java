@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
 /**
  * @author Ivica Cardic
  */
-final class TypingIndicatorRefresher implements AutoCloseable {
+public final class TypingIndicatorRefresher implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(TypingIndicatorRefresher.class);
 

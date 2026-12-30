@@ -5,11 +5,15 @@ import {CANVAS_BACKGROUND_COLOR, DEFAULT_CLUSTER_ELEMENT_CANVAS_ZOOM} from '@/sh
 import {useCallback, useEffect, useState} from 'react';
 import {useShallow} from 'zustand/react/shallow';
 
+import GraphConnectionLine from '../../workflow-editor/edges/GraphConnectionLine';
+import useAgentConnections from '../hooks/useAgentConnections';
 import useClusterElementsWorkflowEditor from '../hooks/useClusterElementsWorkflowEditor';
 import useClusterElementsDataStore from '../stores/useClusterElementsDataStore';
 import ClusterElementsWorkflowEditorToolbar from './ClusterElementsWorkflowEditorToolbar';
 
 const SETTLE_DELAY = 350;
+
+const getClusterElementsNodes = () => useClusterElementsDataStore.getState().nodes;
 
 const ClusterElementsWorkflowEditor = () => {
     const [canvasReady, setCanvasReady] = useState(false);
@@ -23,8 +27,20 @@ const ClusterElementsWorkflowEditor = () => {
         }))
     );
 
-    const {clusterElementsEdgeTypes, clusterElementsNodeTypes, edges, handleNodesChange, handleResetLayout, nodes} =
-        useClusterElementsWorkflowEditor();
+    const {
+        clusterElementsEdgeTypes,
+        clusterElementsNodeTypes,
+        edges,
+        handleNodesChange,
+        handleResetLayout,
+        nodes,
+        updateWorkflowMutation,
+    } = useClusterElementsWorkflowEditor();
+
+    const {handleConnect, isValidConnection} = useAgentConnections({
+        getNodes: getClusterElementsNodes,
+        updateWorkflowMutation,
+    });
 
     const handleViewportChange = useCallback(
         (viewport: Viewport) => {
@@ -57,12 +73,14 @@ const ClusterElementsWorkflowEditor = () => {
                     defaultViewport={{x: 0, y: 0, zoom: DEFAULT_CLUSTER_ELEMENT_CANVAS_ZOOM}}
                     edgeTypes={clusterElementsEdgeTypes}
                     edges={edges}
+                    isValidConnection={isValidConnection}
                     maxZoom={1}
                     minZoom={0.001}
                     nodeTypes={clusterElementsNodeTypes}
                     nodes={nodes}
                     nodesConnectable={false}
                     nodesDraggable={!nodesLocked}
+                    onConnect={handleConnect}
                     onEdgesChange={onEdgesChange}
                     onNodesChange={handleNodesChange}
                     onViewportChange={handleViewportChange}
@@ -73,6 +91,8 @@ const ClusterElementsWorkflowEditor = () => {
                     zoomOnScroll={false}
                 >
                     <Background color={CANVAS_BACKGROUND_COLOR} size={2} variant={BackgroundVariant.Dots} />
+
+                    <GraphConnectionLine />
 
                     <ClusterElementsWorkflowEditorToolbar onResetLayout={handleResetLayout} />
                 </ReactFlow>

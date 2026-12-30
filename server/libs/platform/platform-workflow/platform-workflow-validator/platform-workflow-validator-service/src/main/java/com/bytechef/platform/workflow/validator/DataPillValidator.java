@@ -52,6 +52,13 @@ class DataPillValidator {
         JsonNode taskJsonNode, ValidationContext context, List<PropertyInfo> taskDefinition,
         boolean skipTaskOrderValidation) {
 
+        validateTaskDataPills(taskJsonNode, context, taskDefinition, skipTaskOrderValidation, Set.of());
+    }
+
+    public static void validateTaskDataPills(
+        JsonNode taskJsonNode, ValidationContext context, List<PropertyInfo> taskDefinition,
+        boolean skipTaskOrderValidation, Set<String> memberNames) {
+
         JsonNode parametersJsonNode = taskJsonNode.get("parameters");
 
         if (parametersJsonNode == null || !parametersJsonNode.isObject()) {
@@ -65,6 +72,7 @@ class DataPillValidator {
         TaskValidationContext taskContext = new TaskValidationContext();
 
         taskContext.skipTaskOrderValidation = skipTaskOrderValidation;
+        taskContext.memberNames = memberNames;
         taskContext.nodeOutputMap = context.getNodeOutputMap();
         taskContext.nodeVariableOutputMap = context.getNodeVariableOutputMap();
         taskContext.currentTaskAncestors = context.getTaskAncestors(name);
@@ -388,6 +396,10 @@ class DataPillValidator {
             }
 
             String dataPillExpression = matcher.group(1);
+
+            if (context.memberNames.contains(getReferencedTaskName(dataPillExpression))) {
+                continue;
+            }
 
             if (!getPropertyPath(dataPillExpression).isEmpty()) {
                 validatePropertyReference(
@@ -860,5 +872,6 @@ class DataPillValidator {
         Map<String, PropertyInfo> nodeOutputMap = Map.of();
         Map<String, PropertyInfo> nodeVariableOutputMap = Map.of();
         Set<String> currentTaskAncestors = Set.of();
+        Set<String> memberNames = Set.of();
     }
 }

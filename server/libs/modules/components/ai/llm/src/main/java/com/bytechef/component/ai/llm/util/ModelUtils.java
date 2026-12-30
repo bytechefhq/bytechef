@@ -282,6 +282,12 @@ public class ModelUtils {
                 .toList());
     }
 
+    public static UserMessage createUserMessage(
+        String text, @Nullable List<FileEntry> attachments, ActionContext actionContext) {
+
+        return (UserMessage) createMessage(new ChatModel.Message(text, attachments, Role.USER), actionContext, true);
+    }
+
     public static @Nullable String getReasoningEffort(Parameters inputParameters) {
         if (inputParameters.getBoolean(THINKING, false)) {
             return inputParameters.getString(REASONING_EFFORT, "medium");

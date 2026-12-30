@@ -75,6 +75,9 @@ public class TaskCoordinatorMessageBrokerConfigurerConfiguration {
                 listenerEndpointRegistrar, TaskCoordinatorMessageRoute.ERROR_EVENTS,
                 subscriptions.getTaskExecutionErrorEvents(), taskCoordinatorDelegate, "onErrorEvent");
             messageBrokerListenerRegistrar.registerListenerEndpoint(
+                listenerEndpointRegistrar, TaskCoordinatorMessageRoute.HEARTBEAT_EVENTS, 1, taskCoordinatorDelegate,
+                "onApplicationEvent");
+            messageBrokerListenerRegistrar.registerListenerEndpoint(
                 listenerEndpointRegistrar, TaskCoordinatorMessageRoute.JOB_RESUME_EVENTS,
                 subscriptions.getResumeJobEvents(), taskCoordinatorDelegate, "onResumeJobEvent");
             messageBrokerListenerRegistrar.registerListenerEndpoint(

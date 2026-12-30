@@ -18,6 +18,8 @@ package com.bytechef.platform.coordinator.config;
 
 import static org.mockito.Mockito.mock;
 
+import com.bytechef.atlas.coordinator.event.listener.TaskHeartbeatApplicationEventListener;
+import com.bytechef.atlas.execution.facade.JobFacade;
 import com.bytechef.atlas.execution.repository.JobRepository;
 import com.bytechef.atlas.execution.repository.TaskExecutionRepository;
 import com.bytechef.atlas.execution.service.JobService;
@@ -77,6 +79,11 @@ public class PlatformCoordinatorConfigurationIntTestConfiguration {
     }
 
     @Bean
+    JobFacade jobFacade() {
+        return mock(JobFacade.class);
+    }
+
+    @Bean
     JobService jobService(JobRepository jobRepository) {
         return new JobServiceImpl(jobRepository);
     }
@@ -109,6 +116,13 @@ public class PlatformCoordinatorConfigurationIntTestConfiguration {
     @Bean
     TaskFileStorage taskFileStorage() {
         return mock(TaskFileStorage.class);
+    }
+
+    @Bean
+    TaskHeartbeatApplicationEventListener taskHeartbeatApplicationEventListener(
+        TaskExecutionService taskExecutionService) {
+
+        return new TaskHeartbeatApplicationEventListener(taskExecutionService);
     }
 
     @Bean

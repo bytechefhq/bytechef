@@ -16,13 +16,16 @@
 
 package com.bytechef.platform.component.definition.ai.agent;
 
+import org.jspecify.annotations.Nullable;
+
 /**
+ * @param call what is known about the element, {@code null} when its only call was discarded
  * @author Ivica Cardic
  */
-public record ClusterElementCallEvent(long jobId, long taskExecutionId, Type type, ClusterElementCall call,
+public record ClusterElementCallEvent(long jobId, long taskExecutionId, Type type, @Nullable ClusterElementCall call,
     ClusterElementCallRecord record) {
 
     public enum Type {
-        STARTED, COMPLETED, FAILED, BLOCKED, REDACTED, WITHHELD, DENIED
+        STARTED, COMPLETED, FAILED, BLOCKED, REDACTED, WITHHELD, DENIED, DISCARDED
     }
 }

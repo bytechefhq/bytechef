@@ -18,6 +18,7 @@ package com.bytechef.platform.component.facade;
 
 import com.bytechef.platform.component.domain.Option;
 import com.bytechef.platform.component.domain.Property;
+import com.bytechef.platform.component.task.TaskKey;
 import com.bytechef.platform.constant.PlatformType;
 import com.bytechef.platform.domain.OutputResponse;
 import java.time.Instant;
@@ -90,7 +91,8 @@ public interface ActionDefinitionFacade {
         @Nullable String workflowId, Map<String, ?> inputParameters, Map<String, Long> connectionIds,
         Map<String, ?> extensions, @Nullable Long environmentId, @Nullable PlatformType type,
         boolean editorEnvironment, @Nullable Map<String, ?> continueParameters,
-        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun) {
+        @Nullable Map<String, ?> resumeData, @Nullable Instant suspendExpiresAt, boolean pausableTestRun,
+        @Nullable TaskKey taskKey) {
 
         return executePerform(
             componentName, componentVersion, actionName, jobPrincipalId, jobPrincipalWorkflowId, jobId,

@@ -16,17 +16,22 @@
 
 package com.bytechef.platform.ai.code;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.bytechef.component.definition.ActionContext;
 import com.bytechef.component.definition.ActionContext.Suspend;
+import com.bytechef.platform.ai.tool.ToolSuspensionException;
 import com.bytechef.platform.component.definition.ActionContextAware;
-import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /**
  * @author Ivica Cardic
@@ -34,23 +39,22 @@ import org.junit.jupiter.api.Test;
 class CodeCallSuspensionTest {
 
     @Test
-    void testCheckClusterElements() {
-        Map<String, ?> approval = Map.of("type", "approval/v1/requestApproval");
-        Map<String, ?> gate = Map.of(
-            "type", "aiAgentUtils/v1/approvalToolGate", "clusterElements", Map.of("tools", List.of()));
-        Map<String, ?> nested = Map.of("type", "team/v1/agent", "clusterElements", Map.of("tools", List.of(approval)));
+    void testRejectSuspendFailsAToolThatWantsToPauseTheRun() {
+        ActionContextAware actionContext = mock(ActionContextAware.class);
+        ActionContextAware callContext = mock(ActionContextAware.class);
 
-        for (Map<String, ?> element : List.of(approval, gate, nested)) {
-            assertThatThrownBy(() -> CodeCallSuspension.checkClusterElements(Map.of("tools", List.of(element))))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("cannot pause the run");
-        }
+        when(actionContext.createMemberContext(any())).thenReturn(callContext);
 
-        assertThatCode(() -> {
-            CodeCallSuspension.checkClusterElements(null);
-            CodeCallSuspension.checkClusterElements(
-                Map.of("model", Map.of("type", "openAi/v1/model"), "tools", List.of(Map.of("type", "slack/v1/post"))));
-        }).doesNotThrowAnyException();
+        assertThat(CodeCallSuspension.rejectSuspend(actionContext)).isSameAs(callContext);
+
+        ArgumentCaptor<BooleanSupplier> suspendReservationCaptor = ArgumentCaptor.forClass(BooleanSupplier.class);
+
+        verify(actionContext).createMemberContext(suspendReservationCaptor.capture());
+
+        BooleanSupplier suspendReservation = suspendReservationCaptor.getValue();
+
+        assertThatThrownBy(suspendReservation::getAsBoolean).isInstanceOf(ToolSuspensionException.class)
+            .hasMessageContaining("cannot pause the run");
     }
 
     @Test
