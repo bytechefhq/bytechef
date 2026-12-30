@@ -55,12 +55,23 @@ vi.mock('@/pages/automation/stores/useWorkspaceStore', () => ({
     useWorkspaceStore: vi.fn((selector) => selector(workspaceState)),
 }));
 
+vi.mock('@/shared/queries/automation/componentDefinitions.queries', () => ({
+    useGetComponentDefinitionsQuery: () => ({
+        data: [
+            {name: 'infobip', title: 'Infobip', version: 1},
+            {name: 'twilio', title: 'Twilio', version: 1},
+        ],
+    }),
+}));
+
 vi.mock('@/shared/queries/platform/clusterElementDefinitions.queries', () => ({
     useGetRootComponentClusterElementDefinitions: () => ({
         data: [
             {componentName: 'chat', componentVersion: 1, name: 'chatApprovalChannel', title: 'Chat'},
             {componentName: 'slack', componentVersion: 2, name: 'slackApprovalChannel', title: 'Slack'},
             {componentName: 'email', componentVersion: 1, name: 'emailApprovalChannel', title: 'Email'},
+            {componentName: 'twilio', componentVersion: 1, name: 'smsApprovalChannel', title: 'SMS'},
+            {componentName: 'infobip', componentVersion: 1, name: 'smsApprovalChannel', title: 'SMS'},
         ],
     }),
 }));
@@ -98,7 +109,7 @@ describe('AgentScheduleQuestionChannelField', () => {
         expect(screen.queryByRole('combobox', {name: 'Channel'})).not.toBeInTheDocument();
     });
 
-    it('offers every approval channel except chat', async () => {
+    it('offers every approval channel except chat, with the provider of channels that share a title', async () => {
         const user = userEvent.setup({pointerEventsCheck: 0});
 
         render(<AgentScheduleQuestionChannelField onChange={vi.fn()} questionChannel={null} />);
@@ -106,7 +117,12 @@ describe('AgentScheduleQuestionChannelField', () => {
         await user.click(screen.getByRole('button', {name: 'Choose a channel'}));
         await user.click(screen.getByRole('combobox', {name: 'Channel'}));
 
-        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Slack', 'Email']);
+        expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+            'Email',
+            'Infobip (SMS)',
+            'Slack',
+            'Twilio (SMS)',
+        ]);
     });
 
     it('reports the chosen channel with its connection and parameters', async () => {
